@@ -83,7 +83,7 @@ class VizioSetupEngineLocalNetworkTest {
     @Test fun manualProbeReachesDiscoveryBelowThePermissionApi() {
         wiredWifi()
         val probed = mutableListOf<String>()
-        val engine = engine(SmartCastDiscovery(FakeNative()) { origin -> probed += origin; null })
+        val engine = engine(SmartCastDiscovery(FakeNative(), probeOrigin = { origin -> probed += origin; null }))
 
         val result = runBlocking { engine.probe("192.168.1.20") }
 
