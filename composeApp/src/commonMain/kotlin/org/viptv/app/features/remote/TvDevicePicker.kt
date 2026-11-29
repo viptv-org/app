@@ -83,7 +83,7 @@ internal fun TvDevicePickerPanel(
             Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (refreshing) CircularProgress(20.dp)
-                OutlinedButton(refresh, Modifier.weight(1f), enabled = !refreshing && engine != null) {
+                OutlinedButton({ refresh() }, Modifier.weight(1f), enabled = !refreshing && engine != null) {
                     Icon(Lucide.RefreshCw, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Refresh", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
