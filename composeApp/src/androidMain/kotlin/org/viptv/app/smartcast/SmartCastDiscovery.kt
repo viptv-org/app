@@ -74,7 +74,7 @@ class SmartCastDiscovery(
 
     companion object {
         fun defaultProbe(native: SmartCastNative): suspend (String) -> VizioTv? {
-            val probe = SmartCastProbe()
+            val probe by lazy { SmartCastProbe() }
             return { origin ->
                 probe.deviceInfo(origin)?.let { body ->
                     native.deviceinfoName(body)?.let { VizioTv(it, SmartCastTransport.canonicalOrigin(origin)) }
