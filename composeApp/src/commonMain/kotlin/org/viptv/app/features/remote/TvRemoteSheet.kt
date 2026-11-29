@@ -237,10 +237,10 @@ private fun RemoteKeyRow(controller: TvRemoteController, onMore: () -> Unit, pla
 
 @Composable
 private fun RemoteRoundAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(54.dp).clip(CircleShape).background(Palette.raised)
-            .pointerClickable(onClickLabel = label, shape = CircleShape, hover = null) { onClick() },
-            contentAlignment = Alignment.Center) {
+    Column(Modifier.clip(RoundedCornerShape(16.dp)).pointerClickable(onClickLabel = label) { onClick() }
+        .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(54.dp).clip(CircleShape).background(Palette.raised), contentAlignment = Alignment.Center) {
             Icon(icon, label, Modifier.size(24.dp), tint = Palette.text)
         }
         Text(label, color = Palette.secondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
