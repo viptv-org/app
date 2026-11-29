@@ -33,6 +33,7 @@ import coil3.compose.LocalPlatformContext
 import com.composables.icons.lucide.Cast
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.*
+import kotlinx.serialization.Serializable
 import org.viptv.app.components.AppBasicTextField
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.LocalReducedMotion
@@ -49,7 +50,8 @@ import org.viptv.app.features.entry.DeviceTitle
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.VizioPairingChallenge
 
-data class VizioTv(val name: String, val origin: String)
+@Serializable
+data class VizioTv(val name: String, val origin: String, val model: String? = null)
 
 internal sealed interface VizioSetupStep {
     data object Intro : VizioSetupStep

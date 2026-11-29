@@ -3,8 +3,11 @@ package org.viptv.app
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.viptv.app.features.remote.RemoteApp
 import org.viptv.app.features.remote.TvRemoteController
 import org.viptv.app.features.remote.VizioRemoteEngine
 import org.viptv.app.features.remote.remoteSwipeKey
@@ -38,6 +41,7 @@ class TvRemoteControllerTest {
         put("nameSpace", 4)
         put("message", receiverUrl)
     }
+    private fun keyInput(name: String) = "key" to buildJsonObject { put("key", name) }
 
     @Test fun openingPingsAndComingOnlineEnablesKeys() = runTest {
         val engine = FakeEngine()
@@ -173,6 +177,45 @@ class TvRemoteControllerTest {
         assertEquals(listOf(ping), engine.operations)
         assertEquals("Sign in to your server to open VIPTV on the TV.", controller.launchError)
         assertFalse(controller.canLaunch)
+    }
+
+    @Test fun launchingAnAppSendsItsVizioConfig() = runTest {
+        val engine = FakeEngine()
+        val controller = TvRemoteController({ engine }, this, receiverUrl)
+        controller.open(); advanceUntilIdle()
+        controller.launchApp(RemoteApp("Netflix", "1", 3)); advanceUntilIdle()
+        assertEquals("launchApp" to buildJsonObject { put("appId", "1"); put("nameSpace", 3) }, engine.operations.last())
+        assertEquals("Netflix is opening on the TV.", controller.appNotice)
+    }
+
+    @Test fun theTransportAndPowerActionsSendTheirKeys() = runTest {
+        val engine = FakeEngine()
+        val controller = TvRemoteController({ engine }, this, receiverUrl)
+        controller.open(); advanceUntilIdle()
+        controller.volumeUp()
+        controller.volumeDown()
+        controller.mute()
+        controller.powerOff()
+        advanceUntilIdle()
+        assertEquals(listOf(ping, keyInput("VOL_UP"), keyInput("VOL_DOWN"), keyInput("MUTE_TOGGLE"), keyInput("POW_OFF")),
+            engine.operations)
+    }
+
+    @Test fun inputsAreListedAndTheChosenOneIsSet() = runTest {
+        val engine = FakeEngine()
+        engine.outputs += complete()
+        engine.outputs += VizioControllerOutput(VizioControllerOutputKind.COMPLETE, null, null, mapOf("inputs" to buildJsonArray {
+            addJsonObject { put("cname", "HDMI-1"); put("name", "HDMI-1"); put("metaName", "Xbox"); put("current", false) }
+            addJsonObject { put("cname", "HDMI-2"); put("name", "HDMI-2"); put("metaName", "PS5"); put("current", true) }
+        }), null, false)
+        val controller = TvRemoteController({ engine }, this, receiverUrl)
+        controller.open(); advanceUntilIdle()
+        controller.openInputs(); advanceUntilIdle()
+        assertTrue(controller.inputsOpen)
+        assertEquals(listOf("Xbox", "PS5"), controller.inputList?.map { it.metaName })
+        controller.selectInput("HDMI-1"); advanceUntilIdle()
+        assertFalse(controller.inputsOpen)
+        assertEquals("setInput" to buildJsonObject { put("input", "HDMI-1") }, engine.operations.last())
     }
 
     @Test fun retryRechecksReachabilityAfterAFailure() = runTest {

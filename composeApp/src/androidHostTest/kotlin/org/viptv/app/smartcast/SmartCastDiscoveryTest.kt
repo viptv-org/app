@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.viptv.app.features.settings.VizioTv
@@ -92,12 +93,18 @@ class SmartCastDiscoveryTest {
         assertEquals(listOf("https://200.0.0.7:7345"), results.map { it.origin })
     }
 
-    @Test fun audioDevicesAreNotListedAsTelevisions() {
-        assertTrue(isAudioDevice("""{"ITEMS":[{"VALUE":{"SETTINGS_ROOT":"audio_settings","CAST_NAME":"Soundbar"}}]}"""))
-        assertTrue(isAudioDevice("""{"ITEM":{"VALUE":{"SETTINGS_ROOT":"audio_settings"}}}"""))
-        assertFalse(isAudioDevice("""{"ITEMS":[{"VALUE":{"SETTINGS_ROOT":"tv_settings","CAST_NAME":"Living Room"}}]}"""))
-        assertFalse(isAudioDevice("""{"ITEMS":[{"VALUE":{"CAST_NAME":"Living Room"}}]}"""))
-        assertFalse(isAudioDevice("not json"))
+    @Test fun deviceinfoSeparatesTelevisionsFromSpeakersAndKeepsTheModel() {
+        val speaker = smartCastDeviceInfo("""{"ITEMS":[{"VALUE":{"SETTINGS_ROOT":"audio_settings","MODEL_NAME":"SP30-E0"}}]}""")
+        assertTrue(speaker.audio)
+        assertEquals("SP30-E0", speaker.model)
+        val tv = smartCastDeviceInfo("""{"ITEMS":[{"VALUE":{"SETTINGS_ROOT":"tv_settings","MODEL_NAME":"V4K75X-0804"}}]}""")
+        assertFalse(tv.audio)
+        assertEquals("V4K75X-0804", tv.model)
+        val bare = smartCastDeviceInfo("""{"ITEM":{"VALUE":{"SETTINGS_ROOT":"tv_settings"}}}""")
+        assertFalse(bare.audio)
+        assertNull(bare.model)
+        assertFalse(smartCastDeviceInfo("""{"ITEMS":[{"VALUE":{"CAST_NAME":"Living Room"}}]}""").audio)
+        assertFalse(smartCastDeviceInfo("not json").audio)
     }
 
     @Test fun aResponderThatDoesNotAnswerAsAVizioIsDropped() = runTest {

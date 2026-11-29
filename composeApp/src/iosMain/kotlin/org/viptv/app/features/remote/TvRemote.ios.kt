@@ -7,3 +7,6 @@ internal actual fun vizioRemoteEngine(context: PlatformContext, tvOrigin: String
 
 @Composable
 internal actual fun RemoteKeepScreenOn(active: Boolean) = Unit
+
+@Composable
+internal actual fun RemoteHardwareVolume(enabled: Boolean, onUp: () -> Unit, onDown: () -> Unit) = Unit

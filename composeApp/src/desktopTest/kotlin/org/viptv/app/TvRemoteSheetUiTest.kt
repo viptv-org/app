@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Rule
 import org.viptv.app.features.remote.RemoteHeaderButton
 import org.viptv.app.features.remote.TvRemoteOverlay
@@ -33,12 +34,13 @@ class TvRemoteSheetUiTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val tv = VizioTv("Living Room", "https://192.168.1.20:7345")
+    private val bedroom = VizioTv("Bedroom", "https://192.168.1.21:7345", "V4K55X-0804")
 
     private class FakeEngine(vararg outputs: VizioControllerOutput) : VizioRemoteEngine {
-        val operations = mutableListOf<String>()
+        val operations = mutableListOf<Pair<String, JsonObject>>()
         private val queue = ArrayDeque(outputs.toList())
         override suspend fun run(operation: String, input: JsonObject): VizioControllerOutput {
-            operations += operation
+            operations += operation to input
             return if (queue.isEmpty()) complete() else queue.removeFirst()
         }
         override fun close() = Unit
@@ -51,21 +53,21 @@ class TvRemoteSheetUiTest {
         }
         val probe = Probe(scene)
         try {
-            probe.await("the connected status") { probe.has("Connected · 192.168.1.20:7345") }
+            probe.await("the connected sheet") { probe.has("Vizio TV") }
             assertTrue(probe.has("Living Room"), probe.texts().toString())
-            assertTrue(probe.has("Open VIPTV on TV"), probe.texts().toString())
-            assertTrue(probe.has("Buttons"), probe.texts().toString())
-            assertTrue(probe.has("Swipe"), probe.texts().toString())
-            assertTrue(probe.has("Back"), probe.texts().toString())
-            assertTrue(probe.has("Play"), probe.texts().toString())
-            assertTrue(probe.has("Pause"), probe.texts().toString())
-            assertTrue(probe.has("Volume"), probe.texts().toString())
+            assertTrue(probe.has("Watch VIPTV on this TV"), probe.texts().toString())
+            for (control in listOf("Netflix", "YouTube", "Prime", "Hulu", "Input", "Menu", "Home", "Play", "More", "OK")) {
+                assertTrue(probe.has(control), "missing $control in ${probe.texts()}")
+            }
+            for (control in listOf("Back", "Mute", "Volume up", "Volume down")) {
+                assertTrue(control in probe.contents(), "missing $control in ${probe.contents()}")
+            }
             probe.click("OK")
-            probe.await("the OK key") { engine.operations.any { it == "key" } }
+            probe.await("the OK key") { engine.operations.any { it.first == "key" && it.second["key"]?.jsonPrimitive?.content == "OK" } }
         } finally { scene.close() }
     }
 
-    @Test fun anUnreachableTvShowsTheOfflineCardInsteadOfTheLaunchButton() {
+    @Test fun anUnreachableTvShowsTheOfflineCard() {
         val engine = FakeEngine(error(VizioFailureKind.TRANSPORT))
         val scene = scene(390, 844) { scope ->
             TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}) { engine }
@@ -73,11 +75,10 @@ class TvRemoteSheetUiTest {
         val probe = Probe(scene)
         try {
             probe.await("the offline card") { probe.has("Can't reach Living Room") }
-            assertTrue(probe.has("Not reachable"), probe.texts().toString())
             assertTrue(probe.has("Turn the TV on and check it's on the same Wi-Fi as this phone."), probe.texts().toString())
             assertTrue(probe.has("Try again"), probe.texts().toString())
             assertTrue(probe.has("Pair again"), probe.texts().toString())
-            assertFalse(probe.has("Open VIPTV on TV"), probe.texts().toString())
+            assertFalse(probe.has("Watch VIPTV on this TV"), probe.texts().toString())
         } finally { scene.close() }
     }
 
@@ -88,8 +89,8 @@ class TvRemoteSheetUiTest {
         }
         val probe = Probe(scene)
         try {
-            probe.await("the connected status") { probe.has("Connected · 192.168.1.20:7345") }
-            probe.click("Open VIPTV on TV")
+            probe.await("the connected sheet") { probe.has("Vizio TV") }
+            probe.click("Watch VIPTV on this TV")
             probe.await("the launch failure") { probe.has("The TV didn't open VIPTV. Try again.") }
             assertEquals(3, engine.operations.size, engine.operations.toString())
         } finally { scene.close() }
@@ -102,9 +103,9 @@ class TvRemoteSheetUiTest {
         }
         val probe = Probe(scene)
         try {
-            probe.await("the connected status") { probe.has("Connected · 192.168.1.20:7345") }
+            probe.await("the connected sheet") { probe.has("Vizio TV") }
             assertTrue(probe.has("Sign in to your server to open VIPTV on the TV."), probe.texts().toString())
-            assertFalse(probe.has("Open VIPTV on TV"), probe.texts().toString())
+            assertFalse(probe.has("Watch VIPTV on this TV"), probe.texts().toString())
         } finally { scene.close() }
     }
 
@@ -122,7 +123,7 @@ class TvRemoteSheetUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun swipeModeReplacesTheDpadWithTheTouchpad() {
+    @Test fun swipeModeLivesInMoreAndReplacesTheDpad() {
         val engine = FakeEngine()
         val swipe = mutableStateOf(false)
         val scene = scene(390, 844) { scope ->
@@ -130,9 +131,61 @@ class TvRemoteSheetUiTest {
         }
         val probe = Probe(scene)
         try {
-            probe.await("the connected status") { probe.has("Connected · 192.168.1.20:7345") }
+            probe.await("the connected sheet") { probe.has("Vizio TV") }
+            probe.click("More")
+            probe.await("the more panel") { probe.has("More controls") }
             probe.click("Swipe")
+            probe.click("Done")
             probe.await("the touchpad") { probe.has("Swipe to move · Tap for OK") }
+        } finally { scene.close() }
+    }
+
+    @Test fun anAppTileLaunchesItsVizioConfig() {
+        val engine = FakeEngine()
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}) { engine }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the connected sheet") { probe.has("Vizio TV") }
+            probe.click("Netflix")
+            probe.await("the Netflix launch") { engine.operations.any { it.first == "launchApp" && it.second["appId"]?.jsonPrimitive?.content == "1" && it.second["nameSpace"]?.jsonPrimitive?.content == "3" } }
+        } finally { scene.close() }
+    }
+
+    @Test fun theHeaderOpensThePickerAndSelectingSwitchesTheTv() {
+        val engine = FakeEngine()
+        var selected: VizioTv? = null
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {},
+                devices = listOf(tv, bedroom), onSelectDevice = { selected = it }) { engine }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the connected sheet") { probe.has("Vizio TV") }
+            probe.click("Living Room")
+            probe.await("the device picker") { probe.has("Paired devices") && probe.has("Bedroom") }
+            probe.click("Bedroom")
+            assertEquals("Bedroom", selected?.name)
+        } finally { scene.close() }
+    }
+
+    @Test fun deviceDetailsOfferForget() {
+        val engine = FakeEngine()
+        var forgotten: VizioTv? = null
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {},
+                devices = listOf(tv, bedroom), onForgetDevice = { forgotten = it }) { engine }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the connected sheet") { probe.has("Vizio TV") }
+            probe.click("Living Room")
+            probe.await("the device picker") { probe.has("Paired devices") }
+            probe.clickContent("About Bedroom")
+            probe.await("the details") { probe.has("Address") }
+            probe.click("Forget")
+            assertEquals("Bedroom", forgotten?.name)
         } finally { scene.close() }
     }
 

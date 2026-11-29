@@ -12,11 +12,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import org.viptv.engine.wire.VizioControllerOutput
 import org.viptv.engine.wire.VizioControllerOutputKind
 import org.viptv.engine.wire.VizioFailure
 import org.viptv.engine.wire.VizioFailureKind
+import org.viptv.engine.wire.VizioInputInfo
 import org.viptv.engine.wire.VizioRemoteKey
 
 internal const val remoteQueueLimit = 8
@@ -43,7 +45,12 @@ internal class TvRemoteController(
     var checking by mutableStateOf(false); private set
     var launching by mutableStateOf(false); private set
     var launchError by mutableStateOf<String?>(null); private set
+    var appNotice by mutableStateOf<String?>(null); private set
     var pendingKeys by mutableIntStateOf(0); private set
+    var inputsOpen by mutableStateOf(false); private set
+    var inputList by mutableStateOf<List<VizioInputInfo>?>(null); private set
+    var inputBusy by mutableStateOf(false); private set
+    var inputError by mutableStateOf<String?>(null); private set
 
     val canLaunch: Boolean get() = receiverUrl.isNotBlank()
 
@@ -59,6 +66,11 @@ internal class TvRemoteController(
         checking = false
         launching = false
         launchError = null
+        appNotice = null
+        inputsOpen = false
+        inputList = null
+        inputBusy = false
+        inputError = null
         engine = engineFactory()
         reachable()
     }
@@ -70,6 +82,11 @@ internal class TvRemoteController(
         checking = false
         launching = false
         launchError = null
+        appNotice = null
+        inputsOpen = false
+        inputList = null
+        inputBusy = false
+        inputError = null
         releaseSession()
     }
 
@@ -93,6 +110,11 @@ internal class TvRemoteController(
         }
         return true
     }
+
+    fun powerOff() { key(VizioRemoteKey.POW_OFF) }
+    fun mute() { key(VizioRemoteKey.MUTE_TOGGLE) }
+    fun volumeUp() { key(VizioRemoteKey.VOL_UP) }
+    fun volumeDown() { key(VizioRemoteKey.VOL_DOWN) }
 
     fun launchOnTv() {
         if (!online || checking || launching) return
@@ -129,6 +151,92 @@ internal class TvRemoteController(
                 if (!accepted && ticket == epoch && online) launchError = remoteLaunchFailedMessage
             } finally {
                 if (ticket == epoch) launching = false
+            }
+        }
+    }
+
+    fun launchApp(app: RemoteApp) {
+        if (!online || checking) return
+        appNotice = null
+        val ticket = epoch
+        scope.launch {
+            val output = run(ticket, "launchApp", buildJsonObject {
+                put("appId", app.appId)
+                put("nameSpace", app.nameSpace)
+            }) ?: return@launch
+            if (ticket != epoch) return@launch
+            when (output.kind) {
+                VizioControllerOutputKind.COMPLETE -> appNotice = "${app.label} is opening on the TV."
+                VizioControllerOutputKind.ERROR -> {
+                    appNotice = "The TV didn't open ${app.label}."
+                    if (output.error?.kind == VizioFailureKind.TRANSPORT) online = false
+                }
+                VizioControllerOutputKind.REQUEST -> Unit
+            }
+        }
+    }
+
+    fun dismissAppNotice() { appNotice = null }
+
+    fun openInputs() {
+        if (!online || checking) return
+        inputsOpen = true
+        inputList = null
+        inputError = null
+        loadInputs()
+    }
+
+    fun closeInputs() { inputsOpen = false }
+
+    fun loadInputs() {
+        if (inputBusy || !online) return
+        inputBusy = true
+        inputError = null
+        val ticket = epoch
+        scope.launch {
+            try {
+                val output = run(ticket, "getInputs") ?: return@launch
+                if (ticket != epoch) return@launch
+                when (output.kind) {
+                    VizioControllerOutputKind.COMPLETE -> {
+                        inputList = output.result?.get("inputs")
+                            ?.let { element -> runCatching { remoteJson.decodeFromJsonElement<List<VizioInputInfo>>(element) }.getOrNull() }
+                            ?: emptyList()
+                    }
+                    VizioControllerOutputKind.ERROR -> {
+                        inputError = "The TV didn't list its inputs."
+                        if (output.error?.kind == VizioFailureKind.TRANSPORT) online = false
+                    }
+                    VizioControllerOutputKind.REQUEST -> Unit
+                }
+            } finally {
+                if (ticket == epoch) inputBusy = false
+            }
+        }
+    }
+
+    fun selectInput(cname: String) {
+        if (!online || inputBusy) return
+        inputBusy = true
+        inputError = null
+        val ticket = epoch
+        scope.launch {
+            try {
+                val output = run(ticket, "setInput", buildJsonObject { put("input", cname) }) ?: return@launch
+                if (ticket != epoch) return@launch
+                when (output.kind) {
+                    VizioControllerOutputKind.COMPLETE -> {
+                        inputsOpen = false
+                        inputList = null
+                    }
+                    VizioControllerOutputKind.ERROR -> {
+                        inputError = "The TV didn't switch input."
+                        if (output.error?.kind == VizioFailureKind.TRANSPORT) online = false
+                    }
+                    VizioControllerOutputKind.REQUEST -> Unit
+                }
+            } finally {
+                if (ticket == epoch) inputBusy = false
             }
         }
     }
