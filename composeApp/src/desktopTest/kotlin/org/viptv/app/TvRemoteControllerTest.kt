@@ -33,7 +33,11 @@ class TvRemoteControllerTest {
     private val receiverUrl = "https://example.invalid/tv/?platform=vizio"
     private val ping = "pingAuth" to JsonObject(emptyMap())
     private val up = "key" to buildJsonObject { put("key", "UP") }
-    private val launchInput = buildJsonObject { put("url", receiverUrl) }
+    private fun launchInput(appId: String) = "launchApp" to buildJsonObject {
+        put("appId", appId)
+        put("nameSpace", 4)
+        put("message", receiverUrl)
+    }
 
     @Test fun openingPingsAndComingOnlineEnablesKeys() = runTest {
         val engine = FakeEngine()
@@ -98,13 +102,77 @@ class TvRemoteControllerTest {
         assertTrue(controller.online, "a rejected command alone is not an offline TV")
     }
 
-    @Test fun launchOnTvSendsTheReceiverConjure() = runTest {
+    @Test fun launchOnTvTriesTheVizioOsWebviewFirstAndStopsWhenItIsAccepted() = runTest {
         val engine = FakeEngine()
         val controller = TvRemoteController({ engine }, this, receiverUrl)
         controller.open(); advanceUntilIdle()
         controller.launchOnTv(); advanceUntilIdle()
-        assertTrue(engine.operations.any { it.first == "launchConjure" && it.second == launchInput }, engine.operations.toString())
+        assertEquals(listOf(ping, launchInput("3001")), engine.operations)
+        assertNull(controller.launchError)
         assertFalse(controller.launching)
+    }
+
+    @Test fun launchOnTvFallsBackToTheLegacyConjureAppWhenTheTvRefusesTheWebview() = runTest {
+        val engine = FakeEngine().apply {
+            outputs += complete()
+            outputs += error(VizioFailureKind.INVALIDPARAMETER)
+            outputs += complete()
+        }
+        val controller = TvRemoteController({ engine }, this, receiverUrl)
+        controller.open(); advanceUntilIdle()
+        controller.launchOnTv(); advanceUntilIdle()
+        assertEquals(listOf(ping, launchInput("3001"), launchInput("17")), engine.operations)
+        assertNull(controller.launchError)
+        assertTrue(controller.online)
+    }
+
+    @Test fun aRejectedLauncherNeverOfflinesTheTv() = runTest {
+        val engine = FakeEngine().apply {
+            outputs += complete()
+            outputs += error(VizioFailureKind.HTTPSTATUS)
+            outputs += complete()
+        }
+        val controller = TvRemoteController({ engine }, this, receiverUrl)
+        controller.open(); advanceUntilIdle()
+        controller.launchOnTv(); advanceUntilIdle()
+        assertTrue(controller.online)
+        assertNull(controller.launchError)
+    }
+
+    @Test fun everyRefusedLauncherIsReportedInsteadOfDoingNothing() = runTest {
+        val engine = FakeEngine().apply {
+            outputs += complete()
+            outputs += error(VizioFailureKind.INVALIDPARAMETER)
+            outputs += error(VizioFailureKind.INVALIDPARAMETER)
+        }
+        val controller = TvRemoteController({ engine }, this, receiverUrl)
+        controller.open(); advanceUntilIdle()
+        controller.launchOnTv(); advanceUntilIdle()
+        assertEquals("The TV didn't open VIPTV. Try again.", controller.launchError)
+        assertTrue(controller.online)
+        assertFalse(controller.launching)
+    }
+
+    @Test fun aTransportFailureDuringLaunchGoesOffline() = runTest {
+        val engine = FakeEngine().apply {
+            outputs += complete()
+            outputs += error(VizioFailureKind.TRANSPORT)
+        }
+        val controller = TvRemoteController({ engine }, this, receiverUrl)
+        controller.open(); advanceUntilIdle()
+        controller.launchOnTv(); advanceUntilIdle()
+        assertFalse(controller.online)
+        assertNull(controller.launchError)
+    }
+
+    @Test fun anEmptyReceiverUrlIsNeverLaunched() = runTest {
+        val engine = FakeEngine()
+        val controller = TvRemoteController({ engine }, this, "")
+        controller.open(); advanceUntilIdle()
+        controller.launchOnTv(); advanceUntilIdle()
+        assertEquals(listOf(ping), engine.operations)
+        assertEquals("Sign in to your server to open VIPTV on the TV.", controller.launchError)
+        assertFalse(controller.canLaunch)
     }
 
     @Test fun retryRechecksReachabilityAfterAFailure() = runTest {
