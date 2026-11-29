@@ -28,7 +28,7 @@ internal class SmartCastProbe(
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
-        .connectTimeout(400, TimeUnit.MILLISECONDS)
+        .connectTimeout(700, TimeUnit.MILLISECONDS)
         .readTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .writeTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .build()
