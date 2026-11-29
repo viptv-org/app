@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,10 +111,20 @@ private fun BoxScope.RemoteSheet(
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         RemoteHeader(tv, controller, dismiss)
         if (controller.online || controller.checking) {
-            Button({ controller.launchOnTv() }, enabled = controller.online && !controller.launching,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Palette.accent, contentColor = Color(0xFF15130F))) {
-                Text("Open VIPTV on TV", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (controller.canLaunch) {
+                    Button({ controller.launchOnTv() }, enabled = controller.online && !controller.launching,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Palette.accent, contentColor = Color(0xFF15130F))) {
+                        Text(if (controller.launching) "Opening VIPTV…" else "Open VIPTV on TV", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    }
+                    controller.launchError?.let {
+                        Text(it, color = Palette.secondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    }
+                } else {
+                    Text(remoteNoServerMessage, color = Palette.secondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+                }
             }
         } else {
             RemoteOfflineCard(tv.name, controller::retry, onPairAgain)

@@ -1,5 +1,6 @@
 package org.viptv.app.smartcast
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -63,5 +64,39 @@ class SmartCastDiscoveryTest {
         val discovery = SmartCastDiscovery(FakeNative(emptyList()), { origin -> probed += origin; null })
         discovery.probe("200.0.0.9")
         assertEquals(listOf("https://200.0.0.9:7345"), probed)
+    }
+
+    @Test fun theScanAsksTheCurrentPortBeforeTheLegacyOne() = runTest {
+        val probed = mutableListOf<String>()
+        val discovery = SmartCastDiscovery(
+            FakeNative(listOf(candidate("200.0.2.1", 9000), candidate("200.0.2.1", 7345))),
+            { origin -> probed += origin; null },
+        )
+        discovery.search("200.0.2")
+        assertEquals(listOf("https://200.0.2.1:7345", "https://200.0.2.1:9000"), probed)
+    }
+
+    @Test fun anSsdpResponderIsProbedBeforeTheSubnetScanFinishes() = runTest {
+        val found = mutableListOf<String>()
+        val discovery = SmartCastDiscovery(
+            FakeNative((1..254).map { candidate("200.0.1.$it", 7345) }),
+            { origin ->
+                if (origin.contains("200.0.0.7")) VizioTv("Responder", SmartCastTransport.canonicalOrigin(origin)) else { delay(100); null }
+            },
+            responders = { listOf("200.0.0.7") },
+        )
+        val results = discovery.search("200.0.0") { found += it.origin }
+        assertEquals(listOf("https://200.0.0.7:7345"), found)
+        assertEquals(listOf("https://200.0.0.7:7345"), results.map { it.origin })
+    }
+
+    @Test fun aResponderThatDoesNotAnswerAsAVizioIsDropped() = runTest {
+        val discovery = SmartCastDiscovery(
+            FakeNative(emptyList()),
+            { origin -> if (origin.contains(":9000")) VizioTv("Legacy", origin) else null },
+            responders = { listOf("200.0.0.8") },
+        )
+        val results = discovery.search("200.0.0")
+        assertEquals(listOf("https://200.0.0.8:9000"), results.map { it.origin })
     }
 }

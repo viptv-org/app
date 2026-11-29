@@ -81,6 +81,33 @@ class TvRemoteSheetUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun aRefusedLaunchSaysSoInsteadOfDoingNothing() {
+        val engine = FakeEngine(complete(), error(VizioFailureKind.INVALIDPARAMETER), error(VizioFailureKind.INVALIDPARAMETER))
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}) { engine }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the connected status") { probe.has("Connected · 192.168.1.20:7345") }
+            probe.click("Open VIPTV on TV")
+            probe.await("the launch failure") { probe.has("The TV didn't open VIPTV. Try again.") }
+            assertEquals(3, engine.operations.size, engine.operations.toString())
+        } finally { scene.close() }
+    }
+
+    @Test fun aRemoteWithoutAServerExplainsItCannotOpenTheTv() {
+        val engine = FakeEngine()
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "", false, {}, scope, {}) { engine }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the connected status") { probe.has("Connected · 192.168.1.20:7345") }
+            assertTrue(probe.has("Sign in to your server to open VIPTV on the TV."), probe.texts().toString())
+            assertFalse(probe.has("Open VIPTV on TV"), probe.texts().toString())
+        } finally { scene.close() }
+    }
+
     @Test fun pairAgainFromTheOfflineCardInvokesTheRecovery() {
         val engine = FakeEngine(error(VizioFailureKind.TRANSPORT))
         var paired = 0
