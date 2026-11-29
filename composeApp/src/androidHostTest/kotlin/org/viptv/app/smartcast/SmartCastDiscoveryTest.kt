@@ -3,6 +3,8 @@ package org.viptv.app.smartcast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.engine.wire.VizioDiscoveryCandidate
@@ -88,6 +90,14 @@ class SmartCastDiscoveryTest {
         val results = discovery.search("200.0.0") { found += it.origin }
         assertEquals(listOf("https://200.0.0.7:7345"), found)
         assertEquals(listOf("https://200.0.0.7:7345"), results.map { it.origin })
+    }
+
+    @Test fun audioDevicesAreNotListedAsTelevisions() {
+        assertTrue(isAudioDevice("""{"ITEMS":[{"VALUE":{"SETTINGS_ROOT":"audio_settings","CAST_NAME":"Soundbar"}}]}"""))
+        assertTrue(isAudioDevice("""{"ITEM":{"VALUE":{"SETTINGS_ROOT":"audio_settings"}}}"""))
+        assertFalse(isAudioDevice("""{"ITEMS":[{"VALUE":{"SETTINGS_ROOT":"tv_settings","CAST_NAME":"Living Room"}}]}"""))
+        assertFalse(isAudioDevice("""{"ITEMS":[{"VALUE":{"CAST_NAME":"Living Room"}}]}"""))
+        assertFalse(isAudioDevice("not json"))
     }
 
     @Test fun aResponderThatDoesNotAnswerAsAVizioIsDropped() = runTest {
