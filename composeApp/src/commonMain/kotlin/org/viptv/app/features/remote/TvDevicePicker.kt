@@ -115,7 +115,8 @@ private fun DeviceRow(device: VizioTv, selected: Boolean, offline: Boolean, sele
             )
         }
         if (selected) {
-            Box(Modifier.size(26.dp).clip(CircleShape).background(Palette.accent), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(26.dp).clip(CircleShape)
+                .background(Palette.accent), contentAlignment = Alignment.Center) {
                 Icon(Lucide.Check, "Selected", Modifier.size(16.dp), tint = RemoteOnLight)
             }
         }
