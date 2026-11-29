@@ -81,7 +81,7 @@ class SmartCastDiscoveryTest {
         val discovery = SmartCastDiscovery(
             FakeNative((1..254).map { candidate("200.0.1.$it", 7345) }),
             { origin ->
-                if (origin.contains("200.0.0.7")) VizioTv("Responder", origin) else { delay(100); null }
+                if (origin.contains("200.0.0.7")) VizioTv("Responder", SmartCastTransport.canonicalOrigin(origin)) else { delay(100); null }
             },
             responders = { listOf("200.0.0.7") },
         )
