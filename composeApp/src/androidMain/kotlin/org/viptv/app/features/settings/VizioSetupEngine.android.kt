@@ -14,12 +14,15 @@ import coil3.PlatformContext
 import java.net.Inet4Address
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
+import org.viptv.app.smartcast.MdnsDiscovery
 import org.viptv.app.smartcast.NativeSmartCast
 import org.viptv.app.smartcast.SmartCastClient
 import org.viptv.app.smartcast.SmartCastDiscovery
@@ -59,12 +62,13 @@ internal class AndroidVizioSetupEngine(
     private val context: Context,
     private val injectedDiscovery: SmartCastDiscovery? = null,
     private val ssdp: SsdpDiscovery = SsdpDiscovery(),
+    private val mdns: MdnsDiscovery = MdnsDiscovery(context),
 ) : VizioSetupEngine {
     private val tokens = SmartCastTokenStore(context)
     private val deviceId = smartCastDeviceId(context)
     private val native = NativeSmartCast
     private val discovery = injectedDiscovery
-        ?: SmartCastDiscovery(native, SmartCastDiscovery.defaultProbe(native)) { ssdpHosts() }
+        ?: SmartCastDiscovery(native, SmartCastDiscovery.defaultProbe(native)) { fastHosts() }
 
     override suspend fun search(limit: Int, onResult: (VizioTv) -> Unit) {
         val wifi = wifiNetwork() ?: throw VizioNoLocalNetwork()
@@ -120,6 +124,12 @@ internal class AndroidVizioSetupEngine(
     }
 
     private fun localSubnet(): String? = wifiNetwork()?.subnet
+
+    private suspend fun fastHosts(): List<String> = coroutineScope {
+        val ssdpTask = async { ssdpHosts() }
+        val mdnsTask = async { mdns.hosts() }
+        (ssdpTask.await() + mdnsTask.await()).distinct()
+    }
 
     private suspend fun ssdpHosts(): List<String> {
         val wifi = wifiNetwork() ?: return emptyList()

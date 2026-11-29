@@ -7,6 +7,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.viptv.app.features.settings.VizioTv
 
 private const val scanConcurrency = 64
@@ -76,10 +81,20 @@ class SmartCastDiscovery(
         fun defaultProbe(native: SmartCastNative): suspend (String) -> VizioTv? {
             val probe by lazy { SmartCastProbe() }
             return { origin ->
-                probe.deviceInfo(origin)?.let { body ->
-                    native.deviceinfoName(body)?.let { VizioTv(it, SmartCastTransport.canonicalOrigin(origin)) }
-                }
+                val body = probe.deviceInfo(origin)
+                val name = body?.takeUnless(::isAudioDevice)?.let(native::deviceinfoName)
+                name?.let { VizioTv(it, SmartCastTransport.canonicalOrigin(origin)) }
             }
         }
     }
 }
+
+// Speakers and Crave units advertise the same service and answer deviceinfo; only
+// firmware that calls itself an audio device is excluded, so a TV without the
+// field still lists.
+internal fun isAudioDevice(body: String): Boolean = runCatching {
+    val root = smartCastJson.parseToJsonElement(body).jsonObject
+    val item = (root["ITEMS"] as? JsonArray)?.firstOrNull() as? JsonObject ?: (root["ITEM"] as? JsonObject)
+    val value = item?.get("VALUE") as? JsonObject
+    value?.get("SETTINGS_ROOT")?.jsonPrimitive?.contentOrNull == "audio_settings"
+}.getOrDefault(false)
