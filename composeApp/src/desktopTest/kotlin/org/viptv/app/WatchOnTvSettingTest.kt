@@ -58,6 +58,20 @@ class WatchOnTvSettingTest {
         assertTrue(WatchOnTvState(store).value.tipDismissed, "Re-pairing does not reset the dismissed tip")
     }
 
+    @Test fun devicesAreKeptAndSelectionSurvivesRemoval() {
+        val store = MemoryStore()
+        val state = WatchOnTvState(store)
+        state.optIn("Living Room", "https://192.0.2.10:7345")
+        state.optIn("Den", "https://192.0.2.11:9000")
+        assertEquals(2, state.devices.size, "A second pairing adds a device instead of replacing the first")
+        assertEquals("Den", state.selected?.name)
+        state.select("https://192.0.2.10:7345")
+        assertEquals("Living Room", watchOnTvValue(state.value))
+        state.remove("https://192.0.2.10:7345")
+        assertEquals("Den", state.selected?.name, "Removing the selected TV falls back to the remaining one")
+        assertEquals("Den", watchOnTvValue(WatchOnTvState(store).value))
+    }
+
     @Test fun desktopNeverOffersWatchOnTv() {
         assertFalse(watchOnTvAvailable(PlatformContext.INSTANCE), "Desktop, like iOS and web, has no Watch on TV row")
     }

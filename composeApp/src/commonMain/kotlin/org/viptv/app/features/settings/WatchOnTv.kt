@@ -8,12 +8,27 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 internal data class WatchOnTvPreferences(
+    val devices: List<VizioTv> = emptyList(),
+    val selectedOrigin: String? = null,
+    val remoteSwipe: Boolean = false,
+    val tipDismissed: Boolean = false,
+    // The single-TV record older builds wrote; read for migration and kept in sync so a downgrade still has a TV.
     val optedIn: Boolean = false,
     val tvName: String? = null,
     val tvOrigin: String? = null,
-    val remoteSwipe: Boolean = false,
-    val tipDismissed: Boolean = false,
-)
+) {
+    fun normalized(): WatchOnTvPreferences {
+        val list = when {
+            devices.isNotEmpty() -> devices
+            optedIn && tvName != null && tvOrigin != null -> listOf(VizioTv(tvName, tvOrigin))
+            else -> emptyList()
+        }
+        val selected = selectedOrigin?.takeIf { origin -> list.any { it.origin == origin } } ?: list.firstOrNull()?.origin
+        val chosen = list.firstOrNull { it.origin == selected }
+        return copy(devices = list, selectedOrigin = selected, optedIn = chosen != null,
+            tvName = chosen?.name, tvOrigin = chosen?.origin)
+    }
+}
 
 // A newer build may add remote preferences; an older build must not throw the record away.
 private val watchOnTvJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -24,30 +39,55 @@ internal fun decodeWatchOnTv(raw: String?): WatchOnTvPreferences = raw
 
 @Stable
 internal class WatchOnTvState(private val store: DeviceRecordStore) {
-    var value by mutableStateOf(decodeWatchOnTv(runCatching { store.read() }.getOrNull()))
+    var value by mutableStateOf(decodeWatchOnTv(runCatching { store.read() }.getOrNull()).normalized())
         private set
     var repairTv by mutableStateOf<VizioTv?>(null)
         private set
+    var adding by mutableStateOf(false)
+        private set
 
-    fun optIn(tvName: String, tvOrigin: String) = change(value.copy(optedIn = true, tvName = tvName, tvOrigin = tvOrigin))
+    val devices: List<VizioTv> get() = value.devices
+    val selected: VizioTv? get() = value.devices.firstOrNull { it.origin == value.selectedOrigin } ?: value.devices.firstOrNull()
 
-    fun optOut() = change(WatchOnTvPreferences())
+    fun optIn(tvName: String, tvOrigin: String) = addOrSelect(VizioTv(tvName, tvOrigin))
+
+    fun addOrSelect(tv: VizioTv) = change(value.copy(
+        devices = value.devices.filterNot { it.origin == tv.origin } + tv,
+        selectedOrigin = tv.origin,
+    ))
+
+    fun select(origin: String) {
+        if (value.devices.any { it.origin == origin }) change(value.copy(selectedOrigin = origin))
+    }
+
+    fun update(tv: VizioTv) {
+        if (value.devices.none { it.origin == tv.origin }) return
+        change(value.copy(devices = value.devices.map { if (it.origin == tv.origin) tv else it }))
+    }
+
+    fun remove(origin: String) {
+        val rest = value.devices.filterNot { it.origin == origin }
+        change(value.copy(devices = rest,
+            selectedOrigin = if (value.selectedOrigin == origin) rest.firstOrNull()?.origin else value.selectedOrigin))
+    }
+
+    fun optOut() = change(WatchOnTvPreferences(tipDismissed = value.tipDismissed))
+
+    fun beginAdd() { adding = true }
+    fun clearAdd() { adding = false }
+
+    fun beginRepair(tv: VizioTv) { repairTv = tv }
+    fun clearRepair() { repairTv = null }
+
+    fun pairedTv(): VizioTv? = selected
 
     fun dismissRemoteTip() = change(value.copy(tipDismissed = true))
 
     fun setRemoteSwipe(swipe: Boolean) = change(value.copy(remoteSwipe = swipe))
 
-    fun beginRepair(tv: VizioTv) { repairTv = tv }
-
-    fun clearRepair() { repairTv = null }
-
-    fun pairedTv(): VizioTv? = value.let { prefs ->
-        if (prefs.optedIn && prefs.tvName != null && prefs.tvOrigin != null) VizioTv(prefs.tvName, prefs.tvOrigin) else null
-    }
-
     fun change(next: WatchOnTvPreferences) {
-        value = next
-        runCatching { store.write(watchOnTvJson.encodeToString(WatchOnTvPreferences.serializer(), next)) }
+        value = next.normalized()
+        runCatching { store.write(watchOnTvJson.encodeToString(WatchOnTvPreferences.serializer(), value)) }
     }
 }
 
@@ -69,7 +109,9 @@ internal const val watchOnTvOff = "Off"
 internal const val watchOnTvSubtitle = "Use this phone as a Vizio TV remote"
 
 internal fun watchOnTvValue(preferences: WatchOnTvPreferences): String =
-    if (preferences.optedIn && preferences.tvName != null) preferences.tvName else watchOnTvOff
+    preferences.devices.firstOrNull { it.origin == preferences.selectedOrigin }?.name
+        ?: preferences.devices.firstOrNull()?.name
+        ?: watchOnTvOff
 
 // One instance for the whole app: the Settings row and the header remote button observe the same record.
 internal val LocalWatchOnTv = staticCompositionLocalOf<WatchOnTvState?> { null }

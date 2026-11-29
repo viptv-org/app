@@ -257,7 +257,7 @@ fun App(
                     fullscreen = desktopChrome && desktopFullscreen, toggleFullscreen = if (desktopChrome) toggleDesktopFullscreen else null)
                 else -> Box(Modifier.fillMaxSize()) {
                   val prefs = watchOnTvState.value
-                  val remoteTvName = prefs.tvName
+                  val remoteTvName = watchOnTvState.selected?.name
                   val remote: (@Composable () -> Unit)? =
                       if (watchOnTvPlatform && remoteTvName != null) {
                           { RemoteHeaderButton(remoteTvName, showTip = !prefs.tipDismissed, dismissTip = watchOnTvState::dismissRemoteTip, open = { remoteOpen = true }) }
@@ -390,17 +390,30 @@ fun App(
             if (remoteOpen && remoteTv != null && !television && !browser && !desktopChrome) {
                 TvRemoteOverlay(
                     tv = remoteTv,
+                    devices = watchOnTvState.devices,
                     receiverUrl = controller.connection?.accountDashboardUrl?.trimEnd('/')?.let { "$it/tv/?platform=vizio" } ?: "",
                     swipeMode = watchOnTvState.value.remoteSwipe,
                     onSwipeModeChange = watchOnTvState::setRemoteSwipe,
                     scope = scope,
                     onClose = { remoteOpen = false },
-                    onPairAgain = {
+                    onPairAgain = { chosen ->
                         remoteOpen = false
-                        watchOnTvState.beginRepair(remoteTv)
+                        watchOnTvState.beginRepair(chosen)
                         controller.navigate(Screen.Settings)
                         controller.showSettingsPage(SettingsPage("Watch on TV"))
                     },
+                    onSelectDevice = { chosen -> watchOnTvState.select(chosen.origin) },
+                    onForgetDevice = { chosen ->
+                        watchOnTvState.remove(chosen.origin)
+                        if (watchOnTvState.devices.isEmpty()) remoteOpen = false
+                    },
+                    onAddDevice = {
+                        remoteOpen = false
+                        watchOnTvState.beginAdd()
+                        controller.navigate(Screen.Settings)
+                        controller.showSettingsPage(SettingsPage("Watch on TV"))
+                    },
+                    onUpdateDevice = watchOnTvState::update,
                 )
             }
             if (state.findingSources && state.screen != Screen.Sources && state.playback == null) {

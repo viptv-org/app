@@ -18,6 +18,10 @@ internal const val remoteSwipeThresholdDp = 32
 @Composable
 internal expect fun RemoteKeepScreenOn(active: Boolean)
 
+// While the remote is open the phone's volume keys drive the TV, not media volume.
+@Composable
+internal expect fun RemoteHardwareVolume(enabled: Boolean, onUp: () -> Unit, onDown: () -> Unit)
+
 internal fun remoteSwipeKey(x: Float, y: Float, threshold: Float): VizioRemoteKey? {
     val horizontal = kotlin.math.abs(x)
     val vertical = kotlin.math.abs(y)
