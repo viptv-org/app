@@ -40,6 +40,7 @@ import org.viptv.app.components.IconButton
 import org.viptv.app.components.Motion
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.dismissScrim
+import org.viptv.app.components.frameDelay
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberOverlayMotion
@@ -321,7 +322,7 @@ private fun RemoteCircleKey(icon: ImageVector, label: String, key: VizioRemoteKe
 
 @Composable
 private fun RemoteNotice(text: String, dismiss: () -> Unit) {
-    LaunchedEffect(text) { kotlinx.coroutines.delay(2_500); dismiss() }
+    LaunchedEffect(text) { frameDelay(2_500); dismiss() }
     Text(text, color = Palette.secondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
 }
 
