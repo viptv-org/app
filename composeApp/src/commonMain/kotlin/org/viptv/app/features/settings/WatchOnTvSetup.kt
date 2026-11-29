@@ -84,7 +84,7 @@ internal fun rememberVizioSetupEngine(): VizioSetupEngine? {
 }
 
 internal const val vizioSearchLimit = 16
-private const val vizioSearchTimeoutMillis = 30_000L
+private const val vizioSearchTimeoutMillis = 12_000L
 
 internal class VizioNoLocalNetwork : Exception()
 internal class VizioNoAccess : Exception()

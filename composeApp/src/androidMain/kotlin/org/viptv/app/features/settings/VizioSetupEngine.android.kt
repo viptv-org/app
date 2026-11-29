@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
@@ -23,6 +24,7 @@ import org.viptv.app.smartcast.NativeSmartCast
 import org.viptv.app.smartcast.SmartCastClient
 import org.viptv.app.smartcast.SmartCastDiscovery
 import org.viptv.app.smartcast.SmartCastTokenStore
+import org.viptv.app.smartcast.SsdpDiscovery
 import org.viptv.app.smartcast.smartCastDeviceId
 import org.viptv.app.smartcast.smartCastDeviceName
 import org.viptv.engine.wire.VizioControllerOutputKind
@@ -55,15 +57,19 @@ internal fun vizioFinishResult(kind: VizioControllerOutputKind, failure: VizioFa
 
 internal class AndroidVizioSetupEngine(
     private val context: Context,
-    private val discovery: SmartCastDiscovery = SmartCastDiscovery(NativeSmartCast),
+    private val injectedDiscovery: SmartCastDiscovery? = null,
+    private val ssdp: SsdpDiscovery = SsdpDiscovery(),
 ) : VizioSetupEngine {
     private val tokens = SmartCastTokenStore(context)
     private val deviceId = smartCastDeviceId(context)
+    private val native = NativeSmartCast
+    private val discovery = injectedDiscovery
+        ?: SmartCastDiscovery(native, SmartCastDiscovery.defaultProbe(native)) { ssdpHosts() }
 
     override suspend fun search(limit: Int, onResult: (VizioTv) -> Unit) {
-        val subnet = localSubnet() ?: throw VizioNoLocalNetwork()
+        val wifi = wifiNetwork() ?: throw VizioNoLocalNetwork()
         if (localNetworkDenied()) throw VizioNoAccess()
-        discovery.search(subnet, limit) { onResult(it) }
+        discovery.search(wifi.subnet, limit) { onResult(it) }
     }
 
     override suspend fun probe(origin: String): VizioTv? {
@@ -113,13 +119,22 @@ internal class AndroidVizioSetupEngine(
         return context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
     }
 
-    private fun localSubnet(): String? {
+    private fun localSubnet(): String? = wifiNetwork()?.subnet
+
+    private suspend fun ssdpHosts(): List<String> {
+        val wifi = wifiNetwork() ?: return emptyList()
+        return ssdp.hosts(wifi.network, "${wifi.subnet}.255")
+    }
+
+    private class WifiLink(val network: Network, val subnet: String)
+
+    private fun wifiNetwork(): WifiLink? {
         val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return null
         val network = connectivity.allNetworks.firstOrNull {
             connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         } ?: return null
         val address = connectivity.getLinkProperties(network)?.linkAddresses
             ?.firstOrNull { it.address is Inet4Address }?.address?.hostAddress ?: return null
-        return address.substringBeforeLast('.')
+        return WifiLink(network, address.substringBeforeLast('.'))
     }
 }
