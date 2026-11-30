@@ -81,7 +81,8 @@ internal fun TvRemoteOverlay(
     var moreOpen by remember { mutableStateOf(false) }
     RemoteKeepScreenOn(true)
     RemoteHardwareVolume(controller.online, controller::volumeUp, controller::volumeDown)
-    Box(Modifier.fillMaxSize().background(Palette.background)) {
+    Box(Modifier.fillMaxSize().background(Palette.background)
+        .pointerClickable(interactionSource = null, indication = null) {}) {
         RemotePage(tv, controller, swipeMode, onClose,
             onDevices = { pickerOpen = true }, onMore = { moreOpen = true }, onPairAgain = { onPairAgain(tv) })
         if (moreOpen) RemoteMorePanel(controller, swipeMode, onSwipeModeChange,
