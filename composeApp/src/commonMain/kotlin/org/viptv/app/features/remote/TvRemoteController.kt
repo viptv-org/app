@@ -155,14 +155,15 @@ internal class TvRemoteController(
         }
     }
 
-    fun launchApp(app: RemoteApp) {
+    fun launchApp(app: RemoteApp, chipset: String? = null) {
         if (!online || checking) return
         appNotice = null
+        val payload = app.payloadFor(chipset)
         val ticket = epoch
         scope.launch {
             val output = run(ticket, "launchApp", buildJsonObject {
-                put("appId", app.appId)
-                put("nameSpace", app.nameSpace)
+                put("appId", payload.appId)
+                put("nameSpace", payload.nameSpace)
             }) ?: return@launch
             if (ticket != epoch) return@launch
             when (output.kind) {

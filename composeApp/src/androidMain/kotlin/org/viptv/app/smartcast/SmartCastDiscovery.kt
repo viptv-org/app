@@ -84,13 +84,13 @@ class SmartCastDiscovery(
                 val body = probe.deviceInfo(origin)
                 val details = body?.let(::smartCastDeviceInfo)
                 val name = if (details == null || details.audio) null else native.deviceinfoName(body)
-                name?.let { VizioTv(it, SmartCastTransport.canonicalOrigin(origin), details?.model) }
+                name?.let { VizioTv(it, SmartCastTransport.canonicalOrigin(origin), details?.model, details?.chipset) }
             }
         }
     }
 }
 
-internal data class SmartCastDeviceInfo(val model: String?, val audio: Boolean)
+internal data class SmartCastDeviceInfo(val model: String?, val chipset: String?, val audio: Boolean)
 
 // Speakers and Crave units advertise the same service and answer deviceinfo; only
 // firmware that calls itself an audio device is excluded, so a TV without the
@@ -99,8 +99,15 @@ internal fun smartCastDeviceInfo(body: String): SmartCastDeviceInfo = runCatchin
     val root = smartCastJson.parseToJsonElement(body).jsonObject
     val item = (root["ITEMS"] as? JsonArray)?.firstOrNull() as? JsonObject ?: (root["ITEM"] as? JsonObject)
     val value = item?.get("VALUE") as? JsonObject
+    val binaries = value?.get("BINARIES") as? JsonObject
+    val chipset = binaries?.values
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        ?.mapNotNull { Regex("(?i)mtk?(\\d{4})").find(it)?.groupValues?.get(1) }
+        ?.firstOrNull()
+        ?.let { "MT$it" }
     SmartCastDeviceInfo(
         model = (value?.get("MODEL_NAME") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty),
+        chipset = chipset,
         audio = (value?.get("SETTINGS_ROOT") as? JsonPrimitive)?.contentOrNull == "audio_settings",
     )
-}.getOrDefault(SmartCastDeviceInfo(null, false))
+}.getOrDefault(SmartCastDeviceInfo(null, null, false))

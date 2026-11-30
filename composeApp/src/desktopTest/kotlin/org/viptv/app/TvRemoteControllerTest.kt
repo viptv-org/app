@@ -8,6 +8,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.viptv.app.features.remote.RemoteApp
+import org.viptv.app.features.remote.RemoteAppPayload
 import org.viptv.app.features.remote.TvRemoteController
 import org.viptv.app.features.remote.VizioRemoteEngine
 import org.viptv.app.features.remote.remoteSwipeKey
@@ -183,9 +184,19 @@ class TvRemoteControllerTest {
         val engine = FakeEngine()
         val controller = TvRemoteController({ engine }, this, receiverUrl)
         controller.open(); advanceUntilIdle()
-        controller.launchApp(RemoteApp("Netflix", "1", 3)); advanceUntilIdle()
+        controller.launchApp(RemoteApp("Netflix", RemoteAppPayload("1", 3))); advanceUntilIdle()
         assertEquals("launchApp" to buildJsonObject { put("appId", "1"); put("nameSpace", 3) }, engine.operations.last())
         assertEquals("Netflix is opening on the TV.", controller.appNotice)
+    }
+
+    @Test fun aChipsetOverridesTheAppPayload() = runTest {
+        val prime = RemoteApp("Prime", RemoteAppPayload("4", 2),
+            byChipset = mapOf("MT5586" to RemoteAppPayload("3", 3)))
+        val engine = FakeEngine()
+        val controller = TvRemoteController({ engine }, this, receiverUrl)
+        controller.open(); advanceUntilIdle()
+        controller.launchApp(prime, "MT5586"); advanceUntilIdle()
+        assertEquals("launchApp" to buildJsonObject { put("appId", "3"); put("nameSpace", 3) }, engine.operations.last())
     }
 
     @Test fun theTransportAndPowerActionsSendTheirKeys() = runTest {

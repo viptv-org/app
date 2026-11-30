@@ -153,6 +153,19 @@ class TvRemoteSheetUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun primeUsesTheChipsetPayload() {
+        val engine = FakeEngine()
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(bedroom.copy(chipset = "MT5586"), "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}) { engine }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the connected sheet") { probe.has("V4K55X-0804") }
+            probe.click("Prime")
+            probe.await("the Prime launch") { engine.operations.any { it.first == "launchApp" && it.second["appId"]?.jsonPrimitive?.content == "3" && it.second["nameSpace"]?.jsonPrimitive?.content == "3" } }
+        } finally { scene.close() }
+    }
+
     @Test fun theHeaderOpensThePickerAndSelectingSwitchesTheTv() {
         val engine = FakeEngine()
         var selected: VizioTv? = null
