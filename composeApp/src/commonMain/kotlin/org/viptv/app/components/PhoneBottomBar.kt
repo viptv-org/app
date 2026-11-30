@@ -3,29 +3,46 @@ package org.viptv.app.components
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import org.viptv.app.state.Screen
+import org.viptv.app.theme.Palette
 
 internal val PhoneBarReveal = 48.dp
 
+// The bar and its bottom fade are one element: the same translation and alpha carry both, so the
+// fade cannot teleport while the bar slides.
 @Composable
 internal fun PhoneBottomBar(selected: Screen, navigate: (Screen) -> Unit, hidden: Boolean) {
     val density = LocalDensity.current
-    val slide by animateDpAsState(if (hidden) BottomBarHeight else 0.dp,
+    val height = BottomBarHeight + ScrollEdgeFadeHeight
+    val solidStart = ScrollEdgeFadeHeight / height
+    val slide by animateDpAsState(if (hidden) height else 0.dp,
         animationSpec = motionSpec(tween(Motion.leave, easing = Motion.exit)), label = "bottom bar slide")
     val fade by animateFloatAsState(if (hidden) 0f else 1f,
         animationSpec = motionSpec(tween(Motion.leave, easing = Motion.exit)), label = "bottom bar fade")
-    Box(Modifier.fillMaxWidth().graphicsLayer {
+    Box(Modifier.fillMaxWidth().height(height).graphicsLayer {
         translationY = with(density) { slide.toPx() }
         alpha = fade
-    }) {
-        BottomNavigation(selected, navigate)
+    }.background(Brush.verticalGradient(
+        0f to Palette.background.copy(alpha = 0f),
+        solidStart to Palette.background,
+        1f to Palette.background,
+    ))) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+            BottomNavigation(selected, navigate)
+        }
     }
 }

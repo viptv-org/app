@@ -42,11 +42,6 @@ private fun Modifier.pageEdgeFades(state: ScrollableState, top: Boolean, bottom:
     return pageEdgeFades(top && backward, bottom && forward)
 }
 
-// Only the page's own list draws the fades; a list nested inside one keeps its edges.
-@Composable
-private fun pageFadesUnderBottomBar(): Boolean =
-    LocalBottomBarFades.current && !LocalVerticalPage.current && LocalPhoneScroll.current?.barHidden != true
-
 @Composable
 private fun observePhoneScroll(state: ScrollableState) {
     val phoneScroll = LocalPhoneScroll.current ?: return
@@ -120,13 +115,12 @@ internal fun FocusLazyColumn(
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
     content: LazyListScope.() -> Unit,
 ) {
-    val bottomBar = pageFadesUnderBottomBar()
     val paddedContent = contentPadding.withPageBottomClearance()
     observePhoneScroll(state)
     TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout, sectionControlled = sectionControlled) {
         val anchored = modifier.phoneScrollDirection().tvCollectionUpdates(state, horizontal = false) {
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
-        }.pageEdgeFades(state, topEdgeFade, bottomBar)
+        }.pageEdgeFades(state, topEdgeFade, false)
         CompositionLocalProvider(LocalVerticalPage provides true) {
             FoundationLazyColumn(anchored, state, paddedContent, reverseLayout, verticalArrangement,
                 horizontalAlignment, flingBehavior, userScrollEnabled, content = content)
@@ -150,7 +144,6 @@ internal fun FocusLazyVerticalGrid(
 ) {
     val scope = rememberCoroutineScope()
     val focus = if (LocalTvFocusAnchoring.current) remember(state, scope) { TvGridFocus(state, scope) } else null
-    val bottomBar = pageFadesUnderBottomBar()
     val paddedContent = contentPadding.withPageBottomClearance()
     observePhoneScroll(state)
     DisposableEffect(focus) { onDispose { focus?.cancel() } }
@@ -158,7 +151,7 @@ internal fun FocusLazyVerticalGrid(
         CompositionLocalProvider(LocalTvGridFocus provides focus, LocalVerticalPage provides true) {
             val anchored = modifier.phoneScrollDirection().tvCollectionUpdates(state, horizontal = false) {
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
-            }.pageEdgeFades(state, topEdgeFade, bottomBar)
+            }.pageEdgeFades(state, topEdgeFade, false)
             FoundationLazyVerticalGrid(columns, anchored,
                 state, paddedContent, reverseLayout, verticalArrangement, horizontalArrangement, flingBehavior, userScrollEnabled, content = content)
         }
