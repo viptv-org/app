@@ -31,6 +31,7 @@ import org.viptv.app.components.BottomNavigation
 import org.viptv.app.components.FocusLazyVerticalGrid
 import org.viptv.app.components.LocalBarsFadeContent
 import org.viptv.app.components.LocalBottomBarFades
+import org.viptv.app.components.PhoneBottomBar
 import org.viptv.app.components.PhoneHeader
 import org.viptv.app.components.ScrollEdgeFadeHeight
 import org.viptv.app.state.Screen
@@ -77,7 +78,7 @@ class ScrollEdgeFadeUiTest {
     @Test fun contentUnderTheBottomBarFadesIntoTheBackground() {
         val scene = phone(barsFade = true, bottomBar = true) {
             page(Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.BottomCenter)) { BottomNavigation(Screen.Home, {}) }
+            Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Home, {}, hidden = false) }
         }
         try {
             frames(scene)
@@ -89,17 +90,17 @@ class ScrollEdgeFadeUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun theBottomBarStopsFadingOnceTheListEnds() {
+    @Test fun theBarCarriesItsOwnFadeEvenAtTheEndOfTheList() {
         val scene = phone(barsFade = true, bottomBar = true) {
             page(Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.BottomCenter)) { BottomNavigation(Screen.Home, {}) }
+            Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Home, {}, hidden = false) }
         }
         try {
             frames(scene)
             scrollToEnd(scene)
             val column = readColumn(scene, 20, barTop - fade, fade - 2)
-            assertTrue(column.all { distance(it, raised) <= 1 },
-                "with nothing left below, the last row keeps its colour: ${column.map(::hex)}")
+            assertNear(background, column.last(), "the bar's own gradient still meets the background")
+            assertNoSteps(column, "at the end of the list, with the bar's fade")
         } finally { scene.close() }
     }
 
