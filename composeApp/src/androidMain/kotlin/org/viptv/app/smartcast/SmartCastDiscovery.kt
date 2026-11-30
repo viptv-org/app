@@ -102,7 +102,7 @@ internal fun smartCastDeviceInfo(body: String): SmartCastDeviceInfo = runCatchin
     val binaries = value?.get("BINARIES") as? JsonObject
     val chipset = binaries?.values
         ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        ?.mapNotNull { Regex("(?i)mt(\\d{4})").find(it)?.groupValues?.get(1) }
+        ?.mapNotNull { Regex("(?i)mtk?(\\d{4})").find(it)?.groupValues?.get(1) }
         ?.firstOrNull()
         ?.let { "MT$it" }
     SmartCastDeviceInfo(
