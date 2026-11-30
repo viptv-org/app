@@ -68,5 +68,9 @@ internal fun Modifier.pressScale(source: InteractionSource, pressed: Float): Mod
         }
         scale.animateTo(if (down) pressed else 1f, spec)
     }
-    return graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+    // A card at rest draws no layer. Every card in a shelf is painted on each
+    // scroll frame, so an identity graphicsLayer there is pure per-frame cost.
+    val current = scale.value
+    if (current == 1f) return this
+    return graphicsLayer { scaleX = current; scaleY = current }
 }

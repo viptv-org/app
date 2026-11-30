@@ -46,7 +46,10 @@ internal fun HeroCopyFade(card: Card, modifier: Modifier = Modifier, alignment: 
     Box(modifier.heightIn(min = floor).onSizeChanged {
         floor = maxOf(floor, with(density) { it.height.toDp() })
     }, contentAlignment = alignment) {
-        outgoing.value?.let { Box(Modifier.alpha(1f - fade.value)) { content(it) } }
-        Box(Modifier.alpha(fade.value)) { content(shown.value) }
+        // A full-alpha copy needs no graphics layer: the hero copy is drawn on every
+        // scroll frame, and an unnecessary layer there is a per-frame cost.
+        outgoing.value?.let { Box(if (fade.value >= 1f) Modifier else Modifier.alpha(1f - fade.value)) { content(it) } }
+        val shownAlpha = fade.value
+        Box(if (shownAlpha >= 1f) Modifier else Modifier.alpha(shownAlpha)) { content(shown.value) }
     }
 }
