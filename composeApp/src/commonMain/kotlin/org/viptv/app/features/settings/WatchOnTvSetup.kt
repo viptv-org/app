@@ -51,7 +51,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.VizioPairingChallenge
 
 @Serializable
-data class VizioTv(val name: String, val origin: String, val model: String? = null)
+data class VizioTv(val name: String, val origin: String, val model: String? = null, val chipset: String? = null)
 
 internal sealed interface VizioSetupStep {
     data object Intro : VizioSetupStep

@@ -1,7 +1,6 @@
 package org.viptv.app.features.remote
 
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -20,31 +17,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.LocalPlatformContext
 import com.composables.icons.lucide.*
 import kotlinx.coroutines.CoroutineScope
+import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.Button
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.IconButton
-import org.viptv.app.components.Motion
 import org.viptv.app.components.TextButton
-import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.frameDelay
-import org.viptv.app.components.motionSpec
 import org.viptv.app.components.pointerClickable
-import org.viptv.app.components.rememberOverlayMotion
 import org.viptv.app.features.settings.VizioTv
+import org.viptv.app.features.settings.rememberVizioSetupEngine
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.VizioRemoteKey
 
@@ -77,24 +71,19 @@ internal fun TvRemoteOverlay(
         controller.open()
         onDispose { controller.close() }
     }
-    var visible by remember { mutableStateOf(true) }
+    val setup = rememberVizioSetupEngine()
+    LaunchedEffect(tv.origin) {
+        val found = runCatching { setup?.probe(tv.origin) }.getOrNull()
+        if (found != null && found != tv) onUpdateDevice(found)
+    }
     var pickerOpen by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<VizioTv?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
-    val leave: FiniteAnimationSpec<Float> = motionSpec(tween(Motion.leave, easing = Motion.exit))
-    val motion = rememberOverlayMotion(visible,
-        containerEnter = motionSpec(tween(Motion.panel, easing = Motion.standard)),
-        scrimEnter = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
-        leave = leave)
-    LaunchedEffect(motion.presented) { if (!motion.presented) onClose() }
+    RemoteKeepScreenOn(true)
     RemoteHardwareVolume(controller.online, controller::volumeUp, controller::volumeDown)
-    val dismiss = { visible = false }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        RemoteKeepScreenOn(motion.presented)
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = motion.scrim }.background(RemoteScrim).dismissScrim { dismiss() })
-        RemoteSheet(tv = tv, controller = controller, container = motion.container, enabled = visible,
-            swipeMode = swipeMode, dismiss = dismiss, onDevices = { pickerOpen = true },
-            onMore = { moreOpen = true }, onPairAgain = { onPairAgain(tv) }, maxWidth = maxWidth)
+    Box(Modifier.fillMaxSize().background(Palette.background)) {
+        RemotePage(tv, controller, swipeMode, onClose,
+            onDevices = { pickerOpen = true }, onMore = { moreOpen = true }, onPairAgain = { onPairAgain(tv) })
         if (moreOpen) RemoteMorePanel(controller, swipeMode, onSwipeModeChange,
             onPairAgain = { moreOpen = false; onPairAgain(tv) }, onClose = { moreOpen = false })
         if (controller.inputsOpen) RemoteInputPanel(controller)
@@ -117,40 +106,36 @@ internal fun TvRemoteOverlay(
 }
 
 @Composable
-private fun BoxScope.RemoteSheet(
+private fun RemotePage(
     tv: VizioTv,
     controller: TvRemoteController,
-    container: Float,
-    enabled: Boolean,
     swipeMode: Boolean,
-    dismiss: () -> Unit,
+    onClose: () -> Unit,
     onDevices: () -> Unit,
     onMore: () -> Unit,
     onPairAgain: () -> Unit,
-    maxWidth: Dp,
 ) {
     val haptic = LocalHapticFeedback.current
     val send: (VizioRemoteKey) -> Unit = { key ->
-        if (enabled && controller.key(key)) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (controller.key(key)) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     var playing by remember { mutableStateOf(false) }
-    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-        .graphicsLayer { translationY = size.height * (1f - container) }
-        .clip(RemoteSheetShape)
-        .background(Palette.background)
-        .navigationBarsPadding()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        RemoteHeader(tv, controller, onDevices, dismiss)
+    Column(Modifier.fillMaxSize().background(Palette.background).navigationBarsPadding()
+        .padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        RemoteHeader(tv, controller, onDevices, onClose)
         if (controller.online || controller.checking) {
             RemoteOpenCard(controller)
-            RemoteAppsRow(controller)
+            RemoteAppsRow(controller, tv.chipset)
             RemoteKeyRow(controller, onMore, playing, send, onPlay = {
                 playing = !playing
                 send(if (playing) VizioRemoteKey.PAUSE else VizioRemoteKey.PLAY)
             })
-            if (swipeMode) RemoteSwipePad(send, maxWidth) else RemoteDpad(send)
+            if (swipeMode) {
+                RemoteSwipePad(send, Modifier.weight(1f).fillMaxWidth())
+            } else {
+                RemoteDpad(send, Modifier.weight(1f).fillMaxWidth())
+            }
             RemoteBottomRow(send)
             controller.appNotice?.let { RemoteNotice(it, controller::dismissAppNotice) }
         } else {
@@ -161,9 +146,13 @@ private fun BoxScope.RemoteSheet(
 
 @Composable
 private fun RemoteHeader(tv: VizioTv, controller: TvRemoteController, onDevices: () -> Unit, dismiss: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f).pointerClickable(onClickLabel = "Choose TV") { onDevices() },
-            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ dismiss() }, Modifier.size(40.dp)) {
+            Icon(Lucide.ArrowLeft, "Close remote", Modifier.size(22.dp), tint = Palette.text)
+        }
+        Column(Modifier.weight(1f).pointerClickable(onClickLabel = "Choose TV") { onDevices() }
+            .padding(horizontal = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ClampedText(tv.name, Modifier.weight(1f, fill = false), maxLines = 1,
                     fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Palette.text)
@@ -172,13 +161,10 @@ private fun RemoteHeader(tv: VizioTv, controller: TvRemoteController, onDevices:
             Text(tv.model ?: "Vizio TV", color = Palette.secondary, fontSize = 13.sp)
         }
         Column(Modifier.pointerClickable(onClickLabel = "Turn off") { controller.powerOff() }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Icon(Lucide.Power, "Turn off", Modifier.size(26.dp), tint = Palette.text)
             Text("Turn off", color = Palette.secondary, fontSize = 10.sp)
-        }
-        IconButton({ dismiss() }, Modifier.size(40.dp)) {
-            Icon(Lucide.X, "Close remote", Modifier.size(20.dp), tint = Palette.text)
         }
     }
 }
@@ -210,14 +196,24 @@ private fun RemoteOpenCard(controller: TvRemoteController) {
 }
 
 @Composable
-private fun RemoteAppsRow(controller: TvRemoteController) {
+private fun RemoteAppsRow(controller: TvRemoteController, chipset: String?) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         for (app in remoteApps) {
-            Box(Modifier.size(62.dp).clip(CircleShape).background(Palette.raised)
-                .pointerClickable(onClickLabel = "Open ${app.label}", shape = CircleShape, hover = null) { controller.launchApp(app) },
-                contentAlignment = Alignment.Center) {
-                Text(app.label, color = Palette.text, fontSize = 11.sp, lineHeight = 12.sp,
-                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
+            Column(Modifier.width(64.dp).clip(RoundedCornerShape(14.dp))
+                .pointerClickable(onClickLabel = "Open ${app.label}") { controller.launchApp(app, chipset) }
+                .padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(56.dp).clip(CircleShape).background(Palette.raised), contentAlignment = Alignment.Center) {
+                    val icon = app.icon
+                    if (icon != null) {
+                        Image(painterResource(icon), app.label, Modifier.size(56.dp).clip(CircleShape),
+                            contentScale = ContentScale.Crop)
+                    } else {
+                        Text(app.label, color = Palette.text, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center, maxLines = 2)
+                    }
+                }
+                Text(app.label, color = Palette.secondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -248,35 +244,35 @@ private fun RemoteRoundAction(icon: ImageVector, label: String, onClick: () -> U
 }
 
 @Composable
-private fun RemoteDpad(send: (VizioRemoteKey) -> Unit) {
-    Box(Modifier.fillMaxWidth().height(258.dp).clip(RemotePadShape).background(Palette.surface)) {
-        RemoteDirection(Lucide.ArrowUp, "Up", VizioRemoteKey.UP, send, Modifier.align(Alignment.TopCenter).padding(top = 16.dp))
-        RemoteDirection(Lucide.ArrowDown, "Down", VizioRemoteKey.DOWN, send, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
-        RemoteDirection(Lucide.ArrowLeft, "Left", VizioRemoteKey.LEFT, send, Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
-        RemoteDirection(Lucide.ArrowRight, "Right", VizioRemoteKey.RIGHT, send, Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
-        Box(Modifier.size(92.dp).align(Alignment.Center).clip(CircleShape).background(Palette.raised)
+private fun RemoteDpad(send: (VizioRemoteKey) -> Unit, modifier: Modifier) {
+    Box(modifier.heightIn(min = 280.dp).clip(RemotePadShape).background(Palette.surface)) {
+        RemoteDirection(Lucide.ArrowUp, "Up", VizioRemoteKey.UP, send, Modifier.align(Alignment.TopCenter).padding(top = 18.dp))
+        RemoteDirection(Lucide.ArrowDown, "Down", VizioRemoteKey.DOWN, send, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp))
+        RemoteDirection(Lucide.ArrowLeft, "Left", VizioRemoteKey.LEFT, send, Modifier.align(Alignment.CenterStart).padding(start = 18.dp))
+        RemoteDirection(Lucide.ArrowRight, "Right", VizioRemoteKey.RIGHT, send, Modifier.align(Alignment.CenterEnd).padding(end = 18.dp))
+        Box(Modifier.size(96.dp).align(Alignment.Center).clip(CircleShape).background(Palette.raised)
             .pointerClickable(onClickLabel = "OK", shape = CircleShape, hover = null) { send(VizioRemoteKey.OK) },
             contentAlignment = Alignment.Center) {
-            Text("OK", color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("OK", color = Palette.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 private fun RemoteDirection(icon: ImageVector, label: String, key: VizioRemoteKey, send: (VizioRemoteKey) -> Unit, modifier: Modifier) {
-    Box(modifier.size(74.dp).clip(CircleShape)
+    Box(modifier.size(78.dp).clip(CircleShape)
         .pointerClickable(onClickLabel = label, shape = CircleShape, hover = null) { send(key) },
         contentAlignment = Alignment.Center) {
-        Icon(icon, label, Modifier.size(30.dp), tint = Palette.text)
+        Icon(icon, label, Modifier.size(32.dp), tint = Palette.text)
     }
 }
 
 @Composable
-private fun RemoteSwipePad(send: (VizioRemoteKey) -> Unit, maxWidth: Dp) {
+private fun RemoteSwipePad(send: (VizioRemoteKey) -> Unit, modifier: Modifier) {
     val density = LocalDensity.current
     val threshold = with(density) { remoteSwipeThresholdDp.dp.toPx() }
     var drag by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.fillMaxWidth().height(258.dp).clip(RemotePadShape).background(Palette.surface)
+    Box(modifier.heightIn(min = 280.dp).clip(RemotePadShape).background(Palette.surface)
         .pointerClickable(onClickLabel = "OK", shape = RemotePadShape, hover = null) { send(VizioRemoteKey.OK) }
         .pointerInput(Unit) {
             detectDragGestures(
@@ -297,13 +293,13 @@ private fun RemoteBottomRow(send: (VizioRemoteKey) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         RemoteCircleKey(Lucide.ArrowLeft, "Back", VizioRemoteKey.BACK, send)
         RemoteCircleKey(Lucide.VolumeX, "Mute", VizioRemoteKey.MUTE_TOGGLE, send)
-        Row(Modifier.weight(1f).height(54.dp).clip(CircleShape).background(Palette.raised)) {
+        Row(Modifier.weight(1f).height(56.dp).clip(CircleShape).background(Palette.raised)) {
             Box(Modifier.weight(1f).fillMaxHeight()
                 .pointerClickable(onClickLabel = "Volume down", shape = CircleShape, hover = null) { send(VizioRemoteKey.VOL_DOWN) },
                 contentAlignment = Alignment.Center) { Icon(Lucide.Minus, "Volume down", Modifier.size(22.dp), tint = Palette.text) }
-            Box(Modifier.width(54.dp).fillMaxHeight()
-                .pointerClickable(onClickLabel = "Mute", shape = CircleShape, hover = null) { send(VizioRemoteKey.MUTE_TOGGLE) },
-                contentAlignment = Alignment.Center) { Icon(Lucide.Volume2, "Mute", Modifier.size(22.dp), tint = Palette.text) }
+            Box(Modifier.width(50.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Icon(Lucide.Volume2, null, Modifier.size(22.dp), tint = Palette.tertiary)
+            }
             Box(Modifier.weight(1f).fillMaxHeight()
                 .pointerClickable(onClickLabel = "Volume up", shape = CircleShape, hover = null) { send(VizioRemoteKey.VOL_UP) },
                 contentAlignment = Alignment.Center) { Icon(Lucide.Plus, "Volume up", Modifier.size(22.dp), tint = Palette.text) }
@@ -313,7 +309,7 @@ private fun RemoteBottomRow(send: (VizioRemoteKey) -> Unit) {
 
 @Composable
 private fun RemoteCircleKey(icon: ImageVector, label: String, key: VizioRemoteKey, send: (VizioRemoteKey) -> Unit) {
-    Box(Modifier.size(54.dp).clip(CircleShape).background(Palette.raised)
+    Box(Modifier.size(56.dp).clip(CircleShape).background(Palette.raised)
         .pointerClickable(onClickLabel = label, shape = CircleShape, hover = null) { send(key) },
         contentAlignment = Alignment.Center) {
         Icon(icon, label, Modifier.size(23.dp), tint = Palette.text)

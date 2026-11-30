@@ -105,6 +105,8 @@ class SmartCastDiscoveryTest {
         assertNull(bare.model)
         assertFalse(smartCastDeviceInfo("""{"ITEMS":[{"VALUE":{"CAST_NAME":"Living Room"}}]}""").audio)
         assertFalse(smartCastDeviceInfo("not json").audio)
+        val withChipset = smartCastDeviceInfo("""{"ITEMS":[{"VALUE":{"SETTINGS_ROOT":"tv_settings","MODEL_NAME":"V4K75X-0804","BINARIES":{"ViziOS":"mtk5586f-1.8.1738.1"}}}]}""")
+        assertEquals("MT5586", withChipset.chipset)
     }
 
     @Test fun aResponderThatDoesNotAnswerAsAVizioIsDropped() = runTest {
