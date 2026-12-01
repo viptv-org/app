@@ -78,7 +78,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
         HeroStarring(card, (22 * scale).sp, (30 * scale).sp, Modifier.width(800.dp * scale))
         Spacer(Modifier.height(32.dp * scale))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
-            TvAction(Modifier.width((if (extras.resume != null) 420 else 260).dp * scale).heightIn(min = 72.dp * scale)
+            TvAction(Modifier.widthIn(min = (if (extras.resume != null) 420 else 260).dp * scale).width(IntrinsicSize.Max).heightIn(min = 72.dp * scale)
                 .then(if (hold != null) Modifier.tvHold(onHold = hold) else Modifier)
                 .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel },
                 scale = scale, primary = true, ring = false, requester = first, activate = play,
@@ -88,8 +88,8 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                         if (pending) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = tint)
                         else Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(24.dp * scale), tint)
                         Spacer(Modifier.width(12.dp * scale))
-                        Text(extras.resumeLabel ?: "Play", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
-                        extras.remaining?.let { Spacer(Modifier.width(54.dp * scale)); Text(it, color = tint.copy(alpha = 0.7f), fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold) }
+                        Text(extras.resumeLabel ?: "Play", color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        extras.remaining?.let { Spacer(Modifier.width(54.dp * scale)); Text(it, color = tint.copy(alpha = 0.7f), fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
                     }
                     extras.resume?.progress?.takeIf { resuming(extras.resume) }?.let { progress ->
                         // Drawn, not a Material indicator: that one inflates its box to 24 and draws through the label.
