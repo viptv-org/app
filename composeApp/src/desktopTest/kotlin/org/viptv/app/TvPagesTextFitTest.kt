@@ -69,8 +69,14 @@ class TvPagesTextFitTest {
             text.boundsInRoot.height < text.size.height - 1f -> "$name is clipped by its container (${text.boundsInRoot.height} of ${text.size.height} px shown)"
             (0 until layout.lineCount).any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1f } ->
                 "$name overflows its width (${layout.size.width} px)"
+            layout.lineSpacing() > MAX_LINE_SPACING -> "$name sits in a line ${"%.1f".format(layout.lineSpacing())}x its font size"
             else -> null
         }
+    }
+
+    private fun TextLayoutResult.lineSpacing(): Float {
+        val fontPx = with(layoutInput.density) { layoutInput.style.fontSize.toPx() }
+        return multiParagraph.height / lineCount / fontPx
     }
 
     private fun flatten(node: SemanticsNode, ancestors: List<SemanticsNode>): List<Pair<SemanticsNode, List<SemanticsNode>>> =
@@ -102,6 +108,7 @@ class TvPagesTextFitTest {
         val TV_TEXT_SCALES = listOf(1f, 1.3f)
         const val FRAME_NANOS = 16_666_667L
         const val SETTLE_FRAMES = 90
+        const val MAX_LINE_SPACING = 1.7f
         val SCREEN = Rect(0f, 0f, 1920f, 1080f)
 
         val NOT_A_TV_PAGE = setOf(Screen.ContinueWatching, Screen.Downloads)
