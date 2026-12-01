@@ -1,8 +1,9 @@
-# Desktop and web development builds
+# Local development builds
 
 Set `JAVA_HOME` to JDK 21 and initialize `native/core` before testing.
 
 ```sh
+bash tools/dev-build.sh android
 bash tools/dev-build.sh web
 bash tools/dev-build.sh desktop
 bash tools/dev-build.sh test --tests 'org.viptv.app.ExampleTest'
@@ -13,13 +14,20 @@ includes the native desktop prerequisites; use a real test class filter for
 focused checks. Browser interaction testing additionally needs an isolated
 Wasm bundle and HTTPS server.
 
-The helper serializes heavy builds on this host and limits Gradle and Cargo
-to one worker. Gradle task outputs are cached; the helper also enables
-configuration caching and in-process Kotlin compilation. Worktrees retain
-their own incremental outputs and configuration cache.
+For a full desktop suite on a high-memory machine, run
+`./gradlew :composeApp:desktopTest --max-workers=4 -Pviptv.desktopTestForks=4`.
+Each fork runs UI tests in its own JVM. The default is one fork.
 
-Keep `GRADLE_USER_HOME` and `KONAN_DATA_DIR` pointing to the same shared
-locations across worktrees. Cargo artifacts use
-`$GRADLE_USER_HOME/viptv-cargo`, overridable with `VIPTV_CARGO_TARGET_DIR`.
-Do not run `clean` or delete caches for routine checks. A no-change repeat
-measures cache reuse; it does not measure changed-source compilation speed.
+The Android task builds an x86_64 debug APK for the emulator. Run commands in
+the worktree you are editing. Initialize its pinned engine once with
+`git submodule update --init native/core`. The helper locates a playback-gateway
+checkout next to the primary app checkout and honors `VIPTV_PLAYBACK_GATEWAY`.
+
+Gradle and Kotlin/Native share their user caches. Each worktree keeps its own
+`build/rust` and Gradle outputs. Keep them between edits. For cache diagnostics
+append `--info --console=plain` and look for `FROM-CACHE`, `UP-TO-DATE`, and
+`validated native cache hit`. Run without `clean` for an edit-loop measurement.
+
+The Android release workflow builds every shipped ABI. Its job summary records
+compiler, engine, and torrent cache results. Exact native outputs are verified
+before packaging. Compare the `cold` scenario with a later `none` or `kotlin` run.

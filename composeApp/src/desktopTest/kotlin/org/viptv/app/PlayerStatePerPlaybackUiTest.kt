@@ -214,10 +214,10 @@ class PlayerStatePerPlaybackUiTest {
                     }, backChanged = { back = it }, playbackKey = "episode-$number", autoplayNext = autoplay)
             }
         } }
-        fun frames(count: Int = 16) = repeat(count) { time += 16_666_667L; scene.render(time).close() }
+        fun frames(count: Int = 16) = repeat(count) { time += 16_666_667L; scene.renderSettlingFrame(time, it, count) }
         fun seconds(value: Double) {
             time += (value * 1_000_000_000).toLong()
-            repeat(4) { time += 1_000_000; scene.render(time).close() }
+            repeat(4) { time += 1_000_000; scene.renderSettlingFrame(time, it, 4) }
         }
         fun facts(vararg values: PlayerFact) { values.forEach { assertTrue(facts.tryEmit(it)); frames() }; frames() }
         fun back() { back!!.invoke() }

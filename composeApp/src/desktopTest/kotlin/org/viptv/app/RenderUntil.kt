@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import kotlin.test.fail
@@ -18,4 +19,11 @@ fun ImageComposeScene.renderUntil(timeout: Duration = 5.seconds, from: Long = 0L
         if (deadline.hasPassedNow()) fail("the scene did not reach $what within $timeout")
         Thread.yield()
     }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+fun ImageComposeScene.renderSettlingFrame(timeNanos: Long, index: Int, count: Int) {
+    // An input handler can write state before the scene reports an invalidation.
+    Snapshot.sendApplyNotifications()
+    if (index == 0 || index == count - 1 || hasInvalidations()) render(timeNanos).close()
 }
