@@ -2,7 +2,9 @@ package org.viptv.app.features.sources
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,12 +13,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -43,9 +47,12 @@ internal fun SourceTextWindow(text: String?, active: Boolean, style: TextStyle, 
         val start = withFrameNanos { it }
         while (true) value = withFrameNanos { (it - start) / 1_000_000 }
     }
-    Box(modifier.height(lineHeight * TEXT_WINDOW_LINES).clipToBounds().onSizeChanged { width = it.width }) {
-        if (!text.isNullOrEmpty()) Text(text, Modifier.offset { IntOffset(0, -sourceTextScroll(elapsed.value, maxScroll, linePx).toInt()) },
-            style = style, maxLines = Int.MAX_VALUE)
+    val scrolling = active && maxScroll > 0f && !reduced
+    Box(modifier.fillMaxWidth().height(lineHeight * TEXT_WINDOW_LINES).clipToBounds().onSizeChanged { width = it.width }) {
+        if (text.isNullOrEmpty()) return@Box
+        if (scrolling) Text(text, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+            .offset { IntOffset(0, -sourceTextScroll(elapsed.value, maxScroll, linePx).toInt()) }, style = style, maxLines = Int.MAX_VALUE)
+        else Text(text, Modifier.fillMaxWidth(), style = style, maxLines = TEXT_WINDOW_LINES, overflow = TextOverflow.Ellipsis)
     }
 }
 

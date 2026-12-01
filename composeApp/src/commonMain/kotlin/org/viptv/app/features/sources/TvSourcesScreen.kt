@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -31,6 +32,8 @@ import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.*
 import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.components.LocalTvScale
+import org.viptv.app.components.ScrollEdge
+import org.viptv.app.components.scrollEdgeFade
 import org.viptv.app.components.TvAction
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
@@ -56,7 +59,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
     opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}) {
     val motion = rememberTvDrawerMotion(back)
     Popup(onDismissRequest = motion.dismiss, properties = PopupProperties(focusable = true)) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(lineHeight = TextUnit.Unspecified)) {
             val scale = maxWidth / 1920.dp
             val rowFocus = remember { mutableMapOf<String, FocusRequester>() }
             var focusedSource by remember { mutableStateOf<String?>(null) }
@@ -117,8 +120,8 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                     if (event.type == KeyEventType.KeyDown && event.key in DIRECTION_KEYS) navigated = true
                     false
                 }
-                .graphicsLayer { translationX = size.width * (1f - motion.progress.value) }.background(Color(0xFF161618))
-                .padding(start = 64.dp * scale, end = 96.dp * scale, top = 72.dp * scale, bottom = 56.dp * scale)) {
+                .graphicsLayer { translationX = size.width * (1f - motion.progress.value) }.background(TvSourcePanel)
+                .padding(start = 64.dp * scale, end = 96.dp * scale, top = 72.dp * scale)) {
                 Text("Choose a source", fontSize = (44 * scale).sp, lineHeight = (53 * scale).sp, letterSpacing = (-0.88f * scale).sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp * scale))
                 val count = sourceSummary(offered)
@@ -154,9 +157,10 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                 // The list needs a trailing inset of the footer's height, else the status line draws over its last source.
                 KeepSourceListPosition(listState, rows, focusedSource.takeIf { navigated }, headerHeight,
                     leading = (if (error != null) 1 else 0) + (if (notice != null) 1 else 0))
-                LazyColumn(Modifier.weight(1f), state = listState,
-                    verticalArrangement = Arrangement.spacedBy(8.dp * scale),
-                    contentPadding = PaddingValues(bottom = 24.dp * scale)) {
+                val more by remember(listState) { derivedStateOf { listState.canScrollForward } }
+                LazyColumn(Modifier.weight(1f).then(if (more) Modifier.scrollEdgeFade(ScrollEdge.Bottom, fade = 120.dp * scale, color = TvSourcePanel) else Modifier),
+                    state = listState, verticalArrangement = Arrangement.spacedBy(8.dp * scale),
+                    contentPadding = PaddingValues(bottom = 56.dp * scale)) {
                     error?.let {
                         item(key = "error") {
                             if (visible.isEmpty()) TvSourcesFailure(it, retry, scale)
@@ -188,7 +192,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                     }
                 }
 
-                if (!noSources && !torrentOnly && (pending || loadingMore || busy || opening)) Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                if (!noSources && !torrentOnly && (pending || loadingMore || busy || opening)) Row(Modifier.padding(top = 12.dp * scale, bottom = 40.dp * scale).semantics { liveRegion = LiveRegionMode.Polite },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp * scale)) {
                     CircularProgressIndicator(Modifier.size(20.dp * scale), color = Palette.secondary, strokeWidth = 2.dp * scale)
                     Text(when {
@@ -205,9 +209,11 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                     back?.requestPlacedFocus()
                 })
             }
-        }
+        } }
     }
 }
+
+private val TvSourcePanel = Color(0xFF161618)
 
 private val DIRECTION_KEYS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
 
