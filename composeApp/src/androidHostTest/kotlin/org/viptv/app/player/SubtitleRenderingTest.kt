@@ -170,7 +170,16 @@ class SubtitleRenderingTest {
         assertTrue("media player" !in text && "mpv" !in text, text)
         val sign = shown.single { it.text.toString() == "Ramen Shop" }
         assertEquals(.25f, sign.position, .01f)
-        assertTrue(renderedLines(shown, 1920, 1080, capture = "ass-fallback-dialogue-and-sign") >= 2)
+        assertTrue(renderedLines(shown, 1920, 1080, capture = "ass-fallback-tv") >= 2)
+        renderedLines(shown, 2400, 1080, capture = "ass-fallback-phone")
+    }
+
+    @Test fun stockMedia3ParsingShowsTheWarningTheCleanerDrops() {
+        val bytes = requireNotNull(javaClass.getResourceAsStream("/subtitles/anime-hidden-warning.ass")).readBytes()
+        val stock = parseSidecarCues(bytes, androidx.media3.extractor.text.DefaultSubtitleParserFactory()).cuesAt(2_000_000)
+        assertTrue(stock.any { "media player" in it.text.toString() })
+        renderedLines(stock, 1920, 1080, capture = "ass-stock-media3-tv")
+        renderedLines(stock, 2400, 1080, capture = "ass-stock-media3-phone")
     }
 
     @Test fun aBottomInsetLiftsTheDialogueAboveIt() {

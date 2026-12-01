@@ -5,6 +5,7 @@
   <activity android:name="org.viptv.experiment.NativeSourceQaActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
   <activity android:name="org.viptv.experiment.Media3PlaybackQaActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
   <activity android:name="org.viptv.experiment.NativePlaybackQaActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+  <activity android:name="org.viptv.experiment.AssSubtitleQaActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
   <activity android:name="org.viptv.experiment.SidecarPlaybackQaActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
   <activity android:name="org.viptv.experiment.PauseOnlyQaActivity" android:exported="false" android:theme="@android:style/Theme.Material.Dialog" />
   <activity android:name="org.viptv.experiment.CrashQaActivity" android:exported="true" />

@@ -68,10 +68,11 @@ internal class AssVisibility(script: String, eventFormat: String? = null) {
                         "t" -> if (AnimatedVisibility.any { argument.contains("\\$it") }) return true
                         "r" -> look = styles[argument.trim()] ?: base
                         "p" -> drawing = (argument.trim().toIntOrNull() ?: 0) > 0
-                        "alpha", "1a" -> assAlpha(argument)?.let { look = look.copy(fillAlpha = it) }
-                        "fs" -> argument.toDoubleOrNull()?.let { look = look.copy(size = it) }
-                        "fscx" -> argument.toDoubleOrNull()?.let { look = look.copy(scaleX = it) }
-                        "fscy" -> argument.toDoubleOrNull()?.let { look = look.copy(scaleY = it) }
+                        "alpha", "1a" -> look = look.copy(fillAlpha = assAlpha(argument) ?: base.fillAlpha)
+                        "fs" -> if (argument.isEmpty() || argument[0] != '+' && argument[0] != '-')
+                            look = look.copy(size = argument.toDoubleOrNull()?.takeIf { it > 0 } ?: base.size)
+                        "fscx" -> look = look.copy(scaleX = argument.toDoubleOrNull() ?: base.scaleX)
+                        "fscy" -> look = look.copy(scaleY = argument.toDoubleOrNull() ?: base.scaleY)
                         "pos" -> numbers(argument).takeIf { it.size == 2 }?.let { if (outside(it[0], it[1])) return false }
                         "move" -> numbers(argument).takeIf { it.size >= 4 }?.let { if (outside(it[0], it[1]) && outside(it[2], it[3])) return false }
                         "clip" -> numbers(argument).takeIf { it.size == 4 }?.let { (x1, y1, x2, y2) ->

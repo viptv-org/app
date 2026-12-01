@@ -26,7 +26,7 @@ class AssVisibilityTest {
     @Test fun overrideTagsThatHideAnEventDropIt() {
         assertFalse(shown("{\\alpha&HFF&}hidden"))
         assertFalse(shown("{\\1a&HFF&}hidden"))
-        assertFalse(shown("{\\fs0}hidden"))
+        assertFalse(shown("{\\fscy0}hidden"))
         assertFalse(shown("{\\fscx0}hidden"))
         assertFalse(shown("{\\pos(1921,500)}hidden"))
         assertFalse(shown("{\\move(-10,-10,-20,-20)}hidden"))
@@ -38,6 +38,8 @@ class AssVisibilityTest {
 
     @Test fun visibleOrAnimatedEventsStay() {
         assertTrue(shown("plain"))
+        assertTrue(shown("{\\fs0}libass reads a zero size as the style's size"))
+        assertTrue(shown("{\\alpha&HFF&\\alpha}reset to the style alpha"))
         assertTrue(shown("{\\pos(1920,1080)}corner sign"))
         assertTrue(shown("{\\move(-100,500,960,500)}slides in"))
         assertTrue(shown("{\\alpha&HFF&\\t(0,500,\\alpha&H00&)}fades in"))
