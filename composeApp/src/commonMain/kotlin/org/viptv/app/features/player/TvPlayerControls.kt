@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.playbackEndTime
+import org.viptv.app.player.subtitleObstacle
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -33,7 +34,7 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
     }
     (extras.endTime ?: state.duration?.let { playbackEndTime((it - state.position).coerceAtLeast(0)) })?.let { Text("Ends at $it", Modifier.align(Alignment.TopEnd).padding(end = 96.dp * scale, top = 72.dp * scale),
         fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary) }
-    if (state.scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 96.dp * scale, end = 96.dp * scale, bottom = 178.dp * scale),
+    if (state.scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().subtitleObstacle().padding(start = 96.dp * scale, end = 96.dp * scale, bottom = 178.dp * scale),
         horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         val dur = state.duration
         val belowTimeline = if (state.live || dur == null || dur <= 0) audio else timeline

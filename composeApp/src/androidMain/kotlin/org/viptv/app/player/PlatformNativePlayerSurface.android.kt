@@ -7,6 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
@@ -34,6 +37,8 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
         var starts by remember(lifecycle) { mutableIntStateOf(0) }
         val session = remember(model, input) { model.acquire(context, input) { latestObserve(it) } }
         SideEffect { session.observe = { latestObserve(it) } }
+        val clearance = LocalSubtitleClearance.current
+        var surfaceTop by remember { mutableFloatStateOf(0f) }
         AndroidView(factory = { viewContext -> PlayerView(viewContext).apply {
             useController = false
             isFocusable = false
@@ -41,7 +46,7 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
             setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
             keepScreenOn = true
             applyFill(fill)
-        } }, modifier = modifier, update = { view ->
+        } }, modifier = modifier.onGloballyPositioned { surfaceTop = it.positionInRoot().y }, update = { view ->
             view.player = session.player
             session.view = view
             view.applyFill(fill)
@@ -66,6 +71,9 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
             else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) session.player.play()
         }
         LaunchedEffect(session, commands) { commands.collect(session::command) }
+        LaunchedEffect(session, clearance) {
+            snapshotFlow { clearance?.top?.let { (it - surfaceTop).roundToInt() } }.collect(session::subtitleClearance)
+        }
         LaunchedEffect(session) { input.providerSubtitles.collect { session.sourcesChanged(it) } }
         LaunchedEffect(session) { while (true) { delay(200); session.progress() } }
         LaunchedEffect(session) { while (true) { delay(2000); session.diagnostics() } }

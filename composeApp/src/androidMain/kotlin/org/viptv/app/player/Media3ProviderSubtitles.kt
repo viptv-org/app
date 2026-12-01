@@ -7,7 +7,6 @@ import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -20,6 +19,8 @@ import org.viptv.engine.wire.SubtitleCandidate
 internal class Media3ProviderSubtitles(private val player: ExoPlayer, private val input: PlaybackInput,
     private val scope: CoroutineScope, private val tracks: Media3Tracks, private val captionStyle: Media3CaptionStyle,
     private val positionMillis: () -> Long,
+    private val libass: Media3Libass? = null,
+    private val parsers: SubtitleParser.Factory = Media3CleanedSubtitleParsers(),
     private val failed: (Throwable, Boolean) -> Unit) {
     private var job: Job? = null
     private var generation = 0L
@@ -27,12 +28,17 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     private var touched = false
     private var pending: String? = null
     private var desired: String? = null
-    private val cache = mutableMapOf<String, SidecarCueTimeline<Cue>>()
+    private class Sidecar(val timeline: SidecarCueTimeline<Cue>, val ass: ByteArray?)
+    private val cache = mutableMapOf<String, Sidecar>()
     private var timeline: SidecarCueTimeline<Cue>? = null
     private var view: PlayerView? = null
     private var overlay: SubtitleView? = null
     // Drawn in place of PlayerView's own subtitle view so its cues stack too.
     private var embeddedLayer: SubtitleView? = null
+    private var assLayer: AssLayer? = null
+    private var clearanceTop: Int? = null
+    private val ownerAt = IntArray(2)
+    private val layerAt = IntArray(2)
     private val embeddedCues = object : Player.Listener {
         override fun onCues(cueGroup: CueGroup) { embeddedLayer?.setStackedCues(cueGroup.cues) }
     }
@@ -47,12 +53,18 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             captionStyle.detach(layer)
             (layer.parent as? ViewGroup)?.removeView(layer)
         }
+        assLayer?.let { (it.parent as? ViewGroup)?.removeView(it); it.close() }
+        assLayer = null
         view = value
         overlay = value?.let { owner -> subtitleLayer(owner, requireNotNull(owner.overlayFrameLayout)) }
         // Same parent as PlayerView's own view: the video's frame, where positioned and bitmap cues belong.
         embeddedLayer = value?.let { owner -> owner.subtitleView?.let { builtIn ->
             builtIn.visibility = View.INVISIBLE
             subtitleLayer(owner, builtIn.parent as ViewGroup).also { it.setStackedCues(player.currentCues.cues) }
+        } }
+        if (libass != null) assLayer = value?.subtitleView?.let { builtIn -> AssLayer(builtIn.context, ::assRequest).also { layer ->
+            layer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            (builtIn.parent as ViewGroup).addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         } }
         shown = null
         render()
@@ -151,8 +163,9 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
                 if (closed || generation != operation || input.providerSubtitles.value.none { it.id == candidate.id }) return@launch
                 // Only text selection changes: the media item, seek position and audio override do not.
                 tracks.select(PlaybackTrackKind.Subtitle, null)
-                input.subtitleSync.select(SubtitleSyncIdentity(input.id, selectedAudioIdentity(), candidate.id), parsed.intervals())
-                timeline = parsed; desired = candidate.id; shown = null
+                input.subtitleSync.select(SubtitleSyncIdentity(input.id, selectedAudioIdentity(), candidate.id), parsed.timeline.intervals())
+                libassSidecar(parsed.ass)
+                timeline = parsed.timeline; desired = candidate.id; shown = null
                 tracks.providerSelected(desired)
                 render()
             } catch (error: CancellationException) { throw error }
@@ -161,9 +174,44 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         }
     }
 
-    private suspend fun loadSidecar(id: String): SidecarCueTimeline<Cue> {
+    private suspend fun loadSidecar(id: String): Sidecar {
         val bytes = requireNotNull(input.subtitleContent)(id)
-        return withContext(Dispatchers.Default) { parseSidecarCues(bytes) }
+        return withContext(Dispatchers.Default) { Sidecar(parseSidecarCues(bytes, parsers), bytes.takeIf { sidecarMime(it) == MimeTypes.TEXT_SSA }) }
+    }
+
+    private fun libassSidecar(bytes: ByteArray?) {
+        val libass = libass ?: return
+        try { libass.sidecar(bytes) }
+        catch (error: Throwable) {
+            libass.sidecar(null)
+            input.diagnostics?.invoke("subtitle_ass_renderer=media3_fallback subtitle_ass_failure=${error.javaClass.simpleName}")
+            return
+        }
+        if (bytes != null) input.diagnostics?.invoke("subtitle_ass_renderer=libass subtitle_ass_source=sidecar")
+    }
+
+    private fun assRequest(): AssRequest? = libass?.request(
+        sidecarTimeMs = { input.subtitleSync.subtitleTimeUs(positionMillis().coerceAtLeast(0) * 1000) / 1000 },
+        embeddedTimeMs = { player.currentPosition - input.offsets.subtitleUs / 1000 },
+        fontScale = captionStyle.scale)
+
+    fun clearance(top: Int?) {
+        clearanceTop = top
+        lift()
+    }
+
+    private fun lift() {
+        val owner = view ?: return
+        owner.getLocationInWindow(ownerAt)
+        val top = clearanceTop
+        for (layer in layers() + listOfNotNull(assLayer)) {
+            val lift = if (top == null || layer.height == 0) 0 else {
+                layer.getLocationInWindow(layerAt)
+                (layerAt[1] - ownerAt[1] + layer.height - top).coerceIn(0, layer.height / 2)
+            }
+            if (layer is AssLayer) layer.lift = lift
+            else if (layer.paddingBottom != lift) layer.setPadding(0, 0, 0, lift)
+        }
     }
 
     fun prefetch(values: List<SubtitleCandidate>) {
@@ -191,7 +239,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         autoSelect(values)
     }
 
-    private fun clear() { timeline = null; desired = null; shown = null; input.subtitleSync.select(null); tracks.providerSelected(null); render() }
+    private fun clear() { libass?.sidecar(null); timeline = null; desired = null; shown = null; input.subtitleSync.select(null); tracks.providerSelected(null); render() }
     fun audioChanged() { input.subtitleSync.audioChanged(selectedAudioIdentity()) }
     private fun selectedAudioIdentity() = player.currentTracks.groups.withIndex().filter { it.value.type == C.TRACK_TYPE_AUDIO }
         .flatMap { (groupIndex, group) -> (0 until group.length).filter(group::isTrackSelected)
@@ -200,8 +248,10 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         if (closed) return
         embeddedLayer?.visibility = if (timeline == null) View.VISIBLE else View.INVISIBLE
         val titleUs = positionMillis().coerceAtLeast(0) * 1000
-        var cues = timeline?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs)) ?: emptyList()
-        if (cues.isEmpty()) cues = timeline?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs, cueGap = true)) ?: emptyList()
+        lift()
+        val drawn = timeline?.takeUnless { libass?.sidecarActive == true }
+        var cues = drawn?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs)) ?: emptyList()
+        if (cues.isEmpty()) cues = drawn?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs, cueGap = true)) ?: emptyList()
         if (cues !== shown) {
             overlay?.setStackedCues(cues); shown = cues
             input.diagnostics?.invoke("sidecar_active=${timeline != null} sidecar_cues=${cues.size} sidecar_position_ms=${positionMillis()}")
@@ -209,16 +259,14 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     }
     fun close() {
         if (closed) return
-        generation++; closed = true; job?.cancel(); ticker.cancel(); timeline = null; player.removeListener(embeddedCues); bind(null)
+        generation++; closed = true; job?.cancel(); ticker.cancel(); timeline = null; player.removeListener(embeddedCues); bind(null); libass?.sidecar(null)
     }
 }
 
 @UnstableApi
-internal fun parseSidecarCues(bytes: ByteArray): SidecarCueTimeline<Cue> {
+internal fun parseSidecarCues(bytes: ByteArray, parsers: SubtitleParser.Factory = Media3CleanedSubtitleParsers()): SidecarCueTimeline<Cue> {
     require(bytes.isNotEmpty() && bytes.size <= 8 * 1024 * 1024)
-    val header = bytes.take(512).toByteArray().decodeToString().trimStart('\uFEFF', ' ', '\r', '\n')
-    val mime = when { header.startsWith("WEBVTT") -> MimeTypes.TEXT_VTT; header.startsWith("[Script Info]") -> MimeTypes.TEXT_SSA; else -> MimeTypes.APPLICATION_SUBRIP }
-    val parser = DefaultSubtitleParserFactory().create(Format.Builder().setSampleMimeType(mime).build())
+    val parser = parsers.create(Format.Builder().setSampleMimeType(sidecarMime(bytes)).build())
     val groups = mutableListOf<SidecarCueGroup<Cue>>()
     var count = 0L
     parser.parse(bytes, SubtitleParser.OutputOptions.allCues()) { value ->
@@ -232,4 +280,9 @@ internal fun parseSidecarCues(bytes: ByteArray): SidecarCueTimeline<Cue> {
     }
     require(groups.isNotEmpty()) { "No readable subtitle cues" }
     return SidecarCueTimeline(groups, parser.cueReplacementBehavior == Format.CUE_REPLACEMENT_BEHAVIOR_REPLACE)
+}
+
+internal fun sidecarMime(bytes: ByteArray): String {
+    val header = bytes.take(512).toByteArray().decodeToString().trimStart('\uFEFF', ' ', '\r', '\n')
+    return when { header.startsWith("WEBVTT") -> MimeTypes.TEXT_VTT; header.startsWith("[Script Info]", ignoreCase = true) -> MimeTypes.TEXT_SSA; else -> MimeTypes.APPLICATION_SUBRIP }
 }

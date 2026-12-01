@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CoroutineScope
@@ -29,11 +30,17 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val subtitleCapture = AtomicReference<Media3PcmProbe?>()
     private val subtitleDelivery = MutableStateFlow(false)
     private var subtitleTimelineEligible = false
-    private val sourceFactory = DefaultMediaSourceFactory(context).setDataSourceFactory(
+    private val libass = if (LibassAvailability.available) Media3Libass() else null
+    private val cleanedSubtitles = Media3CleanedSubtitleParsers()
+    private val subtitleParsers = libass?.parsers ?: cleanedSubtitles
+    private val extractors = DefaultExtractorsFactory().setSubtitleParserFactory(subtitleParsers).let { libass?.extractors(it) ?: it }
+    private val sourceFactory = DefaultMediaSourceFactory(
         androidx.media3.datasource.DefaultDataSource.Factory(context,
             DefaultHttpDataSource.Factory().setDefaultRequestProperties(input.headers)
                 // A torrent read can wait for peers well past Media3's 8 s default.
-                .apply { if (input.localTorrent) setReadTimeoutMs(LOCAL_TORRENT_READ_TIMEOUT_MS) }))
+                .apply { if (input.localTorrent) setReadTimeoutMs(LOCAL_TORRENT_READ_TIMEOUT_MS) }), extractors)
+        .setSubtitleParserFactory(subtitleParsers)
+    private var reportedHiddenEvents = 0
     val player: ExoPlayer = ExoPlayer.Builder(context, Media3SubtitleRenderersFactory(context, input.offsets, subtitleCapture::set)
         .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER))
         .setMediaSourceFactory(sourceFactory)
@@ -51,7 +58,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         set(value) { field = value; subtitles.bind(value); captionStyle.attach(value?.subtitleView) }
     private val tracks = Media3Tracks(player, input, ::emit)
     private val captionStyle = Media3CaptionStyle(input.preferences)
-    private val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, captionStyle, ::titlePositionMillis) { error, chosen ->
+    private val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, captionStyle, ::titlePositionMillis, libass, cleanedSubtitles) { error, chosen ->
         input.controlFailed(PlaybackControl.Track, error.controlCause(), if (chosen) ::emit else null)
     }
     // The picture the TV is showing, scaled into a 32x18 frame: one GPU capture per sample, off the main thread.
@@ -96,6 +103,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         override fun onVolumeChanged(volume: Float) = properties()
     }
     init {
+        libass?.attach(player)
         input.offsets.supports(audio = true, subtitles = true)
         if (systemControls) AndroidMediaSessions.publish(application, mediaSession.session)
         val selection = player.trackSelectionParameters.buildUpon()
@@ -137,6 +145,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         }
         opened = true
         input.diagnostics?.invoke("opening_position_ms=${input.positionMillis} opening_timeline_offset_ms=${input.timelineOffsetMillis} opening_live=${input.live}")
+        input.diagnostics?.invoke("subtitle_ass_renderer=${if (libass != null) "libass" else "media3_fallback"}")
         input.diagnostics?.invoke("ffmpeg_audio_available=${androidx.media3.decoder.ffmpeg.FfmpegLibrary.isAvailable()} ffmpeg_version=${androidx.media3.decoder.ffmpeg.FfmpegLibrary.getVersion()}")
         emit(PlayerFact.Status("Opening"))
         val item = MediaItem.Builder().setUri(input.uri).setMimeType(input.mimeType)
@@ -254,11 +263,14 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         } } catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(::emit)) }
     }
+    fun subtitleClearance(top: Int?) = subtitles.clearance(top)
     fun sourcesChanged(values: List<SubtitleCandidate>) { tracks.changed(); subtitles.sourcesChanged(values) }
     private var diagnosticFrames = 0
     private var diagnosticAt = android.os.SystemClock.elapsedRealtime()
     fun diagnostics() {
         if (closed) return
+        val hidden = cleanedSubtitles.dropped.get()
+        if (hidden != reportedHiddenEvents) { reportedHiddenEvents = hidden; input.diagnostics?.invoke("subtitle_ass_hidden_events=$hidden") }
         input.diagnostics?.let { report -> player.videoDecoderCounters?.let { counters ->
             counters.ensureUpdated()
             val now = android.os.SystemClock.elapsedRealtime()
@@ -271,7 +283,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (closed) return
         closed = true; input.stats.stalled(false); subtitleDelivery.value = false; subtitleAnalysis.close(); player.removeListener(listener); subtitles.close()
         if (systemControls) AndroidMediaSessions.withdraw(application, mediaSession.session)
-        mediaSession.close(); player.release(); view = null
+        mediaSession.close(); player.release(); libass?.close(); view = null
     }
 }
 
