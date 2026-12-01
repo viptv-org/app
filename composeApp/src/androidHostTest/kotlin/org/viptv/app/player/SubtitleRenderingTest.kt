@@ -160,4 +160,33 @@ class SubtitleRenderingTest {
         val authored = Cue.Builder().setText("Authored WebVTT line:-4").setLine(-4f, Cue.LINE_TYPE_NUMBER).build()
         assertEquals(listOf(authored), stackedCues(listOf(authored)))
     }
+
+    @Test fun withoutLibassTheFansubWarningIsDroppedAndTheDialogueAndSignShow() {
+        val timeline = fixture("anime-hidden-warning.ass")
+        assertTrue(timeline.cuesAt(500_000).isEmpty(), "every warning event is hidden")
+        val shown = timeline.cuesAt(2_000_000)
+        val text = shown.joinToString("\n") { it.text.toString() }
+        assertTrue("Ramen Shop" in text && "hungry" in text, text)
+        assertTrue("media player" !in text && "mpv" !in text, text)
+        val sign = shown.single { it.text.toString() == "Ramen Shop" }
+        assertEquals(.25f, sign.position, .01f)
+        assertTrue(renderedLines(shown, 1920, 1080, capture = "ass-fallback-dialogue-and-sign") >= 2)
+    }
+
+    @Test fun aBottomInsetLiftsTheDialogueAboveIt() {
+        val cue = fixture("multi-line-dialogue.srt").cuesAt(1_500_000)
+        val free = glyphRows(cue, 1920, 1080).lowest
+        val view = SubtitleView(RuntimeEnvironment.getApplication())
+        Media3CaptionStyle(ProfilePreferences()).attach(view)
+        view.setStackedCues(cue)
+        view.setPadding(0, 0, 0, 234)
+        view.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1920, 1080)
+        val bitmap = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        val row = IntArray(1920)
+        val lowest = (1079 downTo 0).first { y -> bitmap.getPixels(row, 0, 1920, 0, y, 1920, 1); row.any { it ushr 24 > 0x80 && it shr 16 and 0xFF > 0xC0 } }
+        assertTrue(free > 1080 - 234, "unlifted dialogue sits in the controls band: $free")
+        assertTrue(lowest < 1080 - 234, "lifted dialogue ends above the controls: $lowest")
+    }
 }
