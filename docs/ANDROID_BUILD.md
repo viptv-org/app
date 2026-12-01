@@ -17,7 +17,8 @@ pin; the torrent runtime build fails if the two differ.
 
 APKs package `armeabi-v7a`, `arm64-v8a` and `x86_64`. Without extra properties,
 every build compiles the Rust engine and the torrent runtime for all three and
-packages all three. Release and distribution builds keep this default.
+packages all three. Release and distribution builds keep this default. The APK
+compresses native libraries. Android extracts the device ABI at install time.
 
 ## Fast emulator loop: one ABI
 

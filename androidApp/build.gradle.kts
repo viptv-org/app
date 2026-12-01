@@ -82,6 +82,7 @@ android {
             matchingFallbacks += listOf("release")
         }
     }
+    packaging.jniLibs.useLegacyPackaging = true
     sourceSets["qa"].apply {
         kotlin.srcDir("src/debug/kotlin")
         res.srcDir("src/debug/res")

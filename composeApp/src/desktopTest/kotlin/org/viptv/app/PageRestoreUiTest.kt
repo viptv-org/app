@@ -349,7 +349,7 @@ class PageRestoreUiTest {
         } }
 
     private fun frames(scene: ImageComposeScene, count: Int = 10) =
-        repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        repeat(count) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, count) }
 
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
 

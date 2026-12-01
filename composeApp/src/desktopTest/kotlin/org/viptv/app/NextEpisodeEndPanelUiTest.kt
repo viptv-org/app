@@ -336,10 +336,10 @@ class NextEpisodeEndPanelUiTest {
                     autoplayNext = autoplay, reduceMotion = reduceMotion)
             }
         } }
-        fun frames(start: Int = 0) = repeat(16) { time = maxOf(time, start * 16_666_667L) + 16_666_667L; scene.render(time).close() }
+        fun frames(start: Int = 0) = repeat(16) { time = maxOf(time, start * 16_666_667L) + 16_666_667L; scene.renderSettlingFrame(time, it, 16) }
         fun seconds(value: Double) {
             time += (value * 1_000_000_000).toLong()
-            repeat(4) { time += 1_000_000; scene.render(time).close() }
+            repeat(4) { time += 1_000_000; scene.renderSettlingFrame(time, it, 4) }
         }
         fun press(x: Int, y: Int) {
             scene.sendPointerEvent(PointerEventType.Press, Offset(x.toFloat(), y.toFloat()))

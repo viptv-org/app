@@ -96,11 +96,15 @@ private fun LegacyBufferedArtwork(url: String?, modifier: Modifier, alignment: A
     }
     Box(modifier.then(size)) {
         // A true crossfade sends the outgoing plane out as the incoming one arrives: holding it at full alpha stacks both images and flashes.
+        // Once the dissolve is over the settled image carries no layer: the hero redraws every scroll frame.
+        val alpha = fade.value
         outgoing?.let { Image(it.painter, null, Modifier.fillMaxSize().graphicsLayer {
-            alpha = 1f - fade.value; compositingStrategy = CompositingStrategy.ModulateAlpha
+            this.alpha = 1f - alpha; compositingStrategy = CompositingStrategy.ModulateAlpha
         }, contentScale = ContentScale.Crop, alignment = alignment) }
-        shown?.let { Image(it.painter, null, Modifier.fillMaxSize().graphicsLayer {
-            alpha = fade.value; compositingStrategy = CompositingStrategy.ModulateAlpha
-        }, contentScale = ContentScale.Crop, alignment = alignment) }
+        shown?.let { Image(it.painter, null,
+            if (alpha >= 1f) Modifier.fillMaxSize()
+            else Modifier.fillMaxSize().graphicsLayer {
+                this.alpha = alpha; compositingStrategy = CompositingStrategy.ModulateAlpha
+            }, contentScale = ContentScale.Crop, alignment = alignment) }
     }
 }

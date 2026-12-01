@@ -15,7 +15,11 @@ OUTPUTS = {'engine': ['rustJni', 'subtitleLicenses'], 'torrent': ['torrentRuntim
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open('rb') as source:
+        checksum = hashlib.sha256()
+        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+            checksum.update(chunk)
+        return checksum.hexdigest()
 
 
 def fingerprint(root, component, abis, toolchains):
@@ -23,8 +27,10 @@ def fingerprint(root, component, abis, toolchains):
     if component == 'engine':
         paths += [root / 'tools/build_engine.py', root / 'tools/macos_signing.py']
         paths += list((root / '.cargo').rglob('*')) if (root / '.cargo').exists() else []
-        paths += [p for p in (root / 'native/core').rglob('*')
-                  if p.is_file() and not set(p.relative_to(root / 'native/core').parts) & {'.git', 'target', '__pycache__'}]
+        excluded = {'.git', 'target', '__pycache__'}
+        for directory, children, files in os.walk(root / 'native/core'):
+            children[:] = [name for name in children if name not in excluded]
+            paths.extend(Path(directory) / name for name in files if name not in excluded)
     else:
         paths += [root / name for name in ['TORRENT_RUNTIME_REF', 'tools/build_torrent_runtime.py',
                   'tools/playback_gateway.py', 'androidApp/src/main/java/org/playbackgateway/runtime/NativeRuntime.java']]
@@ -98,7 +104,8 @@ def inventory(root, component, abis):
             for library in ['libtorrent_runtime.so', 'libtorrent_runtime_jni.so']]
         for name in libraries:
             path = base / name
-            header = path.read_bytes()[:64]
+            with path.open('rb') as source:
+                header = source.read(64)
             elf_class, machine = ABIS[abi]
             if len(header) < 64 or header[:4] != b'\x7fELF' or header[4:6] != bytes([elf_class, 1]) or struct.unpack('<H', header[18:20])[0] != machine:
                 raise ValueError('Invalid Android ELF: ' + name)

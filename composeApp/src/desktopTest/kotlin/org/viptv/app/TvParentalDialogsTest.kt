@@ -87,8 +87,8 @@ class TvParentalDialogsTest {
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             frames()
         }
-        suspend fun settle() = repeat(24) { scene.render(++frame * 16_666_667L).close(); delay(2) }
-        fun frames() = repeat(16) { scene.render(++frame * 16_666_667L).close() }
+        suspend fun settle() = repeat(24) { scene.renderSettlingFrame(++frame * 16_666_667L, it, 24); delay(2) }
+        fun frames() = repeat(16) { scene.renderSettlingFrame(++frame * 16_666_667L, it, 16) }
         fun capture(name: String) {
             System.getenv("VIPTV_PROFILE_CAPTURE_DIR")?.let { path ->
                 java.io.File(path).mkdirs()

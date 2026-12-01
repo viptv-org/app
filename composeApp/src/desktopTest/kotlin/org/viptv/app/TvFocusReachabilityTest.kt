@@ -91,7 +91,7 @@ class TvFocusReachabilityTest {
             ViptvTheme(true) { UiPreviewScreen(screen, variant) }
         }
         var frame = 0L
-        fun render(times: Int = 1) = repeat(times) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(times: Int = 1) = repeat(times) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, times) }
         try {
             render(8); delay(40); render(6)
             val initial = focusedKey(scene)

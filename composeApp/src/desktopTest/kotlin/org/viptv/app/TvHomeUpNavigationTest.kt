@@ -65,7 +65,7 @@ class TvHomeUpNavigationTest {
                 TvHomeScreen(home, open = {}, play = {}, retry = {}, navigate = {}, profile = Profile("12", "Parent", null), busy = false)
             }
         } }
-        fun render(n: Int = 6) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(n: Int = 6) = repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n) }
         suspend fun settle() { repeat(4) { render(10); delay(20) } }
         fun title(name: String) = nodes(scene).firstOrNull { text(it) == name }
         try {
@@ -96,7 +96,7 @@ class TvHomeUpNavigationTest {
                 TvHomeScreen(home, open = {}, play = {}, retry = {}, navigate = {}, profile = Profile("12", "Parent", null), busy = false)
             }
         } }
-        fun render(n: Int = 6) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        fun render(n: Int = 6) = repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n) }
         suspend fun settle() { repeat(4) { render(10); delay(20) } }
         try {
             settle()

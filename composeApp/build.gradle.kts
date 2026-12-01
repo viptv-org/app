@@ -117,6 +117,8 @@ tasks.withType<Test>().matching { it.name == "testAndroidHostTest" }.configureEa
 }
 
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+    val forks = providers.gradleProperty("viptv.desktopTestForks").orNull?.toInt() ?: 1
+    maxParallelForks = minOf(forks, gradle.startParameter.maxWorkerCount)
     systemProperty("viptv.disableImageDiskCache", "true")
 }
 

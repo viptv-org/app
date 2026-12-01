@@ -98,12 +98,12 @@ class ContinueWatchingRemovalUiTest {
             }
         }
 
-        fun tick() { scene.render(clock++ * 16_666_667L).close() }
+        fun tick(index: Int = 0, count: Int = 1) { scene.renderSettlingFrame(clock++ * 16_666_667L, index, count) }
 
         suspend fun settle(count: Int = 24) {
-            repeat(count) { tick(); yield() }
+            repeat(count) { tick(it, count); yield() }
             delay(120)
-            repeat(8) { tick(); yield() }
+            repeat(8) { tick(it, 8); yield() }
         }
 
         suspend fun await(what: String, condition: () -> Boolean) {
