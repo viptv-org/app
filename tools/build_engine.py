@@ -24,11 +24,11 @@ core = root / "native/core"
 pins = json.loads((root / "tools/android-toolchains.json").read_text())
 env = os.environ.copy()
 env["CARGO_TARGET_DIR"] = env.get("VIPTV_CARGO_TARGET_DIR", str(root / "build/rust"))
-env.setdefault("CARGO_BUILD_JOBS", "2")
+env.setdefault("CARGO_BUILD_JOBS", str(min(8, os.cpu_count() or 1)))
 env.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
 env.setdefault("CARGO_INCREMENTAL", "0")
 features = "vsources-runtime,live-runtime,os-secrets" if args.target == "desktop" else pins["engine-features"]
-build = ["build", "--release", "--manifest-path", str(core / "Cargo.toml"), "--locked", "-p", "viptv-core", "--features", features, "--lib"]
+build = ["rustc", "--crate-type", "cdylib", "--release", "--manifest-path", str(core / "Cargo.toml"), "--locked", "-p", "viptv-core", "--features", features, "--lib"]
 if args.target == "android":
     if env.get("VIPTV_CARGO_NDK_DIR"):
         env["PATH"] = env["VIPTV_CARGO_NDK_DIR"] + os.pathsep + env["PATH"]

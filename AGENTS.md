@@ -7,15 +7,22 @@ Read the workspace `AGENTS.md` first.
 ## Toolchain
 
 - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`; the default java has no javac.
-- `RUSTUP_TOOLCHAIN=1.98.0` for desktop builds, `1.98` for Android (it has the
-  Android targets).
-- A worktree needs `local.properties` and `git submodule update --init native/core`
+- The helper selects Rust 1.98.0, including the installed Android targets.
+- A worktree needs an Android SDK path and `git submodule update --init native/core`
   (`scripts/agents/claim.sh` does both), plus the host packages in the workspace
   `docs/platform-deps.md`. `native/core` only moves forward: a PR may bump it and
   never roll it back, and `scripts/ci/native-core-forward-only.sh` fails the checks
   when the pin goes backwards. A commit that swept in a stale checkout is undone
   with `git checkout origin/edge -- native/core`.
 - The first `desktopTest` in a fresh worktree builds the Rust engine (about 7 minutes).
+
+## Fast local builds
+
+From the current worktree, run `bash tools/dev-build.sh android` for an emulator
+APK, `bash tools/dev-build.sh desktop` for a desktop compile, or
+`bash tools/dev-build.sh test --tests 'fully.qualified.TestClass'` for an edit
+loop. Use the full ABI set for releases. See `docs/DEVELOPMENT_BUILDS.md` for
+cache diagnostics and the full-suite command.
 
 ## Checks
 

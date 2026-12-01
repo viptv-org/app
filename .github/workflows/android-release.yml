@@ -100,8 +100,8 @@ jobs:
             ~/.cache/go-build
             ~/go/pkg/mod
             build/rust
-          key: android-compilers-${{ runner.os }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock', 'TORRENT_RUNTIME_REF') }}-${{ github.sha }}
-          restore-keys: android-compilers-${{ runner.os }}-
+          key: android-compilers-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock', 'TORRENT_RUNTIME_REF') }}
+          restore-keys: android-compilers-v2-${{ runner.os }}-${{ runner.arch }}-
       - name: Prepare pinned native toolchains
         id: toolchains
         shell: bash
@@ -213,7 +213,7 @@ jobs:
           python3 tools/android_native.py validate engine
           python3 tools/android_native.py validate torrent
           python3 - <<'PY'
-          from zipfile import ZipFile
+          from zipfile import ZIP_DEFLATED, ZipFile
           import os
           with ZipFile('androidApp/build/outputs/apk/release/androidApp-release.apk') as apk:
               names = set(apk.namelist())
@@ -223,13 +223,14 @@ jobs:
                   assert expected.encode() in dex, 'Requested sign-in origin missing from release DEX'
               assert 'assets/dexopt/baseline.prof' in names, 'Release baseline profile missing'
               for abi in ['armeabi-v7a', 'arm64-v8a', 'x86_64']:
-                  for library in ['libtorrent_runtime.so', 'libtorrent_runtime_jni.so']:
-                      assert f'lib/{abi}/{library}' in names
+                  for library in ['libviptv_core.so', 'libtorrent_runtime.so', 'libtorrent_runtime_jni.so']:
+                      entry = apk.getinfo(f'lib/{abi}/{library}')
+                      assert entry.compress_type == ZIP_DEFLATED, f'Uncompressed native library: {entry.filename}'
               assert 'assets/licenses/webrtc-vad.LICENSE' in names
               assert 'assets/torrent-runtime/PROVENANCE.md' in names
           PY
       - name: Save compiler and dependency caches
-        if: github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch'
+        if: steps.compiler.outputs.cache-hit != 'true' && (github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch')
         uses: actions/cache/save@v6
         with:
           path: |
@@ -239,7 +240,7 @@ jobs:
             ~/.cache/go-build
             ~/go/pkg/mod
             build/rust
-          key: android-compilers-${{ runner.os }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock', 'TORRENT_RUNTIME_REF') }}-${{ github.sha }}
+          key: android-compilers-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock', 'TORRENT_RUNTIME_REF') }}
       - uses: actions/upload-artifact@v7
         with:
           name: android-release-apk

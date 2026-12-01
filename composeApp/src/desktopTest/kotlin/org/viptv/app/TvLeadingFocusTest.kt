@@ -35,7 +35,7 @@ class TvLeadingFocusTest {
         private var focusManager: androidx.compose.ui.focus.FocusManager? = null
         val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) { focusManager = androidx.compose.ui.platform.LocalFocusManager.current; content() } }
         private var frame = 0L
-        suspend fun settle(n: Int = 70) { repeat(n) { scene.render(frame++ * 16_666_667L).close(); delay(1) } }
+        suspend fun settle(n: Int = 70) { repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n); delay(1) } }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun focused() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } ?: error("No focused item")
         fun tag() = focused().config.getOrNull(SemanticsProperties.TestTag)

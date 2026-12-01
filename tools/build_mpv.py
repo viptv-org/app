@@ -13,7 +13,11 @@ from macos_signing import sign_like_packaging
 ROOT = Path(__file__).resolve().parents[1]
 
 def sha(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    checksum = hashlib.sha256()
+    with path.open('rb') as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+            checksum.update(chunk)
+    return checksum.hexdigest()
 
 def build():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -23,8 +27,10 @@ def build():
     name = {'Linux': 'linux', 'Darwin': 'darwin', 'Windows': 'win32'}[system]
     arch = 'aarch64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86-64'
     target = ROOT / 'composeApp/build/mpvResources/mpv-runtime' / (name + '-' + arch)
-    with tempfile.TemporaryDirectory(prefix='viptv-mpv-build-') as temporary:
-        stage = Path(temporary)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.mpv-', dir=target.parent) as temporary:
+        stage = Path(temporary) / 'runtime'
+        stage.mkdir()
         if args.runtime:
             source = Path(args.runtime).resolve()
             manifest = json.loads((source / 'manifest.json').read_text())
@@ -41,7 +47,10 @@ def build():
             soname = ctypes.util.find_library('mpv')
             assert soname, 'Install libmpv development/runtime packages, or set VIPTV_MPV_RUNTIME_DIR'
             # Resolve using the loader cache; do not assume /usr/lib vs multiarch paths.
-            cache = subprocess.check_output(['ldconfig', '-p'], text=True)
+            ldconfig = shutil.which('ldconfig') or shutil.which('ldconfig', path='/usr/sbin:/sbin')
+            if not ldconfig:
+                raise SystemExit('ldconfig is required to locate libmpv')
+            cache = subprocess.check_output([ldconfig, '-p'], text=True)
             match = re.search(r'\s' + re.escape(soname) + r'\s.*=>\s+(\S+)', cache)
             library = Path(match.group(1)) if match else Path('/usr/lib') / soname
             assert library.is_file()
@@ -65,8 +74,7 @@ def build():
             manifest = {'library': library.name, 'abi_major': 2, 'platform': name + '-' + arch,
                         'origin': 'installed libmpv with private dependency closure; host libc and graphics drivers',
                         'upstream': 'https://github.com/mpv-player/mpv',
-                        'source_versions': subprocess.check_output(['mpv', '--version'], text=True).splitlines(),
-                        'files': {file.name: sha(file) for file in sorted(stage.iterdir())}}
+                        'source_versions': subprocess.check_output(['mpv', '--version'], text=True).splitlines()}
         elif system == 'Darwin':
             prefix = Path(subprocess.check_output(['brew', '--prefix'], text=True).strip())
             library = prefix / 'lib/libmpv.2.dylib'
@@ -109,8 +117,7 @@ def build():
             manifest = {'library': library.name, 'abi_major': 2, 'platform': name + '-' + arch,
                         'origin': 'Homebrew mpv with ffmpeg-full FFmpeg libraries and private dependency closure; rewritten loader paths and ad-hoc signatures',
                         'source_versions': subprocess.check_output(['mpv', '--version'], text=True).splitlines() + ['ffmpeg-full ' + ffmpeg_full.name],
-                        'upstream': 'https://github.com/mpv-player/mpv',
-                        'files': {file.name: sha(file) for file in sorted(stage.iterdir())}}
+                        'upstream': 'https://github.com/mpv-player/mpv'}
         elif system == 'Windows':
             prefix = Path(os.getenv('VIPTV_MPV_PREFIX', 'C:/msys64/ucrt64'))
             binary = prefix / 'bin'
@@ -133,8 +140,7 @@ def build():
             manifest = {'library': library.name, 'abi_major': 2, 'platform': name + '-' + arch,
                         'origin': 'MSYS2 UCRT64 mpv with private DLL dependency closure',
                         'source_versions': subprocess.check_output([str(binary / 'mpv.exe'), '--version'], text=True).splitlines(),
-                        'upstream': 'https://github.com/mpv-player/mpv',
-                        'files': {file.name: sha(file) for file in sorted(stage.iterdir())}}
+                        'upstream': 'https://github.com/mpv-player/mpv'}
         else:
             raise SystemExit('Unsupported desktop platform')
         if not args.runtime:
@@ -143,8 +149,7 @@ def build():
             manifest['files'] = {file.name: sha(file) for file in sorted(stage.iterdir())}
         (stage / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
         if target.exists(): shutil.rmtree(target)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(stage, target)
+        stage.rename(target)
         print(f'Bundled {manifest["library"]}: {len(manifest["files"])} checksummed files for {manifest["platform"]}')
 
 if __name__ == '__main__': build()

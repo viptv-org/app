@@ -27,7 +27,8 @@ worker = "torrent-worker.exe" if system == "Windows" else "torrent-worker"
 go = os.getenv("GO") or shutil.which("go")
 if not go:
     raise SystemExit("Set GO to a Go 1.25+ executable")
-env = dict(os.environ, GOTOOLCHAIN="go1.25.11", GOMAXPROCS="2", CGO_ENABLED="1")
+env = dict(os.environ, GOTOOLCHAIN="go1.25.11", CGO_ENABLED="1")
+env.setdefault("GOMAXPROCS", str(min(8, os.cpu_count() or 1)))
 output.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix="viptv-desktop-torrent-") as temporary:
     if args.source:
@@ -41,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix="viptv-desktop-torrent-") as temporary:
         source = Path(temporary) / "torrent-runtime"
     if not (source / "go.mod").is_file():
         raise SystemExit("Expected torrent-runtime source directory")
-    subprocess.run([go, "build", "-p", "1", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", str(output / worker), "./cmd/torrent-worker"], cwd=source, env=env, check=True)
+    subprocess.run([go, "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", str(output / worker), "./cmd/torrent-worker"], cwd=source, env=env, check=True)
     sha = hashlib.sha256((output / worker).read_bytes()).hexdigest()
     manifest = {"protocol": 2, "revision": revision, "sha256": sha, "qualification_only": bool(args.source), "toolchain": "go1.25.11",
                 "suspend_aware_clock": system != "Darwin" or (source / "clock_darwin.go").is_file()}

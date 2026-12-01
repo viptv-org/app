@@ -7,6 +7,7 @@ repository. Needs Go >= 1.25 (GO, or a toolchain `go` can fetch) and the Android
 default is every shipped ABI.
 Output: androidApp/build/generated/torrentRuntime/jniLibs/<abi>/*.so
 """
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import argparse
 import json
@@ -80,22 +81,30 @@ with tempfile.TemporaryDirectory(prefix="viptv-torrent-runtime-") as scratch:
         shipped = root / "androidApp/src/main/java/org/playbackgateway/runtime/NativeRuntime.java"
         if shipped.read_bytes() != (runtime / "platform/android/NativeRuntime.java").read_bytes():
             raise SystemExit("NativeRuntime.java differs from torrent-runtime " + revision)
-        subprocess.run(["python3", str(runtime / "scripts/build-native.py"), "android", "--output", str(artifacts), "--abis", ",".join(abis)], env=env, check=True)
-        built = json.loads((artifacts / "build.json").read_text())
-        if built["revision"] != revision or built["dirty"]:
-            raise SystemExit("Torrent runtime build is not the clean pinned revision")
-        if set(built.get("abis") or []) != set(abis):
-            raise SystemExit("Torrent runtime build ABIs differ from " + ",".join(abis))
+
+        def build_abi(abi):
+            destination = artifacts / abi
+            subprocess.run(["python3", str(runtime / "scripts/build-native.py"), "android",
+                            "--output", str(destination), "--abis", abi], env=env, check=True)
+            built = json.loads((destination / "build.json").read_text())
+            if built["revision"] != revision or built["dirty"] or built["abis"] != [abi]:
+                raise RuntimeError("Unexpected torrent runtime revision or ABI: " + abi)
+            return destination
+
+        workers = min(len(abis), max(1, (os.cpu_count() or 1) // 2))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            builds = list(pool.map(build_abi, abis))
         if output.exists():
             shutil.rmtree(output)
-        for library in sorted((artifacts / "jni").glob("*/*.so")):
-            target = output / "jniLibs" / library.parent.name / library.name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(library, target)
+        for abi, directory in zip(abis, builds):
+            target = output / "jniLibs" / abi
+            target.mkdir(parents=True)
+            for library in (directory / "jni" / abi).glob("*.so"):
+                shutil.move(str(library), target / library.name)
         # Ship the runtime's own and every dependency's notices (GPL-2.0 runtime, Go/C modules, NDK).
         notices = output / "assets/torrent-runtime"
         notices.mkdir(parents=True)
-        shutil.copy2(artifacts / "NDK-TOOLCHAIN-NOTICE.txt", notices / "NDK-TOOLCHAIN-NOTICE.txt")
+        shutil.copy2(builds[0] / "NDK-TOOLCHAIN-NOTICE.txt", notices / "NDK-TOOLCHAIN-NOTICE.txt")
         for name in ["LICENSE", "PROVENANCE.md"]:
             shutil.copy2(checkout / name, notices / name)
         for name in ["go.mod", "go.sum"]:

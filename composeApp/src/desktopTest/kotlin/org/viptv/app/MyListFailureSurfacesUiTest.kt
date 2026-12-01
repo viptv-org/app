@@ -98,9 +98,9 @@ class MyListFailureSurfacesUiTest {
         }
 
         suspend fun settle() {
-            repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            repeat(12) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 12); yield() }
             delay(200)
-            repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            repeat(12) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 12); yield() }
         }
 
         fun nodes(merged: Boolean = true): List<SemanticsNode> =

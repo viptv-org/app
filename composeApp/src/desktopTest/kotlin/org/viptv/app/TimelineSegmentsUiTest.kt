@@ -82,7 +82,7 @@ class TimelineSegmentsUiTest {
     }
 
     private var frame = 0L
-    private fun frames(scene: ImageComposeScene) = repeat(16) { scene.render(frame++ * 16_666_667L).close() }
+    private fun frames(scene: ImageComposeScene) = repeat(16) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 16) }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun descriptions(scene: ImageComposeScene) = nodes(scene)
@@ -108,7 +108,7 @@ class TimelineSegmentsUiTest {
             }
         } }
         init { frames(); facts.tryEmit(PlayerFact.Progress(0, 1_800_000)); facts.tryEmit(PlayerFact.Status("Playing")); frames() }
-        fun frames() = repeat(16) { time += 16_666_667L; scene.render(time).close() }
+        fun frames() = repeat(16) { time += 16_666_667L; scene.renderSettlingFrame(time, it, 16) }
         fun descriptions() = nodes(scene).mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() }
         fun pixels(): Set<Int> { time += 16_666_667L; return collectedColors(scene.render(time)) }
         fun close() = scene.close()
