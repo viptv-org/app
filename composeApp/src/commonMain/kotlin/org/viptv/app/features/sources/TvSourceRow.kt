@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Check
@@ -43,7 +45,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
-import org.viptv.app.theme.Palette
+import org.viptv.app.components.tvRowInk
 import org.viptv.engine.wire.SourceCandidate
 
 private val TvQualitySize = 30.sp
@@ -76,10 +78,9 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
     details: ((SourceCandidate) -> Unit)? = null, menu: SourceRowMenuActions? = null) {
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
-    val inverted = focused
-    val color = if (inverted) Palette.background else Palette.text
+    val ink = tvRowInk(focused)
     val interaction = remember { MutableInteractionSource() }
-    Box(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth()) { CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(lineHeight = TextUnit.Unspecified)) {
         Column(Modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .focusProperties { if (up != null) this.up = up }
             .onFocusChanged { if (focused != it.isFocused) focused = it.isFocused; if (it.isFocused) focusedSource(source.id) }
@@ -87,34 +88,34 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
             .pointerClickable(interaction, indication = null, enabled = enabled, onClick = { choose(source) })) {
             header?.let { SourceGroupHeader(it, (22 * scale).sp, Modifier.padding(start = 4.dp * scale, top = 14.dp * scale, bottom = 12.dp * scale), measured = headerMeasured) }
             Row(Modifier.fillMaxWidth().heightIn(min = tvSourceRowHeight(scale)).clip(RoundedCornerShape(12.dp * scale))
-                .background(if (inverted) Palette.text else androidx.compose.ui.graphics.Color(0xFF222222))
+                .background(ink.fill)
                 .padding(horizontal = 28.dp * scale, vertical = 14.dp * scale), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.dp * scale)) {
                 Column(Modifier.width(tvQualityColumnWidth(scale))) {
-                    Text(info?.quality ?: "—", color = color, fontSize = (TvQualitySize.value * scale).sp, lineHeight = (TvQualityLine.value * scale).sp,
+                    Text(info?.quality ?: "—", color = ink.text, fontSize = (TvQualitySize.value * scale).sp, lineHeight = (TvQualityLine.value * scale).sp,
                         fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                         Text(source.providerLabel(), fontSize = (TvNameSize.value * scale).sp, lineHeight = (TvNameLine.value * scale).sp,
-                            fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        source.cacheStatus()?.let { SourceCacheChip(it, (16 * scale).sp, (14 * scale).dp, (9 * scale).dp, (4 * scale).dp, (6 * scale).dp, (5 * scale).dp) }
-                        if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(if (inverted) Palette.background else color.copy(alpha = 0.16f), RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
-                            color = if (inverted) Palette.text else Palette.accent, fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        if (didntStart) Text(DIDNT_START_LABEL, color = if (inverted) Palette.background else Palette.danger,
+                            fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        source.cacheStatus()?.let { SourceCacheChip(it, ink, (16 * scale).sp, (14 * scale).dp, (9 * scale).dp, (4 * scale).dp, (6 * scale).dp, (5 * scale).dp) }
+                        if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(ink.badgeFill(ink.highlight), RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
+                            color = ink.highlight, fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        if (didntStart) Text(DIDNT_START_LABEL, color = ink.danger,
                             fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                     SourceTextWindow(source.addonText(), active = focused,
                         style = LocalTextStyle.current.merge(TextStyle(fontSize = (TvDetailSize.value * scale).sp, lineHeight = (TvDetailLine.value * scale).sp,
-                            color = color.copy(alpha = .75f))))
-                    SourceTagLine(source, color, (15 * scale).sp, TvTagHeight * scale, (10 * scale).dp, (8 * scale).dp, (1.5 * scale).dp, (6 * scale).dp)
+                            color = ink.muted)))
+                    SourceTagLine(source, ink.text, (15 * scale).sp, TvTagHeight * scale, (10 * scale).dp, (8 * scale).dp, (1.5 * scale).dp, (6 * scale).dp)
                 }
-                if (source.isPlayPending()) PendingActionSpinner(Modifier.size(28.dp * scale), size = 28.dp * scale, strokeWidth = 3.dp * scale, color = color)
-                else if (inverted) Box(Modifier.size(28.dp * scale).clip(CircleShape).background(Palette.background), contentAlignment = Alignment.Center) {
-                    Icon(Lucide.Check, "Selected source", Modifier.size(18.dp * scale), tint = Palette.text)
+                if (source.isPlayPending()) PendingActionSpinner(Modifier.size(28.dp * scale), size = 28.dp * scale, strokeWidth = 3.dp * scale, color = ink.text)
+                else if (ink.focused) Box(Modifier.size(28.dp * scale).clip(CircleShape).background(ink.text), contentAlignment = Alignment.Center) {
+                    Icon(Lucide.Check, "Selected source", Modifier.size(18.dp * scale), tint = ink.fill)
                 }
             }
         }
         if (menu != null) SourceRowMenu(menu, menuOpen, scale = scale, television = true, onDismiss = { menuOpen = false },
             onPlay = { choose(source) }, onDetails = details?.let { { it(source) } })
-    }
+    } }
 }
