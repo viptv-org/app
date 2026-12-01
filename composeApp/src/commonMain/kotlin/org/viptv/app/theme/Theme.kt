@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 object Palette {
@@ -44,7 +45,7 @@ fun ViptvTheme(television: Boolean = false,
                     org.viptv.app.components.LocalActivationKeys provides activationKeys,
                     org.viptv.app.components.LocalPointerHover provides (pointer && !television),
                     org.viptv.app.components.LocalCardOverflow provides (!pointer && !television)) {
-                    if (television) CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(letterSpacing = 0.sp), content = content)
+                    if (television) CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(letterSpacing = 0.sp, lineHeight = TextUnit.Unspecified), content = content)
                     else content()
                 }
             }
