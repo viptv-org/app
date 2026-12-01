@@ -26,7 +26,6 @@ internal object LibassAvailability {
 
 internal class AssRequest(val render: AssRender, val timeMs: Long, val storageWidth: Int, val storageHeight: Int, val fontScale: Float)
 
-// libass draws embedded MKV tracks (with their font attachments) and ASS sidecars; Media3's SubtitleView keeps every other format.
 @UnstableApi
 internal class Media3Libass {
     private val handler = AssHandler(AssRenderType.OVERLAY_CANVAS)

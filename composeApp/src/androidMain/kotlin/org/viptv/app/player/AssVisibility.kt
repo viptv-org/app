@@ -2,7 +2,6 @@ package org.viptv.app.player
 
 internal data class AssCleaned(val text: String, val dropped: Int)
 
-// Decides which Dialogue events a libass renderer would actually show, for renderers that ignore override tags.
 internal class AssVisibility(script: String, eventFormat: String? = null) {
     private val playResX: Double
     private val playResY: Double

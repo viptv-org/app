@@ -10,7 +10,6 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 
-// The topmost edge, in root pixels, of the player chrome that subtitles must stay above.
 @Stable
 class SubtitleClearance {
     private val tops = mutableStateMapOf<Any, Float>()
