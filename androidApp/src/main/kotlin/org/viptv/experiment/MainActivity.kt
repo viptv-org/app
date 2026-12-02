@@ -22,6 +22,9 @@ import org.viptv.app.player.AndroidPictureInPicture
 import org.viptv.app.connection.AndroidAccountAuthorization
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import android.content.Intent
 
 open class MainActivity : ComponentActivity() {
@@ -55,6 +58,7 @@ open class MainActivity : ComponentActivity() {
         AndroidPictureInPicture.attach(this, model.controller, tv)
         // ON_START runs after onStart's resumePlayback, ON_STOP after onPause's suspendPlayback; App.kt skips this hook.
         lifecycle.addObserver(model.controller.foregroundObserver(onReturn = model::foregroundReturned))
+        model.updater?.let { updater -> lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { updater.checkHourlyWhileOpen() } } }
         // A recreated Activity gets the launching intent again: only the first creation may act on it.
         if (savedInstanceState == null) {
             offerDeviceCode(intent)

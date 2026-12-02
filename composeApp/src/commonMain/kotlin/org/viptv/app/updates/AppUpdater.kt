@@ -96,10 +96,20 @@ class AppUpdater(
         if (awaitingPermission && status is UpdateStatus.NeedsPermission) {
             if (platform.canInstall()) { awaitingPermission = false; install() }
         }
-        maybeCheck(manual = false)
+        maybeCheck(manual = false, returning = true)
     }
 
     fun connectionChanged() = maybeCheck(manual = false)
+
+    suspend fun checkHourlyWhileOpen(): Nothing {
+        while (true) {
+            val last = mutable.value.lastCheckMillis
+            val now = platform.nowMillis()
+            delay(if (last == null || now < last) UPDATE_CHECK_INTERVAL_MILLIS
+                else (last + UPDATE_CHECK_INTERVAL_MILLIS - now).coerceAtLeast(UPDATE_RETURN_CHECK_INTERVAL_MILLIS))
+            maybeCheck(manual = false)
+        }
+    }
 
     fun playingChanged(playing: Boolean) {
         applyPlaying(playing)
@@ -188,7 +198,7 @@ class AppUpdater(
         mutable.update { it.copy(snoozed = it.snoozed + feed.versionCode) }
     }
 
-    private fun maybeCheck(manual: Boolean) {
+    private fun maybeCheck(manual: Boolean, returning: Boolean = false) {
         val url = feedUrl()
         if (!urlKnown) {
             urlKnown = true
@@ -208,7 +218,7 @@ class AppUpdater(
             if (!status.holdsDownload()) status = UpdateStatus.NoServer
             return
         }
-        if (!updateCheckDue(mutable.value.lastCheckMillis, platform.nowMillis(), playing, manual)) return
+        if (!updateCheckDue(mutable.value.lastCheckMillis, platform.nowMillis(), playing, manual, returning)) return
         val previous = status
         if (!previous.holdsDownload()) status = UpdateStatus.Checking
         val generation = ++checkGeneration

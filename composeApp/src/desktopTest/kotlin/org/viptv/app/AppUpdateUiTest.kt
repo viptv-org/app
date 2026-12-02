@@ -259,6 +259,22 @@ class AppUpdateUiTest {
         }
     }
 
+    @Test fun tvBuildPanelSaysWhenVIPTVChecks() {
+        Scene(1920, 1080) {
+            ViptvTheme(television = true) { CompositionLocalProvider(LocalAppUpdater provides updater) {
+                Box(Modifier.fillMaxSize().background(Palette.background)) {
+                    TvAboutSettings(local = false, address = "https://viptv.example/", profileName = null, addonCount = 0, enabledCount = 0,
+                        error = null, notice = null, scale = 1f, initial = FocusRequester(), sidebar = FocusRequester())
+                }
+            } }
+        }.use { scene ->
+            scene.render()
+            scene.clickContaining("Version")
+            scene.capture("tv-about-build")
+            assertTrue(scene.shows("VIPTV checks when you open the app or come back to it, never while you watch"))
+        }
+    }
+
     @Test fun theServerRequiredNoticeOffersTheUpdaterAndPutsItOff() {
         var updates = 0
         var dismissed = 0

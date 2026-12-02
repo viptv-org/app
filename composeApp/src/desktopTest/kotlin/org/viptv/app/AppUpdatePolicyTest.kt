@@ -28,6 +28,15 @@ class AppUpdatePolicyTest {
         assertTrue(updateCheckDue(10 * hour, 10 * hour + 1, playing = false, manual = true), "Check for updates")
     }
 
+    @Test fun aReturnToTheAppChecksAfterTenMinutes() {
+        val minute = 60_000L
+        assertTrue(updateCheckDue(10 * hour, 10 * hour + 11 * minute, playing = false, returning = true))
+        assertTrue(updateCheckDue(10 * hour, 10 * hour + 10 * minute, playing = false, returning = true))
+        assertFalse(updateCheckDue(10 * hour, 10 * hour + 5 * minute, playing = false, returning = true))
+        assertFalse(updateCheckDue(10 * hour, 10 * hour + 11 * minute, playing = true, returning = true))
+        assertFalse(updateCheckDue(10 * hour, 10 * hour + 11 * minute, playing = false), "Other triggers keep the hour")
+    }
+
     @Test fun noCheckRunsWhilePlaying() {
         assertFalse(updateCheckDue(null, 10 * hour, playing = true))
         assertFalse(updateCheckDue(null, 10 * hour, playing = true, manual = true))
