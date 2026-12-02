@@ -18,7 +18,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
+import org.viptv.app.components.UserInputRoot
 import org.viptv.app.features.player.*
+import org.viptv.app.features.sources.*
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -45,7 +47,7 @@ class StillWatchingUiTest {
             assertEquals(listOf(17L, 18L, 19L), player.playedNumbers())
             player.end(); player.seconds(12.0)
             assertTrue(player.hasText("Are you still watching Spice and Wolf?"))
-            assertTrue(player.hasText("S1 E20 · Wolf and the Merchant's Road 20"))
+            assertTrue(player.hasText("Up next · S1 E20 · Wolf and the Merchant's Road 20"))
             assertEquals(listOf(17L, 18L, 19L), player.playedNumbers(), "The next episode waits behind the prompt")
             assertFalse(player.nodes().any { player.text(it).startsWith("Next episode in") })
         } finally { player.close() }
@@ -147,6 +149,42 @@ class StillWatchingUiTest {
         now += 1; assertTrue(tracker.asks(3)); assertFalse(tracker.asks(0))
     }
 
+    @Test fun aKeyInsideTheSourcePickerAfterAnAutoplayResetsTheCount() {
+        val tracker = StillWatching { 0L }
+        tracker.playing(episode(16))
+        (17L..19L).forEach { tracker.autoAdvanced(episode(it)); tracker.playing(episode(it)) }
+        assertTrue(tracker.asks(3))
+        val source = SourceCandidate("tv", "addon:fixture", "Torrentio 4K", quality_height = 2160,
+            presentation = SourcePresentation(provider_name = "Fixture Group"))
+        val scene = ImageComposeScene(1920, 1080, Density(2f)) { ViptvTheme(television = true) {
+            UserInputRoot(tracker::input) { Box(Modifier.fillMaxSize().background(Palette.background)) {
+                TvSourcesScreen(episode(20), listOf(source), false, null, {}, {}, info = mapOf("tv" to TvSourceInfo("4K")))
+            } }
+        } }
+        try {
+            repeat(60) { scene.render(it * 16_666_667L).close() }
+            assertTrue(tracker.asks(3), "Opening the picker is not input")
+            scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
+            assertFalse(tracker.asks(3), "A key inside the picker's popup window is input")
+        } finally { scene.close() }
+    }
+
+    @Test fun everyPlayerAndSourceOverlayReportsInput() {
+        val roots = listOf("features/player", "features/sources").map { File("src/commonMain/kotlin/org/viptv/app/$it") }
+        val shared = listOf("components/PopoverMenu.kt", "components/SearchableSelect.kt", "features/settings/PhonePreferenceDialog.kt")
+            .map { File("src/commonMain/kotlin/org/viptv/app/$it") }
+        val files = roots.flatMap { root -> root.walkTopDown().filter { it.extension == "kt" }.toList() } + shared
+        assertTrue(files.size > 20)
+        val raw = Regex("(?<![A-Za-z.])(Popup|Dialog)\\(")
+        val material = Regex("(?<![A-Za-z.])(DropdownMenu|AlertDialog|ModalBottomSheet)\\(")
+        files.forEach { file ->
+            val text = file.readText()
+            assertNull(raw.find(text), "${file.name} opens a window the input root can't see: use InputPopup or InputDialog")
+            assertEquals(material.findAll(text).count(), Regex("reportsUserInput\\(\\)").findAll(text).count(),
+                "${file.name}: each DropdownMenu or AlertDialog needs modifier = Modifier.reportsUserInput()")
+        }
+    }
+
     @Test fun rendersThePromptOnEveryLayout() {
         val dir = System.getenv("VIPTV_STILL_WATCHING_CAPTURE_DIR") ?: return
         listOf(Triple("phone-portrait", 390 to 844, false), Triple("phone-landscape", 844 to 390, false),
@@ -176,14 +214,14 @@ class StillWatchingUiTest {
             val current = title
             SideEffect { tracker.playing(current) }
             val next = episode(current.identity.episode!!.episode + 1)
-            Box(Modifier.fillMaxSize().background(Palette.background)) {
+            UserInputRoot(tracker::input) { Box(Modifier.fillMaxSize().background(Palette.background)) {
                 PlayerScreen(null, true, {}, {}, { closed++ }, title = current.copy(title = "Spice and Wolf",
                     subtitle = "S1 E${current.identity.episode!!.episode} · ${current.title}"), phone = phone, television = television,
                     canvasColor = Color.Transparent, externalFacts = facts, previewFrame = still,
                     tvExtras = TvPlaybackExtras(episodes = listOf(current), nextEpisode = next),
                     playEpisode = { played += it; title = it }, playbackKey = current.identity.id, controlInsets = WindowInsets(0, 0, 0, 0),
                     autoplayNext = true, stillWatching = tracker.takeIf { tracked }, stillWatchingEpisodes = episodes, show = "Spice and Wolf")
-            }
+            } }
         } }
         init { frames() }
         fun playedNumbers() = played.map { it.identity.episode!!.episode }

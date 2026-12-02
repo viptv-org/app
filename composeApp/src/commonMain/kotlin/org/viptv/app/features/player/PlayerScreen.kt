@@ -252,8 +252,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val chromeHeight = if (chromeTopPx.isFinite() && playerSizePx.height > 0)
         with(LocalDensity.current) { (playerSizePx.height - chromeTopPx).toDp() } else 0.dp
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }
-        .reportsInput { stillWatching?.input() }) {
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (rendering != null && !stopped) PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
             if (input === rendering) { applyFact(fact); observe(fact) }
@@ -362,9 +361,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     }
                     val autoplay = nextEpisodeAutoplays(autoplayNext, title, input?.live == true) && ended
                     if (rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey))
-                        StillWatchingPrompt(show, candidate, { stillWatching?.input(); playCandidate() }, { stillWatching?.input(); latestClose() }, controlInsets)
+                        StillWatchingPrompt(show, candidate, playCandidate, latestClose, controlInsets)
                     else PhoneNextEpisode(candidate, playCandidate, ::dismissPanel, controlInsets, autoplay, reduceMotion,
-                        autoAdvanced = { stillWatching?.autoAdvanced(candidate) }, input = { stillWatching?.input() })
+                        autoAdvanced = { stillWatching?.autoAdvanced(candidate) })
                 }
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {

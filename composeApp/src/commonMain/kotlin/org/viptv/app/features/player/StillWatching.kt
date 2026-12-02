@@ -12,9 +12,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -22,7 +19,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
 import kotlin.time.TimeSource
@@ -66,22 +62,11 @@ class StillWatching(private val now: () -> Long = { monotonicOrigin.elapsedNow()
 internal fun rememberStillWatchingAsk(stillWatching: StillWatching?, episodes: Int, autoplay: Boolean, key: Any?): Boolean =
     remember(key, autoplay) { autoplay && stillWatching?.asks(episodes) == true }
 
-internal fun Modifier.reportsInput(report: () -> Unit): Modifier =
-    onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) report(); false }
-        .pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val type = awaitPointerEvent(PointerEventPass.Initial).type
-                    if (type == PointerEventType.Press || type == PointerEventType.Scroll) report()
-                }
-            }
-        }
-
 internal fun stillWatchingQuestion(show: String?): String =
     show?.takeIf { it.isNotBlank() }?.let { "Are you still watching $it?" } ?: "Are you still watching?"
 
 internal fun stillWatchingEpisodeLine(next: Card): String =
-    listOfNotNull(next.identity.episode?.let { "S${it.seasonNumber()} E${it.episode}" }, next.title).joinToString(" · ")
+    listOfNotNull("Up next", next.identity.episode?.let { "S${it.seasonNumber()} E${it.episode}" }, next.title).joinToString(" · ")
 
 @Composable
 private fun StillWatchingBackdrop(next: Card) {
@@ -94,7 +79,7 @@ private fun StillWatchingBackdrop(next: Card) {
 @Composable
 internal fun StillWatchingPrompt(show: String?, next: Card, keepWatching: () -> Unit, back: () -> Unit, insets: WindowInsets) {
     val initial = remember { FocusRequester() }
-    Popup(onDismissRequest = back, properties = PopupProperties(focusable = true)) {
+    org.viptv.app.components.InputPopup(onDismissRequest = back, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize().testTag(StillWatchingPromptTag)
             .onPreviewKeyEvent { it.key == Key.Escape && it.type == KeyEventType.KeyDown && run { back(); true } }) {
             StillWatchingBackdrop(next)

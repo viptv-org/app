@@ -108,7 +108,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         else if (!state.showTracks && !state.showNext && !stopped && !state.showEpisodes && !skipActive && !audioPromptActive) root.focusWhenPlaced()
     }
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
-    TvBackdrop(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.focusRequester(root).onFocusChanged { state.rootFocused = it.isFocused }.reportsInput { stillWatching?.input() }.onPreviewKeyEvent { event ->
+    TvBackdrop(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.focusRequester(root).onFocusChanged { state.rootFocused = it.isFocused }.onPreviewKeyEvent { event ->
         if (event.type == KeyEventType.KeyDown) state.interaction++
         if ((state.showTracks || state.sync != null) && event.key != Key.Escape) false
         else if (event.type == KeyEventType.KeyUp && event.key in listOf(Key.DirectionLeft, Key.DirectionRight) &&
@@ -169,7 +169,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
                 val autoplay = nextEpisodeAutoplays(autoplayNext, title, state.live) && state.ended
                 val asking = rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey)
                 SideEffect { state.stillAsking = asking }
-                if (asking) TvStillWatching(show, next, scale, { stillWatching?.input(); play() }, { stillWatching?.input(); close() })
+                if (asking) TvStillWatching(show, next, scale, play, close)
                 else TvNextEpisode(title, next, scale, play, state::keepWatching, extras.creditsLabel, autoplay, reduceMotion, state.interaction,
                     autoAdvanced = { stillWatching?.autoAdvanced(next) })
             }

@@ -24,7 +24,7 @@ internal fun TvPlayerEpisodePicker(episodes: List<Card>, scale: Float, current: 
     val initial = remember { FocusRequester() }
     val currentIndex = episodes.indexOfFirst { current != null && it.provider_id == current.provider_id && it.identity.id == current.identity.id }
     val list = rememberLazyListState()
-    Popup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
+    org.viptv.app.components.InputPopup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(min = 540.dp * scale).background(Color(0xFF191818))
                 .padding(top = 48.dp * scale, bottom = 40.dp * scale),

@@ -73,7 +73,7 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
     var draft by remember(preferences) { mutableStateOf(preferences) }
     val apply = { next: ProfilePreferences -> draft = next; onPreferences(next) }
     val initial = remember { FocusRequester() }
-    Popup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
+    org.viptv.app.components.InputPopup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize().alpha(reveal)
             .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && run { close(); true } }) {
             Box(Modifier.fillMaxSize().dismissScrim(close))

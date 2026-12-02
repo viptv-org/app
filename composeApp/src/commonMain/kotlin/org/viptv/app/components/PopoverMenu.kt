@@ -68,7 +68,7 @@ internal fun PopoverMenu(
     val menuShape = RoundedCornerShape(metrics.menuRadius)
     val washBrush = wash?.let { with(density) { Brush.verticalGradient(listOf(it.copy(alpha = .24f), Color.Transparent), endY = (88 * scale).dp.toPx()) } }
     // A closing menu keeps drawing its exit but must not hold the keyboard: the control it opened from owns the next Back.
-    Popup(onDismissRequest = onDismissRequest,
+    InputPopup(onDismissRequest = onDismissRequest,
         popupPositionProvider = remember(density) { PopoverMenuPosition(density) },
         properties = PopupProperties(focusable = expanded)) {
         CompositionLocalProvider(LocalMenuMetrics provides metrics) {

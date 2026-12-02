@@ -299,7 +299,7 @@ private fun SelectSheet(visible: Boolean, title: String, dismiss: () -> Unit, co
         scrimEnter = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
         leave = leave)
     if (!motion.presented) return
-    Popup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
+    org.viptv.app.components.InputPopup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val height = maxHeight * .8f
             val touch = !LocalPointerHover.current
@@ -332,7 +332,7 @@ private fun SelectSheet(visible: Boolean, title: String, dismiss: () -> Unit, co
 
 @Composable
 private fun SelectPanelSheet(title: String, dismiss: () -> Unit, content: @Composable (Float) -> Unit) {
-    Popup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
+    org.viptv.app.components.InputPopup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val scale = maxWidth / 1920.dp
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .6f))
