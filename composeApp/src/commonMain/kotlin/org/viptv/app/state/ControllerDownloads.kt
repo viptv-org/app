@@ -334,13 +334,16 @@ internal suspend fun ApplicationController.syncOfflineProgress() {
         val remote = connection ?: return
         val profile = mutable.value.selectedProfile ?: return
         for (pending in engine.pendingProgress().filter { it.profileId == profile }.sortedBy { it.atMillis }) {
-            val sent = try {
-                remote.recordProgress(PlaybackInput("offline", "", profileId = pending.profileId), pending.card,
-                    pending.positionMillis, pending.durationMillis, ended = pending.ended, eventAtMillis = pending.atMillis)
-                true
-            } catch (error: CancellationException) { throw error }
-            catch (error: RemoteFailure) { !error.transientFailure() }
-            catch (_: Exception) { false }
+            val sent = progressGate.withLock {
+                if (pending !in engine.pendingProgress()) return@withLock true
+                try {
+                    remote.recordProgress(PlaybackInput("offline", "", profileId = pending.profileId), pending.card,
+                        pending.positionMillis, pending.durationMillis, ended = pending.ended, eventAtMillis = pending.atMillis)
+                    true
+                } catch (error: CancellationException) { throw error }
+                catch (error: RemoteFailure) { !error.transientFailure() }
+                catch (_: Exception) { false }
+            }
             if (!sent) return
             engine.settleProgress(pending)
         }
