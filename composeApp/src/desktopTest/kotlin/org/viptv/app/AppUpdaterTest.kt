@@ -50,18 +50,71 @@ class AppUpdaterTest {
         }
     }
 
-    @Test fun returningWithinTheHourDoesNotCheckAgainButCheckForUpdatesDoes() = runTest {
+    private val minute = 60_000L
+
+    @Test fun returningElevenMinutesAfterACheckChecksAgain() = runTest {
         val platform = FakeUpdatePlatform(feedJson(1300))
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
-        platform.now += hour - 1
+        platform.feed = feedJson(1301)
+        platform.now += 11 * minute
+        updater.foreground(false); advanceUntilIdle()
+        assertEquals(2, platform.fetched.size)
+        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
+    }
+
+    @Test fun returningFiveMinutesAfterACheckDoesNotCheckButCheckForUpdatesDoes() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1300))
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        platform.now += 5 * minute
         updater.foreground(false); advanceUntilIdle()
         assertEquals(1, platform.fetched.size)
         updater.checkNow(); advanceUntilIdle()
         assertEquals(2, platform.fetched.size)
-        platform.now += hour
+    }
+
+    @Test fun returningToThePlayerNeitherChecksNorOffersAPrompt() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1300))
+        val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
-        assertEquals(3, platform.fetched.size)
+        platform.feed = feedJson(1301)
+        platform.now += 11 * minute
+        updater.foreground(playing = true); advanceUntilIdle()
+        assertEquals(1, platform.fetched.size)
+        assertEquals(UpdateStatus.UpToDate, updater.state.value.status)
+        assertFalse(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
+        updater.playingChanged(false); advanceUntilIdle()
+        assertEquals(1, platform.fetched.size, "Closing the player keeps the hourly limit")
+        platform.now += hour
+        updater.playingChanged(false); advanceUntilIdle()
+        assertEquals(2, platform.fetched.size)
+    }
+
+    @Test fun anUpdateFoundBeforePlaybackIsNotPromptedInThePlayerOnReturn() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1301))
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.playingChanged(true); advanceUntilIdle()
+        platform.now += 11 * minute
+        updater.foreground(playing = true); advanceUntilIdle()
+        assertEquals(1, platform.fetched.size)
+        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertTrue(platform.installs.isEmpty())
+    }
+
+    @Test fun nonReturnTriggersKeepTheHourlyLimit() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1300))
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        platform.now += hour - 1
+        updater.connectionChanged(); advanceUntilIdle()
+        updater.playingChanged(false); advanceUntilIdle()
+        assertEquals(1, platform.fetched.size)
+        platform.now += 1
+        updater.connectionChanged(); advanceUntilIdle()
+        assertEquals(2, platform.fetched.size)
     }
 
     @Test fun noCheckRunsWhilePlayingAndADueCheckRunsWhenThePlayerCloses() = runTest {

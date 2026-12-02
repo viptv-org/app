@@ -96,7 +96,7 @@ class AppUpdater(
         if (awaitingPermission && status is UpdateStatus.NeedsPermission) {
             if (platform.canInstall()) { awaitingPermission = false; install() }
         }
-        maybeCheck(manual = false)
+        maybeCheck(manual = false, returning = true)
     }
 
     fun connectionChanged() = maybeCheck(manual = false)
@@ -188,7 +188,7 @@ class AppUpdater(
         mutable.update { it.copy(snoozed = it.snoozed + feed.versionCode) }
     }
 
-    private fun maybeCheck(manual: Boolean) {
+    private fun maybeCheck(manual: Boolean, returning: Boolean = false) {
         val url = feedUrl()
         if (!urlKnown) {
             urlKnown = true
@@ -208,7 +208,7 @@ class AppUpdater(
             if (!status.holdsDownload()) status = UpdateStatus.NoServer
             return
         }
-        if (!updateCheckDue(mutable.value.lastCheckMillis, platform.nowMillis(), playing, manual)) return
+        if (!updateCheckDue(mutable.value.lastCheckMillis, platform.nowMillis(), playing, manual, returning)) return
         val previous = status
         if (!previous.holdsDownload()) status = UpdateStatus.Checking
         val generation = ++checkGeneration

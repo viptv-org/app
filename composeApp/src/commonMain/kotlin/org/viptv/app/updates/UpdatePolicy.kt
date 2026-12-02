@@ -11,10 +11,12 @@ fun decideUpdate(feed: UpdateFeed, installedVersionCode: Long): UpdateDecision =
     else UpdateDecision.Available(feed, required = feed.minSupportedVersionCode?.let { installedVersionCode < it } == true)
 
 const val UPDATE_CHECK_INTERVAL_MILLIS = 60L * 60 * 1000
+const val UPDATE_RETURN_CHECK_INTERVAL_MILLIS = 10L * 60 * 1000
 
-fun updateCheckDue(lastCheckMillis: Long?, nowMillis: Long, playing: Boolean, manual: Boolean = false): Boolean =
+fun updateCheckDue(lastCheckMillis: Long?, nowMillis: Long, playing: Boolean, manual: Boolean = false,
+    returning: Boolean = false): Boolean =
     !playing && (manual || lastCheckMillis == null || nowMillis < lastCheckMillis ||
-        nowMillis - lastCheckMillis >= UPDATE_CHECK_INTERVAL_MILLIS)
+        nowMillis - lastCheckMillis >= if (returning) UPDATE_RETURN_CHECK_INTERVAL_MILLIS else UPDATE_CHECK_INTERVAL_MILLIS)
 
 fun downloadMatches(feed: UpdateFeed, size: Long, sha256: String): Boolean =
     size == feed.size && sha256.equals(feed.sha256, ignoreCase = true)

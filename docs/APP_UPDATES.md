@@ -160,10 +160,11 @@ the app with `-Pviptv.updateFeed` pointing at `latest/download/update.json`.
 
 ## When the app checks
 
-- On launch, on every return to the app and when the player closes, at most
-  once an hour, never while the player is open. **Check for updates** in
-  Settings skips the hourly limit.
-- Only a check that reached the feed starts the hourly limit; a failed or
+- On launch and on every return to the app once 10 minutes have passed since
+  the last check; when the server changes and when the player closes, at most
+  once an hour. Never while the player is open. **Check for updates** in
+  Settings skips both limits.
+- Only a check that reached the feed starts the limits; a failed or
   offline check is retried on the next return. The time is stored, so the
   limit holds across restarts.
 - A quiet check that fails keeps an update that is already downloaded or
@@ -291,7 +292,7 @@ The code: `composeApp/src/commonMain/kotlin/org/viptv/app/updates` (feed,
 policy, `AppUpdater` state machine, prompt) and
 `composeApp/src/androidMain/kotlin/org/viptv/app/updates/AndroidAppUpdatePlatform.kt`.
 The tests (desktopTest): `AppUpdateFeedTest` (the feed), `AppUpdatePolicyTest`
-(hourly checks, retries, prompt rules), `AppUpdaterTest` (the state machine) and
+(check limits, retries, prompt rules), `AppUpdaterTest` (the state machine) and
 `AppUpdateUiTest` (the real composition: banner, TV card, Updating screen,
 About row). `ServerUpdateRequiredTest` covers the notice a
 `client_update_required` answer raises. The Robolectric tests
