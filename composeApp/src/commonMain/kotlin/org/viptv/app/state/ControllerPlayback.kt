@@ -248,6 +248,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
     }
     if (fact is PlayerFact.Progress) {
         val finalBackgroundSample = backgroundPlayback === mutable.value.playback && backgroundPlayback != null && fact != lastProgress
+        if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()
         lastProgress=fact
         // ON_STOP pauses the renderer after the controller suspends: flush this last sample even if the 15s timer just ran.
         if (finalBackgroundSample && !completionSeen) saveProgress(false, final = true)
@@ -318,8 +319,8 @@ fun ApplicationController.closePlayer() {
     startDeadlineJob?.cancel(); startDeadlineJob = null
     clearBestMatchSession()
     val live = mutable.value.playback?.live == true
+    saveLeavingProgress()
     releasePlaybackSession()
-    if(!completionSeen) saveProgress(false, final = true)
     declaredFailure = null
     updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, error = null, playbackFailure = null, busy = false, openingSource = null, pendingAction = null) }
     lastProgress=null

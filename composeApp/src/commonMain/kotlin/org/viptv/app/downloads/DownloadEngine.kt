@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.json.Json
 import org.viptv.app.connection.epochMillis
 import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SubtitleCandidate
 
@@ -251,8 +252,16 @@ internal class DownloadEngine(
     }
 
     fun queueProgress(progress: OfflineProgress) = mutate { current ->
-        current.copy(progress = current.progress.filterNot { it.profileId == progress.profileId && it.card.identity == progress.card.identity } + progress)
+        val newer = current.progress.any { it.sameTitle(progress.profileId, progress.card.identity) && it.atMillis > progress.atMillis }
+        if (newer) current
+        else current.copy(progress = current.progress.filterNot { it.sameTitle(progress.profileId, progress.card.identity) } + progress)
     }
+
+    fun supersedeProgress(profileId: String, identity: MediaIdentity, atMillis: Long) = mutate { current ->
+        current.copy(progress = current.progress.filterNot { it.sameTitle(profileId, identity) && it.atMillis <= atMillis })
+    }
+
+    private fun OfflineProgress.sameTitle(profileId: String, identity: MediaIdentity) = this.profileId == profileId && card.identity == identity
 
     fun pendingProgress(): List<OfflineProgress> = synchronized(lock) { book.progress }
 

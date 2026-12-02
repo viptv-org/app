@@ -149,7 +149,7 @@ private fun ApplicationController.handOffToPreparedNextEpisode(prepared: NextEpi
     val ranked = prepared.ranked ?: return
     val lease = nextEpisodePreparedLease
     clearNextEpisodePreparation(releaseLease = false)
-    if (!completionSeen) saveProgress(false, final = true)
+    saveLeavingProgress(acceptedNext = true)
     updateState { it.copy(sourceTitle = prepared.card, sources = ranked.rows, sourceGroups = ranked.groups,
         torrentOnlySources = 0, playTapTitle = null, detailFailure = null, detailRetryable = true, error = null, errorCode = null) }
     if (lease != null) promotePreparedNextEpisode(source, ranked, lease, prepared.card)

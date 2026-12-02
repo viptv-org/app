@@ -73,7 +73,7 @@ class NextEpisodePlaybackTest {
         assertEquals(Screen.Player, controller.state.value.screen)
         assertEquals("next-best", controller.state.value.playback?.id)
         assertEquals(episode(25), controller.state.value.sourceTitle)
-        assertEquals(listOf(600_000L to "episode-24"), device.recorded, "The outgoing episode keeps its position")
+        assertEquals(listOf(1_800_000L to "episode-24"), device.recorded, "Accepting the next episode records the outgoing one as watched")
     }
 
     @Test fun bestMatchProfilesStartTheNextEpisodeTheSameWay() = transition("best") { controller, device ->
