@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.sp
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.state.preferenceTarget
 import org.viptv.app.theme.Palette
+import org.viptv.app.features.player.stillWatchingChoices
+import org.viptv.app.features.player.stillWatchingLabel
 
 @Composable
 internal fun TvPlaybackSettings(name: String?, prefs: TvSettingsPreferences, scale: Float, initial: FocusRequester,
@@ -33,6 +35,11 @@ internal fun TvPlaybackSettings(name: String?, prefs: TvSettingsPreferences, sca
                 autoplayNextRow -> devicePlayback?.let { device ->
                     TvSettingsRow(row, autoplayNextDescription, scale, checked = device.value.autoplayNext, requester = requester, left = sidebar) {
                         device.setAutoplayNext(!device.value.autoplayNext) }
+                }
+                stillWatchingRow -> devicePlayback?.let { device ->
+                    TvSettingsRow(row, stillWatchingDescription, scale, value = stillWatchingLabel(device.value.stillWatchingEpisodes), requester = requester, left = sidebar) {
+                        choose(row, stillWatchingChoices.map { it.second }, stillWatchingLabel(device.value.stillWatchingEpisodes)) { label ->
+                            stillWatchingChoices.firstOrNull { it.second == label }?.let { device.setStillWatchingEpisodes(it.first) } } }
                 }
                 skipIntrosRow -> TvSettingsRow(skipIntrosRow, skipIntrosDescription, scale, checked = prefs.skipIntros,
                     requester = requester, left = sidebar, pending = mutations.isPending(preferenceTarget(row))) { change(prefs.copy(skipIntros = !prefs.skipIntros), row) }

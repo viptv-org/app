@@ -45,6 +45,8 @@ internal val tvPlaceholderPlaybackRows = listOf("Match frame rate")
 
 internal const val autoplayNextRow = "Autoplay next episode"
 internal const val autoplayNextDescription = "Plays the next episode after a 10-second countdown. Applies to this device."
+internal const val stillWatchingRow = "Ask if I’m still watching"
+internal const val stillWatchingDescription = "Stops autoplay after this many episodes, or 90 minutes, without a button press. Applies to this device."
 internal const val nextEpisodeButtonRow = "Next episode button"
 internal const val nextEpisodeButtonDescription = "Shows during the credits"
 internal const val skipIntrosRow = "Skip intros and recaps automatically"
@@ -57,5 +59,5 @@ internal const val rememberedSourceRow = "Remember source choices"
 internal const val rememberedSourceDescription = "Reuses the source you picked for a title the next time you play it"
 
 internal fun tvPlaybackRows(actualPreferencesOnly: Boolean, deviceRows: Boolean = false): List<String> = listOf(
-    nextEpisodeButtonRow, autoplayNextRow, skipIntrosRow, skipCreditsRow, rememberedSourceRow, crossTitleSourceRow, "Default source", "Preferred quality", "HDR and Dolby Vision", "Match frame rate",
-).filterNot { actualPreferencesOnly && it in tvPlaceholderPlaybackRows || !deviceRows && it in listOf(autoplayNextRow, crossTitleSourceRow) }
+    nextEpisodeButtonRow, autoplayNextRow, stillWatchingRow, skipIntrosRow, skipCreditsRow, rememberedSourceRow, crossTitleSourceRow, "Default source", "Preferred quality", "HDR and Dolby Vision", "Match frame rate",
+).filterNot { actualPreferencesOnly && it in tvPlaceholderPlaybackRows || !deviceRows && it in listOf(autoplayNextRow, stillWatchingRow, crossTitleSourceRow) }

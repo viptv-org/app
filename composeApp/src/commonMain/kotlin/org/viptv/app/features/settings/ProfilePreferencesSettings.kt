@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
@@ -47,6 +48,13 @@ internal fun ProfilePreferencesSettings(section: String, snapshot: PreferencesSn
             if (value == null || error != null) TextButton(retry, enabled = !busy) { Text(if (value == null && error == null) "Load settings" else "Retry settings") }
             if (section == "Playback" && devicePlayback != null) {
                 PhonePreferenceGroup { PhonePreferenceSwitchRow(autoplayNextRow, autoplayNextDescription, devicePlayback.value.autoplayNext, devicePlayback::setAutoplayNext) }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SearchableSelect(stillWatchingRow, org.viptv.app.features.player.stillWatchingChoices.map { (episodes, label) -> SelectOption(episodes.toString(), label) },
+                        listOf(devicePlayback.value.stillWatchingEpisodes.toString()),
+                        { ids -> ids.firstOrNull()?.toIntOrNull()?.let(devicePlayback::setStillWatchingEpisodes) },
+                        anyLabel = null, placeholder = "Choose")
+                    Text(stillWatchingDescription, color = Palette.secondary, fontSize = 13.sp)
+                }
             }
             if (value != null) {
                 if (section == "Subtitles & audio") {

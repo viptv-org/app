@@ -60,7 +60,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     slateProvider: String? = null, configureSource: (() -> Unit)? = null,
     preferences: ProfilePreferences? = null, updatePreferences: (ProfilePreferences) -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
-    failure: PlaybackFailure? = null, failedSource: String? = null) {
+    failure: PlaybackFailure? = null, failedSource: String? = null,
+    stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
@@ -68,7 +69,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             trackChosen = trackChosen, canvasColor = canvasColor, openSettings = openSettings, autoplayNext = autoplayNext, reduceMotion = reduceMotion,
             fallback = fallback, stopFallback = stopFallback, audioNotice = shownAudioNotice, nextSource = nextSource,
             slateProvider = slateProvider, configureSource = configureSource,
-            failure = failure, failedSource = failedSource, startup = startup)
+            failure = failure, failedSource = failedSource, startup = startup,
+            stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show)
         return
     }
     val commands = remember(playbackKey) { MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16) }
@@ -250,7 +252,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val chromeHeight = if (chromeTopPx.isFinite() && playerSizePx.height > 0)
         with(LocalDensity.current) { (playerSizePx.height - chromeTopPx).toDp() } else 0.dp
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }
+        .reportsInput { stillWatching?.input() }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (rendering != null && !stopped) PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
             if (input === rendering) { applyFact(fact); observe(fact) }
@@ -350,12 +353,19 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     }
                 }, ::dismissPanel, controlInsets)
                 // The countdown's last tick can land in the frame that closes the panel: only an open panel plays.
-                if (phonePanel == PhonePlaybackPanel.Next) nextChoice?.let { candidate -> PhoneNextEpisode(candidate, {
-                    if (phonePanel == PhonePlaybackPanel.Next && latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey) &&
-                        latestNext?.let(::cardLookupKey) == cardLookupKey(candidate)) {
-                        upNext.dismiss(ended = true); phonePanel = null; latestNext?.let { latestPlayEpisode?.invoke(it) }
+                if (phonePanel == PhonePlaybackPanel.Next) nextChoice?.let { candidate ->
+                    val playCandidate = {
+                        if (phonePanel == PhonePlaybackPanel.Next && latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey) &&
+                            latestNext?.let(::cardLookupKey) == cardLookupKey(candidate)) {
+                            upNext.dismiss(ended = true); phonePanel = null; latestNext?.let { latestPlayEpisode?.invoke(it) }
+                        }
                     }
-                }, ::dismissPanel, controlInsets, nextEpisodeAutoplays(autoplayNext, title, input?.live == true) && ended, reduceMotion) }
+                    val autoplay = nextEpisodeAutoplays(autoplayNext, title, input?.live == true) && ended
+                    if (rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey))
+                        StillWatchingPrompt(show, candidate, { stillWatching?.input(); playCandidate() }, { stillWatching?.input(); latestClose() }, controlInsets)
+                    else PhoneNextEpisode(candidate, playCandidate, ::dismissPanel, controlInsets, autoplay, reduceMotion,
+                        autoAdvanced = { stillWatching?.autoAdvanced(candidate) }, input = { stillWatching?.input() })
+                }
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {
                     stopped && fallback != null -> PlayerFallbackPage(fallback, stopFallback, failureStyle, controlInsets)

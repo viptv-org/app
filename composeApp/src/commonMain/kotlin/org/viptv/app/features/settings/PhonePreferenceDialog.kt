@@ -86,3 +86,14 @@ internal fun PhonePreferenceDialog(field: PhonePreferenceField, value: ProfilePr
             if (custom) TextButton({ apply(entry) }, enabled = !busy && valid) { Text("Use value") }
         }, dismissButton = { TextButton(close, enabled = !busy) { Text("Cancel") } })
 }
+
+@Composable
+internal fun PhoneChoiceDialog(title: String, choices: List<Pair<String, String>>, current: String, choose: (String) -> Unit, close: () -> Unit) {
+    AlertDialog(onDismissRequest = close, title = { Text(title) },
+        text = { Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices.forEach { (key, label) -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pointerSelectable(current == key,
+                role = Role.RadioButton, onClick = { choose(key) }), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(current == key, onClick = null); Spacer(Modifier.width(8.dp)); Text(label)
+            } }
+        } }, confirmButton = {}, dismissButton = { TextButton(close) { Text("Cancel") } })
+}

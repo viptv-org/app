@@ -27,9 +27,9 @@ import org.viptv.app.connection.seasonNumber
 @Composable
 internal fun TvNextEpisode(current: Card?, next: Card, scale: Float, play: () -> Unit, keepWatching: () -> Unit,
     creditsLabel: String? = null, autoplay: Boolean = false, reduceMotion: Boolean = false,
-    interactions: Int = 0) {
+    interactions: Int = 0, autoAdvanced: () -> Unit = {}) {
     val initial = remember { FocusRequester() }
-    val countdown = rememberNextEpisodeCountdown(autoplay, play)
+    val countdown = rememberNextEpisodeCountdown(autoplay) { autoAdvanced(); play() }
     val opened = remember { interactions }
     LaunchedEffect(interactions) { if (interactions != opened) countdown.cancel() }
     val arrival = remember { Animatable(if (reduceMotion) 1f else 0f) }

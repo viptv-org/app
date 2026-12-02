@@ -26,11 +26,11 @@ import org.viptv.app.components.Button
 
 @Composable
 internal fun PhoneNextEpisode(next: Card, play: () -> Unit, credits: () -> Unit, insets: WindowInsets,
-    autoplay: Boolean = false, reduceMotion: Boolean = false) {
+    autoplay: Boolean = false, reduceMotion: Boolean = false, autoAdvanced: () -> Unit = {}, input: () -> Unit = {}) {
     val initial = remember { FocusRequester() }
-    val countdown = rememberNextEpisodeCountdown(autoplay, play)
+    val countdown = rememberNextEpisodeCountdown(autoplay) { autoAdvanced(); play() }
     Popup(onDismissRequest = credits, properties = PopupProperties(focusable = true)) {
-        BoxWithConstraints(Modifier.fillMaxSize().cancelsCountdown(countdown)
+        BoxWithConstraints(Modifier.fillMaxSize().reportsInput(input).cancelsCountdown(countdown)
             .onPreviewKeyEvent { it.key == Key.Escape && it.type == KeyEventType.KeyDown && run { credits(); true } }
             .background(Color.Black.copy(alpha = .35f)).windowInsetsPadding(insets)) {
             val compact = maxWidth < 640.dp

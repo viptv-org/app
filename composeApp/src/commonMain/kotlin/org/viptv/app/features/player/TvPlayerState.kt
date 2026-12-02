@@ -25,6 +25,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     var showTracks by mutableStateOf(scene == TvPlayerScene.Tracks)
     var sync by mutableStateOf<SyncKind?>(null)
     var showNext by mutableStateOf(scene == TvPlayerScene.Next)
+    var stillAsking = false
     var showEpisodes by mutableStateOf(false)
     var ended by mutableStateOf(false)
     val upNext = UpNextDismissal()
@@ -91,8 +92,8 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             }
         }
     }
-    fun keepWatching() { showNext = false; visible = false; upNext.dismiss(ended) }
-    fun playNext() { showNext = false; upNext.dismiss(ended = true) }
+    fun keepWatching() { showNext = false; visible = false; stillAsking = false; upNext.dismiss(ended) }
+    fun playNext() { showNext = false; stillAsking = false; upNext.dismiss(ended = true) }
     fun offerNext(available: Boolean, due: Boolean) {
         if (showNext && !available) showNext = false
         else if (due && available && !live && !failed && !undecodable && !showNext) {
@@ -153,6 +154,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             sync != null -> sync = null
             showTracks -> dismissTracks?.invoke() ?: run { showTracks = false }
             showEpisodes -> showEpisodes = false
+            showNext && stillAsking -> { close(); return false }
             showNext -> keepWatching()
             scrub != null -> { scrub = null; reveal() }
             visible && !failed -> visible = false
