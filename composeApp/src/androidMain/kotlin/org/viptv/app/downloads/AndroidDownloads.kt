@@ -28,7 +28,8 @@ object AndroidDownloads {
         if (processName() != application.packageName) return
         val directory = File(application.getExternalFilesDir(null) ?: application.filesDir, "downloads")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val created = DownloadEngine(FileDownloadFiles(directory), HttpClient(OkHttp), networkState(application), scope, probe = MediaExtractorProbe)
+        val (network, validated) = networkState(application)
+        val created = DownloadEngine(FileDownloadFiles(directory), HttpClient(OkHttp), network, scope, probe = MediaExtractorProbe, validated = validated)
         engine = created
         scope.launch {
             created.items.map { items -> items.any { it.state == DownloadState.Resolving || it.state == DownloadState.Downloading } }
@@ -43,19 +44,24 @@ object AndroidDownloads {
         if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName()
         else File("/proc/self/cmdline").readText().trimEnd('\u0000')
 
-    private fun networkState(context: Context): StateFlow<DownloadNetwork> {
+    private fun networkState(context: Context): Pair<StateFlow<DownloadNetwork>, StateFlow<Boolean>> {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         fun kind(capabilities: NetworkCapabilities?): DownloadNetwork = when {
-            capabilities == null || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-                !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> DownloadNetwork.None
+            capabilities == null || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> DownloadNetwork.None
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> DownloadNetwork.Unmetered
             else -> DownloadNetwork.Metered
         }
-        val state = MutableStateFlow(kind(manager.activeNetwork?.let(manager::getNetworkCapabilities)))
+        fun validated(capabilities: NetworkCapabilities?) = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        val initial = manager.activeNetwork?.let(manager::getNetworkCapabilities)
+        val state = MutableStateFlow(kind(initial))
+        val checked = MutableStateFlow(validated(initial))
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) { state.value = kind(capabilities) }
-            override fun onLost(network: Network) { state.value = DownloadNetwork.None }
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                checked.value = validated(capabilities)
+                state.value = kind(capabilities)
+            }
+            override fun onLost(network: Network) { checked.value = false; state.value = DownloadNetwork.None }
         })
-        return state
+        return state to checked
     }
 }

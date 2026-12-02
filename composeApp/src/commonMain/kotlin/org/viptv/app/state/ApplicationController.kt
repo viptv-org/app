@@ -161,6 +161,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var startupFailures = 0
     internal val reconnectWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     internal var healthProbe: Job? = null
+    internal var serverCheck: Job? = null
 
     init { startDownloads() }
 

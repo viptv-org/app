@@ -1,6 +1,7 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
@@ -30,6 +31,7 @@ internal fun ApplicationController.startDownloads() {
             val items = engine.items.value
             val offline = serverOffline(state)
             if (state.downloads != items || state.offline != offline) updateState { it.copy(downloads = items, offline = offline) }
+            confirmServer(engine, state)
             val downloaded = downloadedSourcesFor(engine, state)
             val downloadable = if (state.sourcesForDownload) state.sources.associate { it.id to downloadBlockReason(it) } else emptyMap()
             if (state.downloadedSources != downloaded || state.downloadableSources != downloadable)
@@ -39,12 +41,20 @@ internal fun ApplicationController.startDownloads() {
     }
     scope.launch { engine.items.collect { items -> updateState { it.copy(downloads = items) } } }
     scope.launch {
-        engine.network.collect { network ->
+        combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
+            if (network != DownloadNetwork.None && !validated) engine.serverReachable(false)
             updateState { it.copy(offline = serverOffline(it)) }
             if (network != DownloadNetwork.None) {
+                if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
                 if (offlineStart) reconnectWake.trySend(Unit)
                 syncOfflineProgress()
             }
+        }
+    }
+    scope.launch {
+        engine.serverAnswered.collect { answered ->
+            updateState { it.copy(offline = serverOffline(it)) }
+            if (answered) syncOfflineProgress()
         }
     }
     scope.launch {
@@ -53,6 +63,18 @@ internal fun ApplicationController.startDownloads() {
             syncOfflineProgress()
         }
     }
+}
+
+private fun ApplicationController.confirmServer(engine: DownloadEngine, state: ApplicationState) {
+    if (engine.network.value == DownloadNetwork.None || engine.validated.value || engine.serverAnswered.value) return
+    if (state.backendUnreachableSince != null || serverCheck?.isActive == true) return
+    checkServer()
+}
+
+private fun ApplicationController.checkServer() {
+    val remote = connection ?: return
+    serverCheck?.cancel()
+    serverCheck = scope.launch { remote.probeHealth(healthProbeTimeoutMillis) }
 }
 
 internal fun ApplicationController.offlineAtStart(): Boolean {
@@ -144,7 +166,7 @@ private fun DownloadRecord.localSource(): SourceCandidate = source ?: SourceCand
 
 internal fun ApplicationController.serverOffline(state: ApplicationState = mutable.value): Boolean {
     val engine = downloadEngine ?: return false
-    return engine.network.value == DownloadNetwork.None || offlineStart || state.backendUnreachableSince != null
+    return !engine.online || offlineStart || state.backendUnreachableSince != null
 }
 
 internal fun ApplicationController.downloadsOnline(): Boolean = connection != null && !serverOffline()

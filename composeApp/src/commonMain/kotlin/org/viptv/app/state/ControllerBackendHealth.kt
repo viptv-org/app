@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal fun ApplicationController.backendOutcome(reachable: Boolean) {
+    downloadEngine?.serverReachable(reachable)
     if (reachable) {
         backend.answered()
         if (mutable.value.backendUnreachableSince != null) {
