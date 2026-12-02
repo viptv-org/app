@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -59,7 +58,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
     opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}) {
     val motion = rememberTvDrawerMotion(back)
     Popup(onDismissRequest = motion.dismiss, properties = PopupProperties(focusable = true)) {
-        BoxWithConstraints(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(lineHeight = TextUnit.Unspecified)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             val scale = maxWidth / 1920.dp
             val rowFocus = remember { mutableMapOf<String, FocusRequester>() }
             var focusedSource by remember { mutableStateOf<String?>(null) }
@@ -209,7 +208,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                     back?.requestPlacedFocus()
                 })
             }
-        } }
+        }
     }
 }
 
