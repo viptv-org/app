@@ -117,7 +117,6 @@ internal fun foldForSearch(text: String): String = buildString(text.length) {
 private val Surface3 = Color(0xFF2A2A2E)
 private val RowShape = RoundedCornerShape(10.dp)
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-private val ChipMaxWidth = 280.dp
 
 private class SelectMetrics(val rowHeight: Dp, val listMaxHeight: Dp, val sheet: Boolean,
     val tv: Boolean = false, val scale: Float = 1f) {
@@ -222,6 +221,7 @@ private class ChipMetrics(val presentation: SelectPresentation, val scale: Float
     val endInset: Dp = if (tv) 20.dp * scale else 12.dp
     val actionInset: Dp = if (tv) 20.dp * scale else 12.dp
     val gap: Dp = if (tv) 10.dp * scale else 6.dp
+    val wrapInset: Dp = if (tv) 10.dp * scale else 6.dp
 }
 
 @Composable
@@ -266,12 +266,12 @@ private fun SelectChip(title: String, value: String, valueSet: Boolean, highligh
 @Composable
 private fun SelectTrigger(title: String, value: String, valueSet: Boolean, highlighted: Boolean, metrics: ChipMetrics,
     focus: FocusRequester?, down: FocusRequester?, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(metrics.corner)
     val chipDown = down ?: LocalFilterChipDown.current
     val chipUp = LocalFilterChipUp.current
     var focused by remember { mutableStateOf(false) }
     val ink = if (focused) Palette.background else if (valueSet) Palette.text else Palette.secondary
-    Row(Modifier.widthIn(max = if (metrics.tv) 420.dp * metrics.scale else ChipMaxWidth)
+    Row(Modifier.width(IntrinsicSize.Max)
         .then(if (focus == null) Modifier else Modifier.focusRequester(focus)
             .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
             .onFocusChanged { focused = it.isFocused }
@@ -279,14 +279,12 @@ private fun SelectTrigger(title: String, value: String, valueSet: Boolean, highl
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
         .pointerClickable(role = Role.DropdownList, shape = shape, onClick = onClick)
         .chipFrame(highlighted, focused, metrics, shape)
-        .padding(start = metrics.startInset, end = metrics.endInset),
+        .padding(start = metrics.startInset, end = metrics.endInset, top = metrics.wrapInset, bottom = metrics.wrapInset),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        // Not `fill`: inside the scrolling bar the chip is as wide as its text, up to the cap.
         Text(buildAnnotatedString {
             withStyle(SpanStyle(color = if (focused) OnLightSecondary else Palette.secondary)) { append("$title: ") }
             withStyle(SpanStyle(color = ink)) { append(value) }
-        }, Modifier.weight(1f, fill = false), fontSize = metrics.textSize, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            overflow = TextOverflow.Ellipsis)
+        }, Modifier.weight(1f, fill = false), fontSize = metrics.textSize, fontWeight = FontWeight.SemiBold)
         Icon(Lucide.ChevronDown, null, Modifier.size(metrics.icon), tint = if (focused) OnLightSecondary else Palette.secondary)
     }
 }
