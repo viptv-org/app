@@ -9,7 +9,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.launch
 import org.viptv.app.updates.*
 import kotlin.test.*
 
@@ -102,6 +104,39 @@ class AppUpdaterTest {
         assertEquals(1, platform.fetched.size)
         assertIs<UpdateStatus.Ready>(updater.state.value.status)
         assertTrue(platform.installs.isEmpty())
+    }
+
+    @Test fun aTvIdleOnHomeForOverAnHourChecks() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1300))
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        val ticks = launch { updater.checkHourlyWhileOpen() }; runCurrent()
+        platform.feed = feedJson(1301)
+        platform.now += hour - 1
+        advanceTimeBy(hour - 1); runCurrent()
+        assertEquals(1, platform.fetched.size)
+        platform.now += 1 + minute
+        advanceTimeBy(1 + minute); runCurrent()
+        assertEquals(2, platform.fetched.size)
+        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
+        ticks.cancel()
+    }
+
+    @Test fun theHourlyCheckSkipsPlaybackAndRunsWhenThePlayerCloses() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1301))
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.later()
+        platform.feed = feedJson(1302)
+        updater.playingChanged(true); runCurrent()
+        val ticks = launch { updater.checkHourlyWhileOpen() }; runCurrent()
+        platform.now += 3 * hour
+        advanceTimeBy(3 * hour); runCurrent()
+        assertEquals(1, platform.fetched.size)
+        updater.playingChanged(false); runCurrent()
+        assertEquals(2, platform.fetched.size)
+        ticks.cancel()
     }
 
     @Test fun nonReturnTriggersKeepTheHourlyLimit() = runTest {

@@ -101,6 +101,16 @@ class AppUpdater(
 
     fun connectionChanged() = maybeCheck(manual = false)
 
+    suspend fun checkHourlyWhileOpen(): Nothing {
+        while (true) {
+            val last = mutable.value.lastCheckMillis
+            val now = platform.nowMillis()
+            delay(if (last == null || now < last) UPDATE_CHECK_INTERVAL_MILLIS
+                else (last + UPDATE_CHECK_INTERVAL_MILLIS - now).coerceAtLeast(UPDATE_RETURN_CHECK_INTERVAL_MILLIS))
+            maybeCheck(manual = false)
+        }
+    }
+
     fun playingChanged(playing: Boolean) {
         applyPlaying(playing)
         if (!playing) maybeCheck(manual = false)

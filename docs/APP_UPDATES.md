@@ -161,8 +161,8 @@ the app with `-Pviptv.updateFeed` pointing at `latest/download/update.json`.
 ## When the app checks
 
 - On launch and on every return to the app once 10 minutes have passed since
-  the last check; when the server changes and when the player closes, at most
-  once an hour. Never while the player is open. **Check for updates** in
+  the last check; while the app stays open, when the server changes and when
+  the player closes, at most once an hour. Never while the player is open. **Check for updates** in
   Settings skips both limits.
 - Only a check that reached the feed starts the limits; a failed or
   offline check is retried on the next return. The time is stored, so the
