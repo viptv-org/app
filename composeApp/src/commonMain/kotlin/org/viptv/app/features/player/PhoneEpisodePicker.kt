@@ -54,7 +54,7 @@ internal fun PhoneEpisodePicker(current: Card?, episodes: List<Card>, choose: (C
     val latestEpisodes by rememberUpdatedState(episodes)
     val latestChoose by rememberUpdatedState(choose)
     val reveal = rememberArriveFade()
-    Popup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
+    org.viptv.app.components.InputPopup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         Box(Modifier.fillMaxSize().alpha(reveal).background(Color.Black.copy(alpha = .35f))) {
             Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.56f).background(Palette.surface)
                 .windowInsetsPadding(insets.endSheet())) {

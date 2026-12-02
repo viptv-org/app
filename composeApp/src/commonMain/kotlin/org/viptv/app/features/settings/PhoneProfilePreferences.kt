@@ -21,6 +21,7 @@ internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnaps
     val sourceMemory = remember { org.viptv.app.state.SourceMemory.book() }
     var draft by remember(snapshot) { mutableStateOf(snapshot?.preferences) }
     var dialog by remember(section) { mutableStateOf<PhonePreferenceField?>(null) }
+    var stillWatchingDialog by remember(section) { mutableStateOf(false) }
     val deviceHeight = remember { deviceMaxVideoHeight() }
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp).pageBottomClearance(),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -32,7 +33,10 @@ internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnaps
             Text("Next episode", Modifier.padding(horizontal = 4.dp), color = Palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             PhonePreferenceGroup {
                 PhonePreferenceSwitchRow(autoplayNextRow, autoplayNextDescription, devicePlayback.value.autoplayNext, devicePlayback::setAutoplayNext)
+                PhonePreferenceDivider()
+                PhonePreferenceRow(stillWatchingRow, org.viptv.app.features.player.stillWatchingLabel(devicePlayback.value.stillWatchingEpisodes), true) { stillWatchingDialog = true }
             }
+            Text(stillWatchingDescription, Modifier.padding(horizontal = 4.dp), color = Palette.secondary, fontSize = 13.sp)
         }
         if (value != null) {
             if (section == "Subtitles & audio") PhoneSubtitlePreferences(value, busy, { edit -> draft = draft?.let(edit) }, { dialog = it })
@@ -73,5 +77,9 @@ internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnaps
             Button({ save(value) }, enabled = !busy && value != snapshot?.preferences, modifier = Modifier.fillMaxWidth()) { Text("Save preferences") }
         }
     } }
+    if (stillWatchingDialog && devicePlayback != null) PhoneChoiceDialog(stillWatchingRow,
+        org.viptv.app.features.player.stillWatchingChoices.map { (episodes, label) -> episodes.toString() to label },
+        devicePlayback.value.stillWatchingEpisodes.toString(),
+        { key -> key.toIntOrNull()?.let(devicePlayback::setStillWatchingEpisodes); stillWatchingDialog = false }, { stillWatchingDialog = false })
     dialog?.let { field -> draft?.let { value -> PhonePreferenceDialog(field, value, busy, { draft = it }, { dialog = null }) } }
 }

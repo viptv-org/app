@@ -57,7 +57,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
     producers: List<SourceProducerOutcome> = emptyList(), banner: String? = null, failed: List<String> = emptyList(),
     opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}) {
     val motion = rememberTvDrawerMotion(back)
-    Popup(onDismissRequest = motion.dismiss, properties = PopupProperties(focusable = true)) {
+    org.viptv.app.components.InputPopup(onDismissRequest = motion.dismiss, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val scale = maxWidth / 1920.dp
             val rowFocus = remember { mutableMapOf<String, FocusRequester>() }

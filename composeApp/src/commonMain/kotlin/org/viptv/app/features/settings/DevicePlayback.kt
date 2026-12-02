@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 internal data class DevicePlaybackPreferences(
     val autoplayNext: Boolean = true,
+    val stillWatchingEpisodes: Int = org.viptv.app.features.player.StillWatchingDefaultEpisodes,
 )
 
 // A newer build may add fields; an older one must not throw the record away.
@@ -23,6 +24,7 @@ internal class DevicePlaybackState(private val store: DeviceRecordStore) {
         private set
 
     fun setAutoplayNext(enabled: Boolean) = change(value.copy(autoplayNext = enabled))
+    fun setStillWatchingEpisodes(episodes: Int) = change(value.copy(stillWatchingEpisodes = episodes))
 
     fun change(next: DevicePlaybackPreferences) {
         value = next

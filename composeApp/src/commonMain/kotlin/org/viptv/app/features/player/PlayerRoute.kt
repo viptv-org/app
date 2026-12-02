@@ -12,6 +12,7 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.engine.wire.Card
 import org.viptv.app.connection.seasonNumber
 import org.viptv.app.connection.skipCredits
+import org.viptv.app.connection.sameLookupIdentity
 import org.viptv.engine.wire.SourceCandidate
 
 @Composable
@@ -35,6 +36,12 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         if (episode != null && detail != null) card.copy(title = detail.item.title,
             subtitle = "S${episode.seasonNumber()} E${episode.episode} · ${card.title}") else card
     }
+    LaunchedEffect(state.sourceTitle) { controller.stillWatching.playing(state.sourceTitle) }
+    val devicePlayback = rememberDevicePlaybackState().value
+    val show = state.sourceTitle?.parent_identity?.let { parent ->
+        detail?.item?.takeIf { sameLookupIdentity(it.identity, parent) }?.title
+            ?: state.downloads.firstOrNull { it.card.parent_identity == parent }?.seriesTitle
+    }
     PlayerScreen(current.input, state.paused, controller::pausePlayback,
         { fact -> controller.observePlaybackFor(current.input, fact) }, controller::closePlayer,
         title, phone = phone, canvasColor = if (browser) Color.Transparent else Color.Black, television = television,
@@ -47,7 +54,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         playbackKey = current.key,
         trackChosen = controller::rememberTrackChoice, openSettings = controller::openPlayerSettings,
         preferences = state.preferences?.preferences, updatePreferences = controller::savePlaybackPreferences,
-        autoplayNext = rememberDevicePlaybackState().value.autoplayNext, reduceMotion = rememberReducedMotion(),
+        autoplayNext = devicePlayback.autoplayNext, reduceMotion = rememberReducedMotion(),
         fallback = fallbackNotice?.let { PlayerFallbackNotice(it.reason, it.next.label, it.next.fallbackFacts()) },
         stopFallback = if (fallbackNotice != null) controller::stopBestMatchFallback else null,
         audioNotice = state.audioNotice, dismissAudioNotice = controller::dismissAudioNotice,
@@ -56,7 +63,8 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         nextSource = if (state.bestMatch != null) controller::playNextSource else null,
         startup = state.startup,
         fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
-        failure = state.playbackFailure, failedSource = state.playingSource?.failureName())
+        failure = state.playbackFailure, failedSource = state.playingSource?.failureName(),
+        stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show)
 }
 
 internal fun SourceCandidate.failureName(): String =

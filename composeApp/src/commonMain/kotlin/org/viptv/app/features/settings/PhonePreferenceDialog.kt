@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.reportsUserInput
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -71,7 +72,7 @@ internal fun PhonePreferenceDialog(field: PhonePreferenceField, value: ProfilePr
         (entry.length == 7 || field == PhonePreferenceField.BackgroundColour && entry.length == 9) && entry.drop(1).all { it.isDigit() && it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }
     // Material's text slot shrinks and scrolls while its title and actions stay fixed, so apply IME padding inside this dialog's layout.
     AlertDialog(onDismissRequest = { if (!busy) close() },
-        modifier = Modifier.composed { windowInsetsPadding(keyboardInsets ?: WindowInsets.ime) }, title = { Text(title) },
+        modifier = Modifier.reportsUserInput().composed { windowInsetsPadding(keyboardInsets ?: WindowInsets.ime) }, title = { Text(title) },
         text = { org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { (key, label) -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pointerSelectable(current.equals(key, true),
                 enabled = !busy, role = Role.RadioButton, onClick = { apply(key) }), verticalAlignment = Alignment.CenterVertically) {
@@ -85,4 +86,15 @@ internal fun PhonePreferenceDialog(field: PhonePreferenceField, value: ProfilePr
         } } }, confirmButton = {
             if (custom) TextButton({ apply(entry) }, enabled = !busy && valid) { Text("Use value") }
         }, dismissButton = { TextButton(close, enabled = !busy) { Text("Cancel") } })
+}
+
+@Composable
+internal fun PhoneChoiceDialog(title: String, choices: List<Pair<String, String>>, current: String, choose: (String) -> Unit, close: () -> Unit) {
+    AlertDialog(onDismissRequest = close, modifier = Modifier.reportsUserInput(), title = { Text(title) },
+        text = { Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices.forEach { (key, label) -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pointerSelectable(current == key,
+                role = Role.RadioButton, onClick = { choose(key) }), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(current == key, onClick = null); Spacer(Modifier.width(8.dp)); Text(label)
+            } }
+        } }, confirmButton = {}, dismissButton = { TextButton(close) { Text("Cancel") } })
 }

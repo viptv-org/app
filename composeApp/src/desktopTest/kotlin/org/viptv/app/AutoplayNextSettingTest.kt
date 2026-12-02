@@ -95,6 +95,51 @@ class AutoplayNextSettingTest {
         } finally { scene.close() }
     }
 
+    @Test fun stillWatchingDefaultsToThreeEpisodesAndPersists() {
+        val store = MemoryStore()
+        assertEquals(3, DevicePlaybackState(store).value.stillWatchingEpisodes)
+        DevicePlaybackState(store).setStillWatchingEpisodes(0)
+        assertEquals(0, DevicePlaybackState(store).value.stillWatchingEpisodes)
+        assertEquals(3, DevicePlaybackState(MemoryStore("""{"autoplayNext":false}""")).value.stillWatchingEpisodes, "An older record keeps the default")
+    }
+
+    @Test fun phoneStillWatchingRowChoosesFromTheEpisodeCounts() {
+        val store = MemoryStore()
+        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+            PhoneProfilePreferences("Playback", PreferencesSnapshot(1, ProfilePreferences()), false, null, {}, {}, remember { DevicePlaybackState(store) })
+        } }
+        try {
+            frames(scene)
+            assertTrue(nodes(scene).any { text(it).contains("After 3 episodes") })
+            capture(scene, "phone-playback-still-watching-setting")
+            click(scene, stillWatchingRow); frames(scene, 20)
+            assertEquals(listOf("Off", "After 2 episodes", "After 3 episodes", "After 5 episodes"),
+                nodes(scene).map(::text).filter { it == "Off" || it.startsWith("After ") && it.endsWith("episodes") }.distinct())
+            click(scene, "After 5 episodes"); frames(scene, 40)
+            assertEquals(5, DevicePlaybackState(store).value.stillWatchingEpisodes)
+            assertTrue(nodes(scene).any { text(it).contains("After 5 episodes") })
+        } finally { scene.close() }
+    }
+
+    @Test fun tvStillWatchingRowFollowsAutoplayAndShowsItsValue() {
+        val store = MemoryStore()
+        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+            SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {}, television = true,
+                tvPreferences = TvSettingsPreferences(), changeTvPreferences = { _, _ -> }, tvDevicePlayback = remember { DevicePlaybackState(store) })
+        } }
+        try {
+            frames(scene)
+            val rows = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) }.map(::text)
+            val autoplay = rows.indexOfFirst { it.startsWith(autoplayNextRow) }
+            assertTrue(rows[autoplay + 1].startsWith(stillWatchingRow), "Row order: $rows")
+            assertTrue(rows[autoplay + 1].contains("After 3 episodes"))
+        } finally { scene.close() }
+    }
+
+    private fun click(scene: ImageComposeScene, label: String) = nodes(scene).first {
+        it.config.contains(SemanticsActions.OnClick) && (text(it).startsWith(label) || it.children.any { child -> text(child) == label })
+    }.config[SemanticsActions.OnClick].action!!.invoke()
+
     private fun switch(scene: ImageComposeScene) = nodes(scene).single {
         text(it).startsWith(autoplayNextRow) && it.config.contains(SemanticsProperties.ToggleableState) && it.config.contains(SemanticsActions.OnClick)
     }

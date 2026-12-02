@@ -17,7 +17,7 @@ internal expect fun browserSourceDrawerProperties(): DialogProperties
 // The layer's own back handling stays off: it would close the drawer on key down and leave the key up to the Details dialog, closing that too.
 @Composable
 internal fun BrowserSourceDrawer(back: () -> Unit, drawer: @Composable () -> Unit) {
-    Dialog(onDismissRequest = back, properties = browserSourceDrawerProperties()) {
+    org.viptv.app.components.InputDialog(onDismissRequest = back, properties = browserSourceDrawerProperties()) {
         var focused by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
             if (event.key != Key.Escape) false else { if (event.type == KeyEventType.KeyUp) back(); true }
