@@ -134,9 +134,9 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite): E
             val store = write.store
             if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis)
             else requireNotNull(write.remote).recordProgress(write.input, write.card, write.positionMillis, write.durationMillis, ended = write.completed, eventAtMillis = write.atMillis)
+            write.input.profileId?.let { profile -> downloadEngine?.supersedeProgress(profile, write.card.identity, write.atMillis) }
         } }
         progressWritten = write.input to write.positionMillis
-        write.input.profileId?.let { profile -> downloadEngine?.supersedeProgress(profile, write.card.identity, write.atMillis) }
         null
     }
     catch (error: CancellationException) { if (error is TimeoutCancellationException) error else throw error }

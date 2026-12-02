@@ -45,6 +45,9 @@ class EpisodeWatchedProgressTest {
     private class Fixture(val scope: CoroutineScope, withEngine: Boolean = false) {
         val writes = EngineRequests<Write>()
         val rejectNext = AtomicBoolean(false)
+        @Volatile var holdEpisode: Long? = null
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
         val engine = if (withEngine) DownloadEngine(MemoryFiles(), HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }),
             MutableStateFlow(DownloadNetwork.Unmetered), scope, clock = { FakeDownloads.NOW }) else null
         val controller = ApplicationController(scope, Store(), downloads = engine)
@@ -56,6 +59,7 @@ class EpisodeWatchedProgressTest {
                     val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                     val record = Json.decodeFromJsonElement<PlaybackRecord>(body.getValue("record"))
                     writes += Write(record.identity.episode!!.episode, record.position_millis, body.getValue("ended").jsonPrimitive.boolean, record.updated_at_millis)
+                    if (record.identity.episode!!.episode == holdEpisode) { held.complete(Unit); release.await() }
                     if (rejectNext.compareAndSet(true, false)) { return@MockEngine respondError(HttpStatusCode.BadRequest) }
                     respond("{\"ok\":true}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
                 } else respondError(HttpStatusCode.NotFound)
@@ -128,6 +132,24 @@ class EpisodeWatchedProgressTest {
         controller.syncOfflineProgress()
         repeat(31) { controller.observePlaybackFor(input, PlayerFact.Progress(1_431_063, DURATION)); controller.saveProgress(false)?.join() }
         assertEquals(completed, settled())
+    }
+
+    @Test fun aReplayInFlightNeverSendsASnapshotTheCompletionSuperseded() = scenario(withEngine = true) {
+        val engine = requireNotNull(engine)
+        engine.queueProgress(OfflineProgress("C", card(15), DURATION, DURATION, ended = true, atMillis = now - 7_200_000))
+        engine.queueProgress(OfflineProgress("C", card(16), STALE, DURATION, ended = false, atMillis = now - 3_600_000))
+        holdEpisode = 15
+        play(16)
+        withTimeout(5_000) { held.await() }
+        at(1_427_772)
+        controller.observePlayback(PlayerFact.Status("Ended"))
+        release.complete(Unit)
+        controller.syncOfflineProgress()
+        val written = settled()
+        val completion = written.indexOfFirst { it.episode == 16L && it.ended }
+        assertTrue(completion >= 0, "writes: ${written.map { Triple(it.episode, it.position, it.ended) }}")
+        assertTrue(written.drop(completion + 1).none { it.position == STALE }, "writes: ${written.map { Triple(it.episode, it.position, it.ended) }}")
+        assertTrue(engine.pendingProgress().isEmpty())
     }
 
     @Test fun anOlderSnapshotNeverReplacesANewerQueuedOne() = scenario(withEngine = true) {
