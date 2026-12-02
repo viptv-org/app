@@ -30,8 +30,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val subtitleCapture = AtomicReference<Media3PcmProbe?>()
     private val subtitleDelivery = MutableStateFlow(false)
     private var subtitleTimelineEligible = false
-    private val libass = if (LibassAvailability.available) Media3Libass() else null
     private val cleanedSubtitles = Media3CleanedSubtitleParsers()
+    private val libass = if (LibassAvailability.available) Media3Libass(cleanedSubtitles, input.diagnostics) else null
     private val subtitleParsers = libass?.parsers ?: cleanedSubtitles
     private val extractors = DefaultExtractorsFactory().setSubtitleParserFactory(subtitleParsers).let { libass?.extractors(it) ?: it }
     private val sourceFactory = DefaultMediaSourceFactory(
