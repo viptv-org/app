@@ -1,0 +1,220 @@
+package org.viptv.app
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.*
+import io.ktor.http.*
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.*
+import org.viptv.app.connection.*
+import org.viptv.app.downloads.*
+import org.viptv.app.features.player.TvSkipKind
+import org.viptv.app.features.player.TvSkipRange
+import org.viptv.app.player.*
+import org.viptv.app.state.*
+import org.viptv.engine.wire.*
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.test.*
+
+class EpisodeWatchedProgressTest {
+    private class Store : RemoteSessionStore {
+        override suspend fun read(): SavedRemoteSession? = null
+        override suspend fun save(session: SavedRemoteSession) = Unit
+        override suspend fun clear() = Unit
+    }
+
+    private class MemoryFiles : DownloadFiles {
+        private var book: String? = null
+        override fun size(name: String) = 0L
+        override fun open(name: String, append: Boolean) = object : DownloadSink {
+            override fun write(bytes: ByteArray, count: Int) = Unit
+            override fun close() = Unit
+        }
+        override fun write(name: String, bytes: ByteArray) = Unit
+        override fun read(name: String): ByteArray? = null
+        override fun delete(name: String) = Unit
+        override fun path(name: String) = "/memory/$name"
+        override fun freeBytes() = 100L * FakeDownloads.GIB
+        override fun readBook() = book
+        override fun writeBook(text: String) { book = text }
+    }
+
+    private class Write(val episode: Long, val position: Long, val ended: Boolean, val atMillis: Long)
+
+    private class Fixture(val scope: CoroutineScope, withEngine: Boolean = false) {
+        val writes = EngineRequests<Write>()
+        val rejectNext = AtomicBoolean(false)
+        val engine = if (withEngine) DownloadEngine(MemoryFiles(), HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }),
+            MutableStateFlow(DownloadNetwork.Unmetered), scope, clock = { FakeDownloads.NOW }) else null
+        val controller = ApplicationController(scope, Store(), downloads = engine)
+        var now = FakeDownloads.NOW
+
+        init {
+            val client = HttpClient(MockEngine { request ->
+                if (request.method == HttpMethod.Put && request.url.encodedPath.endsWith("/progress")) {
+                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    val record = Json.decodeFromJsonElement<PlaybackRecord>(body.getValue("record"))
+                    writes += Write(record.identity.episode!!.episode, record.position_millis, body.getValue("ended").jsonPrimitive.boolean, record.updated_at_millis)
+                    if (rejectNext.compareAndSet(true, false)) { return@MockEngine respondError(HttpStatusCode.BadRequest) }
+                    respond("{\"ok\":true}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                } else respondError(HttpStatusCode.NotFound)
+            }) { configureTransport() }
+            controller.connection = RemoteConnection("https://watch.example", Store(), client, browserMode = true)
+            controller.clockMillis = { now }
+        }
+
+        fun play(episode: Long, next: Card? = null, segments: List<TvSkipRange> = emptyList()): PlaybackInput {
+            val input = PlaybackInput("lease-$episode", "https://media.example/$episode", profileId = "C")
+            controller.mutable.value = ApplicationState(selectedProfile = "C", screen = Screen.Player, sourceTitle = card(episode),
+                playback = input, nextEpisode = next, playbackSegments = PlaybackSegments(input, segments))
+            return input
+        }
+
+        fun at(position: Long) { now += 1_000; controller.observePlayback(PlayerFact.Progress(position, DURATION)) }
+
+        suspend fun settled(): List<Write> {
+            controller.progressJob?.join()
+            return writes.snapshot()
+        }
+    }
+
+    private fun scenario(withEngine: Boolean = false, block: suspend Fixture.() -> Unit) = runBlocking {
+        val owner = SupervisorJob()
+        try { Fixture(CoroutineScope(owner + Dispatchers.Default), withEngine).block() } finally { owner.cancel() }
+    }
+
+    @Test fun pausedPlayerRepeatingAStalePositionWritesItOnceWithItsOriginalTime() = scenario {
+        val input = play(16)
+        at(STALE)
+        val observedAt = now
+        repeat(31) { now += 15_000; controller.observePlaybackFor(input, PlayerFact.Progress(STALE, DURATION)); controller.saveProgress(false)?.join() }
+        val writes = settled().filter { it.episode == 16L }
+        assertEquals(1, writes.size)
+        assertEquals(STALE, writes.single().position)
+        assertEquals(observedAt, writes.single().atMillis)
+    }
+
+    @Test fun aRejectedWriteDoesNotSuppressTheFinalWriteAtTheSamePosition() = scenario {
+        play(16)
+        at(STALE)
+        rejectNext.set(true)
+        controller.saveProgress(false)?.join()
+        controller.closePlayer()
+        val writes = settled()
+        assertEquals(2, writes.size)
+        assertTrue(writes.all { it.position == STALE && !it.ended })
+    }
+
+    @Test fun completionAfterAnUnchangedPositionIsStillWritten() = scenario {
+        play(16)
+        at(1_430_000)
+        controller.saveProgress(false)?.join()
+        controller.observePlayback(PlayerFact.Status("Ended"))
+        assertEquals(listOf(false, true), settled().map { it.ended })
+    }
+
+    @Test fun onlineCompletionSupersedesAnOlderQueuedSnapshotSoItIsNeverReplayed() = scenario(withEngine = true) {
+        val engine = requireNotNull(engine)
+        val queuedAt = now - 3_600_000
+        engine.queueProgress(OfflineProgress("C", card(16), STALE, DURATION, ended = false, atMillis = queuedAt))
+        val input = play(16)
+        at(1_408_935); at(1_424_076); at(1_427_772)
+        controller.observePlayback(PlayerFact.Status("Ended"))
+        val completed = settled()
+        assertTrue(completed.last().ended, "writes: ${completed.map { Triple(it.episode, it.position, it.ended) }}")
+        assertTrue(completed.filter { it.position == STALE }.all { it.atMillis == queuedAt })
+        assertTrue(engine.pendingProgress().none { it.card.identity == card(16).identity })
+        controller.syncOfflineProgress()
+        repeat(31) { controller.observePlaybackFor(input, PlayerFact.Progress(1_431_063, DURATION)); controller.saveProgress(false)?.join() }
+        assertEquals(completed, settled())
+    }
+
+    @Test fun anOlderSnapshotNeverReplacesANewerQueuedOne() = scenario(withEngine = true) {
+        val engine = requireNotNull(engine)
+        engine.queueProgress(OfflineProgress("C", card(16), DURATION, DURATION, ended = true, atMillis = now))
+        engine.queueProgress(OfflineProgress("C", card(16), STALE, DURATION, ended = false, atMillis = now - 60_000))
+        assertTrue(engine.pendingProgress().single().ended)
+    }
+
+    @Test fun offlineBingeReplaysInEventOrderWithEventTimes() = scenario(withEngine = true) {
+        val engine = requireNotNull(engine)
+        val base = now - 10 * 3_600_000L
+        listOf(18L, 16L, 20L, 17L, 19L).forEach { episode ->
+            engine.queueProgress(OfflineProgress("C", card(episode), DURATION, DURATION, ended = true, atMillis = base + episode * 1_500_000))
+        }
+        controller.mutable.value = ApplicationState(selectedProfile = "C")
+        controller.syncOfflineProgress()
+        val writes = settled()
+        assertEquals(listOf(16L, 17L, 18L, 19L, 20L), writes.map { it.episode })
+        assertEquals((16L..20L).map { base + it * 1_500_000 }, writes.map { it.atMillis })
+        assertTrue(writes.all { it.ended })
+        assertTrue(engine.pendingProgress().isEmpty())
+    }
+
+    @Test fun acceptingTheNextEpisodeMarksTheCurrentOneWatched() = scenario {
+        play(16, next = card(17))
+        at(800_000)
+        controller.playEpisode(card(17))
+        val first = settled().first()
+        assertEquals(16L, first.episode)
+        assertTrue(first.ended)
+        assertEquals(DURATION, first.position)
+    }
+
+    @Test fun pickingAnotherEpisodeMidwayKeepsTheCurrentOneInProgress() = scenario {
+        play(16, next = card(17))
+        at(800_000)
+        controller.playEpisode(card(18))
+        val first = settled().first()
+        assertEquals(16L, first.episode)
+        assertFalse(first.ended)
+        assertEquals(800_000L, first.position)
+    }
+
+    @Test fun nextEpisodeAfterTheEndKeepsTheEpisodeWatched() = scenario {
+        play(16, next = card(17))
+        at(1_430_000)
+        controller.observePlayback(PlayerFact.Status("Ended"))
+        controller.playEpisode(card(17))
+        val sixteen = settled().filter { it.episode == 16L }
+        assertTrue(sixteen.isNotEmpty())
+        assertTrue(sixteen.all { it.ended })
+    }
+
+    @Test fun leavingDuringTheEndCreditsCountsAsWatched() = scenario {
+        play(16, segments = listOf(TvSkipRange(1_300_000, DURATION, TvSkipKind.Credits)))
+        at(1_336_000)
+        controller.closePlayer()
+        assertTrue(settled().single().ended)
+    }
+
+    @Test fun leavingBeforeTheEndCreditsStartStaysInProgress() = scenario {
+        play(16, segments = listOf(TvSkipRange(1_400_000, DURATION, TvSkipKind.Credits)))
+        at(1_336_000)
+        controller.closePlayer()
+        val write = settled().single()
+        assertFalse(write.ended)
+        assertEquals(1_336_000L, write.position)
+    }
+
+    @Test fun leavingPastNinetyPercentWithoutSegmentsCountsAsWatched() = scenario {
+        play(16)
+        at(1_336_000)
+        controller.closePlayer()
+        assertTrue(settled().single().ended)
+    }
+
+    @Test fun leavingMidwayWithoutSegmentsStaysInProgress() = scenario {
+        play(16)
+        at(STALE)
+        controller.closePlayer()
+        assertFalse(settled().single().ended)
+    }
+
+    private companion object {
+        const val DURATION = 1_431_063L
+        const val STALE = 833_467L
+        fun card(episode: Long) = FakeDownloads.episode(1, episode, series = "tt28534254").let { it.copy(identity = it.identity.copy(id = "tt28534254:1:$episode", episode = it.identity.episode!!.copy(order = "aired"))) }
+    }
+}

@@ -129,7 +129,7 @@ internal fun ApplicationController.playDownload(id: String, startOver: Boolean) 
     cancelSeekReopen()
     job?.cancel()
     clearBestMatchSession()
-    if (before.playback != null && !completionSeen) saveProgress(false, final = true)
+    if (before.playback != null) saveLeavingProgress()
     releasePlaybackSession()
     downloadReturn = returnTo
     downloadWatchNoted = null
@@ -296,7 +296,7 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     if (position <= 0) return null
     val watched = completed || (duration != null && duration > 0 && position >= duration * WATCHED_FRACTION)
     engine.played(id, position, duration, watched)
-    engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = clockMillis()))
+    engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis()))
     progressSavedAt = freshness.time.markNow()
     if (watched) noteWatched(input, record.profileId, record.card)
     return scope.launch { syncOfflineProgress() }.also { progressJob = it }
@@ -333,10 +333,10 @@ internal suspend fun ApplicationController.syncOfflineProgress() {
     offlineProgressGate.withLock {
         val remote = connection ?: return
         val profile = mutable.value.selectedProfile ?: return
-        for (pending in engine.pendingProgress().filter { it.profileId == profile }) {
+        for (pending in engine.pendingProgress().filter { it.profileId == profile }.sortedBy { it.atMillis }) {
             val sent = try {
                 remote.recordProgress(PlaybackInput("offline", "", profileId = pending.profileId), pending.card,
-                    pending.positionMillis, pending.durationMillis, ended = pending.ended)
+                    pending.positionMillis, pending.durationMillis, ended = pending.ended, eventAtMillis = pending.atMillis)
                 true
             } catch (error: CancellationException) { throw error }
             catch (error: RemoteFailure) { !error.transientFailure() }

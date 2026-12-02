@@ -131,6 +131,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var sourceMemory = SourceMemory.book()
     internal var frameAcknowledgment: Job? = null
     internal var lastProgress: PlayerFact.Progress? = null
+    internal var progressObservedAtMillis = 0L
+    internal var progressWritten: Pair<org.viptv.app.player.PlaybackInput, Long>? = null
     internal var backgroundPlayback: org.viptv.app.player.PlaybackInput? = null
     internal var completionSeen = false
     internal var playerVisitTracks: ServerTracks? = null

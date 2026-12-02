@@ -220,7 +220,7 @@ fun ApplicationController.connect(origin: String, username: String, password: St
     cancelDevicePairing()
     libraryImportRefresh?.cancel()
     calendarReread?.cancel(); calendarReread = null
-    val finishing = if (completionSeen) progressJob else saveProgress(false, final = true)
+    val finishing = saveLeavingProgress()
     val stopping = releaseRemotePlayback()
     val priorRemote = connection
     val priorLocal = local
@@ -296,10 +296,10 @@ fun ApplicationController.disconnect() {
     libraryHydration?.cancel(); resetLiveRequests()
     quietJob?.cancel(); quietJob = null; freshness.reset()
     cancelDetailPaging()
+    val finishing=saveLeavingProgress()
     val stopping = releasePlaybackSession()
     val priorRemote = connection
     val prior=local
-    val finishing=if(completionSeen) progressJob else saveProgress(false, final = true)
     val priorJob = job
     generation++; priorJob?.cancel(); connection = null; local = null
     localPersistenceWarning = null
@@ -317,7 +317,7 @@ fun ApplicationController.signOut() = run {
     discardStremioImport()
     libraryImportRefresh?.cancel()
     calendarReread?.cancel(); calendarReread = null
-    if (!completionSeen) saveProgress(false, final = true)?.join() else progressJob?.join()
+    saveLeavingProgress()?.join()
     releasePlaybackSession()?.join()
     val remote = connection
     val device = local

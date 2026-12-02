@@ -90,13 +90,15 @@ fun ApplicationController.loadNextEpisode(force: Boolean = false) {
 
 // The viewer chose this episode from the player, so a successor plays the best match even when the profile asks before every source pick.
 fun ApplicationController.playEpisode(card: Card) {
-    completedDownloadFor(card)?.let { playDownload(it); return }
-    if (offlineWithoutCopy()) return
-    if (startPreparedNextEpisode(card)) return
+    val download = completedDownloadFor(card)
+    if (download == null && offlineWithoutCopy()) return
     val state = mutable.value
     val successor = state.screen == Screen.Player && state.playback != null &&
         state.nextEpisode?.let { cardLookupKey(it) == cardLookupKey(card) } == true &&
         state.sourceTitle?.let { validNextEpisode(it, card) } == true
+    if (successor) saveLeavingProgress(acceptedNext = true)
+    if (download != null) { playDownload(download); return }
+    if (startPreparedNextEpisode(card)) return
     val reuseEnabled = state.preferences.rememberedSourceReuseEnabled()
     closePlayer()
     // A successor inherits the series' remembered source; otherwise the plain player pick keeps its ask or best-match flow.

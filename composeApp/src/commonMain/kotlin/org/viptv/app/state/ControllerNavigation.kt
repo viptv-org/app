@@ -52,7 +52,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         previousScreen in listOf(Screen.Player, Screen.Settings)
     if (screen != Screen.Player && !playerVisit && mutable.value.playback != null) {
         val live = mutable.value.playback?.live == true
-        if (!completionSeen) saveProgress(false, final = true); job?.cancel(); releasePlaybackSession(); updateState { it.copy(playback = null) }
+        saveLeavingProgress(); job?.cancel(); releasePlaybackSession(); updateState { it.copy(playback = null) }
         afterPlayback(live)
     }
     val recorded = when (previousScreen) {
