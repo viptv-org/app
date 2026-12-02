@@ -32,6 +32,8 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 import java.util.Collections
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -115,7 +117,8 @@ class LibassFallbackTest {
     @Test fun whenLibassCannotLoadTheEmbeddedTrackPlaysWithTheCleanedParser() {
         val diagnostics = Collections.synchronizedList(mutableListOf<String>())
         val cleaned = Media3CleanedSubtitleParsers()
-        val libass = Media3Libass(cleaned) { diagnostics += it }
+        val stats = PlaybackStats()
+        val libass = Media3Libass(cleaned, { diagnostics += it }, stats)
         val player = player(libass.extractors(DefaultExtractorsFactory().setSubtitleParserFactory(libass.parsers)), libass.parsers)
         val cues = Collections.synchronizedList(mutableListOf<String>())
         player.addListener(object : Player.Listener {
@@ -135,6 +138,9 @@ class LibassFallbackTest {
             assertTrue(libass.failed)
             assertTrue(diagnostics.any { it.startsWith("subtitle_ass_renderer=media3_fallback subtitle_ass_failure=") }, diagnostics.toString())
             assertNull(libass.request({ 0 }, { 0 }, 1f))
+            val heartbeat = assertNotNull(stats.drain())
+            assertEquals("media3_fallback", heartbeat.getValue("subtitle_renderer").jsonPrimitive.content)
+            assertEquals("UnsatisfiedLinkError", heartbeat.getValue("subtitle_failure").jsonPrimitive.content)
         } finally { libass.close(); player.release() }
     }
 

@@ -44,7 +44,8 @@ private class AssPart(val track: AssTrack, val render: AssRender) {
 private class EmbeddedAss(val placement: AssPlacement, val track: AssTrack)
 
 @UnstableApi
-internal class Media3Libass(cleaned: SubtitleParser.Factory, private val diagnostics: ((String) -> Unit)? = null) : LibassEvents {
+internal class Media3Libass(cleaned: SubtitleParser.Factory, private val diagnostics: ((String) -> Unit)? = null,
+    private val stats: PlaybackStats? = null) : LibassEvents {
     private val handler = AssHandler(AssRenderType.OVERLAY_CANVAS)
     val parsers: SubtitleParser.Factory = LibassParsers(AssSubtitleParserFactory(handler), cleaned, this)
     private val main = Handler(Looper.getMainLooper())
@@ -76,6 +77,7 @@ internal class Media3Libass(cleaned: SubtitleParser.Factory, private val diagnos
 
     override fun fail(error: Throwable) {
         synchronized(this) { if (failure != null) return; failure = error }
+        stats?.subtitleRenderer(Fallback, error.javaClass.simpleName)
         val report = diagnostics ?: return
         main.post { report("subtitle_ass_renderer=media3_fallback subtitle_ass_failure=${error.javaClass.simpleName}") }
     }
@@ -155,6 +157,7 @@ internal class Media3Libass(cleaned: SubtitleParser.Factory, private val diagnos
     private companion object {
         const val SidecarGlyphs = 10_000
         const val SidecarCacheMegabytes = 64
+        const val Fallback = "media3_fallback"
         const val MatroskaEventFormat = "ReadOrder, Layer, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
     }
 }

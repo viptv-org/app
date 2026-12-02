@@ -31,7 +31,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val subtitleDelivery = MutableStateFlow(false)
     private var subtitleTimelineEligible = false
     private val cleanedSubtitles = Media3CleanedSubtitleParsers()
-    private val libass = if (LibassAvailability.available) Media3Libass(cleanedSubtitles, input.diagnostics) else null
+    private val libass = if (LibassAvailability.available) Media3Libass(cleanedSubtitles, input.diagnostics, input.stats) else null
     private val subtitleParsers = libass?.parsers ?: cleanedSubtitles
     private val extractors = DefaultExtractorsFactory().setSubtitleParserFactory(subtitleParsers).let { libass?.extractors(it) ?: it }
     private val sourceFactory = DefaultMediaSourceFactory(
@@ -146,6 +146,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         opened = true
         input.diagnostics?.invoke("opening_position_ms=${input.positionMillis} opening_timeline_offset_ms=${input.timelineOffsetMillis} opening_live=${input.live}")
         input.diagnostics?.invoke("subtitle_ass_renderer=${if (libass != null) "libass" else "media3_fallback"}")
+        if (libass?.failed != true) input.stats.subtitleRenderer(if (libass != null) "libass" else "media3_fallback")
         input.diagnostics?.invoke("ffmpeg_audio_available=${androidx.media3.decoder.ffmpeg.FfmpegLibrary.isAvailable()} ffmpeg_version=${androidx.media3.decoder.ffmpeg.FfmpegLibrary.getVersion()}")
         emit(PlayerFact.Status("Opening"))
         val item = MediaItem.Builder().setUri(input.uri).setMimeType(input.mimeType)

@@ -48,6 +48,20 @@ class PlaybackStatsTest {
         assertEquals("c2.android.aac.decoder", window.getValue("audio_decoder").jsonPrimitive.content)
     }
 
+    @Test fun theSubtitleRendererRidesEveryHeartbeatAndAFallbackReplacesIt() {
+        stats.subtitleRenderer("libass")
+        assertEquals("libass", assertNotNull(stats.drain()).getValue("subtitle_renderer").jsonPrimitive.content)
+        stats.subtitleRenderer("media3_fallback", "UnsatisfiedLinkError")
+        repeat(2) {
+            val window = assertNotNull(stats.drain())
+            assertEquals("media3_fallback", window.getValue("subtitle_renderer").jsonPrimitive.content)
+            assertEquals("UnsatisfiedLinkError", window.getValue("subtitle_failure").jsonPrimitive.content)
+        }
+        stats.subtitleRenderer("https://host/Some.Movie.mkv", "a/b:c")
+        val cleaned = assertNotNull(stats.drain())
+        assertFalse(cleaned.toString().contains("/"), cleaned.toString())
+    }
+
     @Test fun aStallSpanningAHeartbeatSplitsItsDurationAndCountsOnce() {
         stats.stalled(true)
         time += 3_000.milliseconds
