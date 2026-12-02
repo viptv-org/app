@@ -60,11 +60,12 @@ class TvPagesTextFitTest {
         val label = text.label()
         if (label.isBlank() || text.boundsInRoot.height <= 0f || text.boundsInRoot.width <= 0f) return null
         val drawn = Rect(text.positionInRoot.x, text.positionInRoot.y, text.positionInRoot.x + text.size.width, text.positionInRoot.y + text.size.height)
-        if (!SCREEN.containsRect(drawn)) return null
+        if (!SCREEN.overlaps(drawn)) return null
         if (ancestors.any { it.scrolls() && !it.boundsInRoot.containsRect(drawn) }) return null
         val layout = text.layout() ?: return null
         val name = "\"${label.replace('\n', ' ').take(48)}\""
         return when {
+            !SCREEN.containsRect(drawn) -> "$name runs past the screen edge ($drawn)"
             layout.size.height < layout.multiParagraph.height - 1f -> "$name is cut vertically (${layout.size.height} of ${layout.multiParagraph.height} px)"
             text.boundsInRoot.height < text.size.height - 1f -> "$name is clipped by its container (${text.boundsInRoot.height} of ${text.size.height} px shown)"
             (0 until layout.lineCount).any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1f } ->
