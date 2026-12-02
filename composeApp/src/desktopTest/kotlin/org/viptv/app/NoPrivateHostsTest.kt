@@ -18,6 +18,7 @@ class NoPrivateHostsTest {
         "tmdb.org", "fanart.tv", "thetvdb.com", "imgur.com",
         "metahub.space", "simkl.in", "media-amazon.com", "mozilla.net",
         "mux.dev", "strem.io", "wsrv.nl", "android.com", "apache.org", "slf4j.org",
+        "github.com", "freedesktop.org",
     )
 
     @Test fun sourceOnlyReferencesAllowedHosts() {

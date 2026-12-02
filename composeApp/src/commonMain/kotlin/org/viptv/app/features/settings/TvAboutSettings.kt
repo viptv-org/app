@@ -25,7 +25,7 @@ import org.viptv.app.updates.*
 
 internal const val VIPTV_VERSION = "0.1.0-experiment"
 
-private enum class TvAboutPanel { Build, Connection, Diagnostics, Privacy, Licences }
+private enum class TvAboutPanel { Build, Connection, Diagnostics, Privacy, Licences, ThirdParty }
 
 private data class AboutLicence(val file: String, val title: String)
 private data class AboutNotice(val title: String, val firstLine: String)
@@ -57,6 +57,7 @@ internal fun TvAboutSettings(local: Boolean, address: String?, profileName: Stri
             panel = TvAboutPanel.Diagnostics }
         TvSettingsRow("Privacy", scale = scale, left = sidebar) { panel = TvAboutPanel.Privacy }
         TvSettingsRow("Open-source licences", scale = scale, left = sidebar) { panel = TvAboutPanel.Licences }
+        TvSettingsRow("Third-party notices", scale = scale, left = sidebar) { panel = TvAboutPanel.ThirdParty }
         Column(Modifier.padding(top = 16.dp * scale), verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
             Text("Show and episode data from Simkl.", color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
             Text(FILLER_CREDIT, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
@@ -122,6 +123,7 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
             AboutParagraph("This build has no analytics, advertising or crash reporting. Nothing about how you watch leaves the app except the requests your add-ons and signed-in server need.",
                 scale, Palette.secondary)
         }
+        TvAboutPanel.ThirdParty -> ThirdPartyPanel(scale, dismiss)
         TvAboutPanel.Licences -> {
             var notices by remember { mutableStateOf<List<AboutNotice>?>(null) }
             LaunchedEffect(Unit) {
@@ -146,6 +148,17 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ThirdPartyPanel(scale: Float, dismiss: () -> Unit) = AboutDialogFrame("Third-party notices", scale, dismiss, width = 1040.dp) {
+    AboutParagraph(THIRD_PARTY_INTRO, scale, Palette.secondary)
+    thirdPartyNotices.forEach { notice ->
+        Column {
+            Text("${notice.name} — ${notice.licence}", color = Palette.body, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+            Text(notice.source, color = Palette.tertiary, fontSize = (20 * scale).sp, lineHeight = (28 * scale).sp)
         }
     }
 }

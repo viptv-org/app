@@ -62,7 +62,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             builtIn.visibility = View.INVISIBLE
             subtitleLayer(owner, builtIn.parent as ViewGroup).also { it.setStackedCues(player.currentCues.cues) }
         } }
-        if (libass != null) assLayer = value?.subtitleView?.let { builtIn -> AssLayer(builtIn.context, ::assRequest).also { layer ->
+        if (libass != null) assLayer = value?.subtitleView?.let { builtIn -> AssLayer(builtIn.context, ::assRequest, libass::fail).also { layer ->
             layer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             (builtIn.parent as ViewGroup).addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         } }
@@ -187,7 +187,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
             input.diagnostics?.invoke("subtitle_ass_renderer=media3_fallback subtitle_ass_failure=${error.javaClass.simpleName}")
             return
         }
-        if (bytes != null) input.diagnostics?.invoke("subtitle_ass_renderer=libass subtitle_ass_source=sidecar")
+        if (bytes != null && libass.sidecarActive) input.diagnostics?.invoke("subtitle_ass_renderer=libass subtitle_ass_source=sidecar")
     }
 
     private fun assRequest(): AssRequest? = libass?.request(

@@ -21,6 +21,8 @@ class PlaybackStats(private val time: TimeSource = TimeSource.Monotonic) {
         val sourceBitrateKbps: Long? = null,
         val videoDecoder: String? = null,
         val audioDecoder: String? = null,
+        val subtitleRenderer: String? = null,
+        val subtitleFailure: String? = null,
     )
 
     private val window = MutableStateFlow(Window())
@@ -46,6 +48,10 @@ class PlaybackStats(private val time: TimeSource = TimeSource.Monotonic) {
         it.copy(reported = true, videoDecoder = video?.decoderName() ?: it.videoDecoder, audioDecoder = audio?.decoderName() ?: it.audioDecoder)
     }
 
+    fun subtitleRenderer(renderer: String, failure: String? = null) = window.update {
+        it.copy(reported = true, subtitleRenderer = renderer.decoderName(), subtitleFailure = failure?.decoderName())
+    }
+
     fun drain(): JsonObject? {
         val now = time.markNow()
         val previous = window.getAndUpdate { it.copy(rebuffers = 0, rebufferMillis = 0, droppedFrames = 0, stalledSince = it.stalledSince?.let { now }) }
@@ -60,6 +66,8 @@ class PlaybackStats(private val time: TimeSource = TimeSource.Monotonic) {
             previous.sourceBitrateKbps?.let { put("source_bitrate_kbps", it.coerceAtMost(MAX_SOURCE_BITRATE_KBPS)) }
             previous.videoDecoder?.let { put("video_decoder", it) }
             previous.audioDecoder?.let { put("audio_decoder", it) }
+            previous.subtitleRenderer?.let { put("subtitle_renderer", it) }
+            previous.subtitleFailure?.let { put("subtitle_failure", it) }
         }
     }
 }

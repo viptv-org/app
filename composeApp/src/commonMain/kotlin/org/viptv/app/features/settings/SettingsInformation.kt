@@ -42,6 +42,14 @@ internal fun SettingsInformation(section: String, local: Boolean, address: Strin
                 TextButton({ license = "onest" }) { Text("Onest font license") }
                 TextButton({ license = "bricolage-grotesque" }) { Text("Bricolage Grotesque font license") }
                 TextButton({ license = "live-photography" }) { Text("Live sport photography") }
+                Text("Third-party notices", style = MaterialTheme.typography.titleMedium)
+                Text(THIRD_PARTY_INTRO, color = Palette.secondary)
+                thirdPartyNotices.forEach { notice ->
+                    Column {
+                        TextButton({ license = notice.path }) { Text("${notice.name} — ${notice.licence}") }
+                        Text(notice.source, Modifier.padding(horizontal = 12.dp), color = Palette.tertiary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 Text(FILLER_CREDIT, color = Palette.tertiary)
             }
         }
