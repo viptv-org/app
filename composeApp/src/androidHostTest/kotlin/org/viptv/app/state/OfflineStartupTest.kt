@@ -47,6 +47,7 @@ class OfflineStartupTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val network = MutableStateFlow(DownloadNetwork.Unmetered)
+    private val validated = MutableStateFlow(true)
     private val requests = Collections.synchronizedList(mutableListOf<String>())
     @Volatile private var server = Server.Up
     private val store = object : RemoteSessionStore {
@@ -192,6 +193,58 @@ class OfflineStartupTest {
         assertTrue(app.downloadsOnline())
     }
 
+    @Test fun aReachableServerIsOnlineOnANetworkAndroidNeverValidates() = runBlocking<Unit> {
+        validated.value = false
+        val app = controller()
+        app.restore()
+        val home = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.starting } }
+        assertNull(home.error)
+        withTimeout(5_000) { app.state.first { !it.offline } }
+        assertTrue(app.downloadsOnline(), "sync and downloads run against the reachable server")
+        assertTrue(app.downloadEngine!!.online)
+    }
+
+    @Test fun anUnreachableServerOnAnUnvalidatedNetworkStillStartsOfflineQuickly() = runBlocking<Unit> {
+        validated.value = false
+        server = Server.Down
+        val app = controller()
+        val started = System.nanoTime()
+        app.restore()
+        val offline = withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting && it.offline } }
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 3_000, "offline without waiting for the start limit")
+        assertNull(offline.error)
+        assertFalse(app.downloadsOnline())
+    }
+
+    @Test fun losingValidationGoesOfflineUntilTheServerAnswers() = runBlocking<Unit> {
+        val app = controller()
+        app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
+        withTimeout(5_000) { app.state.first { !it.offline } }
+
+        server = Server.Down
+        validated.value = false
+        withTimeout(1_000) { app.state.first { it.offline } }
+        assertFalse(app.downloadsOnline())
+        assertFalse(app.downloadEngine!!.online)
+    }
+
+    @Test fun theNetworkReturningClearsOfflineAsSoonAsTheServerAnswers() = runBlocking<Unit> {
+        val app = controller()
+        app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
+        validated.value = false
+        network.value = DownloadNetwork.None
+        withTimeout(1_000) { app.state.first { it.offline } }
+
+        requests.clear()
+        network.value = DownloadNetwork.Unmetered
+        withTimeout(2_000) { app.state.first { !it.offline } }
+        assertFalse(validated.value, "Android has not revalidated yet")
+        assertTrue("/api/health" in requests)
+        assertTrue(app.downloadsOnline())
+    }
+
     private fun controller(offlineStartMillis: Long = 4_000) = ApplicationController(scope, store,
         remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },
         offlineStartMillis = offlineStartMillis, reconnectDelays = listOf(50L), downloads = engine())
@@ -202,6 +255,6 @@ class OfflineStartupTest {
             bytesDone = 10, bytesTotal = 10, url = "https://cdn.test/1", addedAtMillis = 1)
         files.write(record.fileName, ByteArray(10))
         files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
-        return DownloadEngine(files, client, network, scope, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10)
+        return DownloadEngine(files, client, network, scope, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10, validated = validated)
     }
 }

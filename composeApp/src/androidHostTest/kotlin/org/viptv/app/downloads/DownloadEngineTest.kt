@@ -36,6 +36,7 @@ class DownloadEngineTest {
     private val payload = ByteArray(300_000) { (it % 251).toByte() }
     private val requests = Collections.synchronizedList(mutableListOf<HttpRequestData>())
     private val network = MutableStateFlow(DownloadNetwork.Unmetered)
+    private val validated = MutableStateFlow(true)
     private var now = 1_000_000L
 
     @After fun close() = scope.cancel()
@@ -82,6 +83,16 @@ class DownloadEngineTest {
         engine.awaitState(id, DownloadState.WaitingForNetwork)
         assertTrue(requests.isEmpty())
         network.value = DownloadNetwork.Unmetered
+        engine.awaitState(id, DownloadState.Completed)
+    }
+
+    @Test fun anUnvalidatedNetworkWaitsUntilTheServerAnswers() = runBlocking<Unit> {
+        validated.value = false
+        val engine = engine(MemoryFiles(), { url(1) }) { serve(it.headers[HttpHeaders.Range]) }
+        val id = engine.enqueue(listOf(DownloadRequest("p", episode(1), "Show"))).single()
+        engine.awaitState(id, DownloadState.WaitingForNetwork)
+        assertTrue(requests.isEmpty())
+        engine.serverReachable(true)
         engine.awaitState(id, DownloadState.Completed)
     }
 
@@ -303,7 +314,7 @@ class DownloadEngineTest {
     private fun engineResolving(files: MemoryFiles, resolve: suspend (DownloadRecord) -> DownloadResolution, owner: CoroutineScope = scope,
         probe: DownloadProbe? = null, handler: suspend MockRequestHandleScope.(HttpRequestData) -> io.ktor.client.request.HttpResponseData): DownloadEngine {
         val client = HttpClient(MockEngine { request -> requests += request; handler(request) })
-        return DownloadEngine(files, client, network, owner, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10, probe = probe)
+        return DownloadEngine(files, client, network, owner, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10, probe = probe, validated = validated)
             .also { it.resolver = DownloadResolver { record, _ -> resolve(record) } }
     }
 

@@ -13,7 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.Json
 import org.viptv.app.connection.epochMillis
 import org.viptv.engine.wire.Card
@@ -83,6 +83,7 @@ internal class DownloadEngine(
     private val sweepMillis: Long = 60_000L,
     private val saveDelayMillis: Long = 1_000L,
     private val probe: DownloadProbe? = null,
+    val validated: StateFlow<Boolean> = MutableStateFlow(true),
 ) : Downloads {
     private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val lock = SynchronizedObject()
@@ -100,6 +101,9 @@ internal class DownloadEngine(
     private var segmentFetcherValue: DownloadSegmentFetcher? = null
     private val fetchingSegments = mutableSetOf<String>()
     private val probing = mutableSetOf<String>()
+    private val answered = MutableStateFlow(false)
+    val serverAnswered: StateFlow<Boolean> = answered.asStateFlow()
+    val online: Boolean get() = network.value != DownloadNetwork.None && (validated.value || answered.value)
 
     override val items: StateFlow<List<DownloadItem>> = itemFlow.asStateFlow()
     override val storage: StateFlow<DownloadStorage> = storageFlow.asStateFlow()
@@ -123,7 +127,14 @@ internal class DownloadEngine(
 
     init {
         publish()
-        scope.launch { network.drop(1).collect { requeueWaiting(); wake.trySend(Unit); fetchPendingSubtitles(); fetchPendingSegments() } }
+        var connectivity = network.value to online
+        scope.launch {
+            combine(network, validated, answered) { kind, _, _ -> kind to online }.collect { now ->
+                if (now == connectivity) return@collect
+                connectivity = now
+                requeueWaiting(); wake.trySend(Unit); fetchPendingSubtitles(); fetchPendingSegments()
+            }
+        }
         scope.launch { while (true) { saves.receive(); save(); delay(saveDelayMillis) } }
         scope.launch { while (true) { sweep(); delay(sweepMillis) } }
         scope.launch { work() }
@@ -135,6 +146,8 @@ internal class DownloadEngine(
     }
 
     fun wakeUp() { wake.trySend(Unit); fetchPendingSubtitles() }
+
+    fun serverReachable(reachable: Boolean) { answered.value = reachable }
 
     fun records(): List<DownloadRecord> = synchronized(lock) { book.records }
 
@@ -294,7 +307,7 @@ internal class DownloadEngine(
         }
     }
 
-    private fun allowed(settings: DownloadSettings): Boolean = when (network.value) {
+    private fun allowed(settings: DownloadSettings): Boolean = if (!online) false else when (network.value) {
         DownloadNetwork.None -> false
         DownloadNetwork.Metered -> !settings.wifiOnly
         DownloadNetwork.Unmetered -> true
@@ -340,7 +353,7 @@ internal class DownloadEngine(
             }
             catch (error: Exception) {
                 record = record(record.id) ?: return
-                if (network.value == DownloadNetwork.None || !allowed(settingsFlow.value)) {
+                if (!allowed(settingsFlow.value)) {
                     change(record.id) { it.copy(state = DownloadState.WaitingForNetwork) }
                     return
                 }
@@ -486,7 +499,7 @@ internal class DownloadEngine(
     private fun fetchSubtitles(record: DownloadRecord) {
         if (!settingsFlow.value.downloadSubtitles || record.subtitlesFetched) return
         val fetcher = subtitleFetcherValue?.takeIf { it.accepts(record.profileId) } ?: return
-        if (network.value == DownloadNetwork.None) return
+        if (!online) return
         if (!synchronized(lock) { fetchingSubtitles.add(record.id) }) return
         scope.launch {
             try {
@@ -507,7 +520,7 @@ internal class DownloadEngine(
     private fun fetchSegments(record: DownloadRecord) {
         if (record.segments != null) return
         val fetcher = segmentFetcherValue?.takeIf { it.accepts(record.profileId) } ?: return
-        if (network.value == DownloadNetwork.None) return
+        if (!online) return
         if (!synchronized(lock) { fetchingSegments.add(record.id) }) return
         scope.launch {
             try {

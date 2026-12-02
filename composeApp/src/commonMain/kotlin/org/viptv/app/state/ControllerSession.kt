@@ -212,6 +212,7 @@ private fun ApplicationController.stopReconnecting() {
     startupRetryJob?.cancel(); startupRetryJob = null
     startupFailures = 0
     healthProbe?.cancel(); healthProbe = null
+    serverCheck?.cancel(); serverCheck = null
 }
 
 fun ApplicationController.connect(origin: String, username: String, password: String) {
