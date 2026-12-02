@@ -110,7 +110,7 @@ class TvDisplaySettingsTest {
     }
 
     private fun textHeight(scale: Float): Float {
-        val scene = ImageComposeScene(200, 200, Density(1f)) {
+        val scene = ImageComposeScene(1200, 400, Density(1f)) {
             CompositionLocalProvider(LocalTvTextScale provides scale) {
                 ViptvTheme(true) { Text("Measure", fontSize = 100.sp) }
             }
