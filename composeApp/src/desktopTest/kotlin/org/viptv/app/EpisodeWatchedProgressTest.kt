@@ -14,6 +14,7 @@ import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.player.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.*
 
 class EpisodeWatchedProgressTest {
@@ -42,8 +43,8 @@ class EpisodeWatchedProgressTest {
     private class Write(val episode: Long, val position: Long, val ended: Boolean, val atMillis: Long)
 
     private class Fixture(val scope: CoroutineScope, withEngine: Boolean = false) {
-        val writes = mutableListOf<Write>()
-        var rejectNext = false
+        val writes = EngineRequests<Write>()
+        val rejectNext = AtomicBoolean(false)
         val engine = if (withEngine) DownloadEngine(MemoryFiles(), HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }),
             MutableStateFlow(DownloadNetwork.Unmetered), scope, clock = { FakeDownloads.NOW }) else null
         val controller = ApplicationController(scope, Store(), downloads = engine)
@@ -54,8 +55,8 @@ class EpisodeWatchedProgressTest {
                 if (request.method == HttpMethod.Put && request.url.encodedPath.endsWith("/progress")) {
                     val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                     val record = Json.decodeFromJsonElement<PlaybackRecord>(body.getValue("record"))
-                    synchronized(writes) { writes += Write(record.identity.episode!!.episode, record.position_millis, body.getValue("ended").jsonPrimitive.boolean, record.updated_at_millis) }
-                    if (rejectNext) { rejectNext = false; return@MockEngine respondError(HttpStatusCode.BadRequest) }
+                    writes += Write(record.identity.episode!!.episode, record.position_millis, body.getValue("ended").jsonPrimitive.boolean, record.updated_at_millis)
+                    if (rejectNext.compareAndSet(true, false)) { return@MockEngine respondError(HttpStatusCode.BadRequest) }
                     respond("{\"ok\":true}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
                 } else respondError(HttpStatusCode.NotFound)
             }) { configureTransport() }
@@ -74,7 +75,7 @@ class EpisodeWatchedProgressTest {
 
         suspend fun settled(): List<Write> {
             controller.progressJob?.join()
-            return synchronized(writes) { writes.toList() }
+            return writes.snapshot()
         }
     }
 
@@ -97,7 +98,7 @@ class EpisodeWatchedProgressTest {
     @Test fun aRejectedWriteDoesNotSuppressTheFinalWriteAtTheSamePosition() = scenario {
         play(16)
         at(STALE)
-        rejectNext = true
+        rejectNext.set(true)
         controller.saveProgress(false)?.join()
         controller.closePlayer()
         val writes = settled()
