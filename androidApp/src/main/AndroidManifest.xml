@@ -24,6 +24,10 @@
             <data android:scheme="package" />
         </intent>
         <intent>
+            <action android:name="android.settings.action.MANAGE_OVERLAY_PERMISSION" />
+            <data android:scheme="package" />
+        </intent>
+        <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
     </queries>

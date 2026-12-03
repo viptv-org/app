@@ -132,6 +132,60 @@ class AppUpdateUiTest {
         }
     }
 
+    @Test fun aTvThatCannotReopenItselfAsksOnceAndSkipShowsTheUpdateAtOnce() {
+        platform.relaunchesAfterUpdate = false
+        platform.reopenScreen = true
+        platform.installGate = CompletableDeferred()
+        updater.foreground(playing = false)
+        Scene(1920, 1080) { ViptvTheme(television = true) { Updates(television = true) } }.use { scene ->
+            scene.render()
+            scene.clickContaining("Install")
+            assertTrue(scene.shows("Let VIPTV reopen after updates"))
+            assertTrue(scene.shows("In the screen that opens, find VIPTV and turn it on, then come back. " +
+                "VIPTV then opens by itself after each update."))
+            assertTrue(scene.shows("The update continues when you come back."))
+            assertTrue(scene.clickable("Open settings") && scene.clickable("Skip"))
+            assertFalse(scene.shows("Update ready"))
+            scene.capture("tv-reopen-step")
+            scene.press("Skip"); scene.renderOneFrame()
+            assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"), "Skip shows the writing state in the next frame")
+            assertTrue(scene.shows("VIPTV closes when the update is installed. Open it again from your apps."))
+        }
+    }
+
+    @Test fun openSettingsOnTheReopenStepWaitsForTheViewerToComeBack() {
+        platform.relaunchesAfterUpdate = false
+        platform.reopenScreen = true
+        platform.installGate = CompletableDeferred()
+        updater.foreground(playing = false)
+        Scene(1920, 1080) { ViptvTheme(television = true) { Updates(television = true) } }.use { scene ->
+            scene.render()
+            scene.clickContaining("Install")
+            scene.clickContaining("Open settings")
+            assertEquals(1, platform.reopenOpened)
+            platform.relaunchesAfterUpdate = true
+            updater.foreground(playing = false); scene.render()
+            assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
+            assertTrue(scene.shows("VIPTV restarts by itself when the update is installed."))
+            assertTrue(androidBack(), "Back is still taken by the Updating screen")
+        }
+    }
+
+    @Test fun backOnTheReopenStepActsAsLater() {
+        platform.relaunchesAfterUpdate = false
+        platform.reopenScreen = true
+        updater.foreground(playing = false)
+        Scene(1920, 1080) { ViptvTheme(television = true) { Updates(television = true) } }.use { scene ->
+            scene.render()
+            scene.clickContaining("Install")
+            assertTrue(androidBack())
+            scene.render()
+            assertFalse(scene.shows("Let VIPTV reopen after updates"))
+            assertTrue(platform.installs.isEmpty())
+            assertEquals(setOf(1301L), updater.state.value.snoozed)
+        }
+    }
+
     @Test fun onATvTheUpdatingScreenCoversThePageWithProgressAndTheRestartLine() {
         updater.foreground(playing = false)
         platform.installGate = CompletableDeferred()

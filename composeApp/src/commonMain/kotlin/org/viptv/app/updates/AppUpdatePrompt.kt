@@ -35,6 +35,7 @@ fun updateStatusLabel(status: UpdateStatus): String = when (status) {
     is UpdateStatus.Downloading -> if (status.paused) "Downloading VIPTV ${status.feed.versionName}: paused while you watch"
         else "Downloading VIPTV ${status.feed.versionName} · ${downloadPercent(status)}%"
     is UpdateStatus.Ready -> "VIPTV ${status.feed.versionName} is ready to install"
+    is UpdateStatus.NeedsReopenPermission -> "VIPTV ${status.feed.versionName} is ready to install"
     is UpdateStatus.NeedsPermission -> "VIPTV ${status.feed.versionName} needs permission to install"
     is UpdateStatus.Installing -> "Installing VIPTV ${status.feed.versionName}…"
     is UpdateStatus.Failed -> status.message

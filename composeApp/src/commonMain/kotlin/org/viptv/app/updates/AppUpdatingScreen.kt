@@ -28,6 +28,8 @@ import org.viptv.app.theme.ViptvTheme
 private const val FIRE_TV_PERMISSION =
     "On Fire TV, open Settings › My Fire TV › Developer options › Install unknown apps, turn on VIPTV, then come back."
 private const val PERMISSION_STEP = "Allow VIPTV to install apps in the screen that opens, then come back to finish the update."
+private const val REOPEN_STEP =
+    "In the screen that opens, find VIPTV and turn it on, then come back. VIPTV then opens by itself after each update."
 
 @Composable
 fun AppUpdating(updater: AppUpdater, television: Boolean) {
@@ -38,6 +40,9 @@ fun AppUpdating(updater: AppUpdater, television: Boolean) {
         when (status) {
             is UpdateStatus.Installing -> InstallingScreen(updater, status, television)
             is UpdateStatus.NeedsPermission -> PermissionScreen(updater, status, television)
+            is UpdateStatus.NeedsReopenPermission -> UpdatingLayout(television, "Let VIPTV reopen after updates", REOPEN_STEP,
+                "The update continues when you come back.", fraction = null, percent = null, showBar = false,
+                action = "Open settings", act = updater::openReopenSettings, secondary = "Skip", dismiss = updater::skipReopen)
             else -> Unit
         }
     }
@@ -67,19 +72,19 @@ private fun PermissionScreen(updater: AppUpdater, status: UpdateStatus.NeedsPerm
     UpdatingLayout(television, "Allow updates",
         if (status.settingsScreen) PERMISSION_STEP else FIRE_TV_PERMISSION,
         "The update continues by itself when you come back.", fraction = null, percent = null, showBar = false,
-        action = primary, act = act, later = updater::dismissPendingInstall)
+        action = primary, act = act, dismiss = updater::dismissPendingInstall)
 }
 
 @Composable
 private fun UpdatingLayout(television: Boolean, title: String, body: String, detail: String, fraction: Float?, percent: String?,
-    showBar: Boolean = true, action: String? = null, act: (() -> Unit)? = null, later: (() -> Unit)? = null) {
-    if (television) TvUpdating(title, body, detail, fraction, percent, showBar, action, act, later)
-    else PhoneUpdating(title, body, detail, fraction, percent, showBar, action, act, later)
+    showBar: Boolean = true, action: String? = null, act: (() -> Unit)? = null, secondary: String = "Later", dismiss: (() -> Unit)? = null) {
+    if (television) TvUpdating(title, body, detail, fraction, percent, showBar, action, act, secondary, dismiss)
+    else PhoneUpdating(title, body, detail, fraction, percent, showBar, action, act, secondary, dismiss)
 }
 
 @Composable
 private fun PhoneUpdating(title: String, body: String, detail: String, fraction: Float?, percent: String?, showBar: Boolean,
-    action: String?, act: (() -> Unit)?, later: (() -> Unit)?) {
+    action: String?, act: (() -> Unit)?, secondary: String, dismiss: (() -> Unit)?) {
     UpdatingSurface(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(32.dp)) {
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -90,7 +95,7 @@ private fun PhoneUpdating(title: String, body: String, detail: String, fraction:
             Text(detail, style = MaterialTheme.typography.bodySmall, color = Palette.tertiary, textAlign = TextAlign.Center)
             if (act != null && action != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    later?.let { TextButton(it) { Text("Later", color = Palette.secondary) } }
+                    dismiss?.let { TextButton(it) { Text(secondary, color = Palette.secondary) } }
                     TextButton(act) { Text(action, color = Palette.accent, fontWeight = FontWeight.SemiBold) }
                 }
             }
@@ -100,7 +105,7 @@ private fun PhoneUpdating(title: String, body: String, detail: String, fraction:
 
 @Composable
 private fun TvUpdating(title: String, body: String, detail: String, fraction: Float?, percent: String?, showBar: Boolean,
-    action: String?, act: (() -> Unit)?, later: (() -> Unit)?) {
+    action: String?, act: (() -> Unit)?, secondary: String, dismiss: (() -> Unit)?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         val first = remember { FocusRequester() }
@@ -123,18 +128,18 @@ private fun TvUpdating(title: String, body: String, detail: String, fraction: Fl
                 if (act != null && action != null) {
                     Spacer(Modifier.height(48.dp * scale))
                     TvFocusColumn(Modifier.fillMaxWidth()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale, Alignment.CenterHorizontally)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp * scale, Alignment.CenterHorizontally)) {
                             TvAction(Modifier.width(320.dp * scale).heightIn(min = 80.dp * scale), scale, requester = first, activate = act) {
                                 Text(action, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                             }
-                            later?.let { dismiss ->
-                                TvAction(Modifier.width(200.dp * scale).heightIn(min = 80.dp * scale), scale, activate = dismiss) {
-                                    Text("Later", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
+                            dismiss?.let { leave ->
+                                TvAction(Modifier.width(200.dp * scale).heightIn(min = 80.dp * scale), scale, activate = leave) {
+                                    Text(secondary, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
-                    // The permission step follows a press on Install: let the buttons settle so that press cannot also open settings.
+                    // A permission step follows a press on Install: let the buttons settle so that press cannot also open settings.
                     LaunchedEffect(action) { frameDelay(700); runCatching { first.requestFocus() } }
                 }
             }
