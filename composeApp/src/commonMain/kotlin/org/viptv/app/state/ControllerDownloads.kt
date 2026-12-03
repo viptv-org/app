@@ -3,6 +3,7 @@ package org.viptv.app.state
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import org.viptv.app.connection.*
@@ -40,6 +41,11 @@ internal fun ApplicationController.startDownloads() {
         }
     }
     scope.launch { engine.items.collect { items -> updateState { it.copy(downloads = items) } } }
+    scope.launch {
+        mutable.map { state -> state.profiles.find { it.id == state.selectedProfile } }.filterNotNull().distinctUntilChanged().collect { profile ->
+            try { sessionStore.saveLastProfile(profile) } catch (error: CancellationException) { throw error } catch (_: Exception) { }
+        }
+    }
     scope.launch {
         combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
             if (network != DownloadNetwork.None && !validated) engine.serverReachable(false)

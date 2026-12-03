@@ -122,6 +122,15 @@ class DesktopNavigationRestoreTest {
         assertTrue(androidVault.values.isEmpty(), "Android TV and phone must not keep a navigation record")
     }
 
+    @Test fun theLastOpenProfileSurvivesAReopenUntilSignOut() = runBlocking<Unit> {
+        val vault = Vault()
+        val profile = Profile("p1", "Me", null, avatarStyle = "critters", avatarChoice = 3)
+        NativeRemoteSessionStore { vault }.saveLastProfile(profile)
+        assertEquals(profile, NativeRemoteSessionStore { vault }.lastProfile())
+        NativeRemoteSessionStore { vault }.clear()
+        assertNull(NativeRemoteSessionStore { vault }.lastProfile())
+    }
+
     @Test fun localProfileReopensOnTheBrowseScreenAfterItIsChosen() = runBlocking<Unit> {
         val directory = Files.createTempDirectory("viptv-navigation-local-")
         val path = directory.resolve("local.sqlite").toString()

@@ -268,9 +268,9 @@ fun App(
                       LocalBottomClearance provides bottomClearance, LocalAnimeAvailable provides animeAvailable,
                       LocalHeaderRemote provides remote, LocalPhoneScroll provides phoneScroll, LocalHeaderPills provides phone,
                       LocalTvBannerFocus provides bannerFocus.takeIf { television && bannerSince != null }) { Column(Modifier.fillMaxSize()) {
-                    if (browser || (television && state.screen !in listOf(Screen.Home, Screen.Details, Screen.Sources, Screen.Settings))) TopNavigation(navigationScreen, television, controller::navigate, state.profiles.find { it.id == state.selectedProfile })
+                    if (browser || (television && state.screen !in listOf(Screen.Home, Screen.Details, Screen.Sources, Screen.Settings))) TopNavigation(navigationScreen, television, controller::navigate, state.currentProfile)
                     else if (!desktopChrome && !browser && !television && state.screen !in listOf(Screen.Details, Screen.Sources, Screen.History, Screen.Search, Screen.Settings)) {
-                        if (phone) PhoneHeader(navigationScreen, state.profiles.find { it.id == state.selectedProfile }, controller::navigate)
+                        if (phone) PhoneHeader(navigationScreen, state.currentProfile, controller::navigate)
                         else if (tablet) TabletHeader(navigationScreen)
                     }
                     if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
@@ -278,7 +278,7 @@ fun App(
                     }
 
                     Row(Modifier.weight(1f)) {
-                        if (tablet && state.screen !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(navigationScreen, state.profiles.find { it.id == state.selectedProfile }, controller::navigate)
+                        if (tablet && state.screen !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(navigationScreen, state.currentProfile, controller::navigate)
                         else if (desktopChrome && (!compact || desktopMenuOpen)) SideNavigation(
                             if (state.screen == Screen.Details || state.screen == Screen.Sources) navHighlightPage(state.detailReturnScreen) else navigationScreen, controller::navigate)
                         PullRefresh(touch, enabled = state.screen in PULL_REFRESH_SCREENS,
@@ -290,7 +290,7 @@ fun App(
                                 if (!television) LaunchedEffect(controller) { controller.trackViewerPresence() }
                                 val viewerPresent = controller.viewerPresent
                                 val homeContent: @Composable () -> Unit = { HomeScreen(state.home, television, controller::open, controller::refresh, desktopChrome, busy = state.busy, error = state.error,
-                                play = controller::playTitle, tablet = tablet, navigate = controller::navigate, browser = browser, profile = state.profiles.find { it.id == state.selectedProfile }, backChanged = entryBackChanged, save = controller::toggleFavorite, saved = { card -> state.isSaved(card) },
+                                play = controller::playTitle, tablet = tablet, navigate = controller::navigate, browser = browser, profile = state.currentProfile, backChanged = entryBackChanged, save = controller::toggleFavorite, saved = { card -> state.isSaved(card) },
                                 summaryCards = state.summaryCards, enrichSummary = controller::enrichSummary, heroRotates = viewerPresent,
                                 seeAllFor = { state.rowSeeAll(it) }, openSeeAll = { controller.navigate(it.screen) },
                                 moreRow = controller::homeRowPage, rowBusy = state.homeRowBusy, rowErrors = state.homeRowErrors,

@@ -12,6 +12,7 @@ private const val SESSION_KEY = "remote-session-v1"
 private const val LOCAL_CONNECTION = "local-mode-v1"
 private const val NAVIGATION_KEY = "navigation-v1"
 private const val RECENT_SEARCHES_KEY = "recent-searches-v1"
+private const val LAST_PROFILE_KEY = "last-profile-v1"
 private val vaultCodec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 internal class NativeRemoteSessionStore(private val remembersNavigation: Boolean = false,
@@ -41,6 +42,7 @@ internal class NativeRemoteSessionStore(private val remembersNavigation: Boolean
         vault.remove(SESSION_KEY)
         if (remembersNavigation) vault.remove(NAVIGATION_KEY)
         vault.remove(RECENT_SEARCHES_KEY)
+        vault.remove(LAST_PROFILE_KEY)
     }
 
     override suspend fun navigation(profile: String): SavedNavigation? {
@@ -58,6 +60,14 @@ internal class NativeRemoteSessionStore(private val remembersNavigation: Boolean
                 vault.put(NAVIGATION_KEY, vaultCodec.encodeToString(SavedNavigationBook(profiles)))
             }
         }
+    }
+
+    override suspend fun lastProfile(): Profile? = withContext(Dispatchers.IO) {
+        try { vault.get(LAST_PROFILE_KEY)?.let { vaultCodec.decodeFromString<Profile>(it) } } catch (_: Exception) { null }
+    }
+
+    override suspend fun saveLastProfile(profile: Profile) = withContext(Dispatchers.IO) {
+        vault.put(LAST_PROFILE_KEY, vaultCodec.encodeToString(profile))
     }
 
     override suspend fun recentSearches(profile: String): List<String> = withContext(Dispatchers.IO) {
