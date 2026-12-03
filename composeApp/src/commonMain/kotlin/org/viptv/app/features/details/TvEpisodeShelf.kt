@@ -51,6 +51,7 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
     var kept by rememberSaveable(parent.provider_id, parent.identity.kind, parent.identity.id) { mutableStateOf(false) }
     var selected by rememberSaveable(parent.provider_id, parent.identity.kind, parent.identity.id) { mutableStateOf<Long?>(null) }
     val focusSeason = detailFocus.seasonIn(groups)
+    val seasonPicked = LocalDetailSeasonPicked.current
     val activeSeason = when {
         kept && selected in seasons -> selected
         focusSeason != null -> focusSeason.number
@@ -147,7 +148,7 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
                 }
             }
             TvSeasonSelector(seasons, activeSeason, scale, seasonFocus, ::enterEpisodes,
-                select = { season -> pendingEntry = null; kept = true; selected = season; groups.find { it.number == season }?.nextOffset?.let(loadPage) },
+                select = { season -> pendingEntry = null; kept = true; selected = season; seasonPicked(parent, season); groups.find { it.number == season }?.nextOffset?.let(loadPage) },
                 returnHero = returnToHero, entered = focused,
                 cancelEntry = { pendingEntry = null }, focusChanged = { selectorHasFocus = it; if (!it) pendingEntry = null },
                 jumpFocus = jumpChip, openJump = if (visible.isEmpty()) null else ({ jumpOpen = true }))

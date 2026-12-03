@@ -14,6 +14,8 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.connection.seasonNumber
 
+val LocalDetailSeasonPicked = staticCompositionLocalOf<(title: Card, season: Long?) -> Unit> { { _, _ -> } }
+
 internal data class DetailResume(val season: Long?, val episode: Long, val progress: Double?, val card: Card) {
     fun matches(card: Card): Boolean = card.identity.episode?.let { it.seasonNumber() == season.seasonNumber() && it.episode == episode } == true
 

@@ -61,6 +61,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     val resume = remember(detail, continuing) { detailResume(detail, continuing) }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)
+    val seasonPicked = LocalDetailSeasonPicked.current
     val facts = remember(detail) { detail?.detailFacts().orEmpty() }
     val sectionState = rememberDetailSection(detail?.item, detail?.episodes?.isNotEmpty() == true,
         detail?.recommendations?.isNotEmpty() == true, facts.isNotEmpty())
@@ -127,6 +128,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
                                 Box(Modifier.padding(if (desktop) PaddingValues(start = 40.dp, end = 40.dp) else PaddingValues(horizontal = gutter)).graphicsLayer { alpha = reveal.value }) {
                                     DetailSeasonPicker(seasons, season, phone) { number ->
                                         seasonChoice.pick(number)
+                                        detail?.item?.let { title -> seasonPicked(title, number) }
                                         seasons.find { it.number == number }?.nextOffset?.let(loadPage)
                                     }
                                 }

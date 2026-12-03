@@ -70,6 +70,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var navigationRestoreJob: Job? = null
     internal var rememberedNavigation: SavedNavigation? = null
     internal var rememberedNavigationProfile: String? = null
+    internal var pendingReopen: ReopenRoute? = null
+    internal var pickedDetailSeason: Pair<String, Long>? = null
     internal var continueChecked: ContinueCheck? = null
     internal var continueVisibilityJob: Job? = null
     // A newer notice restarts the toast's timer, so each one carries its own serial.

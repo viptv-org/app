@@ -61,6 +61,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
     val resume = remember(detail, continuing) { detailResume(detail, continuing) }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)
+    val seasonPicked = LocalDetailSeasonPicked.current
     val selected = seasonChoice.selected(seasons, resume)
     AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
     val list = rememberDetailListState(detail?.item)
@@ -110,6 +111,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                                         item { Box(Modifier.padding(horizontal = gutter, vertical = 10.dp)) {
                                             DetailSeasonPicker(seasons, season, compact) {
                                                 seasonChoice.pick(it)
+                                                detail?.item?.let { title -> seasonPicked(title, it) }
                                                 seasons.find { group -> group.number == it }?.nextOffset?.let(loadPage)
                                             }
                                         } }

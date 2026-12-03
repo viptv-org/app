@@ -74,7 +74,8 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
             addonLogos = addonLogos,
             addonsManageable = addonsManageable, addonsProfileChangesAvailable = addonsProfileChangesAvailable, addonTarget = addonTarget,
             configurableAddons = configurableAddons, configureAddon = configureAddon,
-            addonConfigure = addonConfigure, dismissAddonConfigure = dismissAddonConfigure, removeAddon = remove)
+            addonConfigure = addonConfigure, dismissAddonConfigure = dismissAddonConfigure, removeAddon = remove,
+            sectionShown = { label -> pageChanged?.invoke(SettingsPage(label)) })
         return
     }
     val unusedRequester = remember { androidx.compose.ui.focus.FocusRequester() }
