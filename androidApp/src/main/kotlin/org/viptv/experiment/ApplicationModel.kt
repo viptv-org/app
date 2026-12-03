@@ -10,6 +10,8 @@ import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Screen
 import org.viptv.app.state.disconnect
+import org.viptv.app.state.reopenAfterUpdate
+import org.viptv.app.state.reopenRoute
 import org.viptv.app.state.restore
 import org.viptv.app.updates.AndroidAppUpdatePlatform
 import org.viptv.app.updates.AppUpdater
@@ -27,7 +29,8 @@ class ApplicationModel : ViewModel() {
         started = true
         if (BuildConfig.APP_UPDATES) updater = AppUpdater(AndroidAppUpdatePlatform(context), scope) {
             updateFeedUrl(controller.updateServerOrigin(), BuildConfig.UPDATE_FEED)
-        }
+        }.apply { currentRoute = controller::reopenRoute }
+        updater?.takeReopenRoute()?.let(controller::reopenAfterUpdate)
         controller.restore(localDatabase)
     }
     fun foregroundReturned() {

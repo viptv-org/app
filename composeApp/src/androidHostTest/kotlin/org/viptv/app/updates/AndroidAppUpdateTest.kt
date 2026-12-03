@@ -170,6 +170,14 @@ class AndroidAppUpdateTest {
         assertTrue(platform().reopenStepDone, "Remembered across restarts")
     }
 
+    @Test fun theSavedScreenSurvivesTheProcessUntilItIsCleared() {
+        assertEquals(null, platform().reopenRoute)
+        platform().reopenRoute = SavedReopenRoute(1301, "{\"profile\":\"p1\"}")
+        assertEquals(SavedReopenRoute(1301, "{\"profile\":\"p1\"}"), platform().reopenRoute)
+        platform().reopenRoute = null
+        assertEquals(null, platform().reopenRoute)
+    }
+
     @Test fun aPhoneNeverOffersTheReopenStep() {
         offerOverlayScreen()
         assertTrue(!platform().hasReopenPermissionScreen(), "Phones reopen from the notification")

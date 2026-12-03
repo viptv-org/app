@@ -49,8 +49,9 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     configurableAddons: Set<String> = emptySet(), configureAddon: (String) -> Unit = {},
     addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissAddonConfigure: () -> Unit = {},
     removeAddon: (String) -> Unit = {},
-    addonLogos: Map<String, String> = emptyMap()) {
+    addonLogos: Map<String, String> = emptyMap(), sectionShown: (String) -> Unit = {}) {
     var section by remember { mutableStateOf(initialSection) }
+    LaunchedEffect(section) { sectionShown(section.label) }
     var leaving by remember { mutableStateOf(initialLeave) }
     var choice by remember { mutableStateOf<TvSettingsChoice?>(null) }
     var browserFallback by remember { mutableStateOf(false) }

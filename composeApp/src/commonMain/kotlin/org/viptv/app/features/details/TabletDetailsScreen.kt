@@ -45,6 +45,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
     val resume = remember(detail, continuing) { detailResume(detail, continuing) }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)
+    val seasonPicked = LocalDetailSeasonPicked.current
     val selected = seasonChoice.selected(seasons, resume)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth < 800.dp) {
@@ -102,6 +103,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     item { DetailSeasonPicker(seasons, season, false) {
                         seasonChoice.pick(it)
+                        detail?.item?.let { title -> seasonPicked(title, it) }
                         seasons.find { group -> group.number == it }?.nextOffset?.let(loadPage)
                     } }
                     items(season.episodes, key = ::episodeKey) { episode ->

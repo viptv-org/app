@@ -12,6 +12,8 @@ data class SavedNavigation(
     val library: LibraryQuery? = null,
     val detail: Card? = null,
     val detailReturn: String? = null,
+    val season: Long? = null,
+    val settings: String? = null,
 )
 
 @Serializable

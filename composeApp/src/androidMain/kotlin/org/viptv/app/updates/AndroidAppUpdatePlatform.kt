@@ -145,6 +145,19 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
         get() = preferences.getBoolean("reopen_step_done", false)
         set(value) { preferences.edit().putBoolean("reopen_step_done", value).apply() }
 
+    // Written with commit(): Android kills the process as soon as the install starts.
+    override var reopenRoute: SavedReopenRoute?
+        get() {
+            val route = preferences.getString("reopen_route", null) ?: return null
+            return SavedReopenRoute(preferences.getLong("reopen_route_version", -1), route)
+        }
+        set(value) {
+            preferences.edit().apply {
+                if (value == null) { remove("reopen_route"); remove("reopen_route_version") }
+                else { putString("reopen_route", value.route); putLong("reopen_route_version", value.versionCode) }
+            }.commit()
+        }
+
     override suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit, result: (InstallResult) -> Unit) {
         val apk = apkFile(feed)
         // The file sat on disk since it was verified: check it again right before Android reads it.

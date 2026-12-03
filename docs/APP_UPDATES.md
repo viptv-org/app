@@ -286,6 +286,23 @@ notification permission on Android 13 and newer. Opening the app clears it.
 0.1.312+a1b2c3d** in a small bar at the bottom for six seconds
 (`UPDATE_NOTICE_MILLIS`).
 
+### Same screen
+
+When the install starts, `AppUpdater` saves the current route with the new
+`versionCode` (`reopen_route` in the `viptv.updates` preferences, from
+`ApplicationController.reopenRoute()`). Only browsing routes are saved: a list
+page, Search with its query, Details with the season the viewer picked, or a
+settings section. The player and source picker save their title's Details on
+the playing episode's season; live playback saves Live. Cancelling or failing
+the install forgets the route.
+
+`ApplicationModel` takes the route once on launch: the new version reopens it
+for the same profile when the connection is restored, wherever the launch came
+from (the relaunch, the notification or the launcher). A launch that opened
+offline on Downloads reopens it once it connects, unless the viewer has moved on. The record is deleted on
+that read, so later cold starts, and a launch of the old version, open Home.
+`UpdateReopenRouteTest` covers it.
+
 The first launch on the new build restores the saved connection like any other
 launch. A launch can beat the device's network back, so a transport or server
 failure is retried quietly three times (after 1 s, 2 s and 4 s) before the

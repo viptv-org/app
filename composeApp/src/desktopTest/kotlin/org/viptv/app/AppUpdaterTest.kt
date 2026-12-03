@@ -713,4 +713,34 @@ class AppUpdaterTest {
         assertEquals("4.2\u00A0MB", updateSizeLabel(4_200_000))
         assertEquals("0.1\u00A0MB", updateSizeLabel(100))
     }
+
+    @Test fun theScreenIsSavedWhenTheInstallStartsAndReopenedOnlyByTheNewVersion() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform).apply { currentRoute = { "details" } }
+        updater.foreground(playing = false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        assertEquals(SavedReopenRoute(1301, "details"), platform.reopenRoute)
+
+        platform.installedVersionCode = 1301
+        val relaunched = updater(platform)
+        assertEquals("details", relaunched.takeReopenRoute())
+        assertNull(platform.reopenRoute)
+        assertNull(updater(platform).takeReopenRoute(), "A later cold start opens normally")
+    }
+
+    @Test fun aCancelledOrFailedInstallForgetsTheSavedScreen() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform).apply { currentRoute = { "settings" } }
+        updater.foreground(playing = false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        platform.installResult!!(InstallResult.Cancelled)
+        assertNull(platform.reopenRoute)
+        updater.install(); advanceUntilIdle()
+        platform.installResult!!(InstallResult.Failed)
+        assertNull(platform.reopenRoute)
+
+        platform.reopenRoute = SavedReopenRoute(1301, "settings")
+        assertNull(updater(platform).takeReopenRoute(), "The old version never reopens the saved screen")
+        assertNull(platform.reopenRoute)
+    }
 }

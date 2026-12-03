@@ -9,7 +9,7 @@ internal fun feedJson(code: Long, minimum: Long? = null) = """{"version_code":$c
     """"sha256":"$FAKE_UPDATE_SHA","size":100${minimum?.let { ",\"min_supported_version_code\":$it" } ?: ""}}"""
 
 internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
-    override val installedVersionCode = 1300L
+    override var installedVersionCode = 1300L
     override val installedVersionName = "0.1.300+aaaaaaa"
     var now = 100 * 3_600_000L
     override fun nowMillis() = now
@@ -34,6 +34,7 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     var reopenScreenOpens = true
     var reopenOpened = 0
     override var reopenStepDone = false
+    override var reopenRoute: SavedReopenRoute? = null
 
     override suspend fun fetchFeed(url: String): String {
         fetched += url

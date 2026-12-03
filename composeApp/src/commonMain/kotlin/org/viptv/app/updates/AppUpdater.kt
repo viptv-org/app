@@ -45,6 +45,8 @@ const val DOWNLOAD_DAMAGED_MESSAGE = "The download was damaged. Try again to dow
 
 class UpdateVerificationException(message: String) : Exception(message)
 
+data class SavedReopenRoute(val versionCode: Long, val route: String)
+
 interface AppUpdatePlatform {
     val installedVersionCode: Long
     val installedVersionName: String
@@ -61,6 +63,7 @@ interface AppUpdatePlatform {
     fun hasReopenPermissionScreen(): Boolean
     fun openReopenPermissionScreen(): Boolean
     var reopenStepDone: Boolean
+    var reopenRoute: SavedReopenRoute?
     suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit = {}, result: (InstallResult) -> Unit)
 }
 
@@ -94,6 +97,14 @@ class AppUpdater(
         set(value) { mutable.update { it.copy(status = value) } }
 
     val relaunchesAfterUpdate: Boolean get() = platform.relaunchesAfterUpdate
+
+    var currentRoute: () -> String? = { null }
+
+    fun takeReopenRoute(): String? {
+        val saved = platform.reopenRoute ?: return null
+        platform.reopenRoute = null
+        return saved.route.takeIf { saved.versionCode == platform.installedVersionCode }
+    }
 
     fun nowMillis(): Long = platform.nowMillis()
 
@@ -202,6 +213,7 @@ class AppUpdater(
 
     private fun startInstall(feed: UpdateFeed) {
         status = UpdateStatus.Installing(feed)
+        platform.reopenRoute = currentRoute()?.let { SavedReopenRoute(feed.versionCode, it) }
         installing = scope.launch {
             try {
                 platform.install(feed, progress = { bytes ->
@@ -214,10 +226,14 @@ class AppUpdater(
                     when (result) {
                         InstallResult.Success -> Unit
                         InstallResult.Cancelled -> {
+                            platform.reopenRoute = null
                             status = UpdateStatus.Ready(feed)
                             mutable.update { it.copy(snoozed = it.snoozed + feed.versionCode) }
                         }
-                        InstallResult.Failed -> status = UpdateStatus.Failed("Android didn't install the update.", feed, installAttempt = true)
+                        InstallResult.Failed -> {
+                            platform.reopenRoute = null
+                            status = UpdateStatus.Failed("Android didn't install the update.", feed, installAttempt = true)
+                        }
                     }
                 }
                 mutable.update { state ->
@@ -229,6 +245,7 @@ class AppUpdater(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                platform.reopenRoute = null
                 status = if (error is UpdateVerificationException) UpdateStatus.Failed(DOWNLOAD_DAMAGED_MESSAGE, feed, downloadAttempt = true)
                     else UpdateStatus.Failed("Android didn't install the update.", feed, installAttempt = true)
             }
