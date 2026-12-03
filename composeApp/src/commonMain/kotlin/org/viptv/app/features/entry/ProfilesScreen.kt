@@ -15,18 +15,26 @@ import org.viptv.app.features.settings.rememberTvDialogStop
 import org.viptv.app.components.TextButton
 import org.viptv.app.connection.Profile
 
+internal const val OFFLINE_PROFILES = "Switching profiles needs a connection."
+internal const val UnavailableProfileAlpha = .4f
+
 @Composable
 fun ProfilesScreen(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean, compact: Boolean, desktop: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit,
     create: (String) -> Unit, television: Boolean = false, back: (() -> Unit)? = null,
+    offline: Boolean = false, current: String? = null,
 ) {
     var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-    if (television) TvProfiles(profiles, busy, error, local, managing, select, edit, manage, done) { adding = true }
-    else if (compact) MobileProfiles(profiles, busy, error, local, managing, select, edit, manage, done, back = back) { adding = true }
-    else if (desktop) DesktopProfiles(profiles, busy, error, local, managing, select, edit, manage, done) { adding = true }
-    else WideProfiles(profiles, busy, error, local, managing, select, edit, manage, done) { adding = true }
+    val unavailable = if (offline) profiles.mapNotNullTo(HashSet()) { it.id.takeIf { id -> id != current } } else emptySet()
+    val note = OFFLINE_PROFILES.takeIf { offline }
+    val manageable = local && !offline
+    val managed = managing && !offline
+    if (television) TvProfiles(profiles, busy, error, manageable, managed, select, edit, manage, done, add = { adding = true }, unavailable = unavailable, note = note)
+    else if (compact) MobileProfiles(profiles, busy, error, manageable, managed, select, edit, manage, done, back = back, add = { adding = true }, unavailable = unavailable, note = note)
+    else if (desktop) DesktopProfiles(profiles, busy, error, manageable, managed, select, edit, manage, done, add = { adding = true }, unavailable = unavailable, note = note)
+    else WideProfiles(profiles, busy, error, manageable, managed, select, edit, manage, done, add = { adding = true }, unavailable = unavailable, note = note)
     if (adding && television) {
         val field = rememberTvDialogStop()
         val add = rememberTvDialogStop()

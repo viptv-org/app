@@ -201,6 +201,11 @@ data class ApplicationState(
 val ApplicationState.currentProfile: Profile?
     get() = profiles.find { it.id == selectedProfile } ?: lastProfile?.takeIf { selectedProfile == null }
 
+val ApplicationState.offlinePicker: Boolean get() = offline && !localMode
+
+val ApplicationState.pickerProfiles: List<Profile>
+    get() = if (offlinePicker && profiles.isEmpty()) listOfNotNull(lastProfile) else profiles
+
 // A page that drops the catalog it cached keeps what belongs to the session: where Back goes, the settings page,
 // the account reads, the add-ons, the preferences and the writes in flight.
 internal fun ApplicationState.keepShell(): ApplicationState = ApplicationState(

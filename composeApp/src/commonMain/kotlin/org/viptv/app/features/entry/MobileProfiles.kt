@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +35,7 @@ import org.viptv.app.components.IconButton
 internal fun MobileProfiles(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit,
-    back: (() -> Unit)? = null, add: () -> Unit,
+    back: (() -> Unit)? = null, add: () -> Unit, unavailable: Set<String> = emptySet(), note: String? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp)) {
@@ -46,6 +47,8 @@ internal fun MobileProfiles(
         Spacer(Modifier.height(40.dp))
         Text(if (managing) "Manage profiles" else "Who's watching?", Modifier.fillMaxWidth(),
             fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        note?.let { Text(it, Modifier.fillMaxWidth().padding(top = 10.dp, start = 24.dp, end = 24.dp),
+            color = Palette.secondary, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center) }
         error?.let { Text(it, Modifier.fillMaxWidth().padding(top = 8.dp, start = 24.dp, end = 24.dp),
             color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
         Spacer(Modifier.height(48.dp))
@@ -53,7 +56,7 @@ internal fun MobileProfiles(
             verticalArrangement = Arrangement.spacedBy(28.dp), horizontalArrangement = Arrangement.Center,
         ) {
             items(profiles, key = { it.id }) { profile ->
-                MobileProfileTile(profile, busy) { if (managing) edit(profile.id) else select(profile.id) }
+                MobileProfileTile(profile, busy, profile.id !in unavailable) { if (managing) edit(profile.id) else select(profile.id) }
             }
             if (local) item(key = "add") { AddProfileTile(busy, canAdd = profiles.size < ProfileLimit, add) }
         }
@@ -61,8 +64,9 @@ internal fun MobileProfiles(
 }
 
 @Composable
-private fun MobileProfileTile(profile: Profile, busy: Boolean, open: () -> Unit) {
-    Column(Modifier.fillMaxWidth().pointerClickable(enabled = !busy, onClick = open), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun MobileProfileTile(profile: Profile, busy: Boolean, available: Boolean, open: () -> Unit) {
+    Column(Modifier.fillMaxWidth().alpha(if (available) 1f else UnavailableProfileAlpha)
+        .pointerClickable(enabled = !busy && available, onClick = open), horizontalAlignment = Alignment.CenterHorizontally) {
         ProfileAvatar(profile, 120.dp, 22.dp)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

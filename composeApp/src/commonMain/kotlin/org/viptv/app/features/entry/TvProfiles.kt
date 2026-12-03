@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
@@ -26,11 +27,13 @@ import org.viptv.app.components.dashedOutline
 
 @Composable
 internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
-    select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit, add: () -> Unit) {
+    select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit, add: () -> Unit,
+    unavailable: Set<String> = emptySet(), note: String? = null) {
     val first = remember { FocusRequester() }; val manageFocus = remember { FocusRequester() }
     var leftTile by remember { mutableStateOf<FocusRequester?>(null) }
     val arrivals = remember { mutableMapOf<String, Animatable<Float, AnimationVector1D>>() }
-    var firstPlaced by remember(profiles.firstOrNull()?.id, managing, local) { mutableStateOf(false) }
+    val entry = profiles.indexOfFirst { it.id !in unavailable }
+    var firstPlaced by remember(profiles.getOrNull(entry)?.id, managing, local) { mutableStateOf(false) }
     LaunchedEffect(firstPlaced, managing, local, busy) {
         if (firstPlaced && !busy) {
             // LazyRow composes its children during layout, after the parent effect; wait for the enabled focus node to be attached before entering it.
@@ -46,17 +49,21 @@ internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, 
         Text(if (managing) "Manage profiles" else "Who's watching?",
             Modifier.align(Alignment.TopCenter).padding(top = 220.dp * scale),
             fontSize = (56 * scale).sp, letterSpacing = (-1.12f * scale).sp, lineHeight = (64.4f * scale).sp, fontWeight = FontWeight.Bold)
+        note?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 304.dp * scale), color = Palette.secondary,
+            fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp) }
         LazyRow(Modifier.align(Alignment.TopCenter).padding(top = 380.dp * scale)
             .widthIn(max = cardSize * count + 56.dp * scale * (count - 1).coerceAtLeast(0) + 8.dp * scale),
             horizontalArrangement = Arrangement.spacedBy(56.dp * scale), contentPadding = PaddingValues(horizontal = 4.dp * scale)) {
             itemsIndexed(profiles, key = { _, profile -> profile.id }) { index, profile ->
                 val tile = remember { FocusRequester() }
                 DisposableEffect(tile) { onDispose { if (leftTile === tile) leftTile = null } }
+                val available = profile.id !in unavailable
                 TvProfileItem(profile.name, profile.locked && !managing, cardSize, scale,
-                    (if (index == 0) Modifier.focusRequester(first).onGloballyPositioned { firstPlaced = true } else Modifier)
+                    (if (index == entry) Modifier.focusRequester(first).onGloballyPositioned { firstPlaced = true } else Modifier)
                         .focusRequester(tile).focusProperties { if (local) down = manageFocus }
                         .onFocusChanged { if (it.isFocused) leftTile = tile }
-                        .then(tvProfileArrival("profile:${profile.id}", index, scale, arrivals)), !busy,
+                        .then(tvProfileArrival("profile:${profile.id}", index, scale, arrivals))
+                        .alpha(if (available) 1f else UnavailableProfileAlpha), !busy && available,
                     { if (managing) edit(profile.id) else select(profile.id) }) {
                     ProfileAvatar(profile, cardSize, 28.dp * scale)
                 }

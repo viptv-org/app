@@ -152,6 +152,7 @@ fun ApplicationController.navigateBack() {
         BackStep.ManageProfiles -> stopManagingProfiles()
         BackStep.PopHistory -> popHistory()
         BackStep.Home -> navigate(Screen.Home, record = false)
+        BackStep.Downloads -> navigate(Screen.Downloads, record = false)
     }
 }
 
@@ -173,7 +174,7 @@ fun ApplicationState.systemBackStaysInApp(): Boolean = when (screen) {
     else -> canNavigateBack()
 }
 
-private enum class BackStep { Root, Sources, Player, Details, Profiles, ManageProfiles, PopHistory, Home }
+private enum class BackStep { Root, Sources, Player, Details, Profiles, ManageProfiles, PopHistory, Home, Downloads }
 
 private fun ApplicationState.backStep(): BackStep = when (screen) {
     Screen.Sources -> BackStep.Sources
@@ -184,6 +185,8 @@ private fun ApplicationState.backStep(): BackStep = when (screen) {
     Screen.Profiles -> when {
         managingProfiles -> BackStep.ManageProfiles
         profilesFromHome -> BackStep.Root
+        offlinePicker && navBack.isNotEmpty() -> BackStep.PopHistory
+        offlinePicker -> BackStep.Downloads
         selectedProfile == null -> BackStep.Root
         navBack.isNotEmpty() -> BackStep.PopHistory
         else -> BackStep.Home
