@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Media controls: the notification that carries lock-screen and headset transport for the one player. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- App updates: "VIPTV updated, tap to open" where Android does not let the new build reopen itself. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -44,6 +46,7 @@
         </service>
         <service android:name="org.viptv.app.downloads.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- app#139: Android replaced the app with a newer build; reopen it so the viewer lands back in VIPTV. -->
+        <activity android:name="org.viptv.app.updates.UpdateStatusActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay" />
         <receiver android:name="org.viptv.app.updates.UpdateRelaunchReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>

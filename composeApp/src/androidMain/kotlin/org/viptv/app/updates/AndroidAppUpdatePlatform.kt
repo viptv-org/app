@@ -25,7 +25,7 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
     private val application = context.applicationContext
     private val preferences = application.getSharedPreferences("viptv.updates", Context.MODE_PRIVATE)
     internal val directory = File(application.filesDir, "updates")
-    private val installAction = application.packageName + ".UPDATE_INSTALL_STATUS"
+    private val installAction = installStatusAction(application)
     // Set where the install starts; the status receiver reads it on the main thread.
     @Volatile private var pendingResult: ((InstallResult) -> Unit)? = null
     private var receiverRegistered = false
@@ -109,7 +109,7 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
 
     override fun canInstall(): Boolean = application.packageManager.canRequestPackageInstalls()
 
-    // androidApp's manifest declares UpdateRelaunchReceiver for MY_PACKAGE_REPLACED.
+    // androidApp's manifest declares UpdateRelaunchReceiver for MY_PACKAGE_REPLACED and UpdateStatusActivity.
     override val relaunchesAfterUpdate: Boolean = true
 
     private fun permissionIntent() = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + application.packageName))
@@ -154,8 +154,9 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
                         session.fsync(output)
                     }
                     val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-                    val status = PendingIntent.getBroadcast(application, id, Intent(installAction).setPackage(application.packageName),
-                        PendingIntent.FLAG_UPDATE_CURRENT or mutable)
+                    // An activity, unlike a broadcast, may be allowed to open the new build once Android has replaced this process.
+                    val status = PendingIntent.getActivity(application, id, Intent(application, UpdateStatusActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or mutable)
                     session.commit(status.intentSender)
                 }
             } catch (error: Exception) {
