@@ -60,7 +60,6 @@ class UpdateRelaunchReceiver : BroadcastReceiver() {
             }
         }
 
-        // Android 10 and later refuse to open an app from the background: the notification is the way back in.
         private fun notifyUpdated(context: Context) {
             val application = context.applicationContext
             if (Build.VERSION.SDK_INT >= 33 &&
