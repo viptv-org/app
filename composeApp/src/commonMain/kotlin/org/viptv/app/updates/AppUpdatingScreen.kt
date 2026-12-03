@@ -29,7 +29,7 @@ private const val FIRE_TV_PERMISSION =
     "On Fire TV, open Settings › My Fire TV › Developer options › Install unknown apps, turn on VIPTV, then come back."
 private const val PERMISSION_STEP = "Allow VIPTV to install apps in the screen that opens, then come back to finish the update."
 private const val REOPEN_STEP =
-    "Allow VIPTV to display over other apps in the screen that opens, then come back. VIPTV then opens by itself after each update."
+    "In the screen that opens, find VIPTV and turn it on, then come back. VIPTV then opens by itself after each update."
 
 @Composable
 fun AppUpdating(updater: AppUpdater, television: Boolean) {

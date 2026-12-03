@@ -140,6 +140,7 @@ open class MainActivity : ComponentActivity() {
         super.onResume()
         // A translucent Activity pauses without stopping us and onStart is not called: only a lifecycle-owned pause may resume.
         applicationModel?.controller?.resumePlayback()
+        applicationModel?.updater?.returnedFromSettings()
     }
     override fun onStart() {
         stayInPictureInPicture()

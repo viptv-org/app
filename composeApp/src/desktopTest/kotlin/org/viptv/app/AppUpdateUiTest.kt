@@ -141,7 +141,7 @@ class AppUpdateUiTest {
             scene.render()
             scene.clickContaining("Install")
             assertTrue(scene.shows("Let VIPTV reopen after updates"))
-            assertTrue(scene.shows("Allow VIPTV to display over other apps in the screen that opens, then come back. " +
+            assertTrue(scene.shows("In the screen that opens, find VIPTV and turn it on, then come back. " +
                 "VIPTV then opens by itself after each update."))
             assertTrue(scene.shows("The update continues when you come back."))
             assertTrue(scene.clickable("Open settings") && scene.clickable("Skip"))

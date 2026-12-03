@@ -377,6 +377,25 @@ class AppUpdaterTest {
         assertEquals(1, platform.installs.size, "Came back: the install continues without another press")
     }
 
+    @Test fun aTranslucentSettingsPanelContinuesTheInstallWhenTheAppResumes() = runTest {
+        val platform = tvWithoutReopen(1301).apply { installAllowed = false }
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); updater.openPermissionSettings()
+        updater.returnedFromSettings()
+        assertIs<UpdateStatus.NeedsPermission>(updater.state.value.status, "Not allowed yet")
+        platform.installAllowed = true
+        updater.returnedFromSettings()
+        assertIs<UpdateStatus.NeedsReopenPermission>(updater.state.value.status)
+        updater.returnedFromSettings()
+        assertIs<UpdateStatus.NeedsReopenPermission>(updater.state.value.status, "Nothing opened yet: the step stays")
+        updater.openReopenSettings()
+        updater.returnedFromSettings()
+        assertIs<UpdateStatus.Installing>(updater.state.value.status)
+        advanceUntilIdle()
+        assertEquals(1, platform.installs.size)
+    }
+
     @Test fun aSettingsScreenThatDoesNotOpenInstallsAtOnce() = runTest {
         val platform = tvWithoutReopen(1301).apply { reopenScreenOpens = false }
         val updater = updater(platform)

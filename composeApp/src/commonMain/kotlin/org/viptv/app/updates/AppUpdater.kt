@@ -103,6 +103,12 @@ class AppUpdater(
         if (mutable.value.required) mutable.update { it.copy(snoozed = emptySet()) }
         // Back from Android's confirmation without an answer: Install works again, unless the session is still being written.
         if (installing?.isActive != true) (status as? UpdateStatus.Installing)?.let { status = UpdateStatus.Ready(it.feed) }
+        returnedFromSettings()
+        maybeCheck(manual = false, returning = true)
+    }
+
+    // TV settings open as a translucent panel: the app resumes without starting again.
+    fun returnedFromSettings() {
         if (awaitingPermission && status is UpdateStatus.NeedsPermission) {
             if (platform.canInstall()) { awaitingPermission = false; install() }
         }
@@ -110,7 +116,6 @@ class AppUpdater(
             awaitingReopen = false
             (status as? UpdateStatus.NeedsReopenPermission)?.let { startInstall(it.feed) }
         }
-        maybeCheck(manual = false, returning = true)
     }
 
     fun connectionChanged() = maybeCheck(manual = false)
