@@ -40,7 +40,14 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
         get() = preferences.getLong("last_check", -1).takeIf { it >= 0 }
         set(value) { preferences.edit().apply { if (value == null) remove("last_check") else putLong("last_check", value) }.apply() }
 
-    override suspend fun fetchFeed(url: String): String = withContext(Dispatchers.IO) {
+    override suspend fun fetchFeed(url: String): String = try {
+        readFeed(url)
+    } catch (error: IOException) {
+        Log.w("VIPTV_UPDATE", "Update check failed: $url", error)
+        throw error
+    }
+
+    private suspend fun readFeed(url: String): String = withContext(Dispatchers.IO) {
         val connection = openFollowingRedirects(url) { it.setRequestProperty("Cache-Control", "no-cache") }
         try {
             val code = connection.responseCode
