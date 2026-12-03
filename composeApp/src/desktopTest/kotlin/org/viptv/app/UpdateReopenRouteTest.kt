@@ -120,6 +120,25 @@ class UpdateReopenRouteTest {
         }
     }
 
+    @Test fun aLaunchThatOpenedOfflineOnDownloadsReopensTheScreenOnceItConnects() = runBlocking<Unit> {
+        val route = Json.encodeToString(ReopenRoute.serializer(), ReopenRoute("p1", SavedNavigation(Screen.Search.name, search = "dune")))
+        val controller = launch(this, AndroidStore())
+        try {
+            controller.restore(); requireNotNull(controller.job).join()
+            controller.mutable.value = controller.state.value.copy(screen = Screen.Downloads, navBack = emptyList())
+            controller.reopenAfterUpdate(route)
+            assertTrue(controller.resumeReopen())
+            withTimeout(2000) { controller.state.first { it.screen == Screen.Search && it.searchTerm == "dune" } }
+
+            controller.mutable.value = controller.state.value.copy(screen = Screen.Downloads,
+                navBack = listOf(BackEntry(Screen.Home)))
+            controller.reopenAfterUpdate(route)
+            assertFalse(controller.resumeReopen(), "The viewer already moved on from the landing")
+            assertEquals(Screen.Downloads, controller.state.value.screen)
+            assertFalse(controller.resumeReopen(), "The route is used at most once")
+        } finally { controller.disconnect() }
+    }
+
     @Test fun anotherProfileOpensHome() = runBlocking<Unit> {
         val controller = launch(this, AndroidStore())
         try {

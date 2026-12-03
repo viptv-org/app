@@ -19,6 +19,9 @@ private val updateReopenScreens = rememberedScreens + setOf(Screen.Settings, Scr
 @Serializable
 internal data class ReopenRoute(val profile: String, val navigation: SavedNavigation)
 
+// A launch with downloads that has not connected yet opens on Downloads.
+private val reopenLandings = setOf(Screen.Home, Screen.Downloads)
+
 private val reopenCodec = Json { ignoreUnknownKeys = true }
 
 internal fun ApplicationState.navigationRecord(): SavedNavigation? {
@@ -101,14 +104,19 @@ fun ApplicationController.detailSeasonPicked(title: Card, season: Long?) {
     pickedDetailSeason = season?.let { cardLookupKey(title) to it }
 }
 
-internal fun ApplicationController.resumeNavigation() {
-    if (mutable.value.selectedProfile == null || mutable.value.screen != Screen.Home) return
-    val reopen = pendingReopen
+internal fun ApplicationController.resumeReopen(): Boolean {
+    val reopen = pendingReopen ?: return false
+    val state = mutable.value
+    val profile = state.selectedProfile ?: return false
     pendingReopen = null
-    if (reopen != null && reopen.profile == mutable.value.selectedProfile) {
-        applyNavigationRecord(reopen.navigation, reopen.profile)
-        return
-    }
+    if (reopen.profile != profile || state.screen !in reopenLandings || state.navBack.isNotEmpty()) return false
+    applyNavigationRecord(reopen.navigation, profile)
+    return true
+}
+
+internal fun ApplicationController.resumeNavigation() {
+    if (resumeReopen()) return
+    if (mutable.value.selectedProfile == null || mutable.value.screen != Screen.Home) return
     navigationRestoreJob = scope.launch {
         val profile = mutable.value.selectedProfile ?: return@launch
         val record = try { sessionStore.navigation(profile) }
@@ -121,7 +129,7 @@ internal fun ApplicationController.resumeNavigation() {
 private fun ApplicationController.applyNavigationRecord(saved: SavedNavigation, profile: String) {
     val target = updateReopenScreens.firstOrNull { it.name == saved.screen } ?: return
     if (target == Screen.Home) return
-    if (mutable.value.selectedProfile != profile || mutable.value.screen != Screen.Home) return
+    if (mutable.value.selectedProfile != profile || mutable.value.screen !in reopenLandings) return
     saved.browse?.let { updateState { next -> next.copy(browseQuery = it.firstPage()) } }
     if (saved.search.isNotBlank()) updateState { next -> next.copy(searchTerm = saved.search) }
     saved.library?.let { updateState { next -> next.copy(libraryQuery = it.copy(offset = 0)) } }

@@ -200,6 +200,7 @@ private suspend fun ApplicationController.reconnectOnce(pending: PendingRestore?
     offlineStart = false
     connection = remote
     accept(restored, mutable.value.screen.takeIf { restored.selected != null })
+    resumeReopen()
     return true
 }
 

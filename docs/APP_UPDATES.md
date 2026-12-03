@@ -298,7 +298,8 @@ the install forgets the route.
 
 `ApplicationModel` takes the route once on launch: the new version reopens it
 for the same profile when the connection is restored, wherever the launch came
-from (the relaunch, the notification or the launcher). The record is deleted on
+from (the relaunch, the notification or the launcher). A launch that opened
+offline on Downloads reopens it once it connects, unless the viewer has moved on. The record is deleted on
 that read, so later cold starts, and a launch of the old version, open Home.
 `UpdateReopenRouteTest` covers it.
 
