@@ -241,6 +241,7 @@ session and a line that the app will restart. Nothing behind it can be touched.
 |---|---|
 | The APK is written into the `PackageInstaller` session | Progress bar and percent, **Writing the update. Android asks you to confirm before it installs.** |
 | Android needs "Install unknown apps" (`NeedsPermission`) | **Allow updates**, the permission steps, **Open settings** (or **Try again** on Fire TV) · **Later**; no progress bar |
+| Once, on an Android 10+ TV that can't reopen VIPTV and has the overlay screen (`NeedsReopenPermission`) | **Let VIPTV reopen after updates**, **Open settings** · **Skip**; either is remembered (`reopen_step_done`) and continues the install, Back is Later |
 | The session is committed and Android shows its confirmation | **Confirm the update in the dialog Android is showing.** |
 | Install failed or the viewer cancelled | The screen goes away; a failure returns as the prompt with **Try again** · **Later**, a cancel acts as Later |
 
@@ -254,6 +255,11 @@ session and a line that the app will restart. Nothing behind it can be touched.
   holds "Display over other apps"). Otherwise phones say **VIPTV closes when
   the update is installed. Open it again from the notification or your
   apps.** and TVs say **… Open it again from your apps.**
+- Android TV opens both settings screens as a side panel over VIPTV, which pauses
+  without stopping, so `MainActivity.onResume` calls `returnedFromSettings` to
+  continue the install. The overlay panel lists every app rather than VIPTV's own
+  page. The reopen step never shows on phones, over the player, or where
+  `ACTION_MANAGE_OVERLAY_PERMISSION` doesn't resolve (reportedly Fire OS 8).
 - A rebuild that finishes the install while the app is still running is Android
   replacing the process: the screen simply stays until the app returns.
 
@@ -274,7 +280,7 @@ notification permission on Android 13 and newer. Opening the app clears it.
 | Android 9 and older (Fire OS 7) | VIPTV reopens |
 | Android 10+ with "Display over other apps" allowed | VIPTV reopens (checked on the Android TV emulator, API 36) |
 | Android 10+ phone or tablet | heads-up **VIPTV updated**; a tap opens VIPTV (checked on the phone emulator, API 36) |
-| Android 10+ TV | the TV home screen. Google TV posts the notification but shows no heads-up and leaves it out of its notification panel, so the viewer opens VIPTV from their apps; the Updating screen says so |
+| Android 10+ TV without it | the TV home screen. Google TV posts the notification but shows no heads-up and leaves it out of its notification panel, so the viewer opens VIPTV from their apps; the Updating screen says so |
 
 `MainActivity` passes the version to the updater, which shows **Updated to
 0.1.312+a1b2c3d** in a small bar at the bottom for six seconds
