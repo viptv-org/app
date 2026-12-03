@@ -5,6 +5,7 @@ import okio.Path
 import okio.Path.Companion.toPath
 
 internal actual fun imageCacheDirectory(context: PlatformContext): Path? {
+    System.getProperty("viptv.imageCacheDirectory")?.let { return it.toPath() }
     if (java.lang.Boolean.getBoolean("viptv.disableImageDiskCache")) return null
 
     val base = when {

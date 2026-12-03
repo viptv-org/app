@@ -195,7 +195,11 @@ data class ApplicationState(
     val pendingCrashReport: CrashReport? = null,
     val downloads: List<org.viptv.app.downloads.DownloadItem> = emptyList(),
     val offline: Boolean = false,
+    val lastProfile: Profile? = null,
 )
+
+val ApplicationState.currentProfile: Profile?
+    get() = profiles.find { it.id == selectedProfile } ?: lastProfile?.takeIf { selectedProfile == null }
 
 // A page that drops the catalog it cached keeps what belongs to the session: where Back goes, the settings page,
 // the account reads, the add-ons, the preferences and the writes in flight.

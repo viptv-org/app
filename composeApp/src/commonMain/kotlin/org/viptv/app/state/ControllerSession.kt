@@ -156,6 +156,10 @@ fun ApplicationController.retryStartup() {
 internal fun ApplicationController.startOffline(pending: PendingRestore? = null) {
     offlineStart = true
     updateState { it.copy(starting = false, screen = Screen.Downloads, offline = true, error = null, startupRetryable = false) }
+    scope.launch {
+        val last = try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null } ?: return@launch
+        updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it }
+    }
     reconnectJob?.cancel()
     reconnectJob = scope.launch {
         var failures = 0
