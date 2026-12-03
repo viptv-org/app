@@ -1,10 +1,11 @@
 # Android app updates
 
 The Android app (phone, tablet, Android TV, Fire TV) updates itself from the
-server it is signed in to (app#64). It checks quietly, downloads a newer build
-in the background, verifies it and then shows **Update ready: Install**. One
-tap opens Android's own install confirmation; sideloaded installs cannot be
-silent. Desktop and web have no feed and no in-app delivery: the web reloads
+server it is signed in to (app#64). A check fetches only `update.json`. A newer
+build raises **Update available** with its size; nothing downloads until the
+viewer chooses **Update**. The download then shows its progress, is verified,
+and goes straight to Android's own install confirmation; sideloaded installs
+cannot be silent. Desktop and web have no feed and no in-app delivery: the web reloads
 the page when a server asks for a newer build.
 
 ## Versions
@@ -26,7 +27,9 @@ newer build upgrades over them, and none of them can be installed back over a
 newer build without uninstalling.
 
 Settings › About shows the version, the update state, the last check time and
-**Check for updates** (**Install update** once a build is ready).
+one action: **Check for updates**, **Download update** when a build is offered,
+**Cancel download** while it downloads (with a progress bar on phones) and
+**Install update** once a build is ready.
 
 ## Feed
 
@@ -167,8 +170,9 @@ the app with `-Pviptv.updateFeed` pointing at `latest/download/update.json`.
 - Only a check that reached the feed starts the limits; a failed or
   offline check is retried on the next return. The time is stored, so the
   limit holds across restarts.
-- A quiet check that fails keeps an update that is already downloaded or
-  downloading.
+- A quiet check that fails keeps an update that is offered, downloading or
+  downloaded.
+- No check downloads an APK, the hourly and return checks included.
 - The return-to-app check runs from the app's shared foreground hook
   (`ApplicationController.foregroundObserver`), which `MainActivity` installs
   on its own lifecycle: on each activity start, right after
@@ -176,33 +180,47 @@ the app with `-Pviptv.updateFeed` pointing at `latest/download/update.json`.
 
 ## Download
 
+Only after the viewer chooses **Update** (prompt, About, or the server's
+**Update required** notice).
+
 - Into app-private storage (`filesDir/updates`), as
   `viptv-<versionCode>-<sha prefix>.apk`, with a `.part` file while it runs.
 - An interrupted download resumes with a `Range` request. A failure is retried
-  after 15 s, 1 min and 5 min; after that the next check starts again.
+  after 15 s, 1 min and 5 min; after that the prompt offers **Try again**.
 - The download pauses while the player is open and continues when it closes.
-- Only a file whose size and SHA-256 match the feed is offered. A mismatch
+- Only a file whose size and SHA-256 match the feed is installed. A mismatch
   deletes it. The file is verified again right before installing.
 - Other versions' files are deleted when a new version is found, and all
   files once the installed build is current.
 
 ## Prompt and install
 
-- **Phone and tablet:** a banner at the bottom, **Install** · **Later**. It
-  does not block the page.
-- **TV:** a small D-pad card in the top-right corner, **Install** (focused after a short delay, so a
-  press meant for the page cannot start the install) · **Later**. Back is
-  Later.
-- An install that failed (`UpdateStatus.Failed` from an install attempt) comes
-  back as the same banner or card: **Couldn't update VIPTV**, the failure line,
-  **Try again** · **Later**. A failed *download* or *check* is only reported
-  in Settings › About.
-- Never over the player or the sign-in screens. **Later** hides the prompt
-  for that version until the app restarts. A newer build asks again.
+| State | Title | Body | Buttons |
+|---|---|---|---|
+| A newer build is offered (`Available`) | **Update available** (**Update required** below `min_supported_version_code`) | `VIPTV {version} is available. The download is {size}.` | **Update** · **Later** |
+| Downloading after **Update** | **Downloading update** | `VIPTV {version}`, a progress bar, `{done} of {size}` and the percent | **Cancel** · **Hide** |
+| Download failed or damaged | **Couldn't download the update** | the failure line | **Try again** · **Later** |
+| Downloaded while hidden, or found already downloaded | **Update ready** | `VIPTV {version} is ready to install.` | **Install** · **Later** |
+| Android rejected the install | **Couldn't update VIPTV** | `Android didn't install the update.` | **Try again** · **Later** |
+
+- **Phone and tablet:** a banner at the bottom; it does not block the page.
+  **TV:** a D-pad card in the top-right corner; the primary button takes focus
+  after a short delay the first time the card appears, so a press meant for the
+  page cannot start anything. Back is **Later**, or **Hide** while downloading.
+- **Update** shows the download in the same frame. When it finishes the install
+  starts at once, unless the viewer chose **Hide** (the prompt comes back as
+  **Update ready**) or the player is open.
+- **Hide** closes the prompt and the download continues; About shows its
+  progress. **Cancel** stops it, keeps the partial file for a later resume and
+  puts that version off like **Later**.
+- **Later** downloads nothing and hides the prompt for that version until the
+  app restarts. A newer build asks again; a required update asks again on
+  every return.
+- Never over the player or the sign-in screens.
 - **Install** checks Android's "Install unknown apps" permission for VIPTV.
-  Without it the prompt explains it and **Open settings** opens that screen.
-  Back in the app with the permission allowed, the install continues. Where
-  the screen does not exist (some Fire TV models), the prompt gives the Fire TV
+  Without it the Updating screen explains it and **Open settings** opens that
+  screen. Back in the app with the permission allowed, the install continues.
+  Where the screen does not exist (some Fire TV models), it gives the Fire TV
   path and **Try again**.
 - The APK goes to a `PackageInstaller` session and Android shows its
   confirmation. Backing out of it acts as Later. Leaving it without an
@@ -231,9 +249,10 @@ session and a line that the app will restart. Nothing behind it can be touched.
   Back): Android cannot cancel it at that point. On the permission step Back is Later
   (`Later`): it dismisses the pending install exactly as the **Later** button does, and the
   page behind never sees the press (app#146).
-- The restart line depends on the platform: Android says **VIPTV restarts by
-  itself when the update is installed.**; where a platform cannot reopen the
-  app itself the screen says to open it again.
+- The restart line depends on the Android version: Android 9 and older say
+  **VIPTV restarts by itself when the update is installed.**; Android 10 and
+  newer, which block the reopen, say **VIPTV closes when the update is
+  installed. Open it again from the notification or your apps.**
 - A rebuild that finishes the install while the app is still running is Android
   replacing the process: the screen simply stays until the app returns.
 
@@ -241,10 +260,16 @@ session and a line that the app will restart. Nothing behind it can be touched.
 
 `UpdateRelaunchReceiver` (declared in `androidApp`'s manifest for
 `MY_PACKAGE_REPLACED`) reopens VIPTV on the new build, clearing the old task.
+Android 10 and newer block that start from the background (the installer's
+status callback is blocked the same way), so if the app has not opened two
+seconds later the receiver posts a heads-up notification, **VIPTV updated** ·
+**Tap to open VIPTV {version}.**, with a full-screen intent where Android
+allows one. It needs the notification permission on Android 13 and newer.
+Opening the app clears it.
+
 `MainActivity` passes the version to the updater, which shows **Updated to
 0.1.312+a1b2c3d** in a small bar at the bottom for six seconds
-(`UPDATE_NOTICE_MILLIS`). A device that refuses to start the app falls back to
-the Updating screen having said to open it again.
+(`UPDATE_NOTICE_MILLIS`).
 
 The first launch on the new build restores the saved connection like any other
 launch. A launch can beat the device's network back, so a transport or server
@@ -278,14 +303,16 @@ swallows still raises the notice (`ApplicationState.updateRequired`).
 On the TV emulator, without the real server:
 
 1. Build N with the feed pointed at a loopback port and install it:
-   `-Pviptv.updateFeed=http://127.0.0.1:8765/updates/android/update.json`,
+   `-Pviptv.updateFeed=http://localhost:8765/updates/android/update.json`,
    then `adb -s <serial> install -r <apk>`.
 2. Make a later commit and build N+1 the same way. Publish it into a scratch
-   directory: `python3 tools/publish_android_update.py <apk N+1> <dir>/updates/android --base-url http://127.0.0.1:8765/updates/android`.
+   directory: `python3 tools/publish_android_update.py <apk N+1> <dir>/updates/android --base-url http://localhost:8765/updates/android`. Use `localhost`: the
+   qa and debug network config refuses cleartext to `127.0.0.1`.
 3. Serve the scratch directory: `python3 -m http.server 8765 --bind 127.0.0.1 --directory <dir>`.
    Then `adb -s <serial> reverse tcp:8765 tcp:8765`.
-4. Open the app (or return to it). "Update ready" appears once the download is
-   verified. Install, allow the permission if asked, confirm, and reopen.
+4. Choose **Check for updates** in About. **Update available** appears and
+   nothing downloads until **Update**. Allow the permission if asked, confirm,
+   and VIPTV reopens (Android 9 and older) or posts **VIPTV updated**.
    VIPTV is still signed in with the new `versionName` in Settings › About.
 
 The code: `composeApp/src/commonMain/kotlin/org/viptv/app/updates` (feed,
@@ -298,5 +325,5 @@ About row). `ServerUpdateRequiredTest` covers the notice a
 `client_update_required` answer raises. The Robolectric tests
 (androidHostTest): `AndroidAppUpdateTest` (download, verification,
 `PackageInstaller`) and `UpdateRelaunchReceiverTest`
-(reopening the app on `MY_PACKAGE_REPLACED`). The desktop tests drive
+(reopening the app on `MY_PACKAGE_REPLACED`, or the notification). The desktop tests drive
 `FakeUpdatePlatform` (desktopTest), their shared fake platform.

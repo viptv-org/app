@@ -167,7 +167,7 @@ class AppUpdateUiTest {
         Scene(390, 844) { ViptvTheme { Updates(television = false) } }.use { scene ->
             scene.render()
             scene.clickContaining("Install")
-            assertTrue(scene.shows("VIPTV closes when the update is installed. Open it again to finish."))
+            assertTrue(scene.shows("VIPTV closes when the update is installed. Open it again from the notification or your apps."))
         }
     }
 

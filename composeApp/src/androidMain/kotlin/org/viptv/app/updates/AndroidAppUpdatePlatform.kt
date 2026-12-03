@@ -116,8 +116,8 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
 
     override fun canInstall(): Boolean = application.packageManager.canRequestPackageInstalls()
 
-    // androidApp's manifest declares UpdateRelaunchReceiver for MY_PACKAGE_REPLACED.
-    override val relaunchesAfterUpdate: Boolean = true
+    // UpdateRelaunchReceiver reopens the app only on Android 9 and older; newer versions block it and get a notification.
+    override val relaunchesAfterUpdate: Boolean = Build.VERSION.SDK_INT < 29
 
     private fun permissionIntent() = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + application.packageName))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
