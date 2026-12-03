@@ -50,8 +50,11 @@ private fun InstallingScreen(updater: AppUpdater, status: UpdateStatus.Installin
     val title = "Updating VIPTV to ${feed.versionName}…"
     val body = if (status.confirming) "Confirm the update in the dialog Android is showing."
         else "Writing the update. Android asks you to confirm before it installs."
-    val detail = if (updater.relaunchesAfterUpdate) "VIPTV restarts by itself when the update is installed."
-        else "VIPTV closes when the update is installed. Open it again to finish."
+    val detail = when {
+        updater.relaunchesAfterUpdate -> "VIPTV restarts by itself when the update is installed."
+        television -> "VIPTV closes when the update is installed. Open it again from your apps."
+        else -> "VIPTV closes when the update is installed. Open it again from the notification or your apps."
+    }
     UpdatingLayout(television, title, body, detail, fraction, percent = fraction?.let { "${(it * 100).toInt()}%" })
 }
 

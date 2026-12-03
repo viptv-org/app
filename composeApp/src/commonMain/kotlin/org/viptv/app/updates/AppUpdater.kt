@@ -16,12 +16,13 @@ sealed interface UpdateStatus {
     data object NoServer : UpdateStatus
     data object Checking : UpdateStatus
     data object UpToDate : UpdateStatus
+    data class Available(val feed: UpdateFeed) : UpdateStatus
     data class Downloading(val feed: UpdateFeed, val bytes: Long, val paused: Boolean = false) : UpdateStatus
     data class Ready(val feed: UpdateFeed) : UpdateStatus
     data class NeedsPermission(val feed: UpdateFeed, val settingsScreen: Boolean) : UpdateStatus
     data class Installing(val feed: UpdateFeed, val bytes: Long = 0, val confirming: Boolean = false) : UpdateStatus
     data class Failed(val message: String, val feed: UpdateFeed? = null,
-        val installAttempt: Boolean = false) : UpdateStatus
+        val installAttempt: Boolean = false, val downloadAttempt: Boolean = false) : UpdateStatus
 }
 
 data class AppUpdateState(
@@ -37,6 +38,9 @@ data class AppUpdateState(
 enum class InstallResult { Success, Cancelled, Failed }
 
 const val UPDATE_NOTICE_MILLIS = 6_000L
+
+const val DOWNLOAD_FAILED_MESSAGE = "Couldn't download the update. Check your connection and try again."
+const val DOWNLOAD_DAMAGED_MESSAGE = "The download was damaged. Try again to download it again."
 
 class UpdateVerificationException(message: String) : Exception(message)
 
@@ -78,6 +82,7 @@ class AppUpdater(
     private var checkGeneration = 0
     private var knownUrl: String? = null
     private var urlKnown = false
+    private var acceptWhenFound = false
 
     private var status: UpdateStatus
         get() = mutable.value.status
@@ -130,7 +135,24 @@ class AppUpdater(
 
     fun updateNow() {
         mutable.update { it.copy(snoozed = emptySet()) }
-        if (status.offeredFeed != null) install() else checkNow()
+        when {
+            status.downloadableFeed != null -> accept()
+            status.offeredFeed != null -> install()
+            status is UpdateStatus.Downloading -> Unit
+            else -> { acceptWhenFound = true; checkNow() }
+        }
+    }
+
+    fun accept() {
+        val feed = status.downloadableFeed ?: return
+        mutable.update { it.copy(snoozed = it.snoozed - feed.versionCode) }
+        startDownload(feed)
+    }
+
+    fun stopDownload() {
+        val current = status as? UpdateStatus.Downloading ?: return
+        cancelDownload()
+        mutable.update { it.copy(status = UpdateStatus.Available(current.feed), snoozed = it.snoozed + current.feed.versionCode) }
     }
 
     fun install() {
@@ -168,8 +190,8 @@ class AppUpdater(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                status = UpdateStatus.Failed(if (error is UpdateVerificationException) "The download was damaged. VIPTV will try again later."
-                    else "Android didn't install the update.", feed, installAttempt = true)
+                status = if (error is UpdateVerificationException) UpdateStatus.Failed(DOWNLOAD_DAMAGED_MESSAGE, feed, downloadAttempt = true)
+                    else UpdateStatus.Failed("Android didn't install the update.", feed, installAttempt = true)
             }
         }
     }
@@ -192,8 +214,9 @@ class AppUpdater(
     }
 
     fun later() {
-        val feed = status.offeredFeed ?: return
-        if (status !is UpdateStatus.Failed) status = UpdateStatus.Ready(feed)
+        val current = status
+        val feed = current.promptFeed ?: (current as? UpdateStatus.NeedsPermission)?.feed ?: return
+        if (current is UpdateStatus.NeedsPermission) status = UpdateStatus.Ready(feed)
         awaitingPermission = false
         mutable.update { it.copy(snoozed = it.snoozed + feed.versionCode) }
     }
@@ -207,6 +230,7 @@ class AppUpdater(
             knownUrl = url
             checkGeneration++
             check?.cancel(); check = null
+            acceptWhenFound = false
             cancelDownload()
             awaitingPermission = false
             platform.deleteDownloads(keep = null)
@@ -215,12 +239,13 @@ class AppUpdater(
         }
         if (check?.isActive == true) return
         if (url == null) {
-            if (!status.holdsDownload()) status = UpdateStatus.NoServer
+            if (!status.holdsOffer()) status = UpdateStatus.NoServer
+            acceptWhenFound = false
             return
         }
         if (!updateCheckDue(mutable.value.lastCheckMillis, platform.nowMillis(), playing, manual, returning)) return
         val previous = status
-        if (!previous.holdsDownload()) status = UpdateStatus.Checking
+        if (!previous.holdsOffer()) status = UpdateStatus.Checking
         val generation = ++checkGeneration
         check = scope.launch {
             val decision = try {
@@ -228,7 +253,10 @@ class AppUpdater(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (generation == checkGeneration && !previous.holdsDownload()) status = UpdateStatus.Failed(checkFailure(error))
+                if (generation == checkGeneration) {
+                    acceptWhenFound = false
+                    if (!previous.holdsOffer()) status = UpdateStatus.Failed(checkFailure(error))
+                }
                 return@launch
             }
             if (generation != checkGeneration) return@launch
@@ -238,6 +266,7 @@ class AppUpdater(
             mutable.update { it.copy(lastCheckMillis = checked) }
             when (decision) {
                 UpdateDecision.UpToDate -> {
+                    acceptWhenFound = false
                     cancelDownload()
                     platform.deleteDownloads(keep = null)
                     mutable.update { it.copy(status = UpdateStatus.UpToDate, required = false) }
@@ -251,15 +280,27 @@ class AppUpdater(
     }
 
     private suspend fun offer(feed: UpdateFeed) {
+        val accepting = acceptWhenFound
+        acceptWhenFound = false
         val current = status
-        if (current.holdsDownload() && current.feedOrNull() == feed) return
+        if (current.holdsOffer() && current.feedOrNull() == feed) {
+            if (accepting) accept()
+            return
+        }
         cancelDownload()
         platform.deleteDownloads(keep = feed)
-        if (platform.hasVerifiedDownload(feed)) status = UpdateStatus.Ready(feed)
-        else startDownload(feed)
+        status = if (platform.hasVerifiedDownload(feed)) UpdateStatus.Ready(feed) else UpdateStatus.Available(feed)
+        if (accepting) accept()
+    }
+
+    private fun finishDownload(feed: UpdateFeed) {
+        val hidden = feed.versionCode in mutable.value.snoozed
+        mutable.update { it.copy(status = UpdateStatus.Ready(feed), snoozed = it.snoozed - feed.versionCode) }
+        if (!hidden && !playing) install()
     }
 
     private fun startDownload(feed: UpdateFeed) {
+        cancelDownload()
         if (playing) { status = UpdateStatus.Downloading(feed, 0, paused = true); return }
         val generation = ++downloadGeneration
         status = UpdateStatus.Downloading(feed, 0)
@@ -273,18 +314,18 @@ class AppUpdater(
                             if (shown is UpdateStatus.Downloading && shown.feed == feed) state.copy(status = shown.copy(bytes = bytes)) else state
                         }
                     }
-                    if (generation == downloadGeneration) status = UpdateStatus.Ready(feed)
+                    if (generation == downloadGeneration) finishDownload(feed)
                     return@launch
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: UpdateVerificationException) {
-                    status = UpdateStatus.Failed("The download was damaged. VIPTV will try again later.", feed)
+                    status = UpdateStatus.Failed(DOWNLOAD_DAMAGED_MESSAGE, feed, downloadAttempt = true)
                     return@launch
                 } catch (_: Exception) {
                     attempt++
                     val wait = downloadRetryDelayMillis(attempt)
                     if (wait == null) {
-                        status = UpdateStatus.Failed("Couldn't download the update. VIPTV will try again later.", feed)
+                        status = UpdateStatus.Failed(DOWNLOAD_FAILED_MESSAGE, feed, downloadAttempt = true)
                         return@launch
                     }
                     delay(wait)
@@ -313,17 +354,27 @@ val UpdateStatus.offeredFeed: UpdateFeed?
         else -> null
     }
 
-val UpdateStatus.promptFeed: UpdateFeed?
+val UpdateStatus.downloadableFeed: UpdateFeed?
     get() = when (this) {
-        is UpdateStatus.Ready -> feed
-        is UpdateStatus.Failed -> feed?.takeIf { installAttempt }
+        is UpdateStatus.Available -> feed
+        is UpdateStatus.Failed -> feed?.takeIf { downloadAttempt }
         else -> null
     }
 
-private fun UpdateStatus.holdsDownload() = this is UpdateStatus.Downloading || this is UpdateStatus.Ready ||
-    this is UpdateStatus.NeedsPermission || this is UpdateStatus.Installing
+val UpdateStatus.promptFeed: UpdateFeed?
+    get() = when (this) {
+        is UpdateStatus.Available -> feed
+        is UpdateStatus.Downloading -> feed
+        is UpdateStatus.Ready -> feed
+        is UpdateStatus.Failed -> feed?.takeIf { installAttempt || downloadAttempt }
+        else -> null
+    }
+
+private fun UpdateStatus.holdsOffer() = this is UpdateStatus.Available || this is UpdateStatus.Downloading ||
+    this is UpdateStatus.Ready || this is UpdateStatus.NeedsPermission || this is UpdateStatus.Installing
 
 private fun UpdateStatus.feedOrNull(): UpdateFeed? = when (this) {
+    is UpdateStatus.Available -> feed
     is UpdateStatus.Downloading -> feed
     is UpdateStatus.Ready -> feed
     is UpdateStatus.NeedsPermission -> feed

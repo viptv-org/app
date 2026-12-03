@@ -52,6 +52,7 @@ open class MainActivity : ComponentActivity() {
             }
             return
         }
+        UpdateRelaunchReceiver.opened(this)
         val model = ViewModelProvider(this)[ApplicationModel::class.java]
         applicationModel = model
         model.start(filesDir.resolve("local.sqlite").absolutePath, applicationContext)

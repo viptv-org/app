@@ -40,7 +40,14 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
         get() = preferences.getLong("last_check", -1).takeIf { it >= 0 }
         set(value) { preferences.edit().apply { if (value == null) remove("last_check") else putLong("last_check", value) }.apply() }
 
-    override suspend fun fetchFeed(url: String): String = withContext(Dispatchers.IO) {
+    override suspend fun fetchFeed(url: String): String = try {
+        readFeed(url)
+    } catch (error: IOException) {
+        Log.w("VIPTV_UPDATE", "Update check failed: $url", error)
+        throw error
+    }
+
+    private suspend fun readFeed(url: String): String = withContext(Dispatchers.IO) {
         val connection = openFollowingRedirects(url) { it.setRequestProperty("Cache-Control", "no-cache") }
         try {
             val code = connection.responseCode
@@ -109,8 +116,9 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
 
     override fun canInstall(): Boolean = application.packageManager.canRequestPackageInstalls()
 
-    // androidApp's manifest declares UpdateRelaunchReceiver for MY_PACKAGE_REPLACED.
-    override val relaunchesAfterUpdate: Boolean = true
+    // Android 10+ lets UpdateRelaunchReceiver reopen the app only while it holds the overlay permission.
+    override val relaunchesAfterUpdate: Boolean
+        get() = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(application)
 
     private fun permissionIntent() = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + application.packageName))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

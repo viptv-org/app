@@ -90,8 +90,9 @@ class AndroidAppUpdateTest {
         val platform = platform()
         val updater = AppUpdater(platform, scope) { feedUrl }
         updater.foreground(playing = false)
-        val ready = assertIs<UpdateStatus.Ready>(awaitStatus(updater) { it is UpdateStatus.Ready || it is UpdateStatus.Failed })
-        assertEquals("http://127.0.0.1:${server.address.port}/updates/android/viptv-999999.apk", ready.feed.url)
+        val available = assertIs<UpdateStatus.Available>(awaitStatus(updater) { it is UpdateStatus.Available || it is UpdateStatus.Failed })
+        assertEquals("http://127.0.0.1:${server.address.port}/updates/android/viptv-999999.apk", available.feed.url)
+        assertTrue(synchronized(ranges) { ranges.isEmpty() }, "A check makes no APK request")
 
         shadowOf(application.packageManager).setCanRequestPackageInstalls(true)
         // Every status the Updating screen would show, in order (app#139). The history is read only once the
@@ -116,7 +117,7 @@ class AndroidAppUpdateTest {
             override fun onProgressChanged(sessionId: Int, progress: Float) = Unit
             override fun onFinished(sessionId: Int, success: Boolean) { finished += success }
         }, android.os.Handler(Looper.getMainLooper()))
-        updater.install()
+        updater.accept()
         // Robolectric commits a session at once; on a device Android now shows its confirmation.
         awaitStatus(updater) { finished.isNotEmpty() }
         assertEquals(1, created.size, "One PackageInstaller session for the verified APK")
@@ -137,6 +138,14 @@ class AndroidAppUpdateTest {
             .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION).putExtra(Intent.EXTRA_INTENT, confirm))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("android.content.pm.action.CONFIRM_INSTALL", shadowOf(application).nextStartedActivity?.action)
+    }
+
+    @Test fun androidTenAndLaterReopenTheAppOnlyWithTheOverlayPermission() {
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
+        assertTrue(!platform().relaunchesAfterUpdate, "Android blocks the reopen from the background")
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        assertTrue(platform().relaunchesAfterUpdate, "The overlay permission exempts it")
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
     }
 
     @Test fun aRelativeRedirectOnLoopbackIsFollowedForTheFeed() {
