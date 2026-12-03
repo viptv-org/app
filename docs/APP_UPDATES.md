@@ -249,10 +249,11 @@ session and a line that the app will restart. Nothing behind it can be touched.
   Back): Android cannot cancel it at that point. On the permission step Back is Later
   (`Later`): it dismisses the pending install exactly as the **Later** button does, and the
   page behind never sees the press (app#146).
-- The restart line depends on the Android version: Android 9 and older say
-  **VIPTV restarts by itself when the update is installed.**; Android 10 and
-  newer, which block the reopen, say **VIPTV closes when the update is
-  installed. Open it again from the notification or your apps.**
+- The restart line says **VIPTV restarts by itself when the update is
+  installed.** where the app can reopen itself (Android 9 and older, or VIPTV
+  holds "Display over other apps"). Otherwise phones say **VIPTV closes when
+  the update is installed. Open it again from the notification or your
+  apps.** and TVs say **… Open it again from your apps.**
 - A rebuild that finishes the install while the app is still running is Android
   replacing the process: the screen simply stays until the app returns.
 
@@ -261,11 +262,19 @@ session and a line that the app will restart. Nothing behind it can be touched.
 `UpdateRelaunchReceiver` (declared in `androidApp`'s manifest for
 `MY_PACKAGE_REPLACED`) reopens VIPTV on the new build, clearing the old task.
 Android 10 and newer block that start from the background (the installer's
-status callback is blocked the same way), so if the app has not opened two
-seconds later the receiver posts a heads-up notification, **VIPTV updated** ·
-**Tap to open VIPTV {version}.**, with a full-screen intent where Android
-allows one. It needs the notification permission on Android 13 and newer.
-Opening the app clears it.
+status callback is blocked the same way) unless VIPTV holds
+`SYSTEM_ALERT_WINDOW` ("Display over other apps"), which the manifest declares
+for that reason. If the app has not opened two seconds later the receiver
+posts a heads-up notification, **VIPTV updated** · **Tap to open VIPTV
+{version}.**, with a full-screen intent where Android allows one. It needs the
+notification permission on Android 13 and newer. Opening the app clears it.
+
+| Device | After the install |
+|---|---|
+| Android 9 and older (Fire OS 7) | VIPTV reopens |
+| Android 10+ with "Display over other apps" allowed | VIPTV reopens (checked on the Android TV emulator, API 36) |
+| Android 10+ phone or tablet | heads-up **VIPTV updated**; a tap opens VIPTV (checked on the phone emulator, API 36) |
+| Android 10+ TV | the TV home screen. Google TV posts the notification but shows no heads-up and leaves it out of its notification panel, so the viewer opens VIPTV from their apps; the Updating screen says so |
 
 `MainActivity` passes the version to the updater, which shows **Updated to
 0.1.312+a1b2c3d** in a small bar at the bottom for six seconds

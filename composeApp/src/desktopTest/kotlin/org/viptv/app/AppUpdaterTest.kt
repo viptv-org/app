@@ -599,8 +599,8 @@ class AppUpdaterTest {
     }
 
     @Test fun downloadSizesReadInMegabytes() {
-        assertEquals("98 MB", updateSizeLabel(98_400_000))
-        assertEquals("4.2 MB", updateSizeLabel(4_200_000))
-        assertEquals("0.1 MB", updateSizeLabel(100))
+        assertEquals("98\u00A0MB", updateSizeLabel(98_400_000))
+        assertEquals("4.2\u00A0MB", updateSizeLabel(4_200_000))
+        assertEquals("0.1\u00A0MB", updateSizeLabel(100))
     }
 }

@@ -140,6 +140,14 @@ class AndroidAppUpdateTest {
         assertEquals("android.content.pm.action.CONFIRM_INSTALL", shadowOf(application).nextStartedActivity?.action)
     }
 
+    @Test fun androidTenAndLaterReopenTheAppOnlyWithTheOverlayPermission() {
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
+        assertTrue(!platform().relaunchesAfterUpdate, "Android blocks the reopen from the background")
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        assertTrue(platform().relaunchesAfterUpdate, "The overlay permission exempts it")
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
+    }
+
     @Test fun aRelativeRedirectOnLoopbackIsFollowedForTheFeed() {
         val platform = platform()
         val redirected = redirectUrl("/redirect/feed")

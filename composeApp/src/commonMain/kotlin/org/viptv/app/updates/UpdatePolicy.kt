@@ -25,7 +25,7 @@ fun downloadRetryDelayMillis(retry: Int): Long? = listOf(15_000L, 60_000L, 5 * 6
 
 fun updateSizeLabel(bytes: Long): String {
     val tenths = ((bytes + 50_000) / 100_000).coerceAtLeast(1)
-    return if (tenths < 100) "${tenths / 10}.${tenths % 10} MB" else "${(bytes + 500_000) / 1_000_000} MB"
+    return if (tenths < 100) "${tenths / 10}.${tenths % 10}\u00A0MB" else "${(bytes + 500_000) / 1_000_000}\u00A0MB"
 }
 
 fun showUpdatePrompt(status: UpdateStatus, allowed: Boolean, snoozedVersionCodes: Set<Long>): Boolean {

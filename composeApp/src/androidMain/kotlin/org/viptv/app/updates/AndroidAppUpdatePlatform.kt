@@ -116,8 +116,9 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
 
     override fun canInstall(): Boolean = application.packageManager.canRequestPackageInstalls()
 
-    // UpdateRelaunchReceiver reopens the app only on Android 9 and older; newer versions block it and get a notification.
-    override val relaunchesAfterUpdate: Boolean = Build.VERSION.SDK_INT < 29
+    // Android 10+ lets UpdateRelaunchReceiver reopen the app only while it holds the overlay permission.
+    override val relaunchesAfterUpdate: Boolean
+        get() = Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(application)
 
     private fun permissionIntent() = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + application.packageName))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

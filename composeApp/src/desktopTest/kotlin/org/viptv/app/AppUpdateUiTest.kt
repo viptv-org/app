@@ -171,6 +171,18 @@ class AppUpdateUiTest {
         }
     }
 
+    @Test fun aTvWithoutARelaunchSaysToOpenTheAppFromItsApps() {
+        platform.relaunchesAfterUpdate = false
+        updater.foreground(playing = false)
+        platform.installGate = CompletableDeferred()
+        Scene(1920, 1080) { ViptvTheme(television = true) { Updates(television = true) } }.use { scene ->
+            scene.render()
+            scene.clickContaining("Install")
+            assertTrue(scene.shows("VIPTV closes when the update is installed. Open it again from your apps."),
+                "A TV's notification panel does not list the reopen notification")
+        }
+    }
+
     @Test fun theUpdatingScreenWaitsBehindAndroidsConfirmation() {
         updater.foreground(playing = false)
         Scene(390, 844) { ViptvTheme { Updates(television = false) } }.use { scene ->
@@ -257,7 +269,7 @@ class AppUpdateUiTest {
             scene.render()
             assertTrue(scene.shows("0.1.300+aaaaaaa"))
             scene.clickContaining("Check for updates")
-            assertTrue(scene.shows("VIPTV 0.1.1301 is available · 0.1 MB"))
+            assertTrue(scene.shows("VIPTV 0.1.1301 is available · 0.1\u00A0MB"))
             assertEquals(0, platform.downloads)
             scene.clickContaining("Download update")
             assertTrue(scene.shows("Downloading VIPTV 0.1.1301 · 50%"))
@@ -276,7 +288,7 @@ class AppUpdateUiTest {
         Scene(390, 844) { ViptvTheme { Updates(television = false) } }.use { scene ->
             scene.render()
             assertTrue(scene.shows("Update available"))
-            assertTrue(scene.shows("VIPTV 0.1.1301 is available. The download is 0.1 MB."))
+            assertTrue(scene.shows("VIPTV 0.1.1301 is available. The download is 0.1\u00A0MB."))
             scene.press("Update")
             scene.renderOneFrame()
             assertTrue(scene.shows("Downloading update"), "The tap shows the download in the next frame")
