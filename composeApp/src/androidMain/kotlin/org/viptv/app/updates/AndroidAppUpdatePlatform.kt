@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -128,6 +129,21 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
     override fun openInstallPermissionScreen(): Boolean = try {
         application.startActivity(permissionIntent()); true
     } catch (_: RuntimeException) { false }
+
+    private fun overlayIntent() = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + application.packageName))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    override fun hasReopenPermissionScreen(): Boolean = Build.VERSION.SDK_INT >= 29 &&
+        application.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION &&
+        overlayIntent().resolveActivity(application.packageManager) != null
+
+    override fun openReopenPermissionScreen(): Boolean = try {
+        application.startActivity(overlayIntent()); true
+    } catch (_: RuntimeException) { false }
+
+    override var reopenStepDone: Boolean
+        get() = preferences.getBoolean("reopen_step_done", false)
+        set(value) { preferences.edit().putBoolean("reopen_step_done", value).apply() }
 
     override suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit, result: (InstallResult) -> Unit) {
         val apk = apkFile(feed)

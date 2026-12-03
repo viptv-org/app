@@ -30,6 +30,10 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     var installProgress: Long? = 50L
     var installFailure: Exception? = null
     override var relaunchesAfterUpdate = true
+    var reopenScreen = false
+    var reopenScreenOpens = true
+    var reopenOpened = 0
+    override var reopenStepDone = false
 
     override suspend fun fetchFeed(url: String): String {
         fetched += url
@@ -49,6 +53,8 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     override fun canInstall() = installAllowed
     override fun hasInstallPermissionScreen() = permissionScreen
     override fun openInstallPermissionScreen(): Boolean { permissionOpened++; return permissionScreen }
+    override fun hasReopenPermissionScreen() = reopenScreen
+    override fun openReopenPermissionScreen(): Boolean { reopenOpened++; return reopenScreenOpens }
     override suspend fun install(feed: UpdateFeed, progress: (Long) -> Unit, result: (InstallResult) -> Unit) {
         installFailure?.let { throw it }
         installs += feed; installResult = result

@@ -148,6 +148,33 @@ class AndroidAppUpdateTest {
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
     }
 
+    private fun offerOverlayScreen() {
+        val overlay = android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            android.net.Uri.parse("package:" + application.packageName))
+        shadowOf(application.packageManager).addResolveInfoForIntent(overlay, android.content.pm.ResolveInfo().apply {
+            activityInfo = android.content.pm.ActivityInfo().apply { packageName = "com.android.tv.settings"; name = "SystemAlertActivity" }
+        })
+    }
+
+    @Test @Config(qualifiers = "television") fun aTvWithTheOverlayScreenOffersTheReopenStepAndOpensIt() {
+        assertTrue(!platform().hasReopenPermissionScreen(), "No such settings screen on this device")
+        offerOverlayScreen()
+        val platform = platform()
+        assertTrue(platform.hasReopenPermissionScreen())
+        assertTrue(platform.openReopenPermissionScreen())
+        val opened = shadowOf(application).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, opened?.action)
+        assertEquals("package:" + application.packageName, opened?.dataString)
+        assertTrue(!platform.reopenStepDone)
+        platform.reopenStepDone = true
+        assertTrue(platform().reopenStepDone, "Remembered across restarts")
+    }
+
+    @Test fun aPhoneNeverOffersTheReopenStep() {
+        offerOverlayScreen()
+        assertTrue(!platform().hasReopenPermissionScreen(), "Phones reopen from the notification")
+    }
+
     @Test fun aRelativeRedirectOnLoopbackIsFollowedForTheFeed() {
         val platform = platform()
         val redirected = redirectUrl("/redirect/feed")

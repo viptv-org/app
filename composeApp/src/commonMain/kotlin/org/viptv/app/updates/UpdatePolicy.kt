@@ -33,20 +33,21 @@ fun showUpdatePrompt(status: UpdateStatus, allowed: Boolean, snoozedVersionCodes
     return allowed && feed.versionCode !in snoozedVersionCodes
 }
 
-fun showUpdatingScreen(status: UpdateStatus): Boolean = status is UpdateStatus.Installing || status is UpdateStatus.NeedsPermission
+fun showUpdatingScreen(status: UpdateStatus): Boolean = status is UpdateStatus.Installing || status is UpdateStatus.NeedsPermission ||
+    status is UpdateStatus.NeedsReopenPermission
 
 enum class UpdatingBack {
     Page,
     // The session is committing; Android cannot cancel it, so Back does nothing.
     Ignored,
-    // The permission step has not started the session: Back is Later, as on the prompt.
+    // The permission steps have not started the session: Back is Later, as on the prompt.
     Later,
 }
 
 // Nothing behind the Updating screen may take the press.
 fun updatingBack(status: UpdateStatus?): UpdatingBack = when (status) {
     is UpdateStatus.Installing -> UpdatingBack.Ignored
-    is UpdateStatus.NeedsPermission -> UpdatingBack.Later
+    is UpdateStatus.NeedsPermission, is UpdateStatus.NeedsReopenPermission -> UpdatingBack.Later
     else -> UpdatingBack.Page
 }
 
