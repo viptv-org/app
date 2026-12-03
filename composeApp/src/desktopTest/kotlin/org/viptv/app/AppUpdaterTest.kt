@@ -23,19 +23,22 @@ class AppUpdaterTest {
     private fun TestScope.updater(platform: FakeUpdatePlatform, origin: String? = "https://viptv.example"): AppUpdater =
         updater(platform) { updateFeedUrl(origin, null) }
 
+    private fun downloaded(code: Long) = FakeUpdatePlatform(feedJson(code)).apply { verified += code }
+
     private fun TestScope.updater(platform: FakeUpdatePlatform, feedUrl: () -> String?): AppUpdater {
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
         backgroundScope.coroutineContext[Job]!!.invokeOnCompletion { scope.cancel() }
         return AppUpdater(platform, scope, feedUrl)
     }
 
-    @Test fun launchChecksTheServerDownloadsQuietlyThenOffersTheUpdate() = runTest {
+    @Test fun launchChecksTheServerAndOffersTheUpdateWithoutDownloadingIt() = runTest {
         val platform = FakeUpdatePlatform(feedJson(1301))
         val updater = updater(platform)
         updater.foreground(playing = false)
         advanceUntilIdle()
         assertEquals(listOf("https://viptv.example/updates/android/update.json"), platform.fetched)
-        val status = assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertEquals(0, platform.downloads, "A check fetches only update.json")
+        val status = assertIs<UpdateStatus.Available>(updater.state.value.status)
         assertEquals("https://viptv.example/updates/android/viptv-1301.apk", status.feed.url)
         assertEquals(platform.now, platform.lastCheckMillis, "The hourly limit survives restarts")
         assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
@@ -62,7 +65,8 @@ class AppUpdaterTest {
         platform.now += 11 * minute
         updater.foreground(false); advanceUntilIdle()
         assertEquals(2, platform.fetched.size)
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
+        assertEquals(0, platform.downloads)
         assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
     }
 
@@ -102,7 +106,7 @@ class AppUpdaterTest {
         platform.now += 11 * minute
         updater.foreground(playing = true); advanceUntilIdle()
         assertEquals(1, platform.fetched.size)
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
         assertTrue(platform.installs.isEmpty())
     }
 
@@ -118,7 +122,8 @@ class AppUpdaterTest {
         platform.now += 1 + minute
         advanceTimeBy(1 + minute); runCurrent()
         assertEquals(2, platform.fetched.size)
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
+        assertEquals(0, platform.downloads, "The hourly check downloads nothing")
         assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
         ticks.cancel()
     }
@@ -159,7 +164,7 @@ class AppUpdaterTest {
         assertTrue(platform.fetched.isEmpty())
         updater.playingChanged(false); advanceUntilIdle()
         assertEquals(1, platform.fetched.size)
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
     }
 
     @Test fun theDownloadPausesWhileThePlayerIsOpenAndResumesAfter() = runTest {
@@ -167,6 +172,7 @@ class AppUpdaterTest {
         platform.downloadGate = CompletableDeferred()
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
+        updater.accept(); advanceUntilIdle()
         assertEquals(UpdateStatus.Downloading(parseUpdateFeed(feedJson(1301), "https://viptv.example/updates/android/update.json"), 50),
             updater.state.value.status)
         updater.playingChanged(true); advanceUntilIdle()
@@ -174,7 +180,7 @@ class AppUpdaterTest {
         platform.downloadGate = null
         updater.playingChanged(false); advanceUntilIdle()
         assertEquals(2, platform.downloads, "The platform resumes the partial file")
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertEquals(listOf(1301L), platform.installs.map { it.versionCode }, "The finished download installs")
     }
 
     @Test fun aDownloadPausedInThePlayerResumesWhenTheAppReturnsOutsideIt() = runTest {
@@ -182,16 +188,17 @@ class AppUpdaterTest {
         platform.downloadGate = CompletableDeferred()
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
+        updater.accept(); advanceUntilIdle()
         updater.playingChanged(true); advanceUntilIdle()
         platform.downloadGate = null
         updater.foreground(playing = false); advanceUntilIdle()
         updater.playingChanged(false); advanceUntilIdle()
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertEquals(1, platform.installs.size)
         assertEquals(2, platform.downloads)
     }
 
     @Test fun leavingAndroidsConfirmationWithoutAnAnswerLetsInstallRunAgain() = runTest {
-        val platform = FakeUpdatePlatform(feedJson(1301))
+        val platform = downloaded(1301)
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
         updater.install(); advanceUntilIdle()
@@ -208,22 +215,28 @@ class AppUpdaterTest {
         platform.downloadOutcomes += UpdateVerificationException("sha256 mismatch")
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
-        assertIs<UpdateStatus.Failed>(updater.state.value.status)
-        assertFalse(showUpdatePrompt(updater.state.value.status, true, emptySet()))
+        updater.accept(); advanceUntilIdle()
+        val failed = assertIs<UpdateStatus.Failed>(updater.state.value.status)
+        assertEquals(DOWNLOAD_DAMAGED_MESSAGE, failed.message)
+        assertTrue(showUpdatePrompt(failed, true, emptySet()), "The viewer who chose Update hears it failed")
         updater.install(); advanceUntilIdle()
         assertTrue(platform.installs.isEmpty())
+        updater.accept(); advanceUntilIdle()
+        assertEquals(2, platform.downloads, "Try again downloads it again")
+        assertEquals(1, platform.installs.size)
     }
 
     @Test fun aFailedDownloadRetriesWithBackoff() = runTest {
         val platform = FakeUpdatePlatform(feedJson(1301))
         repeat(2) { platform.downloadOutcomes += IllegalStateException("connection reset") }
         val updater = updater(platform)
-        updater.foreground(false)
+        updater.foreground(false); runCurrent()
+        updater.accept()
         advanceTimeBy(1); assertEquals(1, platform.downloads)
         advanceTimeBy(15_000); assertEquals(2, platform.downloads)
         advanceTimeBy(60_000); assertEquals(3, platform.downloads)
         advanceUntilIdle()
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertEquals(1, platform.installs.size)
     }
 
     @Test fun downloadsGiveUpAfterTheLastRetry() = runTest {
@@ -231,8 +244,11 @@ class AppUpdaterTest {
         repeat(4) { platform.downloadOutcomes += IllegalStateException("offline") }
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
+        updater.accept(); advanceUntilIdle()
         assertEquals(4, platform.downloads)
-        assertIs<UpdateStatus.Failed>(updater.state.value.status)
+        val failed = assertIs<UpdateStatus.Failed>(updater.state.value.status)
+        assertEquals(DOWNLOAD_FAILED_MESSAGE, failed.message)
+        assertEquals("Download update", updateActionLabel(failed))
     }
 
     @Test fun laterHidesThePromptForThisVersionOnly() = runTest {
@@ -241,6 +257,9 @@ class AppUpdaterTest {
         updater.foreground(false); advanceUntilIdle()
         updater.later()
         assertFalse(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
+        advanceUntilIdle()
+        assertEquals(0, platform.downloads, "Later downloads nothing")
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
         platform.feed = feedJson(1302); platform.now += hour
         updater.foreground(false); advanceUntilIdle()
         assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed), "A newer build asks again")
@@ -251,6 +270,8 @@ class AppUpdaterTest {
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
         assertTrue(updater.state.value.required)
+        assertIs<UpdateStatus.Available>(updater.state.value.status, "A required update still asks first")
+        assertEquals(0, platform.downloads)
         updater.later()
         assertFalse(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
         updater.foreground(false)
@@ -279,7 +300,7 @@ class AppUpdaterTest {
         assertTrue(updater.state.value.snoozed.isEmpty())
     }
 
-    @Test fun updateNowChecksTheFeedWhenNothingIsOffered() = runTest {
+    @Test fun updateNowChecksTheFeedAndDownloadsWhatItFinds() = runTest {
         val platform = FakeUpdatePlatform(feedJson(1300))
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
@@ -287,12 +308,12 @@ class AppUpdaterTest {
         platform.feed = feedJson(1301)
         updater.updateNow(); advanceUntilIdle()
         assertEquals(2, platform.fetched.size)
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
-        assertTrue(platform.installs.isEmpty(), "The prompt offers the build it just found")
+        assertEquals(1, platform.downloads, "The viewer already chose Update")
+        assertEquals(listOf(1301L), platform.installs.map { it.versionCode })
     }
 
     @Test fun installHandsTheVerifiedBuildToAndroid() = runTest {
-        val platform = FakeUpdatePlatform(feedJson(1301))
+        val platform = downloaded(1301)
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
         updater.install(); advanceUntilIdle()
@@ -306,7 +327,7 @@ class AppUpdaterTest {
     }
 
     @Test fun withoutTheInstallPermissionTheAppExplainsAndContinuesAfterTheViewerAllowsIt() = runTest {
-        val platform = FakeUpdatePlatform(feedJson(1301))
+        val platform = downloaded(1301)
         platform.installAllowed = false
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
@@ -322,7 +343,7 @@ class AppUpdaterTest {
     }
 
     @Test fun theUpdatingScreenCoversTheAppWhileTheSessionWritesThenWaitsForAndroid() = runTest {
-        val platform = FakeUpdatePlatform(feedJson(1301))
+        val platform = downloaded(1301)
         platform.installGate = CompletableDeferred()
         val updater = updater(platform)
         updater.foreground(playing = false); advanceUntilIdle()
@@ -339,7 +360,7 @@ class AppUpdaterTest {
     }
 
     @Test fun aReturnToTheAppDoesNotHideTheUpdatingScreenWhileTheSessionWrites() = runTest {
-        val platform = FakeUpdatePlatform(feedJson(1301))
+        val platform = downloaded(1301)
         platform.installGate = CompletableDeferred()
         val updater = updater(platform)
         updater.foreground(playing = false); advanceUntilIdle()
@@ -354,7 +375,7 @@ class AppUpdaterTest {
     }
 
     @Test fun cancellingOrFailingTheInstallTakesTheUpdatingScreenAway() = runTest {
-        val platform = FakeUpdatePlatform(feedJson(1301))
+        val platform = downloaded(1301)
         val updater = updater(platform)
         updater.foreground(playing = false); advanceUntilIdle()
         updater.install(); advanceUntilIdle()
@@ -372,7 +393,7 @@ class AppUpdaterTest {
     }
 
     @Test fun aStartedInstallCannotBeCancelledByBack() = runTest {
-        val platform = FakeUpdatePlatform(feedJson(1301))
+        val platform = downloaded(1301)
         val updater = updater(platform)
         updater.foreground(playing = false); advanceUntilIdle()
         updater.install(); advanceUntilIdle()
@@ -384,7 +405,7 @@ class AppUpdaterTest {
     }
 
     @Test fun thePermissionStepKeepsTheUpdatingScreenAndBackActsAsLater() = runTest {
-        val platform = FakeUpdatePlatform(feedJson(1301))
+        val platform = downloaded(1301)
         platform.installAllowed = false
         val updater = updater(platform)
         updater.foreground(playing = false); advanceUntilIdle()
@@ -410,7 +431,7 @@ class AppUpdaterTest {
     }
 
     @Test fun aFailedQuietCheckKeepsAReadyDownload() = runTest {
-        val platform = FakeUpdatePlatform(feedJson(1301))
+        val platform = downloaded(1301)
         val updater = updater(platform)
         updater.foreground(false); advanceUntilIdle()
         platform.fetchFails = true
@@ -427,7 +448,7 @@ class AppUpdaterTest {
         platform.fetchFails = false; platform.now += 60_000
         updater.foreground(false); advanceUntilIdle()
         assertEquals(2, platform.fetched.size, "Back online a minute later: checks again")
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
         assertEquals(platform.now, platform.lastCheckMillis)
     }
 
@@ -463,7 +484,7 @@ class AppUpdaterTest {
         var origin: String? = "https://viptv.example"
         val updater = updater(platform) { updateFeedUrl(origin, null) }
         updater.foreground(playing = false); advanceUntilIdle()
-        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
 
         platform.feed = feedJson(1302)
         origin = "https://other.example"
@@ -471,8 +492,8 @@ class AppUpdaterTest {
         updater.connectionChanged(); advanceUntilIdle()
 
         assertEquals("https://other.example/updates/android/update.json", platform.fetched.last())
-        val ready = assertIs<UpdateStatus.Ready>(updater.state.value.status)
-        assertEquals("https://other.example/updates/android/viptv-1302.apk", ready.feed.url)
+        val available = assertIs<UpdateStatus.Available>(updater.state.value.status)
+        assertEquals("https://other.example/updates/android/viptv-1302.apk", available.feed.url)
         assertTrue(null in platform.kept, "The old server's download is dropped")
     }
 
@@ -481,6 +502,9 @@ class AppUpdaterTest {
         var origin: String? = "https://viptv.example"
         val updater = updater(platform) { updateFeedUrl(origin, null) }
         updater.foreground(playing = false); advanceUntilIdle()
+        updater.accept(); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        platform.installResult!!(InstallResult.Cancelled)
         assertIs<UpdateStatus.Ready>(updater.state.value.status)
 
         origin = null
@@ -490,6 +514,93 @@ class AppUpdaterTest {
         assertTrue(null in platform.kept, "The download is dropped on sign-out")
         assertFalse(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
         updater.install(); advanceUntilIdle()
-        assertTrue(platform.installs.isEmpty(), "The old server's build cannot be installed")
+        assertEquals(1, platform.installs.size, "The old server's build cannot be installed")
+    }
+
+    @Test fun updateShowsTheDownloadAtOnceAndItsProgress() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1301))
+        platform.downloadGate = CompletableDeferred()
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.accept()
+        val started = assertIs<UpdateStatus.Downloading>(updater.state.value.status, "The tap shows the download before any work runs")
+        assertEquals(0, started.bytes)
+        assertTrue(showUpdatePrompt(started, true, updater.state.value.snoozed))
+        runCurrent()
+        assertEquals(50, assertIs<UpdateStatus.Downloading>(updater.state.value.status).bytes)
+        assertEquals("Downloading VIPTV 0.1.1301 · 50%", updateStatusLabel(updater.state.value.status))
+        assertEquals("Cancel download", updateActionLabel(updater.state.value.status))
+        platform.downloadGate!!.complete(Unit); advanceUntilIdle()
+        assertEquals(listOf(1301L), platform.installs.map { it.versionCode })
+        assertIs<UpdateStatus.Installing>(updater.state.value.status)
+    }
+
+    @Test fun hidingTheDownloadKeepsItRunningThenOffersInstall() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1301))
+        platform.downloadGate = CompletableDeferred()
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.accept(); runCurrent()
+        updater.later()
+        assertFalse(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
+        assertIs<UpdateStatus.Downloading>(updater.state.value.status)
+        platform.downloadGate!!.complete(Unit); advanceUntilIdle()
+        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+        assertTrue(platform.installs.isEmpty(), "A hidden download does not cover the app when it finishes")
+        assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed), "Update ready asks to install")
+    }
+
+    @Test fun cancellingTheDownloadStopsItAndPutsTheVersionOff() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1301))
+        platform.downloadGate = CompletableDeferred()
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.accept(); runCurrent()
+        updater.stopDownload()
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
+        assertFalse(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
+        platform.downloadGate!!.complete(Unit); advanceUntilIdle()
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
+        assertTrue(platform.installs.isEmpty())
+        assertEquals("Download update", updateActionLabel(updater.state.value.status))
+    }
+
+    @Test fun aFailedQuietCheckKeepsAnOfferedUpdate() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1301))
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        platform.fetchFails = true; platform.now += hour
+        updater.foreground(false); advanceUntilIdle()
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
+    }
+
+    @Test fun aCheckDuringTheDownloadLeavesItRunning() = runTest {
+        val platform = FakeUpdatePlatform(feedJson(1301))
+        platform.downloadGate = CompletableDeferred()
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.accept(); runCurrent()
+        updater.checkNow(); runCurrent()
+        assertIs<UpdateStatus.Downloading>(updater.state.value.status)
+        assertEquals(1, platform.downloads)
+    }
+
+    @Test fun aFileDamagedBeforeTheInstallIsDownloadedAgainOnTryAgain() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        platform.installFailure = UpdateVerificationException("changed on disk")
+        updater.install(); advanceUntilIdle()
+        val failed = assertIs<UpdateStatus.Failed>(updater.state.value.status)
+        assertTrue(failed.downloadAttempt)
+        platform.installFailure = null
+        updater.accept(); advanceUntilIdle()
+        assertEquals(1, platform.downloads)
+    }
+
+    @Test fun downloadSizesReadInMegabytes() {
+        assertEquals("98 MB", updateSizeLabel(98_400_000))
+        assertEquals("4.2 MB", updateSizeLabel(4_200_000))
+        assertEquals("0.1 MB", updateSizeLabel(100))
     }
 }

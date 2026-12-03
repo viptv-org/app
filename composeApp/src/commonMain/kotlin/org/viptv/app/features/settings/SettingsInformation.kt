@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.openAccountAuthorization
 import org.viptv.app.resources.Res
@@ -63,11 +64,15 @@ private fun AppUpdateSettings(updater: AppUpdater) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Version ${updates.versionName}", style = MaterialTheme.typography.titleMedium)
         Text(updateStatusLabel(updates.status), color = Palette.secondary)
-        Text(lastCheckLabel(updates.lastCheckMillis, updater.nowMillis()), color = Palette.tertiary)
         val status = updates.status
+        if (status is UpdateStatus.Downloading && !status.paused) {
+            LinearProgressIndicator(progress = { downloadPercent(status) / 100f }, color = Palette.accent, trackColor = Palette.raised,
+                drawStopIndicator = {}, modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().height(6.dp).testTag("about-update-progress"))
+        }
+        Text(lastCheckLabel(updates.lastCheckMillis, updater.nowMillis()), color = Palette.tertiary)
         val label = updateActionLabel(status)
         val enabled = status != UpdateStatus.Checking && status !is UpdateStatus.Installing
-        if (status.offeredFeed != null) Button(updater::settingsAction, enabled = enabled) { Text(label) }
+        if (updateActionProminent(status)) Button(updater::settingsAction, enabled = enabled) { Text(label) }
         else OutlinedButton(updater::settingsAction, enabled = enabled) { Text(label) }
     }
 }

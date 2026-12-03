@@ -28,7 +28,7 @@ class AppUpdateUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private val platform = FakeUpdatePlatform(feedJson(1301))
+    private val platform = FakeUpdatePlatform(feedJson(1301)).apply { verified += 1301 }
     private val updater = AppUpdater(platform, scope) { "https://viptv.example/updates/android/update.json" }
 
     @AfterTest fun close() { scope.cancel() }
@@ -42,11 +42,13 @@ class AppUpdateUiTest {
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
         fun shows(value: String) = nodes().any { value in text(it) }
         fun clickable(value: String) = nodes().any { it.config.contains(SemanticsActions.OnClick) && value in text(it) }
-        fun clickContaining(value: String) {
+        fun press(value: String) {
             val node = nodes().first { it.config.contains(SemanticsActions.OnClick) && (value in text(it) ||
                 it.children.any { child -> value in text(child) }) }
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); render()
+            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
         }
+        fun clickContaining(value: String) { press(value); render() }
+        fun renderOneFrame() = scene.render(frame++ * 16_666_667L).close()
         fun capture(name: String) {
             val dir = System.getenv("VIPTV_UPDATE_CAPTURE_DIR") ?: return
             File(dir).mkdirs()
@@ -243,7 +245,9 @@ class AppUpdateUiTest {
         }
     }
 
-    @Test fun tvAboutHasOneUpdateRowThatTurnsIntoInstall() {
+    @Test fun tvAboutHasOneUpdateRowThatDownloadsOnlyWhenChosen() {
+        platform.verified.clear()
+        platform.downloadGate = CompletableDeferred()
         Scene(1920, 1080) {
             ViptvTheme(television = true) { CompositionLocalProvider(LocalAppUpdater provides updater) {
                 TvAboutSettings(local = false, address = "https://viptv.example/", profileName = null, addonCount = 0, enabledCount = 0,
@@ -253,9 +257,97 @@ class AppUpdateUiTest {
             scene.render()
             assertTrue(scene.shows("0.1.300+aaaaaaa"))
             scene.clickContaining("Check for updates")
-            assertTrue(scene.shows("VIPTV 0.1.1301 is ready to install"))
-            scene.clickContaining("Install update")
-            assertEquals(1, platform.installs.size)
+            assertTrue(scene.shows("VIPTV 0.1.1301 is available · 0.1 MB"))
+            assertEquals(0, platform.downloads)
+            scene.clickContaining("Download update")
+            assertTrue(scene.shows("Downloading VIPTV 0.1.1301 · 50%"))
+            scene.clickContaining("Cancel download")
+            assertIs<UpdateStatus.Available>(updater.state.value.status)
+            assertTrue(platform.installs.isEmpty())
+        }
+    }
+
+    @Test fun phonesAskBeforeDownloadingAndShowProgressFromTheTap() {
+        platform.verified.clear()
+        platform.downloadGate = CompletableDeferred()
+        updater.foreground(playing = false)
+        assertIs<UpdateStatus.Available>(updater.state.value.status)
+        assertEquals(0, platform.downloads)
+        Scene(390, 844) { ViptvTheme { Updates(television = false) } }.use { scene ->
+            scene.render()
+            assertTrue(scene.shows("Update available"))
+            assertTrue(scene.shows("VIPTV 0.1.1301 is available. The download is 0.1 MB."))
+            scene.press("Update")
+            scene.renderOneFrame()
+            assertTrue(scene.shows("Downloading update"), "The tap shows the download in the next frame")
+            assertTrue(scene.nodes().any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null })
+            assertTrue(scene.shows("50%"))
+            scene.clickContaining("Hide")
+            assertFalse(scene.shows("Downloading update"), "Hide closes the prompt")
+            assertIs<UpdateStatus.Downloading>(updater.state.value.status, "and the download goes on")
+            platform.downloadGate!!.complete(Unit); scene.render()
+            assertTrue(scene.shows("Update ready"), "The hidden download asks to install once it finishes")
+        }
+    }
+
+    @Test fun phoneDownloadCancelStopsItWithoutInstalling() {
+        platform.verified.clear()
+        platform.downloadGate = CompletableDeferred()
+        updater.foreground(playing = false)
+        Scene(390, 844) { ViptvTheme { Updates(television = false) } }.use { scene ->
+            scene.render()
+            updater.accept(); scene.render()
+            scene.clickContaining("Cancel")
+            assertFalse(scene.shows("Downloading update"))
+            assertIs<UpdateStatus.Available>(updater.state.value.status)
+            platform.downloadGate!!.complete(Unit); scene.render()
+            assertTrue(platform.installs.isEmpty())
+        }
+    }
+
+    @Test fun theTvPromptAsksFirstThenShowsTheDownload() {
+        platform.verified.clear()
+        platform.downloadGate = CompletableDeferred()
+        updater.foreground(playing = false)
+        Scene(1920, 1080) { ViptvTheme(television = true) { Updates(television = true) } }.use { scene ->
+            scene.render()
+            assertTrue(scene.shows("Update available"))
+            scene.clickContaining("Update")
+            assertTrue(scene.shows("Downloading update"))
+            assertTrue(scene.clickable("Hide"))
+            platform.downloadGate!!.complete(Unit); scene.render()
+            assertEquals(listOf(1301L), platform.installs.map { it.versionCode }, "The accepted download installs when it finishes")
+            assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
+        }
+    }
+
+    @Test fun aRequiredUpdateStillAsksBeforeDownloading() {
+        platform.verified.clear()
+        platform.feed = feedJson(1301, minimum = 1301)
+        updater.foreground(playing = false)
+        Scene(390, 844) { ViptvTheme { Updates(television = false) } }.use { scene ->
+            scene.render()
+            assertTrue(scene.shows("Update required"))
+            assertTrue(scene.shows("This version is no longer supported."))
+            assertEquals(0, platform.downloads)
+        }
+    }
+
+    @Test fun phoneAboutShowsTheDownloadProgress() {
+        platform.verified.clear()
+        platform.downloadGate = CompletableDeferred()
+        updater.foreground(playing = false)
+        updater.accept()
+        Scene(390, 1200) {
+            ViptvTheme { CompositionLocalProvider(LocalAppUpdater provides updater) {
+                SettingsInformation("About", local = false, address = "https://viptv.example/")
+            } }
+        }.use { scene ->
+            scene.render()
+            assertTrue(scene.shows("Downloading VIPTV 0.1.1301 · 50%"))
+            assertTrue(scene.nodes().any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null })
+            scene.clickContaining("Cancel download")
+            assertIs<UpdateStatus.Available>(updater.state.value.status)
         }
     }
 
@@ -272,6 +364,7 @@ class AppUpdateUiTest {
             scene.clickContaining("Version")
             scene.capture("tv-about-build")
             assertTrue(scene.shows("VIPTV checks when you open the app or come back to it, never while you watch"))
+            assertTrue(scene.shows("downloads it only after you choose Update"))
         }
     }
 

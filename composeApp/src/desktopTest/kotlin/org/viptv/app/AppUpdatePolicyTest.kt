@@ -58,7 +58,9 @@ class AppUpdatePolicyTest {
         assertFalse(showUpdatePrompt(ready, allowed = false, snoozedVersionCodes = emptySet()), "Never over the player")
         assertFalse(showUpdatePrompt(ready, allowed = true, snoozedVersionCodes = setOf(1301)), "Later")
         assertTrue(showUpdatePrompt(ready, allowed = true, snoozedVersionCodes = setOf(1300)), "A newer build asks again")
-        assertFalse(showUpdatePrompt(UpdateStatus.Downloading(feed, 10), allowed = true, snoozedVersionCodes = emptySet()))
+        assertTrue(showUpdatePrompt(UpdateStatus.Available(feed), allowed = true, snoozedVersionCodes = emptySet()), "Asks before downloading")
+        assertTrue(showUpdatePrompt(UpdateStatus.Downloading(feed, 10), allowed = true, snoozedVersionCodes = emptySet()), "Shows the accepted download")
+        assertFalse(showUpdatePrompt(UpdateStatus.Downloading(feed, 10), allowed = true, snoozedVersionCodes = setOf(1301)), "Hidden")
     }
 
     @Test fun theUpdatingScreenTakesOverFromInstallAndBackIsIgnoredOnlyWhileCommitting() {

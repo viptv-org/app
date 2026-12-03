@@ -79,7 +79,7 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
         TvAboutPanel.Build -> AboutDialogFrame("Build", scale, dismiss) {
             val updates = LocalAppUpdater.current?.state?.collectAsState()?.value
             AboutParagraph("VIPTV ${updates?.versionName ?: VIPTV_VERSION}", scale)
-            AboutParagraph(if (updates != null) "Updates come from the server you are signed in to. VIPTV checks when you open the app or come back to it, never while you watch, downloads a new build quietly and asks before installing it."
+            AboutParagraph(if (updates != null) "Updates come from the server you are signed in to. VIPTV checks when you open the app or come back to it, never while you watch. When a new build is out it asks first and downloads it only after you choose Update."
                 else "Experimental native build. There is no update check in this build: updates are installed with a new build.",
                 scale, Palette.secondary)
             AboutParagraph("The application is licensed under the GNU General Public License v2. The bundled notices are listed under Open-source licences.",
