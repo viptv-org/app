@@ -15,6 +15,7 @@ import org.viptv.app.features.settings.TvDialogField
 import org.viptv.app.features.settings.TvDialogPanel
 import org.viptv.app.features.settings.rememberTvDialogStop
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.frameDelay
 import org.viptv.app.connection.Profile
 import org.viptv.app.theme.Palette
 
@@ -35,7 +36,7 @@ fun ProfilesScreen(
     val note = OFFLINE_PROFILES.takeIf { offline }
     var nudge by remember { mutableIntStateOf(0) }
     var emphasised by remember { mutableStateOf(false) }
-    LaunchedEffect(nudge) { if (nudge > 0) { kotlinx.coroutines.delay(NOTE_EMPHASIS_MILLIS); emphasised = false } }
+    LaunchedEffect(nudge) { if (nudge > 0) { frameDelay(NOTE_EMPHASIS_MILLIS); emphasised = false } }
     val fade by animateColorAsState(if (emphasised) Palette.text else Palette.secondary, tween(400))
     val noteColor = if (emphasised) Palette.text else fade
     val choose: (String) -> Unit = { id -> if (id in unavailable) { emphasised = true; nudge++ } else select(id) }
