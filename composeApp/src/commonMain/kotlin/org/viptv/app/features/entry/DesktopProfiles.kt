@@ -31,7 +31,7 @@ import org.viptv.app.components.OutlinedButton
 internal fun DesktopProfiles(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit,
-    add: () -> Unit, unavailable: Set<String> = emptySet(), note: String? = null,
+    add: () -> Unit, unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val count = profiles.size + if (local) 1 else 0
@@ -41,7 +41,7 @@ internal fun DesktopProfiles(
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (managing) "Manage profiles" else "Who's watching?", fontSize = 30.sp,
                 fontWeight = FontWeight.Bold)
-            note?.let { Text(it, Modifier.padding(top = 10.dp), color = Palette.secondary, fontSize = 15.sp) }
+            note?.let { Text(it, Modifier.padding(top = 10.dp), color = noteColor, fontSize = 15.sp) }
             Spacer(Modifier.height(32.dp))
             LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = side),
                 horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -73,7 +73,7 @@ private fun DesktopProfileTile(profile: Profile, busy: Boolean, available: Boole
     // The avatar border is the tile's focus treatment; Material's focus layer would paint a second, rectangular one around the column.
     OwnFocusTreatment { Column(Modifier.width(148.dp).alpha(if (available) 1f else UnavailableProfileAlpha)
         .focusRequester(focusRequester).onFocusChanged { focused = it.isFocused }
-        .pointerClickable(enabled = !busy && available, onClick = open), horizontalAlignment = Alignment.CenterHorizontally) {
+        .pointerClickable(enabled = !busy, onClick = open), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(148.dp).border(2.dp, if (focused) Palette.text else Color.Transparent,
             RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
             ProfileAvatar(profile, 140.dp, 22.dp)

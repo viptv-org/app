@@ -35,7 +35,7 @@ import org.viptv.app.components.IconButton
 internal fun MobileProfiles(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit,
-    back: (() -> Unit)? = null, add: () -> Unit, unavailable: Set<String> = emptySet(), note: String? = null,
+    back: (() -> Unit)? = null, add: () -> Unit, unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary,
 ) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp)) {
@@ -48,7 +48,7 @@ internal fun MobileProfiles(
         Text(if (managing) "Manage profiles" else "Who's watching?", Modifier.fillMaxWidth(),
             fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         note?.let { Text(it, Modifier.fillMaxWidth().padding(top = 10.dp, start = 24.dp, end = 24.dp),
-            color = Palette.secondary, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center) }
+            color = noteColor, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center) }
         error?.let { Text(it, Modifier.fillMaxWidth().padding(top = 8.dp, start = 24.dp, end = 24.dp),
             color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
         Spacer(Modifier.height(48.dp))
@@ -66,7 +66,7 @@ internal fun MobileProfiles(
 @Composable
 private fun MobileProfileTile(profile: Profile, busy: Boolean, available: Boolean, open: () -> Unit) {
     Column(Modifier.fillMaxWidth().alpha(if (available) 1f else UnavailableProfileAlpha)
-        .pointerClickable(enabled = !busy && available, onClick = open), horizontalAlignment = Alignment.CenterHorizontally) {
+        .pointerClickable(enabled = !busy, onClick = open), horizontalAlignment = Alignment.CenterHorizontally) {
         ProfileAvatar(profile, 120.dp, 22.dp)
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

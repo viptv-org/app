@@ -28,7 +28,7 @@ import org.viptv.app.components.dashedOutline
 @Composable
 internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit, add: () -> Unit,
-    unavailable: Set<String> = emptySet(), note: String? = null) {
+    unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary) {
     val first = remember { FocusRequester() }; val manageFocus = remember { FocusRequester() }
     var leftTile by remember { mutableStateOf<FocusRequester?>(null) }
     val arrivals = remember { mutableMapOf<String, Animatable<Float, AnimationVector1D>>() }
@@ -49,7 +49,7 @@ internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, 
         Text(if (managing) "Manage profiles" else "Who's watching?",
             Modifier.align(Alignment.TopCenter).padding(top = 220.dp * scale),
             fontSize = (56 * scale).sp, letterSpacing = (-1.12f * scale).sp, lineHeight = (64.4f * scale).sp, fontWeight = FontWeight.Bold)
-        note?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 304.dp * scale), color = Palette.secondary,
+        note?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 304.dp * scale), color = noteColor,
             fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp) }
         LazyRow(Modifier.align(Alignment.TopCenter).padding(top = 380.dp * scale)
             .widthIn(max = cardSize * count + 56.dp * scale * (count - 1).coerceAtLeast(0) + 8.dp * scale),
@@ -63,7 +63,7 @@ internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, 
                         .focusRequester(tile).focusProperties { if (local) down = manageFocus }
                         .onFocusChanged { if (it.isFocused) leftTile = tile }
                         .then(tvProfileArrival("profile:${profile.id}", index, scale, arrivals))
-                        .alpha(if (available) 1f else UnavailableProfileAlpha), !busy && available,
+                        .alpha(if (available) 1f else UnavailableProfileAlpha), !busy,
                     { if (managing) edit(profile.id) else select(profile.id) }) {
                     ProfileAvatar(profile, cardSize, 28.dp * scale)
                 }

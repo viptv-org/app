@@ -34,7 +34,7 @@ private val TileGap = 28.dp
 internal fun WideProfiles(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit, add: () -> Unit,
-    unavailable: Set<String> = emptySet(), note: String? = null,
+    unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val tiles = profiles.size + if (local) 1 else 0
@@ -44,7 +44,7 @@ internal fun WideProfiles(
             verticalArrangement = Arrangement.Center) {
             Text(if (managing) "Manage profiles" else "Who's watching?", fontSize = 44.sp, lineHeight = 51.sp,
                 letterSpacing = (-0.88).sp, fontWeight = FontWeight.Bold)
-            note?.let { Text(it, Modifier.padding(top = 12.dp), color = Palette.secondary, fontSize = 17.sp, lineHeight = 22.sp) }
+            note?.let { Text(it, Modifier.padding(top = 12.dp), color = noteColor, fontSize = 17.sp, lineHeight = 22.sp) }
             Spacer(Modifier.height(40.dp))
             LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = side),
                 horizontalArrangement = Arrangement.spacedBy(TileGap)) {
@@ -63,7 +63,7 @@ internal fun WideProfiles(
 
 @Composable
 private fun ProfileTile(profile: Profile, busy: Boolean, available: Boolean, open: () -> Unit) {
-    Column(Modifier.width(TileSize).alpha(if (available) 1f else UnavailableProfileAlpha).pointerClickable(enabled = !busy && available, role = Role.Button,
+    Column(Modifier.width(TileSize).alpha(if (available) 1f else UnavailableProfileAlpha).pointerClickable(enabled = !busy, role = Role.Button,
         shape = RoundedCornerShape(TileRadius), onClick = open), horizontalAlignment = Alignment.CenterHorizontally) {
         ProfileAvatar(profile, TileSize, TileRadius)
         Spacer(Modifier.height(12.dp))

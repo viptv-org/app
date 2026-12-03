@@ -59,14 +59,20 @@ class OfflineProfilePickerTest {
         }
     }
 
-    @Test fun midSessionOfflineDisablesEveryOtherProfileAndFocusesTheCurrentOneOnTv() {
+    @Test fun midSessionOfflineDimsEveryOtherProfileAndChoosingOneBrightensTheConnectionLine() {
         val state = ApplicationState(screen = Screen.Profiles, offline = true, selectedProfile = me.id, profiles = listOf(guest, me, kids))
         for (layout in layouts) picker(layout, state) { controller, scene ->
             val nodes = nodes(scene)
             assertTrue(nodes.any { text(it) == OFFLINE_PROFILES }, "$layout: says switching needs a connection")
+            assertTrue(brightNotePixels(scene) == 0, "$layout: the line starts in the secondary ink")
             for (other in listOf(guest, kids)) {
-                val tile = tile(nodes, other.name)
-                assertTrue(tile.config.contains(SemanticsProperties.Disabled), "$layout: ${other.name} is disabled offline")
+                val tile = tile(nodes(scene), other.name)
+                assertFalse(tile.config.contains(SemanticsProperties.Disabled), "$layout: ${other.name} still answers a tap")
+                tile.config[SemanticsActions.OnClick].action!!.invoke()
+                assertEquals(Screen.Profiles, controller.state.value.screen, "$layout: ${other.name} never switches offline")
+                assertTrue(brightNotePixels(scene) > 20, "$layout: choosing ${other.name} brightens the line on the next frame")
+                val deadline = System.nanoTime() + 5_000_000_000L
+                while (brightNotePixels(scene) > 0) { assertTrue(System.nanoTime() < deadline, "$layout: the line settles back"); Thread.sleep(16) }
             }
             if (layout.television) scene.renderUntil(what = "focus on the current profile") {
                 nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && labels(it).contains(me.name) }
@@ -106,6 +112,17 @@ class OfflineProfilePickerTest {
             scene.close()
             scope.cancel()
         }
+    }
+
+    private var clock = 0L
+    private fun brightNotePixels(scene: ImageComposeScene): Int {
+        val bounds = nodes(scene).first { text(it) == OFFLINE_PROFILES }.boundsInRoot
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        val shot = scene.render(++clock * 16_666_667L + 1_000_000_000_000L).use { org.jetbrains.skia.Bitmap.makeFromImage(it) }
+        var bright = 0
+        for (y in bounds.top.toInt() until bounds.bottom.toInt()) for (x in bounds.left.toInt() until bounds.right.toInt())
+            if ((shot.getColor(x, y) and 0xFF) > 0xD8) bright++
+        return bright
     }
 
     private fun tile(nodes: List<SemanticsNode>, name: String) =
