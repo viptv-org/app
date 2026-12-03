@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -33,6 +34,7 @@ private val TileGap = 28.dp
 internal fun WideProfiles(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit, add: () -> Unit,
+    unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val tiles = profiles.size + if (local) 1 else 0
@@ -42,11 +44,12 @@ internal fun WideProfiles(
             verticalArrangement = Arrangement.Center) {
             Text(if (managing) "Manage profiles" else "Who's watching?", fontSize = 44.sp, lineHeight = 51.sp,
                 letterSpacing = (-0.88).sp, fontWeight = FontWeight.Bold)
+            note?.let { Text(it, Modifier.padding(top = 12.dp), color = noteColor, fontSize = 17.sp, lineHeight = 22.sp) }
             Spacer(Modifier.height(40.dp))
             LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = side),
                 horizontalArrangement = Arrangement.spacedBy(TileGap)) {
                 items(profiles, key = { it.id }) { profile ->
-                    ProfileTile(profile, busy = busy, open = { if (managing) edit(profile.id) else select(profile.id) })
+                    ProfileTile(profile, busy = busy, available = profile.id !in unavailable, open = { if (managing) edit(profile.id) else select(profile.id) })
                 }
                 if (local) item(key = "add") { AddProfileTile(canAdd = !busy && profiles.size < ProfileLimit, add = add) }
             }
@@ -59,8 +62,8 @@ internal fun WideProfiles(
 }
 
 @Composable
-private fun ProfileTile(profile: Profile, busy: Boolean, open: () -> Unit) {
-    Column(Modifier.width(TileSize).pointerClickable(enabled = !busy, role = Role.Button,
+private fun ProfileTile(profile: Profile, busy: Boolean, available: Boolean, open: () -> Unit) {
+    Column(Modifier.width(TileSize).alpha(if (available) 1f else UnavailableProfileAlpha).pointerClickable(enabled = !busy, role = Role.Button,
         shape = RoundedCornerShape(TileRadius), onClick = open), horizontalAlignment = Alignment.CenterHorizontally) {
         ProfileAvatar(profile, TileSize, TileRadius)
         Spacer(Modifier.height(12.dp))

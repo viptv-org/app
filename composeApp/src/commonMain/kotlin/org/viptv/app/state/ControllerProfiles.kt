@@ -4,6 +4,10 @@ import org.viptv.app.connection.*
 
 fun ApplicationController.selectProfile(id: String) {
     if (mutable.value.busy || mutable.value.mutations.running(MutationKind.Profile)) return
+    if (mutable.value.offlinePicker) {
+        if (id == mutable.value.currentProfile?.id) navigate(Screen.Downloads, record = false)
+        return
+    }
     if (mutable.value.profiles.any { it.id == id && it.locked }) {
         updateState { next -> next.copy(screen = Screen.ProfilePin, profileToOpen = id, leavePinFrom = null, error = null) }
         return

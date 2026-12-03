@@ -34,6 +34,7 @@ import org.viptv.app.downloads.DownloadRecord
 import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
+import org.viptv.app.features.entry.UnavailableProfileAlpha
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
@@ -108,7 +109,7 @@ class OfflineArtworkTest {
             midSession.mutable.value = ApplicationState(screen = Screen.Profiles, selectedProfile = me.id, profiles = listOf(me, other), offline = true)
             for (layout in Layouts) {
                 render(coldOffline, layout, downloadsInks, "offline Downloads at $layout")
-                render(midSession, layout, pickerInks, "the offline profile picker at $layout")
+                render(midSession, layout, listOf(AvatarInk, dimmed(SecondAvatarInk)), "the offline profile picker at $layout")
             }
             assertTrue(requestsOnline == served.toMap(), "offline images came from the disk cache, not the server: $requestsOnline vs $served")
         } finally {
@@ -143,7 +144,7 @@ class OfflineArtworkTest {
 
     private fun count(pixels: Bitmap, colour: Int): Int {
         var found = 0
-        for (y in 0 until pixels.height step 2) for (x in 0 until pixels.width step 2) if (pixels.getColor(x, y) == colour) found++
+        for (y in 0 until pixels.height step 2) for (x in 0 until pixels.width step 2) if (near(pixels.getColor(x, y), colour)) found++
         return found
     }
 
@@ -171,12 +172,20 @@ class OfflineArtworkTest {
         override fun writeBook(text: String) { book = text }
     }
 
+    private fun near(a: Int, b: Int) = (0..16 step 8).all { shift -> kotlin.math.abs((a shr shift and 0xFF) - (b shr shift and 0xFF)) <= 3 }
+
     private companion object {
         val Layouts = listOf(390 to 844, 1280 to 800)
         val AvatarInk = 0xFFE01090.toInt()
         val SecondAvatarInk = 0xFF2090E0.toInt()
         val StillInk = 0xFF10D040.toInt()
         val PosterInk = 0xFFE0C010.toInt()
+        val Background = 0xFF0B0B0C.toInt()
+
+        fun dimmed(ink: Int): Int = (0..16 step 8).fold(0xFF shl 24) { colour, shift ->
+            val channel = ((ink shr shift and 0xFF) * UnavailableProfileAlpha + (Background shr shift and 0xFF) * (1 - UnavailableProfileAlpha)).toInt()
+            colour or (channel shl shift)
+        }
 
         fun png(colour: Int): ByteArray {
             val image = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB)
