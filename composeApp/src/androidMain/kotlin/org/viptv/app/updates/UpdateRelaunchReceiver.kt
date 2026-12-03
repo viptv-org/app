@@ -17,15 +17,12 @@ class UpdateRelaunchReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val application = context.applicationContext
+        if (!appOpened) reopen(application)
         val pending = goAsync()
-        val main = Handler(Looper.getMainLooper())
-        main.postDelayed({
-            if (!appOpened) reopen(application)
-            main.postDelayed({
-                if (!appOpened) notifyUpdated(application)
-                pending?.finish()
-            }, NOTIFY_AFTER_MILLIS)
-        }, REOPEN_AFTER_MILLIS)
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!appOpened) notifyUpdated(application)
+            pending?.finish()
+        }, NOTIFY_AFTER_MILLIS)
     }
 
     companion object {
@@ -38,8 +35,6 @@ class UpdateRelaunchReceiver : BroadcastReceiver() {
         const val CHANNEL = "app_updates"
         const val NOTIFICATION_ID = 1245
 
-        // Gives the installer's own status callback the first try, so the app opens once.
-        const val REOPEN_AFTER_MILLIS = 2_500L
         const val NOTIFY_AFTER_MILLIS = 2_000L
 
         @Volatile var appOpened = false
@@ -50,7 +45,7 @@ class UpdateRelaunchReceiver : BroadcastReceiver() {
             context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
         }
 
-        internal fun launchIntent(context: Context): Intent {
+        private fun launchIntent(context: Context): Intent {
             val application = context.applicationContext
             val launch = application.packageManager.getLaunchIntentForPackage(application.packageName)
                 ?: Intent(Intent.ACTION_MAIN).setClassName(application.packageName, MAIN_ACTIVITY)
@@ -58,7 +53,7 @@ class UpdateRelaunchReceiver : BroadcastReceiver() {
                 .putExtra(EXTRA_UPDATED_TO, installedVersionName(application))
         }
 
-        internal fun reopen(context: Context) {
+        private fun reopen(context: Context) {
             try {
                 context.startActivity(launchIntent(context))
             } catch (_: RuntimeException) {
@@ -66,7 +61,7 @@ class UpdateRelaunchReceiver : BroadcastReceiver() {
         }
 
         // Android 10 and later refuse to open an app from the background: the notification is the way back in.
-        internal fun notifyUpdated(context: Context) {
+        private fun notifyUpdated(context: Context) {
             val application = context.applicationContext
             if (Build.VERSION.SDK_INT >= 33 &&
                 application.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return

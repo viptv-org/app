@@ -46,7 +46,6 @@
         </service>
         <service android:name="org.viptv.app.downloads.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- app#139: Android replaced the app with a newer build; reopen it so the viewer lands back in VIPTV. -->
-        <activity android:name="org.viptv.app.updates.UpdateStatusActivity" android:exported="false" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay" />
         <receiver android:name="org.viptv.app.updates.UpdateRelaunchReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>

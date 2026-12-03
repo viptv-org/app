@@ -3,12 +3,10 @@ package org.viptv.app.updates
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.os.Looper
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -31,8 +29,6 @@ class UpdateRelaunchReceiverTest {
 
     @Test fun theReplacedAppIsReopenedWithTheNewVersion() {
         UpdateRelaunchReceiver().onReceive(application, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
-        assertNull(shadowOf(application).nextStartedActivity, "The installer's status callback gets the first try")
-        idle(UpdateRelaunchReceiver.REOPEN_AFTER_MILLIS)
         val launched = assertNotNull(shadowOf(application).nextStartedActivity, "VIPTV is not reopened after the update")
         assertEquals(UpdateRelaunchReceiver.MAIN_ACTIVITY, launched.component?.className)
         assertEquals(Intent.ACTION_MAIN, launched.action)
@@ -44,7 +40,7 @@ class UpdateRelaunchReceiverTest {
     @Test fun whereAndroidRefusesToReopenItANotificationOpensIt() {
         shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         UpdateRelaunchReceiver().onReceive(application, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
-        idle(UpdateRelaunchReceiver.REOPEN_AFTER_MILLIS + UpdateRelaunchReceiver.NOTIFY_AFTER_MILLIS)
+        idle(UpdateRelaunchReceiver.NOTIFY_AFTER_MILLIS)
         val notification = notifications.single()
         assertEquals("VIPTV updated", notification.extras.getString("android.title"))
         assertTrue(notification.extras.getString("android.text").orEmpty().startsWith("Tap to open VIPTV"))
@@ -53,15 +49,6 @@ class UpdateRelaunchReceiverTest {
         assertNotNull(open.getStringExtra(UpdateRelaunchReceiver.EXTRA_UPDATED_TO))
         UpdateRelaunchReceiver.opened(application)
         assertTrue(notifications.isEmpty(), "Opening the app clears it")
-    }
-
-    @Test fun theInstallerStatusOpensTheNewBuildAndPassesTheStatusOn() {
-        val status = Intent(application, UpdateStatusActivity::class.java).putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS)
-        val activity = Robolectric.buildActivity(UpdateStatusActivity::class.java, status).create().get()
-        assertTrue(activity.isFinishing)
-        assertEquals(installStatusAction(application), shadowOf(application).broadcastIntents.last().action)
-        val launched = assertNotNull(shadowOf(application).nextStartedActivity)
-        assertEquals(UpdateRelaunchReceiver.MAIN_ACTIVITY, launched.component?.className)
     }
 
     @Test fun otherBroadcastsDoNothing() {

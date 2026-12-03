@@ -1,7 +1,6 @@
 package org.viptv.app.updates
 
 import android.annotation.SuppressLint
-import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -10,7 +9,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import java.io.File
@@ -27,7 +25,7 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
     private val application = context.applicationContext
     private val preferences = application.getSharedPreferences("viptv.updates", Context.MODE_PRIVATE)
     internal val directory = File(application.filesDir, "updates")
-    private val installAction = installStatusAction(application)
+    private val installAction = application.packageName + ".UPDATE_INSTALL_STATUS"
     // Set where the install starts; the status receiver reads it on the main thread.
     @Volatile private var pendingResult: ((InstallResult) -> Unit)? = null
     private var receiverRegistered = false
@@ -118,7 +116,7 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
 
     override fun canInstall(): Boolean = application.packageManager.canRequestPackageInstalls()
 
-    // androidApp's manifest declares UpdateRelaunchReceiver for MY_PACKAGE_REPLACED and UpdateStatusActivity.
+    // androidApp's manifest declares UpdateRelaunchReceiver for MY_PACKAGE_REPLACED.
     override val relaunchesAfterUpdate: Boolean = true
 
     private fun permissionIntent() = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + application.packageName))
@@ -163,9 +161,8 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
                         session.fsync(output)
                     }
                     val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-                    // An activity, unlike a broadcast, may be allowed to open the new build once Android has replaced this process.
-                    val status = PendingIntent.getActivity(application, id, Intent(application, UpdateStatusActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or mutable, creatorMayStartActivities())
+                    val status = PendingIntent.getBroadcast(application, id, Intent(installAction).setPackage(application.packageName),
+                        PendingIntent.FLAG_UPDATE_CURRENT or mutable)
                     session.commit(status.intentSender)
                 }
             } catch (error: Exception) {
@@ -211,11 +208,6 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
         if (Build.VERSION.SDK_INT >= 33) application.registerReceiver(installStatus, filter, Context.RECEIVER_NOT_EXPORTED)
         else application.registerReceiver(installStatus, filter)
     }
-
-    // Android 14+ blocks the installer's activity start unless the creator opts in, even while VIPTV is on screen.
-    @Suppress("DEPRECATION")
-    private fun creatorMayStartActivities(): Bundle? = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic()
-        .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
 
     private fun apkFile(feed: UpdateFeed) = File(directory, "viptv-${feed.versionCode}-${feed.sha256.take(12)}.apk")
     private fun partialFile(feed: UpdateFeed) = File(directory, apkFile(feed).name + ".part")
