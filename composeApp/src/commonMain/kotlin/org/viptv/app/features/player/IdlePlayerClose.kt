@@ -11,6 +11,7 @@ import org.viptv.app.components.frameDelay
 
 internal const val IdlePlayerCloseMillis = 30 * 60_000L
 internal const val IdlePlayerClosedNotice = "Closed after 30 minutes paused"
+internal const val IdlePlayerInactiveNotice = "Closed after 30 minutes without activity"
 
 class PlayerIdle(private val now: () -> Long) {
     internal var inputs by mutableIntStateOf(0)

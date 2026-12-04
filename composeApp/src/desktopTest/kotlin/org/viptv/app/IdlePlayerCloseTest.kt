@@ -34,6 +34,7 @@ import org.viptv.app.connection.*
 import org.viptv.app.features.player.*
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.*
 import org.viptv.app.theme.Palette
@@ -123,11 +124,35 @@ class IdlePlayerCloseTest {
     private suspend fun pausedPlayer(controller: ApplicationController, host: ProgressHost): PlaybackInput {
         val input = PlaybackInput("attempt", "https://media.example/movie.mp4", profileId = "profile")
         controller.connection = host.remote
-        controller.mutable.value = ApplicationState(screen = Screen.Player, playback = input, sourceTitle = movie)
+        controller.mutable.value = ApplicationState(screen = Screen.Player, playback = input, sourceTitle = movie, presentation = shown)
         controller.lastProgress = PlayerFact.Progress(833_467, 1_440_000)
         controller.pausePlayback(); controller.progressJob?.join()
         return input
     }
+
+    private val shown = PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted)
+
+    private fun closedNotice(state: ApplicationState, buffering: Boolean = false): String? = runBlocking {
+        val controller = ApplicationController(this)
+        controller.mutable.value = state.copy(screen = Screen.Player, playback = PlaybackInput("attempt", "https://media.example/movie.mp4"))
+        controller.playerIdle.buffering = buffering
+        controller.closeIdlePlayer()
+        assertEquals(Screen.Home, controller.state.value.screen)
+        controller.state.value.notice?.text
+    }
+
+    @Test fun aPausedPlayerSaysItWasPaused() =
+        assertEquals("Closed after 30 minutes paused", closedNotice(ApplicationState(paused = true, presentation = shown)))
+
+    @Test fun aBufferingPlayerSaysItHadNoActivity() =
+        assertEquals("Closed after 30 minutes without activity", closedNotice(ApplicationState(presentation = shown), buffering = true))
+
+    @Test fun aPlayerBeforeItsFirstFrameSaysItHadNoActivity() =
+        assertEquals("Closed after 30 minutes without activity", closedNotice(ApplicationState(paused = true)))
+
+    @Test fun aFailedPlayerSaysItHadNoActivity() =
+        assertEquals("Closed after 30 minutes without activity",
+            closedNotice(ApplicationState(paused = true, presentation = shown, playbackFailure = PlaybackFailure.Failed)))
 
     @Test fun anAppReturningAfter30MinutesPausedLandsOnHomeWithOneSave() = runBlocking {
         ProgressHost().use { host ->
@@ -193,21 +218,22 @@ class IdlePlayerCloseTest {
         val dir = System.getenv("VIPTV_IDLE_CLOSE_CAPTURE_DIR") ?: return
         listOf(Triple("phone-390", 390 to 844, false), Triple("desktop-1280", 1280 to 800, false),
             Triple("desktop-1440", 1440 to 900, false), Triple("tv-1920", 1920 to 1080, true)).forEach { (name, size, tv) ->
-            listOf("before", "after").forEach { state ->
+            listOf("before", "after", "after-inactive").forEach { state ->
+                val closing = state != "before"
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
                 val controller = ApplicationController(scope)
-                controller.mutable.value = ApplicationState(screen = if (state == "after") Screen.Player else Screen.Home,
-                    selectedProfile = "1", profiles = listOf(Profile("1", "QA", null)), home = PreviewData.home, paused = true,
-                    playback = if (state == "after") PlaybackInput("attempt", "https://media.example/movie.mp4") else null)
-                if (state == "after") controller.closeIdlePlayer()
+                controller.mutable.value = ApplicationState(screen = if (closing) Screen.Player else Screen.Home,
+                    selectedProfile = "1", profiles = listOf(Profile("1", "QA", null)), home = PreviewData.home, paused = true, presentation = shown.takeIf { state != "after-inactive" },
+                    playback = if (closing) PlaybackInput("attempt", "https://media.example/movie.mp4") else null)
+                if (closing) controller.closeIdlePlayer()
                 val scene = ImageComposeScene(size.first, size.second, Density(if (tv) 2f else 1f)) {
                     App(television = tv, desktopChrome = name.startsWith("desktop"), providedController = controller, manageControllerLifecycle = false)
                 }
                 try {
                     var frame = 0L
                     repeat(90) { scene.render(frame++ * 16_666_667L).close() }
-                    if (state == "after") assertTrue(scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.any { node ->
-                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == IdlePlayerClosedNotice } })
+                    if (closing) assertTrue(scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.any { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == if (state == "after") IdlePlayerClosedNotice else IdlePlayerInactiveNotice } })
                     val image = scene.render(frame * 16_666_667L)
                     File(dir).mkdirs()
                     File(dir, "$state-$name.png").writeBytes(requireNotNull(image.encodeToData()).bytes)
