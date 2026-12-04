@@ -12,6 +12,7 @@ fun io.ktor.client.HttpClientConfig<*>.configureTransport() {
     install(HttpCookies)
     install(HttpTimeout) { requestTimeoutMillis = 15_000; connectTimeoutMillis = 8_000; socketTimeoutMillis = 15_000 }
     install(SSE)
+    sendViptvClientHeader()
     // Add-on endpoints redirect with 307s: refusing to follow them leaves titles with no art, episodes or Play.
     followRedirects = true
 }
