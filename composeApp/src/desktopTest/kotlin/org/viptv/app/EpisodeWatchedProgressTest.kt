@@ -53,17 +53,18 @@ class EpisodeWatchedProgressTest {
         val controller = ApplicationController(scope, Store(), downloads = engine)
         var now = FakeDownloads.NOW
 
+        val client = HttpClient(MockEngine { request ->
+            if (request.method == HttpMethod.Put && request.url.encodedPath.endsWith("/progress")) {
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                val record = Json.decodeFromJsonElement<PlaybackRecord>(body.getValue("record"))
+                writes += Write(record.identity.episode!!.episode, record.position_millis, body.getValue("ended").jsonPrimitive.boolean, record.updated_at_millis)
+                if (record.identity.episode!!.episode == holdEpisode) { held.complete(Unit); release.await() }
+                if (rejectNext.compareAndSet(true, false)) { return@MockEngine respondError(HttpStatusCode.BadRequest) }
+                respond("{\"ok\":true}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            } else respondError(HttpStatusCode.NotFound)
+        }) { configureTransport() }
+
         init {
-            val client = HttpClient(MockEngine { request ->
-                if (request.method == HttpMethod.Put && request.url.encodedPath.endsWith("/progress")) {
-                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
-                    val record = Json.decodeFromJsonElement<PlaybackRecord>(body.getValue("record"))
-                    writes += Write(record.identity.episode!!.episode, record.position_millis, body.getValue("ended").jsonPrimitive.boolean, record.updated_at_millis)
-                    if (record.identity.episode!!.episode == holdEpisode) { held.complete(Unit); release.await() }
-                    if (rejectNext.compareAndSet(true, false)) { return@MockEngine respondError(HttpStatusCode.BadRequest) }
-                    respond("{\"ok\":true}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
-                } else respondError(HttpStatusCode.NotFound)
-            }) { configureTransport() }
             controller.connection = RemoteConnection("https://watch.example", Store(), client, browserMode = true)
             controller.clockMillis = { now }
         }
@@ -97,6 +98,31 @@ class EpisodeWatchedProgressTest {
         assertEquals(1, writes.size)
         assertEquals(STALE, writes.single().position)
         assertEquals(observedAt, writes.single().atMillis)
+    }
+
+    @Test fun pausedPlayerWakingAcrossReauthsAndReopensNeverResendsItsPosition() = scenario {
+        play(16)
+        at(STALE)
+        controller.saveProgress(false)?.join()
+        repeat(40) {
+            now += 80 * 60_000
+            controller.connection = RemoteConnection("https://watch.example", Store(), client, browserMode = true)
+            val reopened = play(16)
+            repeat(7) { now += 15_000; controller.observePlaybackFor(reopened, PlayerFact.Progress(STALE, DURATION)); controller.saveProgress(false)?.join() }
+            controller.suspendPlayback()
+        }
+        controller.closePlayer()
+        assertEquals(listOf(STALE), settled().map { it.position })
+    }
+
+    @Test fun anotherTitleAtTheSamePositionIsStillWritten() = scenario {
+        play(16)
+        at(STALE)
+        controller.saveProgress(false)?.join()
+        play(17)
+        at(STALE)
+        controller.saveProgress(false)?.join()
+        assertEquals(listOf(16L, 17L), settled().map { it.episode })
     }
 
     @Test fun aRejectedWriteDoesNotSuppressTheFinalWriteAtTheSamePosition() = scenario {

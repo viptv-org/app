@@ -94,12 +94,18 @@ internal fun ApplicationController.progressEventAtMillis(): Long = progressObser
 
 internal val PROGRESS_SAVE_INTERVAL = 15.seconds
 
+internal data class SentProgress(val profileId: String?, val title: String, val positionMillis: Long)
+
+private fun sentProgress(input: PlaybackInput, card: Card?, positionMillis: Long): SentProgress? =
+    card?.let { SentProgress(input.profileId, cardLookupKey(it), positionMillis) }
+
 internal fun ApplicationController.saveProgress(completed: Boolean, final: Boolean = false): Job? {
     val input=mutable.value.playback ?: return null
     if (input.live) return null
     val observed = lastProgress ?: return null
-    if (!completed && progressWritten?.let { it.first === input && it.second == observed.positionMillis } == true) return null
-    if (input.downloadId() != null && !downloadsOnline()) return saveDownloadProgress(input, completed)?.also { progressWritten = input to observed.positionMillis }
+    val unchanged = sentProgress(input, mutable.value.sourceTitle, observed.positionMillis)
+    if (!completed && unchanged != null && unchanged == progressWritten) return null
+    if (input.downloadId() != null && !downloadsOnline()) return saveDownloadProgress(input, completed)?.also { progressWritten = unchanged }
     val sourceTitle=mutable.value.sourceTitle ?: return null
     val parent = mutable.value.detail?.item?.takeIf {
         it.identity.id == sourceTitle.parent_identity?.id && it.identity.kind == sourceTitle.parent_identity?.kind && it.metadata_origin == sourceTitle.metadata_origin
@@ -136,7 +142,7 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite): E
             else requireNotNull(write.remote).recordProgress(write.input, write.card, write.positionMillis, write.durationMillis, ended = write.completed, eventAtMillis = write.atMillis)
             write.input.profileId?.let { profile -> downloadEngine?.supersedeProgress(profile, write.card.identity, write.atMillis) }
         } }
-        progressWritten = write.input to write.positionMillis
+        progressWritten = sentProgress(write.input, write.card, write.positionMillis)
         null
     }
     catch (error: CancellationException) { if (error is TimeoutCancellationException) error else throw error }
