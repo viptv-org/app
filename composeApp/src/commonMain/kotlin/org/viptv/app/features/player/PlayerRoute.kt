@@ -37,6 +37,8 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
             subtitle = "S${episode.seasonNumber()} E${episode.episode} · ${card.title}") else card
     }
     LaunchedEffect(state.sourceTitle) { controller.stillWatching.playing(state.sourceTitle) }
+    IdlePlayerClose(controller.playerIdle, state.paused, presented = state.presentation != null,
+        failed = state.playbackFailure != null, close = controller::closeIdlePlayer)
     val devicePlayback = rememberDevicePlaybackState().value
     val show = state.sourceTitle?.parent_identity?.let { parent ->
         detail?.item?.takeIf { sameLookupIdentity(it.identity, parent) }?.title

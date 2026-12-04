@@ -21,6 +21,7 @@ fun ApplicationController.appForeground(foreground: Boolean) {
     freshness.foreground(foreground)
     freshnessWatcher?.cancel(); freshnessWatcher = null
     if (!foreground) return
+    closeIdlePlayerOnReturn()
     freshen()
     freshnessWatcher = scope.launch { while (isActive) { delay(Freshness.TICK); freshnessTick() } }
 }

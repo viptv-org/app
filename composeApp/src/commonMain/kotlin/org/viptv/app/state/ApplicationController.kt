@@ -50,6 +50,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     @Volatile internal var generation = 0L
     internal var lastSearchedTerm: String? = null
     internal val stillWatching = org.viptv.app.features.player.StillWatching()
+    internal val playerIdle = org.viptv.app.features.player.PlayerIdle { clockMillis() }
     private val runGate = SynchronizedObject()
     internal var navigationGeneration = 0L
     internal var pageRequestJob: Job? = null
