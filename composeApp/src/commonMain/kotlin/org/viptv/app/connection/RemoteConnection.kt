@@ -100,7 +100,7 @@ open class RemoteConnection(
         accountRole = role
         accountOwner = role == "owner"
     }
-    internal val origin = validatedRemoteOrigin(rawOrigin)
+    internal val origin = validatedRemoteOrigin(rawOrigin).also(ViptvClientIdentity::registerServer)
     private val client = client ?: platformClient()
     private var csrf: String? = null
     private var accessToken: String? = null

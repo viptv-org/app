@@ -1,7 +1,10 @@
 package org.viptv.experiment
 
 import android.app.Application
+import android.content.res.Configuration
 import android.os.Build
+import org.viptv.app.connection.ClientPlatform
+import org.viptv.app.connection.ViptvClientIdentity
 import org.viptv.app.crash.AndroidCrashReports
 import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.CrashReport
@@ -13,6 +16,8 @@ import org.viptv.app.state.SourceMemory
 class ViptvApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        val television = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+        ViptvClientIdentity.install(if (television) ClientPlatform.AndroidTv else ClientPlatform.AndroidPhone, BuildConfig.VERSION_NAME)
         AndroidCrashReports.attach(this)
         AndroidSourceMemory.attach(this)
         AndroidTimeOfDay.attach(this)
