@@ -10,6 +10,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
+import org.viptv.app.EngineRequests
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -22,7 +23,7 @@ class ClientIdentityHeaderTest {
         override suspend fun clear() {}
     }
 
-    private val seen = mutableListOf<Pair<String, String?>>()
+    private val seen = EngineRequests<Pair<String, String?>>()
 
     private fun sharedClient() = HttpClient(MockEngine { request ->
         seen += request.url.toString() to request.headers[VIPTV_CLIENT_HEADER]
@@ -48,11 +49,12 @@ class ClientIdentityHeaderTest {
 
         val expected = ViptvClientIdentity.value
         assertTrue(Regex("desktop-(linux|macos|windows)/[0-9A-Za-z.+-]{1,40}").matches(expected), expected)
-        val ours = seen.filter { it.first.lowercase().startsWith("https://header-check.example:8443/") }
-        assertEquals(5, ours.size, seen.toString())
+        val recorded = seen.snapshot()
+        val ours = recorded.filter { it.first.lowercase().startsWith("https://header-check.example:8443/") }
+        assertEquals(5, ours.size, recorded.toString())
         ours.forEach { assertEquals(expected, it.second, it.first) }
-        val others = seen - ours.toSet()
-        assertEquals(4, others.size, seen.toString())
+        val others = recorded - ours.toSet()
+        assertEquals(4, others.size, recorded.toString())
         others.forEach { assertNull(it.second, it.first) }
     }
 
