@@ -22,7 +22,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     val detail = state.detail
     val loaded = (detail?.episodes ?: state.downloadedEpisodes(state.sourceTitle)) + state.playbackSeason
     val episodes = playerEpisodes(state.sourceTitle, loaded)
-    val nextEpisode = nextEpisodeAfter(state.sourceTitle, loaded) ?: state.nextEpisode
+    val nextEpisode = state.nextEpisode ?: nextEpisodeAfter(state.sourceTitle, loaded)
     LaunchedEffect(state.playback, state.selectedProfile, state.sourceTitle?.identity, state.sourceTitle?.provider_id, state.sourceTitle?.parent_identity) {
         controller.loadNextEpisode()
         controller.loadPlaybackSeason()

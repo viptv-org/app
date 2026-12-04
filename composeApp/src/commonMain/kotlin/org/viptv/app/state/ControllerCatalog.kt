@@ -511,8 +511,10 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
         val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability).copy(
             reuse = if (activeReuse != null) sourceMemory.context(profile, card) else SourceReuseContext())
         val preferences = mutable.value.preferences?.preferences
+        val discoveryStarted = kotlin.time.TimeSource.Monotonic.markNow()
         coroutineScope {
             var started = false
+            var latest: RankedSources? = null
 
             fun targetFor(ranked: RankedSources): SourceCandidate? {
                 val remembered = activeReuse?.let { if (ranked.reuseSupported) ranked.reuseIds.firstOrNull()?.let { id -> ranked.rows.find { it.id == id } } else if (device != null) ranked.matchingSource(it) else null }
@@ -523,11 +525,14 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
 
             var discoveryComplete = false
             fun consider(ranked: RankedSources) {
+                latest = ranked
                 if (started || generation != operation || sourcesScrolled || sourcesManualSelection || sourceMemory.revision != memoryRevision) return
+                val early = if (activeReuse == null && !ranked.bestMatchFullyMatches && !discoveryComplete && targetFor(ranked) != null &&
+                    discoveryStarted.elapsedNow().inWholeMilliseconds >= bestMatchGraceMillis) ranked.instantTarget(preferences?.max_quality_height) else null
                 val ready = if (activeReuse != null) !ranked.reuseSupported || ranked.reuseReady
-                    else ranked.bestMatchFullyMatches
+                    else ranked.bestMatchFullyMatches || early != null
                 if (!ready && !discoveryComplete) return
-                val target = targetFor(ranked) ?: return
+                val target = early ?: targetFor(ranked) ?: return
                 started = true
                 startBestMatch(ranked, target, context.takeIf { activeReuse != null }, startOver = takeStartOver())
             }
@@ -547,6 +552,7 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
                     }
                     if (!ranking.failed) consider(ranked)
                 })
+            val grace = launch { delay(bestMatchGraceMillis); if (!ranking.failed) latest?.let(::consider) }
             val observed: (SourcesOutcome) -> Unit = { outcome ->
                 phase = outcome.discoveryPhase ?: phase
                 if (generation == operation) updateState { it.copy(sourceProducers = producersLabelled(outcome.producers)) }
@@ -555,11 +561,12 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             val outcome = try {
                 device?.discoverSources(profile, card, context, observed) ?: requireNotNull(remote).sources(card, context.reuse, context.device, publish = observed)
             } catch (deadline: TimeoutCancellationException) {
-                ranking.finish(); throw deadline
+                grace.cancel(); ranking.finish(); throw deadline
             }
             phase = outcome.discoveryPhase ?: phase
             ranking.arrived(outcome.candidates)
             val finalRanking = ranking.finish()?.copy(discoveryPhase = phase)
+            grace.cancel()
             discoveryComplete = true
             finalRanking?.let(::consider)
             if (generation != operation) return@coroutineScope

@@ -5,6 +5,14 @@ import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlaybackTracks
 import org.viptv.engine.wire.SourceCandidate
+import org.viptv.app.features.sources.CacheKind
+import org.viptv.app.features.sources.cacheStatus
+
+internal const val BEST_MATCH_GRACE_MILLIS = 2_500L
+
+internal fun RankedSources.instantTarget(preferredHeight: Int?): SourceCandidate? =
+    groups.bestMatches.asSequence().mapNotNull { id -> rows.firstOrNull { it.id == id } }
+        .firstOrNull { it.cacheStatus()?.kind == CacheKind.Instant && (preferredHeight == null || it.quality_height == preferredHeight.toLong()) }
 
 internal fun ApplicationController.startBestMatch(ranked: RankedSources, target: SourceCandidate, context: RankingContext? = null, startOver: Boolean = false) {
     mutable.value.sourceTitle?.let(::completedDownloadFor)?.let { playDownload(it, startOver); return }

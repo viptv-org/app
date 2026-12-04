@@ -21,8 +21,11 @@ class NextEpisodePlaybackTest {
         val listening = CompletableDeferred<Unit>()
         var holdOpen = false
         var holdSources = false
+        var publishFirst = false
+        var fully = true
 
         override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
+            if (publishFirst) publish(SourcesOutcome(rows))
             listening.complete(Unit)
             if (holdSources) releasing.await()
             publish(SourcesOutcome(rows))
@@ -31,7 +34,7 @@ class NextEpisodePlaybackTest {
 
         override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources {
             val ranked = sources.sortedByDescending { it.quality_height }
-            return RankedSources(ranked, interimSourceGroups(ranked), bestMatchFullyMatches = true)
+            return RankedSources(ranked, interimSourceGroups(ranked), bestMatchFullyMatches = fully)
         }
 
         override suspend fun openSource(id: String): PlaybackInput {
@@ -65,7 +68,18 @@ class NextEpisodePlaybackTest {
         while (true) { val job = controller.job ?: return; job.join(); if (controller.job === job) return }
     }
 
-    @Test fun theNextEpisodePlaysWhateverTheDefaultSourceSays() = transition("ask") { controller, device ->
+    @Test fun alwaysAskOpensThePickerForTheNextEpisode() = transition("ask") { controller, device ->
+        controller.observePlaybackFor(requireNotNull(controller.state.value.playback), PlayerFact.Progress(600_000, 1_800_000))
+        controller.playEpisode(episode(25))
+        settle(controller)
+        assertTrue(device.opened.isEmpty(), "A profile that always asks chooses the next episode's source")
+        assertEquals(Screen.Sources, controller.state.value.screen)
+        assertNull(controller.state.value.playback)
+        assertEquals(episode(25), controller.state.value.sourceTitle)
+        assertEquals(listOf(1_800_000L to "episode-24"), device.recorded, "Accepting the next episode records the outgoing one as watched")
+    }
+
+    @Test fun theNextEpisodeStartsOnItsOwnForBestMatchProfiles() = transition("best") { controller, device ->
         controller.observePlaybackFor(requireNotNull(controller.state.value.playback), PlayerFact.Progress(600_000, 1_800_000))
         controller.playEpisode(episode(25))
         settle(controller)
@@ -76,7 +90,7 @@ class NextEpisodePlaybackTest {
         assertEquals(listOf(1_800_000L to "episode-24"), device.recorded, "Accepting the next episode records the outgoing one as watched")
     }
 
-    @Test fun theNextEpisodeShowsStartupProgressOnThePlayerWhileSourcesResolve() = transition("ask", holdSources = true) { controller, device ->
+    @Test fun theNextEpisodeShowsStartupProgressOnThePlayerWhileSourcesResolve() = transition("best", holdSources = true) { controller, device ->
         controller.playEpisode(episode(25))
         val pressed = controller.state.value
         assertEquals(Screen.Player, pressed.screen, "Next keeps the player on screen in the same frame")
@@ -91,6 +105,36 @@ class NextEpisodePlaybackTest {
         assertEquals("next-best", controller.state.value.playback?.id)
     }
 
+    private val instantRows = listOf(SourceCandidate("plain", "addon:plain", "Plain", quality_height = 720),
+        SourceCandidate("best", "addon:best", "Best", quality_height = 1080, delivery = "direct"))
+
+    private suspend fun slowAddon(controller: ApplicationController, device: Device, preferred: Int? = null) {
+        device.publishFirst = true; device.fully = false
+        controller.bestMatchGraceMillis = 400
+        controller.mutable.value = controller.mutable.value.copy(preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best", max_quality_height = preferred)))
+        controller.playEpisode(episode(25))
+        withTimeout(5_000) { device.listening.await() }
+    }
+
+    @Test fun anInstantMatchStartsAfterTheGraceWithoutWaitingForASlowAddon() = transition("best", rows = instantRows, holdSources = true) { controller, device ->
+        slowAddon(controller, device, preferred = 1080)
+        delay(150)
+        assertTrue(device.opened.isEmpty(), "Within the grace period the best match may still improve")
+        withTimeout(5_000) { while (device.opened.isEmpty()) delay(10) }
+        assertEquals(listOf("best"), device.opened, "The instant row at the preferred quality starts while an add-on is still answering")
+        assertFalse(device.releasing.isCompleted)
+    }
+
+    @Test fun withoutAnInstantMatchAtThePreferredQualityTheStartWaitsForDiscovery() = transition("best", rows = instantRows, holdSources = true) { controller, device ->
+        slowAddon(controller, device, preferred = 2160)
+        delay(1_200)
+        assertTrue(device.opened.isEmpty(), "No instant row at 4K: the start waits for the slow add-on")
+        assertEquals(Screen.Player, controller.state.value.screen)
+        device.releasing.complete(Unit)
+        settle(controller)
+        assertEquals(listOf("best"), device.opened, "The end of discovery starts the best match")
+    }
+
     @Test fun bestMatchProfilesStartTheNextEpisodeTheSameWay() = transition("best") { controller, device ->
         controller.playEpisode(episode(25))
         settle(controller)
@@ -98,8 +142,8 @@ class NextEpisodePlaybackTest {
         assertEquals(Screen.Player, controller.state.value.screen)
     }
 
-    @Test fun disablingRememberedReuseStillStartsTheResolvedSuccessor() = transition("ask") { controller, device ->
-        controller.mutable.value = controller.mutable.value.copy(preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask", remembered_source_reuse = false)))
+    @Test fun disablingRememberedReuseStillStartsTheResolvedSuccessor() = transition("best") { controller, device ->
+        controller.mutable.value = controller.mutable.value.copy(preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best", remembered_source_reuse = false)))
         controller.playEpisode(episode(25))
         settle(controller)
         assertEquals(listOf("best"), device.opened)
@@ -128,7 +172,7 @@ class NextEpisodePlaybackTest {
         }
     }
 
-    @Test fun withoutASourceThePickerStaysUsableAndPlaysNothing() = transition("ask", rows = emptyList()) { controller, device ->
+    @Test fun withoutASourceThePickerStaysUsableAndPlaysNothing() = transition("best", rows = emptyList()) { controller, device ->
         controller.playEpisode(episode(25))
         settle(controller)
         assertTrue(device.opened.isEmpty(), "Nothing plays without a source")
@@ -139,17 +183,17 @@ class NextEpisodePlaybackTest {
         assertNull(controller.state.value.error)
     }
 
-    @Test fun backingOutOfTheTransitionPlaysNothing() = transition("ask", holdSources = true) { controller, device ->
+    @Test fun backingOutOfTheTransitionPlaysNothing() = transition("best", holdSources = true) { controller, device ->
         controller.playEpisode(episode(25))
         withTimeout(5_000) { device.listening.await() }
-        controller.backSources()
+        controller.closePlayer()
         device.releasing.complete(Unit)
         settle(controller)
         assertTrue(device.opened.isEmpty(), "The viewer left the picker before a source opened")
         assertNull(controller.state.value.playback)
     }
 
-    @Test fun anOpenThatOutlivesItsProfileNeverStartsThatEpisode() = transition("ask", holdOpen = true) { controller, device ->
+    @Test fun anOpenThatOutlivesItsProfileNeverStartsThatEpisode() = transition("best", holdOpen = true) { controller, device ->
         controller.playEpisode(episode(25))
         withTimeout(5_000) { while (device.opened.isEmpty()) delay(5) }
         controller.mutable.value = controller.mutable.value.copy(selectedProfile = "other")
@@ -159,7 +203,7 @@ class NextEpisodePlaybackTest {
         assertNotEquals(Screen.Player, controller.state.value.screen)
     }
 
-    @Test fun anOpenForATitleThatChangedMeanwhileNeverStartsPlayback() = transition("ask", holdOpen = true) { controller, device ->
+    @Test fun anOpenForATitleThatChangedMeanwhileNeverStartsPlayback() = transition("best", holdOpen = true) { controller, device ->
         controller.playEpisode(episode(25))
         withTimeout(5_000) { while (device.opened.isEmpty()) delay(5) }
         controller.mutable.value = controller.mutable.value.copy(sourceTitle = episode(9))
