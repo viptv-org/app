@@ -21,6 +21,8 @@ import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.viptv.app.connection.VIPTV_CLIENT_HEADER
+import org.viptv.app.connection.ViptvClientIdentity
 
 class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
     private val application = context.applicationContext
@@ -248,6 +250,7 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
             val connection = (URL(current).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000; readTimeout = 30_000; instanceFollowRedirects = false
             }
+            ViptvClientIdentity.headerFor(current)?.let { connection.setRequestProperty(VIPTV_CLIENT_HEADER, it) }
             configure(connection)
             val code = try { connection.responseCode } catch (error: IOException) { connection.disconnect(); throw error }
             if (code !in 300..399) return connection

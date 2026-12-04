@@ -1,0 +1,64 @@
+package org.viptv.app.connection
+
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.plugins.api.Send
+import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.http.Url
+import kotlinx.atomicfu.atomic
+import kotlinx.atomicfu.update
+import org.viptv.app.features.settings.VIPTV_VERSION
+
+const val VIPTV_CLIENT_HEADER = "X-VIPTV-Client"
+
+enum class ClientPlatform(val wire: String) {
+    AndroidPhone("android-phone"),
+    AndroidTv("android-tv"),
+    DesktopWindows("desktop-windows"),
+    DesktopMacos("desktop-macos"),
+    DesktopLinux("desktop-linux"),
+    Ios("ios"),
+    Web("web"),
+}
+
+internal expect fun defaultClientPlatform(): ClientPlatform
+
+object ViptvClientIdentity {
+    private val identity = atomic<String?>(null)
+    private val origins = atomic(emptySet<String>())
+
+    val value: String get() = identity.value ?: clientIdentity(defaultClientPlatform(), VIPTV_VERSION)
+
+    fun install(platform: ClientPlatform, version: String) {
+        identity.value = clientIdentity(platform, version)
+    }
+
+    internal fun registerServer(origin: String) {
+        val key = originKey(origin) ?: return
+        origins.update { it + key }
+    }
+
+    fun headerFor(url: String): String? = originKey(url)?.takeIf { it in origins.value }?.let { value }
+}
+
+internal fun clientIdentity(platform: ClientPlatform, version: String): String {
+    val clean = version.filter { it.isLetterOrDigit() && it.code < 128 || it in ".+-" }.take(40)
+    return platform.wire + "/" + clean.ifEmpty { "unknown" }
+}
+
+private fun originKey(url: String): String? = try {
+    Url(url).let { "${it.protocol.name}://${it.host.lowercase()}:${it.port}" }
+} catch (_: Exception) {
+    null
+}
+
+private val ViptvClientHeader = createClientPlugin("ViptvClientHeader") {
+    on(Send) { request ->
+        val value = ViptvClientIdentity.headerFor(request.url.buildString())
+        if (value == null) request.headers.remove(VIPTV_CLIENT_HEADER) else request.headers[VIPTV_CLIENT_HEADER] = value
+        proceed(request)
+    }
+}
+
+fun HttpClientConfig<*>.sendViptvClientHeader() {
+    install(ViptvClientHeader)
+}

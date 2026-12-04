@@ -14,6 +14,7 @@ actual fun platformClient(): HttpClient = HttpClient(Darwin) {
         requestTimeoutMillis = 15_000; connectTimeoutMillis = 8_000; socketTimeoutMillis = 15_000
     }
     install(SSE)
+    sendViptvClientHeader()
     followRedirects = false
 }
 
