@@ -9,7 +9,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -51,9 +53,11 @@ internal class NextEpisodeCountdown(private val totalMillis: Long = 10_000) {
 }
 
 @Composable
-internal fun rememberNextEpisodeCountdown(autoplay: Boolean, expire: () -> Unit): NextEpisodeCountdown {
+internal fun rememberNextEpisodeCountdown(autoplay: Boolean, ended: Boolean, expire: () -> Unit): NextEpisodeCountdown {
     val countdown = remember { NextEpisodeCountdown() }
     val latestExpire by rememberUpdatedState(expire)
+    var reachedEnd by remember { mutableStateOf(false) }
+    LaunchedEffect(ended) { if (ended) reachedEnd = true else if (reachedEnd) countdown.cancel() }
     LaunchedEffect(countdown, autoplay) { if (autoplay) countdown.run { latestExpire() } else countdown.cancel() }
     return countdown
 }
@@ -61,8 +65,13 @@ internal fun rememberNextEpisodeCountdown(autoplay: Boolean, expire: () -> Unit)
 internal fun nextEpisodeAutoplays(enabled: Boolean, title: Card?, live: Boolean): Boolean =
     enabled && !live && title != null && title.identity.episode != null && title.identity.kind !in listOf("channel", "tv")
 
+private val countdownNavigationKeys = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
+    Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Tab)
+
+internal val Key.cancelsCountdown: Boolean get() = this !in countdownNavigationKeys
+
 internal fun Modifier.cancelsCountdown(countdown: NextEpisodeCountdown): Modifier =
-    onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) countdown.cancel(); false }
+    onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key.cancelsCountdown) countdown.cancel(); false }
         .pointerInput(countdown) {
             awaitPointerEventScope {
                 while (true) { if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) countdown.cancel() }

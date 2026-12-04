@@ -490,7 +490,7 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     clearBestMatchSession()
     sourcesStartPlayback = startPlayback
     sourcesManualSelection = manualSelection || quiet && sourcesManualSelection
-    updateState { it.copy(screen = if (quiet) it.screen else Screen.Sources, sourceReturnScreen = returnTo, sourceTitle = card, sourcesStartOver = startOver,
+    updateState { it.copy(screen = if (quiet || startPlayback) it.screen else Screen.Sources, sourceReturnScreen = returnTo, sourceTitle = card, sourcesStartOver = startOver,
         sources = seed?.rows.orEmpty(), sourceProducers = seed?.producers.orEmpty(), sourceGroups = seed?.groups ?: SourceGroups(),
         torrentOnlySources = seed?.torrentOnly ?: 0, findingSources = seed?.settled != true, navForward = emptyList(),
         sourcesForDownload = forDownload, downloadableSources = emptyMap(), downloadedSources = emptyMap(),
@@ -499,6 +499,7 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
 
 private suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null) {
     val startPlayback = sourcesStartPlayback
+    val pickerHidden = reuse != null || startPlayback
     val memoryRevision = sourceMemory.revision
     val operation = generation
     try {
@@ -563,17 +564,17 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             finalRanking?.let(::consider)
             if (generation != operation) return@coroutineScope
             updateState { it.copy(torrentOnlySources = outcome.torrentOnlyProviders, sourceProducers = producersLabelled(outcome.producers)) }
-            if (reuse != null && !started) updateState { it.copy(screen = Screen.Sources) }
+            if (pickerHidden && !started) updateState { it.copy(screen = Screen.Sources) }
         }
     } catch (_: TimeoutCancellationException) {
-        if (reuse != null) updateState { it.copy(screen = Screen.Sources) }
+        if (pickerHidden) updateState { it.copy(screen = Screen.Sources) }
         throw LocalFailure(if (mutable.value.sources.isNotEmpty())
             "Some providers did not finish within a minute. Available sources are ready to play."
         else "Providers did not respond within a minute. Try again.")
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (reuse != null) updateState { it.copy(screen = Screen.Sources) }
+        if (pickerHidden) updateState { it.copy(screen = Screen.Sources) }
         throw error
     } finally { if (generation == operation) updateState { it.copy(findingSources = false) } }
 }

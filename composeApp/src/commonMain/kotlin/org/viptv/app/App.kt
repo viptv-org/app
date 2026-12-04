@@ -419,7 +419,7 @@ fun App(
                     onUpdateDevice = watchOnTvState::update,
                 )
             }
-            if (state.findingSources && state.screen != Screen.Sources && state.playback == null) {
+            if (state.findingSources && state.screen != Screen.Sources && state.screen != Screen.Player && state.playback == null) {
                 state.sourceTitle?.let { card -> org.viptv.app.features.sources.SourceReuseNotice(card, controller::showMatchingSources) }
             }
             if (state.pendingCrashReport != null && showsCrashNotice(state.screen)) {

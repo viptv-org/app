@@ -36,6 +36,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     var focusAudio by mutableStateOf(false)
     var dismissTracks: (() -> Unit)? = null
     var interaction by mutableIntStateOf(0)
+    var interruptions by mutableIntStateOf(0)
     var controlError by mutableStateOf<String?>(null)
     var pendingSubtitle by mutableStateOf<SubtitleSelection?>(null)
     var subtitleError by mutableStateOf<SubtitleSelection?>(null)

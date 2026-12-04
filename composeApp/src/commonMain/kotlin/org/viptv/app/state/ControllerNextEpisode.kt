@@ -101,6 +101,7 @@ fun ApplicationController.playEpisode(card: Card) {
     if (startPreparedNextEpisode(card)) return
     val reuseEnabled = state.preferences.rememberedSourceReuseEnabled()
     closePlayer()
+    if (successor) updateState { it.copy(screen = Screen.Player) }
     // A successor inherits the series' remembered source; otherwise the plain player pick keeps its ask or best-match flow.
     val remembered = reuseEnabled && state.selectedProfile?.let { sourceMemory.choice(it, card) } != null
     if (successor && !remembered) chooseSource(card, startPlayback = true)

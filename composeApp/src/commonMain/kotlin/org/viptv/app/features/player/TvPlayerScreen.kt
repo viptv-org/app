@@ -109,7 +109,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     }
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
     TvBackdrop(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.focusRequester(root).onFocusChanged { state.rootFocused = it.isFocused }.onPreviewKeyEvent { event ->
-        if (event.type == KeyEventType.KeyDown) state.interaction++
+        if (event.type == KeyEventType.KeyDown) { state.interaction++; if (event.key.cancelsCountdown) state.interruptions++ }
         if ((state.showTracks || state.sync != null) && event.key != Key.Escape) false
         else if (event.type == KeyEventType.KeyUp && event.key in listOf(Key.DirectionLeft, Key.DirectionRight) &&
             (state.timelineFocused || state.scrub != null)) true
@@ -157,21 +157,21 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
                     primary = retry?.let { retryAction(extras.fallbackLabel, it) },
                     choose = chooseSources?.let(::chooseSourceAction),
                     back = close)
-            state.buffering && !state.hasPresented ->
-                if (startup != null) StartupProgressScreen(startup, title,
+            startup != null && (rendering == null || state.buffering && !state.hasPresented) ->
+                StartupProgressScreen(startup, title,
                     artWidth = 640.dp * scale, artMaxHeight = 420.dp * scale,
                     titleSize = (44 * scale).sp, statusSize = (30 * scale).sp, statusGap = 56.dp * scale, reduceMotion = reduceMotion, backdrop = true)
-                else TvPlayerBuffer(title, extras, scale)
+            state.buffering && !state.hasPresented -> TvPlayerBuffer(title, extras, scale)
             state.showNext && extras.nextEpisode != null -> {
                 val next = extras.nextEpisode
                 // The countdown's last tick can land in the frame that closes the panel: only an open panel plays.
                 val play = { if (state.showNext) { state.playNext(); playEpisode?.invoke(next) } }
-                val autoplay = nextEpisodeAutoplays(autoplayNext, title, state.live) && state.ended
+                val autoplay = nextEpisodeAutoplays(autoplayNext, title, state.live)
                 val asking = rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey)
                 SideEffect { state.stillAsking = asking }
                 if (asking) TvStillWatching(show, next, scale, play, close)
-                else TvNextEpisode(title, next, scale, play, state::keepWatching, extras.creditsLabel, autoplay, reduceMotion, state.interaction,
-                    autoAdvanced = { stillWatching?.autoAdvanced(next) })
+                else TvNextEpisode(title, next, scale, play, state::keepWatching, extras.creditsLabel, autoplay, state.ended, reduceMotion,
+                    state.interruptions, autoAdvanced = { stillWatching?.autoAdvanced(next) })
             }
             else -> {
                 TvControlsVisibility(state.visible && !state.showTracks && !state.showEpisodes && state.sync == null) {

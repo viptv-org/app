@@ -76,6 +76,21 @@ class NextEpisodePlaybackTest {
         assertEquals(listOf(1_800_000L to "episode-24"), device.recorded, "Accepting the next episode records the outgoing one as watched")
     }
 
+    @Test fun theNextEpisodeShowsStartupProgressOnThePlayerWhileSourcesResolve() = transition("ask", holdSources = true) { controller, device ->
+        controller.playEpisode(episode(25))
+        val pressed = controller.state.value
+        assertEquals(Screen.Player, pressed.screen, "Next keeps the player on screen in the same frame")
+        assertEquals(StartupStage.Discovery, pressed.startup?.stage, "Startup progress shows at once")
+        assertEquals(episode(25), pressed.sourceTitle)
+        withTimeout(5_000) { device.listening.await() }
+        assertEquals(Screen.Player, controller.state.value.screen, "Resolving sources never opens the picker")
+        device.releasing.complete(Unit)
+        settle(controller)
+        assertEquals(listOf("best"), device.opened)
+        assertEquals(Screen.Player, controller.state.value.screen)
+        assertEquals("next-best", controller.state.value.playback?.id)
+    }
+
     @Test fun bestMatchProfilesStartTheNextEpisodeTheSameWay() = transition("best") { controller, device ->
         controller.playEpisode(episode(25))
         settle(controller)
