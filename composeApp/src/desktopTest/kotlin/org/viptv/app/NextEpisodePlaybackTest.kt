@@ -106,7 +106,8 @@ class NextEpisodePlaybackTest {
     }
 
     private val instantRows = listOf(SourceCandidate("plain", "addon:plain", "Plain", quality_height = 720),
-        SourceCandidate("best", "addon:best", "Best", quality_height = 1080, delivery = "direct"))
+        SourceCandidate("best", "addon:best", "Best", quality_height = 1080, delivery = "direct"),
+        SourceCandidate("small", "addon:small", "Small", quality_height = 480, delivery = "direct"))
 
     private suspend fun slowAddon(controller: ApplicationController, device: Device, preferred: Int? = null) {
         device.publishFirst = true; device.fully = false
@@ -125,10 +126,17 @@ class NextEpisodePlaybackTest {
         assertFalse(device.releasing.isCompleted)
     }
 
-    @Test fun withoutAnInstantMatchAtThePreferredQualityTheStartWaitsForDiscovery() = transition("best", rows = instantRows, holdSources = true) { controller, device ->
+    @Test fun aFourKProfileStartsTheBestInstantRowBelowItsPreferredQuality() = transition("best", rows = instantRows, holdSources = true) { controller, device ->
         slowAddon(controller, device, preferred = 2160)
+        withTimeout(5_000) { while (device.opened.isEmpty()) delay(10) }
+        assertEquals(listOf("best"), device.opened, "The highest instant row not above 4K starts without waiting")
+        assertFalse(device.releasing.isCompleted)
+    }
+
+    @Test fun withoutAnInstantRowAtOrBelowThePreferredQualityTheStartWaitsForDiscovery() = transition("best", rows = instantRows.filter { it.id != "small" }, holdSources = true) { controller, device ->
+        slowAddon(controller, device, preferred = 720)
         delay(1_200)
-        assertTrue(device.opened.isEmpty(), "No instant row at 4K: the start waits for the slow add-on")
+        assertTrue(device.opened.isEmpty(), "The only instant row is above 720p: the start waits for the slow add-on")
         assertEquals(Screen.Player, controller.state.value.screen)
         device.releasing.complete(Unit)
         settle(controller)

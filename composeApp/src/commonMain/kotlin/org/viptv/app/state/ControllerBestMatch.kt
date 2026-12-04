@@ -11,8 +11,9 @@ import org.viptv.app.features.sources.cacheStatus
 internal const val BEST_MATCH_GRACE_MILLIS = 2_500L
 
 internal fun RankedSources.instantTarget(preferredHeight: Int?): SourceCandidate? =
-    groups.bestMatches.asSequence().mapNotNull { id -> rows.firstOrNull { it.id == id } }
-        .firstOrNull { it.cacheStatus()?.kind == CacheKind.Instant && (preferredHeight == null || it.quality_height == preferredHeight.toLong()) }
+    groups.bestMatches.mapNotNull { id -> rows.firstOrNull { it.id == id } }
+        .filter { it.cacheStatus()?.kind == CacheKind.Instant && (preferredHeight == null || it.quality_height?.let { height -> height <= preferredHeight } == true) }
+        .maxByOrNull { it.quality_height ?: 0L }
 
 internal fun ApplicationController.startBestMatch(ranked: RankedSources, target: SourceCandidate, context: RankingContext? = null, startOver: Boolean = false) {
     mutable.value.sourceTitle?.let(::completedDownloadFor)?.let { playDownload(it, startOver); return }
