@@ -104,7 +104,8 @@ class EpisodeWatchedProgressTest {
         play(16)
         at(STALE)
         controller.saveProgress(false)?.join()
-        repeat(14) {
+        repeat(40) {
+            now += 80 * 60_000
             controller.connection = RemoteConnection("https://watch.example", Store(), client, browserMode = true)
             val reopened = play(16)
             repeat(7) { now += 15_000; controller.observePlaybackFor(reopened, PlayerFact.Progress(STALE, DURATION)); controller.saveProgress(false)?.join() }
