@@ -38,7 +38,7 @@ data class SeriesMemory(val providerId: String, val bingeGroup: String)
 @Immutable
 data class RankingContext(val device: DeviceCapability = DeviceCapability(), val seriesMemory: SeriesMemory? = null,
     val providerAffinity: String? = null, val reuse: SourceReuseContext = SourceReuseContext(),
-    val excludePreferred: Boolean = false, val preferredBudgetMillis: Long? = null)
+    val excludePreferred: Boolean = false, val preferredBudgetMillis: Long? = null, val preferredHeight: Int? = null)
 
 internal expect suspend fun platformDeviceCapability(): DeviceCapability
 

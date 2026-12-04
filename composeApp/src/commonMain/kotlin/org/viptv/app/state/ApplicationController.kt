@@ -101,6 +101,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var nextEpisodePreparationRenewal: Job? = null
     internal var nextEpisodePreparedLease: org.viptv.app.connection.PreparedPlaybackLease? = null
     internal var nextSourcePreparer: NextSourcePreparer = NextSourcePreparer.Device
+    internal var bestMatchGraceMillis = BEST_MATCH_GRACE_MILLIS
     internal var nextEpisodeDeliveryPreparer: NextEpisodeDeliveryPreparer = NextEpisodeDeliveryPreparer.SourceOnly
     internal var clockMillis: () -> Long = ::epochMillis
     internal var capability: suspend () -> DeviceCapability = { deviceCapability() }

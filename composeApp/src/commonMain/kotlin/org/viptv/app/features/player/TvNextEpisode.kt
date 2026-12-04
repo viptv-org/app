@@ -7,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,12 +25,12 @@ import org.viptv.app.connection.seasonNumber
 
 @Composable
 internal fun TvNextEpisode(current: Card?, next: Card, scale: Float, play: () -> Unit, keepWatching: () -> Unit,
-    creditsLabel: String? = null, autoplay: Boolean = false, reduceMotion: Boolean = false,
-    interactions: Int = 0, autoAdvanced: () -> Unit = {}) {
+    creditsLabel: String? = null, autoplay: Boolean = false, ended: Boolean = false, reduceMotion: Boolean = false,
+    interruptions: Int = 0, autoAdvanced: () -> Unit = {}) {
     val initial = remember { FocusRequester() }
-    val countdown = rememberNextEpisodeCountdown(autoplay) { autoAdvanced(); play() }
-    val opened = remember { interactions }
-    LaunchedEffect(interactions) { if (interactions != opened) countdown.cancel() }
+    val countdown = rememberNextEpisodeCountdown(autoplay, ended) { autoAdvanced(); play() }
+    val opened = remember { interruptions }
+    LaunchedEffect(interruptions) { if (interruptions != opened) countdown.cancel() }
     val arrival = remember { Animatable(if (reduceMotion) 1f else 0f) }
     LaunchedEffect(Unit) { arrival.animateTo(1f, tween(450, delayMillis = 350, easing = CubicBezierEasing(.2f, 0f, 0f, 1f))) }
     LaunchedEffect(Unit) { initial.requestFocus() }
@@ -66,8 +65,6 @@ internal fun TvNextEpisode(current: Card?, next: Card, scale: Float, play: () ->
                     Text("Keep watching credits", color = it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Text(if (countdown.running) "Starts automatically. Press any button to cancel." else "Nothing plays on its own.", Modifier.padding(top = 6.dp * scale), color = Color(0xFF8F8D89),
-                fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
         }
     }
 }

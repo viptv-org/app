@@ -359,10 +359,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                             upNext.dismiss(ended = true); phonePanel = null; latestNext?.let { latestPlayEpisode?.invoke(it) }
                         }
                     }
-                    val autoplay = nextEpisodeAutoplays(autoplayNext, title, input?.live == true) && ended
+                    val autoplay = nextEpisodeAutoplays(autoplayNext, title, input?.live == true)
                     if (rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey))
                         StillWatchingPrompt(show, candidate, playCandidate, latestClose, controlInsets)
-                    else PhoneNextEpisode(candidate, playCandidate, ::dismissPanel, controlInsets, autoplay, reduceMotion,
+                    else PhoneNextEpisode(candidate, playCandidate, ::dismissPanel, controlInsets, autoplay, ended, reduceMotion,
                         autoAdvanced = { stillWatching?.autoAdvanced(candidate) })
                 }
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle

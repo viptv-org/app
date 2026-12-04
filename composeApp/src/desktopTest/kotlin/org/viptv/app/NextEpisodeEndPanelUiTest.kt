@@ -195,8 +195,7 @@ class NextEpisodeEndPanelUiTest {
         val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true) { played += it }
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
-            assertTrue(player.hasText("Next episode in 10")); assertFalse(player.hasText("Nothing plays on its own."))
-            assertTrue(player.hasText("Starts automatically. Press any button to cancel."))
+            assertTrue(player.hasText("Next episode in 10"))
             player.seconds(3.0); assertTrue(player.hasText("Next episode in 7")); assertEquals(.3f, player.ring()!!, .001f)
             player.capture("tv-end-panel-countdown")
             player.seconds(3.0); assertTrue(player.hasText("Next episode in 4")); assertEquals(.6f, player.ring()!!, .001f, "The ring reports each second")
@@ -237,19 +236,57 @@ class NextEpisodeEndPanelUiTest {
         } finally { player.close() }
     }
 
-    @Test fun tvDpadAndBackEachStopTheCountdown() {
+    @Test fun tvCreditsPanelCountsDownAndPlaysTheNextEpisode() {
+        val played = mutableListOf<Card>()
+        val credits = listOf(TvSkipRange(1_700_000, 1_790_000, TvSkipKind.Credits))
+        val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true, skips = credits) { played += it }
+        try {
+            player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_650_000, 1_800_000)); player.frames(60)
+            assertFalse(player.hasText("Next episode in 10"))
+            player.capture("tv-sequence-1-playing")
+            player.facts(PlayerFact.Progress(1_700_500, 1_800_000)); player.frames(60)
+            assertTrue(player.hasText("Next episode in 10"), "The panel at the credits counts down while the credits play")
+            player.capture("tv-sequence-2-credits-panel")
+            player.seconds(4.0); assertTrue(player.hasText("Next episode in 6"))
+            player.capture("tv-sequence-3-countdown")
+            player.seconds(6.0)
+            assertEquals(listOf(episode(25)), played, "At 0 the credits panel plays the next episode")
+            assertNoPassiveFootnote(player)
+        } finally { player.close() }
+    }
+
+    @Test fun phoneCreditsPanelCountsDownAndPlaysTheNextEpisode() {
+        val played = mutableListOf<Card>()
+        val credits = listOf(TvSkipRange(1_700_000, 1_790_000, TvSkipKind.Credits))
+        val player = Player(844, 390, phone = true, next = episode(25), autoplay = true, skips = credits) { played += it }
+        try {
+            player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_700_500, 1_800_000))
+            assertTrue(player.hasText("Next episode in 10"))
+            player.seconds(10.5)
+            assertEquals(listOf(episode(25)), played)
+        } finally { player.close() }
+    }
+
+    @Test fun tvNavigationKeysKeepTheCountdownAndBackPlayPauseStopIt() {
         val played = mutableListOf<Card>()
         val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true) { played += it }
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
-            player.focus("Next episode in 10"); player.key(Key.DirectionRight); player.seconds(12.0)
-            assertTrue(played.isEmpty(), "A D-pad press cancels")
-            assertTrue(player.hasText("Play next episode"), "The panel stays, without the countdown")
-            assertTrue(player.hasText("Nothing plays on its own."))
-            player.back(); player.frames()
+            player.focus("Next episode in 10")
+            listOf(Key.DirectionRight, Key.DirectionLeft, Key.DirectionUp, Key.DirectionDown).forEach(player::key)
+            player.seconds(3.0)
+            assertTrue(player.nodes().any { player.text(it).startsWith("Next episode in ") }, "Moving focus keeps counting")
+            player.seconds(8.0)
+            assertEquals(listOf(episode(25)), played, "Navigation never cancels")
+            played.clear()
+            player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
+            player.focus("Next episode in 10"); player.key(Key.DirectionRight); player.seconds(1.0)
+            player.click("Keep watching credits"); player.seconds(12.0)
+            assertFalse(player.hasText("Play next episode")); assertTrue(played.isEmpty(), "Keep watching cancels")
             player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
             player.focus("Next episode in 10"); player.key(Key.MediaPlayPause); player.seconds(12.0)
             assertTrue(played.isEmpty(), "Play/pause cancels"); assertTrue(player.hasText("Play next episode"))
+            assertNoPassiveFootnote(player)
             player.back(); player.frames()
             player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.seconds(2.0)
             assertTrue(player.hasText("Next episode in 8"))
@@ -286,7 +323,7 @@ class NextEpisodeEndPanelUiTest {
         val tv = Player(1920, 1080, television = true, next = episode(25), autoplay = false) { played += it }
         try {
             tv.frames(); tv.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); tv.seconds(12.0)
-            assertTrue(tv.hasText("Play next episode")); assertTrue(tv.hasText("Nothing plays on its own.")); assertTrue(played.isEmpty())
+            assertTrue(tv.hasText("Play next episode")); assertNoPassiveFootnote(tv); assertTrue(played.isEmpty())
         } finally { tv.close() }
     }
 
@@ -319,9 +356,23 @@ class NextEpisodeEndPanelUiTest {
         } finally { player.close() }
     }
 
+    @Test fun tvPlayerWithoutAStreamShowsStartupProgress() {
+        val player = Player(1920, 1080, television = true, next = null,
+            startup = org.viptv.app.state.StartupProgress(org.viptv.app.state.StartupStage.Discovery, 0f, "Finding sources")) { }
+        try {
+            player.frames()
+            assertTrue(player.hasText("Finding sources"), "The next episode's start shows its progress, not an empty player")
+            player.capture("tv-sequence-4-next-starting")
+        } finally { player.close() }
+    }
+
+    private fun assertNoPassiveFootnote(player: Player) {
+        assertFalse(player.nodes().any { "plays on its own" in player.text(it) || "Press any button" in player.text(it) })
+    }
+
     private inner class Player(val width: Int, val height: Int, phone: Boolean = false, television: Boolean = false, next: Card?,
         insets: WindowInsets = WindowInsets(0, 0, 0, 0), title: Card = episode(24), autoplay: Boolean = false, reduceMotion: Boolean = false,
-        play: (Card) -> Unit) {
+        skips: List<TvSkipRange> = emptyList(), startup: org.viptv.app.state.StartupProgress? = null, play: (Card) -> Unit) {
         var next by mutableStateOf(next)
         private val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16)
         private var back: (() -> Unit)? = null
@@ -331,9 +382,9 @@ class NextEpisodeEndPanelUiTest {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 PlayerScreen(null, true, {}, {}, { closed++ }, title = title, phone = phone, television = television,
                     canvasColor = Color.Transparent, externalFacts = facts,
-                    tvExtras = TvPlaybackExtras(episodes = listOf(title), nextEpisode = this@Player.next),
+                    tvExtras = TvPlaybackExtras(episodes = listOf(title), nextEpisode = this@Player.next, skips = skips),
                     playEpisode = play, backChanged = { back = it }, playbackKey = "current", controlInsets = insets,
-                    autoplayNext = autoplay, reduceMotion = reduceMotion)
+                    autoplayNext = autoplay, reduceMotion = reduceMotion, startup = startup)
             }
         } }
         fun frames(start: Int = 0) = repeat(16) { time = maxOf(time, start * 16_666_667L) + 16_666_667L; scene.renderSettlingFrame(time, it, 16) }

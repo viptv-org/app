@@ -7,6 +7,7 @@ import org.viptv.engine.wire.SourceCandidate
 
 internal const val NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS = 45_000L
 internal const val NEXT_EPISODE_PROMOTE_TIMEOUT_MILLIS = 60_000L
+internal const val NEXT_EPISODE_DISCOVERY_BUDGET_MILLIS = 30_000L
 private const val NEXT_EPISODE_HEARTBEAT_RETRY_MILLIS = 60_000L
 private const val NEXT_EPISODE_HEARTBEAT_MAX_RETRY_MILLIS = 15_000L
 
@@ -32,18 +33,20 @@ internal fun interface NextSourcePreparer {
                     rank = { rows -> (local?.rankSources(profile, rows, context) ?: requireNotNull(remote).rankSources(profile, rows, context)).copy(discoveryPhase = phase) },
                     show = {})
                 val observed: (SourcesOutcome) -> Unit = { phase = it.discoveryPhase ?: phase; ranking.arrived(it.candidates) }
-                val outcome = local?.discoverSources(profile, card, context, observed) ?: requireNotNull(remote).sources(card, context.reuse, context.device, publish = observed)
-                phase = outcome.discoveryPhase ?: phase
-                ranking.arrived(outcome.candidates)
-                ranking.finish()?.copy(discoveryPhase = phase)
+                val outcome = withTimeoutOrNull(NEXT_EPISODE_DISCOVERY_BUDGET_MILLIS) {
+                    local?.discoverSources(profile, card, context, observed) ?: requireNotNull(remote).sources(card, context.reuse, context.device, publish = observed)
+                }
+                if (outcome != null) { phase = outcome.discoveryPhase ?: phase; ranking.arrived(outcome.candidates) }
+                ranking.finish()?.copy(discoveryPhase = phase)?.let { it to (outcome != null) }
             }
-            val matched = ranked ?: return@NextSourcePreparer null
+            val (matched, complete) = ranked ?: return@NextSourcePreparer null
             // A remembered choice decides alone: a row in another audio never stands in for it, so Next asks like the unprepared path does.
             val target = if (remembered != null) {
                 if (matched.reuseSupported) matched.reuseIds.firstOrNull()?.let { id -> matched.rows.find { it.id == id } }
                 else if (local != null) matched.matchingSource(remembered) else null
             }
-                else matched.takeIf { it.bestMatchFullyMatches }?.autoplayTarget()
+                else if (matched.bestMatchFullyMatches) matched.autoplayTarget()
+                else matched.instantTarget(context.preferredHeight) ?: matched.takeIf { complete }?.autoplayTarget()
             target?.let { PreparedNextSource(it, matched, context) }
         }
     }
@@ -52,12 +55,16 @@ internal fun interface NextSourcePreparer {
 internal fun ApplicationController.maintainNextEpisodePreparation(positionMillis: Long, durationMillis: Long?) {
     val state = mutable.value
     val target = state.nextEpisodePreparationTarget()
-    if (target == null || completedDownloadFor(target) != null) { cancelNextEpisodePreparation(); return }
+    if (target == null || completedDownloadFor(target) != null || asksForSource(target, state)) { cancelNextEpisodePreparation(); return }
     val key = preparationKeyFor(target, state)
     if (key == nextEpisodePreparationKey && state.nextEpisodePreparation?.preparedAtMillis?.let { clockMillis() - it >= NEXT_PREPARED_SOURCE_TTL_MILLIS } != true) return
     cancelNextEpisodePreparation()
     if (nextEpisodePreparationDue(positionMillis, durationMillis)) startNextEpisodePreparation(target, key)
 }
+
+internal fun ApplicationController.asksForSource(card: Card, state: ApplicationState = mutable.value): Boolean =
+    state.preferences?.preferences?.source_selection == "ask" &&
+        !(state.preferences.rememberedSourceReuseEnabled() && state.selectedProfile?.let { sourceMemory.choice(it, card) } != null)
 
 private fun ApplicationController.startNextEpisodePreparation(card: Card, key: NextEpisodePreparationKey) {
     val generation = ++nextEpisodePreparationGeneration
@@ -69,7 +76,8 @@ private fun ApplicationController.startNextEpisodePreparation(card: Card, key: N
         val remembered = if (mutable.value.preferences.rememberedSourceReuseEnabled())
             sourceMemory.choice(key.profile, card) else null
         val context = rankingContext(seriesMemoryOf(key.profile, card), sourceMemory.affinity(key.profile), capability).copy(
-            reuse = if (remembered != null) sourceMemory.context(key.profile, card) else SourceReuseContext())
+            reuse = if (remembered != null) sourceMemory.context(key.profile, card) else SourceReuseContext(),
+            preferredHeight = mutable.value.preferences?.preferences?.max_quality_height)
         val prepared = try { withTimeoutOrNull(NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS) {
             nextSourcePreparer.prepare(remote, device, key.profile, card, remembered, context) } }
         catch (error: CancellationException) { throw error }

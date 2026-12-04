@@ -87,6 +87,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         sourceChoice = SourceChoice.None
         endDownloadPlayback(download)
         withContext(NonCancellable) { runCatching { lease?.close() } }
+        if (mutable.value.screen == Screen.Player && mutable.value.playback == null) updateState { it.copy(screen = Screen.Sources, openingSource = null) }
         return
     }
     val card = requireNotNull(title)

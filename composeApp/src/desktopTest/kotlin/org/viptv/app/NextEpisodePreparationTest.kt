@@ -229,25 +229,28 @@ class NextEpisodePreparationTest {
         }
     }
 
-    @Test fun alwaysAskProfilesPrepareTheControlledSuccessorAndHandItOff() = runTest {
+    @Test fun alwaysAskProfilesPrepareNothingAndTheSuccessorOpensThePicker() = runTest {
         val server = PlaybackServer()
         val controller = controller(initial = state(preferences = ProfilePreferences(source_selection = "ask")), server = server)
         controller.remotePlayback = controller.playingLease()
-        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource() }
+        var prepared = 0
+        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> prepared++; preparedSource() }
         controller.progress(1_300_000); runCurrent()
-        assertEquals(NextEpisodePreparationStatus.Ready, controller.state.value.nextEpisodePreparation?.status)
+        assertEquals(0, prepared, "A profile that asks before every source is never prepared for")
+        assertNull(controller.state.value.nextEpisodePreparation)
         controller.playEpisode(episode(2)); advanceTimeBy(2_000); runCurrent()
-        assertEquals(Screen.Player, controller.state.value.screen)
-        assertEquals("prep-1", controller.state.value.playback?.id)
-        assertEquals(1, server.promotes); assertEquals(0, server.opens)
+        assertEquals(Screen.Sources, controller.state.value.screen, "Always ask opens the picker for the next episode")
+        assertNull(controller.state.value.playback)
+        assertEquals(0, server.promotes); assertEquals(0, server.opens)
         controller.closePlayer()
     }
 
     @Test fun anotherEpisodeFromThePlayerStillAsksForASource() = runTest {
-        val controller = controller(initial = state(preferences = ProfilePreferences(source_selection = "ask")))
+        val controller = controller()
         controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, _ -> preparedSource() }
         controller.progress(1_300_000); runCurrent()
         assertEquals(NextEpisodePreparationStatus.Ready, controller.state.value.nextEpisodePreparation?.status)
+        controller.mutable.value = controller.state.value.copy(preferences = PreferencesSnapshot(1, ProfilePreferences(source_selection = "ask")))
         controller.playEpisode(episode(3)); advanceTimeBy(2_000); runCurrent()
         assertEquals(Screen.Sources, controller.state.value.screen)
         assertNull(controller.state.value.playback)
@@ -286,7 +289,7 @@ class NextEpisodePreparationTest {
         controller.progress(1_310_000); runCurrent()
         assertEquals(2, prepared)
         assertEquals(NextEpisodePreparationStatus.Ready, controller.state.value.nextEpisodePreparation?.status)
-        controller.mutable.value = controller.state.value.copy(preferences = PreferencesSnapshot(3, ProfilePreferences(source_selection = "ask")))
+        controller.mutable.value = controller.state.value.copy(preferences = PreferencesSnapshot(3, ProfilePreferences(source_selection = "best", max_quality_height = 1080)))
         controller.progress(1_320_000); runCurrent()
         assertEquals(3, prepared, "A source preference change reprepares under the new revision")
         controller.closePlayer()
@@ -421,8 +424,9 @@ class NextEpisodePreparationTest {
         controller.closePlayer(); runCurrent()
         controller.mutable.value = state()
         controller.progress(1_300_000); advanceTimeBy(2_000); runCurrent()
-        assertEquals(NextEpisodePreparationStatus.Unavailable, controller.state.value.nextEpisodePreparation?.status)
-        assertNull(controller.state.value.nextEpisodePreparation?.source)
+        assertEquals(NextEpisodePreparationStatus.Ready, controller.state.value.nextEpisodePreparation?.status,
+            "A finished discovery prepares the best match even without a full match")
+        assertEquals("s2", controller.state.value.nextEpisodePreparation?.source?.id)
         controller.closePlayer()
     }
 
@@ -465,6 +469,34 @@ class NextEpisodePreparationTest {
             override suspend fun openSource(id: String) = PlaybackInput(id, "https://media.example/$id", profileId = "profile")
             override suspend fun profilePreferences(profile: String) = PreferencesSnapshot(1, ProfilePreferences(source_selection = "best"))
         }
+
+    @Test fun aSlowAddonAndAPartialMatchStillPrepareTheNextEpisode() = runTest {
+        val fixture = LocalSetupFixture()
+        val instant = SourceCandidate("instant", "addon:a", "Instant 1080p", quality_height = 1080, delivery = "direct")
+        val device = object : LocalConnection by fixture.local {
+            override suspend fun detail(profile: String, card: Card, offset: Int) = DetailSnapshot(parent, episodes = (1L..4L).map { episode(it) })
+            override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
+                publish(SourcesOutcome(listOf(instant)))
+                awaitCancellation()
+            }
+            override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources =
+                RankedSources(sources, SourceGroups.of(sources.map { it.id }, sources.first().id), bestMatchFullyMatches = false)
+            override suspend fun openSource(id: String) = PlaybackInput(id, "https://media.example/$id", profileId = "profile")
+            override suspend fun profilePreferences(profile: String) = PreferencesSnapshot(1, ProfilePreferences(source_selection = "best"))
+        }
+        val controller = controller(local = device)
+        try {
+            controller.nextSourcePreparer = NextSourcePreparer.Device
+            controller.progress(1_300_000); advanceTimeBy(NEXT_EPISODE_DISCOVERY_BUDGET_MILLIS + 2_000); runCurrent()
+            val prepared = assertNotNull(controller.state.value.nextEpisodePreparation)
+            assertEquals(NextEpisodePreparationStatus.Ready, prepared.status, "An add-on that never answers no longer leaves the next episode unprepared")
+            assertEquals("instant", prepared.source?.id)
+            controller.playEpisode(episode(2)); advanceTimeBy(2_000); runCurrent()
+            assertEquals(Screen.Player, controller.state.value.screen)
+            assertEquals("instant", controller.state.value.playingSource?.id)
+            controller.closePlayer()
+        } finally { fixture.close(controller) }
+    }
 
     @Test fun aRememberedChoiceWithNoRowInItsAudioPreparesNothingAndNextAsks() = runTest {
         val fixture = LocalSetupFixture()
@@ -509,7 +541,7 @@ class NextEpisodePreparationTest {
         val controller = controller(local = localDevice(fixture, listOf(row("best", languages = listOf("ja"))), bestMatch = "best"))
         try {
             controller.mutable.value = controller.state.value.copy(preferences = PreferencesSnapshot(2,
-                ProfilePreferences(source_selection = "ask", remembered_source_reuse = false)))
+                ProfilePreferences(source_selection = "best", remembered_source_reuse = false)))
             controller.sourceMemory.remember("profile", episode(1), row("remembered", languages = listOf("en")))
             controller.playEpisode(episode(2)); advanceTimeBy(2_000); runCurrent()
             assertEquals(Screen.Player, controller.state.value.screen)
@@ -545,7 +577,7 @@ class NextEpisodePreparationTest {
         val fixture = LocalSetupFixture()
         val controller = controller(local = localDevice(fixture, listOf(row("best", languages = listOf("ja"))), bestMatch = "best"))
         try {
-            controller.mutable.value = controller.state.value.copy(preferences = PreferencesSnapshot(2, ProfilePreferences(source_selection = "ask", remembered_source_reuse = false)))
+            controller.mutable.value = controller.state.value.copy(preferences = PreferencesSnapshot(2, ProfilePreferences(source_selection = "best", remembered_source_reuse = false)))
             controller.progress(1_300_000); advanceTimeBy(2_000); runCurrent()
             assertEquals(NextEpisodePreparationStatus.Ready, controller.state.value.nextEpisodePreparation?.status)
 

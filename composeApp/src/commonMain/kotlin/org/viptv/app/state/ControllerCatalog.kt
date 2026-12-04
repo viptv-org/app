@@ -490,7 +490,7 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     clearBestMatchSession()
     sourcesStartPlayback = startPlayback
     sourcesManualSelection = manualSelection || quiet && sourcesManualSelection
-    updateState { it.copy(screen = if (quiet) it.screen else Screen.Sources, sourceReturnScreen = returnTo, sourceTitle = card, sourcesStartOver = startOver,
+    updateState { it.copy(screen = if (quiet || startPlayback) it.screen else Screen.Sources, sourceReturnScreen = returnTo, sourceTitle = card, sourcesStartOver = startOver,
         sources = seed?.rows.orEmpty(), sourceProducers = seed?.producers.orEmpty(), sourceGroups = seed?.groups ?: SourceGroups(),
         torrentOnlySources = seed?.torrentOnly ?: 0, findingSources = seed?.settled != true, navForward = emptyList(),
         sourcesForDownload = forDownload, downloadableSources = emptyMap(), downloadedSources = emptyMap(),
@@ -499,6 +499,7 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
 
 private suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null) {
     val startPlayback = sourcesStartPlayback
+    val pickerHidden = reuse != null || startPlayback
     val memoryRevision = sourceMemory.revision
     val operation = generation
     try {
@@ -510,8 +511,10 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
         val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability).copy(
             reuse = if (activeReuse != null) sourceMemory.context(profile, card) else SourceReuseContext())
         val preferences = mutable.value.preferences?.preferences
+        val discoveryStarted = kotlin.time.TimeSource.Monotonic.markNow()
         coroutineScope {
             var started = false
+            var latest: RankedSources? = null
 
             fun targetFor(ranked: RankedSources): SourceCandidate? {
                 val remembered = activeReuse?.let { if (ranked.reuseSupported) ranked.reuseIds.firstOrNull()?.let { id -> ranked.rows.find { it.id == id } } else if (device != null) ranked.matchingSource(it) else null }
@@ -522,11 +525,14 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
 
             var discoveryComplete = false
             fun consider(ranked: RankedSources) {
+                latest = ranked
                 if (started || generation != operation || sourcesScrolled || sourcesManualSelection || sourceMemory.revision != memoryRevision) return
+                val early = if (activeReuse == null && !ranked.bestMatchFullyMatches && !discoveryComplete && targetFor(ranked) != null &&
+                    discoveryStarted.elapsedNow().inWholeMilliseconds >= bestMatchGraceMillis) ranked.instantTarget(preferences?.max_quality_height) else null
                 val ready = if (activeReuse != null) !ranked.reuseSupported || ranked.reuseReady
-                    else ranked.bestMatchFullyMatches
+                    else ranked.bestMatchFullyMatches || early != null
                 if (!ready && !discoveryComplete) return
-                val target = targetFor(ranked) ?: return
+                val target = early ?: targetFor(ranked) ?: return
                 started = true
                 startBestMatch(ranked, target, context.takeIf { activeReuse != null }, startOver = takeStartOver())
             }
@@ -546,6 +552,7 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
                     }
                     if (!ranking.failed) consider(ranked)
                 })
+            val grace = launch { delay(bestMatchGraceMillis); if (!ranking.failed) latest?.let(::consider) }
             val observed: (SourcesOutcome) -> Unit = { outcome ->
                 phase = outcome.discoveryPhase ?: phase
                 if (generation == operation) updateState { it.copy(sourceProducers = producersLabelled(outcome.producers)) }
@@ -554,26 +561,27 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             val outcome = try {
                 device?.discoverSources(profile, card, context, observed) ?: requireNotNull(remote).sources(card, context.reuse, context.device, publish = observed)
             } catch (deadline: TimeoutCancellationException) {
-                ranking.finish(); throw deadline
+                grace.cancel(); ranking.finish(); throw deadline
             }
             phase = outcome.discoveryPhase ?: phase
             ranking.arrived(outcome.candidates)
             val finalRanking = ranking.finish()?.copy(discoveryPhase = phase)
+            grace.cancel()
             discoveryComplete = true
             finalRanking?.let(::consider)
             if (generation != operation) return@coroutineScope
             updateState { it.copy(torrentOnlySources = outcome.torrentOnlyProviders, sourceProducers = producersLabelled(outcome.producers)) }
-            if (reuse != null && !started) updateState { it.copy(screen = Screen.Sources) }
+            if (pickerHidden && !started) updateState { it.copy(screen = Screen.Sources) }
         }
     } catch (_: TimeoutCancellationException) {
-        if (reuse != null) updateState { it.copy(screen = Screen.Sources) }
+        if (pickerHidden) updateState { it.copy(screen = Screen.Sources) }
         throw LocalFailure(if (mutable.value.sources.isNotEmpty())
             "Some providers did not finish within a minute. Available sources are ready to play."
         else "Providers did not respond within a minute. Try again.")
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (reuse != null) updateState { it.copy(screen = Screen.Sources) }
+        if (pickerHidden) updateState { it.copy(screen = Screen.Sources) }
         throw error
     } finally { if (generation == operation) updateState { it.copy(findingSources = false) } }
 }
