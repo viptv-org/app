@@ -203,6 +203,7 @@ fun ApplicationController.pausePlayback() {
 fun ApplicationController.suspendPlayback() {
     val state = mutable.value
     if (state.playback == null || backgroundPlayback != null) return
+    playerIdle.leftAt()
     if (!state.paused) {
         backgroundPlayback = state.playback
         updateState { next -> next.copy(paused = true) }
@@ -211,9 +212,11 @@ fun ApplicationController.suspendPlayback() {
 }
 
 fun ApplicationController.resumePlayback() {
+    if (closeIdlePlayerOnReturn()) return
     val input = backgroundPlayback ?: return
     backgroundPlayback = null
     if (mutable.value.playback !== input || completionSeen) return
+    playerIdle.moving()
     if (remotePlayback != null) resumeAfterLease(input)
     else updateState { next -> next.copy(paused = false) }
 }
@@ -254,6 +257,10 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         if (finalBackgroundSample && !completionSeen) saveProgress(false, final = true)
         else if (fact.positionMillis>0 && progressSavedAt.elapsedNow()>=PROGRESS_SAVE_INTERVAL) saveProgress(false)
         maintainNextEpisodePreparation(fact.positionMillis, fact.durationMillis)
+    }
+    if (fact is PlayerFact.Status) {
+        playerIdle.buffering = fact.name in PlaybackWaitingStatuses
+        if (fact.name == "Playing") playerIdle.moving()
     }
     if (fact is PlayerFact.Status && fact.name in listOf("Playing", "Paused") && mutable.value.playback != null) {
         updateState { next -> next.copy(paused = fact.name == "Paused") }
@@ -318,6 +325,7 @@ fun ApplicationController.closePlayer() {
     playbackSegmentsJob?.cancel()
     startDeadlineJob?.cancel(); startDeadlineJob = null
     clearBestMatchSession()
+    playerIdle.closed()
     val live = mutable.value.playback?.live == true
     saveLeavingProgress()
     releasePlaybackSession()

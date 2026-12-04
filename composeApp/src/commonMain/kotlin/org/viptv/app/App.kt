@@ -178,7 +178,7 @@ fun App(
         org.viptv.app.features.downloads.LocalDownloadActions provides downloadActions,
         org.viptv.app.features.downloads.LocalDownloadIndex provides downloadIndex,
         LocalDownloadsShown provides (downloadActions != null)) {
-    org.viptv.app.components.UserInputRoot(controller.stillWatching::input) {
+    org.viptv.app.components.UserInputRoot(controller::viewerInput) {
     ViptvTheme(television, pointer = browser || desktopChrome, activationKeys = surface.bindsActivationKeys) {
         BoxWithConstraints(Modifier.fillMaxSize()
             // Observed, never consumed: an aged Home waits until the viewer stops interacting.
