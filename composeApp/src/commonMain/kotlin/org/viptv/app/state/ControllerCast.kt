@@ -40,8 +40,10 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
 
     override suspend fun channelSource(target: CastTarget): SourceCandidate? {
         val channel = target.channelId ?: return target.source
-        val remote = app.connection ?: return null
-        return remote.liveSources(requireNotNull(profileId), channel).singleOrNull()
+        val remote = app.connection ?: throw IllegalStateException("Casting needs a VIPTV server.")
+        val sources = remote.liveSources(requireNotNull(profileId), channel)
+        if (sources.isEmpty()) throw IllegalStateException("This channel has no source.")
+        return app.successorSource(target.card, sources)
     }
 
     override fun chooseSource(target: CastTarget) {

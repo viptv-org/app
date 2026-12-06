@@ -41,12 +41,8 @@ internal fun interface NextSourcePreparer {
             }
             val (matched, complete) = ranked ?: return@NextSourcePreparer null
             // A remembered choice decides alone: a row in another audio never stands in for it, so Next asks like the unprepared path does.
-            val target = if (remembered != null) {
-                if (matched.reuseSupported) matched.reuseIds.firstOrNull()?.let { id -> matched.rows.find { it.id == id } }
-                else if (local != null) matched.matchingSource(remembered) else null
-            }
-                else if (matched.bestMatchFullyMatches) matched.autoplayTarget()
-                else matched.instantTarget(context.preferredHeight) ?: matched.takeIf { complete }?.autoplayTarget()
+            val target = if (remembered != null) matched.rememberedTarget(remembered, local != null)
+                else matched.successorBestMatch(context.preferredHeight, complete)
             target?.let { PreparedNextSource(it, matched, context) }
         }
     }
@@ -206,4 +202,26 @@ private fun ApplicationController.stateContextFor(card: Card): RankingContext? {
     if (!state.preferences.rememberedSourceReuseEnabled()) return null
     val reuse = sourceMemory.context(profile, card)
     return RankingContext(reuse = reuse).takeIf { reuse.present }
+}
+
+internal fun RankedSources.rememberedTarget(remembered: RememberedSource, local: Boolean): SourceCandidate? =
+    if (reuseSupported) reuseIds.firstOrNull()?.let { id -> rows.find { it.id == id } }
+    else if (local) matchingSource(remembered) else null
+
+internal fun RankedSources.successorBestMatch(preferredHeight: Int?, complete: Boolean): SourceCandidate? =
+    if (bestMatchFullyMatches) autoplayTarget()
+    else instantTarget(preferredHeight) ?: takeIf { complete }?.autoplayTarget()
+
+internal suspend fun ApplicationController.successorSource(card: Card, sources: List<SourceCandidate>): SourceCandidate? {
+    if (sources.size <= 1) return sources.singleOrNull()
+    if (asksForSource(card)) return null
+    val profile = requireNotNull(mutable.value.selectedProfile)
+    val remembered = if (mutable.value.preferences.rememberedSourceReuseEnabled()) sourceMemory.choice(profile, card) else null
+    val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability).copy(
+        reuse = if (remembered != null) sourceMemory.context(profile, card) else SourceReuseContext(),
+        preferredHeight = mutable.value.preferences?.preferences?.max_quality_height)
+    val ranked = local?.rankSources(profile, sources, context) ?: requireNotNull(connection).rankSources(profile, sources, context)
+    return remembered?.let { ranked.rememberedTarget(it, local != null) }
+        ?: ranked.successorBestMatch(context.preferredHeight, complete = true)
+        ?: ranked.rows.firstOrNull() ?: sources.first()
 }
