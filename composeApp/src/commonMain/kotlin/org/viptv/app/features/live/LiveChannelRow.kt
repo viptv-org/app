@@ -43,7 +43,11 @@ internal fun LiveChannelRow(channel: LiveChannel, now: Int?, watch: () -> Unit, 
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(program?.title ?: channel.card.subtitle ?: channel.card.title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+                val onTv = org.viptv.app.cast.LocalCast.current?.state?.onTvChannel == channel.id
+                if (onTv) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(program?.title ?: channel.card.subtitle ?: channel.card.title, Modifier.weight(1f, fill = false), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+                    org.viptv.app.cast.OnTvLabel()
+                } else Text(program?.title ?: channel.card.subtitle ?: channel.card.title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
                 if (program != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LinearProgressIndicator(progress = { liveProgress(program, now) }, modifier = Modifier.width(54.dp).height(3.dp),
                         color = Palette.text, trackColor = Palette.raised)

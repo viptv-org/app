@@ -11,7 +11,7 @@ internal expect fun playbackClientFacts(): JsonObject
 
 
 internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: Long, private val remote: RemoteConnection, val gateway: Boolean = true, val reopensForSeek: Boolean = gateway,
-    private val local: LocalTorrentPlayback? = null) {
+    private val local: LocalTorrentPlayback? = null, val castToken: String? = null) {
     private val path = "/api/playback/${input.id.encodeURLPathPart()}"
     suspend fun firstFrame() { if (local != null) local.firstFrame() else if (gateway) remote.call("$path/first-frame", HttpMethod.Post, buildJsonObject {}) }
     suspend fun segments(): List<org.viptv.app.features.player.TvSkipRange> = remote.playbackSegments(input.id)
@@ -145,10 +145,15 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
         durationMillis = delivery["duration"]?.jsonPrimitive?.doubleOrNull?.takeIf { it.isFinite() && it > 0 }?.let { (it * 1000).toLong() },
         requiredAudioIndex = if (kind == "direct") delivery.requiredAudioIndex() else null)
     input.selectedAudioLanguage = delivery.selectedAudioLanguage()
-    return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4")
+    return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
+        castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull)
 }
 
 private fun JsonObject.selectedAudioLanguage(): String? =
     get("audio_tracks")?.jsonArray.orEmpty().map { it.jsonObject }
         .firstOrNull { it["selected"]?.jsonPrimitive?.booleanOrNull == true }
         ?.get("language")?.jsonPrimitive?.contentOrNull
+
+internal fun castReceiverAppId(cast: JsonElement?): String? =
+    (cast as? JsonObject)?.get("app_id")?.jsonPrimitive?.contentOrNull?.trim()
+        ?.takeIf { id -> id.length in 1..32 && id.all { it.isLetterOrDigit() } }

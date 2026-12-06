@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.PlatformContext
 import coil3.compose.LocalPlatformContext
-import com.composables.icons.lucide.Cast
+import com.composables.icons.lucide.Monitor
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
@@ -414,7 +414,7 @@ private fun SurfaceList(tvs: List<VizioTv>, choose: (VizioTv) -> Unit) {
         Column {
             tvs.forEachIndexed { index, tv ->
                 if (index > 0) HorizontalDivider(color = Palette.raised, thickness = 1.dp)
-                SettingsItem(tv.name, Lucide.Cast, subtitle = tv.origin.removePrefix("https://"), action = { choose(tv) })
+                SettingsItem(tv.name, Lucide.Monitor, subtitle = tv.origin.removePrefix("https://"), action = { choose(tv) })
             }
         }
     }

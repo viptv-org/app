@@ -27,7 +27,7 @@ internal enum class SettingsRow(val group: SettingsGroup, val key: String, val l
 
     Display(SettingsGroup.ThisDevice, "Display", "Display", Lucide.Monitor),
     Downloads(SettingsGroup.ThisDevice, downloadsSection, downloadsSection, Lucide.Download),
-    WatchOnTv(SettingsGroup.ThisDevice, "Watch on TV", "Watch on TV", Lucide.Cast),
+    WatchOnTv(SettingsGroup.ThisDevice, "Watch on TV", "Watch on TV", org.viptv.app.features.remote.RemoteGlyph),
     About(SettingsGroup.ThisDevice, "About", "About", Lucide.Info),
     Help(SettingsGroup.ThisDevice, "Help", "Help", Lucide.Info),
 

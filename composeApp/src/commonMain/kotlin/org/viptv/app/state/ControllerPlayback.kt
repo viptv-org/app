@@ -29,6 +29,7 @@ internal fun ApplicationController.playSource(source: SourceCandidate, forceGate
 
 internal fun ApplicationController.openSource(source: SourceCandidate, forceGateway: Boolean, positionMillis: Long? = null,
     pausedAfterOpen: Boolean = false, choice: SourceChoice = SourceChoice.None, retryFullCapacity: Boolean = false, localCopy: String? = null) {
+    if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
     if (localCopy == null && mutable.value.bestMatch?.fromDownload != true) downloadReturn = null
     updateState { next -> next.copy(playingSource = source, openingSource = source, playbackFailure = null) }

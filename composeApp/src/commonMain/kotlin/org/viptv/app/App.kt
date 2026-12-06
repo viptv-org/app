@@ -115,6 +115,11 @@ fun App(
     val watchOnTvState = rememberWatchOnTvState()
     val watchOnTvPlatform = rememberWatchOnTvAvailable()
     var remoteOpen by remember { mutableStateOf(false) }
+    val castState by controller.cast.state.collectAsState()
+    val castAllowed = !television && !desktopChrome
+    LaunchedEffect(controller, castAllowed) { controller.allowCast(castAllowed) }
+    val castUi = remember(castState, controller, castAllowed) { if (castAllowed) org.viptv.app.cast.CastUi(castState, controller.cast, controller::castChannel) else null }
+    val castMini = castState.session?.takeIf { castUi != null && !castState.expanded && state.screen != Screen.Player }
     val pendingMutation = remember(controller, state.mutations) { org.viptv.app.components.PendingMutationUi(state.mutations, controller::retryMutation) }
     val cardActions = remember(controller, localMode) {
         CardActions(play = controller::playTitle, toggleSave = controller::toggleFavorite,
@@ -171,6 +176,7 @@ fun App(
         LocalAccent provides accent, LocalShowRatings provides ratings,
         LocalTvTextScale provides textScale, LocalFitToScreen provides fitScreen,
         LocalCardActions provides cardActions, LocalWatchOnTv provides watchOnTvState,
+        org.viptv.app.cast.LocalCast provides castUi,
         LocalPendingAction provides state.pendingAction,
         org.viptv.app.components.LocalPendingMutation provides pendingMutation,
         org.viptv.app.features.details.LocalEpisodeFiller provides episodeFiller,
@@ -218,11 +224,13 @@ fun App(
             val phoneScroll = remember { PhoneScroll() }
             val density = LocalDensity.current
             SideEffect { phoneScroll.revealAtPx(with(density) { PhoneBarReveal.toPx() }) }
-            val bottomClearance by animateDpAsState(
+            val navClearance by animateDpAsState(
                 if (bottomBar && !phoneScroll.barHidden) bottomBarClearance() else 0.dp,
                 animationSpec = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
                 label = "bottom clearance",
             )
+            val castMiniOverlay = castMini != null && !browser && !tablet
+            val bottomClearance = navClearance + if (castMiniOverlay) org.viptv.app.cast.CastMiniHeight else 0.dp
             val animeAvailable = state.animeAvailable
             val showsGenreChip = touch && state.screen == Screen.Home
             LaunchedEffect(showsGenreChip, state.selectedProfile, state.home?.scope, state.home?.revision) { if (showsGenreChip) controller.loadHomeGenres() }
@@ -283,8 +291,9 @@ fun App(
                         if (tablet && state.screen !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(navigationScreen, state.currentProfile, controller::navigate)
                         else if (desktopChrome && (!compact || desktopMenuOpen)) SideNavigation(
                             if (state.screen == Screen.Details || state.screen == Screen.Sources) navHighlightPage(state.detailReturnScreen) else navigationScreen, controller::navigate)
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
                         PullRefresh(touch, enabled = state.screen in PULL_REFRESH_SCREENS,
-                            refresh = controller::pullToRefresh, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            refresh = controller::pullToRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val pageArea: @Composable (Screen) -> Unit = { current ->
                         when (current) {
                             Screen.Home -> {
@@ -374,8 +383,14 @@ fun App(
                                 DetailsAndSources(state.screen, state, controller, television, tablet, browser = true)
                         }
                         }
+                        if (tablet && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast)
+                        }
                     }
+                    if (browser && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast)
                   } }
+                  if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = navClearance)) {
+                      org.viptv.app.cast.CastMiniController(castMini, controller.cast)
+                  }
                   if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
                       PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden)
                   }
@@ -388,6 +403,11 @@ fun App(
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })
                   }
                 }
+            }
+            val expandedCast = castState.session?.takeIf { castUi != null && castState.expanded }
+            if (expandedCast != null) org.viptv.app.cast.CastExpandedController(expandedCast, controller.cast, controller::castChannel, castState.onTvChannel)
+            castState.notice?.takeIf { castUi != null }?.let { text ->
+                org.viptv.app.cast.CastNoticeToast(text, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 24.dp))
             }
             val remoteTv = watchOnTvState.pairedTv()
             if (remoteOpen && remoteTv != null && !television && !browser && !desktopChrome) {

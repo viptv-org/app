@@ -129,9 +129,12 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                             }
                         }
                     }
-                    AccessibleIconButton(Lucide.X, "Close details (Esc)", requestDismiss,
-                        Modifier.align(Alignment.TopEnd).padding(16.dp).then(closeFocus.requestFocusWhenPlaced(closeFocusOnOpen)),
-                        iconSize = 20.dp, wash = Color.White.copy(alpha = .12f))
+                    Row(Modifier.align(Alignment.TopEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.TitleBar)
+                        AccessibleIconButton(Lucide.X, "Close details (Esc)", requestDismiss,
+                            closeFocus.requestFocusWhenPlaced(closeFocusOnOpen),
+                            iconSize = 20.dp, wash = Color.White.copy(alpha = .12f))
+                    }
                 }
             }
         }

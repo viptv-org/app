@@ -140,6 +140,7 @@ fun ApplicationController.backSources() {
 }
 
 fun ApplicationController.navigateBack() {
+    if (cast.state.value.expanded) { cast.collapse(); return }
     if (backWithinSettings()) return
     val state = mutable.value
     if (state.inPlayerSettings()) { returnToPlayer(); return }
@@ -157,6 +158,7 @@ fun ApplicationController.navigateBack() {
 }
 
 fun ApplicationController.navigateSystemBack() {
+    if (cast.state.value.expanded) { cast.collapse(); return }
     if (mutable.value.screen == Screen.Home) {
         navigate(Screen.Profiles, record = false)
         updateState { it.copy(profilesFromHome = true) }
