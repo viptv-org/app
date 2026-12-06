@@ -5,7 +5,7 @@ import kotlinx.coroutines.launch
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 
-internal val liveRecoveryDelaysMillis = listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L)
+internal val liveRecoveryDelaysMillis = listOf(3_000L, 5_000L, 8_000L, 15_000L, 30_000L)
 internal const val LIVE_RECOVERY_HEALTHY_MILLIS = 30_000L
 
 internal data class LiveRecovery(val sourceId: String, val attempts: Int, val healthySinceMillis: Long? = null)
@@ -17,6 +17,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
     val recovering = liveRecovery?.takeIf { it.sourceId == source.id }
     if (input == null && recovering == null) return false
     if (input != null && (!input.live || state.playback !== input)) return false
+    if (recovering != null && liveRecoveryJob?.isActive == true) return true
     val attempts = recovering?.attempts ?: 0
     if (attempts >= liveRecoveryDelaysMillis.size) { liveRecovery = null; return false }
     startDeadlineJob?.cancel(); startDeadlineJob = null

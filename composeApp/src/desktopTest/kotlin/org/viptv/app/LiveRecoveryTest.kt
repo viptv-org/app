@@ -125,6 +125,28 @@ class LiveRecoveryTest {
         controller.closePlayer()
     }
 
+    @Test fun repeatedFailuresWhileARetryWaitsCountOnce() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        val input = play(controller)
+        fail(controller, input)
+        controller.observePlaybackFor(input, PlayerFact.Undecodable)
+        controller.observePlaybackFor(input, PlayerFact.Failed); runCurrent()
+        assertEquals(1, controller.liveRecovery?.attempts)
+        assertEquals(1, server.failures.size)
+        advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
+        assertEquals(2, server.opens)
+        controller.closePlayer()
+    }
+
+    @Test fun theTvFirstFrameWatchdogKeepsALiveStreamRecoverable() {
+        val state = TvPlayerState(PlaybackInput("live", "https://media.example/live.m3u8", live = true), emptyList(), TvPlayerScene.Controls)
+        state.observe(PlayerFact.Status("Playing"))
+        val fired = (1..14).count { tick -> state.observe(PlayerFact.Progress(tick * 1_000L, null)); state.checkFirstFrame() }
+        assertEquals(2, fired)
+        assertFalse(state.undecodable)
+    }
+
     @Test fun retriesUsedUpShowTheFailure() = runTest {
         val server = Server()
         val controller = controller(server)

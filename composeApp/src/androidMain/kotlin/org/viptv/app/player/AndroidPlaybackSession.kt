@@ -160,13 +160,14 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         input.diagnostics?.invoke("ffmpeg_audio_available=${androidx.media3.decoder.ffmpeg.FfmpegLibrary.isAvailable()} ffmpeg_version=${androidx.media3.decoder.ffmpeg.FfmpegLibrary.getVersion()}")
         emit(PlayerFact.Status("Opening"))
         val item = MediaItem.Builder().setUri(input.uri).setMimeType(input.mimeType)
+        if (input.live) item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(LIVE_TARGET_OFFSET_MS).build())
         input.title?.let { item.setMediaMetadata(MediaMetadata.Builder().setTitle(it).build()) }
         val source = sourceFactory.createMediaSource(item.build())
         subtitleTimelineEligible = source is androidx.media3.exoplayer.source.ProgressiveMediaSource &&
             !input.live && input.timelineOffsetMillis == 0L
         subtitleDelivery.value = subtitleTimelineEligible
-        player.setMediaSource(if (!input.live && source is HlsMediaSource) TitleHlsMediaSource(source) else source,
-            audioClockStart(input.positionMillis))
+        if (input.live) player.setMediaSource(source, true)
+        else player.setMediaSource(if (source is HlsMediaSource) TitleHlsMediaSource(source) else source, audioClockStart(input.positionMillis))
         player.playWhenReady = !paused
         player.prepare()
         properties()
@@ -334,4 +335,5 @@ internal fun media3FailureDetail(error: PlaybackException): PlaybackErrorDetail 
 
 private const val LOCAL_TORRENT_READ_TIMEOUT_MS = 60_000
 private const val LIVE_EDGE_RECOVERY_LIMIT = 3
+private const val LIVE_TARGET_OFFSET_MS = 20_000L
 private const val MEDIA3_START_BUFFER_MS = 2_500f
