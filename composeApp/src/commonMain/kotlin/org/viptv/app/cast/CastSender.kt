@@ -49,8 +49,10 @@ internal fun castMessage(text: String): CastEvent? {
     fun field(name: String) = message[name]?.jsonPrimitive?.contentOrNull
     return when (field("type")) {
         "facts" -> (message["facts"] as? JsonObject)?.let { CastEvent.Facts(it) }
-        "state" -> when (field("state")) {
-            "playing" -> CastEvent.FirstFrame(field("playback_id"))
+        "state" -> when (val state = field("state")) {
+            "playing", "opening" -> field("profile_id")?.let { profile ->
+                CastEvent.PlayingFor(field("playback_id"), profile, field("profile_name") ?: "another profile", field("title").orEmpty(), playing = state == "playing")
+            } ?: CastEvent.FirstFrame(field("playback_id")).takeIf { state == "playing" }
             "failed" -> CastEvent.LoadFailed(field("playback_id"))
             else -> null
         }

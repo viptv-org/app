@@ -158,7 +158,7 @@ internal class AndroidCastSender(private val context: Context, private val appId
     init {
         main.post {
             runCatching {
-                CastContext.getSharedInstance(context, { main.post(it) }, ViptvCastOptions(appId)) { it }
+                CastContext.getSharedInstance(context, { main.post(it) }, ViptvCastOptions(appId), CastOptions.Modifier.EMPTY)
                     .addOnSuccessListener { ready(it) }
             }
         }

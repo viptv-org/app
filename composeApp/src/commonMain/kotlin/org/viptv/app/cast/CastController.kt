@@ -290,6 +290,10 @@ internal class CastController(
                 phase(if (session.target.live) CastPhase.ChannelFailed else CastPhase.Unplayable)
             }
             is CastEvent.PlayingFor -> {
+                if (event.playbackId != null && event.playbackId == lease?.playbackId) {
+                    if (event.playing) received(CastEvent.FirstFrame(event.playbackId))
+                    return
+                }
                 if (event.profileId == host.profileId) return
                 val device = mutable.value.link.device ?: return
                 val other = CastTarget(Card(org.viptv.engine.wire.MediaIdentity(event.title, "other", emptyList()), provider_id = "", title = event.title, badges = emptyList()))

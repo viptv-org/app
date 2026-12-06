@@ -82,7 +82,7 @@ internal sealed interface CastEvent {
         val tracks: List<CastTrack>? = null) : CastEvent
     data class FirstFrame(val playbackId: String?) : CastEvent
     data class LoadFailed(val playbackId: String?) : CastEvent
-    data class PlayingFor(val profileId: String, val profileName: String, val title: String) : CastEvent
+    data class PlayingFor(val playbackId: String?, val profileId: String, val profileName: String, val title: String, val playing: Boolean = true) : CastEvent
     data object Finished : CastEvent
     data object Ended : CastEvent
     data class LeaseLost(val playbackId: String?, val code: String?) : CastEvent

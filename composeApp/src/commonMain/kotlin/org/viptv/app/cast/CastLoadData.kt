@@ -37,6 +37,7 @@ internal fun castCustomData(facts: CastLoadFacts): JsonObject = buildJsonObject 
         facts.target.programme?.let { put("programme", it.title) }
     }
     putJsonObject("profile") {
+        put("id", facts.profileId)
         facts.profile?.name?.let { put("name", it) }
         sameOriginPath(facts.profile?.avatarUrl ?: facts.profile?.avatar, facts.origin)?.let { put("avatar_url", it) }
     }

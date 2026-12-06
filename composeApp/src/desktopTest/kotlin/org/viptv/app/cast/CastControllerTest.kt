@@ -241,7 +241,7 @@ class CastControllerTest {
         val (controller, sender, host) = connected()
         controller.cast(channels[0], channels = channels)
         runCurrent()
-        sender.events.emit(CastEvent.PlayingFor("kids", "Kids", "Bluey"))
+        sender.events.emit(CastEvent.PlayingFor("other-lease", "kids", "Kids", "Bluey"))
         runCurrent()
         val session = assertNotNull(controller.state.value.session)
         assertEquals(CastPhase.OtherProfile("Kids", "Bluey"), session.phase)
@@ -251,7 +251,7 @@ class CastControllerTest {
         runCurrent()
         assertEquals("ch101", controller.state.value.session?.target?.channelId)
         assertEquals(2, host.admitted.size)
-        sender.events.emit(CastEvent.PlayingFor("kids", "Kids", "Bluey"))
+        sender.events.emit(CastEvent.PlayingFor("other-lease", "kids", "Kids", "Bluey"))
         runCurrent()
         controller.leave()
         assertNull(controller.state.value.session)
@@ -263,7 +263,7 @@ class CastControllerTest {
         val (controller, sender, _) = connected()
         controller.cast(channels[0], channels = channels)
         runCurrent()
-        sender.events.emit(CastEvent.PlayingFor("adult", "Adult", "Channel 101"))
+        sender.events.emit(CastEvent.PlayingFor("other-lease", "adult", "Adult", "Channel 101"))
         runCurrent()
         assertEquals(CastPhase.Preparing, controller.state.value.session?.phase)
     }
@@ -355,6 +355,11 @@ class CastControllerTest {
     fun receiverMessagesMapToEvents() {
         assertEquals(CastEvent.FirstFrame("p1"), castMessage("""{"type":"state","playback_id":"p1","state":"playing"}"""))
         assertEquals(CastEvent.LoadFailed("p1"), castMessage("""{"type":"state","playback_id":"p1","state":"failed"}"""))
+        assertEquals(CastEvent.PlayingFor("p9", "kids", "Kids", "Bluey"),
+            castMessage("""{"type":"state","playback_id":"p9","state":"playing","profile_id":"kids","profile_name":"Kids","title":"Bluey"}"""))
+        assertEquals(CastEvent.PlayingFor("p9", "kids", "Kids", "Bluey", playing = false),
+            castMessage("""{"type":"state","playback_id":"p9","state":"opening","profile_id":"kids","profile_name":"Kids","title":"Bluey"}"""))
+        assertNull(castMessage("""{"type":"state","state":"idle"}"""))
         assertEquals(CastEvent.LeaseLost("p1", "gateway_encoder_capacity"), castMessage("""{"type":"lease_lost","playback_id":"p1","error_code":"gateway_encoder_capacity"}"""))
         val facts = assertIs<CastEvent.Facts>(castMessage("""{"type":"facts","facts":{"kind":"cast_receiver","audio_codecs":["aac"]}}"""))
         assertEquals("aac", facts.client["audio_codecs"]?.jsonArray?.single()?.jsonPrimitive?.content)
@@ -395,5 +400,19 @@ class CastControllerTest {
         runCurrent()
         controller.playHere()
         assertContains(sender.calls, "send:release")
+    }
+
+    @Test
+    fun theOwnLeasesPlayingStateWithAProfileCountsAsTheFirstFrame() = runTest {
+        val (controller, sender, host) = connected()
+        controller.cast(channels[0], channels = channels)
+        runCurrent()
+        sender.events.emit(CastEvent.PlayingFor("lease-ch101-0", "kids", "Kids", "Channel 101", playing = false))
+        runCurrent()
+        assertEquals(CastPhase.Preparing, controller.state.value.session?.phase)
+        sender.events.emit(CastEvent.PlayingFor("lease-ch101-0", "kids", "Kids", "Channel 101"))
+        runCurrent()
+        assertEquals(CastPhase.Playing, controller.state.value.session?.phase)
+        assertEquals(1, host.started.size)
     }
 }

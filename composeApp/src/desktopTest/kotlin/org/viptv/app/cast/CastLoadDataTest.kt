@@ -23,7 +23,7 @@ class CastLoadDataTest {
         assertEquals("tok", data["cast_token"]?.jsonPrimitive?.content)
         assertEquals(true, data["live"]?.jsonPrimitive?.boolean)
         assertEquals(buildJsonObject { put("number", "101"); put("name", "BBC One"); put("programme", "News") }, data["channel"])
-        assertEquals(buildJsonObject { put("name", "Emma"); put("avatar_url", "/api/profiles/p1/avatar") }, data["profile"])
+        assertEquals(buildJsonObject { put("id", "p1"); put("name", "Emma"); put("avatar_url", "/api/profiles/p1/avatar") }, data["profile"])
         assertEquals("Pixel 9", data["sender_name"]?.jsonPrimitive?.content)
         assertEquals(artwork, data["artwork"])
         assertEquals(1.25, data["subtitle_appearance"]?.jsonObject?.get("font_scale")?.jsonPrimitive?.double)
