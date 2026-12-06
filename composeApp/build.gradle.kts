@@ -60,6 +60,8 @@ kotlin {
                 implementation("net.java.dev.jna:jna:5.17.0@aar")
                 implementation(project(":media3-ffmpeg"))
                 implementation("com.squareup.okhttp3:okhttp:4.12.0")
+                implementation("com.google.android.gms:play-services-cast-framework:22.3.1")
+                implementation("androidx.mediarouter:mediarouter:1.8.1")
                 listOf("media3-exoplayer", "media3-exoplayer-hls", "media3-exoplayer-dash", "media3-ui", "media3-session").forEach { implementation("androidx.media3:$it:1.11.1") }
                 listOf("ass-kt", "ass-media").forEach { implementation("io.github.peerless2012:$it:0.5.1") }
             }

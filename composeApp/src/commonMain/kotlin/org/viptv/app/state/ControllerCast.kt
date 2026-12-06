@@ -6,7 +6,9 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.cast.*
 import org.viptv.app.components.ServerMessages
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.deviceDisplayName
 import org.viptv.app.connection.liveSources
 import org.viptv.app.connection.openPlayback
 import org.viptv.app.features.live.liveClock
@@ -17,12 +19,23 @@ import org.viptv.engine.wire.SourceCandidate
 internal class ApplicationCastHost(private val app: ApplicationController) : CastHost {
     override val profileId: String? get() = app.mutable.value.selectedProfile
 
+    override val senderName: String get() = deviceDisplayName()
+
     override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease {
         val remote = app.connection ?: throw RemoteFailure(409, "Casting needs a VIPTV server.")
-        val lease = remote.openPlayback(source, requireNotNull(profileId), clientFacts = client, forceGateway = true,
+        val profile = requireNotNull(profileId)
+        val lease = remote.openPlayback(source, profile, clientFacts = client, forceGateway = true,
             positionMillis = positionMillis, torrents = null)
         val input = lease.input
-        return CastLease(input.id, input.uri, input.mimeType, input.live, lease.castToken, input.durationMillis) { lease.close() }
+        val token = lease.castToken
+        if (token == null) {
+            runCatching { lease.close() }
+            throw RemoteFailure(409, "This server can't cast yet.")
+        }
+        val state = app.mutable.value
+        val data = castCustomData(CastLoadFacts(input.id, token, input.live || target.live, target, state.currentProfile, remote.origin,
+            senderName, lease.castArtwork, state.preferences?.preferences ?: ProfilePreferences(), lease.renewSeconds, profile))
+        return CastLease(input.id, input.uri, input.mimeType, input.live || target.live, input.durationMillis, data) { lease.close() }
     }
 
     override suspend fun channelSource(target: CastTarget): SourceCandidate? {

@@ -55,8 +55,8 @@ internal class CastLease(
     val url: String,
     val mimeType: String?,
     val live: Boolean,
-    val castToken: String?,
     val durationMillis: Long?,
+    val customData: JsonObject,
     private val release: suspend () -> Unit,
 ) {
     suspend fun release() = release.invoke()
@@ -84,6 +84,9 @@ internal sealed interface CastEvent {
     data class LoadFailed(val playbackId: String?) : CastEvent
     data class PlayingFor(val profileId: String, val profileName: String, val title: String) : CastEvent
     data object Finished : CastEvent
+    data object Ended : CastEvent
+    data class LeaseLost(val playbackId: String?, val code: String?) : CastEvent
+    data class ChannelStep(val step: Int) : CastEvent
     data class Lost(val otherSender: Boolean) : CastEvent
 }
 

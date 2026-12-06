@@ -8,6 +8,7 @@ import org.viptv.engine.wire.SourceCandidate
 
 internal interface CastHost {
     val profileId: String?
+    val senderName: String
     suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease
     suspend fun channelSource(target: CastTarget): SourceCandidate?
     fun chooseSource(target: CastTarget)
@@ -17,18 +18,19 @@ internal interface CastHost {
 }
 
 internal val defaultReceiverFacts: JsonObject = buildJsonObject {
-    put("max_width", 1920); put("max_height", 1080)
-    putJsonArray("video_codecs") { add("h264") }
+    put("kind", "cast_receiver")
+    putJsonArray("containers") { add("hls_fmp4"); add("hls_ts"); add("mp4") }
+    putJsonArray("video") { addJsonObject { put("codec", "h264"); put("max_height", 1080) } }
     putJsonArray("audio_codecs") { add("aac") }
-    putJsonArray("text_codecs") { add("webvtt") }
+    putJsonArray("text_formats") { add("webvtt") }
 }
 
 internal fun castClientFacts(receiver: JsonObject?): JsonObject = buildJsonObject {
-    (receiver ?: defaultReceiverFacts).forEach { (key, value) -> put(key, value) }
-    put("kind", "cast_receiver"); put("platform", "cast"); put("can_play_direct", false)
+    (receiver ?: defaultReceiverFacts).forEach { (key, value) -> if (key != "platform" && key != "can_play_direct") put(key, value) }
+    put("kind", "cast_receiver")
 }
 
-private val cardJson = Json { encodeDefaults = false; explicitNulls = false }
+private val unplayableCodes = setOf("gateway_encoder_capacity", "delivery_unsupported")
 
 internal class CastController(
     private val scope: CoroutineScope,
@@ -161,7 +163,7 @@ internal class CastController(
         val session = mutable.value.session ?: return
         val position = session.positionMillis.takeUnless { session.target.live }
         cancelWork()
-        if (session.phase != CastPhase.Disconnected) sender.unload()
+        if (session.phase != CastPhase.Disconnected) lease?.let { sender.send(castRelease(it.playbackId)) } ?: sender.unload()
         mutable.update { it.copy(session = null, expanded = false) }
         releaseLease()
         host.playHere(session.target, position)
@@ -205,7 +207,7 @@ internal class CastController(
             if (!showing(target)) { withContext(NonCancellable) { runCatching { next.release() } }; return@launch }
             val previous = lease
             lease = next
-            try { sender.load(load(target, source, next, positionMillis)) }
+            try { sender.load(load(target, next, positionMillis)) }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { phase(CastPhase.Unplayable) }
             if (previous != null && previous !== next) withContext(NonCancellable) { runCatching { previous.release() } }
@@ -218,6 +220,7 @@ internal class CastController(
         if (!showing(target)) return
         val refusal = host.refusal(error)
         phase(when {
+            (error as? org.viptv.app.connection.RemoteFailure)?.code in unplayableCodes -> CastPhase.Unplayable
             refusal != null -> CastPhase.Refused(refusal)
             target.live -> CastPhase.ChannelFailed
             else -> CastPhase.Unplayable
@@ -226,7 +229,7 @@ internal class CastController(
 
     private fun phase(phase: CastPhase) = mutable.update { state -> state.copy(session = state.session?.copy(phase = phase)) }
 
-    private fun load(target: CastTarget, source: SourceCandidate, lease: CastLease, positionMillis: Long?): CastLoad = CastLoad(
+    private fun load(target: CastTarget, lease: CastLease, positionMillis: Long?): CastLoad = CastLoad(
         playbackId = lease.playbackId,
         url = lease.url,
         mimeType = lease.mimeType ?: if (lease.url.substringBefore('?').endsWith(".mp4")) "video/mp4" else "application/x-mpegurl",
@@ -236,20 +239,14 @@ internal class CastController(
         art = target.art,
         positionMillis = positionMillis.takeUnless { target.live },
         durationMillis = lease.durationMillis,
-        customData = buildJsonObject {
-            put("playback_id", lease.playbackId)
-            lease.castToken?.let { put("cast_token", it) }
-            put("card", cardJson.encodeToJsonElement(Card.serializer(), target.card))
-            target.channelId?.let { put("channel", it) }
-            put("source", source.id)
-        },
+        customData = lease.customData,
     )
 
     private fun linkChanged(link: CastLink) {
         val previous = mutable.value.link
         mutable.update { it.copy(link = link) }
         if (link is CastLink.Connected && previous !is CastLink.Connected) {
-            sender.send(buildJsonObject { put("type", "facts") })
+            sender.send(castHello(host.senderName))
             val session = mutable.value.session
             if (reconnecting && session != null) {
                 reconnecting = false
@@ -308,6 +305,25 @@ internal class CastController(
                 releaseLease()
             }
             is CastEvent.Lost -> disconnected(event.otherSender)
+            is CastEvent.LeaseLost -> {
+                val current = lease ?: return
+                if (event.playbackId != null && event.playbackId != current.playbackId) return
+                val session = mutable.value.session ?: return
+                lease = null
+                scope.launch(NonCancellable) { runCatching { current.release() } }
+                phase(when {
+                    event.code in unplayableCodes -> CastPhase.Unplayable
+                    session.target.live -> CastPhase.ChannelFailed
+                    else -> CastPhase.Unplayable
+                })
+            }
+            CastEvent.Ended -> {
+                cancelWork()
+                mutable.update { it.copy(session = null, expanded = false) }
+                releaseLease()
+            }
+            is CastEvent.ChannelStep -> if (mutable.value.session?.target?.live == true) stepChannel(event.step)
+                else seekBy(event.step * 10_000L)
         }
     }
 

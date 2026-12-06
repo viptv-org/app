@@ -22,6 +22,7 @@ class ViptvApplication : Application() {
         AndroidSourceMemory.attach(this)
         AndroidTimeOfDay.attach(this)
         org.viptv.app.downloads.AndroidDownloads.attach(this)
+        if (!television) org.viptv.app.cast.AndroidCast.attach(this, MainActivity::class.java.name)
         SourceMemory.useDeviceStorage()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

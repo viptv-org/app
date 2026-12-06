@@ -43,6 +43,7 @@ class CastControllerTest {
 
     private class FakeHost : CastHost {
         override val profileId = "adult"
+        override val senderName = "Pixel 9"
         val admitted = mutableListOf<String>()
         val released = mutableListOf<String>()
         val clients = mutableListOf<JsonObject>()
@@ -56,7 +57,8 @@ class CastControllerTest {
             val id = "lease-${target.channelId ?: target.card.identity.id}-${admitted.size}"
             admitted += id
             clients += client
-            return CastLease(id, "https://gateway.test/media/v/$id/index.m3u8", null, target.live, "token-$id", null) { released += id }
+            val data = buildJsonObject { put("playback_id", id); put("cast_token", "token-$id"); target.channelId?.let { put("channel", it) } }
+            return CastLease(id, "https://gateway.test/media/v/$id/index.m3u8", null, target.live, null, data) { released += id }
         }
         override suspend fun channelSource(target: CastTarget) = sources(target)
         override fun chooseSource(target: CastTarget) { chosen += target }
@@ -76,7 +78,10 @@ class CastControllerTest {
         runCurrent()
         sender.link.value = CastLink.Connected(device)
         runCurrent()
-        sender.events.tryEmit(CastEvent.Facts(buildJsonObject { putJsonArray("video_codecs") { add("h264"); add("hevc") } }))
+        sender.events.tryEmit(CastEvent.Facts(buildJsonObject {
+            put("kind", "cast_receiver")
+            putJsonArray("video") { addJsonObject { put("codec", "h264"); put("max_height", 1080) }; addJsonObject { put("codec", "hevc"); put("max_height", 2160); put("ten_bit", true) } }
+        }))
         runCurrent()
         return Triple(controller, sender, host)
     }
@@ -93,7 +98,7 @@ class CastControllerTest {
     @Test
     fun castingALiveChannelAdmitsWithReceiverFactsAndLoadsTheGatewayUrl() = runTest {
         val (controller, sender, host) = connected()
-        assertContains(sender.calls, "send:facts")
+        assertContains(sender.calls, "send:hello")
         assertTrue(controller.cast(channels[0], channels = channels))
         assertEquals(CastPhase.Preparing, controller.state.value.session?.phase)
         assertTrue(controller.state.value.expanded)
@@ -101,15 +106,15 @@ class CastControllerTest {
         runCurrent()
         val client = host.clients.single()
         assertEquals("cast_receiver", client["kind"]?.jsonPrimitive?.content)
-        assertEquals(false, client["can_play_direct"]?.jsonPrimitive?.boolean)
-        assertEquals(listOf("h264", "hevc"), client["video_codecs"]?.jsonArray?.map { it.jsonPrimitive.content })
+        assertNull(client["platform"])
+        assertNull(client["can_play_direct"])
+        assertEquals(listOf("h264", "hevc"), client["video"]?.jsonArray?.map { it.jsonObject["codec"]!!.jsonPrimitive.content })
         val load = sender.loads.single()
         assertTrue(load.live)
         assertEquals("https://gateway.test/media/v/lease-ch101-0/index.m3u8", load.url)
         assertEquals("lease-ch101-0", load.customData["playback_id"]?.jsonPrimitive?.content)
         assertEquals("token-lease-ch101-0", load.customData["cast_token"]?.jsonPrimitive?.content)
         assertEquals("ch101", load.customData["channel"]?.jsonPrimitive?.content)
-        assertEquals("Channel 101", load.customData["card"]?.jsonObject?.get("title")?.jsonPrimitive?.content)
         assertEquals("ch101", controller.state.value.onTvChannel)
         sender.events.emit(CastEvent.FirstFrame("lease-ch101-0"))
         runCurrent()
@@ -228,7 +233,7 @@ class CastControllerTest {
         runCurrent()
         controller.playHere()
         assertEquals(listOf<Pair<CastTarget, Long?>>(channels[1] to null), host.played)
-        assertContains(sender.calls, "unload")
+        assertContains(sender.calls, "send:release")
     }
 
     @Test
@@ -315,5 +320,80 @@ class CastControllerTest {
         sender.events.emit(CastEvent.Facts(buildJsonObject { })); runCurrent()
         assertEquals(listOf("lease-ch103-0", "lease-ch103-1"), host.admitted)
         assertEquals(CastPhase.Preparing, controller.state.value.session?.phase)
+    }
+
+    @Test
+    fun stopCastingFromTheSystemPickerEndsWithoutADisconnectedState() = runTest {
+        val (controller, sender, host) = connected()
+        controller.cast(channels[0], channels = channels)
+        runCurrent()
+        sender.events.emit(CastEvent.Ended)
+        sender.link.value = CastLink.Available
+        runCurrent()
+        assertNull(controller.state.value.session)
+        assertEquals(listOf("lease-ch101-0"), host.released)
+    }
+
+    @Test
+    fun notificationChannelButtonsStepLiveAndSeekVod() = runTest {
+        val (controller, sender, host) = connected()
+        controller.cast(channels[0], channels = channels)
+        runCurrent()
+        sender.events.emit(CastEvent.ChannelStep(1))
+        runCurrent()
+        assertEquals("ch102", controller.state.value.session?.target?.channelId)
+        advanceTimeBy(601); runCurrent()
+        assertEquals(2, host.admitted.size)
+        controller.cast(movie, positionMillis = 30_000)
+        runCurrent()
+        sender.events.emit(CastEvent.ChannelStep(-1))
+        runCurrent()
+        assertEquals(20_000, controller.state.value.session?.positionMillis)
+    }
+
+    @Test
+    fun receiverMessagesMapToEvents() {
+        assertEquals(CastEvent.FirstFrame("p1"), castMessage("""{"type":"state","playback_id":"p1","state":"playing"}"""))
+        assertEquals(CastEvent.LoadFailed("p1"), castMessage("""{"type":"state","playback_id":"p1","state":"failed"}"""))
+        assertEquals(CastEvent.LeaseLost("p1", "gateway_encoder_capacity"), castMessage("""{"type":"lease_lost","playback_id":"p1","error_code":"gateway_encoder_capacity"}"""))
+        val facts = assertIs<CastEvent.Facts>(castMessage("""{"type":"facts","facts":{"kind":"cast_receiver","audio_codecs":["aac"]}}"""))
+        assertEquals("aac", facts.client["audio_codecs"]?.jsonArray?.single()?.jsonPrimitive?.content)
+        assertNull(castMessage("not json"))
+        assertNull(castMessage("""{"type":"unknown"}"""))
+        assertEquals("""{"type":"hello","device":"Pixel 9"}""", castHello("Pixel 9").toString())
+        assertEquals("""{"type":"release","playback_id":"p1"}""", castRelease("p1").toString())
+    }
+
+    @Test
+    fun encoderCapacityShowsThisSourceCantPlay() = runTest {
+        val host = FakeHost().apply { refuse = RemoteFailure(503, "busy", code = "gateway_encoder_capacity") }
+        val (controller, _, _) = connected(host)
+        controller.cast(channels[0], channels = channels)
+        runCurrent()
+        assertEquals(CastPhase.Unplayable, controller.state.value.session?.phase)
+        assertEquals("This source can't play on Living Room TV.", controller.state.value.session?.failure)
+    }
+
+    @Test
+    fun aLostReceiverLeaseFailsTheChannelAndReleasesIt() = runTest {
+        val (controller, sender, host) = connected()
+        controller.cast(channels[0], channels = channels)
+        runCurrent()
+        sender.events.emit(CastEvent.LeaseLost("lease-ch101-0", "playback_limit"))
+        runCurrent()
+        assertEquals(CastPhase.ChannelFailed, controller.state.value.session?.phase)
+        assertEquals(listOf("lease-ch101-0"), host.released)
+        sender.events.emit(CastEvent.LeaseLost("stale", "gateway_encoder_capacity"))
+        runCurrent()
+        assertEquals(CastPhase.ChannelFailed, controller.state.value.session?.phase)
+    }
+
+    @Test
+    fun playHereAsksTheReceiverToReleaseItsLease() = runTest {
+        val (controller, sender, _) = connected()
+        controller.cast(movie, positionMillis = 5_000)
+        runCurrent()
+        controller.playHere()
+        assertContains(sender.calls, "send:release")
     }
 }

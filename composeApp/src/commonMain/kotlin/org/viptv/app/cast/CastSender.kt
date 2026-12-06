@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.*
 
 internal interface CastSender {
     val link: StateFlow<CastLink>
@@ -43,3 +43,22 @@ internal object NoCastSender : CastSender {
 }
 
 internal expect fun platformCastSender(appId: String): CastSender
+
+internal fun castMessage(text: String): CastEvent? {
+    val message = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+    fun field(name: String) = message[name]?.jsonPrimitive?.contentOrNull
+    return when (field("type")) {
+        "facts" -> (message["facts"] as? JsonObject)?.let { CastEvent.Facts(it) }
+        "state" -> when (field("state")) {
+            "playing" -> CastEvent.FirstFrame(field("playback_id"))
+            "failed" -> CastEvent.LoadFailed(field("playback_id"))
+            else -> null
+        }
+        "lease_lost" -> CastEvent.LeaseLost(field("playback_id"), field("error_code"))
+        else -> null
+    }
+}
+
+internal fun castHello(device: String): JsonObject = buildJsonObject { put("type", "hello"); put("device", device) }
+
+internal fun castRelease(playbackId: String): JsonObject = buildJsonObject { put("type", "release"); put("playback_id", playbackId) }

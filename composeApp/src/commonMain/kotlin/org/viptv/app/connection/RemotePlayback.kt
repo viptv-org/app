@@ -11,7 +11,7 @@ internal expect fun playbackClientFacts(): JsonObject
 
 
 internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: Long, private val remote: RemoteConnection, val gateway: Boolean = true, val reopensForSeek: Boolean = gateway,
-    private val local: LocalTorrentPlayback? = null, val castToken: String? = null) {
+    private val local: LocalTorrentPlayback? = null, val castToken: String? = null, val castArtwork: JsonObject? = null) {
     private val path = "/api/playback/${input.id.encodeURLPathPart()}"
     suspend fun firstFrame() { if (local != null) local.firstFrame() else if (gateway) remote.call("$path/first-frame", HttpMethod.Post, buildJsonObject {}) }
     suspend fun segments(): List<org.viptv.app.features.player.TvSkipRange> = remote.playbackSegments(input.id)
@@ -146,7 +146,7 @@ private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: 
         requiredAudioIndex = if (kind == "direct") delivery.requiredAudioIndex() else null)
     input.selectedAudioLanguage = delivery.selectedAudioLanguage()
     return RemotePlaybackLease(input, response["renew_after_seconds"]?.jsonPrimitive?.longOrNull ?: 20, this, gateway = kind == "gateway", reopensForSeek = kind == "gateway" && delivery["format"]?.jsonPrimitive?.contentOrNull != "mp4",
-        castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull)
+        castToken = response["cast_token"]?.jsonPrimitive?.contentOrNull, castArtwork = response["cast_artwork"] as? JsonObject)
 }
 
 private fun JsonObject.selectedAudioLanguage(): String? =
