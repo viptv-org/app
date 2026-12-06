@@ -52,13 +52,11 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
     }
 
     override fun playHere(target: CastTarget, positionMillis: Long?) {
+        app.castBypass = true
         val source = target.source
         if (source == null) { target.channelId?.let(app::playLive) ?: app.playTitle(target.card); return }
-        app.castBypass = true
-        try {
-            app.updateState { it.copy(sourceTitle = target.card, sources = listOf(source), sourceReturnScreen = it.screen.castReturn(it)) }
-            app.openSource(source, forceGateway = false, positionMillis = positionMillis)
-        } finally { app.castBypass = false }
+        app.updateState { it.copy(sourceTitle = target.card, sources = listOf(source), sourceReturnScreen = it.screen.castReturn(it)) }
+        app.openSource(source, forceGateway = false, positionMillis = positionMillis)
     }
 
     override fun started(target: CastTarget) {
@@ -89,7 +87,7 @@ internal fun ApplicationController.refreshCastSender() {
     cast.attach(if (castAllowed && appId != null && local == null) platformCastSender(appId) else NoCastSender)
     if (castWatch != null) return
     castWatch = scope.launch {
-        cast.state.map { it.connected }.distinctUntilChanged().collect { connected -> if (connected) castFromPlayer() }
+        cast.state.map { it.connected }.distinctUntilChanged().collect { connected -> castBypass = false; if (connected) castFromPlayer() }
     }
 }
 
@@ -106,7 +104,8 @@ private fun ApplicationController.castFromPlayer() {
 
 internal fun ApplicationController.castInstead(source: SourceCandidate, positionMillis: Long?): Boolean {
     val state = mutable.value
-    if (castBypass || !cast.state.value.connected || state.playback != null) return false
+    if (castBypass) { castBypass = false; return false }
+    if (!cast.state.value.connected || state.playback != null) return false
     val card = state.sourceTitle ?: return false
     val target = castTarget(card, source)
     if (!cast.cast(target, positionMillis, if (target.live) liveCastChannels() else emptyList())) return false

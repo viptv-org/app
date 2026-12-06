@@ -138,6 +138,7 @@ class CastControllerTest {
         assertEquals(listOf("lease-ch101-0"), host.admitted)
         advanceTimeBy(2); runCurrent()
         assertEquals(listOf("lease-ch101-0", "lease-ch104-1"), host.admitted)
+        assertEquals("source-ch104", controller.state.value.session?.target?.source?.id)
         assertEquals(listOf("ch101", "ch104"), sender.loads.map { it.customData["channel"]?.jsonPrimitive?.content })
         runCurrent()
         assertEquals(listOf("lease-ch101-0"), host.released)

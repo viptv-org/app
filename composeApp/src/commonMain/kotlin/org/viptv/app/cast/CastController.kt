@@ -200,6 +200,8 @@ internal class CastController(
                 catch (error: CancellationException) { throw error }
                 catch (error: Exception) { failed(target, error); return@launch }
             if (source == null) { host.chooseSource(target); return@launch }
+            if (target.source == null && showing(target))
+                mutable.update { state -> state.copy(session = state.session?.copy(target = state.session.target.copy(source = source))) }
             val client = castClientFacts(facts.value ?: withTimeoutOrNull(factsWaitMillis) { facts.filterNotNull().first() })
             val next = try { host.admit(target, source, client, positionMillis) }
                 catch (error: CancellationException) { throw error }
