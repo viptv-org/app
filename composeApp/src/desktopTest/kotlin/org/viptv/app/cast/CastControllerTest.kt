@@ -120,7 +120,7 @@ class CastControllerTest {
         runCurrent()
         assertEquals(CastPhase.Playing, controller.state.value.session?.phase)
         assertEquals("Casting to Living Room TV", controller.state.value.session?.castingLine)
-        assertEquals(listOf(channels[0]), host.started)
+        assertEquals(listOf("ch101" to "source-ch101"), host.started.map { it.channelId to it.source?.id })
     }
 
     @Test
@@ -233,7 +233,7 @@ class CastControllerTest {
         sender.events.emit(CastEvent.Status(positionMillis = 99_000, durationMillis = null, playing = true, volume = null, muted = null))
         runCurrent()
         controller.playHere()
-        assertEquals(listOf<Pair<CastTarget, Long?>>(channels[1] to null), host.played)
+        assertEquals(listOf(Triple("ch102", "source-ch102", null as Long?)), host.played.map { (target, position) -> Triple(target.channelId, target.source?.id, position) })
         assertContains(sender.calls, "send:release")
     }
 
