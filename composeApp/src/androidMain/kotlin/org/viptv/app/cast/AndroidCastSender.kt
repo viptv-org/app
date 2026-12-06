@@ -73,6 +73,12 @@ object AndroidCast {
     }
 }
 
+internal fun castDialog(activity: Activity, selector: MediaRouteSelector?, connected: Boolean): android.app.Dialog? {
+    val themed = ContextThemeWrapper(activity, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)
+    return if (connected) MediaRouteControllerDialog(themed)
+    else selector?.let { MediaRouteChooserDialog(themed).apply { routeSelector = it } }
+}
+
 internal actual fun platformCastSender(appId: String): CastSender {
     val application = AndroidCast.application ?: return NoCastSender
     if (!runCatching { AndroidCast.castCapable(application) }.getOrDefault(false)) return NoCastSender
@@ -249,12 +255,7 @@ internal class AndroidCastSender(private val context: Context, private val appId
 
     override fun choose() = onMain {
         val activity = AndroidCast.resumed?.get() ?: return@onMain
-        val themed = ContextThemeWrapper(activity, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)
-        if (session()?.isConnected == true) MediaRouteControllerDialog(themed).show()
-        else {
-            val selector = selector ?: return@onMain
-            MediaRouteChooserDialog(themed).apply { routeSelector = selector }.show()
-        }
+        castDialog(activity, selector, session()?.isConnected == true)?.show()
     }
 
     override suspend fun load(load: CastLoad) = withContext(Dispatchers.Main) {

@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.pointerClickable
-import org.viptv.app.features.player.playbackTime
+import org.viptv.app.features.player.PlaybackSkipIcon
+import org.viptv.app.features.player.PlaybackSlider
+import org.viptv.app.features.player.PlaybackTimeline
 import org.viptv.app.theme.Palette
 
 internal val CastMiniHeight = 64.dp
@@ -68,7 +70,7 @@ internal fun CastMiniController(session: CastSession, controller: CastController
             }
             when {
                 session.phase == CastPhase.Disconnected -> RoundAction(Lucide.Smartphone, "Play here", 44.dp, null, Palette.text) { controller.playHere() }
-                session.target.live -> RoundAction(Lucide.Square, "Stop", 44.dp, null, Palette.text) { controller.stop() }
+                session.target.live -> RoundSlot("Stop", 44.dp, null, { controller.stop() }) { StopGlyph(16.dp, Palette.text) }
                 else -> RoundAction(if (session.playing) Lucide.Pause else Lucide.Play, if (session.playing) "Pause" else "Play", 44.dp, null, Palette.text) { controller.togglePlaying() }
             }
         }
@@ -82,6 +84,18 @@ private fun RoundAction(icon: ImageVector, label: String, size: Dp, fill: Color?
         contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(glyph), tint = tint)
     }
+}
+
+@Composable
+private fun RoundSlot(label: String, size: Dp, fill: Color?, action: () -> Unit, content: @Composable () -> Unit) {
+    Box(Modifier.size(size).clip(CircleShape).then(if (fill != null) Modifier.background(fill) else Modifier)
+        .pointerClickable(role = Role.Button, shape = CircleShape, onClick = action).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center) { content() }
+}
+
+@Composable
+private fun StopGlyph(size: Dp, color: Color) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size / 6)).background(color))
 }
 
 private enum class CastSheet { Tracks, Channels }
@@ -104,7 +118,7 @@ internal fun CastExpandedController(session: CastSession, controller: CastContro
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 CastButton(CastButtonStyle.Player)
             }
-            if (wide) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(48.dp),
+            if (wide) Row(Modifier.weight(1f).widthIn(max = 1200.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(48.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { ExpandedArt(session.target, artHeight * 16f / 9f) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -151,24 +165,25 @@ private fun ExpandedControls(session: CastSession, controller: CastController, o
     val failure = session.failure
     when {
         session.phase == CastPhase.Disconnected -> FailureActions(session.castingLine, "Play here" to controller::playHere, "Reconnect" to controller::reconnect)
-        session.phase is CastPhase.OtherProfile -> FailureActions((session.phase as CastPhase.OtherProfile).title, "Take over" to controller::takeOver, "Leave" to controller::leave)
+        session.phase is CastPhase.OtherProfile -> FailureActions(session.castingLine, "Take over" to controller::takeOver, "Leave" to controller::leave)
         session.phase == CastPhase.ChannelFailed -> FailureActions(failure!!, "Try again" to controller::retry, "Next channel" to controller::nextChannel)
         session.phase == CastPhase.Unplayable -> FailureActions(failure!!, "Choose another source" to controller::chooseAnotherSource, "Play here" to controller::playHere)
         session.phase is CastPhase.Refused -> FailureActions(failure!!, "Try again" to controller::retry, "Play here" to controller::playHere)
         target.live -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             RoundAction(Lucide.ChevronDown, "Channel down", 64.dp, Palette.surface3, Palette.text) { controller.channelDown() }
-            RoundAction(Lucide.Square, "Stop", 72.dp, Palette.accent, Palette.background, glyph = 28.dp) { controller.stop() }
+            RoundSlot("Stop", 72.dp, Palette.accent, { controller.stop() }) { StopGlyph(22.dp, Palette.background) }
             RoundAction(Lucide.ChevronUp, "Channel up", 64.dp, Palette.surface3, Palette.text) { controller.channelUp() }
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                RoundAction(Lucide.RotateCcw, "Back 10 seconds", 64.dp, null, Palette.text) { controller.seekBy(-10_000) }
+                RoundSlot("Back 10 seconds", 64.dp, null, { controller.seekBy(-10_000) }) { PlaybackSkipIcon(false, 30.dp) }
                 RoundAction(if (session.playing) Lucide.Pause else Lucide.Play, if (session.playing) "Pause" else "Play", 72.dp, Palette.accent, Palette.background, glyph = 28.dp) { controller.togglePlaying() }
-                RoundAction(Lucide.RotateCw, "Forward 10 seconds", 64.dp, null, Palette.text) { controller.seekBy(10_000) }
+                RoundSlot("Forward 10 seconds", 64.dp, null, { controller.seekBy(10_000) }) { PlaybackSkipIcon(true, 30.dp) }
             }
             CastTimeline(session, controller)
         }
     }
+    if (session.phase == CastPhase.Disconnected || session.phase is CastPhase.OtherProfile) return
     VolumeRow(session, controller)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ToolButton(Lucide.Captions, "Audio & subtitles") { open(CastSheet.Tracks) }
@@ -204,19 +219,7 @@ private fun FailureActions(message: String, first: Pair<String, () -> Unit>, sec
 
 @Composable
 private fun CastTimeline(session: CastSession, controller: CastController) {
-    val duration = (session.durationMillis ?: 0).coerceAtLeast(1)
-    var dragging by remember { mutableStateOf<Float?>(null) }
-    val position = session.positionMillis ?: 0
-    Column {
-        Slider(dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f), { dragging = it },
-            onValueChangeFinished = { dragging?.let { controller.seekTo((it * duration).toLong()) }; dragging = null },
-            colors = SliderDefaults.colors(thumbColor = Palette.text, activeTrackColor = Palette.accent, inactiveTrackColor = Palette.surface3))
-        Row(Modifier.fillMaxWidth()) {
-            Text(playbackTime(dragging?.let { (it * duration).toLong() } ?: position), fontSize = 12.sp, color = Palette.secondary)
-            Spacer(Modifier.weight(1f))
-            session.durationMillis?.let { Text(playbackTime(it), fontSize = 12.sp, color = Palette.secondary) }
-        }
-    }
+    PlaybackTimeline(session.positionMillis ?: 0, session.durationMillis, controller::seekTo, remaining = true)
 }
 
 @Composable
@@ -224,8 +227,7 @@ private fun VolumeRow(session: CastSession, controller: CastController) {
     Row(Modifier.fillMaxWidth().semantics { contentDescription = "Volume" }, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RoundAction(if (session.muted || session.volume == 0f) Lucide.VolumeX else Lucide.Volume2, "Mute or unmute", 44.dp, null, Palette.text) { controller.toggleMuted() }
-        Slider(if (session.muted) 0f else session.volume, controller::volume, Modifier.weight(1f),
-            colors = SliderDefaults.colors(thumbColor = Palette.text, activeTrackColor = Palette.text, inactiveTrackColor = Palette.surface3))
+        PlaybackSlider(if (session.muted) 0f else session.volume, controller::volume, Modifier.weight(1f), accent = Palette.text, label = "Volume")
     }
 }
 
