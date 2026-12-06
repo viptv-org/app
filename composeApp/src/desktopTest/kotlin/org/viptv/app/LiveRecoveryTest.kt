@@ -1,0 +1,223 @@
+package org.viptv.app
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.*
+import io.ktor.http.*
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import kotlinx.serialization.json.*
+import org.viptv.app.connection.*
+import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.features.player.TvPlayerScene
+import org.viptv.app.features.player.TvPlayerState
+import org.viptv.app.player.PlaybackErrorDetail
+import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
+import org.viptv.app.state.*
+import org.viptv.engine.wire.*
+import kotlin.test.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveRecoveryTest {
+    private val store = object : RemoteSessionStore {
+        override suspend fun read(): SavedRemoteSession? = null
+        override suspend fun save(session: SavedRemoteSession) = Unit
+        override suspend fun clear() = Unit
+    }
+    private val title = Card(MediaIdentity("channel", "news", emptyList()), provider_id = "live", title = "News", badges = emptyList())
+    private val news = SourceCandidate("live-news", "xtream:1", "News")
+    private val sport = SourceCandidate("live-sport", "xtream:1", "Sport")
+    private val facts = buildJsonObject { put("platform", "android"); put("can_play_direct", true) }
+
+    private class Server {
+        var opens = 0
+        val requests = mutableListOf<String>()
+        val failures = mutableListOf<JsonObject>()
+        var openStatus = HttpStatusCode.OK
+        var rejectsDetail = false
+    }
+
+    private fun TestScope.controller(server: Server): ApplicationController {
+        val client = HttpClient(MockEngine) {
+            engine {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler { request ->
+                    val path = request.url.encodedPath
+                    fun json(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
+                        respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+                    when {
+                        path == "/api/playback" && request.method == HttpMethod.Post -> {
+                            if (server.openStatus != HttpStatusCode.OK) return@addHandler json("""{"error":"source_unavailable"}""", server.openStatus)
+                            server.opens++
+                            server.requests += "open:${server.opens}"
+                            json("""{"id":"lease-${server.opens}","status":"ready","renew_after_seconds":20,
+                                "delivery":{"kind":"direct","url":"https://media.example/live-${server.opens}.m3u8","format":"hls","live":true,"position":0}}""")
+                        }
+                        path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> {
+                            server.requests += "close:${path.removePrefix("/api/playback/")}"
+                            json("{}")
+                        }
+                        path == PLAYBACK_FAILURES_PATH -> {
+                            val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                            if (server.rejectsDetail && "detail" in body) return@addHandler json("""{"error":"invalid_playback_failure"}""", HttpStatusCode.BadRequest)
+                            server.failures += body
+                            json("{}")
+                        }
+                        else -> json("{}")
+                    }
+                }
+            }
+            configureTransport()
+        }
+        val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        val controller = ApplicationController(backgroundScope, store)
+        controller.connection = remote
+        controller.clockMillis = { testScheduler.currentTime }
+        controller.leaseOpener = PlaybackLeaseOpener { connection, candidate, profile, forceGateway, position, stage ->
+            connection.openPlayback(candidate, profile, facts, forceGateway, position, torrents = null, stage = stage)
+        }
+        controller.mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sources = listOf(news, sport),
+            sourceTitle = title, preferences = PreferencesSnapshot())
+        return controller
+    }
+
+    private fun TestScope.present(controller: ApplicationController): PlaybackInput {
+        val input = assertNotNull(controller.state.value.playback)
+        assertTrue(input.live)
+        controller.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
+        controller.observePlaybackFor(input, PlayerFact.Status("Playing"))
+        controller.observePlaybackFor(input, PlayerFact.Progress(12_000, null)); runCurrent()
+        return input
+    }
+
+    private fun TestScope.play(controller: ApplicationController, source: SourceCandidate = news): PlaybackInput {
+        controller.playSource(source); runCurrent()
+        return present(controller)
+    }
+
+    private fun TestScope.fail(controller: ApplicationController, input: PlaybackInput,
+        detail: PlaybackErrorDetail = PlaybackErrorDetail("ERROR_CODE_IO_UNSPECIFIED", detail = "cause=PlaylistStuckException")) {
+        input.failureDetail = detail
+        controller.observePlaybackFor(input, PlayerFact.Failed); runCurrent()
+    }
+
+    @Test fun aTransientLiveFailureReopensAFreshSessionAndResumes() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        val first = play(controller)
+        fail(controller, first, PlaybackErrorDetail("ERROR_CODE_IO_BAD_HTTP_STATUS", 404, "cause=InvalidResponseCodeException"))
+        assertNull(controller.state.value.playbackFailure, "A live failure waits on the last frame instead of the failure page")
+        assertSame(first, controller.state.value.playback)
+        assertEquals(listOf("open:1"), server.requests)
+        advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
+        assertEquals(listOf("open:1", "close:lease-1", "open:2"), server.requests, "The old session closes before the new one opens")
+        val second = present(controller)
+        assertNotSame(first, second)
+        assertNull(controller.state.value.playbackFailure)
+        val record = server.failures.single()
+        assertEquals("renderer", record.getValue("cause").jsonPrimitive.content)
+        assertEquals("ERROR_CODE_IO_BAD_HTTP_STATUS", record.getValue("operation").jsonPrimitive.content)
+        assertEquals(404, record.getValue("status").jsonPrimitive.int)
+        assertEquals("cause=InvalidResponseCodeException", record.getValue("detail").jsonPrimitive.content)
+        assertEquals("lease-1", record.getValue("playback_id").jsonPrimitive.content)
+        controller.closePlayer()
+    }
+
+    @Test fun retriesUsedUpShowTheFailure() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        var input = play(controller)
+        for (wait in liveRecoveryDelaysMillis) {
+            fail(controller, input)
+            assertNull(controller.state.value.playbackFailure)
+            advanceTimeBy(wait + 1); runCurrent()
+            input = assertNotNull(controller.state.value.playback)
+        }
+        assertEquals(1 + liveRecoveryDelaysMillis.size, server.opens)
+        fail(controller, input)
+        assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure)
+        assertEquals(1 + liveRecoveryDelaysMillis.size, server.failures.size)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(1 + liveRecoveryDelaysMillis.size, server.opens, "Nothing reopens after the failure is shown")
+        controller.closePlayer()
+    }
+
+    @Test fun aFailedReopenKeepsRecovering() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        fail(controller, play(controller))
+        server.openStatus = HttpStatusCode.BadGateway
+        advanceTimeBy(liveRecoveryDelaysMillis[0] + 1); runCurrent()
+        assertNull(controller.state.value.playbackFailure)
+        server.openStatus = HttpStatusCode.OK
+        advanceTimeBy(liveRecoveryDelaysMillis[1] + 1); runCurrent()
+        present(controller)
+        assertEquals(2, server.opens)
+        assertNull(controller.state.value.playbackFailure)
+        assertEquals(listOf("renderer", "open_failed"), server.failures.map { it.getValue("cause").jsonPrimitive.content })
+        controller.closePlayer()
+    }
+
+    @Test fun healthyPlaybackEarnsAFreshSetOfRetries() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        fail(controller, play(controller))
+        advanceTimeBy(liveRecoveryDelaysMillis[0] + 1); runCurrent()
+        val input = present(controller)
+        assertNotNull(controller.liveRecovery)
+        advanceTimeBy(LIVE_RECOVERY_HEALTHY_MILLIS)
+        controller.observePlaybackFor(input, PlayerFact.Progress(42_000, null)); runCurrent()
+        assertNull(controller.liveRecovery)
+        controller.closePlayer()
+    }
+
+    @Test fun aChannelSwitchClosesTheOldSessionFirst() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        fail(controller, play(controller))
+        play(controller, sport)
+        assertEquals(listOf("open:1", "close:lease-1", "open:2"), server.requests)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(2, server.opens, "Switching channels cancels the pending recovery")
+        assertEquals(sport.id, controller.state.value.playingSource?.id)
+        controller.closePlayer()
+    }
+
+    @Test fun closingThePlayerCancelsRecovery() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        fail(controller, play(controller))
+        controller.closePlayer(); runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(1, server.opens)
+        assertNull(controller.state.value.playback)
+    }
+
+    @Test fun aServerWithoutTheDetailFieldStillGetsTheReport() = runTest {
+        val server = Server().apply { rejectsDetail = true }
+        val controller = controller(server)
+        fail(controller, play(controller))
+        val record = server.failures.single()
+        assertEquals("ERROR_CODE_IO_UNSPECIFIED", record.getValue("operation").jsonPrimitive.content)
+        assertFalse("detail" in record)
+        controller.closePlayer()
+    }
+
+    @Test fun failureDetailKeepsOnlySafeCharacters() {
+        assertEquals("renderer=MediaCodecVideoRenderer;format=video/avc;size=1920x1080;cause=Media_Codec",
+            failureDetailText("renderer=MediaCodecVideoRenderer;format=video/avc;size=1920x1080;cause=Media Codec"))
+        assertEquals(160, failureDetailText("x".repeat(400))?.length)
+    }
+
+    @Test fun theTvPlayerKeepsWaitingWhenALiveRendererFails() {
+        val live = TvPlayerState(PlaybackInput("live", "https://media.example/live.m3u8", live = true), emptyList(), TvPlayerScene.Controls)
+        live.observe(PlayerFact.Failed)
+        assertFalse(live.failed)
+        assertTrue(live.buffering)
+        val title = TvPlayerState(PlaybackInput("vod", "https://media.example/movie.mp4"), emptyList(), TvPlayerScene.Controls)
+        title.observe(PlayerFact.Failed)
+        assertTrue(title.failed)
+    }
+}

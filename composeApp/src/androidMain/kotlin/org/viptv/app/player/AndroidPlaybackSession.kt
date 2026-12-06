@@ -74,6 +74,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var closed = false
     private var opened = false
     private var mediaTransitions = 0
+    private var liveEdgeRecoveries = 0
     private var lastBuffered: List<BufferedRange>? = null
     private var lastStartup: Float? = null
     private var timelineReports = 0
@@ -96,7 +97,16 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         }
         override fun onTracksChanged(value: Tracks) { subtitles.audioChanged(); tracks.changed(); subtitles.autoSelect(input.providerSubtitles.value) }
         override fun onPlayerError(error: PlaybackException) {
-            reportNativePlaybackFailure("Media3 playback error: ${error.errorCodeName}")
+            val detail = media3FailureDetail(error)
+            val summary = listOfNotNull(detail.code, detail.status?.let { "status=$it" }, detail.detail).joinToString(" ")
+            reportNativePlaybackFailure("Media3 playback error: $summary")
+            input.diagnostics?.invoke("playback_error=$summary live=${input.live}")
+            if (input.live && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && liveEdgeRecoveries++ < LIVE_EDGE_RECOVERY_LIMIT) {
+                player.seekToDefaultPosition()
+                player.prepare()
+                return
+            }
+            input.failureDetail = detail
             emit(if (media3DecodeFailure(error)) PlayerFact.Undecodable else PlayerFact.Failed)
         }
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = properties()
@@ -162,7 +172,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         properties()
     }
     private fun stall() {
-        if (player.playbackState == Player.STATE_READY) seeking = false
+        if (player.playbackState == Player.STATE_READY) { seeking = false; liveEdgeRecoveries = 0 }
         input.stats.stalled(!closed && presented && !seeking && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
     }
     private fun status() {
@@ -305,5 +315,23 @@ private val media3DecodeFailureCodes = setOf(
 
 internal fun media3DecodeFailure(error: PlaybackException): Boolean = error.errorCode in media3DecodeFailureCodes
 
+internal fun media3FailureDetail(error: PlaybackException): PlaybackErrorDetail {
+    val causes = generateSequence(error.cause) { it.cause }.take(8).toList()
+    val status = causes.firstNotNullOfOrNull { (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode }
+    val parts = buildList {
+        (error as? androidx.media3.exoplayer.ExoPlaybackException)?.takeIf { it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER }?.let { renderer ->
+            renderer.rendererName?.let { add("renderer=$it") }
+            renderer.rendererFormat?.let { format ->
+                format.sampleMimeType?.let { add("format=$it") }
+                format.codecs?.let { add("codecs=$it") }
+                if (format.width > 0 && format.height > 0) add("size=${format.width}x${format.height}")
+            }
+        }
+        causes.lastOrNull()?.let { add("cause=${it.javaClass.simpleName}") }
+    }
+    return PlaybackErrorDetail(error.errorCodeName, status, parts.joinToString(";").ifEmpty { null })
+}
+
 private const val LOCAL_TORRENT_READ_TIMEOUT_MS = 60_000
+private const val LIVE_EDGE_RECOVERY_LIMIT = 3
 private const val MEDIA3_START_BUFFER_MS = 2_500f

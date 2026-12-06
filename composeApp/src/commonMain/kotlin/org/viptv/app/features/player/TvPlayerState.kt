@@ -84,8 +84,9 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
                 upNext.status(ended)
             }
             is PlayerFact.Presentation -> { hasPresented = true; buffering = false; undecodable = false }
-            PlayerFact.Failed -> { buffering = false; failed = true }
-            PlayerFact.Undecodable -> { buffering = false; undecodable = true }
+            PlayerFact.Failed, PlayerFact.Undecodable -> if (live) buffering = true else if (fact == PlayerFact.Failed) {
+                buffering = false; failed = true
+            } else { buffering = false; undecodable = true }
             is PlayerFact.ControlFailed -> when {
                 fact.control == PlaybackControl.Track && pendingSubtitle != null -> { subtitleError = pendingSubtitle; pendingSubtitle = null }
                 fact.control == PlaybackControl.Track && pendingAudio != null -> { audioError = pendingAudio; pendingAudio = null }
