@@ -237,8 +237,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 else -> controlError = playbackControlErrorCopy
             }
             PlayerFact.ProbableErrorSlate -> slateNotice = true
-            PlayerFact.Failed -> { buffering = false; failed = true }
-            PlayerFact.Undecodable -> { buffering = false; failed = true; undecodable = true }
+            PlayerFact.Failed, PlayerFact.Undecodable -> if (!fact.stopsRenderer(rendering)) buffering = true else {
+                buffering = false; failed = true; if (fact == PlayerFact.Undecodable) undecodable = true
+            }
         }
     }
     LaunchedEffect(externalFacts, playbackKey) { externalFacts.collect(::applyFact) }

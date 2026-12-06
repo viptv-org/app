@@ -28,6 +28,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     internal val subtitleSync = SubtitleSyncSession()
     val offsets = PlaybackOffsets(offsets, subtitleSync)
     internal val stats = stats
+    internal var failureDetail: PlaybackErrorDetail? = null
 
     internal fun reopenAt(titlePositionMillis: Long?, preferences: org.viptv.app.connection.ProfilePreferences) {
         if (titlePositionMillis != null && !live) positionMillis = mediaSeekPosition(titlePositionMillis)
@@ -67,6 +68,11 @@ sealed interface PlayerFact {
     // Every sample of the presented picture was identical: the source is probably an error slate, not the title.
     data object ProbableErrorSlate : PlayerFact
 }
+
+internal data class PlaybackErrorDetail(val code: String, val status: Int? = null, val detail: String? = null)
+
+internal fun PlayerFact.stopsRenderer(input: PlaybackInput?): Boolean =
+    (this == PlayerFact.Failed || this == PlayerFact.Undecodable) && input?.live != true
 
 // Milliseconds on the title clock; ranges stay separate so a seek that leaves a gap keeps it.
 data class BufferedRange(val startMillis: Long, val endMillis: Long)
