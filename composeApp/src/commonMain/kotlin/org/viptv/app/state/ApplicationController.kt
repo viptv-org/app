@@ -136,6 +136,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var audioNoticeDismissed: Any? = null
     internal var playbackStall: Job? = null
     internal var playbackStallPosition = 0L
+    internal var liveRecovery: LiveRecovery? = null
+    internal var liveRecoveryJob: Job? = null
     internal var playbackWaiting = false
     internal var sourceChoice = SourceChoice.None
     internal var sourceMemory = SourceMemory.book()

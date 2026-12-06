@@ -22,6 +22,7 @@ internal fun ApplicationController.playSource(source: SourceCandidate, forceGate
     if (!forceGateway && playLocalCopy(current)) return
     if (!beginPendingSource(source)) return
     cancelSeekReopen()
+    cancelLiveRecovery()
     val restart = takeStartOver() || mutable.value.bestMatch?.let { it.exhausted && it.startOver } == true
     clearBestMatchSession()
     openSource(current, forceGateway, positionMillis = if (restart) 0L else null, choice = choice)
@@ -40,6 +41,8 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
         }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) {
+            if ((error as? RemoteFailure)?.sessionExpired != true &&
+                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error::class.simpleName, (error as? RemoteFailure)?.status)) return@run
             if (localCopy != null && downloadsOnline()) {
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error::class.simpleName)
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null)) return@run
@@ -282,6 +285,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
     if (fact is PlayerFact.Undecodable) { sourceChoice = SourceChoice.None; startFailed(PlaybackFailureOrigin.Undecodable, mutable.value.playback, dolbyVision = mutable.value.playingSource?.riskyDolbyVision() == true) }
     if (fact is PlayerFact.Failed) { sourceChoice = SourceChoice.None; startFailed(PlaybackFailureOrigin.Renderer, mutable.value.playback) }
     clearDisprovedFailure(fact)
+    noteLiveRecoveryHealth(fact)
     watchPlaybackStall(fact)
 }
 
@@ -323,6 +327,7 @@ internal fun ApplicationController.cancelPlaybackStall() {
 fun ApplicationController.closePlayer() {
     val returnTo = closeDownloadScreen() ?: Screen.Sources
     cancelSeekReopen()
+    cancelLiveRecovery()
     job?.cancel()
     playbackSegmentsJob?.cancel()
     startDeadlineJob?.cancel(); startDeadlineJob = null

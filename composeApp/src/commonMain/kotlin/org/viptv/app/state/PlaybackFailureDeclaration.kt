@@ -20,7 +20,7 @@ internal enum class PlaybackFailureOrigin(val wire: String, val failure: Playbac
 }
 
 internal data class PlaybackFailureRecord(val origin: PlaybackFailureOrigin, val operation: String?, val status: Int?,
-    val positionMillis: Long?, val firstFrameSeen: Boolean, val playbackId: String?)
+    val positionMillis: Long?, val firstFrameSeen: Boolean, val playbackId: String?, val detail: String? = null)
 
 internal class DeclaredPlaybackFailure(val origin: PlaybackFailureOrigin, val input: PlaybackInput?, val positionMillis: Long?)
 
@@ -31,11 +31,18 @@ internal fun ApplicationController.declarePlaybackFailure(origin: PlaybackFailur
     if (input != null && mutable.value.playback !== input) return false
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
-    val position = if (input != null) lastProgress?.positionMillis else null
-    declaredFailure = DeclaredPlaybackFailure(origin, input, position)
-    val playbackId = input?.id?.takeIf { remotePlayback?.input?.id == it }
-    reportPlaybackFailure(PlaybackFailureRecord(origin, operation, status, position, firstFrameSeen, playbackId))
+    val record = playbackFailureRecord(origin, input, operation, status)
+    declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis)
+    reportPlaybackFailure(record)
     return true
+}
+
+internal fun ApplicationController.playbackFailureRecord(origin: PlaybackFailureOrigin, input: PlaybackInput?,
+    operation: String?, status: Int?): PlaybackFailureRecord {
+    val rendered = input?.failureDetail?.takeIf { origin.renderer }
+    return PlaybackFailureRecord(origin, operation ?: rendered?.code, status ?: rendered?.status,
+        if (input != null) lastProgress?.positionMillis else null, firstFrameSeen,
+        input?.id?.takeIf { remotePlayback?.input?.id == it }, rendered?.detail)
 }
 
 internal fun ApplicationController.declareOpenFailure(error: Exception) {
@@ -71,12 +78,21 @@ internal fun ApplicationController.reportPlaybackFailure(record: PlaybackFailure
 }
 
 internal suspend fun RemoteConnection.reportPlaybackFailure(record: PlaybackFailureRecord) {
-    call(PLAYBACK_FAILURES_PATH, HttpMethod.Post, buildJsonObject {
+    fun body(detail: Boolean) = buildJsonObject {
         put("cause", record.origin.wire)
         record.operation?.let { put("operation", it.take(64)) }
         record.status?.let { put("status", it) }
         record.positionMillis?.let { put("position_ms", it) }
         put("first_frame", record.firstFrameSeen)
         record.playbackId?.let { put("playback_id", it.take(128)) }
-    })
+        if (detail) record.detail?.let(::failureDetailText)?.let { put("detail", it) }
+    }
+    try { call(PLAYBACK_FAILURES_PATH, HttpMethod.Post, body(detail = true)) }
+    catch (rejected: RemoteFailure) {
+        if (record.detail == null || rejected.status !in setOf(400, 422)) throw rejected
+        call(PLAYBACK_FAILURES_PATH, HttpMethod.Post, body(detail = false))
+    }
 }
+
+internal fun failureDetailText(value: String): String? =
+    value.map { if (it.isLetterOrDigit() && it.code < 128 || it in "_.:/=;,-") it else '_' }.joinToString("").take(160).ifEmpty { null }
