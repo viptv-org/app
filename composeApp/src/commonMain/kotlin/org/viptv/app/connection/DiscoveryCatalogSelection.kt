@@ -13,15 +13,17 @@ internal fun DiscoveryControls.selectedCatalog(query: BrowseQuery): DiscoveryCat
 internal fun DiscoveryControls.catalogSelection(key: String): DiscoveryCatalog? =
     catalogs.find { it.selectionKey() == key } ?: catalogs.filter { it.id == key }.singleOrNull()
 
-internal fun DiscoveryControls.missingRequired(query: BrowseQuery): List<String> = selectedCatalog(query)
-    ?.controls.orEmpty().filter { it.required && query.selections(it.id).none(String::isNotBlank) }.map { it.label }
+internal fun DiscoveryControls.missingRequired(query: BrowseQuery): List<String> =
+    (selectedCatalog(query)?.controls ?: controls.takeIf { catalogs.isEmpty() }.orEmpty())
+        .filter { it.required && it.id != "type" && it.id != "catalog" && query.selections(it.id).none(String::isNotBlank) }
+        .map { it.label }
 
 internal fun BrowseQuery.withDefaultCatalog(controls: DiscoveryControls): BrowseQuery {
     if (catalog != null) return this
     val candidates = controls.catalogs.filter { it.type == type }
     val first = candidates.firstOrNull { candidate -> candidate.controls.none { it.required } }
         ?: candidates.firstOrNull() ?: return this
-    return copy(catalog = first.id, connection_id = first.connection_id)
+    return copy(catalog = first.id, connection_id = first.connection_id).withRequiredDefaults(first)
 }
 
 // Mirrors the host's Home add-on row titles (server/src/engine_v3/home_titles.rs): say the type, name the add-on only on a clash.

@@ -114,7 +114,8 @@ class TvFilterBarTest {
             for (step in 0 until it.triggers().size) it.press(Key.DirectionRight)
             assertEquals("Clear", it.focusedAction(), "Clear ends the chip row")
             it.press(Key.DirectionCenter)
-            assertEquals(BrowseQuery("movie", "top", "c1"), browse.query, "Clear drops every facet and keeps the catalog")
+            assertEquals(BrowseQuery("movie", "top", "c1", extras = mapOf("sort" to "popular")), browse.query,
+                "Clear drops optional facets and restores required defaults")
             assertFalse(it.has("Clear"), "nothing left to clear")
             assertEquals("Catalog: Popular Movies", it.focusedChip(), "the remote stays on the row after Clear")
         }

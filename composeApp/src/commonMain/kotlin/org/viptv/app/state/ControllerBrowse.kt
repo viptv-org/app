@@ -61,7 +61,8 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
             query.copy(extras = query.extras - "timeframe" + listOfNotNull(timeframe.choices.firstOrNull()?.let { "timeframe" to it.value }).toMap())
         else query
     } else query
-    val selected = scopedQuery.withDefaultCatalog(scoped)
+    val selected = scopedQuery.withDefaultCatalog(scoped).withRequiredDefaults(scoped)
+    if (!append && selected != query) rememberNavigation(selected)
     updateState { next -> next.copy(browseQuery = selected, browseControls = scoped,
         browseCards = if (append) next.browseCards else emptyList(), browseNext = if (append) next.browseNext else null,
         browseFailures = if (append) next.browseFailures else emptyList(), browsePageError = null) }
