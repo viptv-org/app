@@ -22,6 +22,7 @@ internal fun BrowseQuery.withDefaultCatalog(controls: DiscoveryControls): Browse
     if (catalog != null) return this
     val candidates = controls.catalogs.filter { it.type == type }
     val first = candidates.firstOrNull { candidate -> candidate.controls.none { it.required } }
+        ?: candidates.firstOrNull { candidate -> candidate.controls.none { it.required && it.defaultRequiredValue() == null } }
         ?: candidates.firstOrNull() ?: return this
     return copy(catalog = first.id, connection_id = first.connection_id).withRequiredDefaults(first)
 }

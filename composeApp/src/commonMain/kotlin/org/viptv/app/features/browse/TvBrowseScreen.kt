@@ -48,11 +48,11 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     filterChanged: (String, String) -> Unit = { _, _ -> }, multipleChanged: (String, List<String>) -> Unit = { _, _ -> },
     more: (() -> Unit)? = null, error: String? = null, applyQuery: (BrowseQuery) -> Unit = {},
     retry: (() -> Unit)? = null, pageError: String? = null,
-    failures: List<AddonFailure> = emptyList(), manageAddons: () -> Unit = {}) {
+    failures: List<AddonFailure> = emptyList(), manageAddons: () -> Unit = {}, showType: Boolean = false) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val selected = remember(cards) { cards.distinctBy(::cardLookupKey) }
     val pageState = listPageState(selected.size, busy, error)
-    val facets = remember(controls, query) { browseFacets(controls, query, showType = false) }
+    val facets = remember(controls, query, showType) { browseFacets(controls, query, showType = showType) }
     val applied = remember(facets, query) { appliedChips(facets, query) }
     val catalog = controls?.selectedCatalog(query)
     val peers = controls?.catalogs.orEmpty()
@@ -74,7 +74,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                 if (controls != null) {
                     val catalogOpen = remember { mutableStateOf(false) }
                     Box(Modifier.focusGroup().focusRequester(chromeFocus).focusProperties { onEnter = { chromeFocus.requestFocus() } }) {
-                        BrowseFilterBar(controls, query, showType = false, changed = filterChanged, multipleChanged = multipleChanged,
+                        BrowseFilterBar(controls, query, showType = showType, changed = filterChanged, multipleChanged = multipleChanged,
                             applyQuery = applyQuery, catalogOpen = catalogOpen,
                             down = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else gridFocus)
                     }

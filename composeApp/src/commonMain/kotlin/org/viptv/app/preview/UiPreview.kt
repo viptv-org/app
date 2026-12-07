@@ -146,7 +146,7 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                                 { managingProfiles = true }, { managingProfiles = false }, {}, television)
                             Screen.Movies, Screen.Series, Screen.Anime, Screen.Discover -> if (television) TvBrowseScreen(
                                 if (tvDetailVariant in listOf("Loading", "Empty")) emptyList() else PreviewTvHome.movies,
-                                tvDetailVariant == "Loading", { go(Screen.Details) })
+                                tvDetailVariant == "Loading", { go(Screen.Details) }, showType = current == Screen.Discover)
                                 else if (browser && tvDetailVariant == "Filters") PreviewBrowserFilters(current) { go(Screen.Details) }
                                 else BrowseScreen(current, PreviewData.home, television, open = { go(Screen.Details) })
                             else -> if (television) TvHomeScreen(if (tvDetailVariant == "Loading" || !homeArrived) null else PreviewTvHome.home, { go(Screen.Details) }, { go(Screen.Sources) }, {}, go,
