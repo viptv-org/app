@@ -46,6 +46,30 @@ internal fun DetailResume?.heroEpisode(detail: DetailSnapshot): Card? {
 
 internal fun resuming(card: Card?): Boolean = card?.progress?.let { it > 0.0 && it < 1.0 } == true
 
+private val imdbIdPattern = Regex("^tt\\d{1,16}$")
+
+private fun Card.imdbId(): String? =
+    identity.id.takeIf(imdbIdPattern::matches)
+        ?: identity.ids.firstOrNull { it.namespace == "imdb" && imdbIdPattern.matches(it.value) }?.value
+
+internal fun continuesMovie(card: Card, item: Card): Boolean {
+    if (card.identity.episode != null || item.identity.episode != null) return false
+    if (card.identity.kind != item.identity.kind || card.identity.kind == "series") return false
+    if (card.metadata_origin != null && item.metadata_origin != null && card.metadata_origin != item.metadata_origin) return false
+    if (card.identity.id == item.identity.id) return true
+    val cardImdb = card.imdbId()
+    val itemImdb = item.imdbId()
+    return cardImdb != null && cardImdb == itemImdb
+}
+
+internal fun detailItem(detail: DetailSnapshot, continuing: List<Card>): Card {
+    val item = detail.item
+    if (item.identity.kind == "series" || item.identity.episode != null) return item
+    val continued = continuing.firstOrNull { continuesMovie(it, item) } ?: return item
+    val progress = continued.progress?.takeIf { it.isFinite() && it > 0.0 && it < 1.0 } ?: return item
+    return if (item.progress == progress) item else item.copy(progress = progress)
+}
+
 internal fun heroPlayLabel(card: Card?): String =
     (if (resuming(card)) "Resume" else "Play") + card?.identity?.episode?.let { " S${it.seasonNumber()} E${it.episode}" }.orEmpty()
 
