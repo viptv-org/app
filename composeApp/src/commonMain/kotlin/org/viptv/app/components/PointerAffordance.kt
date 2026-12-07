@@ -103,30 +103,32 @@ private class ShapedHighlight(
     override fun hashCode() = ((shape.hashCode() * 31 + hover.hashCode()) * 31 + fallback.hashCode()) * 31 + useLocalIndication.hashCode()
 }
 
+// A node that is itself a DrawModifierNode never runs its delegates' draw, so the fill draws from its own delegate.
 private class ShapedHighlightNode(
     private val source: InteractionSource,
     private val shape: Shape,
     private val hover: Color?,
     private val fallback: Indication?,
     private val useLocalIndication: Boolean,
-) : DelegatingNode(), DrawModifierNode, CompositionLocalConsumerModifierNode {
-    private var pointer = false
+) : DelegatingNode(), CompositionLocalConsumerModifierNode {
     private var focusLayer = false
     private var hovered = false
     private var pressed = false
     private var focused = false
     private var fill = Color.Transparent
     private var fillJob: Job? = null
-    private var touchNode: DelegatableNode? = null
+    private var attached: DelegatableNode? = null
+    private var fillNode: FillNode? = null
 
     override fun onAttach() {
-        pointer = currentValueOf(LocalPointerHover)
         val asked = if (useLocalIndication) currentValueOf(LocalIndication) else fallback
-        if (!pointer) {
-            if (asked is IndicationNodeFactory) touchNode = delegate(asked.create(source))
+        if (!currentValueOf(LocalPointerHover)) {
+            if (asked is IndicationNodeFactory) attached = delegate(asked.create(source))
             return
         }
-        focusLayer = asked != null && hover != null
+        if (hover == null) return
+        attached = delegate(FillNode().also { fillNode = it })
+        focusLayer = asked != null
         coroutineScope.launch {
             val hovers = mutableListOf<HoverInteraction.Enter>()
             val presses = mutableListOf<PressInteraction.Press>()
@@ -150,10 +152,11 @@ private class ShapedHighlightNode(
         }
     }
 
-    // A recycled list item attaches again; it must not stack a second touch indication.
+    // A recycled list item attaches again; it must not stack a second indication.
     override fun onDetach() {
-        touchNode?.let { undelegate(it) }
-        touchNode = null
+        attached?.let { undelegate(it) }
+        attached = null
+        fillNode = null
         fillJob?.cancel()
         fill = Color.Transparent
         hovered = false; pressed = false; focused = false
@@ -167,21 +170,22 @@ private class ShapedHighlightNode(
             else -> Color.Transparent
         }
         fillJob?.cancel()
-        if (currentValueOf(LocalReducedMotion)) { fill = target; invalidateDraw(); return }
+        if (currentValueOf(LocalReducedMotion)) { fill = target; fillNode?.invalidateDraw(); return }
         fillJob = coroutineScope.launch {
             animate(Color.VectorConverter(ColorSpaces.Srgb), fill, target, animationSpec = tween(Motion.response, easing = Motion.standard)) { value, _ ->
                 fill = value
-                invalidateDraw()
+                fillNode?.invalidateDraw()
             }
         }
     }
 
-    override fun ContentDrawScope.draw() {
-        drawContent()
-        if (!pointer || hover == null) return
-        val outline = shape.createOutline(size, layoutDirection, this)
-        if (fill.alpha > 0f) drawOutline(outline, fill)
-        if (focused && focusLayer) drawOutline(outline, HoverFill.focusLayer)
+    private inner class FillNode : Modifier.Node(), DrawModifierNode {
+        override fun ContentDrawScope.draw() {
+            drawContent()
+            val outline = shape.createOutline(size, layoutDirection, this)
+            if (fill.alpha > 0f) drawOutline(outline, fill)
+            if (focused && focusLayer) drawOutline(outline, HoverFill.focusLayer)
+        }
     }
 }
 
