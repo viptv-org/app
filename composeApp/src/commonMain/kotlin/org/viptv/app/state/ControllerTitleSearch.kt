@@ -7,6 +7,7 @@ import org.viptv.app.connection.TitleSearchRequest
 import org.viptv.app.features.search.searchFiltersFor
 
 internal fun ApplicationController.openTitleSearch(failure: TitleSearchRequest, after: Job? = null) {
+    cancelDetailSourcePreview()
     cancelSourceDetail()
     scope.launch {
         after?.join()

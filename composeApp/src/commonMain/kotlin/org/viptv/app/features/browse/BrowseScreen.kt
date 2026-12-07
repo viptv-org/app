@@ -85,7 +85,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
         TvBrowseScreen(cards, busy || (loadedCards == null && home == null), open, controls = controls, query = query,
             filterChanged = filterChanged, multipleChanged = multipleChanged, applyQuery = applyQuery,
             more = more, error = error, retry = { applyQuery(query) }, pageError = pageError,
-            failures = failures, manageAddons = manageAddons)
+            failures = failures, manageAddons = manageAddons, showType = screen == Screen.Discover)
         return
     }
     val grid = rememberLazyGridState()
@@ -115,15 +115,15 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
             else Text(screen.name, Modifier.padding(bottom = 12.dp), fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (loading && controls == null) BrowseHeaderSkeleton()
-                else BrowseFilterBar(controls, query, screen == Screen.Discover, filterChanged, multipleChanged, applyQuery,
+                else if (controls != null || screen != Screen.Discover) BrowseFilterBar(controls, query, screen == Screen.Discover, filterChanged, multipleChanged, applyQuery,
                     catalogOpen, gutter = gutter) {
-                    if (!serverSort) item(key = "local:sort") {
+                    if (screen != Screen.Discover && !serverSort) item(key = "local:sort") {
                         SearchableSelect("Sort", LocalSorts, listOf(sort), { sort = it.firstOrNull() ?: sort }, anyLabel = null)
                     }
                 }
                 if (error != null && cards.isNotEmpty()) Text(error, color = Palette.danger, fontSize = 12.sp, lineHeight = 16.sp)
                 if (failures.isNotEmpty() && cards.isNotEmpty()) AddonFailureNotice(failures, manageAddons)
-                val otherCatalog = controls?.catalogs.orEmpty().count { it.type == query.type } > 1
+                val otherCatalog = controls?.catalogs.orEmpty().count { it.type.equals(query.type, ignoreCase = true) } > 1
                 val chooseCatalog = if (otherCatalog) ({ catalogOpen.value = true }) else null
                 val footerLoading = cards.isNotEmpty() && busy
                 val footerEnded = cards.isNotEmpty() && !busy && pageError == null && more == null

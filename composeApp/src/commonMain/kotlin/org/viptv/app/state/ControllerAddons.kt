@@ -32,7 +32,9 @@ private fun ApplicationController.leaveAnimeIfUnavailable() {
 internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrowse: Boolean = false) {
     updateState { state -> state.copy(addons = result.addons, addonsLoaded = true, addonLogos = result.logos, enabledAddonIds = result.enabled, browsingConfiguration = result.browsing,
         configurableAddons = result.configurable,
-        browseControls = state.browseControls.takeIf { keepBrowse }, browseCards = if (keepBrowse) state.browseCards else emptyList(),
+        browseControls = state.browseControls.takeIf { keepBrowse },
+        discoveryMediaTypes = state.discoveryMediaTypes.takeIf { keepBrowse },
+        browseCards = if (keepBrowse) state.browseCards else emptyList(),
         browseNext = state.browseNext.takeIf { keepBrowse }) }
     leaveAnimeIfUnavailable()
 }
@@ -68,10 +70,36 @@ internal fun ApplicationController.startBrowsingConfiguration(profile: String) {
             device?.browsingConfiguration(profile) ?: remote?.browsingConfiguration(profile)
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
+        val controls = try {
+            device?.discoveryControls(profile, DEFAULT_DISCOVERY_PROBE_TYPE)
+                ?: remote?.discoveryControls(DEFAULT_DISCOVERY_PROBE_TYPE)
+        } catch (error: CancellationException) { throw error }
+        catch (_: Exception) { null }
         if (mutable.value.selectedProfile != profile || connection !== remote || local !== device) return@launch
-        updateState { it.copy(browsingConfiguration = result) }
+        updateState { state ->
+            state.copy(
+                browsingConfiguration = result,
+                discoveryMediaTypes = controls?.availableTypes(),
+            )
+        }
         leaveAnimeIfUnavailable()
     }
+}
+
+private const val DEFAULT_DISCOVERY_PROBE_TYPE = "movie"
+
+internal suspend fun ApplicationController.refreshDiscoveryMediaTypes(operation: AddonOperationOwner? = null) {
+    val owner = operation ?: addonOperationOwner()
+    owner.requireCurrent(this)
+    val profile = owner.profile ?: return
+    val controls = try {
+        owner.device?.discoveryControls(profile, DEFAULT_DISCOVERY_PROBE_TYPE)
+            ?: owner.remote?.discoveryControls(DEFAULT_DISCOVERY_PROBE_TYPE)
+    } catch (error: CancellationException) { throw error }
+    catch (_: Exception) { null } ?: return
+    owner.requireCurrent(this)
+    updateState { it.copy(discoveryMediaTypes = controls.availableTypes()) }
+    leaveAnimeIfUnavailable()
 }
 
 fun ApplicationController.refreshAddons() = run {
@@ -129,6 +157,7 @@ fun ApplicationController.installAddon(url: String, completion: (Boolean) -> Uni
         report(true)
         loadAddons(owner)
         updateAddonHome(owner)
+        refreshDiscoveryMediaTypes(owner)
         loadSourceIntegrations(owner)
         reloadLiveIfVisible()
     }
@@ -147,6 +176,7 @@ fun ApplicationController.toggleAddon(id: String, enabled: Boolean) {
         owner.requireCurrent(this)
         loadAddons(owner)
         updateAddonHome(owner)
+        refreshDiscoveryMediaTypes(owner)
         loadSourceIntegrations(owner)
         reloadLiveIfVisible()
     }
@@ -164,6 +194,7 @@ fun ApplicationController.removeAddon(id: String) {
         owner.requireCurrent(this)
         loadAddons(owner)
         updateAddonHome(owner)
+        refreshDiscoveryMediaTypes(owner)
         loadSourceIntegrations(owner)
         reloadLiveIfVisible()
     }

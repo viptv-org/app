@@ -6,7 +6,8 @@ import kotlinx.coroutines.CancellationException
 
 fun ApplicationController.browseFilter(id: String, value: String) {
     val prior = mutable.value.browseQuery
-    val catalog = if (id == "catalog") mutable.value.browseControls?.catalogSelection(value) else null
+    if (id == "type" && value.isBlank()) return
+    val catalog = if (id == "catalog") mutable.value.browseControls?.catalogSelection(value, prior.type) else null
     if (id == "catalog" && value.isNotBlank() && catalog == null) {
         updateState { next -> next.copy(error = "This catalog is no longer available. Choose another.") }
         return
@@ -46,24 +47,35 @@ fun ApplicationController.browseMore() = run {
 internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append: Boolean = false) {
     if (!append) rememberNavigation(query)
     val profile = requireNotNull(mutable.value.selectedProfile)
-    val controls = if (mutable.value.browseQuery.type == query.type && mutable.value.browseQuery.genre == query.genre) mutable.value.browseControls else null
-    val scoped = controls ?: (local?.discoveryControls(profile, query.type) ?: requireNotNull(connection).discoveryControls(query.type, query.genre))
+    val controls = if (mutable.value.browseQuery.type.equals(query.type, ignoreCase = true) && mutable.value.browseQuery.genre == query.genre) mutable.value.browseControls else null
+    val initialControls = controls ?: (local?.discoveryControls(profile, query.type) ?: requireNotNull(connection).discoveryControls(query.type, query.genre))
+    val available = initialControls.availableTypes()
+    val resolvedQuery = if (!append && mutable.value.screen == Screen.Discover && available.isNotEmpty() &&
+        available.none { it.equals(query.type, ignoreCase = true) }) {
+        BrowseQuery(available.first())
+    } else query
+    val scoped = if (!resolvedQuery.type.equals(query.type, ignoreCase = true) &&
+        initialControls.catalogs.none { it.type.equals(resolvedQuery.type, ignoreCase = true) }) {
+        local?.discoveryControls(profile, resolvedQuery.type)
+            ?: requireNotNull(connection).discoveryControls(resolvedQuery.type, resolvedQuery.genre)
+    } else initialControls
+    val types = scoped.availableTypes()
     if (scoped.discovery.availability != "Available") {
-        updateState { next -> next.copy(browseQuery = query, browseControls = scoped, browseCards = emptyList(), browseNext = null,
-            browseFailures = emptyList(),
+        updateState { next -> next.copy(browseQuery = resolvedQuery, browseControls = scoped, discoveryMediaTypes = types,
+            browseCards = emptyList(), browseNext = null, browseFailures = emptyList(),
             error = ServerMessages.human(scoped.discovery.message, "Configure a browsing integration for this profile.")) }
         return
     }
     val scopedQuery = if (scoped.provider_id == "simkl") {
         val timeframe = scoped.controls.find { it.id == "timeframe" }
-        val priorTimeframe = query.extras["timeframe"]
+        val priorTimeframe = resolvedQuery.extras["timeframe"]
         if (priorTimeframe != null && timeframe != null && timeframe.choices.none { it.value == priorTimeframe })
-            query.copy(extras = query.extras - "timeframe" + listOfNotNull(timeframe.choices.firstOrNull()?.let { "timeframe" to it.value }).toMap())
-        else query
-    } else query
+            resolvedQuery.copy(extras = resolvedQuery.extras - "timeframe" + listOfNotNull(timeframe.choices.firstOrNull()?.let { "timeframe" to it.value }).toMap())
+        else resolvedQuery
+    } else resolvedQuery
     val selected = scopedQuery.withDefaultCatalog(scoped).withRequiredDefaults(scoped)
     if (!append && selected != query) rememberNavigation(selected)
-    updateState { next -> next.copy(browseQuery = selected, browseControls = scoped,
+    updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
         browseCards = if (append) next.browseCards else emptyList(), browseNext = if (append) next.browseNext else null,
         browseFailures = if (append) next.browseFailures else emptyList(), browsePageError = null) }
     val required = scoped.missingRequired(selected)
@@ -82,7 +94,7 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
         }
         throw e
     }
-    updateState { next -> next.copy(browseQuery = selected, browseControls = scoped,
+    updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
         browseCards = ((if (append) next.browseCards else emptyList()) + read.cards).distinctBy(::cardLookupKey),
         browseNext = read.next_cursor,
         browseFailures = if (append) next.browseFailures else read.failures) }

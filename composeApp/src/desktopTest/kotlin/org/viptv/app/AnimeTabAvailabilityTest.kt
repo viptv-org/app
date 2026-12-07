@@ -19,9 +19,14 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.viptv.app.components.LocalAnimeAvailable
 import org.viptv.app.components.PhoneHeader
+import org.viptv.app.components.SideNavigation
 import org.viptv.app.components.TopNavigation
+import org.viptv.app.components.TvNavigation
 import org.viptv.app.connection.Bootstrap
 import org.viptv.app.connection.BrowsingConfiguration
+import org.viptv.app.connection.DiscoveryCatalog
+import org.viptv.app.connection.DiscoveryControls
+import org.viptv.app.connection.FeatureAvailability
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
@@ -50,6 +55,60 @@ class AnimeTabAvailabilityTest {
         assertTrue(ApplicationState().animeAvailable)
         assertTrue(ApplicationState(browsingConfiguration = browsing("simkl")).animeAvailable)
         assertFalse(ApplicationState(browsingConfiguration = browsing("stremio")).animeAvailable)
+        val available = FeatureAvailability("Available")
+        val unsupported = FeatureAvailability("Unsupported")
+        val animeInMediaTypes = DiscoveryControls("stremio", listOf("movie", "series", "anime"), emptyList(),
+            discovery = available, search = available, filters = available, calendar = unsupported)
+        val animeInCatalogs = DiscoveryControls("stremio", listOf("movie", "series"), emptyList(),
+            catalogs = listOf(DiscoveryCatalog("aiometadata.anime", "Top Anime", "anime", "addon:7", 7, connection_name = "AIOMetadata")),
+            discovery = available, search = available, filters = available, calendar = unsupported)
+        val withoutAnime = DiscoveryControls("stremio", listOf("movie", "series"), emptyList(),
+            catalogs = listOf(DiscoveryCatalog("top", "Popular", "movie", "addon:1", 1, connection_name = "Cinemeta")),
+            discovery = available, search = available, filters = available, calendar = unsupported)
+        assertTrue(ApplicationState(browsingConfiguration = browsing("stremio"), browseControls = animeInMediaTypes).animeAvailable)
+        assertTrue(ApplicationState(browsingConfiguration = browsing("stremio"), browseControls = animeInCatalogs).animeAvailable)
+        assertFalse(ApplicationState(browsingConfiguration = browsing("stremio"), browseControls = withoutAnime).animeAvailable)
+        assertFalse(ApplicationState(browseControls = withoutAnime).animeAvailable)
+    }
+
+    @Test fun desktopSideNavigationAndTvNavigationToggleAnimeDynamically() {
+        for ((name, render) in listOf<Pair<String, @Composable () -> Unit>>(
+            "desktop" to { SideNavigation(Screen.Home, navigate = {}) },
+            "tv" to { TvNavigation(Screen.Home, profile) {} },
+        )) {
+            val hidden = scene(1440, 900, anime = false, content = render)
+            try {
+                frames(hidden)
+                assertFalse(nodes(hidden).any { text(it) == "Anime" }, "$name hides Anime when unavailable")
+            } finally { hidden.close() }
+            val shown = scene(1440, 900, anime = true, content = render)
+            try {
+                frames(shown)
+                assertTrue(nodes(shown).any { text(it) == "Anime" }, "$name shows Anime when an addon provides anime")
+            } finally { shown.close() }
+        }
+    }
+
+    @Test fun selectingAStremioProfileWithAnAnimeAddonEnablesAnimeNavigation() = runBlocking<Unit> {
+        val client = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/profiles/12/integrations" -> respond(integrations("stremio"), headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                "/api/discovery-controls" -> respond(
+                    """{"provider_id":"stremio","media_types":["movie","series","anime"],"controls":[],"catalogs":[""" +
+                        """{"id":"aiometadata.anime","name":"Popular Anime","type":"anime","connection_id":"addon:7","addon_id":7,"connection_name":"AIOMetadata"}],""" +
+                        """"discovery":{"availability":"Available"},"search":{"availability":"Available"},"filters":{"availability":"Available"},"calendar":{"availability":"Unsupported"}}""",
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+                else -> respond("{}", HttpStatusCode.NotFound, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }) { configureTransport() }
+        val controller = ApplicationController(this)
+        controller.connection = RemoteConnection("https://watch.example", store(), client, browserMode = false)
+        controller.accept(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = null, library = emptyList()))
+        withTimeout(5_000) { while (controller.state.value.discoveryMediaTypes == null) delay(10) }
+        assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
+        assertTrue(controller.state.value.animeAvailable)
+        controller.connection?.close()
     }
 
     @Test fun thePhoneTabRowDropsAnimeWithoutASimklProvider() {

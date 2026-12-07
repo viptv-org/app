@@ -3,6 +3,7 @@ package org.viptv.app.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,7 +67,8 @@ private fun NoticeCard(notice: AppNotice, phone: Boolean, aboveNav: Boolean, und
 
 @Composable
 private fun NoticeUndo(undo: () -> Unit) {
-    TextButton(onClick = undo, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+    TextButton(onClick = undo, colors = ButtonDefaults.textButtonColors(contentColor = Palette.accent),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
         Text(NOTICE_UNDO_LABEL, color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }

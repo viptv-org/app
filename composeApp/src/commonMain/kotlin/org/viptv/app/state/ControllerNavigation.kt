@@ -32,7 +32,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         updateState { it.copy(busy = false) }
     }
     if (screen != Screen.Details) cancelDetailPaging()
-    if (screen !in listOf(Screen.Details, Screen.Sources, Screen.Player)) {
+    if (screen !in DETAIL_SOURCE_PREVIEW_SCREENS) {
         cancelDetailSourcePreview()
         cancelSourceDetail()
         if (mutable.value.playTapTitle != null || mutable.value.detailFailure != null || mutable.value.detailShell)
@@ -88,7 +88,12 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     val skip = restore != null && screen in restoredListScreens && !mutable.value.catalogDropped
     if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) run {
         loadBrowse(browse ?: mutable.value.browseQuery.takeIf { restore != null }
-            ?: BrowseQuery(when (screen) { Screen.Series -> "series"; Screen.Anime -> "anime"; else -> "movie" }))
+            ?: BrowseQuery(when (screen) {
+                Screen.Series -> "series"
+                Screen.Anime -> "anime"
+                Screen.Movies -> "movie"
+                else -> mutable.value.defaultDiscoverType()
+            }))
     }
     if (screen == Screen.Home && mutable.value.policyRefreshNeeded) refresh()
     else if (screen == Screen.Home) freshen()
@@ -120,8 +125,10 @@ fun ApplicationController.backDetails() {
     generation++
     job?.cancel()
     val previous = mutable.value.detailHistory.lastOrNull()
-    if (previous != null) updateState { it.copy(detail = previous, detailHistory = it.detailHistory.dropLast(1), busy = false, error = null, detailRetryable = true, detailShell = false, pendingAction = null) }
-    else { updateState { it.copy(busy = false, pendingAction = null) }; returnTo(mutable.value.detailReturnScreen) }
+    if (previous != null) {
+        cancelDetailSourcePreview()
+        updateState { it.copy(detail = previous, detailHistory = it.detailHistory.dropLast(1), busy = false, error = null, detailRetryable = true, detailShell = false, pendingAction = null) }
+    } else { updateState { it.copy(busy = false, pendingAction = null) }; returnTo(mutable.value.detailReturnScreen) }
     rememberNavigation()
 }
 
