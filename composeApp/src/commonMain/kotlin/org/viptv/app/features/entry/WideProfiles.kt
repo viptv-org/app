@@ -32,6 +32,7 @@ import com.composables.icons.lucide.Plus
 import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.dashedOutline
 import org.viptv.app.components.insetFocusOutline
+import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerHovered
 import org.viptv.app.components.responseSpec
@@ -105,8 +106,9 @@ private fun ProfileTile(profile: Profile, busy: Boolean, available: Boolean, man
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.pointerHovered() && !busy
+    val focusVisible = focused && isKeyboardFocusVisible()
     val labelColor by animateColorAsState(
-        if (focused || hovered) Palette.text else Palette.secondary,
+        if (focusVisible || hovered) Palette.text else Palette.secondary,
         responseSpec(),
         label = "Wide profile label",
     )
@@ -122,7 +124,7 @@ private fun ProfileTile(profile: Profile, busy: Boolean, available: Boolean, man
             Box(
                 Modifier.size(TileSize).clip(RoundedCornerShape(TileRadius))
                     .insetFocusOutline(focused, TileRadius, width = 2.dp)
-                    .then(if (hovered && !focused) Modifier.border(2.dp, Color.White.copy(alpha = .45f), RoundedCornerShape(TileRadius)) else Modifier),
+                    .then(if (hovered && !focusVisible) Modifier.border(2.dp, Color.White.copy(alpha = .45f), RoundedCornerShape(TileRadius)) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 ProfileAvatar(profile, TileSize, TileRadius)
@@ -164,14 +166,15 @@ private fun AddProfileTile(canAdd: Boolean, add: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.pointerHovered() && canAdd
+    val focusVisible = focused && isKeyboardFocusVisible()
     val outline = when {
         !canAdd -> Color.White.copy(alpha = .10f)
-        hovered || focused -> Color.White.copy(alpha = .48f)
+        hovered || focusVisible -> Color.White.copy(alpha = .48f)
         else -> Color.White.copy(alpha = .22f)
     }
     val labelColor = when {
         !canAdd -> Palette.tertiary
-        hovered || focused -> Palette.text
+        hovered || focusVisible -> Palette.text
         else -> Palette.secondary
     }
     OwnFocusTreatment {

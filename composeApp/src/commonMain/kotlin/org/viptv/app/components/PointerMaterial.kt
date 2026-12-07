@@ -135,7 +135,8 @@ private fun DesignHoverOnly(content: @Composable () -> Unit) {
     if (!LocalPointerHover.current) return content()
     val current = LocalRippleConfiguration.current ?: return content()
     val alpha = current.rippleAlpha
+    val focusedAlpha = if (isKeyboardFocusVisible()) alpha?.focusedAlpha ?: .1f else 0f
     CompositionLocalProvider(LocalRippleConfiguration provides RippleConfiguration(current.color, RippleAlpha(
-        draggedAlpha = alpha?.draggedAlpha ?: .16f, focusedAlpha = alpha?.focusedAlpha ?: .1f,
+        draggedAlpha = alpha?.draggedAlpha ?: .16f, focusedAlpha = focusedAlpha,
         hoveredAlpha = 0f, pressedAlpha = alpha?.pressedAlpha ?: .1f)), content = content)
 }

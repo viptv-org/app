@@ -14,10 +14,13 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun FocusOutline(focused: Boolean, radius: Dp, width: Dp, modifier: Modifier) {
-    val opacity = animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "Card focus outline")
+    val shown = focused && isKeyboardFocusVisible()
+    val opacity = animateFloatAsState(if (shown) 1f else 0f, tween(120), label = "Card focus outline")
     Canvas(modifier) {
+        val alpha = opacity.value
+        if (alpha <= 0f) return@Canvas
         val stroke = width.toPx()
-        drawRoundRect(Palette.text.copy(alpha = opacity.value), Offset(stroke / 2, stroke / 2),
+        drawRoundRect(Palette.text.copy(alpha = alpha), Offset(stroke / 2, stroke / 2),
             Size((size.width - stroke).coerceAtLeast(0f), (size.height - stroke).coerceAtLeast(0f)),
             CornerRadius(radius.toPx()), style = Stroke(stroke))
     }

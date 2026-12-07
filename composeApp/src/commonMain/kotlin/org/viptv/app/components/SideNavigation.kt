@@ -55,7 +55,7 @@ fun SideNavigation(selected: Screen, openAddons: (() -> Unit)? = null, navigate:
                 .pointerClickable(interactionSource = interactions, indication = null, onClickLabel = destination.label, shape = RoundedCornerShape(10.dp), hover = null) { navigate(destination.screen) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center) {
-                val tint = if (destination.screen == selected || hovered || focused) Palette.text else Palette.secondary
+                val tint = if (destination.screen == selected || hovered || (focused && isKeyboardFocusVisible())) Palette.text else Palette.secondary
                 if (destination.screen == Screen.Live) Icon(painterResource(Res.drawable.ic_remote_zip), destination.label, Modifier.size(20.dp), tint = tint)
                 else Icon(destination.icon, destination.label, Modifier.size(20.dp), tint = tint)
                 Spacer(Modifier.height(3.dp))
@@ -88,7 +88,7 @@ private fun RailAction(icon: ImageVector, label: String, action: () -> Unit) {
         .insetFocusOutline(focused, 10.dp, width = 2.dp)
         .background(fill, RoundedCornerShape(10.dp))
         .pointerClickable(interactionSource = interactions, indication = null, onClickLabel = label, onClick = action, shape = RoundedCornerShape(10.dp), hover = null),
-        contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(20.dp), tint = if (hovered || focused) Palette.text else Palette.secondary) }
+        contentAlignment = Alignment.Center) { Icon(icon, label, Modifier.size(20.dp), tint = if (hovered || (focused && isKeyboardFocusVisible())) Palette.text else Palette.secondary) }
 }
 
 object DesktopBreakpoints {
