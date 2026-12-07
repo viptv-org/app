@@ -5,17 +5,29 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
+import java.awt.Desktop
+import java.awt.Window as AwtWindow
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -41,5 +53,68 @@ internal fun DesktopWindowFrame(framed: Boolean, content: @Composable () -> Unit
     // Paint the window's own surface underneath, or an X11 host without a compositor shows black pixels.
     Box(Modifier.fillMaxSize().background(Palette.background)) {
         Box(Modifier.fillMaxSize().then(frame)) { content() }
+    }
+}
+
+internal fun bringWindowToFront(window: AwtWindow) {
+    bringWindowToFront(
+        isFocused = { window.isFocused },
+        requestForeground = ::requestDesktopForeground,
+        toFront = window::toFront,
+        requestFocus = window::requestFocus,
+    )
+}
+
+internal fun bringWindowToFront(
+    isFocused: () -> Boolean,
+    requestForeground: () -> Unit,
+    toFront: () -> Unit,
+    requestFocus: () -> Unit,
+) {
+    if (!isFocused()) requestForeground()
+    toFront()
+    if (!isFocused()) requestFocus()
+}
+
+private fun requestDesktopForeground() {
+    if (!Desktop.isDesktopSupported()) return
+    val desktop = Desktop.getDesktop()
+    if (desktop.isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) {
+        desktop.requestForeground(false)
+    }
+}
+
+@Composable
+internal fun WindowScope.DesktopWindowDraggableArea(
+    modifier: Modifier = Modifier,
+    onDragPress: () -> Unit = { bringWindowToFront(window) },
+    content: @Composable () -> Unit,
+) {
+    // Nested inside WindowDraggableArea so Main-pass bottom-up dispatch raises the window before the move grab starts.
+    WindowDraggableArea(modifier) {
+        DesktopDragPressRegion(onDragPress = onDragPress, content = content)
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun DesktopDragPressRegion(
+    onDragPress: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val currentOnDragPress by rememberUpdatedState(onDragPress)
+    Box(
+        modifier.onPointerEvent(PointerEventType.Press, PointerEventPass.Main) { event ->
+            if ((event.button == null || event.button == PointerButton.Primary) &&
+                event.changes.isNotEmpty() &&
+                event.changes.all { it.changedToDown() }
+            ) {
+                currentOnDragPress()
+            }
+        },
+        propagateMinConstraints = true,
+    ) {
+        content()
     }
 }
