@@ -15,7 +15,7 @@ data class XtreamRefresh(val state: String, val error: String?) {
 data class XtreamConnection(val id: Long, val name: String, val scopes: XtreamScopes,
     val credentialsEncrypted: Boolean, val refresh: XtreamRefresh)
 
-internal const val xtreamReadOnly = "You can view these connections but not change them."
+internal const val xtreamReadOnly = "Only the account owner can change connections."
 
 internal fun xtreamFailureMessage(code: String): String? = when (code) {
     "provider_credentials_rejected" -> "The provider rejected this login. Check the username, password and subscription."
