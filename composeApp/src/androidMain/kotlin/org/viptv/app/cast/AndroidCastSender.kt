@@ -82,7 +82,7 @@ internal fun castDialog(activity: Activity, selector: MediaRouteSelector?, conne
 internal actual fun platformCastSender(appId: String): CastSender {
     val application = AndroidCast.application ?: return NoCastSender
     if (!runCatching { AndroidCast.castCapable(application) }.getOrDefault(false)) return NoCastSender
-    return AndroidCast.sender ?: AndroidCastSender(application, appId).also { AndroidCast.sender = it }
+    return AndroidCast.sender?.also { it.configure(appId) } ?: AndroidCastSender(application, appId).also { AndroidCast.sender = it }
 }
 
 private class ViptvCastOptions(private val appId: String) : OptionsProvider {
@@ -120,7 +120,7 @@ class CastIntentReceiver : MediaIntentReceiver() {
     }
 }
 
-internal class AndroidCastSender(private val context: Context, private val appId: String) : CastSender {
+internal class AndroidCastSender(private val context: Context, private var appId: String) : CastSender {
     private val main = Handler(Looper.getMainLooper())
     private val linkState = MutableStateFlow<CastLink>(CastLink.None)
     private val eventFlow = MutableSharedFlow<CastEvent>(extraBufferCapacity = 64)
@@ -168,6 +168,12 @@ internal class AndroidCastSender(private val context: Context, private val appId
                     .addOnSuccessListener { ready(it) }
             }
         }
+    }
+
+    fun configure(next: String) = onMain {
+        if (next == appId) return@onMain
+        appId = next
+        cast?.setReceiverApplicationId(next)
     }
 
     private fun ready(context: CastContext) {
@@ -270,12 +276,18 @@ internal class AndroidCastSender(private val context: Context, private val appId
             .setContentType(load.mimeType)
             .setMetadata(metadata)
             .apply { load.durationMillis?.let(::setStreamDuration) }
+            .apply {
+                if (load.defaultReceiver && load.mimeType.contains("mpegurl", ignoreCase = true)) {
+                    setHlsSegmentFormat(com.google.android.gms.cast.HlsSegmentFormat.FMP4)
+                    setHlsVideoSegmentFormat(com.google.android.gms.cast.HlsVideoSegmentFormat.FMP4)
+                }
+            }
             .build()
         val request = MediaLoadRequestData.Builder()
             .setMediaInfo(info)
             .setAutoplay(true)
             .setCurrentTime(load.positionMillis ?: 0)
-            .setCustomData(JSONObject(load.customData.toString()))
+            .apply { if (load.customData.isNotEmpty()) setCustomData(JSONObject(load.customData.toString())) }
             .build()
         suspendCancellableCoroutine { continuation ->
             client.load(request).setResultCallback { result ->

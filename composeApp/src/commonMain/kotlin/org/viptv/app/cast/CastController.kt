@@ -26,6 +26,14 @@ internal val defaultReceiverFacts: JsonObject = buildJsonObject {
     putJsonArray("text_formats") { add("webvtt") }
 }
 
+internal val defaultMediaReceiverFacts: JsonObject = buildJsonObject {
+    put("kind", "cast_receiver")
+    putJsonArray("containers") { add("hls_fmp4"); add("mp4") }
+    putJsonArray("video") { addJsonObject { put("codec", "h264"); put("max_height", 1080) } }
+    putJsonArray("audio_codecs") { add("aac") }
+    putJsonArray("text_formats") { add("webvtt") }
+}
+
 internal fun castClientFacts(receiver: JsonObject?): JsonObject = buildJsonObject {
     (receiver ?: defaultReceiverFacts).forEach { (key, value) -> if (key != "platform" && key != "can_play_direct") put(key, value) }
     put("kind", "cast_receiver")
@@ -40,6 +48,7 @@ internal class CastController(
     private val disconnectedMillis: Long = 30_000L,
     private val factsWaitMillis: Long = 3_000L,
     private val noticeMillis: Long = 4_000L,
+    private val progressMillis: Long = 15_000L,
 ) {
     private val mutable = MutableStateFlow(CastState())
     val state: StateFlow<CastState> = mutable.asStateFlow()
@@ -52,8 +61,12 @@ internal class CastController(
     private var noticeJob: Job? = null
     private var reconnecting = false
     private var lastOwnTarget: CastTarget? = null
+    private var defaultReceiver = false
+    private var holding: Job? = null
+    private var awaitingFrame: CastLease? = null
 
-    fun attach(next: CastSender) {
+    fun attach(next: CastSender, defaultReceiver: Boolean = false) {
+        this.defaultReceiver = defaultReceiver
         if (next === sender) return
         senderJob?.cancel()
         senderJob = null
@@ -158,7 +171,12 @@ internal class CastController(
     }
 
     fun stop() {
-        val ending = mutable.value.session != null
+        val session = mutable.value.session
+        val ending = session != null
+        val last = lease?.keepAlive?.takeIf { defaultReceiver && session?.target?.live == false && session.positionMillis != null }
+        if (last != null && session != null) scope.launch(NonCancellable) {
+            runCatching { last.progress(session.positionMillis ?: 0, session.durationMillis, ended = false) }
+        }
         cancelWork()
         if (ending) sender.end()
         mutable.update { it.copy(session = null, expanded = false) }
@@ -208,17 +226,40 @@ internal class CastController(
             if (source == null) { host.chooseSource(target); return@launch }
             if (target.source == null && showing(target))
                 mutable.update { state -> state.copy(session = state.session?.copy(target = state.session.target.copy(source = source))) }
-            val client = castClientFacts(facts.value ?: withTimeoutOrNull(factsWaitMillis) { facts.filterNotNull().first() })
+            val client = if (defaultReceiver) castClientFacts(defaultMediaReceiverFacts)
+                else castClientFacts(facts.value ?: withTimeoutOrNull(factsWaitMillis) { facts.filterNotNull().first() })
             val next = try { host.admit(target, source, client, positionMillis) }
                 catch (error: CancellationException) { throw error }
                 catch (error: Exception) { failed(target, error); return@launch }
             if (!showing(target)) { withContext(NonCancellable) { runCatching { next.release() } }; return@launch }
             val previous = lease
             lease = next
-            try { sender.load(load(target, next, positionMillis)) }
+            if (defaultReceiver) hold(next, target)
+            awaitingFrame = null
+            try { sender.load(load(target, next, positionMillis)); if (defaultReceiver) awaitingFrame = next }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { phase(CastPhase.Unplayable) }
             if (previous != null && previous !== next) withContext(NonCancellable) { runCatching { previous.release() } }
+        }
+    }
+
+    private fun hold(held: CastLease, target: CastTarget) {
+        val keepAlive = held.keepAlive ?: return
+        holding?.cancel()
+        holding = scope.launch {
+            launch {
+                while (true) {
+                    delay(held.renewSeconds.coerceIn(1, 300) * 1_000)
+                    try { keepAlive.renew() } catch (error: CancellationException) { throw error } catch (_: Exception) { }
+                }
+            }
+            if (!target.live) while (true) {
+                delay(progressMillis)
+                val session = mutable.value.session?.takeIf { lease === held && it.phase == CastPhase.Playing } ?: continue
+                val position = session.positionMillis ?: continue
+                try { keepAlive.progress(position, session.durationMillis, ended = false) }
+                catch (error: CancellationException) { throw error } catch (_: Exception) { }
+            }
         }
     }
 
@@ -244,17 +285,18 @@ internal class CastController(
         live = lease.live || target.live,
         title = target.heading,
         subtitle = target.programme?.title ?: target.card.subtitle,
-        art = target.art,
+        art = if (defaultReceiver) lease.art ?: target.art else target.art,
         positionMillis = positionMillis.takeUnless { target.live },
         durationMillis = lease.durationMillis,
-        customData = lease.customData,
+        customData = if (defaultReceiver) JsonObject(emptyMap()) else lease.customData,
+        defaultReceiver = defaultReceiver,
     )
 
     private fun linkChanged(link: CastLink) {
         val previous = mutable.value.link
         mutable.update { it.copy(link = link) }
         if (link is CastLink.Connected && previous !is CastLink.Connected) {
-            sender.send(castHello(host.senderName))
+            if (!defaultReceiver) sender.send(castHello(host.senderName))
             host.connected()
             val session = mutable.value.session
             if (reconnecting && session != null) {
@@ -275,21 +317,28 @@ internal class CastController(
     private fun received(event: CastEvent) {
         when (event) {
             is CastEvent.Facts -> facts.value = event.client
-            is CastEvent.Status -> mutable.update { state ->
-                val session = state.session ?: return@update state
-                state.copy(session = session.copy(
-                    positionMillis = event.positionMillis ?: session.positionMillis,
-                    durationMillis = event.durationMillis ?: session.durationMillis,
-                    playing = event.playing ?: session.playing,
-                    volume = event.volume ?: session.volume,
-                    muted = event.muted ?: session.muted,
-                    tracks = event.tracks ?: session.tracks))
+            is CastEvent.Status -> {
+                mutable.update { state ->
+                    val session = state.session ?: return@update state
+                    state.copy(session = session.copy(
+                        positionMillis = event.positionMillis ?: session.positionMillis,
+                        durationMillis = event.durationMillis ?: session.durationMillis,
+                        playing = event.playing ?: session.playing,
+                        volume = event.volume ?: session.volume,
+                        muted = event.muted ?: session.muted,
+                        tracks = event.tracks ?: session.tracks))
+                }
+                if (event.playing == true && awaitingFrame != null && awaitingFrame === lease) {
+                    awaitingFrame = null
+                    received(CastEvent.FirstFrame(null))
+                }
             }
             is CastEvent.FirstFrame -> {
                 val session = mutable.value.session ?: return
                 if (event.playbackId != null && event.playbackId != lease?.playbackId) return
                 if (session.phase == CastPhase.Preparing) {
                     phase(CastPhase.Playing)
+                    if (defaultReceiver) lease?.keepAlive?.let { keepAlive -> scope.launch { runCatching { keepAlive.firstFrame() } } }
                     host.started(session.target)
                 }
             }
@@ -312,7 +361,12 @@ internal class CastController(
                     channels = it.session?.channels.orEmpty()), expanded = true) }
             }
             CastEvent.Finished -> {
-                if (mutable.value.session?.target?.live == true) return
+                val session = mutable.value.session ?: return
+                if (session.target.live) return
+                val finished = lease?.keepAlive?.takeIf { defaultReceiver }
+                if (finished != null) scope.launch(NonCancellable) {
+                    runCatching { finished.progress(session.durationMillis ?: session.positionMillis ?: 0, session.durationMillis, ended = true) }
+                }
                 cancelWork()
                 mutable.update { it.copy(session = null, expanded = false) }
                 releaseLease()
@@ -323,6 +377,7 @@ internal class CastController(
                 if (event.playbackId != null && event.playbackId != current.playbackId) return
                 val session = mutable.value.session ?: return
                 lease = null
+                holding?.cancel(); holding = null
                 scope.launch(NonCancellable) { runCatching { current.release() } }
                 phase(when {
                     event.code in unplayableCodes -> CastPhase.Unplayable
@@ -368,6 +423,7 @@ internal class CastController(
     }
 
     private fun releaseLease() {
+        holding?.cancel(); holding = null
         val held = lease ?: return
         lease = null
         scope.launch(NonCancellable) { runCatching { held.release() } }

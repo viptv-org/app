@@ -6,6 +6,7 @@ import org.viptv.app.components.ServerMessages
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.deviceDisplayName
+import org.viptv.app.connection.recordProgress
 import org.viptv.app.connection.liveSources
 import org.viptv.app.connection.openPlayback
 import org.viptv.app.features.live.liveClock
@@ -32,7 +33,14 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
         val state = app.mutable.value
         val data = castCustomData(CastLoadFacts(input.id, token, input.live || target.live, target, state.currentProfile, remote.origin,
             senderName, lease.castArtwork, state.preferences?.preferences ?: ProfilePreferences(), lease.renewSeconds, profile))
-        return CastLease(input.id, input.uri, input.mimeType, input.live || target.live, input.durationMillis, data) { lease.close() }
+        val keepAlive = object : CastKeepAlive {
+            override suspend fun renew() = lease.renew()
+            override suspend fun firstFrame() = lease.firstFrame()
+            override suspend fun progress(positionMillis: Long, durationMillis: Long?, ended: Boolean) =
+                remote.recordProgress(input, target.card, positionMillis, durationMillis, ended = ended, eventAtMillis = app.clockMillis())
+        }
+        return CastLease(input.id, input.uri, input.mimeType, input.live || target.live, input.durationMillis, data,
+            renewSeconds = lease.renewSeconds, art = castArtworkUrl(lease.castArtwork, remote.origin, target.live), keepAlive = keepAlive) { lease.close() }
     }
 
     override suspend fun channelSource(target: CastTarget): SourceCandidate? {
@@ -84,8 +92,8 @@ internal fun ApplicationController.allowCast(allowed: Boolean) {
 }
 
 internal fun ApplicationController.refreshCastSender() {
-    val appId = connection?.castAppId
-    cast.attach(if (castAllowed && appId != null && local == null) platformCastSender(appId) else NoCastSender)
+    val appId = connection?.castAppId?.takeIf { castAllowed && local == null }
+    cast.attach(appId?.let(::platformCastSender) ?: NoCastSender, defaultReceiver = appId == DEFAULT_MEDIA_RECEIVER)
 }
 
 internal fun ApplicationController.castFromPlayer() {
@@ -133,4 +141,10 @@ internal fun ApplicationController.liveCastChannels(): List<CastTarget> =
 internal fun ApplicationController.castChannel(channel: String) {
     val card = mutable.value.livePage?.channels?.firstOrNull { it.id == channel }?.card ?: return
     cast.pickChannel(liveCastTarget(channel, card))
+}
+
+internal fun castArtworkUrl(artwork: JsonObject?, origin: String, live: Boolean): String? {
+    val slots = if (live) listOf("logo", "landscape", "poster") else listOf("landscape", "poster", "logo")
+    val path = slots.firstNotNullOfOrNull { (artwork?.get(it) as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { value -> value.startsWith("/") && !value.startsWith("//") } }
+    return path?.let { origin.trimEnd('/') + it }
 }

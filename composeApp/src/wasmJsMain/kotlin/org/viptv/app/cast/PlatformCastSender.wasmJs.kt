@@ -12,7 +12,7 @@ import kotlin.coroutines.resumeWithException
 private var webSender: WebCastSender? = null
 
 internal actual fun platformCastSender(appId: String): CastSender =
-    webSender ?: WebCastSender(appId).also { webSender = it }
+    webSender?.also { castCall("configure", appId) } ?: WebCastSender(appId).also { webSender = it }
 
 private class WebCastSender(appId: String) : CastSender {
     private val linkState = MutableStateFlow<CastLink>(CastLink.None)
@@ -77,7 +77,8 @@ private class WebCastSender(appId: String) : CastSender {
             load.art?.let { put("art", it) }
             load.positionMillis?.let { put("position", it) }
             load.durationMillis?.let { put("duration", it) }
-            put("customData", load.customData)
+            if (load.customData.isNotEmpty()) put("customData", load.customData)
+            put("fmp4", load.defaultReceiver && load.mimeType.contains("mpegurl", ignoreCase = true))
         }
         suspendCancellableCoroutine { continuation ->
             castLoad(request.toString()) { error ->
@@ -102,7 +103,7 @@ private class WebCastSender(appId: String) : CastSender {
 
 @JsFun("""(appId, namespace, emit) => {
   if (globalThis.__viptvCast) return;
-  const api = { context: null, player: null, controller: null, ending: false };
+  const api = { context: null, player: null, controller: null, ending: false, appId };
   globalThis.__viptvCast = api;
   const session = () => api.context && api.context.getCurrentSession();
   const device = () => { const s = session(); return s && s.getCastDevice() ? s.getCastDevice().friendlyName || '' : ''; };
@@ -131,7 +132,7 @@ private class WebCastSender(appId: String) : CastSender {
     if (api.context) return;
     const framework = cast.framework;
     const context = framework.CastContext.getInstance();
-    context.setOptions({ receiverApplicationId: appId, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
+    context.setOptions({ receiverApplicationId: api.appId, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
     api.context = context;
     api.player = new framework.RemotePlayer();
     api.controller = new framework.RemotePlayerController(api.player);
@@ -147,6 +148,12 @@ private class WebCastSender(appId: String) : CastSender {
     link();
   };
   api.call = (name, value) => {
+    if (name === 'configure') {
+      if (value === api.appId) return;
+      api.appId = value;
+      if (api.context) try { api.context.setOptions({ receiverApplicationId: value, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED }); } catch (_) {}
+      return;
+    }
     const context = api.context, player = api.player, controller = api.controller, s = session();
     if (!context) return;
     try {
@@ -178,11 +185,12 @@ private class WebCastSender(appId: String) : CastSender {
       if (data.art) metadata.images = [new chrome.cast.Image(data.art)];
       info.metadata = metadata;
       if (data.duration) info.duration = data.duration / 1000;
-      info.customData = data.customData;
+      if (data.customData) info.customData = data.customData;
+      if (data.fmp4) { info.hlsSegmentFormat = media.HlsSegmentFormat.FMP4; info.hlsVideoSegmentFormat = media.HlsVideoSegmentFormat.FMP4; }
       const request = new media.LoadRequest(info);
       request.autoplay = true;
       request.currentTime = (data.position || 0) / 1000;
-      request.customData = data.customData;
+      if (data.customData) request.customData = data.customData;
       s.loadMedia(request).then(() => done(''), (error) => done(String(error || 'failed')));
     } catch (error) { done(String(error || 'failed')); }
   };
