@@ -9,7 +9,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_remote_zip
 
-internal enum class ChromeIcon { Back, Forward, Search, Menu, Cast, Remote }
+internal enum class ChromeIcon { Back, Forward, Search, Menu, Remote }
 
 @Composable
 internal fun DesktopChromeIcon(icon: ChromeIcon, color: Color, modifier: Modifier) {
@@ -22,7 +22,6 @@ internal fun DesktopChromeIcon(icon: ChromeIcon, color: Color, modifier: Modifie
         ChromeIcon.Forward -> Lucide.ChevronRight
         ChromeIcon.Search -> Lucide.Search
         ChromeIcon.Menu -> Lucide.List
-        ChromeIcon.Cast -> Lucide.Cast
         ChromeIcon.Remote -> error("Remote uses the ZIP asset")
     }
     Icon(vector, null, modifier, tint = color)

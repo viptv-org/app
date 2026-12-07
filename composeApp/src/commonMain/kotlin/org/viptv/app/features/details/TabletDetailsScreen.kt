@@ -95,6 +95,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                     }
                 }
                 BackControl(back, Modifier.offset(x = 24.dp, y = 36.dp), glass = true)
+                org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Header, Modifier.align(Alignment.TopEnd).offset(x = (-24).dp, y = 36.dp))
                 if (busy) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = Palette.accent)
                 error?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 72.dp, start = 32.dp, end = 32.dp), color = Palette.danger) }
             }

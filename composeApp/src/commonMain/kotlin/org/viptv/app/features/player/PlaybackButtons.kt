@@ -109,7 +109,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
             Spacer(Modifier.weight(1f))
             episodesAction(); streamsAction(Modifier); tracksAction(); muteAction()
             PlaybackSlider(volume, setVolume, Modifier.width(90.dp), accent = Palette.text, label = "Volume")
-            speedAction(); PlaybackFitFill(fill, toggleFill); fullscreenAction(); closeAction()
+            speedAction(); PlaybackFitFill(fill, toggleFill); org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player); fullscreenAction(); closeAction()
         }
     }
 }

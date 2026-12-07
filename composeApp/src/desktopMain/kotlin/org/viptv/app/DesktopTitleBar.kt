@@ -151,7 +151,7 @@ internal fun DesktopTitleBar(
         }
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             if (!simple) {
-                if (!mini) ChromeButton(ChromeIcon.Cast, "Watch on TV", Palette.text, cast)
+                if (!mini) ChromeButton(ChromeIcon.Remote, "Watch on TV", Palette.text, cast)
                 if (!mini) ChromeButton(ChromeIcon.Remote, "TV remote", Palette.text, remote)
                 state.profiles.find { it.id == state.selectedProfile }?.let { profile ->
                     TitleBarHit("Switch profile", { navigate(Screen.Profiles) },

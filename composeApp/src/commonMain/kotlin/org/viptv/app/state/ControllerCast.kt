@@ -1,0 +1,136 @@
+package org.viptv.app.state
+
+import kotlinx.serialization.json.JsonObject
+import org.viptv.app.cast.*
+import org.viptv.app.components.ServerMessages
+import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.deviceDisplayName
+import org.viptv.app.connection.liveSources
+import org.viptv.app.connection.openPlayback
+import org.viptv.app.features.live.liveClock
+import org.viptv.app.features.live.liveTimeAt
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.SourceCandidate
+
+internal class ApplicationCastHost(private val app: ApplicationController) : CastHost {
+    override val profileId: String? get() = app.mutable.value.selectedProfile
+
+    override val senderName: String get() = deviceDisplayName()
+
+    override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease {
+        val remote = app.connection ?: throw RemoteFailure(409, "Casting needs a VIPTV server.")
+        val profile = requireNotNull(profileId)
+        val lease = remote.openPlayback(source, profile, clientFacts = client, forceGateway = true,
+            positionMillis = positionMillis, torrents = null)
+        val input = lease.input
+        val token = lease.castToken
+        if (token == null) {
+            runCatching { lease.close() }
+            throw RemoteFailure(409, "This server can't cast yet.")
+        }
+        val state = app.mutable.value
+        val data = castCustomData(CastLoadFacts(input.id, token, input.live || target.live, target, state.currentProfile, remote.origin,
+            senderName, lease.castArtwork, state.preferences?.preferences ?: ProfilePreferences(), lease.renewSeconds, profile))
+        return CastLease(input.id, input.uri, input.mimeType, input.live || target.live, input.durationMillis, data) { lease.close() }
+    }
+
+    override suspend fun channelSource(target: CastTarget): SourceCandidate? {
+        val channel = target.channelId ?: return target.source
+        val remote = app.connection ?: throw IllegalStateException("Casting needs a VIPTV server.")
+        val sources = remote.liveSources(requireNotNull(profileId), channel)
+        if (sources.isEmpty()) throw IllegalStateException("This channel has no source.")
+        return app.successorSource(target.card, sources)
+    }
+
+    override fun chooseSource(target: CastTarget) {
+        app.cast.collapse()
+        val channel = target.channelId
+        if (channel != null && app.mutable.value.livePage?.channels?.any { it.id == channel } == true) app.playLive(channel)
+        else app.chooseSource(target.card)
+    }
+
+    override fun playHere(target: CastTarget, positionMillis: Long?) {
+        app.castBypass = true
+        val source = target.source
+        if (source == null) { target.channelId?.let(app::playLive) ?: app.playTitle(target.card); return }
+        app.updateState { it.copy(sourceTitle = target.card, sources = listOf(source), sourceReturnScreen = it.screen.castReturn(it)) }
+        app.openSource(source, forceGateway = false, positionMillis = positionMillis)
+    }
+
+    override fun started(target: CastTarget) {
+        val local = app.castFrom ?: return
+        app.castFrom = null
+        if (app.mutable.value.playback !== local) return
+        app.closePlayer()
+        app.updateState { it.copy(screen = it.screen.castReturn(it)) }
+    }
+
+    override fun connected() = app.castFromPlayer()
+
+    override fun refusal(error: Exception): String? {
+        val failure = error as? RemoteFailure ?: return null
+        if (failure.status !in 400..499 || failure.sessionExpired) return null
+        return ServerMessages.human(failure.message, "This can't play right now.")
+    }
+}
+
+private fun Screen.castReturn(state: ApplicationState): Screen =
+    if (this == Screen.Sources || this == Screen.Player) state.sourceReturnScreen.takeUnless { it == Screen.Player || it == Screen.Sources } ?: Screen.Home else this
+
+internal fun ApplicationController.allowCast(allowed: Boolean) {
+    castAllowed = allowed
+    refreshCastSender()
+}
+
+internal fun ApplicationController.refreshCastSender() {
+    val appId = connection?.castAppId
+    cast.attach(if (castAllowed && appId != null && local == null) platformCastSender(appId) else NoCastSender)
+}
+
+internal fun ApplicationController.castFromPlayer() {
+    castBypass = false
+    val state = mutable.value
+    val input = state.playback ?: return
+    if (state.screen != Screen.Player || input.localTorrent) return
+    val card = state.sourceTitle ?: return
+    val source = state.playingSource ?: return
+    if (!state.paused) pausePlayback()
+    castFrom = input
+    cast.cast(castTarget(card, source), input.positionMillis.takeUnless { input.live }, liveCastChannels())
+}
+
+internal fun ApplicationController.castInstead(source: SourceCandidate, positionMillis: Long?): Boolean {
+    val state = mutable.value
+    if (castBypass) { castBypass = false; return false }
+    if (!cast.state.value.connected || state.playback != null) return false
+    val card = state.sourceTitle ?: return false
+    val target = castTarget(card, source)
+    if (!cast.cast(target, positionMillis, if (target.live) liveCastChannels() else emptyList())) return false
+    clearBestMatchSession()
+    updateState { it.copy(screen = it.screen.castReturn(it), openingSource = null, findingSources = false, pendingAction = null) }
+    return true
+}
+
+private fun ApplicationController.castTarget(card: Card, source: SourceCandidate): CastTarget {
+    val channel = livePlaybackChannel?.takeIf { id -> mutable.value.livePage?.channels?.any { it.id == id && it.card.identity.id == card.identity.id } == true }
+        ?: mutable.value.livePage?.channels?.firstOrNull { it.card.identity.id == card.identity.id && it.card.provider_id == card.provider_id }?.id
+    return if (channel != null) liveCastTarget(channel, card, source) else CastTarget(card, source)
+}
+
+private fun ApplicationController.liveCastTarget(channel: String, card: Card, source: SourceCandidate? = null): CastTarget {
+    val clock = liveClock()
+    val programme = mutable.value.liveGuides[channel]?.programs?.firstOrNull { clock.nowMillis in it.start_millis until it.end_millis }?.let {
+        CastProgramme(it.title, "${liveTimeAt(it.start_millis, true)}–${liveTimeAt(it.end_millis, true)}",
+            ((clock.nowMillis - it.start_millis).toFloat() / (it.end_millis - it.start_millis).coerceAtLeast(1)).coerceIn(0f, 1f))
+    }
+    return CastTarget(card, source, channelId = channel, programme = programme)
+}
+
+internal fun ApplicationController.liveCastChannels(): List<CastTarget> =
+    mutable.value.livePage?.channels.orEmpty().map { liveCastTarget(it.id, it.card) }
+
+internal fun ApplicationController.castChannel(channel: String) {
+    val card = mutable.value.livePage?.channels?.firstOrNull { it.id == channel }?.card ?: return
+    cast.pickChannel(liveCastTarget(channel, card))
+}

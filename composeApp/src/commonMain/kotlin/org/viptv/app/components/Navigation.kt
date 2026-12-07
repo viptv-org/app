@@ -67,6 +67,7 @@ fun TopNavigation(selected: Screen, television: Boolean, navigate: (Screen) -> U
             }
         }
         IconButton(onClick = { navigate(Screen.Search) }) { Icon(Lucide.Search, "Search", Modifier.size(20.dp)) }
+        org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.TitleBar)
         ProfileMenuButton(profile, navigate, RoundedCornerShape(8.dp)) { open ->
             val chevron by animateFloatAsState(if (open) 180f else 0f, tween(150), label = "Profile menu chevron")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -304,6 +304,7 @@ fun ApplicationController.disconnect() {
     cancelDetailPaging()
     val finishing=saveLeavingProgress()
     val stopping = releasePlaybackSession()
+    cast.stop(); cast.attach(org.viptv.app.cast.NoCastSender)
     val priorRemote = connection
     val prior=local
     val priorJob = job
@@ -361,6 +362,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences)
     if (switchesProfile) value.selected?.let { startBrowsingConfiguration(it) }
     adoptSnapshot(value)
+    refreshCastSender()
 }
 
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
@@ -373,6 +375,7 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
         preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,
         manageIntegrations = connection?.integrationManagementEnabled, accountAccess = null) }
     adoptSnapshot(value)
+    refreshCastSender()
 }
 
 private fun ApplicationController.startSnapshot(value: Bootstrap) {

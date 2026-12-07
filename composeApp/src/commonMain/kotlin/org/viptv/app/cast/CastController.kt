@@ -1,0 +1,375 @@
+package org.viptv.app.cast
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.*
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.SourceCandidate
+
+internal interface CastHost {
+    val profileId: String?
+    val senderName: String
+    suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease
+    suspend fun channelSource(target: CastTarget): SourceCandidate?
+    fun chooseSource(target: CastTarget)
+    fun playHere(target: CastTarget, positionMillis: Long?)
+    fun started(target: CastTarget)
+    fun refusal(error: Exception): String?
+    fun connected() {}
+}
+
+internal val defaultReceiverFacts: JsonObject = buildJsonObject {
+    put("kind", "cast_receiver")
+    putJsonArray("containers") { add("hls_fmp4"); add("hls_ts"); add("mp4") }
+    putJsonArray("video") { addJsonObject { put("codec", "h264"); put("max_height", 1080) } }
+    putJsonArray("audio_codecs") { add("aac") }
+    putJsonArray("text_formats") { add("webvtt") }
+}
+
+internal fun castClientFacts(receiver: JsonObject?): JsonObject = buildJsonObject {
+    (receiver ?: defaultReceiverFacts).forEach { (key, value) -> if (key != "platform" && key != "can_play_direct") put(key, value) }
+    put("kind", "cast_receiver")
+}
+
+private val unplayableCodes = setOf("gateway_encoder_capacity", "delivery_unsupported")
+
+internal class CastController(
+    private val scope: CoroutineScope,
+    private val host: CastHost,
+    private val channelSettleMillis: Long = 600L,
+    private val disconnectedMillis: Long = 30_000L,
+    private val factsWaitMillis: Long = 3_000L,
+    private val noticeMillis: Long = 4_000L,
+) {
+    private val mutable = MutableStateFlow(CastState())
+    val state: StateFlow<CastState> = mutable.asStateFlow()
+    private var sender: CastSender = NoCastSender
+    private var senderJob: Job? = null
+    private val facts = MutableStateFlow<JsonObject?>(null)
+    private var lease: CastLease? = null
+    private var admission: Job? = null
+    private var dismissal: Job? = null
+    private var noticeJob: Job? = null
+    private var reconnecting = false
+    private var lastOwnTarget: CastTarget? = null
+
+    fun attach(next: CastSender) {
+        if (next === sender) return
+        senderJob?.cancel()
+        senderJob = null
+        sender = next
+        facts.value = null
+        if (next === NoCastSender) {
+            linkChanged(CastLink.None)
+            return
+        }
+        senderJob = scope.launch {
+            launch { next.link.collect(::linkChanged) }
+            next.events.collect(::received)
+        }
+    }
+
+    fun choose() = sender.choose()
+
+    fun cast(target: CastTarget, positionMillis: Long? = null, channels: List<CastTarget> = emptyList()): Boolean {
+        val device = (mutable.value.link as? CastLink.Connected)?.device ?: return false
+        dismissal?.cancel()
+        lastOwnTarget = target
+        val previous = mutable.value.session
+        mutable.update { it.copy(expanded = true, session = CastSession(device, target, positionMillis = positionMillis,
+            durationMillis = target.card.metadata?.runtime_minutes?.times(60_000),
+            volume = previous?.volume ?: 1f, muted = previous?.muted ?: false,
+            channels = channels.ifEmpty { previous?.channels.orEmpty() })) }
+        admit(target, positionMillis, settleMillis = 0)
+        return true
+    }
+
+    fun expand() = mutable.update { it.copy(expanded = it.session != null) }
+    fun collapse() = mutable.update { it.copy(expanded = false) }
+
+    fun channelUp() = stepChannel(1)
+    fun channelDown() = stepChannel(-1)
+
+    private fun stepChannel(step: Int) {
+        val session = mutable.value.session ?: return
+        val channels = session.channels.takeIf { it.isNotEmpty() } ?: return
+        val index = channels.indexOfFirst { it.channelId == session.target.channelId }
+        val next = channels[(((if (index < 0) 0 else index) + step) % channels.size + channels.size) % channels.size]
+        mutable.update { it.copy(session = session.copy(target = next, phase = CastPhase.Preparing, positionMillis = null)) }
+        admit(next, null, channelSettleMillis)
+    }
+
+    fun pickChannel(target: CastTarget) {
+        val session = mutable.value.session ?: return
+        mutable.update { it.copy(session = session.copy(target = target, phase = CastPhase.Preparing, positionMillis = null)) }
+        admit(target, null, settleMillis = 0)
+    }
+
+    fun retry() {
+        val session = mutable.value.session ?: return
+        mutable.update { it.copy(session = session.copy(phase = CastPhase.Preparing)) }
+        admit(session.target, session.positionMillis.takeUnless { session.target.live }, settleMillis = 0)
+    }
+
+    fun nextChannel() = channelUp()
+
+    fun togglePlaying() {
+        val session = mutable.value.session ?: return
+        if (session.playing) sender.pause() else sender.play()
+        mutable.update { it.copy(session = session.copy(playing = !session.playing)) }
+    }
+
+    fun seekBy(deltaMillis: Long) {
+        val session = mutable.value.session ?: return
+        val position = ((session.positionMillis ?: 0) + deltaMillis).coerceIn(0, session.durationMillis ?: Long.MAX_VALUE)
+        seekTo(position)
+    }
+
+    fun seekTo(positionMillis: Long) {
+        val session = mutable.value.session ?: return
+        sender.seek(positionMillis)
+        mutable.update { it.copy(session = session.copy(positionMillis = positionMillis)) }
+    }
+
+    fun volume(level: Float) {
+        val session = mutable.value.session ?: return
+        val value = level.coerceIn(0f, 1f)
+        sender.volume(value)
+        mutable.update { it.copy(session = session.copy(volume = value, muted = false)) }
+    }
+
+    fun toggleMuted() {
+        val session = mutable.value.session ?: return
+        sender.mute(!session.muted)
+        mutable.update { it.copy(session = session.copy(muted = !session.muted)) }
+    }
+
+    fun selectTrack(track: CastTrack) {
+        val session = mutable.value.session ?: return
+        if (track.image) return
+        val tracks = session.tracks.map { if (it.text == track.text) it.copy(active = it.id == track.id) else it }
+        sender.tracks(tracks.filter { it.active }.map { it.id })
+        mutable.update { it.copy(session = session.copy(tracks = tracks)) }
+    }
+
+    fun chooseAnotherSource() {
+        val target = mutable.value.session?.target ?: return
+        host.chooseSource(target)
+    }
+
+    fun stop() {
+        val ending = mutable.value.session != null
+        cancelWork()
+        if (ending) sender.end()
+        mutable.update { it.copy(session = null, expanded = false) }
+        releaseLease()
+    }
+
+    fun playHere() {
+        val session = mutable.value.session ?: return
+        val position = session.positionMillis.takeUnless { session.target.live }
+        cancelWork()
+        if (session.phase != CastPhase.Disconnected) lease?.let { sender.send(castRelease(it.playbackId)) } ?: sender.unload()
+        mutable.update { it.copy(session = null, expanded = false) }
+        releaseLease()
+        host.playHere(session.target, position)
+    }
+
+    fun reconnect() {
+        val session = mutable.value.session ?: return
+        dismissal?.cancel()
+        reconnecting = true
+        mutable.update { it.copy(session = session.copy(phase = CastPhase.Preparing)) }
+        sender.reconnect()
+    }
+
+    fun takeOver() {
+        val own = lastOwnTarget
+        val session = mutable.value.session ?: return
+        if (own == null) { sender.unload(); mutable.update { it.copy(session = null, expanded = false) }; return }
+        cast(own, null, session.channels)
+    }
+
+    fun leave() {
+        cancelWork()
+        sender.leave()
+        mutable.update { it.copy(session = null, expanded = false) }
+    }
+
+    fun dismissNotice() { noticeJob?.cancel(); mutable.update { it.copy(notice = null) } }
+
+    private fun admit(target: CastTarget, positionMillis: Long?, settleMillis: Long) {
+        admission?.cancel()
+        admission = scope.launch {
+            if (settleMillis > 0) delay(settleMillis)
+            val source = try { target.source ?: host.channelSource(target) }
+                catch (error: CancellationException) { throw error }
+                catch (error: Exception) { failed(target, error); return@launch }
+            if (source == null) { host.chooseSource(target); return@launch }
+            if (target.source == null && showing(target))
+                mutable.update { state -> state.copy(session = state.session?.copy(target = state.session.target.copy(source = source))) }
+            val client = castClientFacts(facts.value ?: withTimeoutOrNull(factsWaitMillis) { facts.filterNotNull().first() })
+            val next = try { host.admit(target, source, client, positionMillis) }
+                catch (error: CancellationException) { throw error }
+                catch (error: Exception) { failed(target, error); return@launch }
+            if (!showing(target)) { withContext(NonCancellable) { runCatching { next.release() } }; return@launch }
+            val previous = lease
+            lease = next
+            try { sender.load(load(target, next, positionMillis)) }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { phase(CastPhase.Unplayable) }
+            if (previous != null && previous !== next) withContext(NonCancellable) { runCatching { previous.release() } }
+        }
+    }
+
+    private fun showing(target: CastTarget) = mutable.value.session?.target?.sameMedia(target) == true
+
+    private fun failed(target: CastTarget, error: Exception) {
+        if (!showing(target)) return
+        val refusal = host.refusal(error)
+        phase(when {
+            (error as? org.viptv.app.connection.RemoteFailure)?.code in unplayableCodes -> CastPhase.Unplayable
+            refusal != null -> CastPhase.Refused(refusal)
+            target.live -> CastPhase.ChannelFailed
+            else -> CastPhase.Unplayable
+        })
+    }
+
+    private fun phase(phase: CastPhase) = mutable.update { state -> state.copy(session = state.session?.copy(phase = phase)) }
+
+    private fun load(target: CastTarget, lease: CastLease, positionMillis: Long?): CastLoad = CastLoad(
+        playbackId = lease.playbackId,
+        url = lease.url,
+        mimeType = lease.mimeType ?: if (lease.url.substringBefore('?').endsWith(".mp4")) "video/mp4" else "application/x-mpegurl",
+        live = lease.live || target.live,
+        title = target.heading,
+        subtitle = target.programme?.title ?: target.card.subtitle,
+        art = target.art,
+        positionMillis = positionMillis.takeUnless { target.live },
+        durationMillis = lease.durationMillis,
+        customData = lease.customData,
+    )
+
+    private fun linkChanged(link: CastLink) {
+        val previous = mutable.value.link
+        mutable.update { it.copy(link = link) }
+        if (link is CastLink.Connected && previous !is CastLink.Connected) {
+            sender.send(castHello(host.senderName))
+            host.connected()
+            val session = mutable.value.session
+            if (reconnecting && session != null) {
+                reconnecting = false
+                cast(session.target.copy(source = session.target.source), session.positionMillis, session.channels)
+            }
+        }
+        if (previous is CastLink.Connected && link !is CastLink.Connected) {
+            facts.value = null
+            if (link !is CastLink.Connecting) disconnected(otherSender = false)
+        }
+        if (reconnecting && link == CastLink.Available && previous is CastLink.Connecting) {
+            reconnecting = false
+            disconnected(otherSender = false)
+        }
+    }
+
+    private fun received(event: CastEvent) {
+        when (event) {
+            is CastEvent.Facts -> facts.value = event.client
+            is CastEvent.Status -> mutable.update { state ->
+                val session = state.session ?: return@update state
+                state.copy(session = session.copy(
+                    positionMillis = event.positionMillis ?: session.positionMillis,
+                    durationMillis = event.durationMillis ?: session.durationMillis,
+                    playing = event.playing ?: session.playing,
+                    volume = event.volume ?: session.volume,
+                    muted = event.muted ?: session.muted,
+                    tracks = event.tracks ?: session.tracks))
+            }
+            is CastEvent.FirstFrame -> {
+                val session = mutable.value.session ?: return
+                if (event.playbackId != null && event.playbackId != lease?.playbackId) return
+                if (session.phase == CastPhase.Preparing) {
+                    phase(CastPhase.Playing)
+                    host.started(session.target)
+                }
+            }
+            is CastEvent.LoadFailed -> {
+                if (event.playbackId != null && event.playbackId != lease?.playbackId) return
+                val session = mutable.value.session ?: return
+                phase(if (session.target.live) CastPhase.ChannelFailed else CastPhase.Unplayable)
+            }
+            is CastEvent.PlayingFor -> {
+                if (event.playbackId != null && event.playbackId == lease?.playbackId) {
+                    if (event.playing) received(CastEvent.FirstFrame(event.playbackId))
+                    return
+                }
+                if (event.profileId == host.profileId) return
+                val device = mutable.value.link.device ?: return
+                val other = CastTarget(Card(org.viptv.engine.wire.MediaIdentity(event.title, "other", emptyList()), provider_id = "", title = event.title, badges = emptyList()))
+                cancelWork()
+                releaseLease()
+                mutable.update { it.copy(session = CastSession(device, other, CastPhase.OtherProfile(event.profileName, event.title),
+                    channels = it.session?.channels.orEmpty()), expanded = true) }
+            }
+            CastEvent.Finished -> {
+                if (mutable.value.session?.target?.live == true) return
+                cancelWork()
+                mutable.update { it.copy(session = null, expanded = false) }
+                releaseLease()
+            }
+            is CastEvent.Lost -> disconnected(event.otherSender)
+            is CastEvent.LeaseLost -> {
+                val current = lease ?: return
+                if (event.playbackId != null && event.playbackId != current.playbackId) return
+                val session = mutable.value.session ?: return
+                lease = null
+                scope.launch(NonCancellable) { runCatching { current.release() } }
+                phase(when {
+                    event.code in unplayableCodes -> CastPhase.Unplayable
+                    session.target.live -> CastPhase.ChannelFailed
+                    else -> CastPhase.Unplayable
+                })
+            }
+            CastEvent.Ended -> {
+                cancelWork()
+                mutable.update { it.copy(session = null, expanded = false) }
+                releaseLease()
+            }
+            is CastEvent.ChannelStep -> if (mutable.value.session?.target?.live == true) stepChannel(event.step)
+                else seekBy(event.step * 10_000L)
+        }
+    }
+
+    private fun disconnected(otherSender: Boolean) {
+        val session = mutable.value.session ?: return
+        if (session.phase == CastPhase.Disconnected) return
+        admission?.cancel()
+        if (otherSender) notice("${session.device.name} is playing from another device")
+        mutable.update { it.copy(session = session.copy(phase = CastPhase.Disconnected, playing = false)) }
+        dismissal?.cancel()
+        dismissal = scope.launch {
+            delay(disconnectedMillis)
+            if (mutable.value.session?.phase != CastPhase.Disconnected) return@launch
+            mutable.update { it.copy(session = null, expanded = false) }
+            releaseLease()
+        }
+    }
+
+    private fun notice(text: String) {
+        noticeJob?.cancel()
+        mutable.update { it.copy(notice = text) }
+        noticeJob = scope.launch { delay(noticeMillis); mutable.update { it.copy(notice = null) } }
+    }
+
+    private fun cancelWork() {
+        admission?.cancel(); admission = null
+        dismissal?.cancel(); dismissal = null
+        reconnecting = false
+    }
+
+    private fun releaseLease() {
+        val held = lease ?: return
+        lease = null
+        scope.launch(NonCancellable) { runCatching { held.release() } }
+    }
+}

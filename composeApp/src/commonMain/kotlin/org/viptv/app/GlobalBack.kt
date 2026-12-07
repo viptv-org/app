@@ -12,11 +12,13 @@ class GlobalBack(private val controller: ApplicationController) {
 
     val routeBackChanged: ((() -> Unit)?) -> Unit = { routeBack = it }
 
-    fun canGoBack(state: ApplicationState): Boolean = routeBack != null || state.canNavigateBack()
+    fun canGoBack(state: ApplicationState): Boolean = controller.cast.state.value.expanded || routeBack != null || state.canNavigateBack()
 
     fun canGoForward(state: ApplicationState): Boolean = state.navForward.isNotEmpty()
 
-    fun back() { routeBack?.invoke() ?: controller.navigateBack() }
+    fun back() {
+        if (controller.cast.state.value.expanded) controller.cast.collapse() else routeBack?.invoke() ?: controller.navigateBack()
+    }
 
     fun forward() = controller.navigateForward()
 }
