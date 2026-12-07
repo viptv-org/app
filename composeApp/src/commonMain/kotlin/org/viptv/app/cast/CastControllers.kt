@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -293,7 +294,8 @@ private fun ChannelList(session: CastSession, onTvChannel: String?, pick: (Strin
 
 @Composable
 internal fun CastNoticeToast(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Palette.surface3).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Box(modifier.testTag("cast-notice-toast").clip(RoundedCornerShape(14.dp)).background(Palette.surface3)
+        .padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(text, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }

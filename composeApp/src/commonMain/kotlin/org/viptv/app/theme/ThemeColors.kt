@@ -27,6 +27,6 @@ internal fun viptvColorScheme(): ColorScheme {
         error = Palette.danger, onError = Palette.background,
         errorContainer = Color(0xFF382321), onErrorContainer = Palette.text,
         outline = Color(0xFF5C5B5A), outlineVariant = Color(0xFF303033),
-        inverseSurface = Palette.text, inverseOnSurface = Palette.background, inversePrimary = Palette.background,
+        inverseSurface = Palette.surface3, inverseOnSurface = Palette.text, inversePrimary = accent,
     ) }
 }
