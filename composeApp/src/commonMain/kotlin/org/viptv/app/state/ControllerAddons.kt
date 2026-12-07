@@ -1,6 +1,8 @@
 package org.viptv.app.state
 
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
@@ -22,14 +24,14 @@ internal suspend fun ApplicationController.loadAddons(operation: AddonOperationO
         } else requireNotNull(owner.remote).addons(profile)
     } catch (error: Exception) { owner.requireCurrent(this); throw error }
     owner.requireCurrent(this)
-    publishAddons(result)
+    publishAddons(result, refreshDiscovery = false)
 }
 
 private fun ApplicationController.leaveAnimeIfUnavailable() {
     if (mutable.value.screen == Screen.Anime && !mutable.value.animeAvailable) navigate(Screen.Home, record = false)
 }
 
-internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrowse: Boolean = false) {
+internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrowse: Boolean = false, refreshDiscovery: Boolean = !keepBrowse) {
     updateState { state -> state.copy(addons = result.addons, addonsLoaded = true, addonLogos = result.logos, enabledAddonIds = result.enabled, browsingConfiguration = result.browsing,
         configurableAddons = result.configurable,
         browseControls = state.browseControls.takeIf { keepBrowse },
@@ -37,6 +39,7 @@ internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrows
         browseCards = if (keepBrowse) state.browseCards else emptyList(),
         browseNext = state.browseNext.takeIf { keepBrowse }) }
     leaveAnimeIfUnavailable()
+    if (refreshDiscovery) mutable.value.selectedProfile?.let { startDiscoveryMediaTypesRefresh(it) }
 }
 
 // Phone, tablet, desktop and web open the add-on's configure page in the browser; TV asks for the link to show it as a QR code.
@@ -65,21 +68,20 @@ const val ADDON_CONFIGURE_FAILURE = "Couldn’t get the configure link."
 internal fun ApplicationController.startBrowsingConfiguration(profile: String) {
     val device = local
     val remote = connection
+    val version = beginDiscoveryMediaTypesRefresh()
     scope.launch {
         val result = try {
             device?.browsingConfiguration(profile) ?: remote?.browsingConfiguration(profile)
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
-        val controls = try {
-            device?.discoveryControls(profile, DEFAULT_DISCOVERY_PROBE_TYPE)
-                ?: remote?.discoveryControls(DEFAULT_DISCOVERY_PROBE_TYPE)
-        } catch (error: CancellationException) { throw error }
-        catch (_: Exception) { null }
+        val controls = fetchDiscoveryControls(device, remote, profile)
         if (mutable.value.selectedProfile != profile || connection !== remote || local !== device) return@launch
+        val freshTypes = controls?.availableTypes()
         updateState { state ->
+            val superseded = synchronized(discoveryMediaTypesGate) { discoveryMediaTypesVersion != version }
             state.copy(
                 browsingConfiguration = result,
-                discoveryMediaTypes = controls?.availableTypes(),
+                discoveryMediaTypes = if (superseded) state.discoveryMediaTypes else freshTypes,
             )
         }
         leaveAnimeIfUnavailable()
@@ -88,28 +90,75 @@ internal fun ApplicationController.startBrowsingConfiguration(profile: String) {
 
 private const val DEFAULT_DISCOVERY_PROBE_TYPE = "movie"
 
+internal fun ApplicationController.beginDiscoveryMediaTypesRefresh(): Long =
+    synchronized(discoveryMediaTypesGate) {
+        discoveryMediaTypesJob?.cancel()
+        discoveryMediaTypesJob = null
+        ++discoveryMediaTypesVersion
+    }
+
+internal fun ApplicationController.cancelDiscoveryMediaTypesRefresh() {
+    synchronized(discoveryMediaTypesGate) {
+        discoveryMediaTypesJob?.cancel()
+        discoveryMediaTypesJob = null
+        ++discoveryMediaTypesVersion
+    }
+}
+
+internal suspend fun fetchDiscoveryControls(
+    device: LocalConnection?,
+    remote: RemoteConnection?,
+    profile: String,
+): DiscoveryControls? = try {
+    device?.discoveryControls(profile, DEFAULT_DISCOVERY_PROBE_TYPE)
+        ?: remote?.discoveryControls(DEFAULT_DISCOVERY_PROBE_TYPE)
+} catch (error: CancellationException) {
+    throw error
+} catch (_: Exception) {
+    null
+}
+
+internal fun ApplicationController.publishDiscoveryMediaTypes(version: Long, types: List<String>) {
+    if (synchronized(discoveryMediaTypesGate) { discoveryMediaTypesVersion != version }) return
+    updateState { it.copy(discoveryMediaTypes = types) }
+    leaveAnimeIfUnavailable()
+}
+
+internal fun ApplicationController.startDiscoveryMediaTypesRefresh(profile: String) {
+    val device = local
+    val remote = connection
+    if (device == null && remote == null) return
+    var version = 0L
+    val started = synchronized(discoveryMediaTypesGate) {
+        discoveryMediaTypesJob?.cancel()
+        version = ++discoveryMediaTypesVersion
+        scope.launch(start = CoroutineStart.LAZY) {
+            val controls = fetchDiscoveryControls(device, remote, profile) ?: return@launch
+            if (mutable.value.selectedProfile != profile || connection !== remote || local !== device) return@launch
+            publishDiscoveryMediaTypes(version, controls.availableTypes())
+        }.also { discoveryMediaTypesJob = it }
+    }
+    started.start()
+}
+
 internal suspend fun ApplicationController.refreshDiscoveryMediaTypes(operation: AddonOperationOwner? = null) {
     val owner = operation ?: addonOperationOwner()
     owner.requireCurrent(this)
     val profile = owner.profile ?: return
-    val controls = try {
-        owner.device?.discoveryControls(profile, DEFAULT_DISCOVERY_PROBE_TYPE)
-            ?: owner.remote?.discoveryControls(DEFAULT_DISCOVERY_PROBE_TYPE)
-    } catch (error: CancellationException) { throw error }
-    catch (_: Exception) { null } ?: return
+    val version = beginDiscoveryMediaTypesRefresh()
+    val controls = fetchDiscoveryControls(owner.device, owner.remote, profile) ?: return
     owner.requireCurrent(this)
-    updateState { it.copy(discoveryMediaTypes = controls.availableTypes()) }
-    leaveAnimeIfUnavailable()
+    publishDiscoveryMediaTypes(version, controls.availableTypes())
 }
 
 fun ApplicationController.refreshAddons() = run {
     val owner = beginAddonOperation()
-    loadAddons(owner); loadSourceIntegrations(owner); loadPreferences(owner)
+    loadAddons(owner); refreshDiscoveryMediaTypes(owner); loadSourceIntegrations(owner); loadPreferences(owner)
 }
 
 fun ApplicationController.refreshAddonConfiguration() = run {
     val owner = beginAddonOperation()
-    loadAddons(owner); loadSourceIntegrations(owner)
+    loadAddons(owner); refreshDiscoveryMediaTypes(owner); loadSourceIntegrations(owner)
 }
 
 internal suspend fun ApplicationController.updateAddonHome(operation: AddonOperationOwner? = null) {

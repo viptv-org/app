@@ -213,7 +213,14 @@ private suspend fun ApplicationController.reloadAddonsQuietly(owner: QuietOwner)
         val result = remote.addons(owner.profile)
         if (!current(owner)) return
         if (addonOperation !== followed) continue
-        return publishAddons(result, keepBrowse = mutable.value.screen in BROWSE_SCREENS)
+        val keepBrowse = mutable.value.screen in BROWSE_SCREENS
+        publishAddons(result, keepBrowse = keepBrowse, refreshDiscovery = false)
+        val version = beginDiscoveryMediaTypesRefresh()
+        val controls = fetchDiscoveryControls(owner.local, remote, owner.profile)
+        if (!current(owner)) return
+        if (addonOperation !== followed) continue
+        if (controls != null) publishDiscoveryMediaTypes(version, controls.availableTypes())
+        return
     }
 }
 

@@ -300,6 +300,7 @@ fun ApplicationController.disconnect() {
     libraryImportRefresh?.cancel()
     calendarReread?.cancel(); calendarReread = null
     libraryHydration?.cancel(); resetLiveRequests()
+    cancelDiscoveryMediaTypesRefresh()
     quietJob?.cancel(); quietJob = null; freshness.reset()
     cancelDetailPaging()
     val finishing=saveLeavingProgress()
@@ -334,6 +335,7 @@ fun ApplicationController.signOut() = run {
     remote?.close()
     if (connection === remote && local === device) {
         cancelDetailSourcePreview()
+        cancelDiscoveryMediaTypesRefresh()
         sourcesDiscoveryComplete = false
         resetLiveRequests()
         connection = null
@@ -345,6 +347,7 @@ fun ApplicationController.signOut() = run {
 internal fun ApplicationController.expireSession(remote: RemoteConnection?, device: LocalConnection?) {
     if (remote == null || connection !== remote || local !== device) return
     cancelDetailSourcePreview()
+    cancelDiscoveryMediaTypesRefresh()
     sourcesDiscoveryComplete = false
     stopReconnecting()
     releasePlaybackSession()
@@ -369,13 +372,14 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         accountRole = connection?.accountRole ?: "member",
         plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences)
     if (switchesProfile) value.selected?.let { startBrowsingConfiguration(it) }
+    else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
     adoptSnapshot(value)
     refreshCastSender()
 }
 
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
-internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false) {
+internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
     startSnapshot(value)
     updateState { next -> next.copy(busy = busy, profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
@@ -383,6 +387,8 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
         preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,
         manageIntegrations = connection?.integrationManagementEnabled, accountAccess = null) }
     adoptSnapshot(value)
+    val profile = mutable.value.selectedProfile
+    if (refreshDiscovery && profile != null && mutable.value.discoveryMediaTypes == null) startDiscoveryMediaTypesRefresh(profile)
     refreshCastSender()
 }
 

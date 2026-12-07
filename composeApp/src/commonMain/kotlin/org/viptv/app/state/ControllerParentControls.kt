@@ -194,6 +194,7 @@ internal suspend fun ApplicationController.invalidatePolicyContent() {
     libraryImportRefresh?.cancelAndJoin(); libraryImportRefresh = null
     calendarReread?.cancelAndJoin(); calendarReread = null
     liveGuideJob?.cancelAndJoin(); liveGuideJob = null
+    cancelDiscoveryMediaTypesRefresh()
     cancelDetailPaging()
     val current = mutable.value
     mutable.value = current.keepShell().copy(screen = Screen.Settings, selectedProfile = current.selectedProfile,

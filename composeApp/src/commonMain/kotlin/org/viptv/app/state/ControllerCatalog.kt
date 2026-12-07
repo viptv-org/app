@@ -21,7 +21,7 @@ fun ApplicationController.refresh() = run {
         result.copy(home = device.refreshHome(profile)) else result
     currentCoroutineContext().ensureActive()
     if (refreshed.selected != profile) accept(refreshed, busy = true)
-    else if (mutable.value.screen == Screen.Home) refreshSnapshot(refreshed, busy = true)
+    else if (mutable.value.screen == Screen.Home) refreshSnapshot(refreshed, busy = true, refreshDiscovery = true)
     else {
         updateState { it.copy(home = refreshed.home, homeRowBusy = emptySet(), homeRowErrors = emptyMap()) }
         adoptContinuation(refreshed.continuation)
