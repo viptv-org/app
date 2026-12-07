@@ -13,8 +13,15 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,21 +74,55 @@ internal fun Modifier.tvCardFocusOutline(focused: Boolean, radius: Dp, scale: Fl
 
 // Drawn strictly inside the control's bounds so scroll containers, clipped bars, and menus never slice the ring off.
 internal fun Modifier.insetFocusOutline(focused: Boolean, radius: Dp, width: Dp = 2.dp,
-    darkGap: Dp = 0.dp): Modifier = if (!focused) this else drawWithContent {
-    drawContent()
-    val w = width.toPx()
-    val g = darkGap.toPx()
-    val r = radius.toPx()
-    if (g > 0f) {
-        val innerOffset = w + g / 2f
-        val innerW = (size.width - 2f * innerOffset).coerceAtLeast(0f)
-        val innerH = (size.height - 2f * innerOffset).coerceAtLeast(0f)
-        drawRoundRect(Color.Black.copy(alpha = .72f), Offset(innerOffset, innerOffset),
-            Size(innerW, innerH), CornerRadius((r - innerOffset).coerceAtLeast(0f)), style = Stroke(g))
+    darkGap: Dp = 0.dp, keyboardOnly: Boolean = true): Modifier =
+    if (!focused) this else this then InsetFocusOutlineElement(radius, width, darkGap, keyboardOnly)
+
+private data class InsetFocusOutlineElement(
+    val radius: Dp,
+    val width: Dp,
+    val darkGap: Dp,
+    val keyboardOnly: Boolean,
+) : ModifierNodeElement<InsetFocusOutlineNode>() {
+    override fun create() = InsetFocusOutlineNode(radius, width, darkGap, keyboardOnly)
+    override fun update(node: InsetFocusOutlineNode) {
+        node.radius = radius
+        node.width = width
+        node.darkGap = darkGap
+        node.keyboardOnly = keyboardOnly
+        node.invalidateDraw()
     }
-    drawRoundRect(Color.White, Offset(w / 2f, w / 2f),
-        Size((size.width - w).coerceAtLeast(0f), (size.height - w).coerceAtLeast(0f)),
-        CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
+    override fun InspectorInfo.inspectableProperties() {
+        name = "insetFocusOutline"
+        properties["radius"] = radius
+        properties["width"] = width
+        properties["darkGap"] = darkGap
+        properties["keyboardOnly"] = keyboardOnly
+    }
+}
+
+private class InsetFocusOutlineNode(
+    var radius: Dp,
+    var width: Dp,
+    var darkGap: Dp,
+    var keyboardOnly: Boolean,
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (keyboardOnly && !currentValueOf(LocalKeyboardFocusVisible).visible) return
+        val w = width.toPx()
+        val g = darkGap.toPx()
+        val r = radius.toPx()
+        if (g > 0f) {
+            val innerOffset = w + g / 2f
+            val innerW = (size.width - 2f * innerOffset).coerceAtLeast(0f)
+            val innerH = (size.height - 2f * innerOffset).coerceAtLeast(0f)
+            drawRoundRect(Color.Black.copy(alpha = .72f), Offset(innerOffset, innerOffset),
+                Size(innerW, innerH), CornerRadius((r - innerOffset).coerceAtLeast(0f)), style = Stroke(g))
+        }
+        drawRoundRect(Color.White, Offset(w / 2f, w / 2f),
+            Size((size.width - w).coerceAtLeast(0f), (size.height - w).coerceAtLeast(0f)),
+            CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
+    }
 }
 
 @Composable

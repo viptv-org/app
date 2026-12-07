@@ -35,6 +35,7 @@ import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.dashedOutline
 import org.viptv.app.components.insetFocusOutline
+import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerHovered
 import org.viptv.app.components.responseSpec
@@ -149,9 +150,10 @@ private fun DesktopProfileTile(
     val hovered = interaction.pointerHovered()
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(profile.id, initialFocus) { if (initialFocus) focusRequester.requestFocus() }
+    val focusVisible = focused && isKeyboardFocusVisible()
     val ringColor by animateColorAsState(
         when {
-            focused -> Palette.text
+            focusVisible -> Palette.text
             hovered && !busy -> Color.White.copy(alpha = .45f)
             else -> Color.Transparent
         },
@@ -159,7 +161,7 @@ private fun DesktopProfileTile(
         label = "Profile tile ring",
     )
     val labelColor by animateColorAsState(
-        if (focused || hovered) Palette.text else Palette.secondary,
+        if (focusVisible || hovered) Palette.text else Palette.secondary,
         responseSpec(),
         label = "Profile tile label",
     )
@@ -224,15 +226,16 @@ private fun DesktopAddProfileTile(busy: Boolean, canAdd: Boolean, add: () -> Uni
     var focused by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.pointerHovered() && enabled
+    val focusVisible = focused && isKeyboardFocusVisible()
     val ringColor by animateColorAsState(
-        if (focused) Palette.text else Color.Transparent,
+        if (focusVisible) Palette.text else Color.Transparent,
         responseSpec(),
         label = "Add profile ring",
     )
     val dashColor by animateColorAsState(
         when {
             !enabled -> Color.White.copy(alpha = .10f)
-            hovered || focused -> Color.White.copy(alpha = .48f)
+            hovered || focusVisible -> Color.White.copy(alpha = .48f)
             else -> Color.White.copy(alpha = .22f)
         },
         responseSpec(),
@@ -241,7 +244,7 @@ private fun DesktopAddProfileTile(busy: Boolean, canAdd: Boolean, add: () -> Uni
     val labelColor by animateColorAsState(
         when {
             !enabled -> Palette.tertiary
-            hovered || focused -> Palette.text
+            hovered || focusVisible -> Palette.text
             else -> Palette.secondary
         },
         responseSpec(),

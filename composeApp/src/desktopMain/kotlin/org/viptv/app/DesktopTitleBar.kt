@@ -49,6 +49,7 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.app.components.DesktopBreakpoints
 import org.viptv.app.components.BrandMark
 import org.viptv.app.components.insetFocusOutline
+import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
@@ -115,7 +116,7 @@ internal fun DesktopTitleBar(
                 Row(Modifier.align(Alignment.Center).width(searchWidth).height(32.dp)
                     .hoverable(searchHover)
                     .onFocusChanged { searchFocused = it.hasFocus }
-                    .insetFocusOutline(searchFocused, 8.dp, width = 2.dp)
+                    .insetFocusOutline(searchFocused, 8.dp, width = 2.dp, keyboardOnly = false)
                     .background(searchFill, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     DesktopChromeIcon(ChromeIcon.Search, Palette.text, Modifier.size(16.dp))
@@ -183,7 +184,8 @@ private fun DesktopBrand() {
 private fun ChromeButton(icon: ChromeIcon, label: String, color: Color, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
-    val fill by animateColorAsState(if (focused || interaction.pointerHovered()) Color.White.copy(alpha = if (focused) .16f else .08f) else Color.Transparent,
+    val focusVisible = focused && isKeyboardFocusVisible()
+    val fill by animateColorAsState(if (focusVisible || interaction.pointerHovered()) Color.White.copy(alpha = if (focusVisible) .16f else .08f) else Color.Transparent,
         responseSpec(), label = "Chrome button fill")
     Box(modifier.size(36.dp).semantics { contentDescription = label }
         .onFocusChanged { focused = it.isFocused }

@@ -181,7 +181,7 @@ private class ShapedHighlightNode(
         if (!pointer || hover == null) return
         val outline = shape.createOutline(size, layoutDirection, this)
         if (fill.alpha > 0f) drawOutline(outline, fill)
-        if (focused && focusLayer) drawOutline(outline, HoverFill.focusLayer)
+        if (focused && focusLayer && currentValueOf(LocalKeyboardFocusVisible).visible) drawOutline(outline, HoverFill.focusLayer)
     }
 }
 

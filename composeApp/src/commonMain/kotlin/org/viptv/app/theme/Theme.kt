@@ -45,8 +45,10 @@ fun ViptvTheme(television: Boolean = false,
                     org.viptv.app.components.LocalActivationKeys provides activationKeys,
                     org.viptv.app.components.LocalPointerHover provides (pointer && !television),
                     org.viptv.app.components.LocalCardOverflow provides (!pointer && !television)) {
-                    if (television) CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(letterSpacing = 0.sp, lineHeight = TextUnit.Unspecified), content = content)
-                    else content()
+                    org.viptv.app.components.KeyboardFocusVisibilityRoot(alwaysVisible = television) {
+                        if (television) CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(letterSpacing = 0.sp, lineHeight = TextUnit.Unspecified), content = content)
+                        else content()
+                    }
                 }
             }
         },

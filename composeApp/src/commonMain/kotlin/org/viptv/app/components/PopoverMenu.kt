@@ -119,7 +119,7 @@ internal fun PopoverMenuItem(label: String, icon: ImageVector? = null,
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val active = interaction.pointerHovered() || focused || pressed
+    val active = interaction.pointerHovered() || (focused && isKeyboardFocusVisible()) || pressed
     val fill by animateColorAsState(if (active) Palette.raised else Color.Transparent, responseSpec(), label = "Popover row fill")
     val shape = RoundedCornerShape(metrics.rowRadius)
     Box(Modifier.padding(horizontal = metrics.outerPadding).fillMaxWidth().heightIn(min = metrics.rowMinHeight).pressScale(interaction, Motion.row).clip(shape).background(fill)

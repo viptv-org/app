@@ -47,8 +47,9 @@ fun UserInputRoot(report: () -> Unit, content: @Composable () -> Unit) {
 internal fun InputPopup(onDismissRequest: () -> Unit, properties: PopupProperties = PopupProperties(focusable = true),
     alignment: Alignment = Alignment.TopStart, content: @Composable () -> Unit) {
     val report = LocalUserInput.current
+    val focusVisibility = LocalKeyboardFocusVisible.current
     Popup(alignment = alignment, onDismissRequest = onDismissRequest, properties = properties) {
-        Box(Modifier.reportsInput(report), propagateMinConstraints = true) { content() }
+        Box(Modifier.reportsInput(report).observeKeyboardFocusVisibility(focusVisibility), propagateMinConstraints = true) { content() }
     }
 }
 
@@ -56,15 +57,17 @@ internal fun InputPopup(onDismissRequest: () -> Unit, properties: PopupPropertie
 internal fun InputPopup(popupPositionProvider: PopupPositionProvider, onDismissRequest: () -> Unit,
     properties: PopupProperties = PopupProperties(focusable = true), content: @Composable () -> Unit) {
     val report = LocalUserInput.current
+    val focusVisibility = LocalKeyboardFocusVisible.current
     Popup(popupPositionProvider = popupPositionProvider, onDismissRequest = onDismissRequest, properties = properties) {
-        Box(Modifier.reportsInput(report), propagateMinConstraints = true) { content() }
+        Box(Modifier.reportsInput(report).observeKeyboardFocusVisibility(focusVisibility), propagateMinConstraints = true) { content() }
     }
 }
 
 @Composable
 internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), content: @Composable () -> Unit) {
     val report = LocalUserInput.current
+    val focusVisibility = LocalKeyboardFocusVisible.current
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        Box(Modifier.reportsInput(report), propagateMinConstraints = true) { content() }
+        Box(Modifier.reportsInput(report).observeKeyboardFocusVisibility(focusVisibility), propagateMinConstraints = true) { content() }
     }
 }
