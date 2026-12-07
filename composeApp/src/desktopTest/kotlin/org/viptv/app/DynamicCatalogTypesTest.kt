@@ -12,9 +12,16 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.junit.Rule
 import org.viptv.app.connection.*
 import org.viptv.app.features.browse.BrowseScreen
@@ -25,6 +32,8 @@ import org.viptv.app.state.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.*
+import uniffi.viptv_core.SecretStore
+import java.nio.file.Files
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -282,6 +291,154 @@ class DynamicCatalogTypesTest {
             assertTrue("Frieren" in texts, "Web Anime page displays addon anime cards even if identity.kind is series: $texts")
         } finally {
             scene.close()
+        }
+    }
+
+    @Test fun localAiometadataManifestSupportsDynamicAnimeDiscoveryAndBrowse() = runBlocking<Unit> {
+        val manifest = buildJsonObject {
+            put("id", "aiometadata")
+            put("name", "AIOMetadata")
+            put("version", "1.0.0")
+            putJsonArray("resources") { add(kotlinx.serialization.json.JsonPrimitive("catalog")); add(kotlinx.serialization.json.JsonPrimitive("meta")) }
+            putJsonArray("catalogs") {
+                repeat(35) { index ->
+                    add(buildJsonObject {
+                        put("id", "movie.cat.$index"); put("name", "Movie $index"); put("type", "movie")
+                        putJsonArray("extra") { add(buildJsonObject { put("name", "skip") }) }
+                    })
+                }
+                repeat(30) { index ->
+                    add(buildJsonObject {
+                        put("id", "series.cat.$index"); put("name", "Series $index"); put("type", "series")
+                        putJsonArray("extra") { add(buildJsonObject { put("name", "skip") }) }
+                    })
+                }
+                add(buildJsonObject {
+                    put("id", "anime.popular"); put("name", "Popular Anime"); put("type", "anime")
+                    putJsonArray("extra") {
+                        add(buildJsonObject { put("name", "skip") })
+                        add(buildJsonObject { put("name", "search") })
+                    }
+                })
+                add(buildJsonObject {
+                    put("id", "anime.genres"); put("name", "Anime by Genre"); put("type", "anime")
+                    putJsonArray("extra") {
+                        add(buildJsonObject {
+                            put("name", "genre"); put("isRequired", true)
+                            putJsonArray("options") {
+                                add(kotlinx.serialization.json.JsonPrimitive("Action"))
+                                add(kotlinx.serialization.json.JsonPrimitive("Slice of Life"))
+                            }
+                        })
+                        add(buildJsonObject { put("name", "skip") })
+                    }
+                })
+                add(buildJsonObject {
+                    put("id", "anime.seasonal"); put("name", "Seasonal Anime"); put("type", "anime")
+                    putJsonArray("extra") {
+                        add(buildJsonObject { put("name", "genre"); put("isRequired", true); put("default", "Current") })
+                        add(buildJsonObject { put("name", "skip") })
+                    }
+                })
+                add(buildJsonObject {
+                    put("id", "calendar-videos"); put("name", "Calendar"); put("type", "series")
+                    putJsonArray("extra") {
+                        add(buildJsonObject {
+                            put("name", "calendarVideosIds"); put("isRequired", true); put("optionsLimit", 0)
+                            putJsonArray("options") { add(kotlinx.serialization.json.JsonPrimitive("x")) }
+                        })
+                    }
+                })
+                add(buildJsonObject {
+                    put("id", "calendar-type"); put("name", "Calendar Only"); put("type", "calendar-videos")
+                    putJsonArray("extra") { add(buildJsonObject { put("name", "calendarVideosIds"); put("isRequired", true) }) }
+                })
+                add(buildJsonObject {
+                    put("id", "aiom.similar"); put("name", "Similar"); put("type", "aiom.similar")
+                    putJsonArray("extra") { add(buildJsonObject { put("name", "similar"); put("isRequired", true) }) }
+                })
+                add(buildJsonObject {
+                    put("id", "search.anime.series"); put("name", "Search Anime Series"); put("type", "anime.series")
+                    putJsonArray("extra") { add(buildJsonObject { put("name", "search"); put("isRequired", true) }) }
+                })
+                add(buildJsonObject {
+                    put("id", "search.anime.movie"); put("name", "Search Anime Movies"); put("type", "anime.movie")
+                    putJsonArray("extra") { add(buildJsonObject { put("name", "search"); put("isRequired", true) }) }
+                })
+                add(buildJsonObject {
+                    put("id", "search.collection"); put("name", "Search Collections"); put("type", "collection")
+                    putJsonArray("extra") { add(buildJsonObject { put("name", "search"); put("isRequired", true) }) }
+                })
+                repeat(8) { index ->
+                    add(buildJsonObject {
+                        put("id", "search.tail.$index"); put("name", "Tail Search $index"); put("type", "movie")
+                        putJsonArray("extra") { add(buildJsonObject { put("name", "search"); put("isRequired", true) }) }
+                    })
+                }
+            }
+        }
+        assertTrue((manifest["catalogs"] as kotlinx.serialization.json.JsonArray).size >= 78)
+
+        val requests = EngineRequests<String>()
+        val client = HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            requests += path
+            val body = when {
+                path.endsWith("/manifest.json") -> manifest.toString()
+                path.contains("/catalog/anime/") -> """{"metas":[{"id":"kitsu:42","type":"series","name":"Frieren"}]}"""
+                else -> """{"metas":[]}"""
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { configureTransport() }
+        val directory = Files.createTempDirectory("viptv-local-aiometadata-")
+        val secrets = object : SecretStore {
+            private val values = mutableMapOf<String, String>()
+            override fun get(key: String) = values[key]
+            override fun put(key: String, value: String) { values[key] = value }
+            override fun remove(key: String) { values.remove(key) }
+        }
+        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client)
+        val controller = ApplicationController(this)
+        try {
+            val installed = local.installAddon("default", "https://aiom.example/manifest.json")
+            val addon = installed.single()
+            assertTrue(Capability.SEARCH in addon.capabilities)
+
+            val movieProbe = local.discoveryControls("default", "movie")
+            assertEquals(listOf("movie", "series", "anime"), movieProbe.availableTypes())
+            assertEquals("Available", movieProbe.search.availability)
+
+            val animeControls = local.discoveryControls("default", "anime")
+            assertEquals(listOf("movie", "series", "anime"), animeControls.availableTypes())
+            assertEquals(listOf("anime.popular", "anime.genres", "anime.seasonal"), animeControls.catalogs.map { it.id })
+            assertTrue(animeControls.catalogs.first().controls.none { it.id == "search" })
+
+            val seriesControls = local.discoveryControls("default", "series")
+            assertTrue(seriesControls.catalogs.none { it.id == "calendar-videos" })
+
+            val popularPage = local.browse("default", BrowseQuery("anime", "anime.popular", addon.id))
+            assertEquals(listOf("Frieren"), popularPage.cards.map { it.title })
+
+            val genrePage = local.browse("default", BrowseQuery("anime", "anime.genres", addon.id, genre = "Action"))
+            assertEquals(listOf("Frieren"), genrePage.cards.map { it.title })
+            assertTrue(requests.any { it.contains("/catalog/anime/anime.genres/") && it.contains("genre=Action") })
+
+            controller.local = local
+            controller.accept(local.bootstrap("default"))
+            withTimeout(5_000) { while (controller.state.value.discoveryMediaTypes == null) delay(10) }
+            assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
+            assertTrue(controller.state.value.animeAvailable)
+
+            controller.navigate(Screen.Anime)
+            controller.job?.join()
+            assertNull(controller.state.value.error, "Unexpected local anime browse error: ${controller.state.value.error}")
+            assertEquals(Screen.Anime, controller.state.value.screen)
+            assertEquals("anime", controller.state.value.browseQuery.type)
+            assertEquals(listOf("Frieren"), controller.state.value.browseCards.map { it.title })
+        } finally {
+            controller.disconnect()
+            local.close()
+            directory.toFile().deleteRecursively()
         }
     }
 }

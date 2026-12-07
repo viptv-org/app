@@ -155,6 +155,9 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var quietDetail = false
     internal var freshnessWatcher: Job? = null
     internal var addonOperation: Job? = null
+    internal val discoveryMediaTypesGate = SynchronizedObject()
+    internal var discoveryMediaTypesJob: Job? = null
+    internal var discoveryMediaTypesVersion = 0L
     internal val mutationJobs = mutableMapOf<MutationTarget, Job>()
     internal val mutationRetries = mutableMapOf<MutationTarget, MutationRetry>()
     internal var householdPinAction: (suspend () -> Unit)? = null

@@ -520,4 +520,133 @@ class QuietRefreshTest {
         assertEquals("https://art.example/logo.png", hero.logo, "the hero's logo survives the rebuild")
         controller.connection?.close()
     }
+
+    private fun discoveryControlsJson(vararg types: String): String {
+        val typesJson = types.joinToString(",") { "\"$it\"" }
+        val catalogsJson = types.mapIndexed { index, type ->
+            """{"id":"cat.$index","name":"Top $type","type":"$type","connection_id":"addon:1","addon_id":1,"connection_name":"AIOMetadata"}"""
+        }.joinToString(",")
+        return """{"provider_id":"stremio","media_types":[$typesJson],"controls":[],"catalogs":[$catalogsJson],""" +
+            """"discovery":{"availability":"Available"},"search":{"availability":"Available"},"filters":{"availability":"Available"},"calendar":{"availability":"Unsupported"}}"""
+    }
+
+    private fun stremioBrowsing() = BrowsingConfiguration(
+        ProfileConfiguration(Scope("server", "7", "12", 1), ExecutionMode.SERVER, "Parent", browsing_plugin = "stremio", assignments = emptyList()),
+        emptyList(),
+    )
+
+    @Test fun quietAddonReloadRepopulatesDiscoveryMediaTypesWhenCleared() = runBlocking<Unit> {
+        val moved = base + ("addons" to "a2")
+        val server = Server { path ->
+            when (path) {
+                "/api/profiles/12/revisions" -> json(revisionsJson(moved))
+                "/api/bootstrap" -> json(bootstrap(addonHome(7, 1, 3), moved))
+                "/api/profiles/12/integrations" -> json(integrationsJson(1, 3))
+                "/api/addons" -> json(addonsJson(1, 3))
+                "/api/discovery-controls" -> json(discoveryControlsJson("movie", "series", "anime"))
+                else -> error("Unexpected $path")
+            }
+        }
+        val controller = controller(server, state = ApplicationState(
+            screen = Screen.Home,
+            selectedProfile = "12",
+            home = addonHome(6, 1),
+            browsingConfiguration = stremioBrowsing(),
+            discoveryMediaTypes = listOf("movie", "series"),
+        ))
+        try {
+            assertFalse(controller.state.value.animeAvailable)
+            controller.freshen(); controller.settle()
+            val now = controller.state.value
+            assertEquals(listOf("movie", "series", "anime"), now.discoveryMediaTypes)
+            assertEquals(listOf("movie", "series", "anime"), now.availableDiscoveryTypes)
+            assertTrue(now.animeAvailable)
+            assertTrue("/api/discovery-controls" in server.paths)
+        } finally {
+            controller.connection?.close()
+        }
+    }
+
+    @Test fun publishAddonsRepopulatesDiscoveryMediaTypesWhenClearedWithActiveProfile() = runBlocking<Unit> {
+        val server = Server { path ->
+            when (path) {
+                "/api/discovery-controls" -> json(discoveryControlsJson("movie", "series", "anime"))
+                else -> error("Unexpected $path")
+            }
+        }
+        val controller = controller(server, state = ApplicationState(
+            screen = Screen.Settings,
+            selectedProfile = "12",
+            browsingConfiguration = stremioBrowsing(),
+            discoveryMediaTypes = listOf("movie", "series"),
+        ))
+        try {
+            controller.publishAddons(RemoteAddons(listOf(addon(1)), setOf("addon:1"), stremioBrowsing()), keepBrowse = false)
+            withTimeout(5_000) { controller.discoveryMediaTypesJob?.join() }
+            assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
+            assertTrue(controller.state.value.animeAvailable)
+        } finally {
+            controller.connection?.close()
+        }
+    }
+
+    @Test fun refreshSnapshotRepopulatesDiscoveryMediaTypesWhenNullForActiveProfile() = runBlocking<Unit> {
+        val server = Server { path ->
+            when (path) {
+                "/api/discovery-controls" -> json(discoveryControlsJson("movie", "series", "anime"))
+                else -> error("Unexpected $path")
+            }
+        }
+        val controller = controller(server, state = ApplicationState(
+            screen = Screen.Home,
+            selectedProfile = "12",
+            home = shown,
+            browsingConfiguration = stremioBrowsing(),
+            discoveryMediaTypes = null,
+        ))
+        try {
+            assertFalse(controller.state.value.animeAvailable)
+            controller.refreshSnapshot(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = shown, library = emptyList()))
+            withTimeout(5_000) { controller.discoveryMediaTypesJob?.join() }
+            assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
+            assertTrue(controller.state.value.animeAvailable)
+        } finally {
+            controller.connection?.close()
+        }
+    }
+
+    @Test fun staleDiscoveryMediaTypesRefreshDoesNotOverwriteNewerProfile() = runBlocking<Unit> {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val server = Server { path ->
+            when (path) {
+                "/api/discovery-controls" -> {
+                    entered.complete(Unit)
+                    release.await()
+                    json(discoveryControlsJson("movie", "series", "anime"))
+                }
+                else -> error("Unexpected $path")
+            }
+        }
+        val controller = controller(server, state = ApplicationState(
+            screen = Screen.Home,
+            selectedProfile = "12",
+            home = shown,
+            browsingConfiguration = stremioBrowsing(),
+            discoveryMediaTypes = null,
+        ))
+        try {
+            controller.refreshSnapshot(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = shown, library = emptyList()))
+            val pending = requireNotNull(controller.discoveryMediaTypesJob)
+            withTimeout(5_000) { entered.await() }
+            controller.mutable.value = controller.mutable.value.copy(selectedProfile = "13", discoveryMediaTypes = listOf("movie"))
+            release.complete(Unit)
+            withTimeout(5_000) { pending.join() }
+            assertEquals("13", controller.state.value.selectedProfile)
+            assertEquals(listOf("movie"), controller.state.value.discoveryMediaTypes)
+        } finally {
+            release.complete(Unit)
+            controller.connection?.close()
+        }
+    }
 }

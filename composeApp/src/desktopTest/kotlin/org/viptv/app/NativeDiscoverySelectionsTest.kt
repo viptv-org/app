@@ -60,7 +60,8 @@ class NativeDiscoverySelectionsTest {
             assertEquals(listOf(next.toString()), requests[1].second["skip"])
             assertFails { local.browse("default", query.withSelections("genre", listOf("Not advertised"))) }
             assertEquals(2, requests.size, "Invalid choices must fail before provider IO")
-            val search = controls.catalogs.single { it.id == "search" && it.connection_id == selected.connection_id }
+            assertTrue(controls.catalogs.none { it.id == "search" }, "Search-only catalogs are excluded from discovery controls")
+            val search = DiscoveryCatalog("search", "Search", "movie", selected.connection_id, null)
             local.browse("default", query.forCatalog(search).copy(search = "Naruto"))
             assertEquals(3, requests.size); assertEquals("second.example", requests.last().first)
             assertEquals(listOf("Naruto"), requests.last().second["search"])

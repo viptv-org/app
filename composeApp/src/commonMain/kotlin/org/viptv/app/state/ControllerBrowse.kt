@@ -60,6 +60,7 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
             ?: requireNotNull(connection).discoveryControls(resolvedQuery.type, resolvedQuery.genre)
     } else initialControls
     val types = scoped.availableTypes()
+    cancelDiscoveryMediaTypesRefresh()
     if (scoped.discovery.availability != "Available") {
         updateState { next -> next.copy(browseQuery = resolvedQuery, browseControls = scoped, discoveryMediaTypes = types,
             browseCards = emptyList(), browseNext = null, browseFailures = emptyList(),
