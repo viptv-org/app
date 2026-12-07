@@ -66,7 +66,8 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         startup = state.startup,
         fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
         failure = state.playbackFailure, failedSource = state.playingSource?.failureName(),
-        stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show)
+        stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show,
+        desktopShortcuts = !television && !phone && !browser)
 }
 
 internal fun SourceCandidate.failureName(): String =

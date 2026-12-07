@@ -33,10 +33,13 @@ import org.viptv.app.theme.Palette
 @Composable
 internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: WindowState, framed: Boolean,
     visible: Boolean = true,
-    onPreviewKeyEvent: (KeyEvent) -> Boolean = { false }, content: @Composable FrameWindowScope.() -> Unit) {
+    onPreviewKeyEvent: (KeyEvent) -> Boolean = { false },
+    onKeyEvent: (KeyEvent) -> Boolean = { false },
+    content: @Composable FrameWindowScope.() -> Unit) {
     Window(onCloseRequest = onCloseRequest, title = title, state = state, visible = visible, undecorated = true,
         icon = painterResource("viptv-app-icon.png"),
-        onPreviewKeyEvent = onPreviewKeyEvent) {
+        onPreviewKeyEvent = onPreviewKeyEvent,
+        onKeyEvent = onKeyEvent) {
         // A supporting window sits behind the pointer until it is activated; the activating press is consumed before Compose sees it.
         LaunchedEffect(window) { window.toFront(); window.requestFocus() }
         DesktopWindowFrame(framed) { content() }

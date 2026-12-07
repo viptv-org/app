@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -31,6 +32,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -60,6 +62,8 @@ import org.viptv.app.components.IconButton
 import org.viptv.app.components.Motion
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.isKeyboardFocusVisible
+import org.viptv.app.components.requestPlacedFocus
 
 @Composable
 fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
@@ -76,7 +80,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     preferences: ProfilePreferences? = null, updatePreferences: (ProfilePreferences) -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
     failure: PlaybackFailure? = null, failedSource: String? = null,
-    stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null) {
+    stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null,
+    desktopShortcuts: Boolean = false) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
@@ -121,10 +126,14 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val pointerTracker = remember { PlayerPointerTracker() }
     val pointerActivity = remember { MutableStateFlow(0L) }
     var volume by remember { mutableStateOf(1f) }
+    var unmutedVolume by remember { mutableStateOf(1f) }
     var subtitleSize by remember { mutableStateOf(1f) }
     var speed by remember { mutableStateOf(1.0) }
     var controlError by remember(playbackKey) { mutableStateOf<String?>(null) }
+    val playerFocus = remember { FocusRequester() }
+    var playerHasFocus by remember { mutableStateOf(false) }
     var controlsFocused by remember { mutableStateOf(false) }
+    var hadControlsFocus by remember { mutableStateOf(false) }
     var pendingSubtitle by remember(playbackKey) { mutableStateOf<SubtitleSelection?>(null) }
     var subtitleError by remember(playbackKey) { mutableStateOf<SubtitleSelection?>(null) }
     var pendingAudio by remember(playbackKey) { mutableStateOf<Int?>(null) }
@@ -176,6 +185,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         when { sync != null -> sync = null
             showTracks -> { showTracks = false; visible = true }
             phonePanel != null -> dismissPanel()
+            fullscreen && toggleFullscreen != null -> { toggleFullscreen(); interaction++; visible = true }
             else -> latestClose() }
     }
     val latestKeyboardBack by rememberUpdatedState(keyboardBack)
@@ -204,7 +214,19 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         }
     }
     LaunchedEffect(paused) { if (paused) visible = true }
+    fun revealControls() { interaction++; visible = true }
     fun send(command: PlayerCommand) { commands.tryEmit(command); interaction++; visible = true; controlError = null }
+    fun setPlayerVolume(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        volume = clamped
+        if (clamped > 0f) unmutedVolume = clamped
+        send(PlayerCommand.Volume(clamped))
+    }
+    fun adjustVolume(delta: Float) {
+        val next = adjustDesktopVolume(volume, delta)
+        if (next != volume) setPlayerVolume(next) else revealControls()
+    }
+    fun toggleMute() { setPlayerVolume(toggleMuteVolume(volume, unmutedVolume)) }
     fun chooseSubtitle(id: Int?) {
         pendingSubtitle = SubtitleSelection.of(id); subtitleError = null; controlError = null
         send(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, id))
@@ -233,7 +255,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     fun applyFact(fact: PlayerFact) {
         seekPending?.let { target -> if (fact.settlesSeek(target) || seekMark.elapsedNow().inWholeSeconds >= SeekAbandonSeconds) seekPending = null }
         when (fact) {
-            is PlayerFact.Properties -> { volume = fact.volume; speed = fact.speed; subtitleSize = fact.subtitleSize }
+            is PlayerFact.Properties -> {
+                volume = fact.volume
+                if (fact.volume > 0f) unmutedVolume = fact.volume
+                speed = fact.speed
+                subtitleSize = fact.subtitleSize
+            }
             is PlayerFact.Tracks -> {
                 tracks = fact.options
                 pendingSubtitle?.takeIf { it.resolved(fact.options) }?.let { pendingSubtitle = null }
@@ -270,8 +297,116 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     LaunchedEffect(controlError) { if (controlError != null) { frameDelay(playbackControlErrorVisibleMillis); controlError = null } }
     LaunchedEffect(slateNotice) { if (slateNotice) { frameDelay(slateNoticeVisibleMillis); slateNotice = false } }
     val activationKeys = LocalActivationKeys.current
+    val keyboardFocusVisible = isKeyboardFocusVisible()
+    val playerKeys = LocalDesktopPlayerKeyHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val controlsShown = visible && !locked && phonePanel == null && sync == null && !(phone && showTracks || stopped)
+    val modalOverlayOpen = menuOpen || showTracks || phonePanel != null || sync != null || stopped || startup != null
+    val latestModalOverlayOpen by rememberUpdatedState(modalOverlayOpen)
+    LaunchedEffect(desktopShortcuts, controlsFocused, keyboardFocusVisible, modalOverlayOpen) {
+        if (desktopShortcuts && controlsFocused && !keyboardFocusVisible && !modalOverlayOpen) {
+            playerFocus.requestPlacedFocus()
+        }
+    }
+    LaunchedEffect(desktopShortcuts, playbackKey) {
+        if (desktopShortcuts && !latestModalOverlayOpen) {
+            withFrameNanos { }
+            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+        }
+    }
+    var wasModalOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(desktopShortcuts, modalOverlayOpen) {
+        if (!desktopShortcuts) {
+            wasModalOpen = false
+            return@LaunchedEffect
+        }
+        if (modalOverlayOpen) wasModalOpen = true
+        else if (wasModalOpen) {
+            wasModalOpen = false
+            withFrameNanos { }
+            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+        }
+    }
+    LaunchedEffect(desktopShortcuts, controlsShown) {
+        if (desktopShortcuts && !controlsShown && hadControlsFocus && !latestModalOverlayOpen) {
+            hadControlsFocus = false
+            withFrameNanos { }
+            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+        }
+    }
+    var seenFullscreen by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(desktopShortcuts, fullscreen) {
+        val previous = seenFullscreen
+        seenFullscreen = fullscreen
+        if (desktopShortcuts && previous != null && previous != fullscreen && !latestModalOverlayOpen && (playerHasFocus || fullscreen)) {
+            withFrameNanos { }
+            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+        }
+    }
+    val handleDesktopShortcut: (KeyEvent) -> Boolean = { event ->
+        when (val action = desktopPlayerShortcut(event, controlsFocused)) {
+            null -> false
+            DesktopPlayerAction.BackOrExitFullscreen -> {
+                if (menuOpen) false
+                else {
+                    when {
+                        sync != null -> sync = null
+                        showTracks -> { showTracks = false; visible = true }
+                        phonePanel != null -> dismissPanel()
+                        fullscreen && toggleFullscreen != null -> { toggleFullscreen(); revealControls() }
+                        else -> close()
+                    }
+                    true
+                }
+            }
+            DesktopPlayerAction.ToggleFullscreen -> {
+                if (toggleFullscreen != null && !menuOpen && !showTracks && phonePanel == null && sync == null && !locked && !stopped) {
+                    toggleFullscreen()
+                    revealControls()
+                    true
+                } else false
+            }
+            DesktopPlayerAction.TogglePlayPause -> {
+                if (!modalOverlayOpen && !locked) {
+                    revealControls()
+                    toggle()
+                    true
+                } else false
+            }
+            is DesktopPlayerAction.SeekBy -> {
+                if (!modalOverlayOpen && !locked) {
+                    if (input?.live != true) seek(position + action.deltaMillis) else revealControls()
+                    true
+                } else false
+            }
+            is DesktopPlayerAction.VolumeBy -> {
+                if (!modalOverlayOpen && !locked) {
+                    adjustVolume(action.delta)
+                    true
+                } else false
+            }
+            DesktopPlayerAction.ToggleMute -> {
+                if (!modalOverlayOpen && !locked) {
+                    toggleMute()
+                    true
+                } else false
+            }
+        }
+    }
+    val latestFallbackShortcut by rememberUpdatedState<(KeyEvent) -> Boolean>({ event ->
+        val handled = handleDesktopShortcut(event)
+        if (handled && !latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+        handled
+    })
+    DisposableEffect(playerKeys, desktopShortcuts) {
+        if (!desktopShortcuts || playerKeys == null) return@DisposableEffect onDispose { }
+        playerKeys.handler = { event -> latestFallbackShortcut(event) }
+        playerKeys.requestFocus = { if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus() }
+        onDispose {
+            playerKeys.handler = null
+            playerKeys.requestFocus = null
+        }
+    }
     val controlsHovered = controlsShown && (topHovered || bottomHovered || pointerOverControls)
     val hasPlayback = input != null || playbackActive
     val shouldAutoHide = visible && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
@@ -305,6 +440,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         if (!pictureInPicture) {
             PlayerOverlayHost(Modifier.fillMaxSize()
                 .onGloballyPositioned { pointerTracker.rootOrigin = it.positionInRoot() }
+                .then(if (desktopShortcuts) Modifier.focusRequester(playerFocus).onFocusChanged { playerHasFocus = it.hasFocus }.focusable() else Modifier)
                 .then(if (pointerHover) Modifier.pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
@@ -349,13 +485,20 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     }
                 } else Modifier)
                 .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) false else when (event.key) {
+                if (desktopShortcuts) {
+                    if (handleDesktopShortcut(event)) true
+                    else if (event.type != KeyEventType.KeyDown) false
+                    else if (sync == null && !visible && !locked && !menuOpen && !showTracks && phonePanel == null && !stopped &&
+                        !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && event.key != Key.Tab) {
+                        revealControls(); true
+                    } else false
+                } else if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                     Key.Escape -> {
                         if (phone) latestPhoneBack()
                         else if (sync != null) sync = null
                         else if (showTracks) { showTracks = false; visible = true }
-                        else if (fullscreen && toggleFullscreen != null) toggleFullscreen!!()
                         else if (phonePanel != null) dismissPanel()
+                        else if (fullscreen && toggleFullscreen != null) toggleFullscreen()
                         else close()
                         true
                     }
@@ -371,6 +514,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                         enabled = !locked && !stopped,
                         onClickLabel = sync?.let { "Close ${syncTitle(it)}" } ?: if (visible) "Hide controls" else "Show controls") {
+                        if (desktopShortcuts && !playerHasFocus) playerFocus.requestPlacedFocus()
                         if (sync != null) sync = null else visible = !visible; interaction++ })
                 if (locked) FilledIconButton(onClick = { locked = false; visible = true; interaction++ },
                     modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)).padding(start = 32.dp).size(56.dp)) {
@@ -386,7 +530,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         pointerOverControls = false
                     }
                 }
-                Box(Modifier.fillMaxSize().onFocusChanged { controlsFocused = it.hasFocus }) {
+                Box(Modifier.fillMaxSize().onFocusChanged {
+                    controlsFocused = it.hasFocus
+                    if (controlsShown) hadControlsFocus = it.hasFocus
+                }) {
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f),
                         0.25f to Color.Transparent, 0.75f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
                     Row(Modifier.align(Alignment.TopStart)
@@ -434,13 +581,14 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                     fill = fill, toggleFill = toggleFill)
                             }
                             else PlaybackButtons(paused, { interaction++; toggle() }, { seek(position + it) }, volume,
-                                { volume = it; send(PlayerCommand.Volume(it)) }, speed, { speed = it; send(PlayerCommand.Speed(it)) }, close, { showTracks = true }, seekEnabled = input?.live != true,
+                                ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, close, { showTracks = true }, seekEnabled = input?.live != true,
                                 streams = if (input?.live != true) chooseSources else null, streamLabel = tvExtras.sourceLabel,
                                 next = if (seriesEpisode && next != null) playNext else null, nextEnabled = nextEnabled,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                 fill = fill, toggleFill = toggleFill,
                                 fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
-                                menuOpenChanged = { menuOpen = it })
+                                menuOpenChanged = { menuOpen = it },
+                                toggleMute = ::toggleMute)
                         }
                     }
                 }

@@ -5,6 +5,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.viptv.app.features.player.DesktopPlayerKeyHost
+import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.state.*
 import org.viptv.app.theme.ViptvTheme
 
@@ -35,6 +37,8 @@ internal fun DesktopShell(
     var offlineDismissed by remember { mutableStateOf(false) }
     // A reconnect (or a different failure) clears the flag, so the next outage shows the bar again.
     LaunchedEffect(state.error) { if (state.error != ServerUnreachableMessage) offlineDismissed = false }
+    val playerKeys = LocalDesktopPlayerKeyHost.current ?: remember { DesktopPlayerKeyHost() }
+    CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {
     ViptvTheme(pointer = true) {
         DesktopBackInputs(globalBack, state) {
             Column(Modifier.fillMaxSize()) {
@@ -59,5 +63,6 @@ internal fun DesktopShell(
                 }
             }
         }
+    }
     }
 }

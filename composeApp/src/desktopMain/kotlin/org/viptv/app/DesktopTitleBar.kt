@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.Font
 import org.viptv.app.features.entry.ProfileAvatar
+import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.features.search.SEARCH_PLACEHOLDER
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.bricolage
@@ -80,6 +81,8 @@ internal fun DesktopTitleBar(
     var query by remember { mutableStateOf("") }
     LaunchedEffect(state.searchTerm) { query = state.searchTerm }
     var searchFocused by remember { mutableStateOf(false) }
+    val playerKeys = LocalDesktopPlayerKeyHost.current
+    DisposableEffect(playerKeys) { onDispose { playerKeys?.textInputFocused = false } }
     val focusManager = LocalFocusManager.current
     val currentDoubleClick by rememberUpdatedState(onDoubleClick)
     BoxWithConstraints(Modifier.fillMaxWidth().height(barHeight).background(Palette.background).then(dragModifier)
@@ -115,7 +118,10 @@ internal fun DesktopTitleBar(
                 val searchFill by animateColorAsState(if (searchHovered) SearchFieldHover else SearchField, responseSpec(), label = "Search field fill")
                 Row(Modifier.align(Alignment.Center).width(searchWidth).height(32.dp)
                     .hoverable(searchHover)
-                    .onFocusChanged { searchFocused = it.hasFocus }
+                    .onFocusChanged {
+                        searchFocused = it.hasFocus
+                        playerKeys?.textInputFocused = it.hasFocus
+                    }
                     .insetFocusOutline(searchFocused, 8.dp, width = 2.dp, keyboardOnly = false)
                     .background(searchFill, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -129,6 +135,7 @@ internal fun DesktopTitleBar(
                                         query = ""; search(""); focusManager.clearFocus()
                                         // Return to the page search was opened from, not to the details route's return target.
                                         if (state.screen == Screen.Search) (back ?: { navigate(Screen.Home) })()
+                                        else playerKeys?.requestFocus?.invoke()
                                         true
                                     }
                                     else -> false
