@@ -38,7 +38,10 @@ internal fun TvCalendarRow(entry: CalendarEntry, scale: Float, selected: Boolean
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             entry.subtitle?.let { Text(it, color = secondary, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (entry.library) CalendarYourShow(20 * scale, if (color == Palette.background) color else Palette.accent)
+            if (entry.library || entry.watched) Row(horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
+                if (entry.library) CalendarYourShow(20 * scale, if (color == Palette.background) color else Palette.accent)
+                if (entry.watched) CalendarWatched(20 * scale, if (color == Palette.background) color else CalendarWatchedTint)
+            }
         }
         entry.statusAt(nowMillis)?.let { Text(it, Modifier.padding(start = 16.dp * scale).widthIn(max = 220.dp * scale),
             color = if (entry.aired) secondary else Palette.accent, maxLines = 2, overflow = TextOverflow.Ellipsis,

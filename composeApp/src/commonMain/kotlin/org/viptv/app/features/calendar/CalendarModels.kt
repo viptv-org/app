@@ -2,7 +2,7 @@ package org.viptv.app.features.calendar
 
 import org.viptv.engine.wire.Card
 
-data class CalendarDay(val id: String, val weekday: String, val number: String, val label: String, val fullDate: String)
+data class CalendarDay(val id: String, val weekday: String, val number: String, val label: String, val fullDate: String, val dayOfWeek: Int = 0)
 
 enum class CalendarSource(val wire: String) {
     Library("library"), Public("public");
@@ -15,7 +15,8 @@ enum class CalendarSource(val wire: String) {
 data class CalendarEntry(val id: String, val day: String, val time: String, val card: Card,
     val subtitle: String? = null, val aired: Boolean = false, val description: String? = null,
     val season: Long? = null, val episode: Long? = null, val releaseDate: String? = null,
-    val source: CalendarSource = CalendarSource.Public, val episodeCard: Card? = null, val airMillis: Long? = null) {
+    val source: CalendarSource = CalendarSource.Public, val episodeCard: Card? = null, val airMillis: Long? = null,
+    val watched: Boolean = false, val mediaType: String? = null) {
     val library: Boolean get() = source == CalendarSource.Library
 }
 
@@ -43,8 +44,13 @@ internal fun calendarCountdown(untilMillis: Long): String {
 internal fun CalendarEntry.actionLabel(): String? {
     if (!aired) return null
     val numbered = season != null && season >= 0 && episode != null && episode > 0
+    val episodeOnly = season == null && episode != null && episode > 0
     return when {
-        library -> "Find S$season E$episode".takeIf { episodeCard != null && numbered }
+        library -> when {
+            episodeCard != null && numbered -> "Find S$season E$episode"
+            episodeCard != null && episodeOnly -> "Find E$episode"
+            else -> null
+        }
         card.metadata_origin?.provider_id != "simkl" -> null
         card.identity.kind == "movie" -> "Find sources"
         card.identity.kind == "series" && numbered -> "Find S$season E$episode"
@@ -62,6 +68,7 @@ internal const val CALENDAR_DEFAULT_TYPE = CALENDAR_TYPE_ALL
 internal val CALENDAR_DEFAULT_FILTER = CalendarFilter.YourShows
 internal const val CALENDAR_FALLBACK = "Nothing from your list this week — showing all releases."
 internal const val CALENDAR_WEEK_LIMIT = 52
+internal const val CALENDAR_MONTH_LIMIT = 12
 
 internal fun List<CalendarEntry>.airedAsOf(nowMillis: Long): List<CalendarEntry> {
     var changed = false
@@ -88,6 +95,12 @@ internal sealed interface CalendarLine {
     data class Day(val day: CalendarDay) : CalendarLine
     data class Empty(val day: CalendarDay) : CalendarLine
     data class Entry(val entry: CalendarEntry) : CalendarLine
+}
+
+internal fun List<CalendarEntry>.agendaDays(days: List<CalendarDay>, selected: String?): List<CalendarDay> {
+    val activeDays = map { it.day }.toSet()
+    val filtered = days.filter { day -> day.id in activeDays || day.label == CALENDAR_TODAY || day.id == selected }
+    return filtered.ifEmpty { days.take(1) }
 }
 
 internal fun List<CalendarEntry>.dayLines(days: List<CalendarDay>): List<CalendarLine> = days.flatMap { day ->

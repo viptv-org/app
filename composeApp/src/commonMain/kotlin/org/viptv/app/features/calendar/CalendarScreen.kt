@@ -1,6 +1,7 @@
 package org.viptv.app.features.calendar
 
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import org.viptv.app.connection.CalendarClock
 import org.viptv.app.connection.calendarClock
+import org.viptv.app.connection.calendarMonthWindow
 import org.viptv.app.connection.calendarWindow
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -45,24 +47,30 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
     filterChanged: (CalendarFilter) -> Unit = {}, controls: Boolean = false,
     categoryChanged: (String) -> Unit = {}, weekChanged: (Int) -> Unit = {}, watch: ((CalendarEntry) -> Unit)? = null,
     sources: Set<CalendarSource>? = null, openEntry: ((CalendarEntry) -> Unit)? = null, browser: Boolean = false,
-    retry: () -> Unit = {}, now: CalendarClock = rememberCalendarClock(), dayChanged: () -> Unit = {}) {
+    retry: () -> Unit = {}, now: CalendarClock = rememberCalendarClock(), dayChanged: () -> Unit = {},
+    month: Int = 0, monthLabel: String? = null, monthChanged: ((Int) -> Unit)? = null) {
+    val monthly = monthChanged != null && monthLabel != null
     val offered = calendarFilterOffered(entries, sources)
     val active = filter.takeIf { offered }
     val fallback = entries.fallsBackToAll(active)
     val shown = if (fallback) entries else entries.shown(filter, offered)
     val rows = remember(shown, now.millis) { shown.airedAsOf(now.millis) }
-    LaunchedEffect(now.day, week, days) {
-        if (days.isNotEmpty() && days != calendarWindow(week * 7).days) dayChanged()
+    LaunchedEffect(now.day, week, month, monthly, days) {
+        val expected = if (monthly) calendarMonthWindow(month).days else calendarWindow(week * 7).days
+        if (days.isNotEmpty() && days != expected) dayChanged()
     }
     val notice = if (fallback) CALENDAR_FALLBACK else null
     val emptyFilter = active.takeUnless { fallback }
     val restore = rememberPageRestore("calendar")
     if (television) { TvCalendarScreen(days, rows, open, manage, available = available, busy = busy, error = error, type = type, week = week, controls = controls, categoryChanged = categoryChanged, weekChanged = weekChanged, watchRelease = watch,
         filter = active, filterChanged = filterChanged, openEntry = openEntry, notice = notice, restore = restore, retry = retry,
-        nowMillis = now.millis); return }
+        nowMillis = now.millis, month = month, monthLabel = monthLabel, monthChanged = monthChanged); return }
     val choose = calendarOpener(open, openEntry)
     val entrance = rememberListEntrance(rows.isNotEmpty())
-    var selected by rememberSaveable(days) { mutableStateOf(days.firstOrNull { it.label == CALENDAR_TODAY }?.id ?: days.firstOrNull()?.id) }
+    val todayDay = remember(days) { days.firstOrNull { it.label == CALENDAR_TODAY } }
+    var selected by rememberSaveable(days, monthly) {
+        mutableStateOf(todayDay?.id ?: if (monthly) null else days.firstOrNull()?.id)
+    }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
@@ -70,19 +78,50 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp && !television
         val scale = if (television) maxWidth / 1920.dp else if (phone) 1f else 0.65f
-        val visible = if (phone) rows else rows.filter { it.day == selected }
-        val lines = remember(days, visible) { visible.dayLines(days) }
+        val hasMonthGrid = !phone && !television && monthly && monthLabel != null && days.isNotEmpty() && days.all { it.dayOfWeek in 1..7 }
+        val sideBySideGrid = hasMonthGrid && maxWidth >= 880.dp
+        val agendaMode = phone || (monthly && selected == null)
+        val visible = if (agendaMode) rows else rows.filter { it.day == selected }
+        val lineDays = remember(days, visible, selected, monthly, phone) {
+            if (monthly) visible.agendaDays(days, if (phone) selected else null) else days
+        }
+        val lines = remember(lineDays, visible) { visible.dayLines(lineDays) }
         val markedLine = remember(lines, restore.lastKey) { lines.indexOfFirst { it.key() == restore.lastKey } }
         val markedEntry = remember(visible, restore.lastKey) { visible.indexOfFirst { it.id == restore.lastKey } }
         val anchored = restore.anchor(visible.size) { visible[it].id }
         val gutter = pageGutter(television, tablet = false, browser, maxWidth)
         val pageState = listPageState(entries.size, busy, error)
+        val shiftMonth: ((Int) -> Unit)? = if (!monthly) null else monthChanged?.let { onMonth ->
+            { change ->
+                if (change == 0 && month == 0) {
+                    todayDay?.id?.let { todayId ->
+                        selected = todayId
+                        focused = rows.firstOrNull { it.day == todayId }
+                        if (phone) scope.launch {
+                            val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == todayId }
+                            if (index >= 0) { if (reduceMotion) list.scrollToItem(index) else list.animateScrollToItem(index) }
+                        }
+                    }
+                } else {
+                    onMonth(change)
+                }
+            }
+        }
+        if (phone && monthly && todayDay != null && restore.lastKey == null) {
+            LaunchedEffect(days, rows.isNotEmpty()) {
+                val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == todayDay.id }
+                if (index > 0) list.scrollToItem(index)
+            }
+        }
         Column(Modifier.fillMaxSize().padding(horizontal = gutter,
-            vertical = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale), verticalArrangement = Arrangement.spacedBy(if (phone) 24.dp else 44.dp * scale)) {
+            vertical = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale), verticalArrangement = Arrangement.spacedBy(if (phone) 20.dp else 36.dp * scale)) {
             if (!phone && !television) Text("Calendar", fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
-            if (controls) CalendarControls(type,week,false,scale,categoryChanged,weekChanged, range = days.takeIf{it.isNotEmpty()}?.let{"${it.first().fullDate} – ${it.last().fullDate}"},
-                filter = active, filterChanged = filterChanged, gutter = gutter, phone = phone)
-            if (days.isNotEmpty()) CalendarDates(days, rows, selected, phone, scale, gutter) { day ->
+            if (controls) CalendarControls(type, week, false, scale, categoryChanged, weekChanged,
+                range = days.takeIf { it.isNotEmpty() }?.let { "${it.first().fullDate} – ${it.last().fullDate}" },
+                filter = active, filterChanged = filterChanged, gutter = gutter, phone = phone,
+                month = month, monthLabel = monthLabel, monthChanged = shiftMonth)
+            if (days.isNotEmpty() && !sideBySideGrid) CalendarDates(days, rows, selected, phone, scale, gutter,
+                showAll = if (monthly && !phone) ({ selected = null; focused = rows.firstOrNull() }) else null) { day ->
                 selected = day; focused = rows.firstOrNull { it.day == day }
                 if (phone) scope.launch {
                     val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == day }
@@ -99,25 +138,40 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
             if (pageState == ListPageState.Loading) ReleaseRowSkeleton(phone, Modifier.weight(1f))
             else if (pageState == ListPageState.Empty) CalendarStatus(available, manage, Modifier.weight(1f),
                 pageStateLayout(television = false, compact = phone), enabled = !busy)
-            else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(44.dp * scale)) {
-                PageRestore(list, restore, target = { (if (phone) markedLine else markedEntry).takeIf { it >= 0 } })
+            else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (sideBySideGrid) 28.dp else 44.dp * scale)) {
+                PageRestore(list, restore, target = { (if (agendaMode) markedLine else markedEntry).takeIf { it >= 0 } })
                 LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp * scale)) {
-                    if (phone) itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->
+                    if (agendaMode) itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->
                         when (line) {
-                            is CalendarLine.Day -> Row(Modifier.padding(top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(line.day.label, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                Text(line.day.fullDate, fontSize = 12.sp, color = Palette.secondary)
-                            }
-                            is CalendarLine.Empty -> Text(calendarEmptyDay(emptyFilter), color = Palette.secondary, fontSize = 13.sp)
-                            is CalendarLine.Entry -> CalendarReleaseRow(line.entry, true, scale, watch, { focused = line.entry },
+                            is CalendarLine.Day -> CalendarDayHeading(line.day, phone)
+                            is CalendarLine.Empty -> Text(calendarEmptyDay(emptyFilter), color = Palette.secondary, fontSize = if (phone) 13.sp else 14.sp)
+                            is CalendarLine.Entry -> CalendarReleaseRow(line.entry, phone, scale, watch, { focused = line.entry },
                                 { restore.mark(line.entry.id, index); choose(line.entry) }, Modifier.listItemEntrance(index, entrance.animate), now.millis)
                         }
-                    } else itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
-                        CalendarReleaseRow(entry, false, scale, watch, { focused = entry }, { restore.mark(entry.id, index); choose(entry) },
-                            Modifier.pageAnchor(restore, entry.id, index, target = anchored == index).listItemEntrance(index, entrance.animate), now.millis)
+                    } else {
+                        if (sideBySideGrid) {
+                            days.firstOrNull { it.id == selected }?.let { activeDay ->
+                                item(key = "selected-day:${activeDay.id}") { CalendarDayHeading(activeDay, phone = false) }
+                            }
+                        }
+                        itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
+                            CalendarReleaseRow(entry, false, scale, watch, { focused = entry }, { restore.mark(entry.id, index); choose(entry) },
+                                Modifier.pageAnchor(restore, entry.id, index, target = anchored == index).listItemEntrance(index, entrance.animate), now.millis)
+                        }
+                        if (visible.isEmpty() && !busy && error == null) item { Text(calendarEmptyDay(emptyFilter), color = Palette.secondary) }
                     }
-                    if(!phone&&visible.isEmpty()&&!busy&&error==null)item{Text(calendarEmptyDay(emptyFilter),color=Palette.secondary)}
+                }
+                if (sideBySideGrid && monthLabel != null) {
+                    CalendarMonthGrid(
+                        monthLabel = monthLabel,
+                        days = days,
+                        entries = rows,
+                        selected = selected,
+                        choose = { day -> selected = day; focused = rows.firstOrNull { it.day == day } },
+                        showAll = { selected = null; focused = rows.firstOrNull() },
+                        modifier = Modifier.width(324.dp),
+                    )
                 }
                 if (television && focused != null) Column(Modifier.width(584.dp * scale), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                     val entry = requireNotNull(focused)
@@ -129,6 +183,23 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CalendarDayHeading(day: CalendarDay, phone: Boolean) {
+    val isToday = day.label == CALENDAR_TODAY
+    Row(Modifier.padding(top = if (phone) 12.dp else 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (isToday) {
+            Box(Modifier.clip(RoundedCornerShape(999.dp)).background(Palette.accent.copy(alpha = 0.16f))
+                .padding(horizontal = 10.dp, vertical = 3.dp)) {
+                Text(day.label, fontSize = if (phone) 14.sp else 15.sp, fontWeight = FontWeight.Bold, color = Palette.accent)
+            }
+        } else {
+            Text(day.label, fontSize = if (phone) 16.sp else 18.sp, fontWeight = FontWeight.Bold, color = Palette.text)
+        }
+        Text(day.fullDate, fontSize = if (phone) 12.sp else 13.sp, color = Palette.secondary)
     }
 }
 
