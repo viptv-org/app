@@ -43,9 +43,9 @@ class ResumePreferredSourceParityTest {
     }
 
     @Test fun manualUnmarkedSourceSelectionIsReusedOnResumeAndExpandsWithExcludePreferredOnFailure() = runBlocking<Unit> {
-        val streamRequests = mutableListOf<JsonObject>()
-        val rankRequests = mutableListOf<JsonObject>()
-        val playbackRequests = mutableListOf<JsonObject>()
+        val streamRequests = EngineRequests<JsonObject>()
+        val rankRequests = EngineRequests<JsonObject>()
+        val playbackRequests = EngineRequests<JsonObject>()
         var streamJob = 0
 
         val client = HttpClient(MockEngine { request ->
@@ -225,7 +225,7 @@ class ResumePreferredSourceParityTest {
             audio_languages = listOf("en"),
             presentation = SourcePresentation(provider_name = "Other", source_id = "other"),
         )
-        val opened = mutableListOf<String>()
+        val opened = EngineRequests<String>()
         var capturedReuse: SourceReuseContext? = null
 
         val device = object : LocalConnection by fixture.local, PreferredSourceDiscovery {
@@ -288,9 +288,9 @@ class ResumePreferredSourceParityTest {
     @Test fun legacyServerWaitsForPreferredSourceInsteadOfStartingNonPreferredEarly() = runBlocking<Unit> {
         val gate = CompletableDeferred<Unit>()
         val firstBatchRanked = CompletableDeferred<Unit>()
-        val streamRequests = mutableListOf<JsonObject>()
-        val rankRequests = mutableListOf<JsonObject>()
-        val opened = mutableListOf<String>()
+        val streamRequests = EngineRequests<JsonObject>()
+        val rankRequests = EngineRequests<JsonObject>()
+        val opened = EngineRequests<String>()
         var poll = 0
 
         val client = HttpClient(MockEngine { request ->
