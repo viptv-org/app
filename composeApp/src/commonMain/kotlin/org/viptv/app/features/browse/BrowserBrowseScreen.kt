@@ -107,7 +107,7 @@ internal fun BrowserBrowseScreen(screen: Screen, cards: List<Card>, controls: Di
             if (controls != null) BrowseFilterBar(controls, query, screen == Screen.Discover, changed, multipleChanged, applyQuery, catalogOpen)
             if (cards.isNotEmpty() && failures.isNotEmpty()) AddonFailureNotice(failures, manageAddons)
             when (pageState) {
-                ListPageState.Loading -> PosterSkeleton(phone = false, gap = 14.dp, tile = 172.dp)
+                ListPageState.Loading -> PosterSkeleton(phone = false, modifier = Modifier.weight(1f), gap = 14.dp, verticalGap = 20.dp, tile = 172.dp)
                 ListPageState.Failed, ListPageState.Empty -> CatalogPageState(
                     if (pageState == ListPageState.Failed) catalogFailureState(label, error, otherCatalog)
                     else catalogEmptyState(label, source, browseNoun(screen), applied, otherCatalog),

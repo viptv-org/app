@@ -84,7 +84,7 @@ class ListBottomEdgeUiTest {
                 assertNear(case.height.toFloat(), grid(nodes(scene)).boundsInRoot.bottom,
                     "${case.name}: the grid stops above the window's bottom edge")
                 scrollToEnd(scene)
-                val last = flatten(grid(nodes(scene))).filter { it.config.contains(SemanticsActions.OnClick) }
+                val last = flatten(grid(nodes(scene))).filter { it.config.contains(SemanticsActions.OnClick) && it.layoutInfo.isPlaced }
                     .maxByOrNull { bottom(it) } ?: fail("${case.name}: no card in the grid")
                 assertTrue(bottom(last) <= case.height + .5f,
                     "${case.name}: the last row ends at ${bottom(last)}, under the window's bottom edge")

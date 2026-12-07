@@ -123,7 +123,6 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                 }
                 if (error != null && cards.isNotEmpty()) Text(error, color = Palette.danger, fontSize = 12.sp, lineHeight = 16.sp)
                 if (failures.isNotEmpty() && cards.isNotEmpty()) AddonFailureNotice(failures, manageAddons)
-                val columns = when { compact -> 3; width >= 1200.dp -> 6; else -> 4 }
                 val otherCatalog = controls?.catalogs.orEmpty().count { it.type == query.type } > 1
                 val chooseCatalog = if (otherCatalog) ({ catalogOpen.value = true }) else null
                 val footerLoading = cards.isNotEmpty() && busy
@@ -143,8 +142,8 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                     }
                 }, Modifier.weight(1f), layout = pageStateLayout(television = false, compact = compact))
                 else if (pageState == ListPageState.Loading) PosterSkeleton(phone = compact, modifier = Modifier.weight(1f),
-                    columns = columns, gap = if (compact) 10.dp else 14.dp, rows = 3)
-                else LazyVerticalGrid(GridCells.Fixed(columns),
+                    gap = if (compact) 10.dp else 14.dp, verticalGap = if (compact) 14.dp else 20.dp, rows = 3, tile = 172.dp)
+                else LazyVerticalGrid(if (compact) GridCells.Fixed(3) else GridCells.Adaptive(172.dp),
                     state = grid, horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 20.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)) {
