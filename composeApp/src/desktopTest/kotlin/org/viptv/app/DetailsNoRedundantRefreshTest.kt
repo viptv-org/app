@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Rule
+import org.viptv.app.connection.DeviceCapability
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.ProfilePreferences
@@ -144,6 +145,7 @@ class DetailsNoRedundantRefreshTest {
 
         val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }).also { controller ->
             controller.local = device
+            controller.capability = { DeviceCapability() }
             controller.mutable.value = ApplicationState(
                 screen = Screen.Details,
                 selectedProfile = "default",
