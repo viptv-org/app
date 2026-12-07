@@ -70,7 +70,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     val title = mutable.value.sourceTitle
     if (mutable.value.preferences == null && owner != null && (localCopy == null || downloadsOnline())) loadPreferences()
     val profilePreferences = mutable.value.preferences?.preferences ?: ProfilePreferences()
-    val reuseAudio = mutable.value.bestMatch?.reuseAudioLanguages?.get(source.id)
+    val reuseAudio = mutable.value.bestMatch?.reuseAudioLanguages?.get(source.id) ?: remote?.reuseAudioLanguages?.get(source.id)
     val preferences = if (choice == SourceChoice.None && reuseAudio != null) profilePreferences.copy(preferred_audio_language = reuseAudio) else profilePreferences
     if (choice == SourceChoice.Manual) remote?.reuseAudioLanguages?.remove(source.id)
     suspend fun lease(candidate: SourceCandidate) =
@@ -154,7 +154,9 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     if (mutable.value.preferences == null) loadPreferences()
     val remote = requireNotNull(connection)
     val opened = lease.input
-    val preferences = mutable.value.preferences?.preferences ?: ProfilePreferences()
+    val profilePreferences = mutable.value.preferences?.preferences ?: ProfilePreferences()
+    val reuseAudio = mutable.value.bestMatch?.reuseAudioLanguages?.get(source.id) ?: remote.reuseAudioLanguages[source.id]
+    val preferences = if (reuseAudio != null) profilePreferences.copy(preferred_audio_language = reuseAudio) else profilePreferences
     val input = PlaybackInput(opened.id, opened.uri, opened.headers, opened.positionMillis, opened.profileId, opened.revision,
         timelineOffsetMillis = opened.timelineOffsetMillis, durationMillis = opened.durationMillis, preferences = preferences, live = opened.live,
         diagnostics = playbackDiagnostics, mimeType = opened.mimeType ?: org.viptv.app.player.playbackMimeType(source.presentation?.delivery_format),
