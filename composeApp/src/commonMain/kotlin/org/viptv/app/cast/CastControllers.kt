@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
+import org.viptv.app.components.Button
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.features.player.PlaybackSkipIcon
 import org.viptv.app.features.player.PlaybackSlider
