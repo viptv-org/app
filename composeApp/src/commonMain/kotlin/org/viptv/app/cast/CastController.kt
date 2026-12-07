@@ -15,6 +15,7 @@ internal interface CastHost {
     fun playHere(target: CastTarget, positionMillis: Long?)
     fun started(target: CastTarget)
     fun refusal(error: Exception): String?
+    fun connected() {}
 }
 
 internal val defaultReceiverFacts: JsonObject = buildJsonObject {
@@ -55,8 +56,13 @@ internal class CastController(
     fun attach(next: CastSender) {
         if (next === sender) return
         senderJob?.cancel()
+        senderJob = null
         sender = next
         facts.value = null
+        if (next === NoCastSender) {
+            linkChanged(CastLink.None)
+            return
+        }
         senderJob = scope.launch {
             launch { next.link.collect(::linkChanged) }
             next.events.collect(::received)
@@ -249,6 +255,7 @@ internal class CastController(
         mutable.update { it.copy(link = link) }
         if (link is CastLink.Connected && previous !is CastLink.Connected) {
             sender.send(castHello(host.senderName))
+            host.connected()
             val session = mutable.value.session
             if (reconnecting && session != null) {
                 reconnecting = false

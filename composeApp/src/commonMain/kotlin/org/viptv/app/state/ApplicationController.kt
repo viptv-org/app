@@ -83,7 +83,6 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var livePlaybackChannel: String? = null
     internal val cast = org.viptv.app.cast.CastController(scope, ApplicationCastHost(this))
     internal var castAllowed = false
-    internal var castWatch: Job? = null
     internal var castFrom: org.viptv.app.player.PlaybackInput? = null
     internal var castBypass = false
     internal var tracking: PlaybackTracking? = null

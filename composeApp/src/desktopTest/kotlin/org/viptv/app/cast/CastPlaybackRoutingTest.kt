@@ -122,3 +122,20 @@ class CastPlaybackRoutingTest {
         }
     }
 }
+
+class CastIdleScopeTest {
+    @Test fun withoutAReceiverAppIdTheControllerLeavesNothingRunning() {
+        val job = SupervisorJob()
+        val scope = CoroutineScope(job + Dispatchers.Unconfined)
+        val controller = ApplicationController(scope, object : RemoteSessionStore {
+            override suspend fun read(): SavedRemoteSession? = null
+            override suspend fun save(session: SavedRemoteSession) = Unit
+            override suspend fun clear() = Unit
+        })
+        controller.allowCast(true)
+        controller.refreshCastSender()
+        assertEquals(CastLink.None, controller.cast.state.value.link)
+        assertEquals(emptyList(), job.children.filter { it.isActive }.toList())
+        job.cancel()
+    }
+}

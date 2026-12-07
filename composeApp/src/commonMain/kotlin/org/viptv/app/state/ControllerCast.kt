@@ -1,8 +1,5 @@
 package org.viptv.app.state
 
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.cast.*
 import org.viptv.app.components.ServerMessages
@@ -69,6 +66,8 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
         app.updateState { it.copy(screen = it.screen.castReturn(it)) }
     }
 
+    override fun connected() = app.castFromPlayer()
+
     override fun refusal(error: Exception): String? {
         val failure = error as? RemoteFailure ?: return null
         if (failure.status !in 400..499 || failure.sessionExpired) return null
@@ -87,13 +86,10 @@ internal fun ApplicationController.allowCast(allowed: Boolean) {
 internal fun ApplicationController.refreshCastSender() {
     val appId = connection?.castAppId
     cast.attach(if (castAllowed && appId != null && local == null) platformCastSender(appId) else NoCastSender)
-    if (castWatch != null) return
-    castWatch = scope.launch {
-        cast.state.map { it.connected }.distinctUntilChanged().collect { connected -> castBypass = false; if (connected) castFromPlayer() }
-    }
 }
 
-private fun ApplicationController.castFromPlayer() {
+internal fun ApplicationController.castFromPlayer() {
+    castBypass = false
     val state = mutable.value
     val input = state.playback ?: return
     if (state.screen != Screen.Player || input.localTorrent) return
