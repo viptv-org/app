@@ -133,7 +133,7 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
     fun entry(profile: String, card: Card): RememberedSource? =
         record.entries[sourceMemoryKey(profile, card)] ?: record.entries[legacySourceMemoryKey(profile, card)]
 
-    fun remember(profile: String, card: Card, source: SourceCandidate) {
+    fun remember(profile: String, card: Card, source: SourceCandidate, manual: Boolean = true) {
         if (!source.provider_id.durableSourceText()) return
         val key = sourceMemoryKey(profile, card)
         val legacyKey = legacySourceMemoryKey(profile, card)
@@ -143,8 +143,11 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
         val merged = record.entries - key - legacyKey + (key to remembered)
         val entries = if (merged.size <= MAX_ENTRIES) merged
             else merged.entries.drop(merged.size - MAX_ENTRIES).associate { it.key to it.value }
-        record = record.copy(entries = entries, lastManual = record.lastManual + (profile to remembered),
-            crossTitle = if (across(profile)) record.crossTitle + (profile to remembered) else record.crossTitle)
+        record = record.copy(
+            entries = entries,
+            lastManual = if (manual) record.lastManual + (profile to remembered) else record.lastManual,
+            crossTitle = if (manual && across(profile)) record.crossTitle + (profile to remembered) else record.crossTitle,
+        )
         persist()
     }
 
@@ -226,17 +229,19 @@ internal fun ApplicationController.rememberProviderAffinity(profile: String) {
 internal fun ApplicationController.rememberSourceChoice() {
     val choice = sourceChoice
     sourceChoice = SourceChoice.None
-    if (choice != SourceChoice.Manual || !mutable.value.preferences.rememberedSourceReuseEnabled()) return
+    if (!mutable.value.preferences.rememberedSourceReuseEnabled()) return
     val profile = mutable.value.selectedProfile ?: return
     val card = mutable.value.sourceTitle ?: return
     val source = mutable.value.playingSource ?: return
     if (card.identity.kind !in rememberedKinds) return
+    val manual = choice == SourceChoice.Manual
+    if (!manual && sourceMemory.entry(profile, card) != null) return
     // Only stamp a probed audio language onto sources that declare audio languages;
     // unmarked/multi suppliers (like VidLink) must stay unmarked so preferred-source reuse never self-rejects them on re-entry.
     val declaredAudio = source.audio_languages.isNotEmpty()
     val language = if (declaredAudio) mutable.value.playback?.selectedAudioLanguage?.takeIf { languageCode(it) != null } else null
     sourceMemory.remember(profile, card, source.copy(audio_languages = language?.let(::listOf)
-        ?: source.audio_languages.takeIf { it.size == 1 }.orEmpty()))
+        ?: source.audio_languages.takeIf { it.size == 1 }.orEmpty()), manual = manual)
 }
 
 internal fun RememberedSource.wire() = org.viptv.app.connection.SourceReuseMemory(provider_id, languages, provider_name, source_id)

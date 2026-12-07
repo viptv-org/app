@@ -1,6 +1,5 @@
 package org.viptv.app
 
-import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -73,7 +72,7 @@ private fun launchApplication() = application {
             close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen)
         org.viptv.app.player.mpv.MpvWindow(window) {
             DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",
-                titleBarArea = { bar -> WindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })
+                titleBarArea = { bar -> DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })
         }
     }
 }

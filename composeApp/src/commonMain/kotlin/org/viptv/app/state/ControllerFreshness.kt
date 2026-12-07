@@ -241,8 +241,18 @@ private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner)
         val loaded = state.detail ?: return@updateState state
         if (cardLookupKey(loaded.item) != key) return@updateState state
         // A sparse refresh must not blank the art the page already shows.
+        val progress = fresh.item.progress ?: if (fresh.item.identity.kind != "series" && fresh.item.identity.episode == null) {
+            state.continuingCards().firstOrNull { org.viptv.app.features.details.continuesMovie(it, fresh.item) }
+                ?.progress?.takeIf { it.isFinite() && it > 0.0 && it < 1.0 }
+                ?: loaded.item.progress.takeIf { state.home == null && state.continueWatching == null }
+        } else null
         val item = fresh.item.copy(landscape = fresh.item.landscape ?: loaded.item.landscape,
-            poster = fresh.item.poster ?: loaded.item.poster, logo = fresh.item.logo ?: loaded.item.logo)
+            poster = fresh.item.poster ?: loaded.item.poster, logo = fresh.item.logo ?: loaded.item.logo,
+            progress = progress)
         state.copy(detail = loaded.copy(item = item, episodes = loaded.episodes.map { updated[cardLookupKey(it)] ?: it }))
     }
 }
+
+internal fun ApplicationState.continuingCards(): List<Card> =
+    home?.rows?.find { it.id == org.viptv.app.features.home.CONTINUE_ROW }?.cards.orEmpty() +
+        continueWatching?.takeIf { it.profile == selectedProfile }?.cards.orEmpty()

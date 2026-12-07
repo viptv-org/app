@@ -5,12 +5,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlendMode
@@ -20,6 +24,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -29,6 +39,8 @@ import org.viptv.app.connection.ProfilePreferences
 import com.composables.icons.lucide.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
 import org.viptv.app.state.StartupProgress
@@ -36,9 +48,12 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import org.viptv.app.components.LocalActivationKeys
+import org.viptv.app.components.LocalPointerHover
+import org.viptv.app.components.hiddenPointerIcon
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
@@ -91,9 +106,20 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var showTracks by remember(if (phone) playbackKey else Unit) { mutableStateOf(false) }
     var locked by remember(playbackKey) { mutableStateOf(false) }
     var sync by remember(playbackKey) { mutableStateOf<SyncKind?>(null) }
+    val pointerHover = LocalPointerHover.current && !phone
     val pictureInPicture by PictureInPictureWindow.active.collectAsState()
     var visible by remember(if (phone) playbackKey else Unit) { mutableStateOf(true) }
     var interaction by remember { mutableStateOf(0) }
+    var playbackActive by remember(playbackKey) { mutableStateOf(false) }
+    var menuOpen by remember(playbackKey) { mutableStateOf(false) }
+    var pointerPressed by remember { mutableStateOf(false) }
+    var pointerOverControls by remember { mutableStateOf(false) }
+    val topControlsHover = remember { MutableInteractionSource() }
+    val bottomControlsHover = remember { MutableInteractionSource() }
+    val topHovered by topControlsHover.collectIsHoveredAsState()
+    val bottomHovered by bottomControlsHover.collectIsHoveredAsState()
+    val pointerTracker = remember { PlayerPointerTracker() }
+    val pointerActivity = remember { MutableStateFlow(0L) }
     var volume by remember { mutableStateOf(1f) }
     var subtitleSize by remember { mutableStateOf(1f) }
     var speed by remember { mutableStateOf(1.0) }
@@ -135,6 +161,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val latestPlaybackKey by rememberUpdatedState(playbackKey)
     val latestTitle by rememberUpdatedState(title)
     val latestClose by rememberUpdatedState(close)
+    val latestStopped by rememberUpdatedState(stopped)
     fun closePanel() { restorePanel = if (phone) phonePanel else null; phonePanel = null; visible = true; interaction++ }
     fun dismissPanel() { if (phonePanel == PhonePlaybackPanel.Next) upNext.dismiss(ended); closePanel() }
     val phoneBack = {
@@ -177,10 +204,6 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         }
     }
     LaunchedEffect(paused) { if (paused) visible = true }
-    LaunchedEffect(visible, paused, interaction, buffering, phonePanel, showTracks, stopped) {
-        // Hiding before the first interaction swallows the click that reaches for the transport.
-        if (visible && interaction > 0 && !paused && !buffering && phonePanel == null && !showTracks && !stopped && input != null) { frameDelay(controlsAutoHideMillis); visible = false }
-    }
     fun send(command: PlayerCommand) { commands.tryEmit(command); interaction++; visible = true; controlError = null }
     fun chooseSubtitle(id: Int?) {
         pendingSubtitle = SubtitleSelection.of(id); subtitleError = null; controlError = null
@@ -228,6 +251,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Status -> {
                 buffering = !stopped && fact.name in PlaybackWaitingStatuses
                 ended = fact.name == "Ended"
+                if (fact.name == "Playing") playbackActive = true
                 upNext.status(ended)
             }
             is PlayerFact.Presentation -> Unit
@@ -248,6 +272,26 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val activationKeys = LocalActivationKeys.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val controlsShown = visible && !locked && phonePanel == null && sync == null && !(phone && showTracks || stopped)
+    val controlsHovered = controlsShown && (topHovered || bottomHovered || pointerOverControls)
+    val hasPlayback = input != null || playbackActive
+    val shouldAutoHide = visible && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
+        !stopped && startup == null && hasPlayback &&
+        (if (pointerHover) !controlsHovered && !menuOpen && !pointerPressed else interaction > 0)
+    LaunchedEffect(shouldAutoHide, pointerHover, interaction) {
+        if (!shouldAutoHide) return@LaunchedEffect
+        val timeout = if (pointerHover) pointerControlsAutoHideMillis else controlsAutoHideMillis
+        pointerActivity.collectLatest {
+            frameDelay(timeout)
+            visible = false
+        }
+    }
+    val hideCursor = pointerHover && !visible && !paused && !locked && !stopped &&
+        phonePanel == null && !showTracks && sync == null && startup == null
+    val surfaceCursor = when {
+        hideCursor -> hiddenPointerIcon() ?: PointerIcon.Default
+        pointerHover -> PointerIcon.Default
+        else -> null
+    }
     val panelBottomInset = if (timelineTopPx.isFinite() && playerSizePx.height > 0)
         with(LocalDensity.current) { (playerSizePx.height - timelineTopPx + 12.dp.toPx()).toDp() } else 76.dp
     val chromeHeight = if (chromeTopPx.isFinite() && playerSizePx.height > 0)
@@ -259,7 +303,52 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             if (input === rendering) { applyFact(fact); observe(fact) }
         }, commands)
         if (!pictureInPicture) {
-            PlayerOverlayHost(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            PlayerOverlayHost(Modifier.fillMaxSize()
+                .onGloballyPositioned { pointerTracker.rootOrigin = it.positionInRoot() }
+                .then(if (pointerHover) Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            pointerPressed = event.changes.any { it.pressed }
+                            val change = event.changes.firstOrNull() ?: continue
+                            if (change.type != PointerType.Mouse) continue
+                            when (event.type) {
+                                PointerEventType.Enter -> {
+                                    val entered = !pointerTracker.inside
+                                    pointerTracker.inside = true
+                                    pointerTracker.lastLocal = change.position
+                                    pointerOverControls = pointerTracker.overControls()
+                                    if (entered && !locked && !latestStopped && sync == null) {
+                                        if (!visible) visible = true
+                                        pointerActivity.value++
+                                    }
+                                }
+                                PointerEventType.Move -> {
+                                    // Comparing position suppresses synthetic moves emitted when the overlay unmounts.
+                                    val moved = !pointerTracker.inside || pointerTracker.lastLocal != change.position
+                                    pointerTracker.inside = true
+                                    pointerTracker.lastLocal = change.position
+                                    pointerOverControls = pointerTracker.overControls()
+                                    if (moved && !locked && !latestStopped && sync == null) {
+                                        if (!visible) visible = true
+                                        pointerActivity.value++
+                                    }
+                                }
+                                PointerEventType.Exit -> {
+                                    pointerTracker.inside = false
+                                    pointerTracker.lastLocal = null
+                                    pointerOverControls = false
+                                }
+                                PointerEventType.Press, PointerEventType.Release -> {
+                                    pointerTracker.inside = true
+                                    pointerTracker.lastLocal = change.position
+                                    pointerOverControls = pointerTracker.overControls()
+                                }
+                            }
+                        }
+                    }
+                } else Modifier)
+                .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                     Key.Escape -> {
                         if (phone) latestPhoneBack()
@@ -277,10 +366,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else -> if (sync == null && !visible && !locked) { visible = true; interaction++; true } else false
                 }
             }) {
-                Box(Modifier.fillMaxSize().pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    enabled = !locked && !stopped,
-                    onClickLabel = sync?.let { "Close ${syncTitle(it)}" } ?: if (visible) "Hide controls" else "Show controls") {
-                    if (sync != null) sync = null else visible = !visible; interaction++ })
+                Box(Modifier.fillMaxSize()
+                    .then(if (surfaceCursor != null) Modifier.pointerHoverIcon(surfaceCursor, overrideDescendants = true) else Modifier)
+                    .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        enabled = !locked && !stopped,
+                        onClickLabel = sync?.let { "Close ${syncTitle(it)}" } ?: if (visible) "Hide controls" else "Show controls") {
+                        if (sync != null) sync = null else visible = !visible; interaction++ })
                 if (locked) FilledIconButton(onClick = { locked = false; visible = true; interaction++ },
                     modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)).padding(start = 32.dp).size(56.dp)) {
                     Icon(Lucide.LockKeyholeOpen, "Unlock controls", Modifier.size(24.dp))
@@ -288,10 +379,24 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 AnimatedVisibility(controlsShown,
                     modifier = Modifier.fillMaxSize(), enter = fadeIn(motionSpec(tween(Motion.arrive, easing = Motion.standard))),
                     exit = fadeOut(motionSpec(tween(Motion.leave, easing = Motion.exit)))) {
+                DisposableEffect(Unit) {
+                    onDispose {
+                        pointerTracker.topBounds = null
+                        pointerTracker.bottomBounds = null
+                        pointerOverControls = false
+                    }
+                }
                 Box(Modifier.fillMaxSize().onFocusChanged { controlsFocused = it.hasFocus }) {
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f),
                         0.25f to Color.Transparent, 0.75f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
-                    Row(Modifier.align(Alignment.TopStart).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(24.dp), verticalAlignment = Alignment.CenterVertically,
+                    Row(Modifier.align(Alignment.TopStart)
+                        .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .hoverable(topControlsHover)
+                        .onGloballyPositioned {
+                            pointerTracker.topBounds = it.boundsInRoot()
+                            pointerOverControls = pointerTracker.overControls()
+                        }
+                        .padding(24.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BackControl(close, desktop = !phone)
                         Column {
@@ -306,7 +411,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                             buffering = waiting && startup == null)
                     }
                     BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().testTag(PlayerChromeTag)
-                        .onGloballyPositioned { chromeTopPx = it.positionInRoot().y }.subtitleObstacle()
+                        .hoverable(bottomControlsHover)
+                        .onGloballyPositioned {
+                            chromeTopPx = it.positionInRoot().y
+                            pointerTracker.bottomBounds = it.boundsInRoot()
+                            pointerOverControls = pointerTracker.overControls()
+                        }.subtitleObstacle()
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
                         val gutter = if (!phone && maxWidth < CompactButtonsBelow) 12.dp else 24.dp
                         Column(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp)) {
@@ -329,7 +439,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                 next = if (seriesEpisode && next != null) playNext else null, nextEnabled = nextEnabled,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                 fill = fill, toggleFill = toggleFill,
-                                fullscreen = fullscreen, toggleFullscreen = toggleFullscreen)
+                                fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
+                                menuOpenChanged = { menuOpen = it })
                         }
                     }
                 }
@@ -397,6 +508,20 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             }
         }
     }
+    }
+}
+
+private class PlayerPointerTracker {
+    var inside = false
+    var lastLocal: Offset? = null
+    var rootOrigin = Offset.Zero
+    var topBounds: Rect? = null
+    var bottomBounds: Rect? = null
+
+    fun overControls(): Boolean {
+        val local = lastLocal ?: return false
+        val root = local + rootOrigin
+        return topBounds?.contains(root) == true || bottomBounds?.contains(root) == true
     }
 }
 

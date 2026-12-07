@@ -105,7 +105,12 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     val observed = lastProgress ?: return null
     val unchanged = sentProgress(input, mutable.value.sourceTitle, observed.positionMillis)
     if (!completed && unchanged != null && unchanged == progressWritten) return null
-    if (input.downloadId() != null && !downloadsOnline()) return saveDownloadProgress(input, completed)?.also { progressWritten = unchanged }
+    val duration = observed.durationMillis?.takeIf { it > 0 } ?: input.durationMillis?.takeIf { it > 0 }
+    if (input.downloadId() != null && !downloadsOnline()) {
+        val position = if (completed && duration != null) duration else observed.positionMillis
+        mutable.value.sourceTitle?.let { if (position > 0) reflectSavedProgress(it, position, duration, completed) }
+        return saveDownloadProgress(input, completed)?.also { progressWritten = unchanged }
+    }
     val sourceTitle=mutable.value.sourceTitle ?: return null
     val parent = mutable.value.detail?.item?.takeIf {
         it.identity.id == sourceTitle.parent_identity?.id && it.identity.kind == sourceTitle.parent_identity?.kind && it.metadata_origin == sourceTitle.metadata_origin
@@ -119,6 +124,7 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     if(position<=0)return null
     val write=ProgressWrite(++progressSequence, input, title, position, snapshot.durationMillis, completed, remote, store, progressEventAtMillis())
     noteStreamedProgress(input, sourceTitle, position, snapshot.durationMillis, completed)
+    reflectSavedProgress(sourceTitle, position, duration, completed)
     progressSavedAt=freshness.time.markNow()
     return scope.launch(start = if (final) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT) {
         withContext(if (final) NonCancellable else currentCoroutineContext()) { settleProgress(write) }
@@ -147,6 +153,64 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite): E
     }
     catch (error: CancellationException) { if (error is TimeoutCancellationException) error else throw error }
     catch (error: Exception) { error }
+}
+
+private fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
+    val progress = when {
+        completed -> null
+        durationMillis != null && durationMillis > 0 ->
+            if (positionMillis > 0 && positionMillis * 100 < durationMillis * 95)
+                (positionMillis.toDouble() / durationMillis.toDouble()).coerceIn(0.0, 1.0).takeIf { it > 0.0 && it < 1.0 }
+            else null
+        else -> return
+    }
+    updateState { state -> state.withReflectedProgress(card, progress) }
+}
+
+private fun sameContinuingCard(existing: Card, played: Card): Boolean =
+    if (played.identity.episode == null && played.identity.kind != "series")
+        org.viptv.app.features.details.continuesMovie(played, existing)
+    else sameLookupIdentity(existing.identity, played.identity)
+
+internal fun ApplicationState.withReflectedProgress(card: Card, progress: Double?): ApplicationState {
+    val updatedDetail = detail?.takeIf { it.ownsCard(card) }?.let { loaded ->
+        val coordinates = card.identity.episode
+        when {
+            coordinates == null && card.identity.kind != "series" ->
+                if (org.viptv.app.features.details.continuesMovie(card, loaded.item) && loaded.item.progress != progress)
+                    loaded.copy(item = loaded.item.copy(progress = progress))
+                else loaded
+            coordinates != null -> {
+                val episodes = loaded.episodes.map { existing ->
+                    val same = sameLookupIdentity(existing.identity, card.identity) ||
+                        existing.identity.episode?.let { it.seasonNumber() == coordinates.seasonNumber() && it.episode == coordinates.episode } == true
+                    if (same && existing.progress != progress) existing.copy(progress = progress) else existing
+                }
+                if (episodes == loaded.episodes) loaded else loaded.copy(episodes = episodes)
+            }
+            else -> loaded
+        }
+    } ?: detail
+    val updatedHome = home?.let { snapshot ->
+        val rows = snapshot.rows.map { row ->
+            if (row.id != org.viptv.app.features.home.CONTINUE_ROW) row
+            else {
+                val cards = row.cards.map { existing ->
+                    if (sameContinuingCard(existing, card) && existing.progress != progress) existing.copy(progress = progress) else existing
+                }
+                if (cards == row.cards) row else row.copy(cards = cards)
+            }
+        }
+        if (rows == snapshot.rows) snapshot else snapshot.copy(rows = rows)
+    }
+    val updatedContinue = continueWatching?.takeIf { it.profile == selectedProfile }?.let { list ->
+        val cards = list.cards.map { existing ->
+            if (sameContinuingCard(existing, card) && existing.progress != progress) existing.copy(progress = progress) else existing
+        }
+        if (cards == list.cards) list else list.copy(cards = cards)
+    } ?: continueWatching
+    if (updatedDetail === detail && updatedHome === home && updatedContinue === continueWatching) return this
+    return copy(detail = updatedDetail, home = updatedHome, continueWatching = updatedContinue)
 }
 
 private fun ApplicationController.latestPosition(write: ProgressWrite): ProgressWrite {
