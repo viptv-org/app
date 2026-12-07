@@ -135,7 +135,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                     when (action.kind) {
                         CatalogActionKind.Retry -> applyQuery(query)
                         CatalogActionKind.ChooseCatalog -> chooseCatalog?.invoke()
-                        CatalogActionKind.ClearAll -> applyQuery(clearedFilters(query))
+                        CatalogActionKind.ClearAll -> applyQuery(clearedFilters(query, catalog))
                         CatalogActionKind.Remove -> action.chip?.let { chip ->
                             if (chip.multiple) multipleChanged(chip.id, query.selections(chip.id) - chip.value)
                             else filterChanged(chip.id, "")

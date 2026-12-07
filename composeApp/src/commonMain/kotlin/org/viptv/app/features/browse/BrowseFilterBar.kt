@@ -17,11 +17,13 @@ import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.DiscoveryCatalog
 import org.viptv.app.connection.DiscoveryControls
 import org.viptv.app.connection.catalogTitle
+import org.viptv.app.connection.defaultRequiredValue
 import org.viptv.app.connection.firstPage
 import org.viptv.app.connection.forCatalog
 import org.viptv.app.connection.selectedCatalog
 import org.viptv.app.connection.selectionKey
 import org.viptv.app.connection.selections
+import org.viptv.app.connection.withRequiredDefaults
 import org.viptv.app.state.Screen
 import org.viptv.engine.wire.ControlKind
 import org.viptv.engine.wire.QueryControl
@@ -40,10 +42,17 @@ internal fun BrowseQuery.facetValues(control: QueryControl): List<String> =
     if (control.id == "type") listOf(type) else selections(control.id).filter(String::isNotBlank)
 
 internal fun appliedFacets(facets: List<QueryControl>, query: BrowseQuery): List<QueryControl> =
-    facets.filter { it.id != "type" && query.facetValues(it).isNotEmpty() }
+    facets.filter { control ->
+        if (control.id == "type") return@filter false
+        val current = query.facetValues(control)
+        if (current.isEmpty()) return@filter false
+        val default = control.defaultRequiredValue()
+        default == null || current != listOf(default)
+    }
 
-internal fun clearedFilters(query: BrowseQuery): BrowseQuery =
+internal fun clearedFilters(query: BrowseQuery, catalog: DiscoveryCatalog? = null): BrowseQuery =
     query.firstPage().copy(genre = null, search = null, extras = emptyMap(), values = emptyList())
+        .withRequiredDefaults(catalog)
 
 internal data class AppliedChip(val id: String, val value: String, val label: String, val multiple: Boolean)
 
@@ -70,7 +79,7 @@ internal fun BrowseFilterBar(controls: DiscoveryControls?, query: BrowseQuery, s
     val applied = remember(facets, query) { appliedFacets(facets, query) }
     val peers = remember(controls, query.type) { controls?.catalogs?.filter { it.type == query.type }.orEmpty() }
     val catalog = controls?.selectedCatalog(query)
-    FilterBar(modifier, gutter, clear = if (applied.isNotEmpty()) ({ applyQuery(clearedFilters(query)) }) else null, down = down) {
+    FilterBar(modifier, gutter, clear = if (applied.isNotEmpty()) ({ applyQuery(clearedFilters(query, catalog)) }) else null, down = down) {
         if (peers.isNotEmpty()) {
             item(key = "catalog") { CatalogSelect(peers, catalog, catalogOpen) { applyQuery(query.forCatalog(it)) } }
             if (facets.isNotEmpty()) item(key = "catalog:divider") { FilterDivider() }

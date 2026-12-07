@@ -88,7 +88,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                         activate = { action ->
                             when (action.kind) {
                                 CatalogActionKind.Retry -> (retry ?: { applyQuery(query) }).invoke()
-                                CatalogActionKind.ClearAll -> applyQuery(clearedFilters(query))
+                                CatalogActionKind.ClearAll -> applyQuery(clearedFilters(query, catalog))
                                 CatalogActionKind.Remove -> action.chip?.let { chip ->
                                     if (chip.multiple) multipleChanged(chip.id, query.selections(chip.id) - chip.value)
                                     else filterChanged(chip.id, "")

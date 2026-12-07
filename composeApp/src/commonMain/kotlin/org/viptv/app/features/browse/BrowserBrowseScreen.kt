@@ -90,9 +90,9 @@ internal fun BrowserBrowseScreen(screen: Screen, cards: List<Card>, controls: Di
     AutomaticPage(cards.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     val facets = remember(controls, query, screen) { browseFacets(controls, query, screen == Screen.Discover) }
     val applied = remember(facets, query) { appliedChips(facets, query) }
-    val clearAll = { applyQuery(clearedFilters(query)) }
     val catalogOpen = remember { mutableStateOf(false) }
     val catalog = controls?.selectedCatalog(query)
+    val clearAll = { applyQuery(clearedFilters(query, catalog)) }
     val peers = controls?.catalogs.orEmpty()
     val label = catalog?.catalogTitle(peers)
     val source = catalog?.catalogSource(peers)

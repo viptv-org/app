@@ -100,7 +100,8 @@ class FilterBarPagesTest {
             it.key(Key.Escape)
             assertTrue("Languages: English, Japanese" in it.triggers())
             it.press("Clear")
-            assertEquals(BrowseQuery("movie", "top", "c1"), browse.query, "Clear drops every facet and keeps the catalog")
+            assertEquals(BrowseQuery("movie", "top", "c1", extras = mapOf("sort" to "popular")), browse.query,
+                "Clear drops optional facets and restores required defaults")
             assertFalse(it.has("Clear"))
         }
     }
