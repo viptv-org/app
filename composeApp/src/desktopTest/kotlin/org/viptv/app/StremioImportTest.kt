@@ -419,8 +419,7 @@ class StremioImportTest {
             "stremio_import_busy" to "Too many imports are pending. Cancel a preview or try again shortly.",
             "stremio_storage_unavailable" to "Import storage is temporarily unavailable. Try again.",
             "stremio_invalid_request" to "This import request could not be accepted. Start a new preview and try again.",
-            "secret_store_not_configured" to "The server needs encrypted add-on storage before importing configuration.",
-            "account_session_required" to "This session can't add add-ons to your account. Continue without add-ons, or try again from VIPTV on the web.")
+            "secret_store_not_configured" to "The server needs encrypted add-on storage before importing configuration.")
         expected.forEach { (code, copy) -> assertEquals(copy, stremioImportError(StremioImportFailure(400, code), false), code) }
         listOf("Invalid review", "Invalid add-ons", "Replaced review").forEach {
             assertEquals("The server returned an unexpected import review. Start a new preview or update VIPTV.", stremioImportError(StremioInvalidResponse(it), false))

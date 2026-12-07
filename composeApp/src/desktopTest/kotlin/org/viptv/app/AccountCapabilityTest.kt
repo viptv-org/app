@@ -78,6 +78,7 @@ class AccountCapabilityTest {
 
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun shows(value: String) = nodes().any { holds(it, value) }
+        fun texts() = nodes().flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
         fun click(value: String) {
             val node = nodes().firstOrNull { holds(it, value) && it.config.contains(SemanticsActions.OnClick) }
                 ?: fail("no clickable '$value'")
@@ -265,26 +266,27 @@ class AccountCapabilityTest {
         } finally { remote.close() }
     }
 
-    @Test fun aPairedTelevisionCannotReadTheDeviceListSoTheRowIsAbsent() {
-        Host("""{"manage_account":false}""", accountRole = "owner", sessionRole = "device").use { ui ->
+    @Test fun aLegacyDeviceRoleNoLongerHidesTheAccountRows() {
+        Host("""{"manage_account":true}""", accountRole = "owner", sessionRole = "device").use { ui ->
             ui.render()
             ui.waitFor { ui.controller.state.value.accountRole == "device" }
             ui.render()
-            assertFalse(ui.shows("Devices & sessions"), "GET /account/devices answers account_session_required to a device session")
-            assertFalse(ui.shows("Household PIN"))
-            assertFalse(ui.shows("Delete account"), "Only an account session gets the self-service delete row")
-            assertFalse(ui.server.paths.contains("/api/account/devices"), "The refused page is never opened")
+            assertTrue(ui.shows("Devices & sessions"), ui.texts().toString())
+            assertTrue(ui.shows("Household PIN"))
+            assertTrue(ui.shows("Delete account"))
         }
     }
 
-    @Test fun aRefusedDeviceListSaysWhereToManageDevicesWithoutARetry() {
+    @Test fun aRefusedDeviceListShowsOneMessageWithoutARetry() {
         Host("""{"manage_account":false}""", accountRole = "member", sessionRole = "member",
-            devices = HttpStatusCode.Forbidden to """{"error":"Account session required","error_code":"account_session_required"}""").use { ui ->
+            devices = HttpStatusCode.Forbidden to """{"error":"Refused","error_code":"account_session_required"}""").use { ui ->
             ui.render()
             ui.waitFor { ui.shows("Devices & sessions") }
             ui.click("Devices & sessions")
-            ui.waitFor { ui.shows("Manage this from a signed-in phone, computer or the web dashboard.") }
+            ui.waitFor { ui.shows("This action is not available for this profile.") }
             ui.render()
+            assertEquals(1, ui.texts().count { it.contains("This action is not available for this profile.") }, ui.texts().toString())
+            assertFalse(ui.texts().any { it.contains("signed-in phone") })
             assertFalse(ui.shows("Retry"), "A refusal can never succeed")
         }
     }

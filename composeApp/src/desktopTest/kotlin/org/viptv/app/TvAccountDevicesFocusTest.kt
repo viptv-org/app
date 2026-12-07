@@ -66,9 +66,8 @@ class TvAccountDevicesFocusTest {
             assertTrue(text(requireNotNull(focused(scene))).contains("Sign out"), "an other device keeps its sign-out slot")
             assertTrue(nodes(scene).none { text(it).contains("Sign out") && it.config.contains(SemanticsActions.OnClick) },
                 "no row offers a working sign-out")
-            assertTrue(nodes(scene).any { text(it).contains(tvAccountManagedElsewhere) }, "the reason for read-only is shown")
-            assertTrue(nodes(scene).any { text(it) == "Sign out of all devices $tvAccountManagedElsewhere" },
-                "sign out of all devices is disabled with its reason")
+            assertTrue(nodes(scene).none { text(it).contains("signed-in phone") }, "no manage-elsewhere hint")
+            assertTrue(nodes(scene).none { text(it).startsWith("Sign out of all devices") }, "a sign-out the TV does not implement is absent")
             capture(scene)
         } finally { scene.close() }
     }

@@ -79,12 +79,6 @@ class MemberHouseholdPinTest {
         }
     }
 
-    @Test fun aPairedTelevisionStillGetsNoHouseholdPinRow() {
-        Host(role = "device").use { ui ->
-            ui.render()
-            assertFalse(ui.shows("Household PIN"), "a device grant cannot read or write the household PIN: ${ui.texts()}")
-        }
-    }
 
     @Test fun parentalControlsLinksAMemberToTheHouseholdPinStatus() {
         Host(role = "member").use { ui ->

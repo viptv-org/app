@@ -16,8 +16,6 @@ import org.viptv.app.theme.Palette
 
 internal data class TvAccountInfo(val name: String, val username: String, val role: String, val devices: Int? = null, val password: Boolean = false)
 
-internal const val tvAccountManagedElsewhere = "Manage this from a signed-in phone, computer or the web dashboard."
-
 @Composable
 internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Float, initial: FocusRequester,
     sidebar: FocusRequester, leave: () -> Unit, openDashboard: (() -> Unit)?, openDevices: (() -> Unit)? = null,
@@ -36,8 +34,6 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
             TvAccountValue("Name", info.name, scale)
             TvAccountValue("Username", "@${info.username}", scale)
             TvAccountValue("Role", if (info.role == "owner") "Owner" else "Member", scale)
-            if (info.password) TvSettingsDisabledRow("Password", tvAccountManagedElsewhere, scale)
-            TvSettingsDisabledRow("Household PIN", tvAccountManagedElsewhere, scale)
             if (openDevicesOrDashboard != null) TvSettingsRow("Devices & sessions", scale = scale,
                 value = info.devices?.let { "$it devices" } ?: if (openDevices != null) "Read only" else "Manage on the web",
                 requester = if (devicesFirst) initial else null, left = sidebar, activate = openDevicesOrDashboard)
@@ -59,7 +55,6 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
         TvSettingsRow(if (local) "Change connection" else "Sign out", scale = scale,
             requester = if (signOutFirst) initial else null, left = sidebar, activate = leave,
             labelColor = if (local) null else Palette.danger)
-        if (!local) TvSettingsDisabledRow("Delete account", tvAccountManagedElsewhere, scale)
     }
 }
 

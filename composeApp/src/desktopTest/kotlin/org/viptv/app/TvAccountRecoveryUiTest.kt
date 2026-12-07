@@ -43,7 +43,8 @@ class TvAccountRecoveryUiTest {
             assertTrue(nodes(scene).any { text(it) == "Username @viewer" })
             assertTrue(nodes(scene).any { text(it) == "Role Member" })
             assertEquals(true, action(scene, "Devices & sessions Manage on the web").config.getOrNull(SemanticsProperties.Focused))
-            assertTrue(nodes(scene).any { text(it) == "Household PIN $tvAccountManagedElsewhere" })
+            assertTrue(nodes(scene).none { text(it).startsWith("Household PIN") || text(it).startsWith("Delete account") },
+                "rows the TV does not implement are absent")
             click(scene, "Devices & sessions Manage on the web"); assertEquals(2, dashboards)
         } finally { scene.close() }
     }

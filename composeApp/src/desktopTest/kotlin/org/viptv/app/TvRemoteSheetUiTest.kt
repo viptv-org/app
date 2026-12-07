@@ -88,6 +88,57 @@ class TvRemoteSheetUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun everyHoldKeyLightsUpOnHoverAndPressAndTapsOnce() {
+        for (pointer in listOf(true, false)) {
+            val engine = FakeEngine()
+            val scene = scene(390, 844, pointer) { scope ->
+                TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}) { engine }
+            }
+            val probe = Probe(scene)
+            try {
+                probe.await("the connected sheet") { probe.has("Vizio TV") }
+                for ((label, key) in holdKeys) {
+                    val bounds = probe.bounds(label)
+                    assertTrue(bounds.width >= 44f && bounds.height >= 44f, "$label is at least the minimum tap target: $bounds")
+                    val rest = probe.pixels(bounds)
+                    if (pointer) {
+                        scene.sendPointerEvent(PointerEventType.Move, bounds.center)
+                        assertNotEquals(rest, probe.pixels(bounds), "$label lights up under the pointer")
+                    }
+                    scene.sendPointerEvent(PointerEventType.Press, bounds.center)
+                    assertNotEquals(rest, probe.pixels(bounds), "$label shows the press (pointer=$pointer)")
+                    scene.sendPointerEvent(PointerEventType.Release, bounds.center)
+                    probe.await("the $key key") { engine.keys(key).isNotEmpty() }
+                    probe.frames()
+                    assertEquals(listOf<String?>(null), engine.keys(key).map { it["action"]?.jsonPrimitive?.content }, "$label taps once")
+                    if (pointer) scene.sendPointerEvent(PointerEventType.Move, androidx.compose.ui.geometry.Offset(1f, 843f))
+                    probe.frames()
+                }
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun aTapAfterAHoldStillSendsOneKeyPress() {
+        val engine = FakeEngine()
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}) { engine }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the connected sheet") { probe.has("Vizio TV") }
+            val at = probe.center("OK")
+            scene.sendPointerEvent(PointerEventType.Press, at)
+            probe.await("the OK key down") { engine.keys("OK").isNotEmpty() }
+            scene.sendPointerEvent(PointerEventType.Release, at)
+            probe.await("the OK key up") { engine.keys("OK").size == 2 }
+            scene.sendPointerEvent(PointerEventType.Press, at)
+            scene.sendPointerEvent(PointerEventType.Release, at)
+            probe.await("the OK key press") { engine.keys("OK").size == 3 }
+            probe.frames()
+            assertEquals(listOf<String?>("KEYDOWN", "KEYUP", null), engine.keys("OK").map { it["action"]?.jsonPrimitive?.content })
+        } finally { scene.close() }
+    }
+
     @Test fun anUnreachableTvShowsTheOfflineCard() {
         val engine = FakeEngine(error(VizioFailureKind.TRANSPORT))
         val scene = scene(390, 844) { scope ->
@@ -243,9 +294,12 @@ class TvRemoteSheetUiTest {
         } finally { scene.close() }
     }
 
-    private fun scene(width: Int, height: Int, content: @Composable (kotlinx.coroutines.CoroutineScope) -> Unit): ImageComposeScene =
+    private val holdKeys = listOf("Up" to "UP", "Down" to "DOWN", "Left" to "LEFT", "Right" to "RIGHT", "OK" to "OK",
+        "Menu" to "MENU", "Home" to "HOME", "Back" to "BACK", "Volume down" to "VOL_DOWN", "Volume up" to "VOL_UP")
+
+    private fun scene(width: Int, height: Int, pointer: Boolean = false, content: @Composable (kotlinx.coroutines.CoroutineScope) -> Unit): ImageComposeScene =
         ImageComposeScene(width, height, Density(1f)) {
-            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+            ViptvTheme(pointer = pointer) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 content(scope)
             } }
@@ -264,6 +318,14 @@ class TvRemoteSheetUiTest {
         }
         private fun contentAction(value: String) = nodes().firstOrNull { node ->
             node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true
+        }
+        fun bounds(value: String) = assertNotNull(action(value) ?: contentAction(value), "No clickable \"$value\" in ${texts()} ${contents()}").boundsInRoot
+        fun pixels(bounds: androidx.compose.ui.geometry.Rect): List<Int> {
+            frames(12)
+            val bitmap = scene.render(frame++ * 16_666_667L).use { org.jetbrains.skia.Bitmap.makeFromImage(it) }
+            return (bounds.top.toInt() until bounds.bottom.toInt()).flatMap { y ->
+                (bounds.left.toInt() until bounds.right.toInt()).map { x -> bitmap.getColor(x, y) }
+            }
         }
         fun center(value: String) = assertNotNull(action(value), "No clickable \"$value\" in ${texts()}").boundsInRoot.center
         fun click(value: String) {
