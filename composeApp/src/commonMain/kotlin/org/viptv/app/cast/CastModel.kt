@@ -6,6 +6,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
 internal const val CAST_NAMESPACE = "urn:x-cast:org.viptv.cast"
+internal const val DEFAULT_MEDIA_RECEIVER = "CC1AD845"
 
 @Immutable
 internal data class CastDevice(val name: String)
@@ -50,6 +51,12 @@ internal data class CastTarget(
 @Immutable
 internal data class CastTrack(val id: Long, val label: String, val text: Boolean, val image: Boolean = false, val active: Boolean = false)
 
+internal interface CastKeepAlive {
+    suspend fun renew()
+    suspend fun firstFrame()
+    suspend fun progress(positionMillis: Long, durationMillis: Long?, ended: Boolean)
+}
+
 internal class CastLease(
     val playbackId: String,
     val url: String,
@@ -57,6 +64,9 @@ internal class CastLease(
     val live: Boolean,
     val durationMillis: Long?,
     val customData: JsonObject,
+    val renewSeconds: Long = 20,
+    val art: String? = null,
+    val keepAlive: CastKeepAlive? = null,
     private val release: suspend () -> Unit,
 ) {
     suspend fun release() = release.invoke()
@@ -74,6 +84,7 @@ internal data class CastLoad(
     val positionMillis: Long?,
     val durationMillis: Long?,
     val customData: JsonObject,
+    val defaultReceiver: Boolean = false,
 )
 
 internal sealed interface CastEvent {

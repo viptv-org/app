@@ -154,6 +154,9 @@ private fun JsonObject.selectedAudioLanguage(): String? =
         .firstOrNull { it["selected"]?.jsonPrimitive?.booleanOrNull == true }
         ?.get("language")?.jsonPrimitive?.contentOrNull
 
-internal fun castReceiverAppId(cast: JsonElement?): String? =
-    (cast as? JsonObject)?.get("app_id")?.jsonPrimitive?.contentOrNull?.trim()
+internal fun castReceiverAppId(cast: JsonElement?): String? {
+    val config = cast as? JsonObject ?: return null
+    return (config["app_id"] as? JsonPrimitive)?.contentOrNull?.trim()
         ?.takeIf { id -> id.length in 1..32 && id.all { it.isLetterOrDigit() } }
+        ?: org.viptv.app.cast.DEFAULT_MEDIA_RECEIVER
+}
