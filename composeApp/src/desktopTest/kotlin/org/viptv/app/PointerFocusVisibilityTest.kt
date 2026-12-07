@@ -32,6 +32,7 @@ import org.junit.Rule
 import org.viptv.app.components.SideNavigation
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.features.details.DesktopDetailHero
+import org.viptv.app.features.home.CHOOSE_SOURCE_LABEL
 import org.viptv.app.features.home.MediaCard
 import org.viptv.app.features.search.SearchScreen
 import org.viptv.app.preview.PreviewData
@@ -199,7 +200,7 @@ class PointerFocusVisibilityTest {
             )
             h.release(playBounds.center)
 
-            val source = h.clickable("Best match")
+            val source = h.clickable(CHOOSE_SOURCE_LABEL)
             val sourceBounds = source.boundsInRoot
 
             val held = h.pressAndHold(sourceBounds.center, holdMs = 350L)
