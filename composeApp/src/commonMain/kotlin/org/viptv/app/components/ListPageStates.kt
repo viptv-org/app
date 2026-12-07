@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -35,14 +37,19 @@ internal fun ListSkeletonTile(modifier: Modifier, radius: Dp = 8.dp, raised: Boo
 // Poster tiles in the grid the page itself lays out: three on a phone, as many as fit at desk widths.
 @Composable
 internal fun PosterSkeleton(phone: Boolean, modifier: Modifier = Modifier, columns: Int? = null,
-    gap: Dp = if (phone) 10.dp else 12.dp, rows: Int = 3, tile: Dp = 176.dp) {
-    BoxWithConstraints(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }) {
-        val fit = columns ?: if (phone) 3 else ((maxWidth + gap) / (tile + gap)).toInt().coerceAtLeast(2)
-        val width = (maxWidth - gap * (fit - 1)) / fit
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+    gap: Dp = if (phone) 10.dp else 12.dp, rows: Int = 3, tile: Dp = 176.dp, verticalGap: Dp = gap) {
+    BoxWithConstraints(modifier.fillMaxWidth().clipToBounds().semantics { contentDescription = ListsLoading }) {
+        val density = LocalDensity.current
+        val fit = columns ?: if (phone) 3 else with(density) {
+            ((constraints.maxWidth + gap.roundToPx()) / (tile.roundToPx() + gap.roundToPx())).coerceAtLeast(1)
+        }
+        val width = ((maxWidth - gap * (fit - 1)) / fit).coerceAtLeast(0.dp)
+        val height = width * 1.5f
+        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true),
+            verticalArrangement = Arrangement.spacedBy(verticalGap)) {
             repeat(rows) {
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    repeat(fit) { ListSkeletonTile(Modifier.width(width).aspectRatio(2f / 3f)) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    repeat(fit) { ListSkeletonTile(Modifier.weight(1f).height(height)) }
                 }
             }
         }

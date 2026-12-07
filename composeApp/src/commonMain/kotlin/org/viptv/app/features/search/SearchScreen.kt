@@ -107,7 +107,7 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
         } else when (pageState) {
             ListPageState.Failed -> SearchFailureLine(error.orEmpty(), retry, Modifier.fillMaxWidth().padding(horizontal = gutter))
             ListPageState.Loading -> PosterSkeleton(phone = phone, modifier = Modifier.weight(1f).padding(horizontal = gutter),
-                gap = if (phone) 10.dp else 14.dp, tile = 172.dp)
+                gap = if (phone) 10.dp else 14.dp, verticalGap = if (phone) 10.dp else 20.dp, tile = 172.dp)
             ListPageState.Empty -> {
                 val copy = searchNoResultsCopy(searchRows, filters)
                 if (searchFailed(searchRows)) SearchFailureLine(copy, retry, Modifier.fillMaxWidth().padding(horizontal = gutter))

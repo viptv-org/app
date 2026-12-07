@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -198,7 +199,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                         }
                     }
                     if (pageState == ListPageState.Loading) Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp)) {
-                        if (saved) PosterSkeleton(phone, gap = if (phone) 10.dp else 12.dp)
+                        if (saved) PosterSkeleton(phone, gap = if (phone) 10.dp else 12.dp, verticalGap = 10.dp)
                         else ContinueWatchingSkeleton(continueColumns, continueGap)
                     } else if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
                         if (!saved) ContinueWatchingState(pageState, section?.page?.error, { section?.retry?.invoke() },
@@ -225,10 +226,15 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
 
 @Composable
 private fun ContinueWatchingSkeleton(columns: Int, gap: androidx.compose.ui.unit.Dp) {
-    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        repeat(2) {
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                repeat(columns) { ListSkeletonTile(Modifier.weight(1f).aspectRatio(16f / 9)) }
+    BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
+        val width = ((maxWidth - gap * (columns - 1)) / columns).coerceAtLeast(0.dp)
+        val height = width * 9f / 16f
+        Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true),
+            verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            repeat(2) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    repeat(columns) { ListSkeletonTile(Modifier.weight(1f).height(height)) }
+                }
             }
         }
     }
