@@ -17,6 +17,7 @@ import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.TvMediaMetadata
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.tvHold
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.jetbrains.compose.resources.painterResource
@@ -34,7 +35,7 @@ import org.viptv.engine.wire.Card
 @Composable
 internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, first: FocusRequester? = null,
     down: FocusRequester? = null, indicators: Int = 1, selected: Int = 0, progress: HeroProgress? = null, focusEpoch: Int = 0, requestFocus: Boolean = false,
-    save: (Card) -> Unit = {}, saved: Boolean = false, isSaved: (Card) -> Boolean = { saved }) {
+    save: (Card) -> Unit = {}, saved: Boolean = false, isSaved: (Card) -> Boolean = { saved }, chooseSource: ((Card) -> Unit)? = null) {
     org.viptv.app.components.TvRequestedFocus(first, focusEpoch, requestFocus)
     var presented by remember { mutableStateOf(card) }
     val presentedSaved = isSaved(presented)
@@ -50,7 +51,10 @@ internal fun TvHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, firs
         Spacer(Modifier.height(28.dp * scale))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             // The hero's leading edge dead-ends Left: geometric search would otherwise reach the profile avatar in the nav.
-            TvAction(Modifier.width(220.dp * scale).heightIn(min = 72.dp * scale).focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel }, scale, ring = false,
+            val playModifier = Modifier.width(220.dp * scale).heightIn(min = 72.dp * scale)
+                .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel }
+                .tvHold(enabled = chooseSource != null, onHold = { chooseSource?.invoke(presented) })
+            TvAction(playModifier, scale, ring = false,
                 primary = true, requester = first, activate = { play(presented) }, contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start) {
                 if (presented.isPlayPending()) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = it)
                 else Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(24.dp * scale), it)

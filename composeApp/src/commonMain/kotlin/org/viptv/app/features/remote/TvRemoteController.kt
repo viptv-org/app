@@ -19,6 +19,7 @@ import org.viptv.engine.wire.VizioControllerOutputKind
 import org.viptv.engine.wire.VizioFailure
 import org.viptv.engine.wire.VizioFailureKind
 import org.viptv.engine.wire.VizioInputInfo
+import org.viptv.engine.wire.VizioRemoteAction
 import org.viptv.engine.wire.VizioRemoteKey
 
 internal const val remoteQueueLimit = 8
@@ -92,13 +93,17 @@ internal class TvRemoteController(
 
     fun retry() = reachable()
 
-    fun key(key: VizioRemoteKey): Boolean {
-        if (!online || checking || pendingKeys >= remoteQueueLimit) return false
+    fun key(key: VizioRemoteKey, action: VizioRemoteAction = VizioRemoteAction.KEYPRESS): Boolean {
+        if (!online || checking) return false
+        if (action != VizioRemoteAction.KEYUP && pendingKeys >= remoteQueueLimit) return false
         pendingKeys++
         val ticket = epoch
         scope.launch {
             try {
-                val output = run(ticket, "key", buildJsonObject { put("key", key.name) }) ?: return@launch
+                val output = run(ticket, "key", buildJsonObject {
+                    put("key", key.name)
+                    if (action != VizioRemoteAction.KEYPRESS) put("action", action.name)
+                }) ?: return@launch
                 when (output.kind) {
                     VizioControllerOutputKind.COMPLETE -> Unit
                     VizioControllerOutputKind.ERROR -> handleFailure(output.error)
