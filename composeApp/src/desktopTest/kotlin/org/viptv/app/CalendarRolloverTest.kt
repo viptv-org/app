@@ -31,13 +31,13 @@ class CalendarRolloverTest {
 
     @Test fun aDayRolloverRefetchesTheWindowAroundTheNewDay() = runBlocking<Unit> {
         val zone = ZoneId.systemDefault()
-        val clock = MovableClock(ZonedDateTime.of(LocalDate.of(2026, 10, 14), LocalTime.of(23, 58), zone))
+        val clock = MovableClock(ZonedDateTime.of(LocalDate.of(2026, 10, 31), LocalTime.of(23, 58), zone))
         val previous = appDateClock
         appDateClock = clock
-        val windows = EngineRequests<Pair<String?, String?>>()
+        val months = EngineRequests<String?>()
         val client = HttpClient(MockEngine { request ->
             val path = request.url.encodedPath
-            if (path == "/api/calendar") windows += request.url.parameters["start"] to request.url.parameters["end"]
+            if (path == "/api/calendar") months += request.url.parameters["month"]
             respond("""{"entries":[],"complete":true}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
         }) { configureTransport() }
         val remote = RemoteConnection("https://fixture.example", client = client, browserMode = false)
@@ -47,15 +47,15 @@ class CalendarRolloverTest {
         }
         try {
             controller.rolloverCalendar(); requireNotNull(controller.job).join()
-            assertEquals(listOf<Pair<String?, String?>>("2026-10-10" to "2026-10-18"), windows.toList())
-            assertEquals(listOf("2026-10-11", "2026-10-17"), controller.state.value.calendarDays.let { days -> listOf(days.first().id, days.last().id) })
-            assertEquals("2026-10-14", controller.state.value.calendarDays.single { it.label == "Today" }.id)
+            assertEquals(listOf<String?>("2026-10"), months.toList())
+            assertEquals(listOf("2026-10-01", "2026-10-31"), controller.state.value.calendarDays.let { days -> listOf(days.first().id, days.last().id) })
+            assertEquals("2026-10-31", controller.state.value.calendarDays.single { it.label == "Today" }.id)
 
             clock.at = clock.at.plusMinutes(7)
             controller.rolloverCalendar(); requireNotNull(controller.job).join()
-            assertEquals("2026-10-11" to "2026-10-19", windows.last())
-            assertEquals(listOf("2026-10-12", "2026-10-18"), controller.state.value.calendarDays.let { days -> listOf(days.first().id, days.last().id) })
-            assertEquals("2026-10-15", controller.state.value.calendarDays.single { it.label == "Today" }.id)
+            assertEquals("2026-11", months.last())
+            assertEquals(listOf("2026-11-01", "2026-11-30"), controller.state.value.calendarDays.let { days -> listOf(days.first().id, days.last().id) })
+            assertEquals("2026-11-01", controller.state.value.calendarDays.single { it.label == "Today" }.id)
         } finally {
             controller.disconnect()
             appDateClock = previous

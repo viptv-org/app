@@ -2,6 +2,7 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
+import org.viptv.app.features.calendar.CALENDAR_MONTH_LIMIT
 import org.viptv.app.features.calendar.CALENDAR_TYPE_ALL
 import org.viptv.app.features.calendar.CALENDAR_WEEK_LIMIT
 import org.viptv.app.features.calendar.CalendarEntry
@@ -25,7 +26,14 @@ fun ApplicationController.rolloverCalendar() {
 fun ApplicationController.calendarWeek(change: Int) {
     if (change !in -1..1) return
     val week = if (change == 0) 0 else (mutable.value.calendarWeek + change).coerceIn(-CALENDAR_WEEK_LIMIT, CALENDAR_WEEK_LIMIT)
-    updateState { next -> next.copy(calendarWeek = week) }
+    updateState { next -> next.copy(calendarWeek = week, calendarUseWeek = true) }
+    run { loadCalendar() }
+}
+
+fun ApplicationController.calendarMonth(change: Int) {
+    if (change !in -1..1) return
+    val month = if (change == 0) 0 else (mutable.value.calendarMonth + change).coerceIn(-CALENDAR_MONTH_LIMIT, CALENDAR_MONTH_LIMIT)
+    updateState { next -> next.copy(calendarMonth = month, calendarUseWeek = false) }
     run { loadCalendar() }
 }
 
@@ -38,10 +46,19 @@ internal suspend fun ApplicationController.loadCalendar() {
     calendarReread?.cancel(); calendarReread = null
     val remote = connection ?: return
     val state = mutable.value
-    val window = calendarWindow(state.calendarWeek * 7)
+    val window = if (state.calendarUseWeek) calendarWindow(state.calendarWeek * 7)
+        else calendarMonthWindow(state.calendarMonth)
     val profile = state.selectedProfile
     val operation = generation
-    updateState { state -> state.copy(calendarDays = window.days, calendarEntries = emptyList(), calendarSources = null, calendarAvailable = true) }
+    updateState { current ->
+        current.copy(
+            calendarDays = window.days,
+            calendarMonthLabel = window.monthLabel,
+            calendarEntries = emptyList(),
+            calendarSources = null,
+            calendarAvailable = true,
+        )
+    }
     val context=currentCoroutineContext()
     try {
         val read = calendarRead(remote, window, state.calendarType) { entries ->
@@ -53,7 +70,9 @@ internal suspend fun ApplicationController.loadCalendar() {
         context.ensureActive()
         if (generation != operation) return
         updateState { next -> next.copy(calendarSources = read.sources) }
-        read.refreshAfterMillis?.let { rereadCalendar(CalendarRequest(remote, profile, state.calendarType, state.calendarWeek, window), it) }
+        read.refreshAfterMillis?.let {
+            rereadCalendar(CalendarRequest(remote, profile, state.calendarType, state.calendarWeek, state.calendarMonth, state.calendarUseWeek, window), it)
+        }
     } catch (error: RemoteFailure) {
         if (error.status != 422) throw error
         currentCoroutineContext().ensureActive()
@@ -65,14 +84,17 @@ private suspend fun calendarRead(remote: RemoteConnection, window: CalendarWindo
     onPage: (List<CalendarEntry>) -> Unit = {}): CalendarRead =
     if (type == CALENDAR_TYPE_ALL) remote.calendarAll(window, onPage) else remote.calendar(window, type, onPage)
 
-private data class CalendarRequest(val remote: RemoteConnection, val profile: String?, val type: String, val week: Int, val window: CalendarWindow)
+private data class CalendarRequest(val remote: RemoteConnection, val profile: String?, val type: String,
+    val week: Int, val month: Int, val useWeek: Boolean, val window: CalendarWindow)
 
 internal const val CALENDAR_REREAD_LIMIT_MILLIS = 120_000L
 
 private fun ApplicationController.rereadCalendar(request: CalendarRequest, delayMillis: Long) {
     fun current() = connection === request.remote && mutable.value.let { state ->
         state.screen == Screen.Calendar && state.selectedProfile == request.profile &&
-            state.calendarType == request.type && state.calendarWeek == request.week && state.calendarAvailable
+            state.calendarType == request.type && state.calendarWeek == request.week &&
+            state.calendarMonth == request.month && state.calendarUseWeek == request.useWeek &&
+            state.calendarAvailable
     }
     calendarReread?.cancel()
     calendarReread = scope.launch {
@@ -171,6 +193,6 @@ internal fun calendarMatches(cards: List<Card>, parent: Card, season: Long, epis
     cards.filter { card ->
         val at = card.identity.episode
         at?.order == "aired" && at.season == season && at.episode == episode &&
-            card.identity.kind == "series" && card.parent_identity?.id == parent.identity.id &&
+            card.identity.kind == parent.identity.kind && card.parent_identity?.id == parent.identity.id &&
             card.parent_identity?.kind == parent.identity.kind && card.metadata_origin == parent.metadata_origin
     }.distinctBy(::cardLookupKey)

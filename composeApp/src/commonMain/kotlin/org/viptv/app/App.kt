@@ -334,7 +334,8 @@ fun App(
                                 CalendarScreen(state.calendarDays, state.calendarEntries, television, controller::open, { controller.navigate(Screen.Settings) }, available = !state.localMode && state.calendarAvailable, busy = state.busy, error = state.error,
                                     type = state.calendarType, week = state.calendarWeek, filter = state.calendarFilter, filterChanged = controller::calendarFilter, controls = true, categoryChanged = controller::calendarCategory, weekChanged = controller::calendarWeek, watch = controller::watchCalendar,
                                     sources = state.calendarSources, openEntry = controller::openCalendarEntry, browser = browser, retry = controller::retryCalendar,
-                                    dayChanged = controller::rolloverCalendar)
+                                    dayChanged = controller::rolloverCalendar, month = state.calendarMonth, monthLabel = state.calendarMonthLabel,
+                                    monthChanged = if (state.calendarUseWeek) null else controller::calendarMonth)
                             }
                             Screen.Live -> routes.SaveableStateProvider("${state.selectedProfile}:live") {
                                 org.viptv.app.features.live.LiveRoute(state, controller, television)

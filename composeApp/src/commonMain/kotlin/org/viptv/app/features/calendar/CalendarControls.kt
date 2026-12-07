@@ -31,15 +31,20 @@ internal fun CalendarControls(type: String, week: Int, television: Boolean, scal
     category: (String) -> Unit, shift: (Int) -> Unit, modifier: Modifier = Modifier, range: String? = null,
     filter: CalendarFilter? = null, filterChanged: (CalendarFilter) -> Unit = {},
     gutter: Dp = 0.dp, bleed: Boolean = true, entry: FocusRequester? = null, phone: Boolean = false,
-    down: FocusRequester? = null) {
+    down: FocusRequester? = null, month: Int = 0, monthLabel: String? = null,
+    monthChanged: ((Int) -> Unit)? = null) {
     val changed = type != CALENDAR_DEFAULT_TYPE || (filter != null && filter != CALENDAR_DEFAULT_FILTER)
     val clear = if (changed) ({ category(CALENDAR_DEFAULT_TYPE); filterChanged(CALENDAR_DEFAULT_FILTER) }) else null
+    val periodLabel = if (monthChanged != null) monthLabel ?: range else range
     val filters: LazyListScope.() -> Unit = { calendarFilters(type, filter, category, filterChanged, entry) }
-    val weeks: LazyListScope.() -> Unit = { calendarWeeks(week, shift, television, scale, range) }
-    if (!phone) { FilterBar(modifier, gutter, bleed, clear = clear, down = down) { filters(); weeks() }; return }
+    val period: LazyListScope.(String?) -> Unit = { label ->
+        if (monthChanged != null) calendarMonths(month, monthChanged, television, scale, label)
+        else calendarWeeks(week, shift, television, scale, label)
+    }
+    if (!phone) { FilterBar(modifier, gutter, bleed, clear = clear, down = down) { filters(); period(periodLabel) }; return }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterBar(gutter = gutter, bleed = bleed) { calendarWeeks(week, shift, television, scale, null) }
-        range?.let { Text(it, color = Palette.secondary, fontSize = 12.sp, maxLines = 1) }
+        FilterBar(gutter = gutter, bleed = bleed) { period(null) }
+        periodLabel?.let { Text(it, color = Palette.secondary, fontSize = 12.sp, maxLines = 1) }
         FilterBar(gutter = gutter, bleed = bleed, clear = clear, content = filters)
     }
 }
@@ -55,6 +60,15 @@ private fun LazyListScope.calendarFilters(type: String, filter: CalendarFilter?,
             { ids -> filterChanged(if (YourShows in ids) CalendarFilter.YourShows else CalendarFilter.All) },
             anyLabel = "All", highlighted = filter != CALENDAR_DEFAULT_FILTER)
     }
+}
+
+private fun LazyListScope.calendarMonths(month: Int, shift: (Int) -> Unit, television: Boolean, scale: Float, label: String?) {
+    if (month > -CALENDAR_MONTH_LIMIT) item(key = "previous-month") { ActionChip("Previous month", Lucide.ChevronLeft, { shift(-1) }) }
+    item(key = "today") { ActionChip(CALENDAR_TODAY, null, { shift(0) }) }
+    if (month < CALENDAR_MONTH_LIMIT) item(key = "next-month") { ActionChip("Next month", Lucide.ChevronRight, { shift(1) }) }
+    label?.let { text -> item(key = "month-label") {
+        Text(text, color = Palette.secondary, fontSize = if (television) (18 * scale).sp else 12.sp, maxLines = 1)
+    } }
 }
 
 private fun LazyListScope.calendarWeeks(week: Int, shift: (Int) -> Unit, television: Boolean, scale: Float, range: String?) {

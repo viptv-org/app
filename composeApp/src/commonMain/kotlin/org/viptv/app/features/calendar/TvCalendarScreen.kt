@@ -1,16 +1,23 @@
 package org.viptv.app.features.calendar
 
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.ListPageState
@@ -36,12 +43,17 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
     categoryChanged: (String) -> Unit = {}, weekChanged: (Int) -> Unit = {}, watchRelease: ((CalendarEntry) -> Unit)? = null,
     filter: CalendarFilter? = null, filterChanged: (CalendarFilter) -> Unit = {}, openEntry: ((CalendarEntry) -> Unit)? = null,
     notice: String? = null, restore: PageRestoreState = rememberPageRestore("calendar"), retry: () -> Unit = {},
-    nowMillis: Long = rememberCalendarClock().millis) {
+    nowMillis: Long = rememberCalendarClock().millis, month: Int = 0, monthLabel: String? = null,
+    monthChanged: ((Int) -> Unit)? = null) {
+    val monthly = monthChanged != null && monthLabel != null
     val choose = calendarOpener(open, openEntry)
-    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val activeDay = chosen?.takeIf { id -> days.any { it.id == id } }
-        ?: days.firstOrNull { it.label == CALENDAR_TODAY }?.id ?: days.firstOrNull()?.id
     val byDay = remember(entries) { entries.groupBy { it.day } }
+    val todayDay = remember(days) { days.firstOrNull { it.label == CALENDAR_TODAY } }
+    var chosen by rememberSaveable(days) { mutableStateOf<String?>(null) }
+    val activeDay = chosen?.takeIf { id -> days.any { it.id == id } }
+        ?: todayDay?.id
+        ?: (if (monthly) days.firstOrNull { byDay[it.id]?.isNotEmpty() == true }?.id else null)
+        ?: days.firstOrNull()?.id
     val visible = byDay[activeDay].orEmpty()
     val pageState = listPageState(visible.size, busy, error)
     val byId = remember(visible) { visible.associateBy { it.id } }
@@ -54,6 +66,15 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
     val returning = remember { restore.lastKey != null }
     val noticeRow = if (notice != null) 1 else 0
     val anchored = restore.landing(visible.size) { visible[it].id }
+    val shiftMonth: ((Int) -> Unit)? = if (!monthly) null else monthChanged?.let { onMonth ->
+        { change ->
+            if (change == 0 && month == 0) {
+                todayDay?.id?.let { chosen = it; focusedId = null; rows.requestScrollToItem(0) }
+            } else {
+                onMonth(change)
+            }
+        }
+    }
     PageRestore(rows, restore, claimOnEntry = returning, target = { restore.landing(visible.size) { visible[it].id }?.plus(noticeRow) })
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
@@ -62,23 +83,52 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             CompositionLocalProvider(LocalTvScale provides scale) {
                 CalendarControls(type,week,true,scale,categoryChanged,weekChanged,
                     range = days.takeIf{it.isNotEmpty()}?.let{"${it.first().fullDate} – ${it.last().fullDate}"},
-                    filter = filter, filterChanged = filterChanged, entry = typeChip, down = date)
+                    filter = filter, filterChanged = filterChanged, entry = typeChip, down = date,
+                    month = month, monthLabel = monthLabel, monthChanged = shiftMonth)
             }
         }
         // onEnter also catches the restore's focus request; only a first visit sends it to the day rail.
         Box(Modifier.fillMaxSize().focusProperties { onEnter = { if (!returning) { if (days.isNotEmpty()) date.requestFocus() else if (controls) typeChip.requestFocus() } } }.focusGroup()) {
         val railY=if(controls)90.dp*scale else 8.dp*scale
         val contentY=if(controls)200.dp*scale else 118.dp*scale
-        Row(Modifier.offset(96.dp * scale, railY).focusProperties { onEnter = { date.requestFocus() } }.focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+        val dayScroll = rememberScrollState()
+        val density = LocalDensity.current
+        if (monthly) {
+            LaunchedEffect(days, activeDay) {
+                val index = days.indexOfFirst { it.id == activeDay }
+                if (index > 2) {
+                    val stepPx = with(density) { (150.dp * scale).roundToPx() }
+                    dayScroll.scrollTo(((index - 2) * stepPx).coerceIn(0, dayScroll.maxValue))
+                } else if (index >= 0) {
+                    dayScroll.scrollTo(0)
+                }
+            }
+        }
+        val railModifier = Modifier.offset(96.dp * scale, railY)
+            .then(if (monthly) Modifier.width(1728.dp * scale).horizontalScroll(dayScroll) else Modifier)
+            .focusProperties { onEnter = { date.requestFocus() } }.focusGroup()
+        Row(railModifier, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
             days.forEach { day ->
+                val isToday = day.label == CALENDAR_TODAY
+                val hasEntries = byDay[day.id]?.isNotEmpty() == true
+                val chipLabel = if (isToday) CALENDAR_TODAY else if (monthly) "${day.weekday} ${day.number}" else day.label
                 TvAction(Modifier.heightIn(min = 64.dp * scale).focusProperties { if (selectedRow != null) down = selectedRow; if(controls)up=typeChip }, scale,
                     primary = activeDay == day.id, requester = if (activeDay == day.id) date else null,
                     selected = activeDay == day.id,
                     activate = { chosen = day.id; focusedId = null; rows.requestScrollToItem(0) }, cornerRadius = 32.dp * scale,
-                    background = if(activeDay==day.id)Palette.raised else androidx.compose.ui.graphics.Color.Transparent, contentPadding = PaddingValues(horizontal = 26.dp * scale)) {
-                    Text(day.label, color = if (it == Palette.background) it else Palette.secondary, fontSize = (26 * scale).sp,
-                        lineHeight = (32 * scale).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    background = when {
+                        activeDay == day.id -> Palette.raised
+                        isToday -> Palette.accent.copy(alpha = 0.16f)
+                        else -> androidx.compose.ui.graphics.Color.Transparent
+                    }, contentPadding = PaddingValues(horizontal = 26.dp * scale)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
+                        Text(chipLabel, color = if (it == Palette.background) it else if (isToday) Palette.accent else Palette.secondary,
+                            fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        if (monthly && hasEntries) {
+                            Box(Modifier.size(8.dp * scale).clip(CircleShape)
+                                .background(if (it == Palette.background) it else Palette.accent))
+                        }
+                    }
                 }
             }
         }

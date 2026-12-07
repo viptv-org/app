@@ -25,7 +25,7 @@ class CalendarActionsTest {
     private fun entry()=CalendarEntry("release","2026-10-15","4 PM",parent,aired=true,season=2,episode=4,releaseDate="2026-10-15T16:00:00Z")
     private fun controller(client:HttpClient,scope:CoroutineScope):Pair<ApplicationController,RemoteConnection>{
         val remote=RemoteConnection("https://fixture.example",client=client,browserMode=false)
-        return ApplicationController(scope, store).also { it.connection=remote;it.mutable.value=ApplicationState(screen=Screen.Calendar,selectedProfile="one",preferences=PreferencesSnapshot()) } to remote
+        return ApplicationController(scope, store).also { it.connection=remote;it.capability={ DeviceCapability() };it.mutable.value=ApplicationState(screen=Screen.Calendar,selectedProfile="one",preferences=PreferencesSnapshot()) } to remote
     }
     @Test fun showsFilterIsStateAndNeedsNoRequest()=runBlocking<Unit>{
         var calls=0
