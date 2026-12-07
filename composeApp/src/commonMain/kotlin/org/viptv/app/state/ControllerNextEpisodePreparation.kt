@@ -161,7 +161,7 @@ private fun ApplicationController.handOffToPreparedNextEpisode(prepared: NextEpi
 }
 
 private fun ApplicationController.promotePreparedNextEpisode(source: SourceCandidate, ranked: RankedSources, lease: PreparedPlaybackLease, card: Card) {
-    updateState { it.copy(bestMatch = BestMatchSession(ranked.rows.filter { !ranked.reuseSupported || it.id in ranked.reuseIds }, tried = listOf(source.id), playingId = source.id, reuseContext = stateContextFor(card)?.takeIf { ranked.reuseSupported }, reuseAudioLanguages = ranked.reuseAudioLanguages),
+    updateState { it.copy(bestMatch = BestMatchSession(if (ranked.reuseSupported) ranked.orderedStartCandidates(memory = true) else ranked.rows, tried = listOf(source.id), playingId = source.id, reuseContext = stateContextFor(card)?.takeIf { ranked.reuseSupported }, reuseAudioLanguages = ranked.reuseAudioLanguages),
         fallbackNotice = null, audioNotice = null, playingSource = source, openingSource = source) }
     run { promotePreparedDelivery(source, ranked, lease, card) }
 }
@@ -191,7 +191,7 @@ private suspend fun ApplicationController.promotePreparedDelivery(source: Source
 }
 
 private suspend fun ApplicationController.fallbackPreparedHandoff(source: SourceCandidate, ranked: RankedSources) {
-    updateState { it.copy(bestMatch = BestMatchSession(ranked.rows.filter { !ranked.reuseSupported || it.id in ranked.reuseIds }, tried = listOf(source.id), playingId = source.id, reuseContext = mutable.value.sourceTitle?.let(::stateContextFor)?.takeIf { ranked.reuseSupported }, reuseAudioLanguages = ranked.reuseAudioLanguages),
+    updateState { it.copy(bestMatch = BestMatchSession(if (ranked.reuseSupported) ranked.orderedStartCandidates(memory = true) else ranked.rows, tried = listOf(source.id), playingId = source.id, reuseContext = mutable.value.sourceTitle?.let(::stateContextFor)?.takeIf { ranked.reuseSupported }, reuseAudioLanguages = ranked.reuseAudioLanguages),
         fallbackNotice = null, audioNotice = null, playingSource = source, openingSource = source) }
     openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = false, choice = SourceChoice.None)
 }
@@ -205,7 +205,7 @@ private fun ApplicationController.stateContextFor(card: Card): RankingContext? {
 }
 
 internal fun RankedSources.rememberedTarget(remembered: RememberedSource, local: Boolean): SourceCandidate? =
-    if (reuseSupported) reuseIds.firstOrNull()?.let { id -> rows.find { it.id == id } }
+    if (reuseSupported) orderedStartCandidates(memory = true).firstOrNull()
     else if (local) matchingSource(remembered) else null
 
 internal fun RankedSources.successorBestMatch(preferredHeight: Int?, complete: Boolean): SourceCandidate? =

@@ -63,7 +63,18 @@ internal fun rememberedTitle(card: Card): MediaIdentity {
     return if (card.identity.kind == "series" && parent?.kind == "series") parent else card.identity
 }
 
+private val imdbIdPattern = Regex("^tt\\d{1,16}$")
+
 internal fun sourceMemoryKey(profile: String, card: Card): String {
+    val title = rememberedTitle(card)
+    val imdb = title.id.takeIf(imdbIdPattern::matches)
+        ?: (if (card.parent_identity == null) card.identity.ids else emptyList())
+            .firstOrNull { it.namespace == "imdb" && imdbIdPattern.matches(it.value) }?.value
+        ?: title.ids.firstOrNull { it.namespace == "imdb" && imdbIdPattern.matches(it.value) }?.value
+    return "$profile\u001F${title.kind}:${imdb ?: title.id}"
+}
+
+private fun legacySourceMemoryKey(profile: String, card: Card): String {
     val title = rememberedTitle(card)
     return "$profile\u001F${title.kind}:${title.id}"
 }
@@ -119,15 +130,17 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
         runCatching { store.write(encoded) }
     }
 
-    fun entry(profile: String, card: Card): RememberedSource? = record.entries[sourceMemoryKey(profile, card)]
+    fun entry(profile: String, card: Card): RememberedSource? =
+        record.entries[sourceMemoryKey(profile, card)] ?: record.entries[legacySourceMemoryKey(profile, card)]
 
     fun remember(profile: String, card: Card, source: SourceCandidate) {
         if (!source.provider_id.durableSourceText()) return
         val key = sourceMemoryKey(profile, card)
+        val legacyKey = legacySourceMemoryKey(profile, card)
         val remembered = RememberedSource(source.provider_id,
-            source.audio_languages.map(String::trim).filter(String::isNotEmpty).distinct().take(MAX_LANGUAGES),
+            source.audio_languages.map(String::trim).filter { it.isNotEmpty() && languageCode(it) != null }.distinct().take(MAX_LANGUAGES),
             source.presentation?.provider_name?.takeIf { it.durableSourceText() }, source.presentation?.source_id?.takeIf { it.durableSourceText() })
-        val merged = record.entries - key + (key to remembered)
+        val merged = record.entries - key - legacyKey + (key to remembered)
         val entries = if (merged.size <= MAX_ENTRIES) merged
             else merged.entries.drop(merged.size - MAX_ENTRIES).associate { it.key to it.value }
         record = record.copy(entries = entries, lastManual = record.lastManual + (profile to remembered),
@@ -164,8 +177,9 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
 
     fun forget(profile: String, card: Card) {
         val key = sourceMemoryKey(profile, card)
-        if (key !in record.entries) return
-        record = record.copy(entries = record.entries - key)
+        val legacyKey = legacySourceMemoryKey(profile, card)
+        if (key !in record.entries && legacyKey !in record.entries) return
+        record = record.copy(entries = record.entries - key - legacyKey)
         persist()
     }
 
@@ -179,14 +193,21 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
     }
 }
 
-// The remembered add-on wins, then any other row in the remembered audio; a row with no matching audio is never a substitute.
+internal fun SourceCandidate.matchesPreferred(memory: RememberedSource): Boolean =
+    provider_id == memory.provider_id &&
+        (memory.source_id == null || presentation?.source_id == memory.source_id) &&
+        (memory.source_id != null || memory.provider_name == null || presentation?.provider_name.equals(memory.provider_name, ignoreCase = true))
+
+// The remembered add-on/supplier wins, then the same add-on, then any other row in the remembered audio; a row with no matching audio is never a substitute.
 internal fun RankedSources.matchingSource(memory: RememberedSource): SourceCandidate? {
     val eligible = rows.filterNot { it.failsHardFilter() }
+    val preferred = eligible.filter { it.matchesPreferred(memory) }
     val sameProvider = eligible.filter { it.provider_id == memory.provider_id }
     val wanted = memory.languages.mapNotNull(::languageCode).toSet()
-    return sameProvider.firstOrNull { it.speaks(wanted) }
+    return preferred.firstOrNull { it.speaks(wanted) }
+        ?: sameProvider.firstOrNull { it.speaks(wanted) }
         ?: eligible.firstOrNull { it.speaks(wanted) }
-        ?: if (wanted.isEmpty()) sameProvider.firstOrNull() else null
+        ?: if (wanted.isEmpty()) preferred.firstOrNull() ?: sameProvider.firstOrNull() else null
 }
 
 private fun SourceCandidate.speaks(wanted: Set<String>): Boolean =
@@ -210,7 +231,10 @@ internal fun ApplicationController.rememberSourceChoice() {
     val card = mutable.value.sourceTitle ?: return
     val source = mutable.value.playingSource ?: return
     if (card.identity.kind !in rememberedKinds) return
-    val language = mutable.value.playback?.selectedAudioLanguage
+    // Only stamp a probed audio language onto sources that declare audio languages;
+    // unmarked/multi suppliers (like VidLink) must stay unmarked so preferred-source reuse never self-rejects them on re-entry.
+    val declaredAudio = source.audio_languages.isNotEmpty()
+    val language = if (declaredAudio) mutable.value.playback?.selectedAudioLanguage?.takeIf { languageCode(it) != null } else null
     sourceMemory.remember(profile, card, source.copy(audio_languages = language?.let(::listOf)
         ?: source.audio_languages.takeIf { it.size == 1 }.orEmpty()))
 }

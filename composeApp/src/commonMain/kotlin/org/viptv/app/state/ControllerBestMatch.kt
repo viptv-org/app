@@ -9,6 +9,7 @@ import org.viptv.app.features.sources.CacheKind
 import org.viptv.app.features.sources.cacheStatus
 
 internal const val BEST_MATCH_GRACE_MILLIS = 2_500L
+internal const val PREFERRED_SOURCE_WAIT_MILLIS = 3_000L
 
 internal fun RankedSources.instantTarget(preferredHeight: Int?): SourceCandidate? =
     groups.bestMatches.mapNotNull { id -> rows.firstOrNull { it.id == id } }
@@ -18,9 +19,7 @@ internal fun RankedSources.instantTarget(preferredHeight: Int?): SourceCandidate
 internal fun ApplicationController.startBestMatch(ranked: RankedSources, target: SourceCandidate, context: RankingContext? = null, startOver: Boolean = false) {
     mutable.value.sourceTitle?.let(::completedDownloadFor)?.let { playDownload(it, startOver); return }
     val reuse = context?.takeIf { it.reuse.present && ranked.reuseSupported }
-    val ids = if (reuse != null) ranked.reuseIds.toSet()
-        else ranked.automaticIds?.toSet()
-    val rows = ranked.rows.filter { ids == null || it.id in ids }
+    val rows = ranked.orderedStartCandidates(reuse != null)
     val canExpand = local is PreferredSourceDiscovery || connection?.preferredSourceDiscoverySupported == true
     updateState { it.copy(bestMatch = BestMatchSession(rows, tried = listOf(target.id), playingId = target.id,
         reuseContext = reuse, reuseAudioLanguages = ranked.reuseAudioLanguages,
@@ -141,8 +140,7 @@ private fun ApplicationController.expandRememberedSources(session: BestMatchSess
                 updateState { it.copy(sources = ranked.rows, sourceGroups = ranked.groups, findingSources = false, screen = Screen.Sources) }
                 return@launch
             }
-            val allowed = if (ranked.reuseSupported) ranked.reuseIds else emptyList()
-            val after = session.copy(ranked = ranked.rows.filter { it.id in allowed }, expanded = true, reuseAudioLanguages = ranked.reuseAudioLanguages)
+            val after = session.copy(ranked = ranked.orderedStartCandidates(memory = true), expanded = true, reuseAudioLanguages = ranked.reuseAudioLanguages)
             val target = after.nextTarget()
             updateState { it.copy(sources = ranked.rows, sourceGroups = ranked.groups, findingSources = false) }
             if (target == null) { exhaustFallback(after); return@launch }

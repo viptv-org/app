@@ -51,7 +51,8 @@ internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseCont
                 event["streams"]?.jsonArray.orEmpty().forEach { stream ->
                     val value = stream.jsonObject
                     val id = value.getValue("id").jsonPrimitive.content
-                    found[id] = SourceCandidate(id, event["source"]?.jsonPrimitive?.content ?: "server",
+                    found[id] = SourceCandidate(id, value["source_addon_id"]?.jsonPrimitive?.contentOrNull
+                        ?: event["source"]?.jsonPrimitive?.content ?: "server",
                         value["name"]?.jsonPrimitive?.contentOrNull ?: value["title"]?.jsonPrimitive?.contentOrNull ?: "Source",
                         detail = value["detail"]?.jsonPrimitive?.contentOrNull
                             ?: value["description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }

@@ -302,8 +302,9 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
     val origin = before.screen.takeUnless { it in listOf(Screen.Details, Screen.Sources, Screen.Player) }
         ?: before.detailReturnScreen
     val keptDetail = before.detail?.takeIf { !before.detailShell && sameLookupIdentity(it.item.identity, card.parent_identity ?: card.identity) }
+    val resolvedTarget = try { keptDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
     val remembered = if (!manualSelection && before.preferences.rememberedSourceReuseEnabled())
-        before.selectedProfile?.let { sourceMemory.choice(it, card) } else null
+        before.selectedProfile?.let { profile -> resolvedTarget?.let { sourceMemory.choice(profile, it) } ?: sourceMemory.choice(profile, card) } else null
     releaseRemotePlayback()
     updateState { it.copy(detail = keptDetail, detailReturnScreen = origin, calendarEpisode = null, detailShell = false) }
     openSources(card, returnTo = Screen.Details, playTap = card.takeIf { keptDetail == null }, quiet = remembered != null, manualSelection = manualSelection, startOver = startOver,
@@ -350,9 +351,11 @@ private fun ApplicationController.resolveSourceTarget(card: Card, navigation: Lo
             return@launch
         }
         showSourceDetail(detail, card, target)
-        if (mutable.value.screen != Screen.Sources && reuse == null) return@launch
+        val activeReuse = reuse ?: if (!sourcesManualSelection && mutable.value.preferences.rememberedSourceReuseEnabled())
+            sourceMemory.choice(profile, target) else null
+        if (mutable.value.screen != Screen.Sources && activeReuse == null) return@launch
         // The controller's run, not the scope function: it cancels the job and sets `busy`.
-        this@resolveSourceTarget.run { discoverSources(target, reuse) }
+        this@resolveSourceTarget.run { discoverSources(target, activeReuse) }
     }
 }
 
@@ -425,10 +428,12 @@ private fun ApplicationController.loadSourceDetail(card: Card, navigation: Long,
         when {
             mutable.value.screen == Screen.Player -> { loadNextEpisode(); loadPlaybackSeason() }
             card.metadata_origin != detail.item.metadata_origin && (mutable.value.screen == Screen.Sources || reuse != null) -> {
-                openSources(target, returnTo = Screen.Details, playTap = mutable.value.playTapTitle, quiet = reuse != null, manualSelection = sourcesManualSelection,
+                val activeReuse = reuse ?: if (!sourcesManualSelection && mutable.value.preferences.rememberedSourceReuseEnabled())
+                    sourceMemory.choice(profile, target) else null
+                openSources(target, returnTo = Screen.Details, playTap = mutable.value.playTapTitle, quiet = activeReuse != null, manualSelection = sourcesManualSelection,
                     startOver = mutable.value.sourcesStartOver, forDownload = mutable.value.sourcesForDownload)
                 // The controller's run, not the scope function: it cancels the job and sets `busy`.
-                this@loadSourceDetail.run { discoverSources(target, reuse) }
+                this@loadSourceDetail.run { discoverSources(target, activeReuse) }
             }
         }
     }
@@ -512,12 +517,18 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             reuse = if (activeReuse != null) sourceMemory.context(profile, card) else SourceReuseContext())
         val preferences = mutable.value.preferences?.preferences
         val discoveryStarted = kotlin.time.TimeSource.Monotonic.markNow()
+        val preferredDiscovery = device is PreferredSourceDiscovery || remote?.preferredSourceDiscoverySupported == true
+        var preferredWaitElapsed = false
         coroutineScope {
             var started = false
             var latest: RankedSources? = null
 
             fun targetFor(ranked: RankedSources): SourceCandidate? {
-                val remembered = activeReuse?.let { if (ranked.reuseSupported) ranked.reuseIds.firstOrNull()?.let { id -> ranked.rows.find { it.id == id } } else if (device != null) ranked.matchingSource(it) else null }
+                val remembered = activeReuse?.let {
+                    if (ranked.reuseSupported) ranked.orderedStartCandidates(memory = true).firstOrNull()
+                    else if (device != null) ranked.matchingSource(it)
+                    else null
+                }
                 if (remembered != null || activeReuse != null) return remembered
                 val autoplay = startPlayback || !sourcesManualSelection && preferences?.source_selection == "best"
                 return if (autoplay) ranked.autoplayTarget() else null
@@ -529,8 +540,10 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
                 if (started || generation != operation || sourcesScrolled || sourcesManualSelection || sourceMemory.revision != memoryRevision) return
                 val early = if (activeReuse == null && !ranked.bestMatchFullyMatches && !discoveryComplete && targetFor(ranked) != null &&
                     discoveryStarted.elapsedNow().inWholeMilliseconds >= bestMatchGraceMillis) ranked.instantTarget(preferences?.max_quality_height) else null
-                val ready = if (activeReuse != null) !ranked.reuseSupported || ranked.reuseReady
-                    else ranked.bestMatchFullyMatches || early != null
+                val ready = if (activeReuse != null) {
+                    if (ranked.reuseSupported) ranked.sourcePageReady(memory = true, preferredOnly = !preferredWaitElapsed)
+                    else device != null && ranked.matchingSource(activeReuse)?.let { preferredWaitElapsed || it.matchesPreferred(activeReuse) } == true
+                } else ranked.bestMatchFullyMatches || early != null
                 if (!ready && !discoveryComplete) return
                 val target = early ?: targetFor(ranked) ?: return
                 started = true
@@ -545,14 +558,18 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
                     if (generation != operation) return@ProgressiveSourceRanking
                     updateState { state ->
                         val session = state.bestMatch?.takeIf { started }?.let { current ->
-                            val allowed = if (current.reuseContext != null && ranked.reuseSupported) ranked.reuseIds else ranked.automaticIds
-                            current.copy(ranked = ranked.rows.filter { allowed == null || it.id in allowed }, reuseAudioLanguages = ranked.reuseAudioLanguages)
+                            current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
                         }
                         state.copy(sources = ranked.rows, sourceGroups = ranked.groups, bestMatch = session)
                     }
                     if (!ranking.failed) consider(ranked)
                 })
             val grace = launch { delay(bestMatchGraceMillis); if (!ranking.failed) latest?.let(::consider) }
+            val preferredWait = if (activeReuse != null && !preferredDiscovery) launch {
+                delay(PREFERRED_SOURCE_WAIT_MILLIS)
+                preferredWaitElapsed = true
+                if (!ranking.failed) latest?.let(::consider)
+            } else null
             val observed: (SourcesOutcome) -> Unit = { outcome ->
                 phase = outcome.discoveryPhase ?: phase
                 if (generation == operation) updateState { it.copy(sourceProducers = producersLabelled(outcome.producers)) }
@@ -561,12 +578,13 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             val outcome = try {
                 device?.discoverSources(profile, card, context, observed) ?: requireNotNull(remote).sources(card, context.reuse, context.device, publish = observed)
             } catch (deadline: TimeoutCancellationException) {
-                grace.cancel(); ranking.finish(); throw deadline
+                grace.cancel(); preferredWait?.cancel(); ranking.finish(); throw deadline
             }
             phase = outcome.discoveryPhase ?: phase
             ranking.arrived(outcome.candidates)
             val finalRanking = ranking.finish()?.copy(discoveryPhase = phase)
             grace.cancel()
+            preferredWait?.cancel()
             discoveryComplete = true
             finalRanking?.let(::consider)
             if (generation != operation) return@coroutineScope

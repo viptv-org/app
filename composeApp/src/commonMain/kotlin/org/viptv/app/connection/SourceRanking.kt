@@ -18,7 +18,29 @@ data class SourceGroups(val bestMatches: List<String> = emptyList(), val bestMat
 @Immutable
 data class RankedSources(val rows: List<SourceCandidate>, val groups: SourceGroups = SourceGroups(), val bestMatchFullyMatches: Boolean = false,
     val reuseSupported: Boolean = false, val reuseIds: List<String> = emptyList(), val reuseReady: Boolean = false,
-    val automaticIds: List<String>? = null, val reuseAudioLanguages: Map<String, String> = emptyMap(), val reusePreferred: Boolean = false, val discoveryPhase: String? = null)
+    val automaticIds: List<String>? = null, val reuseAudioLanguages: Map<String, String> = emptyMap(), val reusePreferred: Boolean = false, val discoveryPhase: String? = null,
+    val reuseFullyMatches: Boolean = false, val reuseReadyDeclared: Boolean? = null)
+
+internal fun RankedSources.sourceStartIds(memory: Boolean): List<String> =
+    if (memory) if (reuseSupported) reuseIds else emptyList()
+    else automaticIds ?: listOfNotNull(groups.bestMatchId)
+
+internal fun RankedSources.orderedStartCandidates(memory: Boolean): List<SourceCandidate> {
+    val ids = if (memory) if (reuseSupported) reuseIds else emptyList() else automaticIds
+    if (ids == null) return rows
+    val byId = rows.associateBy { it.id }
+    return ids.mapNotNull(byId::get)
+}
+
+// Read only the server's readiness decision; never compare source ranking keys here.
+internal fun RankedSources.sourcePageReady(memory: Boolean, preferredOnly: Boolean = true): Boolean {
+    val ready = when {
+        memory && reuseReadyDeclared != null -> reuseReadyDeclared
+        memory -> if (preferredOnly) reuseReady else reuseReady || reuseFullyMatches
+        else -> bestMatchFullyMatches
+    }
+    return ready && sourceStartIds(memory).any { id -> rows.any { it.id == id } }
+}
 
 internal fun SourceCandidate.failsHardFilter(): Boolean = release_type == "cam" || three_d ||
     (delivery == "torrent" && seeders?.let { it < 5 } == true)
@@ -66,14 +88,16 @@ internal fun rankedSourcesResponse(response: JsonObject, candidates: List<Source
     val groups = if (supplied != null) SourceGroups.of(supplied.filter { it in rankedIds }, bestMatchId)
         else interimSourceGroups(ranked, bestMatchId)
     fun ids(key: String) = (response[key] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }?.filter { it in rankedIds }
+    val reusePreferred = response["source_reuse_preferred"]?.jsonPrimitive?.booleanOrNull == true
+    val reuseFullyMatches = response["source_reuse_fully_matches"]?.jsonPrimitive?.booleanOrNull == true
+    val reuseReadyDeclared = response["source_reuse_ready"]?.jsonPrimitive?.booleanOrNull
     return RankedSources(ranked, groups, bestMatchFullyMatches,
         response["source_reuse_supported"]?.jsonPrimitive?.booleanOrNull == true, ids("source_reuse_ids").orEmpty(),
-        response["source_reuse_ready"]?.jsonPrimitive?.booleanOrNull
-            ?: (response["source_reuse_preferred"]?.jsonPrimitive?.booleanOrNull == true && response["source_reuse_fully_matches"]?.jsonPrimitive?.booleanOrNull == true),
+        reuseReadyDeclared ?: (reusePreferred && reuseFullyMatches),
         ids("automatic_source_ids"), response.getValue("streams").jsonArray.mapNotNull { raw ->
             val row = raw.jsonObject
             row["reuse_audio_language"]?.jsonPrimitive?.contentOrNull?.let { row.getValue("id").jsonPrimitive.content to it }
-        }.toMap(), response["source_reuse_preferred"]?.jsonPrimitive?.booleanOrNull == true)
+        }.toMap(), reusePreferred, reuseFullyMatches = reuseFullyMatches, reuseReadyDeclared = reuseReadyDeclared)
 }
 
 internal fun sourceRankingRequest(candidates: List<SourceCandidate>, context: RankingContext): JsonObject = buildJsonObject {
