@@ -379,7 +379,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
 
 // A write that re-reads the profile already open republishes the content only: the Back stack, the settings page,
 // the account reads and the write in flight belong to the session, not to the snapshot.
-internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false) {
+internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boolean = false, refreshDiscovery: Boolean = false) {
     startSnapshot(value)
     updateState { next -> next.copy(busy = busy, profiles = value.profiles,
         profileManagement = value.profileManagement ?: next.profileManagement,
@@ -388,7 +388,7 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
         manageIntegrations = connection?.integrationManagementEnabled, accountAccess = null) }
     adoptSnapshot(value)
     val profile = mutable.value.selectedProfile
-    if (profile != null && mutable.value.discoveryMediaTypes == null) startDiscoveryMediaTypesRefresh(profile)
+    if (refreshDiscovery && profile != null && mutable.value.discoveryMediaTypes == null) startDiscoveryMediaTypesRefresh(profile)
     refreshCastSender()
 }
 

@@ -221,6 +221,7 @@ internal fun ApplicationState.keepShell(): ApplicationState = ApplicationState(
     simkl = simkl, linkedServicesProfile = linkedServicesProfile,
     addons = addons, addonLogos = addonLogos, enabledAddonIds = enabledAddonIds, plugins = plugins,
     preferences = preferences, preferencesError = preferencesError, browsingConfiguration = browsingConfiguration,
+    discoveryMediaTypes = discoveryMediaTypes,
     sourceIntegrations = sourceIntegrations, sourceIntegrationError = sourceIntegrationError,
     xtreamConnections = xtreamConnections, xtreamDefaultLive = xtreamDefaultLive, xtreamNotice = xtreamNotice,
     gateways = gateways, gatewaysError = gatewaysError, gatewayChecks = gatewayChecks, gatewayGrants = gatewayGrants,
