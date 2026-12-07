@@ -7,6 +7,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -23,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.jetbrains.skia.Bitmap
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.TapTargetMinimum
+import org.viptv.app.components.pointerHoldable
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.features.calendar.CalendarDates
@@ -49,6 +52,65 @@ class PointerAffordanceTest {
         assertEquals(PointerIcon.Hand, cursor(Modifier.pointerSelectable(true) {}))
         assertEquals(PointerIcon.Hand, cursor(Modifier.pointerToggleable(true) {}))
         assertNull(cursor(Modifier.pointerClickable(enabled = false) {}), "a disabled control keeps the arrow")
+    }
+
+    @Test fun theHoldableModifierSetsTheHandCursorAndTheMinimumTapTarget() = onEdt {
+        var captured: Modifier? = null
+        val scene = ImageComposeScene(120, 120, Density(1f)) {
+            ViptvTheme {
+                val modifier = Modifier.pointerHoldable("Hold", RoundedCornerShape(8.dp), onHoldStart = {}, onHoldEnd = {}) {}
+                captured = modifier
+                Box(modifier.size(20.dp))
+            }
+        }
+        try {
+            scene.render().close()
+            assertEquals(PointerIcon.Hand, cursor(assertNotNull(captured)))
+            val node = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
+                .first { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Hold" }
+            assertEquals(TapTargetMinimum.value, node.boundsInRoot.width)
+            assertEquals(TapTargetMinimum.value, node.boundsInRoot.height)
+        } finally { scene.close() }
+    }
+
+    @Test fun everyShapedPointerModifierShowsThePressOnTouch() = onEdt {
+        val shape = RoundedCornerShape(12.dp)
+        val variants: List<Pair<String, @androidx.compose.runtime.Composable () -> Modifier>> = listOf(
+            "clickable" to { Modifier.pointerClickable(shape = shape, hover = null) {} },
+            "clickable with indication" to { Modifier.pointerClickable(null, androidx.compose.foundation.LocalIndication.current, shape = shape) {} },
+            "selectable" to { Modifier.pointerSelectable(false, shape = shape) {} },
+            "toggleable" to { Modifier.pointerToggleable(false, shape = shape) {} },
+            "holdable" to { Modifier.pointerHoldable("Hold", shape, onHoldStart = {}, onHoldEnd = {}) {} },
+        )
+        for ((what, modifier) in variants) {
+            val scene = ImageComposeScene(100, 100, Density(1f)) {
+                ViptvTheme { Box(Modifier.fillMaxSize().background(Palette.background)) {
+                    Box(Modifier.size(80.dp).background(Palette.raised).then(modifier()))
+                } }
+            }
+            try {
+                val frames = Frames(scene)
+                val rest = frames.pixels().getColor(40, 40)
+                scene.sendPointerEvent(PointerEventType.Press, Offset(40f, 40f), type = androidx.compose.ui.input.pointer.PointerType.Touch)
+                assertNotEquals(rest, frames.pixels().getColor(40, 40), "$what shows the press on touch")
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun aFocusedShapedControlOnTouchDrawsNoFocusLayer() = onEdt {
+        val focus = androidx.compose.ui.focus.FocusRequester()
+        val scene = ImageComposeScene(100, 100, Density(1f)) {
+            ViptvTheme { Box(Modifier.fillMaxSize().background(Palette.background)) {
+                Box(Modifier.size(80.dp).background(Palette.raised).focusRequester(focus)
+                    .pointerClickable(shape = RoundedCornerShape(12.dp)) {})
+            } }
+        }
+        try {
+            val frames = Frames(scene)
+            val rest = frames.pixels().getColor(40, 40)
+            focus.requestFocus()
+            assertEquals(rest, frames.pixels().getColor(40, 40), "programmatic focus leaves the control unchanged on touch")
+        } finally { scene.close() }
     }
 
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
