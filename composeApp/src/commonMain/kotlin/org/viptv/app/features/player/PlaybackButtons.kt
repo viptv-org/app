@@ -39,8 +39,13 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     next: (() -> Unit)? = null, nextEnabled: Boolean = false,
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false,
     fill: Boolean = false, toggleFill: () -> Unit = {},
-    fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null) {
+    fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
+    menuOpenChanged: (Boolean) -> Unit = {}) {
     var speeds by remember { mutableStateOf(false) }
+    DisposableEffect(speeds) {
+        menuOpenChanged(speeds)
+        onDispose { if (speeds) menuOpenChanged(false) }
+    }
     val playPause: @Composable () -> Unit = {
         IconButton(onClick = toggle, pressedScale = Motion.control) {
             if (paused) Icon(painterResource(Res.drawable.ic_play_zip), "Play", Modifier.size(24.dp))
