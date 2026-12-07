@@ -144,7 +144,7 @@ private fun DesktopHeroActions(card: Card, resumeEpisode: Card?, play: (Card) ->
     val resumeCard = resumeEpisode ?: card.takeIf(::resuming)
     val progress = resumeCard?.progress
     val partway = resuming(resumeCard)
-    val remaining = if (partway) remainingMinutes(resumeCard ?: card) else null
+    val remaining = if (partway) remainingMinutesLabel(resumeCard ?: card) else null
     val pending = (resumeCard ?: card).isPlayPending()
     val mutations = LocalPendingMutation.current
     val mutationTarget = saveTarget(card)
@@ -246,11 +246,4 @@ private fun DesktopSourceSummaryPill(preview: DetailSourcePreview?, onClick: () 
         }
         Icon(Lucide.ChevronDown, null, Modifier.size(16.dp), tint = Palette.secondary)
     }
-}
-
-private fun remainingMinutes(card: Card): String? {
-    val progress = card.progress ?: 0.0
-    val runtime = card.metadata?.runtime_minutes ?: return null
-    val remaining = kotlin.math.round((1.0 - progress) * runtime)
-    return if (remaining > 0) "${remaining}m left" else "Almost done"
 }

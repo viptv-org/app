@@ -223,6 +223,8 @@ class DesktopDetailHeroUiTest {
             page.settle()
             val texts = page.allTexts()
             assertFalse(texts.any { it.contains("Always ask", ignoreCase = true) }, "never shows Always ask: $texts")
+            assertTrue("38m left" in texts, "shows whole-minute remaining label: $texts")
+            assertFalse(texts.any { it.contains(".0m left") }, "never shows decimal minutes: $texts")
             assertTrue("1080p" in texts, "shows quality badge: $texts")
             assertTrue("LordStreams · Best match" in texts, "shows provider and Best match: $texts")
 
