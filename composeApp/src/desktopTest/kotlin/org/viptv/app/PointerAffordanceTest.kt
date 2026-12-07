@@ -7,6 +7,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -94,6 +95,22 @@ class PointerAffordanceTest {
                 assertNotEquals(rest, frames.pixels().getColor(40, 40), "$what shows the press on touch")
             } finally { scene.close() }
         }
+    }
+
+    @Test fun aFocusedShapedControlOnTouchDrawsNoFocusLayer() = onEdt {
+        val focus = androidx.compose.ui.focus.FocusRequester()
+        val scene = ImageComposeScene(100, 100, Density(1f)) {
+            ViptvTheme { Box(Modifier.fillMaxSize().background(Palette.background)) {
+                Box(Modifier.size(80.dp).background(Palette.raised).focusRequester(focus)
+                    .pointerClickable(shape = RoundedCornerShape(12.dp)) {})
+            } }
+        }
+        try {
+            val frames = Frames(scene)
+            val rest = frames.pixels().getColor(40, 40)
+            focus.requestFocus()
+            assertEquals(rest, frames.pixels().getColor(40, 40), "programmatic focus leaves the control unchanged on touch")
+        } finally { scene.close() }
     }
 
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)

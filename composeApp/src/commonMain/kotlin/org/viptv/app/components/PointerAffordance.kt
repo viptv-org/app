@@ -33,6 +33,7 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -123,7 +124,7 @@ private class ShapedHighlightNode(
     override fun onAttach() {
         val asked = if (useLocalIndication) currentValueOf(LocalIndication) else fallback
         if (!currentValueOf(LocalPointerHover)) {
-            if (asked is IndicationNodeFactory) attached = delegate(asked.create(source))
+            if (asked is IndicationNodeFactory) attached = delegate(asked.create(WithoutFocus(source)))
             return
         }
         if (hover == null) return
@@ -187,6 +188,10 @@ private class ShapedHighlightNode(
             if (focused && focusLayer) drawOutline(outline, HoverFill.focusLayer)
         }
     }
+}
+
+private class WithoutFocus(source: InteractionSource) : InteractionSource {
+    override val interactions = source.interactions.filter { it !is FocusInteraction }
 }
 
 // A disabled control keeps the default arrow: the hand promises a click that will not happen.
