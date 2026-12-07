@@ -27,22 +27,28 @@ internal fun DiscoveryControls.availableTypes(): List<String> {
 internal fun DiscoveryControls.hasMediaType(type: String): Boolean =
     availableTypes().any { it.equals(type, ignoreCase = true) }
 
-internal fun DiscoveryControls.typeControl(): QueryControl? {
-    val types = availableTypes()
-    if (types.isEmpty()) return null
+internal fun DiscoveryControls.typeControl(fallbackType: String? = null): QueryControl? {
     val existing = controls.find { it.id == "type" }
-    if (existing?.maximum_selections == 0L) return null
+    val seen = LinkedHashSet<String>()
+    val types = mutableListOf<String>()
+    fun add(raw: String) {
+        val trimmed = raw.trim()
+        if (trimmed.isNotEmpty() && seen.add(trimmed.lowercase())) types += trimmed
+    }
+    availableTypes().forEach(::add)
+    fallbackType?.let(::add)
+    if (types.isEmpty()) return null
     val labels = existing?.choices.orEmpty()
         .filter { it.value.isNotBlank() && it.label.isNotBlank() }
         .associate { it.value.trim().lowercase() to it.label }
     val choices = types.map { value -> Choice(value, labels[value.lowercase()] ?: mediaTypeLabel(value)) }
-    return (existing ?: QueryControl(
+    return QueryControl(
         id = "type",
-        label = "Type",
+        label = existing?.label?.takeIf(String::isNotBlank) ?: "Type",
         kind = ControlKind.SINGLECHOICE,
         required = false,
         choices = choices,
-    )).copy(choices = choices)
+    )
 }
 
 internal fun mediaTypeLabel(kind: String): String = typeCopy(kind.trim()).first
@@ -64,6 +70,7 @@ internal fun BrowseQuery.withDefaultCatalog(controls: DiscoveryControls): Browse
     if (catalog != null) return this
     val candidates = controls.catalogs.filter { it.type.equals(type, ignoreCase = true) }
     val first = candidates.firstOrNull { candidate -> candidate.controls.none { it.required } }
+        ?: candidates.firstOrNull { candidate -> candidate.controls.none { it.required && it.defaultRequiredValue() == null } }
         ?: candidates.firstOrNull() ?: return this
     return copy(catalog = first.id, connection_id = first.connection_id).withRequiredDefaults(first)
 }

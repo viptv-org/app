@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.scene.ComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import org.viptv.app.components.FilterBar
+import org.viptv.app.components.TextSelect
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.DiscoveryCatalog
 import org.viptv.app.connection.DiscoveryControls
@@ -72,8 +74,8 @@ class TvFilterBarTest {
             TvBrowseScreen(posters, false, {}, controls = controls, query = browse.query,
                 filterChanged = browse.changed, multipleChanged = browse.multiple, applyQuery = browse.apply)
         }.use {
-            assertEquals(listOf("Catalog: Popular Movies", "Sort: Required", "Genre: Any", "Languages: Any", "Search: Any"), it.triggers(),
-                "one row of dropdown chips, the catalog first")
+            assertEquals(listOf("Catalog: Popular Movies", "Sort: Required", "Genre: Any", "Languages: Any"), it.triggers(),
+                "one row of dropdown chips, the catalog first, without Search")
             assertFalse(it.has("Filters"), "no Filters chip")
             assertFalse(it.has("Show results"), "no Show results step")
             it.capture("tv-browse-chips")
@@ -209,16 +211,16 @@ class TvFilterBarTest {
     }
 
     @Test fun tvTextPanelTakesFocusBackWhenTheKeyboardCloses() {
-        val browse = Browse().apply { query = query.withSelections("search", listOf("dune")) }
+        var value by mutableStateOf("dune")
         Page {
-            TvBrowseScreen(posters, false, {}, controls = controls, query = browse.query,
-                filterChanged = browse.changed, multipleChanged = browse.multiple, applyQuery = browse.apply)
+            FilterBar {
+                item(key = "filter") { TextSelect("Filter", value, { value = it }) }
+            }
         }.use {
-            it.focusChip("Catalog: Popular Movies")
-            repeat(5) { _ -> it.press(Key.DirectionRight) }
-            assertEquals("Search: dune", it.focusedChip())
+            it.focusChip("Filter: dune")
+            assertEquals("Filter: dune", it.focusedChip())
             it.press(Key.DirectionCenter)
-            assertTrue(it.panel("Search"))
+            assertTrue(it.panel("Filter"))
             assertTrue(it.focusedSearch(), "the field takes the focus when the panel opens")
 
             it.keyboardOpens()
@@ -231,11 +233,31 @@ class TvFilterBarTest {
             it.keyboardOpens()
             it.keyboardCloses()
             assertEquals("Any", it.focusedRow(), "Any takes focus back when the keyboard closes")
-            assertTrue(it.panel("Search"), "the panel stays open")
+            assertTrue(it.panel("Filter"), "the panel stays open")
 
             it.press(Key.Back)
-            assertFalse(it.panel("Search"), "Back closes the panel")
-            assertEquals("Search: dune", it.focusedChip(), "focus returns to the chip")
+            assertFalse(it.panel("Filter"), "Back closes the panel")
+            assertEquals("Filter: dune", it.focusedChip(), "focus returns to the chip")
+        }
+    }
+
+    @Test fun tvDiscoverShowsOnlyTypeCatalogAndGenreWithoutSearch() {
+        val discoverControls = controls.copy(media_types = listOf("movie", "series"))
+        val browse = Browse()
+        Page {
+            TvBrowseScreen(posters, false, {}, controls = discoverControls, query = browse.query,
+                filterChanged = browse.changed, multipleChanged = browse.multiple, applyQuery = browse.apply,
+                showType = true)
+        }.use {
+            assertEquals(listOf("Type: Movies", "Catalog: Popular Movies", "Genre: Any"), it.triggers(),
+                "TV Discover shows only Type, Catalog, and Genre in Stremio order")
+            assertFalse(it.has("Search: Any") || it.has("Sort: Required") || it.has("Free only"))
+            it.focusChip("Type: Movies")
+            it.press(Key.DirectionCenter)
+            assertTrue(it.panel("Type"))
+            it.focusRow("Series")
+            it.press(Key.DirectionCenter)
+            assertEquals(listOf("type=series"), browse.requests)
         }
     }
 

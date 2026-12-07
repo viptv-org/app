@@ -124,7 +124,7 @@ class DynamicCatalogTypesTest {
                 .sortedBy { it.boundsInRoot.top }.map { it.config.getOrNull(SemanticsProperties.Text).orEmpty().first().text }
 
             frames()
-            assertEquals(listOf("Type: Movies", "Catalog: Popular Movies", "Sort: Popular"), triggers())
+            assertEquals(listOf("Type: Movies", "Catalog: Popular Movies"), triggers())
 
             val typeTrigger = nodes().single { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == "Type: Movies" }
             assertTrue(typeTrigger.config[SemanticsActions.OnClick].action!!.invoke())
@@ -137,7 +137,7 @@ class DynamicCatalogTypesTest {
             assertEquals(listOf("type=anime"), changes)
             assertEquals("anime", query.type)
             assertEquals("aiometadata.anime.popular", query.catalog)
-            assertEquals(listOf("Type: Anime", "Catalog: Popular Anime", "Genre: Any", "Sort: Popular"), triggers())
+            assertEquals(listOf("Type: Anime", "Catalog: Popular Anime", "Genre: Any"), triggers())
 
             val catalogTrigger = nodes().single { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == "Catalog: Popular Anime" }
             assertTrue(catalogTrigger.config[SemanticsActions.OnClick].action!!.invoke())
