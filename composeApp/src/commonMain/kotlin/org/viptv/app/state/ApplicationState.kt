@@ -97,6 +97,7 @@ data class ApplicationState(
     val libraryPageError: String? = null,
     val browseQuery: BrowseQuery = BrowseQuery("movie"),
     val browseControls: DiscoveryControls? = null,
+    val discoveryMediaTypes: List<String>? = null,
     val browseCards: List<Card> = emptyList(),
     val browseNext: String? = null,
     val browseFailures: List<AddonFailure> = emptyList(),
@@ -229,8 +230,32 @@ internal fun ApplicationState.keepShell(): ApplicationState = ApplicationState(
     downloads = downloads, offline = offline,
 )
 
+internal val ApplicationState.availableDiscoveryTypes: List<String>
+    get() {
+        val seen = LinkedHashSet<String>()
+        val result = mutableListOf<String>()
+        fun add(raw: String) {
+            val trimmed = raw.trim()
+            if (trimmed.isNotEmpty() && seen.add(trimmed.lowercase())) result += trimmed
+        }
+        browseControls?.availableTypes()?.forEach(::add)
+        discoveryMediaTypes?.forEach(::add)
+        home?.rows.orEmpty().forEach { row -> row.pageQuery()?.type?.let(::add) }
+        return result
+    }
+
+internal fun ApplicationState.defaultDiscoverType(): String =
+    availableDiscoveryTypes.firstOrNull() ?: "movie"
+
 internal val ApplicationState.animeAvailable: Boolean
-    get() = browsingConfiguration?.profile?.browsing_plugin?.let { it == "simkl" } ?: true
+    get() {
+        val controls = browseControls
+        if (controls != null) return controls.hasMediaType("anime")
+        val knownTypes = discoveryMediaTypes
+        if (knownTypes != null) return knownTypes.any { it.equals("anime", ignoreCase = true) }
+        if (home?.rows.orEmpty().any { it.pageQuery()?.type.equals("anime", ignoreCase = true) }) return true
+        return browsingConfiguration?.profile?.browsing_plugin?.let { it == "simkl" } ?: true
+    }
 
 internal fun ApplicationState.detailsPending(): Boolean =
     detail == null && error == null && detailFailure == null && playTapTitle != null

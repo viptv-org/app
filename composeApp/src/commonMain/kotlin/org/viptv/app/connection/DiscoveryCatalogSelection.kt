@@ -2,16 +2,64 @@ package org.viptv.app.connection
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.viptv.engine.wire.Choice
+import org.viptv.engine.wire.ControlKind
+import org.viptv.engine.wire.QueryControl
 
 internal fun DiscoveryCatalog.selectionKey(): String =
     Json.encodeToString(listOf(connection_id ?: addon_id?.toString().orEmpty(), type, id))
 
-internal fun DiscoveryControls.selectedCatalog(query: BrowseQuery): DiscoveryCatalog? = catalogs.find {
-    it.id == query.catalog && it.connection_id == query.connection_id && it.type == query.type
+internal fun DiscoveryControls.availableTypes(): List<String> {
+    val seen = LinkedHashSet<String>()
+    val result = mutableListOf<String>()
+    fun add(raw: String) {
+        val trimmed = raw.trim()
+        if (trimmed.isNotEmpty() && seen.add(trimmed.lowercase())) result += trimmed
+    }
+    media_types.forEach(::add)
+    catalogs.forEach { add(it.type) }
+    if (result.isEmpty()) {
+        controls.find { it.id == "type" }?.choices.orEmpty().forEach { add(it.value) }
+    }
+    return result
 }
 
-internal fun DiscoveryControls.catalogSelection(key: String): DiscoveryCatalog? =
-    catalogs.find { it.selectionKey() == key } ?: catalogs.filter { it.id == key }.singleOrNull()
+internal fun DiscoveryControls.hasMediaType(type: String): Boolean =
+    availableTypes().any { it.equals(type, ignoreCase = true) }
+
+internal fun DiscoveryControls.typeControl(fallbackType: String? = null): QueryControl? {
+    val existing = controls.find { it.id == "type" }
+    val seen = LinkedHashSet<String>()
+    val types = mutableListOf<String>()
+    fun add(raw: String) {
+        val trimmed = raw.trim()
+        if (trimmed.isNotEmpty() && seen.add(trimmed.lowercase())) types += trimmed
+    }
+    availableTypes().forEach(::add)
+    fallbackType?.let(::add)
+    if (types.isEmpty()) return null
+    val labels = existing?.choices.orEmpty()
+        .filter { it.value.isNotBlank() && it.label.isNotBlank() }
+        .associate { it.value.trim().lowercase() to it.label }
+    val choices = types.map { value -> Choice(value, labels[value.lowercase()] ?: mediaTypeLabel(value)) }
+    return QueryControl(
+        id = "type",
+        label = existing?.label?.takeIf(String::isNotBlank) ?: "Type",
+        kind = ControlKind.SINGLECHOICE,
+        required = false,
+        choices = choices,
+    )
+}
+
+internal fun mediaTypeLabel(kind: String): String = typeCopy(kind.trim()).first
+
+internal fun DiscoveryControls.selectedCatalog(query: BrowseQuery): DiscoveryCatalog? = catalogs.find {
+    it.id == query.catalog && it.connection_id == query.connection_id && it.type.equals(query.type, ignoreCase = true)
+}
+
+internal fun DiscoveryControls.catalogSelection(key: String, type: String? = null): DiscoveryCatalog? =
+    catalogs.find { it.selectionKey() == key }
+        ?: catalogs.filter { it.id == key && (type == null || it.type.equals(type, ignoreCase = true)) }.singleOrNull()
 
 internal fun DiscoveryControls.missingRequired(query: BrowseQuery): List<String> =
     (selectedCatalog(query)?.controls ?: controls.takeIf { catalogs.isEmpty() }.orEmpty())
@@ -20,7 +68,7 @@ internal fun DiscoveryControls.missingRequired(query: BrowseQuery): List<String>
 
 internal fun BrowseQuery.withDefaultCatalog(controls: DiscoveryControls): BrowseQuery {
     if (catalog != null) return this
-    val candidates = controls.catalogs.filter { it.type == type }
+    val candidates = controls.catalogs.filter { it.type.equals(type, ignoreCase = true) }
     val first = candidates.firstOrNull { candidate -> candidate.controls.none { it.required } }
         ?: candidates.firstOrNull { candidate -> candidate.controls.none { it.required && it.defaultRequiredValue() == null } }
         ?: candidates.firstOrNull() ?: return this

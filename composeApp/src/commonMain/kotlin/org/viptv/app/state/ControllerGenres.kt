@@ -3,6 +3,7 @@ package org.viptv.app.state
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.GenreChoice
+import org.viptv.app.connection.availableTypes
 import org.viptv.app.connection.discoveryControls
 import org.viptv.app.connection.genreChoices
 import org.viptv.engine.wire.Scope
@@ -25,7 +26,12 @@ fun ApplicationController.loadHomeGenres() {
             device?.discoveryControls(profile, HOME_GENRE_TYPE) ?: remote?.discoveryControls(HOME_GENRE_TYPE) ?: return@launch
         } catch (error: CancellationException) { throw error } catch (_: Exception) { return@launch }
         if (local !== device || connection !== remote || mutable.value.selectedProfile != profile) return@launch
-        updateState { next -> next.copy(homeGenres = HomeGenres(profile, home, revision, controls.genreChoices(HOME_GENRE_TYPE))) }
+        updateState { next ->
+            next.copy(
+                homeGenres = HomeGenres(profile, home, revision, controls.genreChoices(HOME_GENRE_TYPE)),
+                discoveryMediaTypes = controls.availableTypes(),
+            )
+        }
     }
 }
 

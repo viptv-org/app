@@ -23,59 +23,21 @@ import org.viptv.app.connection.forCatalog
 import org.viptv.app.connection.selectedCatalog
 import org.viptv.app.connection.selectionKey
 import org.viptv.app.connection.selections
+import org.viptv.app.connection.typeControl
 import org.viptv.app.connection.withRequiredDefaults
 import org.viptv.app.state.Screen
-import org.viptv.engine.wire.Choice
 import org.viptv.engine.wire.ControlKind
 import org.viptv.engine.wire.QueryControl
 
 private val CHOICE_CONTROL_KINDS = setOf(ControlKind.SINGLECHOICE, ControlKind.MULTICHOICE)
 
-private fun discoverTypeLabel(kind: String): String = when (kind.lowercase()) {
-    "movie" -> "Movies"
-    "series" -> "Series"
-    "anime" -> "Anime"
-    "channel" -> "Channels"
-    "tv" -> "TV"
-    else -> kind.split('_', '-', ' ')
-        .filter(String::isNotBlank)
-        .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
-        .ifEmpty { kind }
-}
-
-private fun discoverTypeControl(controls: DiscoveryControls, query: BrowseQuery): QueryControl {
-    val existing = controls.controls.firstOrNull { it.id == "type" }
-    val choices = mutableListOf<Choice>()
-    val seen = HashSet<String>()
-    fun addChoice(value: String, label: String) {
-        val trimmed = value.trim()
-        if (trimmed.isEmpty() || !seen.add(trimmed)) return
-        choices += Choice(trimmed, label.ifBlank { discoverTypeLabel(trimmed) })
-    }
-    existing?.choices.orEmpty().forEach { addChoice(it.value, it.label) }
-    controls.media_types.forEach { addChoice(it, discoverTypeLabel(it)) }
-    controls.catalogs.forEach { addChoice(it.type, discoverTypeLabel(it.type)) }
-    addChoice(query.type, discoverTypeLabel(query.type))
-    if (choices.isEmpty()) {
-        addChoice("movie", discoverTypeLabel("movie"))
-        addChoice("series", discoverTypeLabel("series"))
-    }
-    return QueryControl(
-        id = "type",
-        label = existing?.label?.takeIf(String::isNotBlank) ?: "Type",
-        kind = ControlKind.SINGLECHOICE,
-        required = false,
-        choices = choices,
-    )
-}
-
 internal fun browseFacets(controls: DiscoveryControls?, query: BrowseQuery, showType: Boolean): List<QueryControl> {
     if (controls == null) return emptyList()
     val catalog = controls.selectedCatalog(query)
-    val peers = controls.catalogs.any { it.type == query.type }
+    val peers = controls.catalogs.any { it.type.equals(query.type, ignoreCase = true) }
     if (showType) {
         val result = mutableListOf<QueryControl>()
-        result += discoverTypeControl(controls, query)
+        controls.typeControl(query.type)?.let(result::add)
         if (!peers) {
             controls.controls.firstOrNull {
                 it.id == "catalog" && it.kind in CHOICE_CONTROL_KINDS && it.maximum_selections != 0L
@@ -133,11 +95,11 @@ internal fun BrowseFilterBar(controls: DiscoveryControls?, query: BrowseQuery, s
     changed: (String, String) -> Unit, multipleChanged: (String, List<String>) -> Unit, applyQuery: (BrowseQuery) -> Unit,
     catalogOpen: MutableState<Boolean>, modifier: Modifier = Modifier, gutter: Dp = 0.dp, down: FocusRequester? = null, extra: LazyListScope.() -> Unit = {}) {
     val facets = remember(controls, query, showType) { browseFacets(controls, query, showType) }
+    val typeFacet = remember(facets) { facets.firstOrNull { it.id == "type" } }
+    val otherFacets = remember(facets) { facets.filterNot { it.id == "type" } }
     val applied = remember(facets, query) { appliedFacets(facets, query) }
-    val peers = remember(controls, query.type) { controls?.catalogs?.filter { it.type == query.type }.orEmpty() }
+    val peers = remember(controls, query.type) { controls?.catalogs?.filter { it.type.equals(query.type, ignoreCase = true) }.orEmpty() }
     val catalog = controls?.selectedCatalog(query)
-    val typeFacet = facets.firstOrNull { it.id == "type" }
-    val otherFacets = if (typeFacet != null) facets.filterNot { it.id == "type" } else facets
     FilterBar(modifier, gutter, clear = if (applied.isNotEmpty()) ({ applyQuery(clearedFilters(query, catalog)) }) else null, down = down) {
         if (typeFacet != null) {
             item(key = "facet:${typeFacet.id}") {
@@ -147,12 +109,14 @@ internal fun BrowseFilterBar(controls: DiscoveryControls?, query: BrowseQuery, s
         }
         if (peers.isNotEmpty()) {
             item(key = "catalog") { CatalogSelect(peers, catalog, catalogOpen) { applyQuery(query.forCatalog(it)) } }
-            if (otherFacets.isNotEmpty()) item(key = "catalog:divider") { FilterDivider() }
+        }
+        if ((typeFacet != null || peers.isNotEmpty()) && otherFacets.isNotEmpty()) {
+            item(key = "catalog:divider") { FilterDivider() }
         }
         otherFacets.forEach { control ->
             item(key = "facet:${control.id}") {
                 QueryControlFilter(control, query.facetValues(control), { changed(control.id, it) }, { multipleChanged(control.id, it) },
-                    impliedAny = control.id != "type")
+                    impliedAny = true)
             }
         }
         extra()
