@@ -76,9 +76,14 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         val listState = rememberDetailListState(detail?.item)
         val desktop = !phone && !tablet
         val previewCard = detail?.let { heroEpisode ?: it.item }
-        if ((phone || desktop) && previewCard != null) DisposableEffect(previewCard.identity, previewCard.provider_id) {
-            previewSources?.invoke(previewCard)
-            onDispose { cancelSourcesPreview?.invoke() }
+        if ((phone || desktop) && previewCard != null) {
+            DisposableEffect(previewCard.identity, previewCard.provider_id, detail.episodes.isNotEmpty()) {
+                previewSources?.invoke(previewCard)
+                onDispose {}
+            }
+            DisposableEffect(Unit) {
+                onDispose { cancelSourcesPreview?.invoke() }
+            }
         }
         val episodesShown = detail != null && (!desktop && section == DetailSection.Episodes || desktop && seasons.isNotEmpty())
         val landing = if (!episodesShown) null
