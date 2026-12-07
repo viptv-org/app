@@ -38,4 +38,34 @@ class SourceReuseResponseTest {
         assertEquals(300, result.rows.size)
     }
 
+    @Test fun sourcePageReadyAndOrderedStartCandidatesMatchTvWebContract() {
+        val other = SourceCandidate("other-4k", "addon:other", "Other 4K", quality_height = 2160)
+        val preferred = SourceCandidate("pref-1080", "vsources:1", "VidLink 1080p", quality_height = 1080)
+        val rows = listOf(other, preferred)
+
+        // When source_reuse_ready is omitted (legacy server), preferredOnly requires both source_reuse_preferred and source_reuse_fully_matches.
+        val legacyNonPreferred = rankedSourcesResponse(
+            Json.parseToJsonElement("""{"streams":[{"id":"other-4k"},{"id":"pref-1080"}],"source_reuse_supported":true,"source_reuse_ids":["pref-1080","other-4k"],"source_reuse_preferred":false,"source_reuse_fully_matches":true,"automatic_source_ids":["other-4k","pref-1080"]}""").jsonObject,
+            rows,
+        )
+        assertFalse(legacyNonPreferred.sourcePageReady(memory = true, preferredOnly = true))
+        assertTrue(legacyNonPreferred.sourcePageReady(memory = true, preferredOnly = false))
+        // Server reuse_ids order must win over general ranked.rows order.
+        assertEquals(listOf("pref-1080", "other-4k"), legacyNonPreferred.orderedStartCandidates(memory = true).map { it.id })
+
+        val legacyPreferred = rankedSourcesResponse(
+            Json.parseToJsonElement("""{"streams":[{"id":"other-4k"},{"id":"pref-1080"}],"source_reuse_supported":true,"source_reuse_ids":["pref-1080","other-4k"],"source_reuse_preferred":true,"source_reuse_fully_matches":true}""").jsonObject,
+            rows,
+        )
+        assertTrue(legacyPreferred.sourcePageReady(memory = true, preferredOnly = true))
+
+        // Explicit source_reuse_ready=false stays unready even if preferred+fully_matches are true.
+        val serverNotReady = rankedSourcesResponse(
+            Json.parseToJsonElement("""{"streams":[{"id":"pref-1080"}],"source_reuse_supported":true,"source_reuse_ids":["pref-1080"],"source_reuse_ready":false,"source_reuse_preferred":true,"source_reuse_fully_matches":true}""").jsonObject,
+            listOf(preferred),
+        )
+        assertFalse(serverNotReady.sourcePageReady(memory = true, preferredOnly = true))
+        assertFalse(serverNotReady.sourcePageReady(memory = true, preferredOnly = false))
+    }
+
 }

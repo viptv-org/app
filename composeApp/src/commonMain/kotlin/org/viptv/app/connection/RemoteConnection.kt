@@ -216,6 +216,7 @@ open class RemoteConnection(
         val value = call("/api/bootstrap").jsonObject
         return withWorker {
             preferredSourceDiscoverySupported = value["preferred_source_discovery_supported"]?.jsonPrimitive?.booleanOrNull == true
+            sourceReuseSupported = preferredSourceDiscoverySupported
             castAppId = castReceiverAppId(value["cast"])
             reuseAudioLanguages.clear()
             providerAffinitySupported = true
