@@ -101,7 +101,10 @@ class CardMotionTest {
             Box(Modifier.fillMaxSize().padding(40.dp)) { MediaCard(card, width = 240, open = {}) }
         }
 
-    @Test fun aHoveredCardFadesItsPlayMarkerAndRingWithoutDimmingArtwork() = ui {
+    private fun brightness(argb: Int): Int =
+        ((argb ushr 16) and 0xFF) + ((argb ushr 8) and 0xFF) + (argb and 0xFF)
+
+    @Test fun aHoveredCardFadesItsPlayMarkerScrimAndRing() = ui {
         val scene = cardScene()
         try {
             scene.frames(2)
@@ -119,7 +122,9 @@ class CardMotionTest {
             val starting = scene.pixel(sample)
             scene.frames(10)
             val settled = scene.pixel(sample)
-            assertEquals(restingBackdrop, scene.pixel(backdrop), "Hover leaves artwork outside the play marker unchanged")
+            val hoveredBackdrop = scene.pixel(backdrop)
+            assertTrue(brightness(hoveredBackdrop) < brightness(restingBackdrop) && brightness(hoveredBackdrop) > 0,
+                "hover applies a subtle scrim over the artwork")
             assertNotEquals(rest, starting, "the play marker starts fading as soon as the pointer arrives")
             assertNotEquals(settled, starting, "the play marker is still on its way a few frames in")
 
@@ -130,6 +135,7 @@ class CardMotionTest {
             assertTrue(scene.tagged(MEDIA_CARD_HOVER_TAG).isEmpty(), "the play marker clears once the fade ends")
             assertTrue(scene.tagged(MEDIA_CARD_HOVER_RING_TAG).isEmpty(), "the ring clears with the play marker")
             assertEquals(rest, scene.pixel(sample), "the art returns to its resting appearance")
+            assertEquals(restingBackdrop, scene.pixel(backdrop), "the hover scrim clears once the fade ends")
         } finally { scene.close() }
     }
 
