@@ -59,6 +59,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
     val resume = remember(detail, continuing) { detailResume(detail, continuing) }
+    val heroItem = remember(detail, continuing) { detail?.let { detailItem(it, continuing) } }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)
     val seasonPicked = LocalDetailSeasonPicked.current
@@ -103,10 +104,11 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
             if (busy && !phone) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = gutter), color = Palette.accent) }
             detail?.let { value ->
                 item(key = "hero") {
-                    if (phone) PhoneDetailHero(value.item, sources, save, saved, heroEpisode, sourcePreview = sourcePreview, chooseSource = chooseSource,
+                    val item = heroItem ?: value.item
+                    if (phone) PhoneDetailHero(item, sources, save, saved, heroEpisode, sourcePreview = sourcePreview, chooseSource = chooseSource,
                         playFromStart = playFromStart, downloadEpisodes = value.episodes, downloadSeason = selected?.number)
                     else Box(Modifier.padding(bottom = 20.dp)) {
-                        DesktopDetailHero(value.item, sources, save, saved, playFromStart, chooseSource = chooseSource,
+                        DesktopDetailHero(item, sources, save, saved, playFromStart, chooseSource = chooseSource,
                             sourcePreview = sourcePreview, resumeEpisode = heroEpisode, downloadEpisodes = value.episodes, downloadSeason = selected?.number)
                     }
                 }
@@ -188,7 +190,8 @@ internal fun remainingMinutesLabel(card: Card): String? {
 
 internal fun detailExtras(detail: DetailSnapshot?, continuing: List<Card>): TvDetailExtras {
     if (detail == null) return TvDetailExtras()
-    val resume = detailResume(detail, continuing).heroEpisode(detail) ?: detail.item.takeIf(::resuming)
+    val item = detailItem(detail, continuing)
+    val resume = detailResume(detail, continuing).heroEpisode(detail) ?: item.takeIf(::resuming)
     return TvDetailExtras(resume = resume, resumeLabel = resume?.let(::heroPlayLabel),
         remaining = resume?.takeIf(::resuming)?.let(::remainingMinutesLabel), recommendations = detail.recommendations)
 }

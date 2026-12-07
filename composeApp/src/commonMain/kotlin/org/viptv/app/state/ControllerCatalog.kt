@@ -287,6 +287,9 @@ internal fun org.viptv.engine.wire.DetailSnapshot.withOpenedProgress(card: Card)
 
 fun ApplicationController.playTitle(card: Card) = playTitle(card, manualSelection = false)
 
+private fun ApplicationController.automaticBestMatch(manualSelection: Boolean): Boolean =
+    !manualSelection && mutable.value.preferences?.preferences?.source_selection == "best"
+
 private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean, startOver: Boolean = false, forDownload: Boolean = false) {
     if (card.unnumberedEpisode()) {
         updateState { it.copy(error = UNNUMBERED_EPISODE) }
@@ -305,9 +308,10 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
     val resolvedTarget = try { keptDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
     val remembered = if (!manualSelection && before.preferences.rememberedSourceReuseEnabled())
         before.selectedProfile?.let { profile -> resolvedTarget?.let { sourceMemory.choice(profile, it) } ?: sourceMemory.choice(profile, card) } else null
+    val quiet = remembered != null || automaticBestMatch(manualSelection)
     releaseRemotePlayback()
     updateState { it.copy(detail = keptDetail, detailReturnScreen = origin, calendarEpisode = null, detailShell = false) }
-    openSources(card, returnTo = Screen.Details, playTap = card.takeIf { keptDetail == null }, quiet = remembered != null, manualSelection = manualSelection, startOver = startOver,
+    openSources(card, returnTo = Screen.Details, playTap = card.takeIf { keptDetail == null }, quiet = quiet, manualSelection = manualSelection, startOver = startOver,
         forDownload = forDownload)
     if (keptDetail != null) {
         val target = try { sourceTarget(card, keptDetail) } catch (error: LocalFailure) {
@@ -353,7 +357,8 @@ private fun ApplicationController.resolveSourceTarget(card: Card, navigation: Lo
         showSourceDetail(detail, card, target)
         val activeReuse = reuse ?: if (!sourcesManualSelection && mutable.value.preferences.rememberedSourceReuseEnabled())
             sourceMemory.choice(profile, target) else null
-        if (mutable.value.screen != Screen.Sources && activeReuse == null) return@launch
+        val autoStart = activeReuse != null || automaticBestMatch(sourcesManualSelection)
+        if (mutable.value.screen != Screen.Sources && !autoStart) return@launch
         // The controller's run, not the scope function: it cancels the job and sets `busy`.
         this@resolveSourceTarget.run { discoverSources(target, activeReuse) }
     }
@@ -427,10 +432,12 @@ private fun ApplicationController.loadSourceDetail(card: Card, navigation: Long,
         showSourceDetail(detail, card, target)
         when {
             mutable.value.screen == Screen.Player -> { loadNextEpisode(); loadPlaybackSeason() }
-            card.metadata_origin != detail.item.metadata_origin && (mutable.value.screen == Screen.Sources || reuse != null) -> {
+            card.metadata_origin != detail.item.metadata_origin &&
+                (mutable.value.screen == Screen.Sources || reuse != null || automaticBestMatch(sourcesManualSelection)) -> {
                 val activeReuse = reuse ?: if (!sourcesManualSelection && mutable.value.preferences.rememberedSourceReuseEnabled())
                     sourceMemory.choice(profile, target) else null
-                openSources(target, returnTo = Screen.Details, playTap = mutable.value.playTapTitle, quiet = activeReuse != null, manualSelection = sourcesManualSelection,
+                val quiet = activeReuse != null || automaticBestMatch(sourcesManualSelection)
+                openSources(target, returnTo = Screen.Details, playTap = mutable.value.playTapTitle, quiet = quiet, manualSelection = sourcesManualSelection,
                     startOver = mutable.value.sourcesStartOver, forDownload = mutable.value.sourcesForDownload)
                 // The controller's run, not the scope function: it cancels the job and sets `busy`.
                 this@loadSourceDetail.run { discoverSources(target, activeReuse) }
@@ -506,7 +513,7 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
 
 private suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null) {
     val startPlayback = sourcesStartPlayback
-    val pickerHidden = reuse != null || startPlayback
+    var pickerHidden = reuse != null || startPlayback || automaticBestMatch(sourcesManualSelection)
     val memoryRevision = sourceMemory.revision
     val operation = generation
     try {
@@ -518,6 +525,7 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
         val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability).copy(
             reuse = if (activeReuse != null) sourceMemory.context(profile, card) else SourceReuseContext())
         val preferences = mutable.value.preferences?.preferences
+        pickerHidden = activeReuse != null || startPlayback || (!sourcesManualSelection && preferences?.source_selection == "best")
         val discoveryStarted = kotlin.time.TimeSource.Monotonic.markNow()
         val preferredDiscovery = device is PreferredSourceDiscovery || remote?.preferredSourceDiscoverySupported == true
         var preferredWaitElapsed = false
@@ -592,17 +600,17 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             finalRanking?.let(::consider)
             if (generation != operation) return@coroutineScope
             updateState { it.copy(torrentOnlySources = outcome.torrentOnlyProviders, sourceProducers = producersLabelled(outcome.producers)) }
-            if (pickerHidden && !started) updateState { it.copy(screen = Screen.Sources) }
+            if (pickerHidden && !started) updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         }
     } catch (_: TimeoutCancellationException) {
-        if (pickerHidden) updateState { it.copy(screen = Screen.Sources) }
+        if (pickerHidden) updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw LocalFailure(if (mutable.value.sources.isNotEmpty())
             "Some providers did not finish within a minute. Available sources are ready to play."
         else "Providers did not respond within a minute. Try again.")
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (pickerHidden) updateState { it.copy(screen = Screen.Sources) }
+        if (pickerHidden) updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw error
     } finally { if (generation == operation) updateState { it.copy(findingSources = false) } }
 }

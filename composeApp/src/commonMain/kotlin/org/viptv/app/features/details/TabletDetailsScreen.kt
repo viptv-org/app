@@ -43,6 +43,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
     val resume = remember(detail, continuing) { detailResume(detail, continuing) }
+    val heroItem = remember(detail, continuing) { detail?.let { detailItem(it, continuing) } }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)
     val seasonPicked = LocalDetailSeasonPicked.current
@@ -51,7 +52,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
         if (maxWidth < 800.dp) {
             DetailsScreen(detail, busy, error, back, play, save = save, saved = saved, open = open, loadPage = loadPage,
                 continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage,
-                playFromStart = playFromStart)
+                playFromStart = playFromStart, chooseSource = chooseSource)
             return@BoxWithConstraints
         }
         AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
@@ -62,7 +63,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxHeight().then(if (selected == null) Modifier.fillMaxWidth()
                 else Modifier.width(if (paneWidth >= 1100.dp) 560.dp else paneWidth * .5f))) {
-                detail?.item?.let { card ->
+                heroItem?.let { card ->
                     AsyncImage(card.landscape ?: card.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     Box(Modifier.fillMaxSize().background(Scrim.tabletDetailPane))
                     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.Bottom),
@@ -75,15 +76,16 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                 MediaMetadata(card, kindFirst = true)
                                 card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
                                 HeroStarring(card, 14.sp, 20.sp)
-                                Button(onClick = { play(heroEpisode ?: card) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(12.dp),
+                                val resumeCard = heroEpisode ?: card.takeIf(::resuming)
+                                Button(onClick = { play(resumeCard ?: card) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
                                     Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp)); Text(heroPlayLabel(heroEpisode), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.width(8.dp)); Text(heroPlayLabel(resumeCard), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 }
                                 HeroRestart(card, heroEpisode, playFromStart, fontSize = 15.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                                     FavoriteAction(card, saved, save)
-                                    org.viptv.app.features.downloads.TitleDownloadAction(card, detail.episodes, selected?.number,
+                                    org.viptv.app.features.downloads.TitleDownloadAction(card, detail!!.episodes, selected?.number,
                                         org.viptv.app.features.downloads.TitleDownloadStyle.Tablet)
                                 }
                             }
@@ -91,7 +93,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                         if (failures.isNotEmpty() && !busy) item(key = "addon-failure") {
                             AddonFailureNotice(failures, manageAddons, Modifier.padding(horizontal = 32.dp))
                         }
-                        if (detail.recommendations.isNotEmpty()) item(key = "related") { RelatedTitles(detail.recommendations, open, gutter = 32.dp) }
+                        if (detail!!.recommendations.isNotEmpty()) item(key = "related") { RelatedTitles(detail.recommendations, open, gutter = 32.dp) }
                     }
                 }
                 BackControl(back, Modifier.offset(x = 24.dp, y = 36.dp), glass = true)
