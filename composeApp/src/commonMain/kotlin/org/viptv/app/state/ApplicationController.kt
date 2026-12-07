@@ -115,6 +115,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playbackSeasonGeneration = 0L
     internal var sourceDetailJob: Job? = null
     internal var sourcePreviewSession: DetailSourcePreviewSession? = null
+    internal var sourcesDiscoveryComplete = false
     internal var sourcesScrolled = false
     internal var sourcesStartPlayback = false
     internal var sourcesManualSelection = false

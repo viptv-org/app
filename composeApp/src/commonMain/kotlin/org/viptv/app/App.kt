@@ -494,7 +494,7 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
         if (showingSources) sourceDrawerOpen = true
         val drawerShown = if (television) showingSources else showingSources || sourceDrawerOpen
         val detailsUnderDrawer = remember(showingSources) { !showingSources || state.sourceReturnScreen == Screen.Details }
-        if (!browser || detailsUnderDrawer) DetailsScreen(state.detail, state.busy && state.screen == Screen.Details || state.detailsPending(),
+        if (!browser || detailsUnderDrawer) DetailsScreen(state.detail, state.detailsBusy(),
             // A failed first load lands in state.error, which the page must show instead of drawing blank.
             (if (state.detail == null) state.detailFailure else null) ?: state.error.takeIf { state.detail == null || state.detailShell },
             // Under the drawer, the dialog's own Escape and dismissal close only the drawer.
@@ -515,7 +515,7 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
             focus = state.detailFocus,
             sourcePreview = state.detailSourcePreview,
             previewSources = controller::previewDetailSources,
-            cancelSourcesPreview = controller::cancelDetailSourcePreview,
+            cancelSourcesPreview = controller::releaseDetailSourcePreview,
             manageAddons = controller::openAddonsSettings,
             failures = state.detailFailures)
         if (drawerShown) {

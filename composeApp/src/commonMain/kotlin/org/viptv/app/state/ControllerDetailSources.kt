@@ -18,12 +18,26 @@ import org.viptv.engine.wire.SourceCandidate
 
 internal const val DETAIL_SOURCE_PREVIEW_DELAY_MILLIS = 400L
 internal const val DETAIL_SOURCE_PREVIEW_TIMEOUT_MILLIS = 180_000L
+internal val DETAIL_SOURCE_PREVIEW_SCREENS = setOf(Screen.Details, Screen.Sources, Screen.Player)
 
 fun ApplicationController.previewDetailSources(card: Card) {
     val profile = mutable.value.selectedProfile ?: return
     val target = resolveSourcePreviewTarget(card) ?: return
     val key = detailSourcePreviewKey(target, profile)
     if (sourcePreviewSession?.key == key) return
+    val state = mutable.value
+    if (sourcesDiscoveryComplete && !state.findingSources && !state.sourcesForDownload &&
+        state.sources.isNotEmpty() && state.sourceTitle != null &&
+        detailSourcePreviewKey(state.sourceTitle, profile) == key) {
+        cancelDetailSourcePreview()
+        sourcePreviewSession = DetailSourcePreviewSession(key)
+        updateState {
+            it.copy(detailSourcePreview = DetailSourcePreview(
+                rows = state.sources, groups = state.sourceGroups, producers = state.sourceProducers,
+                torrentOnly = state.torrentOnlySources, settled = true))
+        }
+        return
+    }
     cancelDetailSourcePreview()
     val session = DetailSourcePreviewSession(key)
     sourcePreviewSession = session
@@ -36,6 +50,10 @@ fun ApplicationController.previewDetailSources(card: Card) {
             throw error
         }
     }
+}
+
+fun ApplicationController.releaseDetailSourcePreview() {
+    if (mutable.value.screen !in DETAIL_SOURCE_PREVIEW_SCREENS) cancelDetailSourcePreview()
 }
 
 fun ApplicationController.cancelDetailSourcePreview() {
@@ -111,7 +129,7 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
 
 private fun ApplicationController.publishDetailSourcePreview(session: DetailSourcePreviewSession, preview: DetailSourcePreview) {
     if (sourcePreviewSession !== session) return
-    if (!session.adopted) {
+    if (!session.adopted || mutable.value.screen != Screen.Sources) {
         updateState { it.copy(detailSourcePreview = preview) }
         return
     }

@@ -301,7 +301,7 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
     val before = mutable.value
     val origin = before.screen.takeUnless { it in listOf(Screen.Details, Screen.Sources, Screen.Player) }
         ?: before.detailReturnScreen
-    val keptDetail = before.detail?.takeIf { !before.detailShell && sameLookupIdentity(it.item.identity, card.parent_identity ?: card.identity) }
+    val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(card) }
     val remembered = if (!manualSelection && before.preferences.rememberedSourceReuseEnabled())
         before.selectedProfile?.let { sourceMemory.choice(it, card) } else null
     releaseRemotePlayback()
@@ -468,7 +468,8 @@ internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boole
     }
     // A title-level series must never reach stream providers as S0E0.
     if (card.identity.kind == "series" && card.identity.episode == null) {
-        val detail = mutable.value.detail?.takeIf { !mutable.value.detailShell && it.item.identity == card.identity && it.item.provider_id == card.provider_id && it.item.metadata_origin == card.metadata_origin }
+        val detail = mutable.value.detail?.takeIf { !mutable.value.detailShell &&
+            (it.item.identity == card.identity && it.item.provider_id == card.provider_id && it.item.metadata_origin == card.metadata_origin || it.ownsCard(card)) }
         if (detail == null) { playTitle(card, manualSelection = !startPlayback, forDownload = forDownload); return }
         val target = try { sourceTarget(card, detail) } catch (error: LocalFailure) {
             updateState { it.copy(error = error.message) }; return
@@ -487,6 +488,7 @@ internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boole
 private fun ApplicationController.openSources(card: Card, returnTo: Screen, playTap: Card? = null, startPlayback: Boolean = false, quiet: Boolean = false,
     seed: DetailSourcePreview? = null, manualSelection: Boolean = false, startOver: Boolean = false, forDownload: Boolean = false) {
     sourcesScrolled = false
+    sourcesDiscoveryComplete = seed?.settled == true
     clearBestMatchSession()
     sourcesStartPlayback = startPlayback
     sourcesManualSelection = manualSelection || quiet && sourcesManualSelection
@@ -568,6 +570,7 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             val finalRanking = ranking.finish()?.copy(discoveryPhase = phase)
             grace.cancel()
             discoveryComplete = true
+            if (generation == operation) sourcesDiscoveryComplete = true
             finalRanking?.let(::consider)
             if (generation != operation) return@coroutineScope
             updateState { it.copy(torrentOnlySources = outcome.torrentOnlyProviders, sourceProducers = producersLabelled(outcome.producers)) }
@@ -666,7 +669,17 @@ private fun compatiblePublicIdentity(expected: MediaIdentity, actual: MediaIdent
     return claims(expected).all { (namespace, values) -> values.size == 1 && actualClaims[namespace] == values }
 }
 
+internal fun DetailSnapshot.ownsCard(card: Card): Boolean {
+    if (card.metadata_origin != null && item.metadata_origin != null && card.metadata_origin != item.metadata_origin) return false
+    val target = card.parent_identity ?: card.identity
+    if (sameLookupIdentity(item.identity, target)) return true
+    if (target.episode == null && target.kind == item.identity.kind && target.id == item.identity.id &&
+        (target.edition == null || item.identity.edition == null || target.edition == item.identity.edition)) return true
+    return episodes.any { sameLookupIdentity(it.identity, card.identity) }
+}
+
 internal fun ApplicationController.beginDetails() {
+    cancelDetailSourcePreview()
     cancelSourceDetail()
     updateState { previous ->
         val origin = previous.screen.takeUnless { it in listOf(Screen.Details, Screen.Sources, Screen.Player) }

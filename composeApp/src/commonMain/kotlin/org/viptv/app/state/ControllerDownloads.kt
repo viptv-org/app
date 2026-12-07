@@ -161,7 +161,7 @@ internal fun ApplicationController.playDownload(id: String, startOver: Boolean) 
     releasePlaybackSession()
     downloadReturn = returnTo
     downloadWatchNoted = null
-    val keptDetail = before.detail?.takeIf { !before.detailShell && sameLookupIdentity(it.item.identity, record.card.parent_identity ?: record.card.identity) }
+    val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(record.card) }
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
         error = null, playbackFailure = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = returnTo) }
     openSource(source, forceGateway = false, positionMillis = if (startOver) 0L else null, localCopy = id)

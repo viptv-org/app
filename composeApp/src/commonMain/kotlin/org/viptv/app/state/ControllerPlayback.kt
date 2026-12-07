@@ -126,6 +126,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     lastProgress=null
     completionSeen=false
     progressSavedAt=freshness.time.markNow()
+    sourcePreviewSession?.adopted = false
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
     updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
     armStartDeadline(input, source)
@@ -326,6 +327,7 @@ internal fun ApplicationController.cancelPlaybackStall() {
 
 fun ApplicationController.closePlayer() {
     val returnTo = closeDownloadScreen() ?: Screen.Sources
+    sourcePreviewSession?.adopted = false
     cancelSeekReopen()
     cancelLiveRecovery()
     job?.cancel()

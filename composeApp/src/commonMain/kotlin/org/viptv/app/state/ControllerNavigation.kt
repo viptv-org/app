@@ -32,7 +32,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         updateState { it.copy(busy = false) }
     }
     if (screen != Screen.Details) cancelDetailPaging()
-    if (screen !in listOf(Screen.Details, Screen.Sources, Screen.Player)) {
+    if (screen !in DETAIL_SOURCE_PREVIEW_SCREENS) {
         cancelDetailSourcePreview()
         cancelSourceDetail()
         if (mutable.value.playTapTitle != null || mutable.value.detailFailure != null || mutable.value.detailShell)
@@ -120,8 +120,10 @@ fun ApplicationController.backDetails() {
     generation++
     job?.cancel()
     val previous = mutable.value.detailHistory.lastOrNull()
-    if (previous != null) updateState { it.copy(detail = previous, detailHistory = it.detailHistory.dropLast(1), busy = false, error = null, detailRetryable = true, detailShell = false, pendingAction = null) }
-    else { updateState { it.copy(busy = false, pendingAction = null) }; returnTo(mutable.value.detailReturnScreen) }
+    if (previous != null) {
+        cancelDetailSourcePreview()
+        updateState { it.copy(detail = previous, detailHistory = it.detailHistory.dropLast(1), busy = false, error = null, detailRetryable = true, detailShell = false, pendingAction = null) }
+    } else { updateState { it.copy(busy = false, pendingAction = null) }; returnTo(mutable.value.detailReturnScreen) }
     rememberNavigation()
 }
 

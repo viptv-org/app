@@ -29,5 +29,7 @@ internal class DetailSourcePreviewSession(val key: String) {
 }
 
 internal fun detailSourcePreviewKey(card: Card, profile: String): String = listOf(profile, card.provider_id,
-    card.identity.kind, card.identity.id, card.identity.episode?.order.orEmpty(), card.identity.edition.orEmpty())
+    card.identity.kind, card.identity.id, card.identity.episode?.order.orEmpty(),
+    card.identity.episode?.season?.toString().orEmpty(), card.identity.episode?.episode?.toString().orEmpty(),
+    card.identity.edition.orEmpty())
     .joinToString("|")
