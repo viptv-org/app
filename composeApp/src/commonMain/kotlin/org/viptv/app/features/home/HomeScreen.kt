@@ -4,7 +4,6 @@ import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.components.pageGutter
-import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.state.RowSeeAll
 import org.viptv.app.state.owner
 import androidx.compose.foundation.layout.*
@@ -12,8 +11,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.LocalListRemoval
@@ -43,12 +40,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
             HomeStatus(home, error, busy, retry, navigate, Modifier, compact = compact)
             return@BoxWithConstraints
         }
-        val continueRow = home?.rows?.firstOrNull { it.id == CONTINUE_ROW }
-        var hoveredContinue by remember(home?.scope?.owner()) { mutableStateOf<String?>(null) }
-        val preview = hoveredContinue?.let { key -> continueRow?.cards?.firstOrNull { cardLookupKey(it) == key } }
-        val density = LocalDensity.current
-        var heroFloor by remember(home?.scope?.owner(), maxWidth, maxHeight, density) { mutableIntStateOf(0) }
-        val carousel = rememberHeroCarousel(home?.featured.orEmpty().ifEmpty { listOfNotNull(home?.hero) }, heroRotates && preview == null, home?.scope?.owner())
+        val carousel = rememberHeroCarousel(home?.featured.orEmpty().ifEmpty { listOfNotNull(home?.hero) }, heroRotates, home?.scope?.owner())
         val scale = if (television) maxWidth / 1920.dp else 1f
         val gutter = pageGutter(television, tablet, browser, maxWidth)
         val viewportHeight = maxHeight
@@ -57,18 +49,13 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
             if (busy && home != null) item(key = "refreshing") {
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = gutter), color = Palette.accent)
             }
-            // A preview replaces the featured hero and keeps its footprint, so the rows below never move under the pointer.
-            val heroForSlot = carousel.card?.let { preview ?: it }
-            if (heroForSlot != null) item(key = "hero") {
-                val hero = heroForSlot
-                val heroMin = remember(density, heroFloor) { with(density) { heroFloor.toDp() } }
-                Box(Modifier.fillMaxWidth().heightIn(min = heroMin)
-                    .onSizeChanged { heroFloor = maxOf(heroFloor, it.height) }) {
-                    if (!television && !tablet && !(compact && !desktopChrome)) hero?.landscape?.let { HomeBackdrop(it) }
+            val hero = carousel.card
+            if (hero != null) item(key = "hero") {
+                Box(Modifier.fillMaxWidth()) {
+                    if (!television && !tablet && !(compact && !desktopChrome)) hero.landscape?.let { HomeBackdrop(it) }
                     Box(Modifier.padding(start = if (television || tablet) 0.dp else gutter, end = if (television || tablet) 0.dp else gutter, top = if (television || tablet || browser) 0.dp else 12.dp)) {
                         Hero(hero, compact && !desktopChrome, television, open, play, tablet, navigate, browser, save, saved(hero),
-                            if (preview == null) carousel else null, viewportHeight = viewportHeight,
-                            label = if (preview != null) continueRow?.title ?: "Continue watching" else "Featured")
+                            carousel, viewportHeight = viewportHeight, label = "Featured")
                     }
                 }
             }
@@ -84,11 +71,7 @@ fun HomeScreen(home: HomeSnapshot?, television: Boolean, open: (Card) -> Unit, r
                         HomeCatalogRow(row, compact, television, Modifier,
                             { focused = it }, open, scale, tablet, browser, play, gutter = gutter, seeAllFor = seeAllFor, openSeeAll = openSeeAll,
                             entrance = entrance,
-                            more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id],
-                            hover = { card, inside ->
-                                val key = cardLookupKey(card)
-                                hoveredContinue = if (inside) key else hoveredContinue?.takeIf { it != key }
-                            })
+                            more = moreRow, appending = row.id in rowBusy, appendError = rowErrors[row.id])
                     }
                 }
             }

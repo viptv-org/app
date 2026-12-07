@@ -12,16 +12,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.HomeFilters
 import org.viptv.app.components.LocalHeaderPills
 import org.viptv.app.components.MediaMetadata
+import org.viptv.app.components.TitleLogo
 import org.viptv.app.format.providerText
 import org.viptv.app.components.TabletMinSide
 import org.viptv.app.resources.Res
@@ -61,7 +62,7 @@ internal fun TabletHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val (height, short) = tabletHeroFrame(maxWidth, viewportHeight)
         Box(Modifier.fillMaxWidth().height(height).testTag(TABLET_HERO_FRAME_TAG)) {
-            val art = card.landscape ?: card.poster
+            val art = (card.landscape ?: card.poster)?.takeIf { it.isNotBlank() }
             if (art == null) HeroArtworkFallback(Modifier.fillMaxSize())
             else BufferedArtwork(art, Modifier.fillMaxSize(), onReady = { carousel?.artworkReady(it) })
             Box(Modifier.fillMaxSize().background(Scrim.tabletHeroWide))
@@ -73,10 +74,24 @@ internal fun TabletHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, 
                 .widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 12.dp)) {
                 HeroCopyFade(card, Modifier.fillMaxWidth().weight(1f), Alignment.BottomStart) { shown ->
                     Column(verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 12.dp)) {
-                        if (shown.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(shown.logo), shown.title,
-                            Modifier.width(if (short) 200.dp else 300.dp).height(if (short) 88.dp else 130.dp),
-                            alignment = Alignment.CenterStart, contentScale = ContentScale.Fit)
-                        else Text(shown.title, fontSize = if (short) 26.sp else 32.sp, lineHeight = if (short) 30.sp else 38.sp, fontWeight = FontWeight.Bold)
+                        val logoUrl = shown.logo?.takeIf { it.isNotBlank() }
+                        TitleLogo(
+                            logo = logoUrl,
+                            title = shown.title,
+                            contentAlignment = Alignment.CenterStart,
+                            logoModifier = Modifier.width(if (short) 200.dp else 300.dp).height(if (short) 88.dp else 130.dp),
+                            logoAlignment = Alignment.CenterStart,
+                            contentScale = ContentScale.Fit,
+                        ) {
+                            Text(
+                                shown.title,
+                                fontSize = if (short) 26.sp else 32.sp,
+                                lineHeight = if (short) 30.sp else 38.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         MediaMetadata(shown)
                         shown.description.providerText()?.let { ClampedText(it, fontSize = if (short) 15.sp else 16.sp, lineHeight = if (short) 21.sp else 23.sp,
                             color = Palette.body, maxLines = if (short) 1 else 2) }

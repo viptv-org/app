@@ -48,7 +48,7 @@ import org.viptv.app.resources.bricolage
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.components.DesktopBreakpoints
 import org.viptv.app.components.BrandMark
-import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
@@ -115,7 +115,7 @@ internal fun DesktopTitleBar(
                 Row(Modifier.align(Alignment.Center).width(searchWidth).height(32.dp)
                     .hoverable(searchHover)
                     .onFocusChanged { searchFocused = it.hasFocus }
-                    .tvFocusOutline(searchFocused, 8.dp, darkGap = 2.dp, width = 2.dp)
+                    .insetFocusOutline(searchFocused, 8.dp, width = 2.dp)
                     .background(searchFill, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     DesktopChromeIcon(ChromeIcon.Search, Palette.text, Modifier.size(16.dp))
@@ -151,8 +151,8 @@ internal fun DesktopTitleBar(
         }
         Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             if (!simple) {
-                if (!mini) ChromeButton(ChromeIcon.Remote, "Watch on TV", Palette.text, cast)
-                if (!mini) ChromeButton(ChromeIcon.Remote, "TV remote", Palette.text, remote)
+                if (!mini && cast != null) ChromeButton(ChromeIcon.Remote, "Watch on TV", Palette.text, cast)
+                if (!mini && remote != null) ChromeButton(ChromeIcon.Remote, "TV remote", Palette.text, remote)
                 state.profiles.find { it.id == state.selectedProfile }?.let { profile ->
                     TitleBarHit("Switch profile", { navigate(Screen.Profiles) },
                         Modifier.padding(start = 4.dp, end = 8.dp), radius = 7.dp) {
@@ -187,7 +187,7 @@ private fun ChromeButton(icon: ChromeIcon, label: String, color: Color, onClick:
         responseSpec(), label = "Chrome button fill")
     Box(modifier.size(36.dp).semantics { contentDescription = label }
         .onFocusChanged { focused = it.isFocused }
-        .tvFocusOutline(focused, 8.dp)
+        .insetFocusOutline(focused, 8.dp, width = 2.dp)
         .background(fill, RoundedCornerShape(8.dp))
         .pointerClickable(interactionSource = interaction, enabled = onClick != null, onClickLabel = label, shape = RoundedCornerShape(8.dp), hover = null) { onClick?.invoke() },
         contentAlignment = Alignment.Center) {
@@ -203,7 +203,7 @@ private fun TitleBarHit(label: String, onClick: () -> Unit, modifier: Modifier =
     val fill by animateColorAsState(if (interactions.pointerHovered()) hover else Color.Transparent, responseSpec(), label = "Title bar fill")
     Box(modifier
         .onFocusChanged { focused = it.isFocused }
-        .tvFocusOutline(focused, radius, darkGap = 2.dp, width = 2.dp)
+        .insetFocusOutline(focused, radius, width = 2.dp)
         .background(fill, RoundedCornerShape(radius))
         .pointerClickable(interactionSource = interactions, indication = null, onClickLabel = label, onClick = onClick, shape = RoundedCornerShape(radius), hover = null),
         contentAlignment = Alignment.Center) { content() }

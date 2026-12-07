@@ -66,21 +66,23 @@ internal fun DesktopPasswordPanel(
             colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
             Text(if (busy) "Signing in…" else "Sign in", fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(8.dp))
         if (server.isBlank()) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                 Text("Forgot password?", color = Palette.text.copy(alpha = 0.4f), fontSize = 13.sp)
                 Text("Enter your server address first.", Modifier.padding(top = 2.dp), color = Palette.secondary, fontSize = 11.sp)
             }
-        } else Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-            Text("Forgot password?", Modifier.pointerClickable(onClick = {
-                val selected = remoteOriginOrNull(server)
-                if (selected == null) { serverError = SERVER_ADDRESS_ERROR; changeServer = true } else forgot(selected)
-            }), color = Palette.text, fontSize = 13.sp)
+        } else Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Text("Forgot password?", Modifier
+                .pointerClickable(shape = RoundedCornerShape(8.dp), onClick = {
+                    val selected = remoteOriginOrNull(server)
+                    if (selected == null) { serverError = SERVER_ADDRESS_ERROR; changeServer = true } else forgot(selected)
+                }).padding(horizontal = 10.dp, vertical = 6.dp), color = Palette.text, fontSize = 13.sp)
         }
-        Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
             Text(if (changeServer) "Hide server address" else "Use another server",
-                Modifier.pointerClickable { changeServer = !changeServer; serverError = null }, color = Palette.secondary, fontSize = 11.sp)
+                Modifier.pointerClickable(shape = RoundedCornerShape(8.dp)) { changeServer = !changeServer; serverError = null }
+                    .padding(horizontal = 10.dp, vertical = 6.dp), color = Palette.secondary, fontSize = 12.sp)
         }
         if (changeServer) AppTextField(server, { server = it; serverChanged(it); serverError = null }, Modifier.fillMaxWidth(),
             label = "HTTPS server address", isError = serverError != null, supportingText = { serverError?.let { Text(it) } },

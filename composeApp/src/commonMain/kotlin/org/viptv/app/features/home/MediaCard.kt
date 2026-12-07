@@ -3,6 +3,7 @@ package org.viptv.app.features.home
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -240,9 +241,14 @@ internal const val MEDIA_CARD_HOVER_RING_TAG = "media-card-hover-ring"
 
 @Composable
 private fun CardHoverPlay(modifier: Modifier) {
-    Box(modifier.testTag(MEDIA_CARD_HOVER_TAG), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(48.dp).background(Color.White.copy(alpha = .16f)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(20.dp), tint = Palette.text)
+    Box(modifier.background(Color.Black.copy(alpha = .28f)).testTag(MEDIA_CARD_HOVER_TAG), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = .58f))
+                .border(1.dp, Color.White.copy(alpha = .32f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(18.dp), tint = Palette.text)
         }
     }
 }

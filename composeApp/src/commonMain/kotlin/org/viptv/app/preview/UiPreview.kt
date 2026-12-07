@@ -78,7 +78,7 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                     PhoneHeader(current, PreviewData.profile, go)
                 Row(Modifier.weight(1f)) {
                     if (current !in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit, Screen.Player)) {
-                        if (tablet && current !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(current, PreviewData.profile, go) else if (desktop) SideNavigation(current, go)
+                        if (tablet && current !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(current, PreviewData.profile, go) else if (desktop) SideNavigation(current, navigate = go)
                     }
                     Box(Modifier.weight(1f)) {
                         when (current) {
