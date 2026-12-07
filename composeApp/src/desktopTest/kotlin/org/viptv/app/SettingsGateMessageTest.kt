@@ -16,6 +16,7 @@ import kotlin.test.*
 @OptIn(ExperimentalComposeUiApi::class)
 class SettingsGateMessageTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private var frameTime = 0L
 
     private val failure = "This action is not available for this profile."
