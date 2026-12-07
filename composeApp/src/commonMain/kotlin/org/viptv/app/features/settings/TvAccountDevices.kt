@@ -45,9 +45,6 @@ internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: S
         devices.forEachIndexed { index, device ->
             TvAccountDeviceRow(device, scale, if (index == 0) first else null, sidebar)
         }
-        if (snapshot?.can_sign_out_all == true) TvSettingsDisabledRow("Sign out of all devices", tvAccountManagedElsewhere, scale)
-        Text(tvAccountManagedElsewhere, Modifier.padding(top = 4.dp * scale), color = Palette.secondary,
-            fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp)
         if (error != null) Text(error, Modifier.padding(top = 4.dp * scale), color = Palette.danger,
             fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
         if (retryable && (error != null || snapshot == null && !busy)) {

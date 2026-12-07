@@ -75,7 +75,6 @@ internal fun stremioImportError(failure: Throwable, applying: Boolean, reviewing
         "stremio_storage_unavailable" -> return "Import storage is temporarily unavailable. Try again."
         "stremio_invalid_request" -> return "This import request could not be accepted. Start a new preview and try again."
         "secret_store_not_configured" -> return "The server needs encrypted add-on storage before importing configuration."
-        "account_session_required" -> return "This session can't add add-ons to your account. Continue without add-ons, or try again from VIPTV on the web."
         null -> when (failure.status) {
             401 -> return "Sign in again to continue."
             429 -> return "Too many requests. Wait a moment and try again."

@@ -52,14 +52,9 @@ class LiveEmptyStateTest {
     @Test fun whoMayChangeSourcesFollowsTheHouseholdOwner() {
         assertTrue(AccountAccess("owner", true).managesSources)
         assertFalse(AccountAccess("member", true).managesSources, "the capability is true for a member, the source write is not")
-        assertFalse(AccountAccess("device", false).managesSources, "a paired TV is refused by the server")
         assertFalse(AccountAccess("owner", false).managesSources, "the server says this session may not change the account")
-        assertTrue(AccountAccess("device", false).pairedDevice)
-        assertFalse(AccountAccess("member", false).pairedDevice)
-        assertFalse(AccountAccess("owner", true).pairedDevice)
         assertTrue(AccountAccess("member", true).member)
         assertFalse(AccountAccess("owner", true).member, "the owner never reads the member line")
-        assertFalse(AccountAccess("device", true).member)
     }
 
     @Test fun setupActionsOpenSettingsOnTheirOwnSection() = runBlocking<Unit> {
@@ -83,8 +78,8 @@ class LiveEmptyStateTest {
         val responses = listOf(
             Triple("""{"account":{"id":"1","username":"owner","name":"Owner","role":"owner"},"role":"owner","capabilities":{"manage_account":true}}""", AccountAccess("owner", true), true),
             Triple("""{"account":{"id":"2","username":"member","name":"Member","role":"member"},"role":"member","capabilities":{"manage_account":true}}""", AccountAccess("member", true), false),
-            Triple("""{"account":{"id":"1","username":"owner","name":"Owner","role":"owner"},"role":"device","capabilities":{"manage_account":false}}""", AccountAccess("device", false), false),
-            Triple("""{"account":{"id":"1","username":"owner","name":"Owner","role":"owner"},"role":"device"}""", AccountAccess("device", false), false),
+            Triple("""{"account":{"id":"1","username":"owner","name":"Owner","role":"owner"},"role":"owner","capabilities":{"manage_account":false}}""", AccountAccess("owner", false), false),
+            Triple("""{"account":{"id":"1","username":"owner","name":"Owner","role":"owner"},"role":"owner"}""", AccountAccess("owner", true), true),
         )
         for ((body, expected, mayManageSources) in responses) {
             val paths = EngineRequests<String>()

@@ -36,7 +36,6 @@ fun ApplicationController.deliverDeviceCode() {
     if (link.expired) { deviceLink.value = null; return }
     val current = mutable.value
     if (link.delivered || current.starting || current.screen in beforeProfile) return
-    if (!current.accountSession) { deviceLink.value = null; return }
     val origin = connection?.accountDashboardUrl?.trimEnd('/')
     if (current.localMode || origin == null || !origin.equals(link.origin, ignoreCase = true)) { deviceLink.value = null; return }
     deviceLink.value = link.delivered()
