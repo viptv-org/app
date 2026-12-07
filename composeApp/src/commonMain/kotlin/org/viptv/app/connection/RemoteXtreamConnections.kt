@@ -15,7 +15,7 @@ data class XtreamRefresh(val state: String, val error: String?) {
 data class XtreamConnection(val id: Long, val name: String, val scopes: XtreamScopes,
     val credentialsEncrypted: Boolean, val refresh: XtreamRefresh)
 
-internal const val xtreamManagedElsewhere = "Manage this from a signed-in phone, computer or the web dashboard."
+internal const val xtreamReadOnly = "Only the account owner can change connections."
 
 internal fun xtreamFailureMessage(code: String): String? = when (code) {
     "provider_credentials_rejected" -> "The provider rejected this login. Check the username, password and subscription."
@@ -32,7 +32,6 @@ internal fun xtreamFailureMessage(code: String): String? = when (code) {
     "provider_unavailable", "provider_response_interrupted" -> "The provider could not be reached. Try again."
     "provider_protocol_invalid", "provider_response_too_large" -> "The provider returned an unexpected response."
     "secret_store_not_configured" -> "This server cannot store credentials, so connections cannot be changed here."
-    "account_session_required" -> xtreamManagedElsewhere
     "catalog_unavailable" -> "This connection has no enabled content to sync."
     "source_configuration_changed" -> "This connection changed while saving. Refresh the list and try again."
     "invalid_catalog_query", "invalid_cursor" -> "Refresh the list and try again."

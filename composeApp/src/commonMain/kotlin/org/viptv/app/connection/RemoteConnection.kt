@@ -475,7 +475,6 @@ open class RemoteConnection(
         "parent_required" -> "Enter the household PIN to change this profile."
         "parent_pin_invalid" -> "Incorrect PIN. Try again."
         "owner_required" -> "Only the account owner can change household settings."
-        "account_session_required" -> "Manage this from a signed-in phone, computer or the web dashboard."
         else -> "This action is not available for this profile."
     }
 

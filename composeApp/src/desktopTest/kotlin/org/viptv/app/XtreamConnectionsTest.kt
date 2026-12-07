@@ -141,7 +141,7 @@ class XtreamConnectionsTest {
         } finally { remote.close() }
     }
 
-    @Test fun aPairedTelevisionIsToldToManageConnectionsElsewhere() = runBlocking {
+    @Test fun aRefusedListShowsTheServerRefusalOnce() = runBlocking {
         val remote = RemoteConnection("https://watch.example", store, HttpClient(MockEngine {
             respond("""{"error":"Use an account session.","error_code":"account_session_required"}""",
                 HttpStatusCode.Forbidden, headersOf(HttpHeaders.ContentType, "application/json"))
@@ -151,7 +151,7 @@ class XtreamConnectionsTest {
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
             controller.refreshXtreamConnections(); controller.job!!.join()
-            assertEquals(xtreamManagedElsewhere, controller.state.value.error)
+            assertEquals("This action is not available for this profile.", controller.state.value.error)
         } finally { remote.close() }
     }
 }

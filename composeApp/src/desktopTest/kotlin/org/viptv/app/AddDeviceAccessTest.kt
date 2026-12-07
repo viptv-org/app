@@ -56,32 +56,8 @@ class AddDeviceAccessTest {
         }
     }
 
-    @Test fun aPairedTelevisionIsOfferedNoAddADeviceRowAndKeepsSignOut() {
-        Host(role = "device").use { ui ->
-            ui.render()
-            assertFalse(ui.shows(addDeviceSection), "A device grant cannot approve a code: ${ui.texts()}")
-            assertTrue(ui.shows("Sign out"), "The TV keeps its way out")
-            assertFalse(ui.shows("Devices & sessions"), "The other account-session rows stay absent")
-            assertFalse(ui.shows("Password"))
-            assertFalse(ui.shows("Delete account"))
-        }
-    }
 
-    @Test fun thePairedTelevisionSectionNeverOpensThePage() {
-        Host(role = "device", entrySection = addDeviceSection).use { ui ->
-            ui.render()
-            assertFalse(ui.shows("Continue"), "No code entry for a device session")
-            assertTrue(ui.shows("Sign out"), "The fallback is the settings list, not a blank page: ${ui.texts()}")
-        }
-    }
 
-    @Test fun aDeviceSignInLinkIsDroppedOnAPairedTelevision() = withController("device") { controller ->
-        controller.mutable.value = controller.mutable.value.copy(screen = Screen.Home)
-        controller.offerDeviceCode(origin, code)
-        controller.deliverDeviceCode()
-        assertEquals(Screen.Home, controller.state.value.screen, "A paired TV does not open a page it cannot use")
-        assertNull(controller.deviceLink.value, "The link is consumed rather than retried")
-    }
 
     @Test fun aDeviceSignInLinkStillOpensThePageForAnAccountSession() = withController("member") { controller ->
         controller.mutable.value = controller.mutable.value.copy(screen = Screen.Home)
@@ -108,20 +84,9 @@ class AddDeviceAccessTest {
         } finally { scene.close() }
     }
 
-    @Test fun capturesSettingsForAPairedTelevisionAndForAnAccountSession() {
+    @Test fun capturesSettingsForAnAccountSession() {
         val directory = System.getenv("VIPTV_ADD_DEVICE_CAPTURE_DIR") ?: return
         File(directory).mkdirs()
-        Host(role = "device", television = true, width = 1920, height = 1080, entrySection = "Account").use { ui ->
-            ui.render(20)
-            assertTrue(ui.shows("Sign out"), "The TV account page draws: ${ui.texts()}")
-            assertFalse(ui.shows(addDeviceSection), "The TV account page has no approval row")
-            ui.capture(File(directory, "settings-tv-device-session.png"))
-        }
-        Host(role = "device", width = 390, height = 1400).use { ui ->
-            ui.render(20)
-            assertFalse(ui.shows(addDeviceSection))
-            ui.capture(File(directory, "settings-phone-device-session.png"))
-        }
         Host(role = "member", width = 390, height = 1400).use { ui ->
             ui.render(20)
             assertTrue(ui.shows(addDeviceSection))

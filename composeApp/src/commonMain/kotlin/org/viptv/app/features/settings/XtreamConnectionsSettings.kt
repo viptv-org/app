@@ -94,8 +94,9 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
                 fontSize = 14.sp, lineHeight = 21.sp, color = Palette.secondary)
         }
         notice?.let { item { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 13.sp, color = Palette.secondary) } }
-        if (!canManage) item { Text(requireNotNull(manageNote), fontSize = 13.sp, lineHeight = 19.sp, color = Palette.secondary) }
-        error?.let { item { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = Palette.danger) } }
+        settingsGateMessage(canManage, manageNote, error)?.let { (text, failure) ->
+            item { Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = if (failure) Palette.danger else Palette.secondary) }
+        }
         if (canManage) item {
             Button({ open(XtreamFormMode.Create, null) }, Modifier.fillMaxWidth().heightIn(min = 44.dp), enabled = !busy,
                 shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
@@ -106,7 +107,7 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
         if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
         if (connections == null) {
             if (!busy) item {
-                Text(if (error == null) "Connections are not loaded." else "Could not load connections.", color = Palette.secondary)
+                if (error == null) Text("Connections are not loaded.", color = Palette.secondary)
                 TextButton(request, enabled = !busy) { Text("Retry") }
             }
         } else {

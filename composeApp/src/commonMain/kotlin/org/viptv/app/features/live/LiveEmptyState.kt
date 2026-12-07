@@ -45,7 +45,6 @@ internal const val LiveNoSourceBody = "Add an IPTV connection with Xtream or M3U
 internal const val LiveSetUp = "Set up live TV"
 internal const val LiveAddons = "Add-ons"
 internal const val LiveMemberWho = "Only the household owner can set up live TV."
-internal const val LivePairedWho = "Manage live TV from a signed-in phone, computer or the web dashboard."
 internal const val LiveNoChannelsHeadline = "No channels came back."
 internal const val LiveNoChannelsBody = "This source is set up, but it isn't sending channels."
 internal const val LiveEmptyCategoryBody = "No channels here yet. Choose another category."
@@ -145,7 +144,6 @@ internal fun LiveNoSourcePage(television: Boolean, access: AccountAccess?, local
         val actions = local || access?.managesSources == true
         val who = when {
             local || access == null -> null
-            access.pairedDevice -> LivePairedWho
             access.member -> LiveMemberWho
             else -> null
         }

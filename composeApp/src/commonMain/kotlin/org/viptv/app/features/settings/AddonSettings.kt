@@ -95,7 +95,6 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                         else "Add-ons find the movies, series and channels you watch. Installed add-ons belong to this account; switches apply to the current profile.",
                         fontSize = 14.sp, lineHeight = 21.sp, color = Palette.secondary)
                     sessionNotice?.let { Text(it, color = Palette.danger) }
-                    if (!managementAvailable) Text("Add-on management is not available on this connection.", color = Palette.secondary)
                     if (compact && managementAvailable) {
                         Button(onClick = { installing = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                             shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
@@ -104,7 +103,9 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                     }
                     if (!compact && managementAvailable) AddonInstallForm(address, busy || installingPending, { install(address.text.toString().trim()) })
                     if (busy || (!inventoryLoaded && error == null)) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
-                    error?.let { Text(it, color = Palette.danger) }
+                    settingsGateMessage(managementAvailable, addonManagementUnavailable, error)?.let { (text, failure) ->
+                        Text(text, color = if (failure) Palette.danger else Palette.secondary)
+                    }
                     configureFailure?.let { (_, message) ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(message, color = Palette.danger, modifier = Modifier.weight(1f, fill = false))
@@ -149,3 +150,5 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
         }
     }
 }
+
+internal const val addonManagementUnavailable = "Add-on management is not available on this connection."
