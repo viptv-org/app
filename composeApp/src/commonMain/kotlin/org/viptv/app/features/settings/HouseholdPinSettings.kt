@@ -34,13 +34,14 @@ internal fun HouseholdPinSettings(snapshot: ProfileManagement?, busy: Boolean, e
         Text("Use a 4–8 digit PIN to protect leaving kids profiles. Turn off kids mode on all profiles before removing the PIN.",
             fontSize = 14.sp, lineHeight = 21.sp, color = Palette.secondary)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        error?.let { Text(it, color = Palette.danger) }
+        settingsGateMessage(canManage || snapshot == null, householdPinOwnerOnly, error)?.let { (text, failure) ->
+            Text(text, color = if (failure) Palette.danger else Palette.secondary)
+        }
         notice?.let { Text(it, color = Palette.secondary) }
         when {
             snapshot == null -> if (!busy) OutlinedButton(load) { Text("Retry the household PIN") }
             !canManage -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (configured) "A PIN is set." else "No PIN is set.", color = Palette.secondary)
-                Text(householdPinOwnerOnly, color = Palette.secondary)
             }
             snapshot.parent.restricted && !snapshot.parent.unlocked -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Enter the parent PIN to manage this household.", color = Palette.secondary)

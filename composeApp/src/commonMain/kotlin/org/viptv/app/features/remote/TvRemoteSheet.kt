@@ -3,7 +3,6 @@ package org.viptv.app.features.remote
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,17 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,9 +31,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.LocalPlatformContext
 import com.composables.icons.lucide.*
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.Button
 import org.viptv.app.components.ClampedText
@@ -46,6 +38,7 @@ import org.viptv.app.components.IconButton
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.pointerHoldable
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.rememberVizioSetupEngine
 import org.viptv.app.theme.Palette
@@ -235,37 +228,18 @@ private fun RemoteAppsRow(controller: TvRemoteController, chipset: String?) {
     }
 }
 
-private const val REMOTE_HOLD_THRESHOLD_MS = 220L
-
+@Composable
 private fun Modifier.remoteHoldKey(
     label: String,
     key: VizioRemoteKey,
     send: (VizioRemoteKey, VizioRemoteAction) -> Unit,
-): Modifier = semantics(mergeDescendants = true) {
-    contentDescription = label
-    role = Role.Button
-    onClick(label) { send(key, VizioRemoteAction.KEYPRESS); true }
-}.pointerInput(key, send) {
-    detectTapGestures(
-        onPress = {
-            coroutineScope {
-                var held = false
-                val holdJob = launch {
-                    delay(REMOTE_HOLD_THRESHOLD_MS)
-                    held = true
-                    send(key, VizioRemoteAction.KEYDOWN)
-                }
-                val released = try {
-                    tryAwaitRelease()
-                } finally {
-                    holdJob.cancel()
-                    if (held) send(key, VizioRemoteAction.KEYUP)
-                }
-                if (!held && released) send(key, VizioRemoteAction.KEYPRESS)
-            }
-        },
-    )
-}
+    shape: Shape = CircleShape,
+): Modifier = pointerHoldable(
+    onClickLabel = label,
+    shape = shape,
+    onHoldStart = { send(key, VizioRemoteAction.KEYDOWN) },
+    onHoldEnd = { send(key, VizioRemoteAction.KEYUP) },
+) { send(key, VizioRemoteAction.KEYPRESS) }
 
 @Composable
 private fun RemoteKeyRow(controller: TvRemoteController, onMore: () -> Unit, playing: Boolean,
@@ -286,7 +260,7 @@ private fun RemoteRoundHoldAction(
     key: VizioRemoteKey,
     sendAction: (VizioRemoteKey, VizioRemoteAction) -> Unit,
 ) {
-    Column(Modifier.clip(RoundedCornerShape(16.dp)).remoteHoldKey(label, key, sendAction)
+    Column(Modifier.clip(RoundedCornerShape(16.dp)).remoteHoldKey(label, key, sendAction, RoundedCornerShape(16.dp))
         .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(54.dp).clip(CircleShape).background(Palette.raised), contentAlignment = Alignment.Center) {

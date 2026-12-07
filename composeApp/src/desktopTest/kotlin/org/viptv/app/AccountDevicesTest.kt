@@ -87,7 +87,7 @@ class AccountDevicesTest {
                 accountDevices = kotlinx.serialization.json.Json.decodeFromString<AccountDevices>(accountFixture))
             controller.refreshAccountDevices(); controller.job?.join()
             assertNull(controller.state.value.accountDevices)
-            assertEquals("Manage this from a signed-in phone, computer or the web dashboard.", controller.state.value.error)
+            assertEquals("This action is not available for this profile.", controller.state.value.error)
             assertFalse(controller.state.value.devicesRetryable, "A refusal is never offered a retry")
         } finally { scope.cancel(); remote.close() }
     }

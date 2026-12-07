@@ -297,7 +297,7 @@ class LiveUiTest {
             frames(scene)
             val texts = nodes(scene).map(::text)
             assertTrue(texts.contains(LiveNoSourceHeadline))
-            assertFalse(texts.contains(LiveSetUp)); assertFalse(texts.contains(LiveMemberWho)); assertFalse(texts.contains(LivePairedWho))
+            assertFalse(texts.contains(LiveSetUp)); assertFalse(texts.contains(LiveMemberWho))
             assertNotEquals(LiveSetUp, focusedText(scene), "the navigation keeps focus while the identity loads")
             controller.mutable.value = controller.state.value.copy(accountAccess = AccountAccess("owner", true))
             frames(scene)
@@ -314,7 +314,6 @@ class LiveUiTest {
             assertTrue(texts.contains(LiveSetUp), "the owner gets the primary")
             assertTrue(texts.contains(LiveAddons), "the owner gets the secondary")
             assertFalse(texts.contains(LiveMemberWho), "the owner is never told to ask the household owner")
-            assertFalse(texts.contains(LivePairedWho))
         } finally { scene.close() }
     }
 
@@ -328,23 +327,9 @@ class LiveUiTest {
             assertFalse(texts.contains(LiveSetUp), "the capability is not the owner rule")
             assertFalse(texts.contains(LiveAddons))
             assertFalse(nodes(scene).any { it.config.contains(SemanticsActions.OnClick) }, "nothing in the block is an action")
-            assertFalse(texts.contains(LivePairedWho))
         } finally { scene.close() }
     }
 
-    @Test fun memberAndPairedSessionsGetTheWhoLineInsteadOfActions() {
-        for ((access, who) in listOf(AccountAccess("member", true) to LiveMemberWho, AccountAccess("device", false) to LivePairedWho)) {
-            val controller = liveController(livePage(), access = access)
-            val scene = liveScene(1280, 800, false, controller)
-            try {
-                frames(scene)
-                val texts = nodes(scene).map(::text)
-                assertTrue(texts.contains(who), "${access.role} sees the who line")
-                assertFalse(texts.contains(LiveSetUp), "${access.role} gets no primary")
-                assertFalse(texts.contains(LiveAddons), "${access.role} gets no secondary")
-            } finally { scene.close() }
-        }
-    }
 
     @Test fun desktopNoSourceSitsAtThePageInsetWithTheQuietSecondary() {
         val controller = liveController(livePage())
@@ -481,7 +466,7 @@ class LiveUiTest {
 
     @Test fun sourceIntegrationsIsAbsentWhenTheViewerCannotManageSources() {
         val controller = liveController(livePage("m3u:1" to "Playlist", reason = "The provider refused the stream.", availability = Availability.TEMPORARILYUNAVAILABLE),
-            access = AccountAccess("device", false))
+            access = AccountAccess("member", false))
         val scene = liveScene(1280, 800, false, controller)
         try {
             frames(scene)

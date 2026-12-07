@@ -85,7 +85,6 @@ class ParentRequiredStateTest {
         val copy = mapOf(
             "parent_pin_invalid" to "Incorrect PIN. Try again.",
             "owner_required" to "Only the account owner can change household settings.",
-            "account_session_required" to "Manage this from a signed-in phone, computer or the web dashboard.",
             "something_else" to "This action is not available for this profile.")
         for ((code, message) in copy) {
             val remote = RemoteConnection("https://watch.example", store, client {

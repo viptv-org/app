@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.state.*
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.addonLogo
-import org.viptv.app.connection.xtreamManagedElsewhere
+import org.viptv.app.connection.xtreamReadOnly
 
 @Composable
 internal fun SettingsRoute(state: ApplicationState, controller: ApplicationController, browser: Boolean, television: Boolean, compact: Boolean = false,
@@ -39,9 +39,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val ownerWrites = accountRole == "owner" || (state.accountIdentity != null && state.manageAccount)
     val integrationWrites = if (state.localMode) ownerWrites else state.managesOwnIntegrations
     val profileIntegrationWrites = if (state.localMode) ownerWrites else state.managesProfileIntegrations
-    val accountSession = state.accountSession
     val xtreamCanManage = integrationWrites
-    val xtreamManageNote = xtreamManagedElsewhere
+    val xtreamManageNote = xtreamReadOnly
     val logos = remember(remote) { remote?.let { connection -> AddonLogoSource { connection.addonLogo(it) } } }
     CompositionLocalProvider(LocalAddonLogos provides logos) {
     val escapeReturns = returnsToPlayer && (desktop || browser) && !television
@@ -56,7 +55,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         controller::installAddon, controller::toggleAddon, controller::removeAddon,
         { controller.navigate(Screen.Profiles) }, leave,
         state.profiles.find { it.id == state.selectedProfile }, controller::navigateBack, television,
-        initialSection = state.settingsEntrySection ?: if (browser && !compact && accountSession) "Devices" else null,
+        initialSection = state.settingsEntrySection ?: if (browser && !compact) "Devices" else null,
         page = state.settingsPage, pageChanged = controller::showSettingsPage,
         addonTarget = state.settingsAddonTarget,
         configurableAddons = state.configurableAddons,
@@ -87,15 +86,15 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         installWithCompletion = controller::installAddon,
         addonsRequested = if (browser) controller::refreshAddonConfiguration else null,
         accountAccessRequested = if (remote != null) controller::refreshAccountAccess else null,
-        householdPin = if (accountSession) ({ HouseholdPinSettings(state.parentSettings, state.busy, state.error,
+        householdPin = ({ HouseholdPinSettings(state.parentSettings, state.busy, state.error,
             state.parentSettingsNotice, state.parentSettingsSaved, controller::refreshParentControls,
-            controller::unlockParentControls, controller::changeParentPin, compact = compact, canManage = ownerWrites) }) else null,
-        password = if (accountSession) passwordPage else null,
-        deleteAccount = if (accountSession) controller.connection.takeUnless { state.localMode }?.let { _ -> { cancel: () -> Unit ->
+            controller::unlockParentControls, controller::changeParentPin, compact = compact, canManage = ownerWrites) }),
+        password = passwordPage,
+        deleteAccount = controller.connection.takeUnless { state.localMode }?.let { _ -> { cancel: () -> Unit ->
             DeleteAccountScreen(state.accountIdentity, state.parentSettings?.parent?.pin_configured,
                 state.busy, state.error, controller::refreshAccountDeletion, cancel,
                 controller::deleteAccount, compact = compact)
-        } } else null,
+        } },
         account = if (state.localMode) null else ({ AccountIdentityScreen(state.accountIdentity ?: state.accountDevices?.account,
             state.busy, state.error, controller::refreshAccounts, notice = state.passwordChangeNotice, compact = compact) }),
         sourceIntegrations = { first, sidebar, scale -> Column(verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
@@ -132,11 +131,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             else ProfilePreferencesSettings(section, state.preferences, state.busy, state.preferencesError ?: state.error,
                 controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile)
         },
-        devices = if (!state.localMode && accountSession) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
+        devices = if (!state.localMode) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
             controller::refreshAccountDevices, controller::signOutDevice, controller::signOutAllDevices, compact, if (compact) back else null,
             canSignOut = ownerWrites, retryable = state.devicesRetryable) }) else null,
-        addDevice = if (accountSession) ({ compact, changeConnection -> AddDeviceScreen(controller.connection.takeUnless { state.localMode }, compact,
-            deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }) else null,
+        addDevice = ({ compact, changeConnection -> AddDeviceScreen(controller.connection.takeUnless { state.localMode }, compact,
+            deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
         addonsManageable = integrationWrites, addonsProfileChangesAvailable = profileIntegrationWrites,
         addonsLoaded = state.addonsLoaded,
         addonLogos = state.addonLogos,
@@ -158,7 +157,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 state.parentSettingsNotice, state.parentSettingsSaved, controller::refreshParentControls,
                 controller::unlockParentControls, controller::changeKidsPolicy,
                 controller::changeProfileLeavePin, controller::openParentTitles,
-                openHouseholdPin = if (accountSession) ({ controller.showSettingsPage(SettingsPage("Household PIN")) }) else null, compact = compact)
+                openHouseholdPin = { controller.showSettingsPage(SettingsPage("Household PIN")) }, compact = compact)
             else ParentControlsNative({ controller.navigate(Screen.Profiles) }, compact = compact)
         },
         tvParental = ({ first: FocusRequester, sidebar: FocusRequester, scale: Float ->
@@ -172,7 +171,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 controller::unlockParentControls, controller::changeParentPin, controller::changeKidsPolicy,
                 controller::changeProfileLeavePin, controller::openParentTitles, first, sidebar, scale)
         }),
-        tvDevices = if (!state.localMode && accountSession) ({ first, sidebar, scale, back ->
+        tvDevices = if (!state.localMode) ({ first, sidebar, scale, back ->
             TvAccountDevices(state.accountDevices, state.busy, state.error, controller::refreshAccountDevices, scale, first, sidebar, back,
                 retryable = state.devicesRetryable)
         }) else null,

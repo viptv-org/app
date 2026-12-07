@@ -96,12 +96,13 @@ internal fun TvXtreamConnections(connections: List<XtreamConnection>?, defaultLi
         TvSettingsHeading(xtreamConnectionsSection, scale)
         Text("Connections belong to this account. Live, movie and series catalogues come from each one you enable.",
             color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
-        if (!canManage) Text(requireNotNull(manageNote), color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
         notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp) }
-        error?.takeIf { openId == null && !creating }?.let { Text(it, color = Palette.danger, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp) }
+        settingsGateMessage(canManage, manageNote, error)?.let { (text, failure) ->
+            Text(text, color = if (failure) Palette.danger else Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+        }
         val list = connections
         if (list == null) {
-            Text(if (busy) "Loading connections…" else "Could not load connections.", color = Palette.secondary, fontSize = (22 * scale).sp)
+            if (busy || error == null) Text(if (busy) "Loading connections…" else "Connections are not loaded.", color = Palette.secondary, fontSize = (22 * scale).sp)
             TvAction(Modifier.heightIn(min = 72.dp * scale).width(240.dp * scale), scale, requester = first, left = sidebar,
                 enabled = !busy, keepFocus = true, activate = request) { tint ->
                 Text("Retry", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
