@@ -40,7 +40,8 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false,
     fill: Boolean = false, toggleFill: () -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
-    menuOpenChanged: (Boolean) -> Unit = {}) {
+    menuOpenChanged: (Boolean) -> Unit = {},
+    toggleMute: (() -> Unit)? = null) {
     var speeds by remember { mutableStateOf(false) }
     DisposableEffect(speeds) {
         menuOpenChanged(speeds)
@@ -62,7 +63,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
         next?.let { IconButton(onClick = it, enabled = nextEnabled, pressedScale = Motion.control) { Icon(Lucide.SkipForward, "Next episode", Modifier.size(22.dp)) } }
     }
     val muteAction: @Composable () -> Unit = {
-        IconButton(onClick = { setVolume(if (volume == 0f) 1f else 0f) }, pressedScale = Motion.control) {
+        IconButton(onClick = { toggleMute?.invoke() ?: setVolume(if (volume == 0f) 1f else 0f) }, pressedScale = Motion.control) {
             Icon(if (volume == 0f) Lucide.VolumeX else Lucide.Volume2, "Mute or unmute", Modifier.size(22.dp))
         }
     }

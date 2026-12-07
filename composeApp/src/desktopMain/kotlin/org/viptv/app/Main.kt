@@ -13,6 +13,8 @@ import androidx.compose.ui.window.rememberWindowState
 import java.awt.Dimension
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.offMainRemoteFactory
+import org.viptv.app.features.player.DesktopPlayerKeyHost
+import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.SourceMemory
 import org.viptv.app.state.closeForExit
@@ -41,7 +43,9 @@ private fun launchApplication() = application {
             scope.launch { controller.closeForExit(3_000) { exitApplication() } }
         }
     }
-    DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible) {
+    val playerKeys = remember { DesktopPlayerKeyHost() }
+    DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible,
+        onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
         val base = remember { desktopDataDirectory() }
         LaunchedEffect(window) {
@@ -70,9 +74,11 @@ private fun launchApplication() = application {
         }
         val controls = DesktopWindowControls(minimize = { windowState.isMinimized = true }, maximize = maximize,
             close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen)
-        org.viptv.app.player.mpv.MpvWindow(window) {
-            DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",
-                titleBarArea = { bar -> DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })
+        CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {
+            org.viptv.app.player.mpv.MpvWindow(window) {
+                DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",
+                    titleBarArea = { bar -> DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })
+            }
         }
     }
 }
