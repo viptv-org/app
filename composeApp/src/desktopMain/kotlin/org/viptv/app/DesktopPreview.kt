@@ -1,7 +1,6 @@
 package org.viptv.app
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -27,7 +26,7 @@ internal fun launchUiPreview() = application {
         org.viptv.app.player.mpv.MpvWindow(this.window) {
         ViptvTheme(pointer = !phone) {
             Column {
-                if (!phone) WindowDraggableArea {
+                if (!phone) DesktopWindowDraggableArea {
                     DesktopTitleBar(ApplicationState(screen = screen, searchTerm = term, profiles = listOf(PreviewData.profile), selectedProfile = PreviewData.profile.id), false, { screen = it },
                         { term = it; screen = Screen.Search }, {}, { window.isMinimized = true },
                         { window.placement = if (window.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized },

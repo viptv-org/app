@@ -1,6 +1,5 @@
 package org.viptv.app
 
-import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
@@ -34,7 +33,7 @@ class DesktopTitleBarWindowDragTest {
             val state = rememberWindowState(position = WindowPosition(40.dp, 40.dp), size = DpSize(800.dp, 300.dp))
             DesktopAppWindow(::exitApplication, "VIPTV title-bar test", state, framed = true) {
                 ViptvTheme(pointer = true) {
-                    WindowDraggableArea {
+                    DesktopWindowDraggableArea {
                         DesktopTitleBar(ApplicationState(screen = Screen.Connect), false,
                             {}, {}, {}, {}, {}, { closes.incrementAndGet() }, Modifier,
                             onDoubleClick = { doubles.incrementAndGet() })
