@@ -124,9 +124,12 @@ class DetailsHeroResumeTest {
         suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun texts(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
-        fun clickable(text: String) = nodes().firstOrNull { node -> node.config.contains(SemanticsActions.OnClick) && text in texts(node) }
+        fun described(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        fun clickable(text: String) = nodes().firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) && (text in texts(node) || text in described(node))
+        }
         fun click(text: String) {
-            val node = assertNotNull(clickable(text), "\"$text\" is a button (${width}x$height): " + nodes().flatMap(::texts))
+            val node = assertNotNull(clickable(text), "\"$text\" is a button (${width}x$height): " + nodes().flatMap { texts(it) + described(it) })
             assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
         }
         suspend fun settle() { frames(); delay(200); frames() }
@@ -161,7 +164,7 @@ class DetailsHeroResumeTest {
     @Test fun desktopSourceAndRestartActionsUseTheContinuedEpisode() = onEdt {
         Details(1280, 800, firstPage).use { page ->
             page.settle()
-            page.click("Best match")
+            page.click("Choose source")
             assertScopedResume(page.played.single(), "desktop source pill")
             page.click("Play from the beginning")
             assertScopedResume(page.fromStart.single(), "desktop restart")
