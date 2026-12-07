@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -240,9 +241,10 @@ private fun Modifier.remoteHoldKey(
     label: String,
     key: VizioRemoteKey,
     send: (VizioRemoteKey, VizioRemoteAction) -> Unit,
-): Modifier = semantics {
+): Modifier = semantics(mergeDescendants = true) {
     contentDescription = label
     role = Role.Button
+    onClick(label) { send(key, VizioRemoteAction.KEYPRESS); true }
 }.pointerInput(key, send) {
     detectTapGestures(
         onPress = {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -44,6 +45,7 @@ class TvRemoteSheetUiTest {
             return if (queue.isEmpty()) complete() else queue.removeFirst()
         }
         override fun close() = Unit
+        fun keys(key: String) = operations.filter { it.first == "key" && it.second["key"]?.jsonPrimitive?.content == key }.map { it.second }
     }
 
     @Test fun theSheetShowsEveryControlAndSendsKeysOnceOnline() {
@@ -63,7 +65,26 @@ class TvRemoteSheetUiTest {
                 assertTrue(control in probe.contents(), "missing $control in ${probe.contents()}")
             }
             probe.click("OK")
-            probe.await("the OK key") { engine.operations.any { it.first == "key" && it.second["key"]?.jsonPrimitive?.content == "OK" } }
+            probe.await("the OK key") { engine.keys("OK").isNotEmpty() }
+            probe.frames()
+            assertEquals(listOf<String?>(null), engine.keys("OK").map { it["action"]?.jsonPrimitive?.content })
+        } finally { scene.close() }
+    }
+
+    @Test fun holdingAKeySendsKeyDownThenKeyUp() {
+        val engine = FakeEngine()
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}) { engine }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the connected sheet") { probe.has("Vizio TV") }
+            val at = probe.center("OK")
+            scene.sendPointerEvent(PointerEventType.Press, at)
+            probe.await("the OK key down") { engine.keys("OK").isNotEmpty() }
+            scene.sendPointerEvent(PointerEventType.Release, at)
+            probe.await("the OK key up") { engine.keys("OK").size == 2 }
+            assertEquals(listOf<String?>("KEYDOWN", "KEYUP"), engine.keys("OK").map { it["action"]?.jsonPrimitive?.content })
         } finally { scene.close() }
     }
 
@@ -244,6 +265,7 @@ class TvRemoteSheetUiTest {
         private fun contentAction(value: String) = nodes().firstOrNull { node ->
             node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true
         }
+        fun center(value: String) = assertNotNull(action(value), "No clickable \"$value\" in ${texts()}").boundsInRoot.center
         fun click(value: String) {
             val node = assertNotNull(action(value), "No clickable \"$value\" in ${texts()}")
             assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click \"$value\"")
