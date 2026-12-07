@@ -65,6 +65,25 @@ internal fun Modifier.tvCardFocusOutline(focused: Boolean, radius: Dp, scale: Fl
         CornerRadius((radius.toPx() - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
 }
 
+// Drawn strictly inside the control's bounds so scroll containers, clipped bars, and menus never slice the ring off.
+internal fun Modifier.insetFocusOutline(focused: Boolean, radius: Dp, width: Dp = 2.dp,
+    darkGap: Dp = 0.dp): Modifier = if (!focused) this else drawWithContent {
+    drawContent()
+    val w = width.toPx()
+    val g = darkGap.toPx()
+    val r = radius.toPx()
+    if (g > 0f) {
+        val innerOffset = w + g / 2f
+        val innerW = (size.width - 2f * innerOffset).coerceAtLeast(0f)
+        val innerH = (size.height - 2f * innerOffset).coerceAtLeast(0f)
+        drawRoundRect(Color.Black.copy(alpha = .72f), Offset(innerOffset, innerOffset),
+            Size(innerW, innerH), CornerRadius((r - innerOffset).coerceAtLeast(0f)), style = Stroke(g))
+    }
+    drawRoundRect(Color.White, Offset(w / 2f, w / 2f),
+        Size((size.width - w).coerceAtLeast(0f), (size.height - w).coerceAtLeast(0f)),
+        CornerRadius((r - w / 2f).coerceAtLeast(0f)), style = Stroke(w))
+}
+
 @Composable
 internal fun TvFocusSurface(focused: Boolean, radius: Dp, scale: Float, modifier: Modifier = Modifier,
     unfocused: Color = Palette.text.copy(alpha = .06f), content: @Composable () -> Unit) {

@@ -1,14 +1,21 @@
 package org.viptv.app.features.details
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +37,7 @@ import org.viptv.app.components.presentationBadges
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
 import org.viptv.engine.wire.Card
+import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.Button
 import org.viptv.app.state.saveTarget
@@ -45,25 +53,48 @@ internal fun DesktopDetailHero(card: Card, play: (Card) -> Unit, save: (Card) ->
     playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play, sourceLabel: String? = null,
     resumeEpisode: Card? = null, downloadEpisodes: List<Card> = emptyList(), downloadSeason: Long? = null) {
     val art = card.landscape ?: card.poster
-    Box(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 880.dp
+        val artWidth = ((maxWidth - 80.dp - 48.dp) * 0.50f).coerceIn(280.dp, 682.dp)
         art?.let { url ->
             AsyncImage(url, null, Modifier.matchParentSize().blur(60.dp), contentScale = ContentScale.Crop)
         }
         Box(Modifier.matchParentSize().background(Scrim.desktopDetail))
-        Row(Modifier.padding(horizontal = 40.dp, vertical = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(48.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                DesktopTitleArt(card)
-                DesktopMetaLine(card)
-                card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = (15 * 1.45).sp, color = Palette.body,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis) }
-                HeroStarring(card, 14.sp, 20.sp)
-                DesktopHeroActions(card, resumeEpisode, play, save, saved, playFromStart, chooseSource, sourceLabel, downloadEpisodes, downloadSeason)
+        if (stacked) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                art?.let { url ->
+                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                        .background(Palette.surface)) {
+                        BufferedArtwork(url, Modifier.fillMaxSize())
+                    }
+                }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    DesktopTitleArt(card)
+                    DesktopMetaLine(card)
+                    card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = (15 * 1.45).sp, color = Palette.body,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                    HeroStarring(card, 14.sp, 20.sp)
+                    DesktopHeroActions(card, resumeEpisode, play, save, saved, playFromStart, chooseSource, sourceLabel, downloadEpisodes, downloadSeason)
+                }
             }
-            art?.let { url ->
-                Box(Modifier.width(682.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
-                    .background(Palette.surface)) {
-                    BufferedArtwork(url, Modifier.fillMaxSize())
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(48.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    DesktopTitleArt(card)
+                    DesktopMetaLine(card)
+                    card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = (15 * 1.45).sp, color = Palette.body,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                    HeroStarring(card, 14.sp, 20.sp)
+                    DesktopHeroActions(card, resumeEpisode, play, save, saved, playFromStart, chooseSource, sourceLabel, downloadEpisodes, downloadSeason)
+                }
+                art?.let { url ->
+                    Box(Modifier.width(artWidth).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                        .background(Palette.surface)) {
+                        BufferedArtwork(url, Modifier.fillMaxSize())
+                    }
                 }
             }
         }
@@ -110,10 +141,18 @@ private fun DesktopHeroActions(card: Card, resumeEpisode: Card?, play: (Card) ->
     val pending = (resumeCard ?: card).isPlayPending()
     val mutations = LocalPendingMutation.current
     val mutationTarget = saveTarget(card)
+    val playInteractions = remember { MutableInteractionSource() }
+    val playFocused by playInteractions.collectIsFocusedAsState()
+    val saveInteractions = remember { MutableInteractionSource() }
+    val saveFocused by saveInteractions.collectIsFocusedAsState()
+    var sourceFocused by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                Button(onClick = { play(resumeCard ?: card) }, modifier = Modifier.width(250.dp).heightIn(min = 44.dp),
+                Button(onClick = { play(resumeCard ?: card) },
+                    modifier = Modifier.width(250.dp).heightIn(min = 44.dp)
+                        .insetFocusOutline(playFocused, 12.dp, width = 2.dp, darkGap = 1.5.dp),
+                    interactionSource = playInteractions,
                     shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 18.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Color(0xFF111113))) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,8 +175,11 @@ private fun DesktopHeroActions(card: Card, resumeEpisode: Card?, play: (Card) ->
                     }
                 }
             }
-            IconButton(onClick = { save(card) }, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
-                .background(Color.White.copy(alpha = 0.12f)).saveActionName(saved)) {
+            IconButton(onClick = { save(card) },
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
+                    .insetFocusOutline(saveFocused, 22.dp, width = 2.dp)
+                    .background(Color.White.copy(alpha = 0.12f)).saveActionName(saved),
+                interactionSource = saveInteractions) {
                 if (mutations.isPending(mutationTarget)) MutationSpinner(22.dp, scale = 1f)
                 else Icon(if (saved) Lucide.Check else Lucide.Plus, null, Modifier.size(22.dp), tint = Palette.text)
             }
@@ -146,7 +188,10 @@ private fun DesktopHeroActions(card: Card, resumeEpisode: Card?, play: (Card) ->
             HeroRestart(card, resumeEpisode, playFromStart)
         }
         MutationFailure(mutationTarget)
-        Row(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f))
+        Row(Modifier.heightIn(min = 36.dp)
+            .onFocusChanged { sourceFocused = it.isFocused }
+            .insetFocusOutline(sourceFocused, 10.dp, width = 2.dp)
+            .clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f))
             .pointerClickable(shape = RoundedCornerShape(10.dp)) { chooseSource(resumeCard ?: card) }.padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(sourceLabel ?: "Best match", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.text)

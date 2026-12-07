@@ -8,8 +8,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -42,7 +46,10 @@ internal fun SettingsLayout.railMetrics(): SettingsRailMetrics = when (this) {
 internal fun SettingsSidebar(selected: String, profile: Profile?, layout: SettingsLayout, sections: List<SettingsSection>,
     local: Boolean, profiles: () -> Unit, select: (String) -> Unit, signOut: () -> Unit) {
     val metrics = layout.railMetrics()
-    LazyColumn(Modifier.width(textChromeWidth(metrics.width)).fillMaxHeight().background(Palette.surface),
+    LazyColumn(Modifier.width(textChromeWidth(metrics.width)).fillMaxHeight().background(Palette.surface)
+        .drawBehind {
+            drawRect(Color.White.copy(alpha = .06f), Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height))
+        },
         contentPadding = PaddingValues(horizontal = metrics.horizontal, vertical = metrics.vertical),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -53,8 +60,9 @@ internal fun SettingsSidebar(selected: String, profile: Profile?, layout: Settin
                 .padding(horizontal = metrics.profileHorizontal, vertical = metrics.profileVertical),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProfileAvatar(profile, metrics.avatar, 10.dp)
-                Column {
-                    Text(profile?.name ?: "Profile", fontSize = metrics.rowLabelSize, fontWeight = FontWeight.SemiBold)
+                Column(Modifier.weight(1f)) {
+                    Text(profile?.name ?: "Profile", fontSize = metrics.rowLabelSize, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Switch profile", fontSize = 12.sp, color = Palette.secondary)
                 }
             }

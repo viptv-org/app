@@ -38,7 +38,7 @@ import org.viptv.app.components.listPageState
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.rememberPageRestore
-import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.features.home.MediaCard
@@ -87,7 +87,7 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
                     else (if (active) Palette.text else Color(0xFF202022)), responseSpec(), label = "Search tab fill")
                 Text(tab, Modifier
                     .onFocusChanged { focused = it.isFocused }
-                    .tvFocusOutline(focused, 18.dp, darkGap = 2.dp, width = 2.dp)
+                    .insetFocusOutline(focused, 18.dp, width = 2.dp, darkGap = if (active) 1.5.dp else 0.dp)
                     .background(fill, RoundedCornerShape(18.dp))
                     .pointerClickable(interactionSource = interactions, indication = null, onClickLabel = tab, shape = RoundedCornerShape(18.dp), hover = null) {
                         filterChanged(if (tab == "All") emptySet() else if (tab in filters) filters - tab else filters + tab) }

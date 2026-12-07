@@ -21,7 +21,7 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.components.pointerClickable
-import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -31,7 +31,7 @@ internal fun PlaybackTrackRow(primary: String, secondary: String?, selected: Boo
     var focused by remember { mutableStateOf(false) }
     val highlighted = selected && !pending
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp).onFocusChanged { focused = it.isFocused }
-        .tvFocusOutline(focused, 8.dp, width = 2.dp)
+        .insetFocusOutline(focused, 8.dp, width = 2.dp)
         .background(if (highlighted) Color.White.copy(alpha = .1f) else Color.Transparent, RoundedCornerShape(8.dp))
         .then(if (!enabled) Modifier.alpha(.5f).semantics { disabled() }
             else if (action) Modifier.pointerClickable(role = Role.Button, onClick = choose, shape = RoundedCornerShape(8.dp))

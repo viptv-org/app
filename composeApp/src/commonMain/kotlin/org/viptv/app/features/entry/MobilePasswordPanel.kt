@@ -68,7 +68,7 @@ internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
         Text("Forgot password?", color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
     TextButton(onClick = { editServer = !editServer; serverError = null }, modifier = Modifier.fillMaxWidth()) {
-        Text("Use another server", color = Palette.secondary, fontSize = 12.sp)
+        Text(if (editServer) "Hide server address" else "Use another server", color = Palette.secondary, fontSize = 12.sp)
     }
     if (editServer) AppTextField(server, { server = it; serverChanged(it); serverError = null }, Modifier.fillMaxWidth(),
         label = "HTTPS server address", isError = serverError != null, supportingText = { serverError?.let { Text(it) } },

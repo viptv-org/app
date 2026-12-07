@@ -25,6 +25,7 @@ import com.composables.icons.lucide.*
 import kotlinx.coroutines.launch
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.*
+import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.InlineRetryTile
 import org.viptv.app.components.LocalReducedMotion
@@ -72,7 +73,11 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
         Row(Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(0, entrance.animate), verticalAlignment = Alignment.CenterVertically) {
             Text(row.title, Modifier.weight(1f), fontSize = (if (television) 30 * scale else if (tablet) 20f else 18f).sp, lineHeight = (if (television) 36 * scale else if (tablet) 26f else 24f).sp, letterSpacing = (if (television) -0.3f * scale else if (tablet) -0.2f else -0.18f).sp, fontWeight = FontWeight.SemiBold)
             if (endCard != null && !television) {
-                Text("See all", Modifier.clip(RoundedCornerShape(6.dp))
+                var seeAllFocused by remember { mutableStateOf(false) }
+                Text("See all", Modifier
+                    .onFocusChanged { seeAllFocused = it.isFocused }
+                    .insetFocusOutline(seeAllFocused, 6.dp, width = 2.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .pointerClickable(role = androidx.compose.ui.semantics.Role.Button, shape = RoundedCornerShape(6.dp), onClick = { openSeeAll(endCard) })
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                     color = Palette.secondary, fontSize = (if (tablet) 15f else 14f).sp, fontWeight = FontWeight.Medium)
@@ -170,7 +175,11 @@ private fun RowMessageCard(width: Int, portrait: Boolean, retry: () -> Unit) {
 
 @Composable
 private fun CarouselArrow(forward: Boolean, enabled: Boolean, move: () -> Unit) {
-    Box(Modifier.pointerClickable(enabled = enabled, onClick = move, shape = CircleShape), contentAlignment = Alignment.Center) {
+    var focused by remember { mutableStateOf(false) }
+    Box(Modifier
+        .onFocusChanged { focused = it.isFocused }
+        .insetFocusOutline(focused, 14.dp, width = 2.dp)
+        .pointerClickable(enabled = enabled, onClick = move, shape = CircleShape), contentAlignment = Alignment.Center) {
         Box(Modifier.size(28.dp).clip(CircleShape).border(1.dp, Palette.raised, CircleShape), contentAlignment = Alignment.Center) {
             Icon(if (forward) Lucide.ChevronRight else Lucide.ChevronLeft,
                 if (forward) "Next items" else "Previous items", Modifier.size(16.dp),

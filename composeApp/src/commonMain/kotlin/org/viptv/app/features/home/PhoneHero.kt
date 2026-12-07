@@ -14,9 +14,10 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Play
 import com.composables.icons.lucide.Plus
@@ -24,6 +25,7 @@ import com.composables.icons.lucide.Check
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.components.TitleLogo
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
@@ -41,7 +43,7 @@ internal fun PhoneHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, s
     Box(Modifier.fillMaxWidth().height(470.dp).clip(RoundedCornerShape(16.dp)).background(Palette.surface)) {
         // The artwork and scrim are static while the list scrolls: composite them once and translate the cached layer.
         Box(Modifier.fillMaxSize()) {
-            val art = card.landscape ?: card.poster
+            val art = (card.landscape ?: card.poster)?.takeIf { it.isNotBlank() }
             if (art == null) HeroArtworkFallback(Modifier.fillMaxSize())
             else BufferedArtwork(art, Modifier.fillMaxSize(), onReady = { carousel?.artworkReady(it) })
             Box(Modifier.fillMaxSize().background(Scrim.phoneHero))
@@ -51,8 +53,25 @@ internal fun PhoneHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, s
             HeroCopyFade(card, Modifier.fillMaxWidth().weight(1f), Alignment.BottomCenter) { shown ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (shown.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(shown.logo), shown.title, Modifier.width(180.dp).heightIn(min = 100.dp), contentScale = ContentScale.Fit, alignment = Alignment.BottomCenter)
-                    else Text(shown.title, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+                    val logoUrl = shown.logo?.takeIf { it.isNotBlank() }
+                    TitleLogo(
+                        logo = logoUrl,
+                        title = shown.title,
+                        contentAlignment = Alignment.BottomCenter,
+                        logoModifier = Modifier.width(180.dp).heightIn(min = 100.dp, max = 120.dp),
+                        logoAlignment = Alignment.BottomCenter,
+                        contentScale = ContentScale.Fit,
+                    ) {
+                        Text(
+                            shown.title,
+                            fontSize = 28.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     MediaMetadata(shown, fontSize = 13f, lineHeight = 19f)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { play(shown) }, modifier = Modifier.weight(1f).heightIn(min = 46.dp),

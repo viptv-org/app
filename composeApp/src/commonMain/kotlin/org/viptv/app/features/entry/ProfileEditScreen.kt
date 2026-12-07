@@ -2,8 +2,11 @@ package org.viptv.app.features.entry
 
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -11,6 +14,7 @@ import org.viptv.app.connection.Profile
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
+import org.viptv.app.theme.Palette
 
 @Composable
 fun ProfileEditScreen(
@@ -34,35 +38,50 @@ fun ProfileEditScreen(
     var newPin by remember(profile?.id) { mutableStateOf("") }
     var confirmingDelete by remember(profile?.id) { mutableStateOf(false) }
     var pickingAvatar by remember(profile?.id) { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-        BackControl(back, Modifier.align(androidx.compose.ui.Alignment.TopStart).offset(x = 24.dp, y = 24.dp), desktop = true)
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
-            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
-        Text("Edit profile", style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(16.dp))
-        ProfileAvatar(profile, 88.dp, 18.dp)
-        TextButton(onClick = { pickingAvatar = true }) { Text("Change avatar") }
-        AppTextField(name, { name = it }, label = "Name")
-        if (profile.requiresLocalPin(pinAvailable)) AppTextField(oldPin, { if (it.length <= 8 && it.all(Char::isDigit)) oldPin = it },
-            label = "Current PIN", visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code")
-        if (pinAvailable) { AppTextField(newPin, { if (it.length <= 8 && it.all(Char::isDigit)) newPin = it },
-            label = if (profile?.locked == true) "New PIN (blank to remove)" else "Set PIN (optional)",
-            visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code")
-        Text("A local PIN keeps profiles separate in the app. The device owner can access local files.", style = MaterialTheme.typography.bodySmall) }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Row {
-            Button(onClick = { rename(name, oldPin) }, enabled = !busy && name.isNotBlank() && name != profile?.name) { Text("Save name") }
-        }
-        if (pinAvailable) Button(onClick = { setPin(oldPin, newPin); oldPin = ""; newPin = "" },
-            enabled = !busy && (newPin.length in 4..8 || (profile?.locked == true && newPin.isEmpty()))) {
-            Text(if (profile?.locked == true && newPin.isEmpty()) "Remove PIN" else "Save PIN")
-        }
-        TextButton({ guidance = true }, enabled = !busy) { Text("Audio & subtitles") }
-        TextButton({ guidance = false }, enabled = !busy) { Text("Maturity rating") }
-        if (count > 1 && profile?.canDelete != false) TextButton(onClick = { confirmingDelete = true }, enabled = !busy) { Text("Delete profile") }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val minHeight = (maxHeight - 48.dp).coerceAtLeast(0.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().heightIn(min = minHeight), contentAlignment = Alignment.Center) {
+                Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(top = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text("Edit profile", style = MaterialTheme.typography.headlineLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ProfileAvatar(profile, 88.dp, 18.dp)
+                        TextButton(onClick = { pickingAvatar = true }) { Text("Change avatar") }
+                    }
+                    AppTextField(name, { name = it }, label = "Name", modifier = Modifier.fillMaxWidth())
+                    if (profile.requiresLocalPin(pinAvailable)) AppTextField(oldPin, { if (it.length <= 8 && it.all(Char::isDigit)) oldPin = it },
+                        label = "Current PIN", visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code", modifier = Modifier.fillMaxWidth())
+                    if (pinAvailable) {
+                        AppTextField(newPin, { if (it.length <= 8 && it.all(Char::isDigit)) newPin = it },
+                            label = if (profile?.locked == true) "New PIN (blank to remove)" else "Set PIN (optional)",
+                            visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code", modifier = Modifier.fillMaxWidth())
+                        Text("A local PIN keeps profiles separate in the app. The device owner can access local files.",
+                            style = MaterialTheme.typography.bodySmall, color = Palette.secondary)
+                    }
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { rename(name, oldPin) }, enabled = !busy && name.isNotBlank() && name != profile?.name) { Text("Save name") }
+                        if (pinAvailable) Button(onClick = { setPin(oldPin, newPin); oldPin = ""; newPin = "" },
+                            enabled = !busy && (newPin.length in 4..8 || (profile?.locked == true && newPin.isEmpty()))) {
+                            Text(if (profile?.locked == true && newPin.isEmpty()) "Remove PIN" else "Save PIN")
+                        }
+                    }
+                    HorizontalDivider(color = Palette.raised)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton({ guidance = true }, enabled = !busy) { Text("Audio & subtitles") }
+                        TextButton({ guidance = false }, enabled = !busy) { Text("Maturity rating") }
+                        if (count > 1 && profile?.canDelete != false) TextButton(
+                            onClick = { confirmingDelete = true },
+                            enabled = !busy,
+                            colors = ButtonDefaults.textButtonColors(contentColor = Palette.danger),
+                        ) { Text("Delete profile") }
+                    }
+                }
             }
         }
+        BackControl(back, Modifier.align(Alignment.TopStart).offset(x = 24.dp, y = 24.dp), desktop = true)
     }
     if (confirmingDelete) AlertDialog(onDismissRequest = { confirmingDelete = false },
         title = { Text("Delete ${profile?.name}?") }, text = { Text("This permanently removes this profile’s watch history, favorites and preferences.") },

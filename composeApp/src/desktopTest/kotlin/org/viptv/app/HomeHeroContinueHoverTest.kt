@@ -73,69 +73,35 @@ class HomeHeroContinueHoverTest {
         return Shell(scene, played)
     }
 
-    @Test fun hoveringAContinueWatchingCardShowsThatTitleAndEpisodeInTheHero() {
+    @Test fun hoveringAContinueWatchingCardLeavesTheFeaturedHeroAlone() {
         for (browser in listOf(false, true)) {
             val where = if (browser) "web" else "desktop"
             val shell = shell(browser)
             try {
                 shell.settle()
                 val start = shell.heroSummary()
+                val row = shell.card(watched.title).boundsInRoot
+                val summary = shell.tagged(HERO_SUMMARY_TAG).boundsInRoot
                 assertTrue(start.contains(featured.title), "$where: the hero starts on the featured title: $start")
                 assertTrue(start.contains("Featured"), "$where: the hero is labelled as the featured pick: $start")
 
-                val bounds = shell.card(watched.title).boundsInRoot
-                shell.scene.sendPointerEvent(PointerEventType.Move, bounds.center)
+                shell.scene.sendPointerEvent(PointerEventType.Move, row.center)
                 shell.settle()
 
                 val hero = shell.heroSummary()
-                assertTrue(hero.contains(watched.title), "$where: the hero shows the hovered Continue Watching title: $hero")
-                assertTrue(hero.contains("S1 E2"), "$where: the hero shows the hovered episode: $hero")
-                assertTrue(hero.contains("Continue Watching"), "$where: the hero names the row it previews: $hero")
-                assertFalse(hero.contains("Featured"), "$where: the preview is not labelled as the featured pick: $hero")
-                assertFalse(hero.contains(featured.title), "$where: the featured title gives way to the hovered one: $hero")
+                assertTrue(hero.contains(featured.title), "$where: hovering a Continue Watching card keeps the featured title: $hero")
+                assertTrue(hero.contains("Featured"), "$where: the hero stays labelled as Featured: $hero")
+                assertFalse(hero.contains(watched.title), "$where: the hovered card does not hijack the hero: $hero")
+                assertEquals(row, shell.card(watched.title).boundsInRoot, "$where: the row below the hero never shifts")
+                assertEquals(summary, shell.tagged(HERO_SUMMARY_TAG).boundsInRoot, "$where: the hero footprint never shifts")
 
                 shell.scene.sendPointerEvent(PointerEventType.Move, Offset(1436f, 8f))
                 shell.settle()
                 assertTrue(shell.heroSummary().contains(featured.title),
-                    "$where: leaving the card restores the featured hero: ${shell.heroSummary()}")
+                    "$where: leaving the card keeps the featured hero intact: ${shell.heroSummary()}")
+                assertEquals(row, shell.card(watched.title).boundsInRoot, "$where: leaving the card does not shift the row")
             } finally { shell.close() }
         }
-    }
-
-    @Test fun hoveringAContinueWatchingCardCrossfadesTheHeroAndHoldsTheRows() {
-        val shell = shell()
-        try {
-            shell.settle()
-            val row = shell.card(watched.title).boundsInRoot
-            val summary = shell.tagged(HERO_SUMMARY_TAG).boundsInRoot
-            shell.scene.sendPointerEvent(PointerEventType.Move, row.center)
-            var bothOnScreen = false
-            for (step in 1..14) {
-                shell.frames(1)
-                val hero = shell.heroSummary()
-                if (hero.contains(featured.title) && hero.contains(watched.title)) bothOnScreen = true
-            }
-            assertTrue(bothOnScreen, "the hero crossfades from the featured slide to the preview")
-            shell.settle()
-            val preview = shell.heroSummary()
-            assertTrue(preview.contains(watched.title) && !preview.contains(featured.title), "the preview owns the hero: $preview")
-            assertFalse(preview.contains("Featured"), "the carousel dots are not drawn for the preview: $preview")
-            assertEquals(row, shell.card(watched.title).boundsInRoot, "the rows below the hero never move under the pointer")
-            assertEquals(summary, shell.tagged(HERO_SUMMARY_TAG).boundsInRoot, "the preview keeps the hero's footprint")
-
-            shell.scene.sendPointerEvent(PointerEventType.Move, Offset(1436f, 8f))
-            var backTogether = false
-            for (step in 1..14) {
-                shell.frames(1)
-                val hero = shell.heroSummary()
-                if (hero.contains(featured.title) && hero.contains(watched.title)) backTogether = true
-            }
-            assertTrue(backTogether, "leaving the card crossfades the preview back to the featured slide")
-            shell.settle()
-            assertEquals(row, shell.card(watched.title).boundsInRoot, "the rows below the hero never move on the way back")
-            assertEquals(summary, shell.tagged(HERO_SUMMARY_TAG).boundsInRoot, "the featured hero keeps its footprint")
-            assertTrue(shell.heroSummary().contains("Featured"), "the dots come back with the featured slide")
-        } finally { shell.close() }
     }
 
     @Test fun clickingTheHoveredContinueWatchingCardStillResumesTheEpisode() {

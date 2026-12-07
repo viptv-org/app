@@ -15,13 +15,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.theme.Palette
 import org.viptv.app.format.providerText
 import org.viptv.app.components.DesktopBreakpoints
 import org.viptv.app.components.MediaMetadata
+import org.viptv.app.components.TitleLogo
 import org.viptv.app.components.isPlayPending
 import org.viptv.engine.wire.Card
 
@@ -80,11 +80,15 @@ private fun FeaturedSummary(card: Card, open: (Card) -> Unit, play: (Card) -> Un
                 Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
                     Text(if (carousel != null && carousel.count > 1) "$label · ${carousel.index + 1} of ${carousel.count}" else label,
                         fontSize = 13.sp, letterSpacing = 0.6.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)
-                    if (shown.logo != null) {
-                        AsyncImage(org.viptv.app.images.rememberLogoRequest(shown.logo), shown.title,
-                            Modifier.width(if (short) 140.dp else 220.dp).height(if (short) 64.dp else 120.dp),
-                            alignment = Alignment.BottomStart, contentScale = ContentScale.Fit)
-                    } else {
+                    val logoUrl = shown.logo?.takeIf { it.isNotBlank() }
+                    TitleLogo(
+                        logo = logoUrl,
+                        title = shown.title,
+                        contentAlignment = Alignment.BottomStart,
+                        logoModifier = Modifier.width(if (short) 140.dp else 220.dp).height(if (short) 64.dp else 120.dp),
+                        logoAlignment = Alignment.BottomStart,
+                        contentScale = ContentScale.Fit,
+                    ) {
                         Text(shown.title, fontSize = if (short) 26.sp else 36.sp, lineHeight = if (short) 30.sp else 40.sp, fontWeight = FontWeight.Bold)
                     }
                     MediaMetadata(shown)

@@ -55,6 +55,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pressScale
 import org.viptv.app.components.rememberEnterLeaveMotion
 import org.viptv.app.components.tvBackdropBlur
+import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.components.Motion
 import org.viptv.app.components.LocalPendingMutation
@@ -157,10 +158,9 @@ private fun MenuItem(label: String, icon: ImageVector, dismiss: () -> Unit, acti
     val shape = RoundedCornerShape(tv?.rowRadius ?: (6.dp * scale))
     Row(Modifier.fillMaxWidth().then(if (tv == null) Modifier.height(34.dp * scale) else Modifier.heightIn(min = tv.rowMinHeight))
         .pressScale(interaction, Motion.row)
-        // Draw the ring before the clip on the menu's rows, otherwise the clip cuts it.
         .onFocusChanged { focused = it.isFocused }
-        .tvFocusOutline(focused, tv?.rowRadius ?: (6.dp * scale), if (tv == null) scale else 1f,
-            darkGap = tv?.focusGap ?: 2.dp, width = tv?.focusRing ?: 2.dp)
+        .then(if (tv != null) Modifier.tvFocusOutline(focused, tv.rowRadius, 1f, darkGap = tv.focusGap, width = tv.focusRing)
+            else Modifier.insetFocusOutline(focused, 6.dp * scale, width = 2.dp))
         .clip(shape)
         .background(hoverFill(interaction, Color.Transparent, Color.White.copy(alpha = .12f)))
         .hoverable(interaction)
