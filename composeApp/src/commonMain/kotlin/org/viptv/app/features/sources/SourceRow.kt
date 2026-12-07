@@ -95,8 +95,11 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
         .pointerClickable(interaction, indication = null, enabled = enabled, onClick = { choose(source) })
         .holdMenu(menu != null && enabled && !pointer && !television) { menuOpen = true }) {
         header?.let { SourceGroupHeader(it, if (television) 16.sp else 11.sp, Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp), measured = headerMeasured) }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(0.dp)).heightIn(min = 72.dp)
-            .background(if (inverted) Palette.text else if (television) Palette.raised else Color(0xFF222222))
+        val rowShape = RoundedCornerShape(if (television) 0.dp else 10.dp)
+        val restBg = if (television) Palette.raised else Color(0xFF222222)
+        val rowBg = if (inverted) Palette.text else if (pointer && enabled) hoverFill(interaction, restBg, HoverFill.surface4) else restBg
+        Row(Modifier.fillMaxWidth().clip(rowShape).heightIn(min = 72.dp)
+            .background(rowBg)
             .indication(interaction, LocalIndication.current)
             .padding(horizontal = if (television) 28.dp else 16.dp, vertical = if (television) 14.dp else 10.dp),
             verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp else 13.dp)) {
@@ -108,9 +111,9 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(source.providerLabel(), Modifier.weight(1f, fill = false), fontSize = RowNameFont, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
                         color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(if (inverted) Palette.background else foreground.copy(alpha = foreground.alpha * .16f), RoundedCornerShape(0.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+                    if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(if (inverted) Palette.background else foreground.copy(alpha = foreground.alpha * .16f), RoundedCornerShape(if (television) 0.dp else 4.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
                         color = if (inverted) Palette.text else Palette.accent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    if (download is SourceRowDownload.Saved) Text(DOWNLOADED_BADGE, Modifier.background(if (inverted) Palette.background else Palette.accent, RoundedCornerShape(0.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
+                    if (download is SourceRowDownload.Saved) Text(DOWNLOADED_BADGE, Modifier.background(if (inverted) Palette.background else Palette.accent, RoundedCornerShape(if (television) 0.dp else 4.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
                         color = if (inverted) Palette.text else Palette.background, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     if (didntStart) Text(DIDNT_START_LABEL, color = if (inverted) Palette.background else Palette.danger, fontSize = 11.sp, lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)

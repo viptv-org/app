@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +49,8 @@ internal fun TabletNavigation(selected: Screen, profile: Profile?, navigate: (Sc
                                 tint = if (selected == entry.screen) Palette.text else Palette.secondary)
                         }
                         if (!short) Text(entry.label, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (selected == entry.screen) Palette.text else Palette.secondary)
+                            color = if (selected == entry.screen) Palette.text else Palette.secondary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

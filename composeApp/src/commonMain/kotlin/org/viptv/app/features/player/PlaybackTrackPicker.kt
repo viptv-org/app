@@ -37,7 +37,7 @@ import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberArriveFade
-import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.subtitleMode
 import org.viptv.app.features.settings.PhonePreferenceDialog
@@ -129,7 +129,7 @@ private fun PlaybackSettingsLink(open: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     HorizontalDivider(color = Palette.raised)
     Row(Modifier.fillMaxWidth().height(40.dp).onFocusChanged { focused = it.isFocused }
-        .tvFocusOutline(focused, 8.dp, width = 2.dp).clip(RoundedCornerShape(8.dp))
+        .insetFocusOutline(focused, 8.dp, width = 2.dp).clip(RoundedCornerShape(8.dp))
         .pointerClickable(role = Role.Button, onClick = open, shape = RoundedCornerShape(8.dp)).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Lucide.Settings, null, Modifier.size(16.dp))

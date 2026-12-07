@@ -52,7 +52,7 @@ private val PhoneHeroMetaLine = 19.dp
 internal fun PhoneDetailHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit = {}, saved: Boolean = false,
     resumeEpisode: Card? = null, sourcePreview: DetailSourcePreview? = null, chooseSource: (Card) -> Unit = play,
     playFromStart: ((Card) -> Unit)? = null, downloadEpisodes: List<Card> = emptyList(), downloadSeason: Long? = null) {
-    val art = card.landscape ?: card.poster
+    val art = (card.landscape ?: card.poster)?.takeIf { it.isNotBlank() }
     Column(verticalArrangement = Arrangement.spacedBy((-60).dp)) {
         Box(Modifier.fillMaxWidth().height(PhoneHeroArt)) {
             if (art != null) {
@@ -78,7 +78,7 @@ internal fun PhoneDetailHero(card: Card, play: (Card) -> Unit, save: (Card) -> U
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Color(0xFF111113))) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = if (remaining != null) Arrangement.SpaceBetween else Arrangement.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically,
+                        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (pending) PendingActionSpinner(Modifier.size(16.dp), size = 16.dp, strokeWidth = 2.dp, color = Color(0xFF111113))
                             else Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(16.dp))
@@ -86,8 +86,9 @@ internal fun PhoneDetailHero(card: Card, play: (Card) -> Unit, save: (Card) -> U
                                 overflow = TextOverflow.Ellipsis)
                         }
                         if (remaining != null) {
+                            Spacer(Modifier.width(8.dp))
                             Text(remaining, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF111113).copy(alpha = .7f))
+                                color = Color(0xFF111113).copy(alpha = .7f), maxLines = 1, softWrap = false)
                         }
                     }
                 }

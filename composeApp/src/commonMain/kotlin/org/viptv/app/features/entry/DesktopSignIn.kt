@@ -5,13 +5,16 @@ import com.composables.icons.lucide.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -23,6 +26,7 @@ import org.viptv.app.resources.Res
 import org.viptv.app.resources.bricolage
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.BrandMark
+import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.TextButton
 import org.viptv.app.connection.openAccountAuthorization
@@ -52,37 +56,45 @@ internal fun DesktopSignIn(
     }
     Box(Modifier.fillMaxSize()) {
         DesktopSignInBackdrop()
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            when (step) {
-                SignInStep.Choice -> SignInPanel(480.dp) {
-                    SignInBrand()
-                    Spacer(Modifier.height(16.dp))
-                    Text("Sign in to VIPTV", color = Palette.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(9.dp))
-                    Text("Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 14.sp)
-                    error?.let {
-                        Spacer(Modifier.height(12.dp))
-                        Text(it, color = Palette.danger, fontSize = 14.sp, lineHeight = 20.sp)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val minContentHeight = (maxHeight - 48.dp).coerceAtLeast(0.dp)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.fillMaxWidth().heightIn(min = minContentHeight), contentAlignment = Alignment.Center) {
+                    when (step) {
+                        SignInStep.Choice -> SignInPanel(480.dp) {
+                            SignInBrand()
+                            Spacer(Modifier.height(16.dp))
+                            Text("Sign in to VIPTV", color = Palette.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(9.dp))
+                            Text("Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 14.sp)
+                            error?.let {
+                                Spacer(Modifier.height(12.dp))
+                                Text(it, color = Palette.danger, fontSize = 14.sp, lineHeight = 20.sp)
+                            }
+                            if (retry != null) TextButton(retry, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("Try again") }
+                            Spacer(Modifier.height(16.dp))
+                            SignInChoice(SignInMethod.Browser, "Continue in browser", "Approve this sign-in through your server") { step = SignInStep.Browser }
+                            SignInChoice(SignInMethod.Password, "Use a password") { step = SignInStep.Password }
+                            SignInChoice(SignInMethod.Device, "Use another device", "Scan a code and approve this sign-in") { step = SignInStep.Device }
+                            SignInChoice(SignInMethod.Account, "Create account", "Open your server’s web sign-in page") {
+                                if (server.isNotBlank()) runCatching { openRegister(server) } else accountEntryServer = true
+                            }
+                            if (local != null) SignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", last = true, activate = local)
+                        }
+                        SignInStep.Password -> DesktopPasswordPanel(server, busy, error, back,
+                            connect, serverChanged = { server = it })
+                        SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
+                            NativeDevicePairing(server, pairing, busy, error, false, step == SignInStep.Browser,
+                                { server = it }, startPairing, cancelPairing, back)
+                            else SignInPanel(480.dp) {
+                                Text("Device sign-in requires a server connection.", color = Palette.secondary)
+                                TextButton(back) { Text("All sign-in options") }
+                            }
                     }
-                    if (retry != null) TextButton(retry, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("Try again") }
-                    Spacer(Modifier.height(16.dp))
-                    SignInChoice(SignInMethod.Browser, "Continue in browser", "Approve this sign-in through your server") { step = SignInStep.Browser }
-                    SignInChoice(SignInMethod.Password, "Use a password") { step = SignInStep.Password }
-                    SignInChoice(SignInMethod.Device, "Use another device", "Scan a code and approve this sign-in") { step = SignInStep.Device }
-                    SignInChoice(SignInMethod.Account, "Create account", "Open your server’s web sign-in page") {
-                        if (server.isNotBlank()) runCatching { openRegister(server) } else accountEntryServer = true
-                    }
-                    if (local != null) SignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", last = true, activate = local)
                 }
-                SignInStep.Password -> DesktopPasswordPanel(server, busy, error, back,
-                    connect, serverChanged = { server = it })
-                SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
-                    NativeDevicePairing(server, pairing, busy, error, false, step == SignInStep.Browser,
-                        { server = it }, startPairing, cancelPairing, back)
-                    else SignInPanel(480.dp) {
-                        Text("Device sign-in requires a server connection.", color = Palette.secondary)
-                        TextButton(back) { Text("All sign-in options") }
-                    }
             }
         }
     }
@@ -93,7 +105,7 @@ internal fun DesktopSignIn(
 
 @Composable
 internal fun SignInPanel(width: Dp, verticalPadding: Dp = 32.dp, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.width(width).offset(y = (-20).dp), shape = RoundedCornerShape(20.dp),
+    Surface(Modifier.widthIn(max = width).fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         color = Color(0xFF151518), border = BorderStroke(1.dp, Color(0xFF2A2A2E))) {
         Column(Modifier.padding(horizontal = 32.dp, vertical = verticalPadding), content = content)
     }
@@ -110,9 +122,12 @@ private fun SignInBrand() {
 
 @Composable
 private fun SignInChoice(icon: SignInMethod, title: String, subtitle: String? = null, last: Boolean = false, activate: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = if (last) 0.dp else 8.dp).height(52.dp)
+    var focused by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(bottom = if (last) 0.dp else 8.dp).heightIn(min = 52.dp)
+        .onFocusChanged { focused = it.isFocused }
+        .insetFocusOutline(focused, 12.dp, width = 2.dp)
         .clip(RoundedCornerShape(12.dp)).background(Color(0xFF222224)).pointerClickable(onClick = activate, shape = RoundedCornerShape(12.dp))
-        .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         SignInMethodIcon(icon, Modifier.width(30.dp).height(18.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp)

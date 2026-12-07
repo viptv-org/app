@@ -37,7 +37,8 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
         onDispose { backChanged(null) }
     }
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        SignInBackBar(back)
+        if (step == SignInStep.Choice) Spacer(Modifier.height(24.dp))
+        else SignInBackBar(back)
         when (step) {
             SignInStep.Choice -> {
                 Spacer(Modifier.height(12.dp))

@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.connection.Profile
@@ -36,7 +37,7 @@ internal fun MobileProfileEdit(
     var editingName by remember(profile?.id) { mutableStateOf(false) }
     var editingPin by remember(profile?.id) { mutableStateOf(false) }
     var confirmingDelete by remember(profile?.id) { mutableStateOf(false) }
-    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
         Box(Modifier.fillMaxWidth().height(56.dp)) {
             BackControl(back, Modifier.align(Alignment.CenterStart))
             Text("Edit profile", Modifier.align(Alignment.Center), fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -83,14 +84,16 @@ internal fun MobileProfileEdit(
 
 @Composable
 private fun EditSettingRow(title: String, value: String, subtitle: String? = null, danger: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(if (subtitle == null) 52.dp else 58.dp)
-        .pointerClickable(onClick = onClick).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text(title, color = if (danger) Palette.danger else Palette.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            subtitle?.let { Text(it, color = Palette.secondary, fontSize = 13.sp) }
+    Row(Modifier.fillMaxWidth().heightIn(min = if (subtitle == null) 52.dp else 58.dp)
+        .pointerClickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (danger) Palette.danger else Palette.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, color = Palette.secondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
-        Spacer(Modifier.weight(1f))
-        if (value.isNotEmpty()) Text(value, color = Palette.secondary, fontSize = 14.sp)
+        if (value.isNotEmpty()) Text(value, Modifier.widthIn(max = 160.dp), color = Palette.secondary, fontSize = 14.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!danger) Text(" ›", color = Palette.secondary, fontSize = 20.sp)
     }
 }
@@ -100,7 +103,7 @@ private fun NameDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, 
     var name by remember(profile?.id) { mutableStateOf(profile?.name.orEmpty()) }
     var pin by remember(profile?.id) { mutableStateOf("") }
     AlertDialog(onDismissRequest = dismiss, title = { Text("Name") }, text = {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AppTextField(name, { if (it.length <= 64) name = it }, onEscape = dismiss)
             if (profile.requiresLocalPin(pinAvailable)) PinField(pin, onEscape = dismiss) { pin = it }
         }
@@ -113,7 +116,7 @@ private fun PinDialog(profile: Profile?, busy: Boolean, dismiss: () -> Unit, sav
     var old by remember(profile?.id) { mutableStateOf("") }
     var next by remember(profile?.id) { mutableStateOf("") }
     AlertDialog(onDismissRequest = dismiss, title = { Text(if (profile?.locked == true) "Change profile PIN" else "Set profile PIN") }, text = {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (profile?.locked == true) PinField(old, onEscape = dismiss) { old = it }
             PinField(next, if (profile?.locked == true) "New PIN (blank removes lock)" else "New PIN", onEscape = dismiss) { next = it }
         }
@@ -126,7 +129,7 @@ private fun PinDialog(profile: Profile?, busy: Boolean, dismiss: () -> Unit, sav
 private fun DeleteProfileDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, dismiss: () -> Unit, delete: (String) -> Unit) {
     var pin by remember(profile?.id) { mutableStateOf("") }
     AlertDialog(onDismissRequest = dismiss, title = { Text("Delete ${profile?.name}?") },
-        text = { Column {
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("This permanently removes this profile’s watch history, favorites and preferences.")
             if (profile.requiresLocalPin(pinAvailable)) PinField(pin, onEscape = dismiss) { pin = it }
         } },
