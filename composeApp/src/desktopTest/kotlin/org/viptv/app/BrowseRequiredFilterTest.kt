@@ -209,7 +209,7 @@ class BrowseRequiredFilterTest {
     }
 
     @Test fun switchingToRequiredCatalogInControllerAutoFillsAndLoadsCards() = runBlocking {
-        val discoverQueries = mutableListOf<Map<String, String>>()
+        val discoverQueries = EngineRequests<Map<String, String>>()
         val available = controls(popularCatalog, newMoviesCatalog)
         val client = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
@@ -251,7 +251,7 @@ class BrowseRequiredFilterTest {
     }
 
     @Test fun openingTypeWhoseOnlyCatalogRequiresChoiceAutoFillsAndLoads() = runBlocking {
-        val discoverQueries = mutableListOf<Map<String, String>>()
+        val discoverQueries = EngineRequests<Map<String, String>>()
         val available = controls(newMoviesCatalog)
         val client = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
@@ -286,7 +286,7 @@ class BrowseRequiredFilterTest {
     }
 
     @Test fun clearingFiltersResetsOptionalFiltersAndKeepsRequiredDefaultWithoutError() = runBlocking {
-        val discoverQueries = mutableListOf<Map<String, String>>()
+        val discoverQueries = EngineRequests<Map<String, String>>()
         val available = controls(newMoviesCatalog)
         val client = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
