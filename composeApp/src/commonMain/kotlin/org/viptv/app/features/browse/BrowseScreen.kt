@@ -123,7 +123,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
                 }
                 if (error != null && cards.isNotEmpty()) Text(error, color = Palette.danger, fontSize = 12.sp, lineHeight = 16.sp)
                 if (failures.isNotEmpty() && cards.isNotEmpty()) AddonFailureNotice(failures, manageAddons)
-                val otherCatalog = controls?.catalogs.orEmpty().count { it.type == query.type } > 1
+                val otherCatalog = controls?.catalogs.orEmpty().count { it.type.equals(query.type, ignoreCase = true) } > 1
                 val chooseCatalog = if (otherCatalog) ({ catalogOpen.value = true }) else null
                 val footerLoading = cards.isNotEmpty() && busy
                 val footerEnded = cards.isNotEmpty() && !busy && pageError == null && more == null

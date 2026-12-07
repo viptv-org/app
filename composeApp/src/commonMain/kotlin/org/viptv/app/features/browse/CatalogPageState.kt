@@ -27,7 +27,7 @@ internal class CatalogAction(val label: String, val kind: CatalogActionKind, val
 
 internal data class CatalogState(val failure: Boolean, val title: String, val message: String, val actions: List<CatalogAction>)
 
-internal fun catalogNoun(type: String): String = when (type) {
+internal fun catalogNoun(type: String): String = when (type.trim().lowercase()) {
     "movie" -> "movies"
     "series" -> "series"
     "anime" -> "anime"

@@ -29,7 +29,7 @@ internal suspend fun RemoteConnection.browse(query: BrowseQuery, controls: Disco
     query.catalog?.let { params["catalog"] = it }
     query.search?.let { params["search"] = it }
     query.genre?.let { params["genre"] = it }
-    controls?.catalogs?.find { it.id == query.catalog && it.connection_id == query.connection_id }?.addon_id?.let { params["addon_id"] = it.toString() }
+    controls?.selectedCatalog(query)?.addon_id?.let { params["addon_id"] = it.toString() }
     if (query.extras.isNotEmpty()) params["extras"] = Json.encodeToString(query.extras)
     if (query.values.isNotEmpty()) params["values"] = Json.encodeToString(query.values)
     val element = call("/api/discover?" + params.entries.joinToString("&") { "${it.key}=${it.value.encodeURLParameter()}" })

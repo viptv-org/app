@@ -60,8 +60,16 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 
 @Composable
 internal fun BrowserBrowseRoute(state: ApplicationState, controller: ApplicationController) {
-    val cards = remember(state.browseCards, state.screen) {
-        state.browseCards.distinctBy(::cardLookupKey).filter { card ->
+    val expectedType = when (state.screen) {
+        Screen.Movies -> "movie"
+        Screen.Series -> "series"
+        Screen.Anime -> "anime"
+        else -> null
+    }
+    val cards = remember(state.browseCards, state.screen, state.browseQuery.type) {
+        val distinct = state.browseCards.distinctBy(::cardLookupKey)
+        if (expectedType == null || state.browseQuery.type.equals(expectedType, ignoreCase = true)) distinct
+        else distinct.filter { card ->
             when (state.screen) {
                 Screen.Movies -> card.identity.kind == "movie"
                 Screen.Series -> card.identity.kind == "series"
@@ -97,7 +105,7 @@ internal fun BrowserBrowseScreen(screen: Screen, cards: List<Card>, controls: Di
     val label = catalog?.catalogTitle(peers)
     val source = catalog?.catalogSource(peers)
     val chooseCatalog = { catalogOpen.value = true }
-    val otherCatalog = peers.count { it.type == query.type } > 1
+    val otherCatalog = peers.count { it.type.equals(query.type, ignoreCase = true) } > 1
     val pageState = listPageState(cards.size, busy, error)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxWidth < 640.dp
