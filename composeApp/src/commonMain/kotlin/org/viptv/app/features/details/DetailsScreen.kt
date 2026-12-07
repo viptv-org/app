@@ -28,7 +28,7 @@ import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.connection.seasonNumber
 
 @Composable
-fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, sources: (Card) -> Unit, television: Boolean = false, tablet: Boolean = false, browser: Boolean = false, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = sources, loadPage: (Long) -> Unit = {}, playFromStart: ((Card) -> Unit)? = null, defaultSourceLabel: String? = null,
+fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, sources: (Card) -> Unit, television: Boolean = false, tablet: Boolean = false, browser: Boolean = false, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = sources, loadPage: (Long) -> Unit = {}, playFromStart: ((Card) -> Unit)? = null,
     chooseSource: (Card) -> Unit = sources,
     continuing: List<Card> = emptyList(),
     paging: Boolean = true,
@@ -76,7 +76,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         val listState = rememberDetailListState(detail?.item)
         val desktop = !phone && !tablet
         val previewCard = detail?.let { heroEpisode ?: it.item }
-        if (phone && previewCard != null) DisposableEffect(previewCard.identity, previewCard.provider_id) {
+        if ((phone || desktop) && previewCard != null) DisposableEffect(previewCard.identity, previewCard.provider_id) {
             previewSources?.invoke(previewCard)
             onDispose { cancelSourcesPreview?.invoke() }
         }
@@ -102,7 +102,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
                         playFromStart = playFromStart, downloadEpisodes = value.episodes, downloadSeason = selected?.number)
                     else Box(Modifier.padding(bottom = 20.dp)) {
                         DesktopDetailHero(value.item, sources, save, saved, playFromStart, chooseSource = chooseSource,
-                            sourceLabel = defaultSourceLabel, resumeEpisode = heroEpisode, downloadEpisodes = value.episodes, downloadSeason = selected?.number)
+                            sourcePreview = sourcePreview, resumeEpisode = heroEpisode, downloadEpisodes = value.episodes, downloadSeason = selected?.number)
                     }
                 }
                 if (failures.isNotEmpty() && !busy && error == null) item(key = "addon-failure") {

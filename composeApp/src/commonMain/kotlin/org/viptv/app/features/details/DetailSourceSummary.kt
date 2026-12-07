@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -70,7 +71,7 @@ internal fun DetailSourceSummary(preview: DetailSourcePreview?, open: () -> Unit
 }
 
 @Composable
-private fun SourceQualityBadge(quality: String) {
+internal fun SourceQualityBadge(quality: String) {
     Box(Modifier.height(17.dp).border(1.dp, Palette.secondary.copy(alpha = .5f), RoundedCornerShape(4.dp))
         .padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
         Text(quality, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = .02.sp, fontWeight = FontWeight.Bold,
@@ -79,6 +80,6 @@ private fun SourceQualityBadge(quality: String) {
 }
 
 @Composable
-private fun SkeletonBlock(width: Dp, height: Dp) {
-    Box(Modifier.width(width).height(height).background(Palette.raised, RoundedCornerShape(3.dp)))
+internal fun SkeletonBlock(width: Dp, height: Dp, color: Color = Palette.raised) {
+    Box(Modifier.width(width).height(height).background(color, RoundedCornerShape(3.dp)))
 }
