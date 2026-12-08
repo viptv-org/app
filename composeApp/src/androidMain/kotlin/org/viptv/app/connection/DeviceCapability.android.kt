@@ -36,7 +36,13 @@ private val AUDIO_ENCODINGS = mapOf(
 
 private val HEIGHT_TIERS = listOf(720, 1080, 1440, 2160)
 
-internal data class DecoderFact(val mime: String, val hardware: Boolean, val maxHeight: Int?)
+internal data class DecoderFact(
+    val mime: String,
+    val hardware: Boolean,
+    val maxHeight: Int?,
+    val tenBit: Boolean = false,
+    val maxLevel: Int? = null,
+)
 
 internal actual suspend fun platformDeviceCapability(): DeviceCapability {
     val context = AndroidDisplayCapability.context ?: return DeviceCapability()
@@ -58,7 +64,16 @@ internal fun videoCodecSupports(facts: List<DecoderFact>): List<VideoCodecSuppor
     VIDEO_CODECS.map { (codec, mime) ->
         val matching = facts.filter { it.mime == mime }
         if (matching.isEmpty()) VideoCodecSupport(codec, DecodeSupport.UNSUPPORTED)
-        else VideoCodecSupport(codec, DecodeSupport.SUPPORTED, matching.filter { it.hardware }.mapNotNull { it.maxHeight }.maxOrNull())
+        else {
+            val hardware = matching.filter { it.hardware }
+            VideoCodecSupport(
+                codec = codec,
+                support = DecodeSupport.SUPPORTED,
+                maxHeight = hardware.mapNotNull { it.maxHeight }.maxOrNull(),
+                tenBit = hardware.any { it.tenBit },
+                maxLevel = hardware.mapNotNull { it.maxLevel }.maxOrNull(),
+            )
+        }
     }
 
 private fun dolbyVisionSupport(facts: List<DecoderFact>): DecodeSupport =
@@ -77,17 +92,78 @@ internal fun audioCodecSupports(facts: List<DecoderFact>, passthrough: Set<Int>?
 
 private fun decoderFacts(decoders: List<MediaCodecInfo>): List<DecoderFact> = decoders.flatMap { info ->
     val hardware = hardwareDecode(info)
-    info.supportedTypes.map { mime -> DecoderFact(mime, hardware, if (hardware) hardwareHeight(info, mime) else null) }
+    info.supportedTypes.map { mime ->
+        if (!hardware) DecoderFact(mime, hardware = false, maxHeight = null)
+        else {
+            val capabilities = runCatching { info.getCapabilitiesForType(mime) }.getOrNull()
+            val maxHeight = capabilities?.videoCapabilities?.let { video ->
+                HEIGHT_TIERS.lastOrNull { video.isSizeSupported(it * 16 / 9, it) }
+            }
+            val (tenBit, maxLevel) = capabilities?.profileLevels?.let { profileLevelFacts(mime, it) } ?: (false to null)
+            DecoderFact(mime, hardware = true, maxHeight = maxHeight, tenBit = tenBit, maxLevel = maxLevel)
+        }
+    }
+}
+
+internal fun profileLevelFacts(
+    mime: String,
+    profileLevels: Array<MediaCodecInfo.CodecProfileLevel>,
+): Pair<Boolean, Int?> {
+    if (profileLevels.isEmpty()) return false to null
+    val tenBit = when (mime) {
+        "video/hevc" -> profileLevels.any {
+            it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
+                it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
+        }
+        "video/x-vnd.on2.vp9" -> profileLevels.any {
+            it.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2 ||
+                it.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR ||
+                it.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR10Plus
+        }
+        "video/av01" -> profileLevels.any {
+            it.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10 ||
+                it.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10 ||
+                it.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10Plus
+        }
+        else -> false
+    }
+    val maxLevel = when (mime) {
+        "video/hevc" -> profileLevels.mapNotNull { hevcWireLevel(it.level) }.maxOrNull()
+        "video/avc" -> profileLevels.mapNotNull { avcWireLevel(it.level) }.maxOrNull()
+        else -> null
+    }
+    return tenBit to maxLevel
+}
+
+private fun hevcWireLevel(level: Int): Int? = when {
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel62 -> 186
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel61 -> 183
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel6 -> 180
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel52 -> 156
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel51 -> 153
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel5 -> 150
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel41 -> 123
+    level >= MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel4 -> 120
+    else -> null
+}
+
+private fun avcWireLevel(level: Int): Int? = when {
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel62 -> 62
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel61 -> 61
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel6 -> 60
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel52 -> 52
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel51 -> 51
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel5 -> 50
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel42 -> 42
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel41 -> 41
+    level >= MediaCodecInfo.CodecProfileLevel.AVCLevel4 -> 40
+    else -> null
 }
 
 // isHardwareAccelerated needs API 29; older devices answer no hardware height rather than guess.
 private fun hardwareDecode(info: MediaCodecInfo): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && info.isHardwareAccelerated
-
-private fun hardwareHeight(info: MediaCodecInfo, mime: String): Int? {
-    val video = runCatching { info.getCapabilitiesForType(mime).videoCapabilities }.getOrNull() ?: return null
-    return HEIGHT_TIERS.lastOrNull { video.isSizeSupported(it * 16 / 9, it) }
-}
 
 private fun displayHdrSupport(context: Context): List<HdrSupport> = runCatching {
     val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
