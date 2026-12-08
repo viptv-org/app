@@ -6,7 +6,9 @@ import org.viptv.engine.wire.SourcePresentation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private val reportJson = Json { encodeDefaults = true }
 
@@ -58,5 +60,44 @@ class CrashReportTest {
         assertFalse(json.contains("user:pass@"), json)
         assertFalse(json.contains("file.mkv"), json)
         assertFalse(json.contains("ABCDEF0123456789ABCDEF0123456789"), json)
+    }
+
+    @Test fun nonCrashOrMissingExitNeverProducesReportEvenWithPlaybackMarker() {
+        val marker = PlaybackAttempt(sourceId = "s1", providerLabel = "Torrentio", delivery = "gateway")
+        assertNull(crashReportFromExit(null, marker))
+        assertNull(crashReportFromExit(ProcessExit("1:100:16", ProcessExitReason.Other, "package updated"), marker))
+    }
+
+    @Test fun crashExitsProduceReportsAndScrubExitDescription() {
+        val marker = PlaybackAttempt(sourceId = "s1", providerLabel = "Torrentio", delivery = "gateway")
+
+        val nativeWithPlayback = assertNotNull(
+            crashReportFromExit(
+                ProcessExit("1:100:5", ProcessExitReason.NativeCrash, "SIGSEGV https://user:pass@host.example/d/ABCDEF0123456789ABCDEF0123456789/file.mkv?token=SECRET"),
+                marker,
+                appVersion = "0.1.2592+abc1234",
+                buildCommit = "abc1234",
+            )
+        )
+        assertTrue(nativeWithPlayback.nativeDuringPlaybackStart)
+        assertEquals("s1", nativeWithPlayback.playback?.sourceId)
+        assertEquals("0.1.2592+abc1234", nativeWithPlayback.appVersion)
+        assertEquals("abc1234", nativeWithPlayback.buildCommit)
+        assertTrue(nativeWithPlayback.stack.startsWith("CRASH_NATIVE:"))
+        assertFalse(nativeWithPlayback.stack.contains("SECRET"))
+        assertFalse(nativeWithPlayback.stack.contains("user:pass"))
+        assertFalse(nativeWithPlayback.stack.contains("file.mkv"))
+
+        val nativeWithoutPlayback = assertNotNull(crashReportFromExit(ProcessExit("2:200:5", ProcessExitReason.NativeCrash), null))
+        assertFalse(nativeWithoutPlayback.nativeDuringPlaybackStart)
+        assertEquals("CRASH_NATIVE", nativeWithoutPlayback.stack)
+
+        val javaCrash = assertNotNull(crashReportFromExit(ProcessExit("3:300:4", ProcessExitReason.Crash, "Uncaught"), marker))
+        assertFalse(javaCrash.nativeDuringPlaybackStart)
+        assertEquals("CRASH: Uncaught", javaCrash.stack)
+
+        val anr = assertNotNull(crashReportFromExit(ProcessExit("4:400:6", ProcessExitReason.Anr, "Input dispatching timed out"), null))
+        assertFalse(anr.nativeDuringPlaybackStart)
+        assertEquals("ANR: Input dispatching timed out", anr.stack)
     }
 }

@@ -18,7 +18,7 @@ class ViptvApplication : Application() {
         super.onCreate()
         val television = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
         ViptvClientIdentity.install(if (television) ClientPlatform.AndroidTv else ClientPlatform.AndroidPhone, BuildConfig.VERSION_NAME)
-        AndroidCrashReports.attach(this)
+        AndroidCrashReports.attach(this, BuildConfig.VERSION_NAME, BuildConfig.BUILD_COMMIT)
         AndroidSourceMemory.attach(this)
         AndroidTimeOfDay.attach(this)
         org.viptv.app.downloads.AndroidDownloads.attach(this)

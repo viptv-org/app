@@ -28,6 +28,47 @@ data class CrashReport(
     val nativeDuringPlaybackStart: Boolean = false,
 )
 
+enum class ProcessExitReason {
+    Crash,
+    NativeCrash,
+    Anr,
+    Other,
+}
+
+data class ProcessExit(
+    val key: String,
+    val reason: ProcessExitReason,
+    val description: String = "",
+)
+
+fun crashReportFromExit(
+    exit: ProcessExit?,
+    playbackMarker: PlaybackAttempt?,
+    appVersion: String = "",
+    buildCommit: String = "",
+    deviceModel: String = "",
+    androidVersion: String = "",
+): CrashReport? {
+    val reason = exit?.reason ?: return null
+    val label = when (reason) {
+        ProcessExitReason.Crash -> "CRASH"
+        ProcessExitReason.NativeCrash -> "CRASH_NATIVE"
+        ProcessExitReason.Anr -> "ANR"
+        ProcessExitReason.Other -> return null
+    }
+    val detail = exit.description.trim().take(2048)
+    val summary = if (detail.isEmpty()) label else "$label: $detail"
+    return CrashReport(
+        appVersion = appVersion,
+        buildCommit = buildCommit,
+        deviceModel = deviceModel,
+        androidVersion = androidVersion,
+        stack = summary,
+        playback = playbackMarker,
+        nativeDuringPlaybackStart = reason == ProcessExitReason.NativeCrash && playbackMarker != null,
+    ).sanitized()
+}
+
 fun playbackAttempt(source: SourceCandidate?, delivery: String?): PlaybackAttempt {
     val presentation = source?.presentation
     return PlaybackAttempt(
