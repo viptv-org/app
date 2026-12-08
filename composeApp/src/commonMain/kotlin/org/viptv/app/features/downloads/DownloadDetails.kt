@@ -41,9 +41,10 @@ import org.viptv.app.theme.Palette
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, dismiss: () -> Unit) {
+internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, offline: Boolean = false, dismiss: () -> Unit) {
     val downloads = actions.downloads
     val completed = item.state == DownloadState.Completed
+    val changeSourceReason = changeSourceDisabledReason(offline)
     LaunchedEffect(item.id) { actions.detailsOpened(item.id) }
     DownloadSheetFrame(DOWNLOAD_DETAILS_TITLE, dismiss) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
@@ -73,12 +74,16 @@ internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, 
                 TrackSection("Subtitles", item.tracks.filter { it.kind == "subtitle" }, noTracksLine(item, "subtitle"))
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.raised))
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (completed) PillButton("Play", { dismiss(); actions.play(item.id) })
-                PillButton(CHANGE_SOURCE, { dismiss(); actions.changeSource(item.id) })
-                if (completed) PillButton(if (item.keep) "Don't keep" else "Keep", { downloads.keep(item.id, !item.keep) })
-                PillButton("Delete", { dismiss(); downloads.delete(item.id) }, danger = true)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (completed) PillButton("Play", { dismiss(); actions.play(item.id) })
+                    PillButton(CHANGE_SOURCE, { dismiss(); actions.changeSource(item.id) },
+                        enabled = changeSourceReason == null, disabledReason = changeSourceReason)
+                    if (completed) PillButton(if (item.keep) "Don't keep" else "Keep", { downloads.keep(item.id, !item.keep) })
+                    PillButton("Delete", { dismiss(); downloads.delete(item.id) }, danger = true)
+                }
+                if (changeSourceReason != null) Text(CHANGE_SOURCE_OFFLINE_REASON, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp)
             }
     }
 }

@@ -114,22 +114,26 @@ private class PopoverMenuPosition(private val density: Density) : PopupPositionP
 
 @Composable
 internal fun PopoverMenuItem(label: String, icon: ImageVector? = null,
-    requester: FocusRequester? = null, onClick: () -> Unit) {
+    requester: FocusRequester? = null, enabled: Boolean = true, note: String? = null, onClick: () -> Unit) {
     val metrics = LocalMenuMetrics.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val active = interaction.pointerHovered() || (focused && isKeyboardFocusVisible()) || pressed
+    val active = enabled && (interaction.pointerHovered() || (focused && isKeyboardFocusVisible()) || pressed)
     val fill by animateColorAsState(if (active) Palette.raised else Color.Transparent, responseSpec(), label = "Popover row fill")
     val shape = RoundedCornerShape(metrics.rowRadius)
     Box(Modifier.padding(horizontal = metrics.outerPadding).fillMaxWidth().heightIn(min = metrics.rowMinHeight).pressScale(interaction, Motion.row).clip(shape).background(fill)
-        .then(if (requester == null) Modifier else requester.requestFocusWhenPlaced())
-        .pointerClickable(interaction, indication = null, role = Role.Button, onClick = onClick, shape = shape, hover = null)) {
+        .then(if (requester == null || !enabled) Modifier else requester.requestFocusWhenPlaced())
+        .pointerClickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick, shape = shape, hover = null)) {
         Row(Modifier.align(Alignment.CenterStart).padding(horizontal = metrics.rowPaddingH, vertical = metrics.rowPaddingV),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.iconGap)) {
-            if (icon != null) Icon(icon, null, Modifier.size(metrics.iconSize).testTag(PopoverMenuItemIconTag), tint = if (active) Palette.text else Palette.secondary)
-            Text(label, color = Palette.text, fontSize = metrics.textSize, lineHeight = metrics.lineHeight,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (icon != null) Icon(icon, null, Modifier.size(metrics.iconSize).testTag(PopoverMenuItemIconTag),
+                tint = when { !enabled -> Palette.tertiary; active -> Palette.text; else -> Palette.secondary })
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, color = if (enabled) Palette.text else Palette.text.copy(alpha = .4f), fontSize = metrics.textSize, lineHeight = metrics.lineHeight,
+                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                note?.let { Text(it, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
         }
         if (metrics.television) Modifier.tvFocusOutline(focused, metrics.rowRadius, metrics.scale, darkGap = metrics.focusGap, width = metrics.focusRing)
         else FocusOutline(focused, metrics.rowRadius, 2.dp, Modifier.matchParentSize())

@@ -138,8 +138,9 @@ fun App(
         }
     }
     val downloadIndex = downloadActions?.let { org.viptv.app.features.downloads.rememberDownloadIndex(it) } ?: emptyMap()
-    val offlineBanner = downloadActions != null && state.offline && offlineBannerScreen(state.screen)
-    val bannerSince = state.backendUnreachableSince?.takeIf { state.backendBannerShown && backendBannerScreen(state.screen) && !offlineBanner }
+    val offlineHandled = downloadActions != null && state.offline
+    val offlineBanner = offlineHandled && offlineBannerScreen(state.screen)
+    val bannerSince = state.backendUnreachableSince?.takeIf { state.backendBannerShown && backendBannerScreen(state.screen) && !offlineHandled }
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
     val noticeFocus = remember { TvNoticeFocus() }
@@ -284,7 +285,7 @@ fun App(
                         else if (tablet) TabletHeader(navigationScreen)
                     }
                     if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-                        org.viptv.app.features.downloads.OfflineBanner({ controller.navigate(Screen.Downloads) }.takeIf { state.screen != Screen.Downloads })
+                        org.viptv.app.features.downloads.OfflineBanner({ controller.navigate(Screen.Downloads) })
                     }
 
                     Row(Modifier.weight(1f)) {
@@ -477,7 +478,7 @@ private val DETAIL_BACKDROP_PAGES = setOf(
     Screen.Home, Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime, Screen.Search,
     Screen.Calendar, Screen.Live, Screen.Library, Screen.ContinueWatching, Screen.History, Screen.Settings, Screen.Downloads)
 
-internal fun offlineBannerScreen(screen: Screen): Boolean = backendBannerScreen(screen)
+internal fun offlineBannerScreen(screen: Screen): Boolean = backendBannerScreen(screen) && screen != Screen.Downloads
 
 internal fun startupUnreachable(state: ApplicationState, browser: Boolean): Boolean =
     !browser && state.screen == Screen.Connect && state.startupRetryable && state.error != null

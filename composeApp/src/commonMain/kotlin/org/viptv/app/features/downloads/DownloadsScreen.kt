@@ -14,12 +14,16 @@ import org.viptv.app.components.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,8 +60,11 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
         val gutter = if (phone) 16.dp else 40.dp
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = gutter, end = gutter,
             top = if (phone) 8.dp else 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (showTitle) item(key = "title") {
-                Text(DOWNLOADS_TITLE, Modifier.semantics { heading() }, fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
+            if (showTitle || offline) item(key = "title") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (showTitle) Text(DOWNLOADS_TITLE, Modifier.semantics { heading() }, fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
+                    if (offline) DownloadsOfflineLine()
+                }
             }
             if (evicted > 0) item(key = "evicted") {
                 DownloadsNotice(Lucide.Info, evictionNotice(evicted), null, null) { actions.downloads.dismissEvictionNotice() }
@@ -66,7 +73,7 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
                 DownloadsNotice(Lucide.HardDrive, STORAGE_LIMIT_REACHED, STORAGE_LIMIT_BODY, listOf(
                     "Raise limit" to { limitDialog = true },
                     "Manage" to {
-                        val index = groupIndex(showTitle, evicted > 0, groups, groups.maxByOrNull { it.bytes }?.key)
+                        val index = groupIndex(showTitle || offline, evicted > 0, groups, groups.maxByOrNull { it.bytes }?.key)
                         scope.launch { list.animateScrollToItem(index) }
                     }), null)
             }
@@ -77,7 +84,7 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
             if (items.isEmpty()) item(key = "empty") { DownloadsEmpty(if (offline) null else browse) }
             groups.forEach { group ->
                 when (group) {
-                    is MovieDownload -> item(key = group.key) { DownloadRow(group.item, actions, settings, now, showDetails) }
+                    is MovieDownload -> item(key = group.key) { DownloadRow(group.item, actions, settings, now, showDetails, offline = offline) }
                     is SeriesDownloads -> {
                         item(key = group.key) {
                             SeriesHeader(group) { group.items.forEach { actions.downloads.delete(it.id) } }
@@ -87,14 +94,14 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
                                 Text(if (season == 0L) "Specials" else "Season $season", Modifier.padding(top = 4.dp),
                                     color = Palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
-                            items(episodes, key = { it.id }) { DownloadRow(it, actions, settings, now, showDetails) }
+                            items(episodes, key = { it.id }) { DownloadRow(it, actions, settings, now, showDetails, offline = offline) }
                         }
                     }
                 }
             }
             item(key = "end") { Spacer(Modifier.pageBottomClearance()) }
         }
-        items.firstOrNull { it.id == detailsId }?.let { shown -> DownloadDetailsSheet(shown, actions) { detailsId = null } }
+        items.firstOrNull { it.id == detailsId }?.let { shown -> DownloadDetailsSheet(shown, actions, offline = offline) { detailsId = null } }
     }
     if (limitDialog) DownloadChoiceDialog("Storage limit", storageLimitChoices(storage), settings.storageLimitBytes,
         { actions.downloads.updateSettings(settings.copy(storageLimitBytes = it)) }) { limitDialog = false }
@@ -131,9 +138,23 @@ private fun DownloadsNotice(icon: androidx.compose.ui.graphics.vector.ImageVecto
 }
 
 @Composable
-internal fun PillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false) {
-    Box(modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(Palette.raised)
-        .pointerClickable(role = Role.Button, shape = RoundedCornerShape(18.dp), onClick = onClick)
+private fun DownloadsOfflineLine() {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Lucide.CloudOff, null, Modifier.size(16.dp), tint = Palette.body)
+        Text(OFFLINE_BANNER, color = Palette.body, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+internal fun PillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false,
+    enabled: Boolean = true, disabledReason: String? = null) {
+    Box(modifier.alpha(if (enabled) 1f else .4f).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(Palette.raised)
+        .then(if (!enabled && disabledReason != null) Modifier.semantics { stateDescription = disabledReason } else Modifier)
+        .pointerClickable(enabled = enabled, role = Role.Button, shape = RoundedCornerShape(18.dp), onClick = onClick)
         .padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
         Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (danger) Palette.danger else Palette.text, maxLines = 1)
     }
@@ -168,9 +189,11 @@ private fun SeriesHeader(group: SeriesDownloads, delete: () -> Unit) {
 }
 
 @Composable
-internal fun DownloadRow(item: DownloadItem, actions: DownloadActions, settings: DownloadSettings, nowMillis: Long, details: (String) -> Unit) {
+internal fun DownloadRow(item: DownloadItem, actions: DownloadActions, settings: DownloadSettings, nowMillis: Long, details: (String) -> Unit,
+    offline: Boolean = false) {
     val failed = item.state == DownloadState.Failed
     val expiring = item.state == DownloadState.Completed && item.watched && !item.keep && item.expiresAtMillis != null
+    val retryReason = retryDisabledReason(offline)
     Column(Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pointerClickable(shape = RoundedCornerShape(12.dp)) {
         details(item.id)
@@ -194,13 +217,16 @@ internal fun DownloadRow(item: DownloadItem, actions: DownloadActions, settings:
             if (failed) item.failure?.let { Text(it, fontSize = 13.sp, color = Palette.secondary, maxLines = 2) }
             else if (item.state == DownloadState.Completed) item.failure?.let { Text(it, fontSize = 13.sp, color = Palette.danger, maxLines = 2) }
         }
-        DownloadControl(item.card, item, actions, details = { details(item.id) })
+        DownloadControl(item.card, item, actions, details = { details(item.id) }, offline = offline)
     }
-    if (failed || expiring) Row(Modifier.padding(start = 124.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (failed) {
-            PillButton("Try again", { actions.retry(item) })
-            PillButton("Remove", { actions.downloads.delete(item.id) })
-        } else PillButton("Keep", { actions.downloads.keep(item.id, true) })
+    if (failed || expiring) Column(Modifier.padding(start = 124.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (failed) {
+                PillButton("Try again", { actions.retry(item) }, enabled = retryReason == null, disabledReason = retryReason)
+                PillButton("Remove", { actions.downloads.delete(item.id) })
+            } else PillButton("Keep", { actions.downloads.keep(item.id, true) })
+        }
+        if (failed && retryReason != null) Text(retryReason, color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp)
     }
     }
 }
