@@ -10,9 +10,9 @@ import xml.etree.ElementTree as ET
 
 NATIVE_INPUTS = (
     "native/core", "TORRENT_RUNTIME_REF", "tools/build_engine.py",
-    "tools/build_desktop_torrent.py", "tools/playback_gateway.py",
-    "tools/source_archive.py", "tools/macos_signing.py",
-    ".github/workflows/desktop-regression.yml",
+    "tools/build_desktop_torrent.py", "tools/desktop_native_cache.py",
+    "tools/playback_gateway.py", "tools/source_archive.py",
+    "tools/macos_signing.py", ".github/workflows/desktop-regression.yml",
 )
 
 

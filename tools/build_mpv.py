@@ -8,6 +8,7 @@ record exact hashes and host ABI; qualification applies only to that host.
 from pathlib import Path
 import argparse, hashlib, json, os, platform, re, shutil, subprocess, tempfile
 
+import desktop_native_cache
 from macos_signing import sign_like_packaging
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,14 +20,91 @@ def sha(path):
             checksum.update(chunk)
     return checksum.hexdigest()
 
+
+def resolve_linux_library():
+    import ctypes.util
+    soname = ctypes.util.find_library('mpv')
+    assert soname, 'Install libmpv development/runtime packages, or set VIPTV_MPV_RUNTIME_DIR'
+    ldconfig = shutil.which('ldconfig') or shutil.which('ldconfig', path='/usr/sbin:/sbin')
+    if not ldconfig:
+        raise SystemExit('ldconfig is required to locate libmpv')
+    cache = subprocess.check_output([ldconfig, '-p'], text=True)
+    match = re.search(r'\s' + re.escape(soname) + r'\s.*=>\s+(\S+)', cache)
+    library = Path(match.group(1)) if match else Path('/usr/lib') / soname
+    assert library.is_file()
+    return library
+
+
+def fingerprint(runtime):
+    system = platform.system()
+    arch = 'aarch64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86-64'
+    scripts = {
+        name: sha(ROOT / name)
+        for name in ('tools/build_mpv.py', 'tools/macos_signing.py', 'tools/desktop_native_cache.py')
+    }
+    notices = {
+        path.relative_to(ROOT).as_posix(): sha(path)
+        for path in sorted((ROOT / 'native/mpv').rglob('*'))
+        if path.is_file()
+    }
+    host_info = {}
+    if runtime:
+        source = Path(runtime).resolve()
+        host_info['runtime_manifest'] = sha(source / 'manifest.json')
+    elif system == 'Linux':
+        library = resolve_linux_library().resolve()
+        stat = library.stat()
+        host_info['library'] = [str(library), stat.st_size, stat.st_mtime_ns]
+        host_info['mpv_version'] = subprocess.check_output(['mpv', '--version'], text=True)
+    elif system == 'Darwin':
+        prefix = Path(subprocess.check_output(['brew', '--prefix'], text=True).strip())
+        library = (prefix / 'lib/libmpv.2.dylib').resolve()
+        assert library.is_file(), 'Install mpv using Homebrew or set VIPTV_MPV_RUNTIME_DIR'
+        ffmpeg_full = (prefix / 'opt/ffmpeg-full').resolve()
+        assert ffmpeg_full.is_dir(), 'Install ffmpeg-full using Homebrew; it is the FFmpeg build with zimg (zscale)'
+        stat = library.stat()
+        host_info['library'] = [str(library), stat.st_size, stat.st_mtime_ns, ffmpeg_full.name]
+        host_info['mpv_version'] = subprocess.check_output(['mpv', '--version'], text=True)
+    elif system == 'Windows':
+        prefix = Path(os.getenv('VIPTV_MPV_PREFIX', 'C:/msys64/ucrt64'))
+        binary = prefix / 'bin'
+        library = (binary / 'libmpv-2.dll').resolve()
+        assert library.is_file(), 'Install MSYS2 UCRT64 mpv or set VIPTV_MPV_RUNTIME_DIR'
+        stat = library.stat()
+        host_info['library'] = [str(library), stat.st_size, stat.st_mtime_ns]
+        host_info['mpv_version'] = subprocess.check_output([str(binary / 'mpv.exe'), '--version'], text=True)
+    else:
+        raise SystemExit('Unsupported desktop platform')
+    return desktop_native_cache.compute_key(
+        'desktop-mpv',
+        {'system': system, 'arch': arch, 'scripts': scripts, 'notices': notices, 'host': host_info},
+    )
+
+
 def build():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', type=Path, default=os.getenv('VIPTV_MPV_RUNTIME_DIR'))
+    parser.add_argument('--fingerprint', action='store_true')
     args = parser.parse_args()
+    if args.fingerprint:
+        try:
+            print(fingerprint(args.runtime))
+        except (AssertionError, OSError, subprocess.CalledProcessError, SystemExit):
+            raise SystemExit(1)
+        return
+    key = fingerprint(args.runtime)
     system = platform.system()
     name = {'Linux': 'linux', 'Darwin': 'darwin', 'Windows': 'win32'}[system]
     arch = 'aarch64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86-64'
     target = ROOT / 'composeApp/build/mpvResources/mpv-runtime' / (name + '-' + arch)
+    if desktop_native_cache.restore('desktop-mpv', key, target):
+        try:
+            manifest = json.loads((target / 'manifest.json').read_text())
+            if manifest.get('platform') == name + '-' + arch and (target / manifest['library']).is_file():
+                print(f'desktop-mpv: validated native cache hit ({key[:12]})', flush=True)
+                return
+        except (OSError, ValueError, KeyError):
+            pass
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.mpv-', dir=target.parent) as temporary:
         stage = Path(temporary) / 'runtime'
@@ -43,17 +121,7 @@ def build():
                 assert sha(file) == digest, f'Native mpv checksum mismatch: {filename}'
                 shutil.copy2(file, stage / filename)
         elif system == 'Linux':
-            import ctypes.util
-            soname = ctypes.util.find_library('mpv')
-            assert soname, 'Install libmpv development/runtime packages, or set VIPTV_MPV_RUNTIME_DIR'
-            # Resolve using the loader cache; do not assume /usr/lib vs multiarch paths.
-            ldconfig = shutil.which('ldconfig') or shutil.which('ldconfig', path='/usr/sbin:/sbin')
-            if not ldconfig:
-                raise SystemExit('ldconfig is required to locate libmpv')
-            cache = subprocess.check_output([ldconfig, '-p'], text=True)
-            match = re.search(r'\s' + re.escape(soname) + r'\s.*=>\s+(\S+)', cache)
-            library = Path(match.group(1)) if match else Path('/usr/lib') / soname
-            assert library.is_file()
+            library = resolve_linux_library()
             listing = subprocess.check_output(['ldd', str(library)], text=True)
             assert 'not found' not in listing
             # The host supplies libc and its graphics/driver dispatch ABI. Never ship a GPU driver.
@@ -150,6 +218,7 @@ def build():
         (stage / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
         if target.exists(): shutil.rmtree(target)
         stage.rename(target)
+        desktop_native_cache.store('desktop-mpv', key, target)
         print(f'Bundled {manifest["library"]}: {len(manifest["files"])} checksummed files for {manifest["platform"]}')
 
 if __name__ == '__main__': build()

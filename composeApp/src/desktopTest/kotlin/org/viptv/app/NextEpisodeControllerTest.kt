@@ -114,13 +114,14 @@ class NextEpisodeControllerTest {
         val started = CompletableDeferred<Unit>()
         val client = HttpClient(MockEngine { started.complete(Unit); awaitCancellation() }) { configureTransport() }
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        val controller = ApplicationController(this, store); controller.connection = remote; controller.prepare(input(), episode(24))
+        val lane = CoroutineScope(coroutineContext + SupervisorJob())
+        val controller = ApplicationController(lane, store); controller.connection = remote; controller.prepare(input(), episode(24))
         try {
             controller.loadNextEpisode(); val pending = controller.nextEpisodeJob!!; withTimeout(2_000) { started.await() }
             controller.closePlayer(); withTimeout(2_000) { pending.join() }
             assertNull(controller.state.value.nextEpisode); assertFalse(controller.state.value.nextEpisodeLoading)
             assertEquals(Screen.Sources, controller.state.value.screen)
-        } finally { controller.cancelNextEpisode(); remote.close() }
+        } finally { controller.cancelNextEpisode(); lane.cancel(); remote.close() }
     }
     @Test fun theNextButtonStillResolvesFromTheEpisodesListWhenTheContinuationIsUnavailable() = runBlocking<Unit> {
         val client = HttpClient(MockEngine {

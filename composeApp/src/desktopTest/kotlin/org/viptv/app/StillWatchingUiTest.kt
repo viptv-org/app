@@ -225,15 +225,15 @@ class StillWatchingUiTest {
         } }
         init { frames() }
         fun playedNumbers() = played.map { it.identity.episode!!.episode }
-        fun frames() = repeat(16) { time += 16_666_667L; scene.renderSettlingFrame(time, it, 16) }
+        fun frames() = repeat(4) { time += 66_666_668L; scene.renderSettlingFrame(time, it, 4) }
         fun seconds(value: Double) {
             time += (value * 1_000_000_000).toLong()
-            repeat(4) { time += 1_000_000; scene.renderSettlingFrame(time, it, 4) }
+            repeat(2) { time += 1_000_000; scene.renderSettlingFrame(time, it, 2) }
             frames()
         }
         fun end() { facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")) }
         fun endAndWait() { val before = played.size; end(); seconds(10.5); assertEquals(before + 1, played.size, "Autoplay advanced"); frames() }
-        fun facts(vararg values: PlayerFact) { values.forEach { assertTrue(facts.tryEmit(it)); frames() }; frames() }
+        fun facts(vararg values: PlayerFact) { values.forEach { assertTrue(facts.tryEmit(it)); frames() } }
         fun press(x: Int, y: Int) {
             scene.sendPointerEvent(PointerEventType.Press, Offset(x.toFloat(), y.toFloat()))
             scene.sendPointerEvent(PointerEventType.Release, Offset(x.toFloat(), y.toFloat())); frames()

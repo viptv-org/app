@@ -7,6 +7,7 @@ import platform
 import shutil
 import subprocess
 
+import desktop_native_cache
 from macos_signing import sign_like_packaging
 
 parser = argparse.ArgumentParser()
@@ -55,7 +56,6 @@ if args.target == "android":
     shutil.copy2(core / "crates/viptv-vad/vendor/source-manifest.json", notices / "webrtc-vad-source.json")
     shutil.copy2(core / "crates/viptv-vad/vendor/patches/48k-input-offset.patch", notices / "webrtc-vad-48k.patch")
 else:
-    subprocess.run(["cargo", *build], env=env, check=True)
     system = platform.system()
     arch = "aarch64" if platform.machine().lower() in ["arm64", "aarch64"] else "x86-64"
     prefix, library = {
@@ -64,7 +64,33 @@ else:
         "Windows": ("win32", "viptv_core.dll"),
     }[system]
     output = root / "composeApp/build/nativeResources" / f"{prefix}-{arch}"
+    cache_key = None
+    if desktop_native_cache.cache_root() is not None:
+        excluded = {".git", "target", "__pycache__", "generated"}
+        files = {
+            name: desktop_native_cache.file_sha256(root / name)
+            for name in ("tools/build_engine.py", "tools/macos_signing.py", "tools/desktop_native_cache.py")
+        }
+        for directory, children, names in os.walk(core):
+            children[:] = sorted(c for c in children if c not in excluded)
+            for name in sorted(names):
+                path = Path(directory) / name
+                if path.is_file():
+                    files[path.relative_to(root).as_posix()] = desktop_native_cache.file_sha256(path)
+        rustc = subprocess.check_output([env.get("RUSTC", "rustc"), "-vV"], text=True, env=env).strip()
+        env_prefixes = ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_PROFILE_", "CC", "CXX", "CFLAGS", "CXXFLAGS", "LDFLAGS", "PKG_CONFIG_")
+        build_env = {k: v for k, v in env.items() if k.startswith(env_prefixes)}
+        cache_key = desktop_native_cache.compute_key(
+            "desktop-engine",
+            {"system": system, "arch": arch, "features": features, "rustc": rustc, "files": files, "env": build_env},
+        )
+        if desktop_native_cache.restore("desktop-engine", cache_key, output) and (output / library).is_file():
+            print(f"desktop-engine: validated native cache hit ({cache_key[:12]})", flush=True)
+            raise SystemExit(0)
+    subprocess.run(["cargo", *build], env=env, check=True)
     output.mkdir(parents=True, exist_ok=True)
     shutil.copy2(Path(env["CARGO_TARGET_DIR"]) / "release" / library, output / library)
     if system == "Darwin":
         sign_like_packaging(output / library)
+    if cache_key is not None:
+        desktop_native_cache.store("desktop-engine", cache_key, output)

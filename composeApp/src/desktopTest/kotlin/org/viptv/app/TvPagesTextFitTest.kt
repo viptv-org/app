@@ -48,11 +48,32 @@ class TvPagesTextFitTest {
             CompositionLocalProvider(LocalTvTextScale provides textScale) { page.content() }
         }
         try {
-            repeat(SETTLE_FRAMES) { scene.render(it * FRAME_NANOS).close() }
+            settle(scene)
             capture(scene, "${page.name}-text-$textScale")
             val nodes = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode, emptyList()) }
             return nodes.mapNotNull { (text, ancestors) -> problem(text, ancestors) }.distinct()
         } finally { scene.close() }
+    }
+
+    private fun settle(scene: ImageComposeScene) {
+        val settleNanos = SETTLE_FRAMES * FRAME_NANOS
+        scene.render(0L).close()
+        scene.render(FRAME_NANOS).close()
+        scene.render(settleNanos / 2).close()
+        var time = settleNanos
+        var previous = ""
+        repeat(MAX_SETTLE_PASSES) { pass ->
+            scene.render(time).close()
+            val signature = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode, emptyList()) }
+                .mapNotNull { (node, _) ->
+                    if (!node.config.contains(SemanticsProperties.Text)) null
+                    else "${node.label()}@${node.positionInRoot}:${node.size}"
+                }
+                .joinToString("|")
+            if (pass > 0 && signature == previous) return
+            previous = signature
+            time += FRAME_NANOS
+        }
     }
 
     private fun problem(text: SemanticsNode, ancestors: List<SemanticsNode>): String? {
@@ -109,6 +130,7 @@ class TvPagesTextFitTest {
         val TV_TEXT_SCALES = listOf(1f, 1.3f)
         const val FRAME_NANOS = 16_666_667L
         const val SETTLE_FRAMES = 90
+        const val MAX_SETTLE_PASSES = 12
         const val MAX_LINE_SPACING = 1.7f
         val SCREEN = Rect(0f, 0f, 1920f, 1080f)
 

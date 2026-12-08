@@ -28,8 +28,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: Reclaim hosted Linux runner space
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -41,7 +39,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Compile Android main
-        run: ./gradlew --max-workers=2 :composeApp:compileAndroidMain
+        run: ./gradlew --max-workers=4 :composeApp:compileAndroidMain
   compile-wasm:
     name: compile Wasm JS main
     runs-on: ubuntu-latest
@@ -50,8 +48,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: Reclaim hosted Linux runner space
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -59,9 +55,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-37.0'
       - name: Set up Python for scoped integration contract validation
         if: github.event_name == 'workflow_dispatch' && inputs.validate_integration_contract
         uses: actions/setup-python@v7
@@ -82,7 +75,7 @@ jobs:
           python3 -m pip install --disable-pip-version-check Pillow==13.0.0 numpy==2.2.6
           python3 .ci-integration-design/scripts/validate.py
       - name: Compile Wasm JS main
-        run: ./gradlew --max-workers=2 :composeApp:compileKotlinWasmJs
+        run: ./gradlew --max-workers=4 :composeApp:compileKotlinWasmJs
   compile-ios:
     name: compile iOS main and tests
     runs-on: ubuntu-latest
@@ -100,11 +93,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Compile iOS main and test klibs
-        run: ./gradlew --max-workers=2 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:compileTestKotlinIosSimulatorArm64
+        run: ./gradlew --max-workers=4 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:compileTestKotlinIosSimulatorArm64
   compile-android-app:
     name: compile Android app debug
     runs-on: ubuntu-latest
@@ -146,19 +136,15 @@ jobs:
           fi
           sdkmanager 'ndk;28.2.13676358'
       - name: Compile Android app debug
-        run: ./gradlew --max-workers=2 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
+        run: ./gradlew --max-workers=4 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
   native-prep:
-    name: build desktop natives
+    name: build desktop natives and tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      APT_PACKAGES: libdbus-1-dev
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: Reclaim hosted Linux runner space
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -175,23 +161,39 @@ jobs:
             composeApp/build/nativeResources
             composeApp/build/torrentResources
           key: ${{ steps.selection.outputs.native_key }}
+      - name: Reclaim hosted Linux runner space
+        if: steps.natives.outputs.cache-hit != 'true'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+      - name: Compute the apt deb cache key
+        shell: bash
+        run: |
+          if [[ "${{ steps.natives.outputs.cache-hit }}" == "true" ]]; then
+            packages='libmpv2 mpv patchelf'
+          else
+            packages='libdbus-1-dev libmpv2 mpv patchelf'
+          fi
+          printf 'APT_PACKAGES=%s\n' "$packages" >> "$GITHUB_ENV"
+          APT_PACKAGES="$packages" bash scripts/ci/apt-cache-key.sh >> "$GITHUB_ENV"
+      - name: Restore the apt deb cache
+        id: apt-debs
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/apt-debs
+          key: ${{ env.APT_DEB_CACHE_KEY }}
+      - name: Install native build and media dependencies
+        timeout-minutes: 12
+        run: bash scripts/ci/install-apt-packages.sh
+      - name: Save the apt deb cache
+        if: always() && steps.apt-debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/apt-debs
+          key: ${{ env.APT_DEB_CACHE_KEY }}
       - uses: actions/setup-go@v7
         if: steps.natives.outputs.cache-hit != 'true'
         with:
           go-version: '1.25.11'
           cache: false
-      - name: Compute the apt deb cache key
-        if: steps.natives.outputs.cache-hit != 'true'
-        run: bash scripts/ci/apt-cache-key.sh >> "$GITHUB_ENV"
-      - uses: actions/cache@v6
-        if: steps.natives.outputs.cache-hit != 'true'
-        with:
-          path: ~/.cache/apt-debs
-          key: ${{ env.APT_DEB_CACHE_KEY }}
-      - name: Install native build dependencies
-        if: steps.natives.outputs.cache-hit != 'true'
-        timeout-minutes: 12
-        run: bash scripts/ci/install-apt-packages.sh
       - name: Install pinned Rust
         if: steps.natives.outputs.cache-hit != 'true'
         run: rustup toolchain install 1.98.0 --profile minimal
@@ -234,33 +236,50 @@ jobs:
             composeApp/build/nativeResources
             composeApp/build/torrentResources
           key: ${{ steps.selection.outputs.native_key }}
-      - name: Package desktop natives
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - name: Compile desktop classes and test resources
         shell: bash
-        run: tar -czf desktop-natives.tar.gz -C composeApp/build nativeResources torrentResources
-      - name: Upload desktop natives
+        env:
+          VIPTV_NATIVE_PREBUILT: '1'
+        run: |
+          ./gradlew --max-workers=4 :composeApp:desktopTestClasses
+          test -d composeApp/build/classes/kotlin/desktop/main
+          test -d composeApp/build/classes/kotlin/desktop/test
+          test -f composeApp/build/processedResources/desktop/main/linux-x86-64/libviptv_core.so
+          test -f composeApp/build/processedResources/desktop/main/torrent-runtime/linux-x86-64/torrent-worker
+          test -f composeApp/build/processedResources/desktop/main/mpv-runtime/linux-x86-64/manifest.json
+      - name: Package desktop test bundle
+        shell: bash
+        run: tar -I 'zstd -T0 -1' -cf desktop-test-bundle.tar.zst -C composeApp/build classes/kotlin/desktop processedResources/desktop
+      - name: Upload desktop test bundle
         uses: actions/upload-artifact@v7
         with:
-          name: desktop-natives
-          path: desktop-natives.tar.gz
+          name: desktop-test-bundle
+          path: desktop-test-bundle.tar.zst
+          compression-level: 0
           if-no-files-found: error
           retention-days: 1
   desktop-test:
     name: desktop test shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     needs: native-prep
     env:
-      APT_PACKAGES: libmpv2 mpv patchelf
+      APT_PACKAGES: libegl1 libgl1 libdrm2 libgbm1 libvulkan1 libwayland-client0 libwayland-cursor0 libwayland-egl1
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - name: Reclaim hosted Linux runner space
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -270,10 +289,7 @@ jobs:
           python-version: '3.13'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+          cache-read-only: true
       - name: Compute the apt deb cache key
         run: bash scripts/ci/apt-cache-key.sh >> "$GITHUB_ENV"
       - name: Restore the apt deb cache
@@ -282,7 +298,7 @@ jobs:
         with:
           path: ~/.cache/apt-debs
           key: ${{ env.APT_DEB_CACHE_KEY }}
-      - name: Install native media dependencies
+      - name: Install host media runtime libraries
         timeout-minutes: 12
         shell: bash
         run: bash scripts/ci/install-apt-packages.sh
@@ -292,18 +308,21 @@ jobs:
         with:
           path: ~/.cache/apt-debs
           key: ${{ env.APT_DEB_CACHE_KEY }}
-      - name: Download desktop natives
+      - name: Download desktop test bundle
         uses: actions/download-artifact@v7
         with:
-          name: desktop-natives
+          name: desktop-test-bundle
           path: .
-      - name: Unpack desktop natives
+      - name: Unpack desktop test bundle
         shell: bash
         run: |
           mkdir -p composeApp/build
-          tar -xzf desktop-natives.tar.gz -C composeApp/build
-          test -f composeApp/build/nativeResources/linux-x86-64/libviptv_core.so
-          test -f composeApp/build/torrentResources/torrent-runtime/linux-x86-64/torrent-worker
+          tar --zstd -xf desktop-test-bundle.tar.zst -C composeApp/build
+          test -d composeApp/build/classes/kotlin/desktop/main
+          test -d composeApp/build/classes/kotlin/desktop/test
+          test -f composeApp/build/processedResources/desktop/main/linux-x86-64/libviptv_core.so
+          test -f composeApp/build/processedResources/desktop/main/torrent-runtime/linux-x86-64/torrent-worker
+          test -f composeApp/build/processedResources/desktop/main/mpv-runtime/linux-x86-64/manifest.json
       - name: Test desktop shard
         shell: bash
         env:
@@ -318,7 +337,17 @@ jobs:
           printf 'shard %d: %d of %d desktop test classes\n' "${{ matrix.shard }}" "${#classes[@]}" "$total"
           args=()
           for class in "${classes[@]}"; do args+=(--tests "$class"); done
-          ./gradlew --max-workers=2 :composeApp:desktopTest "${args[@]}"
+          ./gradlew --max-workers=4 -Pviptv.desktopTestForks=4 :composeApp:desktopTest \
+            -x compileKotlinDesktop -x compileTestKotlinDesktop \
+            -x compileDesktopMainJava -x compileDesktopTestJava \
+            -x desktopJar -x desktopProcessResources -x desktopTestProcessResources \
+            -x desktopMainClasses -x desktopTestClasses \
+            -x assembleDesktopMainResources -x assembleDesktopTestResources \
+            -x buildDesktopMpv -x buildDesktopEngine -x buildDesktopTorrent \
+            -x checkDesktopMainComposeLibrariesCompatibility \
+            -x checkDesktopTestComposeLibrariesCompatibility \
+            -x kmpPartiallyResolvedDependenciesChecker \
+            "${args[@]}"
           python3 scripts/ci/desktop-regression.py verify-tests --output "$RUNNER_TEMP/shard"
       - name: Upload desktop test results (shard ${{ matrix.shard }})
         if: always()
