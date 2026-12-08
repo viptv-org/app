@@ -201,7 +201,7 @@ private suspend fun ApplicationController.localResume(record: DownloadRecord, pr
     val unsynced = downloadEngine?.pendingProgress()?.lastOrNull { it.profileId == profile && sameLookupIdentity(it.card.identity, record.card.identity) }
     if (unsynced != null) return if (unsynced.ended) 0L else unsynced.positionMillis
     val remote = connection?.takeIf { downloadsOnline() } ?: return stored
-    val saved = try { withTimeoutOrNull(5_000) { remote.savedPosition(profile, record.card) } }
+    val saved = try { withTimeoutOrNull(5_000) { remote.savedPosition(record.card) } }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
     return saved ?: stored
