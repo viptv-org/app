@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import os
+import re
 import subprocess
 import unittest
 
@@ -47,30 +48,41 @@ class AppGateTest(unittest.TestCase):
 
 
 class ShardCoverageTest(unittest.TestCase):
-    def shard(self, index, mode='list', total=12):
+    def workflow_shards(self):
+        workflow = (ROOT / '.github/workflows/app-checks.yml').read_text()
+        match = re.search(r'^\s*shard:\s*\[([^\]]+)\]', workflow, re.M)
+        self.assertIsNotNone(match)
+        shards = [int(item.strip()) for item in match.group(1).split(',')]
+        self.assertEqual(list(range(len(shards))), shards)
+        return len(shards)
+
+    def shard(self, index, mode='list', total=None):
+        total = self.workflow_shards() if total is None else total
         return subprocess.run([str(ROOT / 'tools/desktop-test-shards.sh'), mode],
                               env=dict(os.environ, SHARDS=str(total), SHARD=str(index)),
                               text=True, capture_output=True)
 
     def test_all_desktop_classes_are_assigned_once(self):
+        total = self.workflow_shards()
         expected = {str(path.relative_to(source).with_suffix('')).replace('/', '.')
                     for source in (ROOT / "composeApp/src" / name / "kotlin" for name in ("desktopTest", "commonTest"))
                     for path in source.rglob("*Test.kt")}
         self.assertIn("org.viptv.app.player.SubtitleSyncTest", expected)
         assigned = []
-        for index in range(12):
-            result = self.shard(index)
+        for index in range(total):
+            result = self.shard(index, total=total)
             self.assertEqual(0, result.returncode, result.stderr)
             classes = result.stdout.splitlines()
             self.assertTrue(classes)
             assigned.extend(classes)
         self.assertEqual(expected, set(assigned))
         self.assertEqual(len(expected), len(assigned))
-        self.assertEqual(0, self.shard(0, 'check').returncode)
+        self.assertEqual(0, self.shard(0, 'check', total=total).returncode)
 
     def test_invalid_shard_configuration_fails(self):
-        for index, total in ((0, 0), (12, 12), (-1, 12), ('oops', 12)):
-            self.assertNotEqual(0, self.shard(index, total=total).returncode)
+        total = self.workflow_shards()
+        for index, shards in ((0, 0), (total, total), (-1, total), ('oops', total)):
+            self.assertNotEqual(0, self.shard(index, total=shards).returncode)
 
 
 if __name__ == '__main__':

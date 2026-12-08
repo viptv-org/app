@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 import tempfile
 
+import desktop_native_cache
 import playback_gateway
 from source_archive import extract_source_archive
 
@@ -29,6 +30,34 @@ if not go:
     raise SystemExit("Set GO to a Go 1.25+ executable")
 env = dict(os.environ, GOTOOLCHAIN="go1.25.11", CGO_ENABLED="1")
 env.setdefault("GOMAXPROCS", str(min(8, os.cpu_count() or 1)))
+cache_key = None
+if not args.source and desktop_native_cache.cache_root() is not None:
+    go_version = subprocess.check_output([go, "version"], text=True, env=env).strip()
+    scripts = {
+        name: desktop_native_cache.file_sha256(root / name)
+        for name in (
+            "tools/build_desktop_torrent.py",
+            "tools/playback_gateway.py",
+            "tools/source_archive.py",
+            "tools/desktop_native_cache.py",
+        )
+    }
+    build_env = {k: env[k] for k in ("GOTOOLCHAIN", "CGO_ENABLED", "CC", "CFLAGS", "LDFLAGS") if k in env}
+    cache_key = desktop_native_cache.compute_key(
+        "desktop-torrent",
+        {"system": system, "arch": arch, "revision": revision, "go": go_version, "scripts": scripts, "env": build_env},
+    )
+    if desktop_native_cache.restore("desktop-torrent", cache_key, output):
+        try:
+            manifest = json.loads((output / "worker.json").read_text())
+            worker_path = output / worker
+            if (worker_path.is_file() and manifest.get("revision") == revision and
+                    manifest.get("qualification_only") is False and
+                    manifest.get("sha256") == desktop_native_cache.file_sha256(worker_path)):
+                print(f"desktop-torrent: validated native cache hit ({cache_key[:12]})", flush=True)
+                raise SystemExit(0)
+        except (OSError, ValueError, KeyError):
+            pass
 output.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix="viptv-desktop-torrent-") as temporary:
     if args.source:
@@ -63,4 +92,6 @@ with tempfile.TemporaryDirectory(prefix="viptv-desktop-torrent-") as temporary:
             if path.is_file() and path.name.lower().startswith(("license", "copying", "notice")):
                 target = notices / "dependencies" / module["Path"] / path.relative_to(module["Dir"])
                 target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(path, target)
+if cache_key is not None:
+    desktop_native_cache.store("desktop-torrent", cache_key, output)
 print("Desktop torrent worker", revision, "qualification-only" if args.source else "pinned", sha)

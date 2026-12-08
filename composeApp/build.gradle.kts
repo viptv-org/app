@@ -124,34 +124,73 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     systemProperty("viptv.disableImageDiskCache", "true")
 }
 
+val hostPlatform = "${System.getProperty("os.name")}:${System.getProperty("os.arch")}"
+
+val mpvFingerprint = providers.exec {
+    workingDir(rootProject.projectDir)
+    commandLine("python3", "tools/build_mpv.py", "--fingerprint")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map(String::trim)
+
 val buildDesktopMpv by tasks.registering(Exec::class) {
     workingDir(rootProject.projectDir)
     commandLine("python3", "tools/build_mpv.py")
-    inputs.files(rootProject.file("tools/build_mpv.py"), rootProject.file("tools/macos_signing.py"), rootProject.fileTree("native/mpv"))
+    inputs.files(
+        rootProject.file("tools/build_mpv.py"),
+        rootProject.file("tools/macos_signing.py"),
+        rootProject.file("tools/desktop_native_cache.py"),
+        rootProject.fileTree("native/mpv"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("platform", hostPlatform)
     inputs.property("runtime", providers.environmentVariable("VIPTV_MPV_RUNTIME_DIR").orElse(""))
-    providers.environmentVariable("VIPTV_MPV_RUNTIME_DIR").orNull?.let { inputs.dir(it) }
+    inputs.property("mpvFingerprint", mpvFingerprint)
+    providers.environmentVariable("VIPTV_MPV_RUNTIME_DIR").orNull?.let {
+        inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
     outputs.dir(layout.buildDirectory.dir("mpvResources"))
+    outputs.cacheIf { mpvFingerprint.get().isNotEmpty() }
 }
 tasks.matching { it.name == "desktopProcessResources" }.configureEach { dependsOn(buildDesktopMpv) }
 
 val buildDesktopEngine by tasks.registering(Exec::class) {
     workingDir(rootProject.projectDir)
     commandLine("python3", "tools/build_engine.py", "desktop")
-    inputs.files(rootProject.fileTree("native/core/crates") { include("**/*.rs", "**/Cargo.toml") }, rootProject.file("native/core/Cargo.lock"), rootProject.file("tools/build_engine.py"), rootProject.file("tools/macos_signing.py"))
+    inputs.files(
+        rootProject.fileTree("native/core") { exclude(".git", "target/**", "**/__pycache__/**", "generated/**") },
+        rootProject.file("tools/build_engine.py"),
+        rootProject.file("tools/macos_signing.py"),
+        rootProject.file("tools/desktop_native_cache.py"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("platform", hostPlatform)
+    inputs.property("rustupToolchain", providers.environmentVariable("RUSTUP_TOOLCHAIN").orElse(""))
+    inputs.property("rustflags", providers.environmentVariable("RUSTFLAGS").orElse(""))
+    inputs.property("cargoEncodedRustflags", providers.environmentVariable("CARGO_ENCODED_RUSTFLAGS").orElse(""))
     outputs.dir(layout.buildDirectory.dir("nativeResources"))
+    outputs.cacheIf { true }
     val nativePrebuilt = providers.environmentVariable("VIPTV_NATIVE_PREBUILT")
     onlyIf { !nativePrebuilt.isPresent }
 }
 tasks.matching { it.name == "desktopProcessResources" }.configureEach { dependsOn(buildDesktopEngine) }
+
 val buildDesktopTorrent by tasks.registering(Exec::class) {
     workingDir(rootProject.projectDir)
     commandLine("python3", "tools/build_desktop_torrent.py")
-    inputs.files(rootProject.file("TORRENT_RUNTIME_REF"), rootProject.file("tools/build_desktop_torrent.py"), rootProject.file("tools/playback_gateway.py"), rootProject.file("tools/source_archive.py"))
-    inputs.property("candidate", providers.environmentVariable("VIPTV_TORRENT_CANDIDATE").orElse(""))
-    providers.environmentVariable("VIPTV_TORRENT_CANDIDATE").orNull?.let {
+    inputs.files(
+        rootProject.file("TORRENT_RUNTIME_REF"),
+        rootProject.file("tools/build_desktop_torrent.py"),
+        rootProject.file("tools/playback_gateway.py"),
+        rootProject.file("tools/source_archive.py"),
+        rootProject.file("tools/desktop_native_cache.py"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("platform", hostPlatform)
+    val candidate = providers.environmentVariable("VIPTV_TORRENT_CANDIDATE")
+    inputs.property("candidate", candidate.orElse(""))
+    candidate.orNull?.let {
         inputs.files(fileTree(it) { include("**/*.go", "go.mod", "go.sum") })
+            .withPathSensitivity(PathSensitivity.RELATIVE)
     }
     outputs.dir(layout.buildDirectory.dir("torrentResources"))
+    outputs.cacheIf { candidate.orNull.isNullOrBlank() }
     val nativePrebuilt = providers.environmentVariable("VIPTV_NATIVE_PREBUILT")
     onlyIf { !nativePrebuilt.isPresent }
 }

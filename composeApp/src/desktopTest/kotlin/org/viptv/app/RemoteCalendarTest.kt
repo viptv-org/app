@@ -73,7 +73,8 @@ class RemoteCalendarTest {
             started.complete(Unit); awaitCancellation()
         }) { configureTransport() }
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        val controller = ApplicationController(this, store)
+        val lane = CoroutineScope(coroutineContext + SupervisorJob())
+        val controller = ApplicationController(lane, store)
         controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "owner")
         try {
@@ -85,6 +86,6 @@ class RemoteCalendarTest {
             assertEquals(Screen.Home, controller.state.value.screen)
             assertFalse(controller.state.value.busy)
             assertTrue(controller.state.value.calendarEntries.isEmpty())
-        } finally { remote.close() }
+        } finally { lane.cancel(); remote.close() }
     }
 }
