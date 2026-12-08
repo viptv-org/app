@@ -4,6 +4,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
+import kotlin.math.roundToLong
 import org.viptv.app.player.PlaybackInput
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
@@ -72,19 +73,22 @@ internal suspend fun RemoteConnection.correctProgress(profile: String, display: 
     )
 }
 
-internal suspend fun RemoteConnection.savedPosition(profile: String, card: Card, pages: Int = 5): Long? {
-    val codec = Json { ignoreUnknownKeys = true }
-    var offset = 0
-    repeat(pages) {
-        val values = call("/api/profiles/${profile.encodeURLPathPart()}/history?limit=100&offset=$offset")
-        val page = codec.decodeFromJsonElement<List<HistoryItem>>(values)
-        page.firstOrNull { sameLookupIdentity(it.card.identity, card.identity) }?.let { item ->
-            return if (item.resume_active && !item.watched) (item.position * 1000).toLong() else 0L
-        }
-        if (page.size < 100) return null
-        offset += page.size
+@Serializable
+private data class ResumeResponse(
+    val position_seconds: Double? = null,
+    val reason: String? = null,
+)
+
+private val resumeCodec = Json { ignoreUnknownKeys = true }
+
+internal suspend fun RemoteConnection.savedPosition(card: Card): Long? {
+    val body = call("/api/resume", HttpMethod.Post, buildJsonObject { put("card", Json.encodeToJsonElement(card)) })
+    val answer = resumeCodec.decodeFromJsonElement<ResumeResponse>(body)
+    return when (answer.reason) {
+        "found" -> answer.position_seconds?.let { it * 1000.0 }?.takeIf { it.isFinite() && it >= 0.0 }?.roundToLong()
+        "not_resumable", "key_mismatch", "no_record" -> 0L
+        else -> null
     }
-    return null
 }
 
 internal suspend fun RemoteConnection.clearHistory(profile: String) {

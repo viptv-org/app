@@ -184,7 +184,7 @@ class OfflineStartupTest {
         val playing = withTimeout(5_000) { app.state.first { it.playback != null } }
         assertTrue(playing.playback!!.uri.startsWith("file://"))
         delay(200)
-        assertTrue(requests.none { it.startsWith("/api/profiles") || it == "/api/segments" || it == "/api/playback" },
+        assertTrue(requests.none { it.startsWith("/api/profiles") || it == "/api/segments" || it == "/api/playback" || it == "/api/resume" },
             "a downloaded title plays without server calls: $requests")
 
         server = Server.Up

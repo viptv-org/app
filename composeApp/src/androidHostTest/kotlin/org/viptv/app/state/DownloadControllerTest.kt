@@ -72,7 +72,7 @@ class DownloadControllerTest {
             provider_id = "catalog", title = "Episode $n", badges = emptyList(), parent_identity = series)
     }
     private var playbackAnswer: (JsonObject) -> Pair<HttpStatusCode, String> = { HttpStatusCode.OK to "{}" }
-    private var history = "[]"
+    private var resumeAnswer: Pair<HttpStatusCode, String> = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"no_record"}"""
     private var segmentsAnswer: Pair<HttpStatusCode, String> = HttpStatusCode.OK to """{"segments":[]}"""
     private val client = HttpClient(MockEngine { request ->
         val body = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
@@ -84,8 +84,7 @@ class DownloadControllerTest {
                     seasons = listOf(EpisodeSeason(1, 4, 0)))), HttpStatusCode.OK, json)
             request.url.encodedPath == "/api/playback" -> playbackAnswer(Json.parseToJsonElement(body).jsonObject)
                 .let { (status, text) -> respond(text, status, json) }
-            request.url.encodedPath == "/api/profiles/12/history" ->
-                respond(if (request.url.parameters["offset"] == "0") history else "[]", HttpStatusCode.OK, json)
+            request.url.encodedPath == "/api/resume" -> respond(resumeAnswer.second, resumeAnswer.first, json)
             request.url.encodedPath == "/api/segments" -> respond(segmentsAnswer.second, segmentsAnswer.first, json)
             request.url.encodedPath == "/api/profiles/12/continue/next" -> {
                 val asked = Json.parseToJsonElement(body).jsonObject.getValue("identity").jsonObject.getValue("id").jsonPrimitive.content
@@ -238,7 +237,7 @@ class DownloadControllerTest {
 
     @Test fun continueWatchingOpensTheDownloadAtTheAccountPositionAndBackReturnsThere() = runBlocking<Unit> {
         val engine = engine(MemoryFiles(), completed(episodes[0]).copy(positionMillis = 100_000))
-        history = """[{"card":${Json.encodeToString(Card.serializer(), episodes[0])},"updated_at_millis":5,"position":300.0,"duration":1000.0,"resume_active":true}]"""
+        resumeAnswer = HttpStatusCode.OK to """{"position_seconds":300.0,"reason":"found"}"""
         network.value = DownloadNetwork.Unmetered
         val app = signedIn(engine)
         app.playTitle(episodes[0])
@@ -246,6 +245,10 @@ class DownloadControllerTest {
         assertTrue(playing.playback!!.uri.startsWith("file://"))
         assertEquals(300_000, playing.playback!!.positionMillis)
         assertEquals(episodes[0], playing.sourceTitle)
+        val resumeRequest = requests.single { it.first.url.encodedPath == "/api/resume" }
+        assertEquals(HttpMethod.Post, resumeRequest.first.method)
+        assertEquals(setOf("card"), Json.parseToJsonElement(resumeRequest.second).jsonObject.keys)
+        assertTrue(requests.none { it.first.url.encodedPath.endsWith("/history") })
         app.closePlayer()
         assertEquals(Screen.Home, app.state.value.screen)
 
@@ -254,12 +257,27 @@ class DownloadControllerTest {
         assertEquals(0, fromStart.playback!!.positionMillis)
     }
 
+    @Test fun nonFoundResumeReasonsStartAtZeroWithoutPagingHistory() = runBlocking<Unit> {
+        network.value = DownloadNetwork.Unmetered
+        for (reason in listOf("not_resumable", "key_mismatch", "no_record")) {
+            requests.clear()
+            resumeAnswer = HttpStatusCode.OK to """{"position_seconds":0.0,"reason":"$reason"}"""
+            val engine = engine(MemoryFiles(), completed(episodes[0]).copy(positionMillis = 120_000))
+            val app = signedIn(engine)
+            app.playDownload(downloadId("12", episodes[0]))
+            assertEquals(0L, app.state.first { it.playback != null }.playback!!.positionMillis, reason)
+            assertEquals(1, requests.count { it.first.url.encodedPath == "/api/resume" }, reason)
+            assertTrue(requests.none { it.first.url.encodedPath.endsWith("/history") }, reason)
+            app.closePlayer()
+        }
+    }
+
     @Test fun offlineResumeUsesTheDownloadRecord() = runBlocking<Unit> {
         val engine = engine(MemoryFiles(), completed(episodes[0]).copy(positionMillis = 120_000))
         val app = signedIn(engine)
         app.playDownload(downloadId("12", episodes[0]))
         assertEquals(120_000, app.state.first { it.playback != null }.playback!!.positionMillis)
-        assertTrue(requests.none { it.first.url.encodedPath == "/api/profiles/12/history" })
+        assertTrue(requests.none { it.first.url.encodedPath == "/api/profiles/12/history" || it.first.url.encodedPath == "/api/resume" })
     }
 
     @Test fun skipsComeFromTheTitleSegmentsOnlineAndFromTheRecordOffline() = runBlocking<Unit> {
