@@ -62,6 +62,7 @@ class PlayerTransportOrderUiTest {
                 assertTrue(mute.left > next.right, "$width: mute leaves the transport group: $mute vs $next")
                 assertTrue(mute.left > tracks.right, "$width: mute follows Audio & subtitles: $mute vs $tracks")
                 assertTrue(volume.left >= mute.right, "$width: the volume slider follows mute: $volume vs $mute")
+                assertNull(player.control("Close playback"), "$width: the wide row omits Close playback")
             } finally { player.close() }
         }
     }
@@ -80,6 +81,7 @@ class PlayerTransportOrderUiTest {
             assertTrue(forward.right <= next.left, "+10 comes before next: $forward vs $next")
             assertEquals(play.center.y, mute.center.y, 1f, "the narrow row keeps mute with the transport")
             assertTrue(player.control("Volume") == null, "the narrow row has no room for the volume slider")
+            assertNull(player.control("Close playback"), "the narrow row omits Close playback")
         } finally { player.close() }
     }
 }

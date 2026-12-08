@@ -228,7 +228,7 @@ class CardMotionTest {
         val scene = Scene {
             Box(Modifier.fillMaxSize()) {
                 PlaybackButtons(paused = true, toggle = {}, skip = {}, volume = 1f, setVolume = {}, speed = 1.0,
-                    setSpeed = {}, close = {}, tracks = {})
+                    setSpeed = {}, tracks = {})
             }
         }
         try {

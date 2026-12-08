@@ -34,7 +34,7 @@ private val SourceLabelWidth = 200.dp
 
 @Composable
 internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -> Unit, volume: Float,
-    setVolume: (Float) -> Unit, speed: Double, setSpeed: (Double) -> Unit, close: () -> Unit, tracks: () -> Unit, seekEnabled: Boolean = true,
+    setVolume: (Float) -> Unit, speed: Double, setSpeed: (Double) -> Unit, tracks: () -> Unit, seekEnabled: Boolean = true,
     streams: (() -> Unit)? = null, streamLabel: String? = null,
     next: (() -> Unit)? = null, nextEnabled: Boolean = false,
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false,
@@ -94,16 +94,13 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
             }
         }
     }
-    val closeAction: @Composable () -> Unit = {
-        IconButton(onClick = close, pressedScale = Motion.control) { Icon(Lucide.X, "Close playback", Modifier.size(22.dp)) }
-    }
     val fullscreenAction: @Composable () -> Unit = {
         toggleFullscreen?.let { PlaybackFullscreen(fullscreen, it) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < CompactButtonsBelow) Column {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                skipBack(); playPause(); skipForward(); nextAction(); muteAction(); closeAction()
+                skipBack(); playPause(); skipForward(); nextAction(); muteAction()
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 episodesIcon()
@@ -115,7 +112,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
             Spacer(Modifier.weight(1f))
             episodesAction(); streamsAction(Modifier); tracksAction(); muteAction()
             PlaybackSlider(volume, setVolume, Modifier.width(90.dp), accent = Palette.text, label = "Volume")
-            speedAction(); PlaybackFitFill(fill, toggleFill); org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player); fullscreenAction(); closeAction()
+            speedAction(); PlaybackFitFill(fill, toggleFill); org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player); fullscreenAction()
         }
     }
 }
