@@ -96,6 +96,8 @@ class DesktopPlayerShortcutsTest {
         private val pointer: Boolean = !phone && !television,
         private val activationKeys: Boolean = !desktopShortcuts,
         private val withTextField: Boolean = false,
+        private val width: Int = if (phone) 390 else 1280,
+        private val height: Int = if (phone) 844 else 720,
     ) : AutoCloseable {
         var paused by mutableStateOf(initialPaused)
         var fullscreen by mutableStateOf(initialFullscreen)
@@ -111,7 +113,7 @@ class DesktopPlayerShortcutsTest {
         val facts = MutableSharedFlow<PlayerFact>(replay = 4, extraBufferCapacity = 16)
         private var timeNanos = 0L
 
-        val scene = ImageComposeScene(if (phone) 390 else 1280, if (phone) 844 else 720, Density(1f)) {
+        val scene = ImageComposeScene(width, height, Density(1f)) {
             val dispatcher = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
             DisposableEffect(dispatcher) {
                 dispatcher.addInput(backInput)
@@ -207,6 +209,16 @@ class DesktopPlayerShortcutsTest {
             it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
         }
 
+        fun controlBounds(label: String) = control(label).boundsInRoot
+
+        fun bottomChromeControls(): List<SemanticsNode> {
+            val chrome = assertNotNull(
+                nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == PlayerChromeTag },
+                "No player chrome found",
+            )
+            return flatten(chrome).filter { it.config.contains(SemanticsActions.OnClick) }
+        }
+
         fun controlCenter(label: String): Offset = control(label).boundsInWindow.center
 
         fun volumeValue(): Float {
@@ -267,10 +279,10 @@ class DesktopPlayerShortcutsTest {
         assertEquals(1.0f, toggleMuteVolume(0.0f, 0.0f))
     }
 
-    @Test fun spaceAndKTogglePlayPauseAndKeepCloseButtonPresent() {
+    @Test fun spaceAndKTogglePlayPauseAndBottomRightCloseIsAbsent() {
         DesktopPlayerHarness(initialPaused = false).use { player ->
             player.startPlaying()
-            assertTrue(player.hasContentDescription("Close playback"), "bottom-right Close button stays present")
+            assertFalse(player.hasContentDescription("Close playback"), "bottom-right Close button is absent on desktop")
 
             player.press(Key.Spacebar)
             assertTrue(player.paused, "Space pauses playback")
@@ -297,6 +309,49 @@ class DesktopPlayerShortcutsTest {
             player.press(Key.Spacebar)
             assertTrue(player.paused, "Space still toggles playback after clicking a transport button")
             assertEquals(5, player.toggles)
+        }
+    }
+
+    @Test fun desktopPlayerOverlayOmitsBottomRightCloseButtonWhileBackAndEscapeClosePlayback() {
+        DesktopPlayerHarness(initialPaused = false, width = 1280, height = 720).use { player ->
+            player.startPlaying()
+            assertFalse(player.hasContentDescription("Close playback"), "wide desktop overlay omits Close playback button")
+            assertTrue(player.hasContentDescription("Back"), "top-left Back button stays present")
+            val fullscreen = player.controlBounds("Enter fullscreen")
+            val toTheRight = player.bottomChromeControls().filter { it.boundsInRoot.left >= fullscreen.right - 1f }
+            assertTrue(toTheRight.isEmpty(), "Fullscreen is the rightmost bottom-bar button; found $toTheRight")
+
+            player.click(player.controlCenter("Back"))
+            assertEquals(1, player.closes, "top-left Back button closes playback")
+
+            player.press(Key.Escape)
+            assertEquals(2, player.closes, "Escape closes windowed playback")
+        }
+
+        DesktopPlayerHarness(initialPaused = false, width = 900, height = 700).use { compact ->
+            compact.startPlaying()
+            assertFalse(compact.hasContentDescription("Close playback"), "compact desktop overlay omits Close playback button")
+            assertTrue(compact.hasContentDescription("Back"), "compact desktop overlay keeps top-left Back button")
+            compact.click(compact.controlCenter("Back"))
+            assertEquals(1, compact.closes, "top-left Back closes compact desktop playback")
+        }
+
+        DesktopPlayerHarness(initialPaused = false, phone = true, desktopShortcuts = false, pointer = false, activationKeys = true).use { phone ->
+            phone.startPlaying()
+            assertFalse(phone.hasContentDescription("Close playback"))
+            assertTrue(phone.hasContentDescription("Back"), "phone overlay keeps top-left Back button")
+            phone.click(phone.controlCenter("Back"))
+            assertEquals(1, phone.closes, "phone Back closes playback")
+        }
+
+        DesktopPlayerHarness(initialPaused = false, phone = false, desktopShortcuts = false, pointer = true, activationKeys = true).use { web ->
+            web.startPlaying()
+            assertFalse(web.hasContentDescription("Close playback"))
+            assertTrue(web.hasContentDescription("Back"), "web overlay keeps top-left Back button")
+            web.click(web.controlCenter("Back"))
+            assertEquals(1, web.closes, "web Back closes playback")
+            web.press(Key.Escape)
+            assertEquals(2, web.closes, "web Escape closes playback")
         }
     }
 
