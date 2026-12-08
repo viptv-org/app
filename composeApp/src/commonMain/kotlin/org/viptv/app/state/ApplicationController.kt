@@ -27,6 +27,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val startupRetryDelays: List<Long> = listOf(1_000L, 2_000L, 4_000L),
     internal val offlineStartMillis: Long = 4_000L,
     internal val healthProbeTimeoutMillis: Long = 4_000L,
+    internal val signOutTimeoutMillis: Long = 5_000L,
     internal val reconnectDelays: List<Long> = listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L),
     internal val progressRetryDelays: List<Long> = listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 60_000L),
     internal val seekReopenSettleMillis: Long = 700L,

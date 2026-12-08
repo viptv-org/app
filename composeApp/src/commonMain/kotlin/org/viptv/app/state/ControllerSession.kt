@@ -323,6 +323,7 @@ fun ApplicationController.disconnect() {
 }
 
 fun ApplicationController.signOut() = run {
+    val offline = offlineStart
     stopReconnecting()
     discardStremioImport()
     libraryImportRefresh?.cancel()
@@ -331,9 +332,19 @@ fun ApplicationController.signOut() = run {
     releasePlaybackSession()?.join()
     val remote = connection
     val device = local
-    remote?.signOut()
+    if (remote != null) remote.signOut(signOutTimeoutMillis)
+    else if (offline && device == null) {
+        try { withNativeSessionStoreLock(sessionStore) {
+            if (sessionStore.savedConnection() is SavedConnection.Remote) sessionStore.clear()
+        } }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { }
+    }
     remote?.close()
     if (connection === remote && local === device) {
+        stopReconnecting()
+        backend.answered()
+        progressRetryJob?.cancel(); progressRetryJob = null; pendingProgress = null
         cancelDetailSourcePreview()
         cancelDiscoveryMediaTypesRefresh()
         sourcesDiscoveryComplete = false
