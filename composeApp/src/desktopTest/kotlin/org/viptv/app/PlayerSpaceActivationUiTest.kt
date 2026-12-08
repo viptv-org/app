@@ -68,7 +68,7 @@ class PlayerSpaceActivationUiTest {
         val phone = Triple(390, 844, true)
         val cases = listOf(
             Triple(desktop, "Fill video", { p: Player -> p.shows("Fit video") }),
-            Triple(desktop, "Close playback", { p: Player -> p.closed == 1 }),
+            Triple(desktop, "Back", { p: Player -> p.closed == 1 }),
             Triple(desktop, "Enter fullscreen", { p: Player -> p.fullscreen == 1 }),
             Triple(desktop, "Audio and subtitles", { p: Player -> p.panelOpen() }),
             Triple(phone, "Fill video", { p: Player -> p.shows("Fit video") }),
