@@ -548,13 +548,13 @@ open class RemoteConnection(
     }
 
     // A sent rotation may already have consumed its one-use token: wait until its replacement is installed and persisted.
-    private suspend fun refreshDevice() = withContext(NonCancellable) {
+    private suspend fun refreshDevice(timeoutMillis: Long? = null) = withContext(NonCancellable) {
         try {
-            withTimeout(20_000) {
+            withTimeout(timeoutMillis ?: 20_000) {
                 adoptStoredRotation()
                 val token = refreshToken ?: throw sessionExpired()
                 val response = send("/api/auth/device/refresh", HttpMethod.Post,
-                    buildJsonObject { put("refresh_token", token) }, null, null)
+                    buildJsonObject { put("refresh_token", token) }, null, null, timeoutMillis)
                 if (response.status == HttpStatusCode.Unauthorized) {
                     accessToken = null; refreshToken = null
                     try { clearStoredSession(token) }
@@ -570,13 +570,13 @@ open class RemoteConnection(
         }
     }
 
-    private suspend fun refreshBrowser() = withContext(NonCancellable) {
+    private suspend fun refreshBrowser(timeoutMillis: Long? = null) = withContext(NonCancellable) {
         try {
-            withTimeout(35_000) {
-                val status = requestJson("/api/auth/status").jsonObject
+            withTimeout(timeoutMillis ?: 35_000) {
+                val status = decode(send("/api/auth/status", HttpMethod.Get, null, accessToken, csrf, timeoutMillis)).jsonObject
                 if (status["authenticated"]?.jsonPrimitive?.booleanOrNull != true) throw sessionExpired()
                 csrf = status["csrf_token"]?.jsonPrimitive?.contentOrNull
-                val result = try { requestJson("/api/auth/refresh", HttpMethod.Post, buildJsonObject {}) }
+                val result = try { decode(send("/api/auth/refresh", HttpMethod.Post, buildJsonObject {}, accessToken, csrf, timeoutMillis)) }
                 catch (failure: RemoteFailure) { if (failure.status == 401) throw sessionExpired() else throw failure }
                 csrf = result.jsonObject["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
             }
@@ -585,28 +585,27 @@ open class RemoteConnection(
         }
     }
 
-    suspend fun signOut() {
+    suspend fun signOut(timeoutMillis: Long = 5_000) {
         authSession {
             withContext(NonCancellable) {
+                val priorToken = refreshToken
                 try {
-                    withTimeout(50_000) {
-                        val priorToken = refreshToken
-                        try {
-                            if (browser) refreshBrowser() else if (refreshToken != null) refreshDevice()
-                            refreshVersion++
-                            requestJson("/api/auth/logout", HttpMethod.Post, buildJsonObject {})
-                        } catch (error: RemoteFailure) {
-                            if (error.status != 401) throw error
-                        }
-                        try { if (browser) sessionStore.clear() else clearStoredSession(refreshToken, priorToken) }
-                        catch (error: CancellationException) { throw error }
-                        catch (_: Exception) { }
-                        accessToken = null; refreshToken = null; csrf = null; sessionId = null; storedRefreshToken = null
+                    withTimeout(timeoutMillis) {
+                        if (browser) refreshBrowser(timeoutMillis) else if (refreshToken != null) refreshDevice(timeoutMillis)
+                        refreshVersion++
+                        decode(send("/api/auth/logout", HttpMethod.Post, buildJsonObject {}, accessToken, csrf, timeoutMillis))
                     }
-                } catch (error: TimeoutCancellationException) {
-                    // A sign-out timeout must not look like navigation cancellation: the dialog would close with a live session.
-                    throw RemoteFailure(504, "Sign out did not finish. Check the connection and try again.")
+                } catch (_: TimeoutCancellationException) {
+                } catch (error: RemoteFailure) {
+                    if (error.status == 403) throw error
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
                 }
+                try { if (browser) sessionStore.clear() else clearStoredSession(refreshToken, priorToken) }
+                catch (error: CancellationException) { throw error }
+                catch (_: Exception) { }
+                accessToken = null; refreshToken = null; csrf = null; sessionId = null; storedRefreshToken = null
             }
         }
     }

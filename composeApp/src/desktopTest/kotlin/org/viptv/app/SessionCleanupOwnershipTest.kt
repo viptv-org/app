@@ -31,7 +31,7 @@ class SessionCleanupOwnershipTest {
 
     private class Account(var name: String, val store: Store) {
         var rejectRefresh = false
-        var rejectLogout = false
+        var logoutStatus = HttpStatusCode.OK
         var familySupported = true
         private var refreshRevision = 0
         val bootstraps = EngineRequests<String>()
@@ -55,7 +55,7 @@ class SessionCleanupOwnershipTest {
                 }
                 "/api/auth/logout" -> {
                     loggedOut += request.headers[HttpHeaders.Authorization].orEmpty()
-                    if (rejectLogout) return@MockEngine respond("{}", HttpStatusCode.ServiceUnavailable)
+                    if (logoutStatus != HttpStatusCode.OK) return@MockEngine respond("{}", logoutStatus)
                     "{}"
                 }
                 "/api/bootstrap" -> {
@@ -178,12 +178,26 @@ class SessionCleanupOwnershipTest {
         } finally { account.remote.close() }
     }
 
-    @Test fun aFailedLogoutKeepsItsOwnedCredentialAndLocalSession() = runBlocking {
+    @Test fun aServerErrorDuringLogoutStillClearsOwnedCredentialAndLocalSession() = runBlocking {
         val store = Store()
         val account = Account("own", store)
         try {
-            account.login(); account.rejectLogout = true
-            assertEquals(503, assertFailsWith<RemoteFailure> { account.remote.signOut() }.status)
+            account.login(); account.logoutStatus = HttpStatusCode.ServiceUnavailable
+            account.remote.signOut()
+            assertNull(store.saved)
+            assertEquals(1, store.clears)
+            assertEquals(listOf("Bearer access-own"), account.loggedOut)
+            account.remote.bootstrap()
+            assertEquals("", account.bootstraps.last())
+        } finally { account.remote.close() }
+    }
+
+    @Test fun aForbiddenLogoutKeepsItsOwnedCredentialAndLocalSession() = runBlocking {
+        val store = Store()
+        val account = Account("own", store)
+        try {
+            account.login(); account.logoutStatus = HttpStatusCode.Forbidden
+            assertEquals(403, assertFailsWith<RemoteFailure> { account.remote.signOut() }.status)
             assertNotNull(store.saved)
             assertEquals(0, store.clears)
             account.remote.bootstrap()
