@@ -90,9 +90,91 @@ class DownloadsUiTest {
     @Test fun emptyPageOffersBrowseOnlyWhileOnline() {
         val actions = FakeDownloads().actions()
         val online = scene(actions) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = true) }
-        try { frames(online); assertTrue(DOWNLOADS_EMPTY_TITLE in texts(online) && "Browse" in texts(online)) } finally { online.close() }
+        try {
+            frames(online)
+            val shown = texts(online)
+            assertTrue(DOWNLOADS_EMPTY_TITLE in shown && "Browse" in shown)
+            assertFalse(OFFLINE_BANNER in shown)
+        } finally { online.close() }
         val away = scene(actions) { DownloadsScreen(actions, offline = true, browse = {}, showTitle = true) }
-        try { frames(away); assertFalse("Browse" in texts(away)) } finally { away.close() }
+        try {
+            frames(away)
+            val shown = texts(away)
+            assertTrue(OFFLINE_BANNER in shown, "offline page shows its offline line: $shown")
+            assertFalse("Browse" in shown)
+        } finally { away.close() }
+    }
+
+    @Test fun offlinePageShowsOfflineLineAndDisablesNetworkActionsWithReason() {
+        val done = item(episode(1, 1), DownloadState.Completed, done = 2 * GIB)
+        val paused = item(episode(1, 2), DownloadState.Paused, done = GIB)
+        val failed = item(episode(1, 3), DownloadState.Failed, failure = "The source stopped working.")
+        val fake = FakeDownloads(listOf(done, paused, failed))
+        val actions = fake.actions()
+
+        val scene = scene(actions, width = 390, height = 960) { DownloadsScreen(actions, offline = true, browse = {}, showTitle = false) }
+        try {
+            frames(scene)
+            val shown = texts(scene)
+            assertTrue(OFFLINE_BANNER in shown, "phone offline page shows offline line without showTitle: $shown")
+            assertTrue(OFFLINE_ACTION_REASON in shown, "disabled Try again explains why: $shown")
+
+            val tryAgain = button(scene, "Try again")
+            assertTrue(tryAgain.config.contains(SemanticsProperties.Disabled), "Try again must be disabled offline")
+            assertEquals(OFFLINE_ACTION_REASON, tryAgain.config.getOrNull(SemanticsProperties.StateDescription))
+            assertFalse(button(scene, "Remove").config.contains(SemanticsProperties.Disabled), "Remove stays enabled offline")
+
+            click(described(scene, "Download S1 E3"))
+            frames(scene)
+            assertTrue(fake.calls.isEmpty(), "tapping a failed control offline opens its menu instead of retrying")
+            val menuTryAgain = menuRow(scene, "Try again")
+            assertTrue(menuTryAgain.config.contains(SemanticsProperties.Disabled))
+            assertTrue(text(menuTryAgain).contains(OFFLINE_ACTION_REASON), text(menuTryAgain))
+            val menuChange = menuRow(scene, CHANGE_SOURCE)
+            assertTrue(menuChange.config.contains(SemanticsProperties.Disabled))
+            assertTrue(text(menuChange).contains(OFFLINE_ACTION_REASON), text(menuChange))
+        } finally { scene.close() }
+
+        val pausedScene = scene(actions, width = 390, height = 960) { DownloadsScreen(actions, offline = true, browse = {}, showTitle = true) }
+        try {
+            frames(pausedScene)
+            assertTrue(OFFLINE_BANNER in texts(pausedScene))
+            click(described(pausedScene, "Downloading 50%"))
+            frames(pausedScene)
+            val resume = menuRow(pausedScene, "Resume")
+            assertTrue(resume.config.contains(SemanticsProperties.Disabled), "Resume must be disabled offline")
+            assertTrue(text(resume).contains(OFFLINE_ACTION_REASON), text(resume))
+            val cancel = menuRow(pausedScene, "Cancel download")
+            assertFalse(cancel.config.contains(SemanticsProperties.Disabled), "Cancel stays enabled offline")
+        } finally { pausedScene.close() }
+
+        val detailsScene = scene(actions, width = 390, height = 960) { DownloadsScreen(actions, offline = true, browse = {}, showTitle = false) }
+        try {
+            frames(detailsScene)
+            click(clickable(detailsScene) { it.contains("S1 E1") })
+            frames(detailsScene)
+            assertFalse(button(detailsScene, "Play").config.contains(SemanticsProperties.Disabled), "Play stays enabled offline")
+            val change = button(detailsScene, CHANGE_SOURCE)
+            assertTrue(change.config.contains(SemanticsProperties.Disabled), "Change source must be disabled offline")
+            assertEquals(OFFLINE_ACTION_REASON, change.config.getOrNull(SemanticsProperties.StateDescription))
+            assertTrue(CHANGE_SOURCE_OFFLINE_REASON in texts(detailsScene), "${texts(detailsScene)}")
+        } finally { detailsScene.close() }
+
+        fake.calls.clear()
+        val onlineScene = scene(actions, width = 390, height = 960) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = true) }
+        try {
+            frames(onlineScene)
+            assertFalse(OFFLINE_BANNER in texts(onlineScene))
+            assertFalse(button(onlineScene, "Try again").config.contains(SemanticsProperties.Disabled))
+            click(clickable(onlineScene, "Try again"))
+            assertEquals(listOf("resume:${failed.id}"), fake.calls)
+            click(described(onlineScene, "Downloading 50%"))
+            frames(onlineScene)
+            val resume = menuRow(onlineScene, "Resume")
+            assertFalse(resume.config.contains(SemanticsProperties.Disabled))
+            click(resume)
+            assertEquals("resume:${paused.id}", fake.calls.last())
+        } finally { onlineScene.close() }
     }
 
     @Test fun settingsChangeTheDeviceDownloadSettings() {
@@ -243,5 +325,13 @@ class DownloadsUiTest {
     private fun clickable(scene: ImageComposeScene, label: String) = clickable(scene) { it == label }
     private fun clickable(scene: ImageComposeScene, match: (String) -> Boolean) =
         nodes(scene).lastOrNull { match(text(it)) && it.config.contains(SemanticsActions.OnClick) } ?: fail("no clickable match in ${texts(scene)}")
+    private fun button(scene: ImageComposeScene, label: String) =
+        nodes(scene).lastOrNull { text(it) == label && it.config.getOrNull(SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Button }
+            ?: fail("no button '$label' in ${texts(scene)}")
+    private fun menuRow(scene: ImageComposeScene, label: String) =
+        nodes(scene).lastOrNull {
+            it.config.getOrNull(SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Button &&
+                it.config.getOrNull(SemanticsProperties.Text).orEmpty().firstOrNull()?.text == label
+        } ?: fail("no menu row '$label' in ${texts(scene)}")
     private fun click(node: SemanticsNode) { assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()) }
 }

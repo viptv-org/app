@@ -50,7 +50,7 @@ internal fun EpisodeDownloadControl(card: Card, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun DownloadControl(card: Card, item: DownloadItem?, actions: DownloadActions, modifier: Modifier = Modifier,
-    details: (() -> Unit)? = null) {
+    details: (() -> Unit)? = null, offline: Boolean = false) {
     val requested = actions.requested(card)
     val state = item.controlState(requested)
     var menu by remember { mutableStateOf(false) }
@@ -59,20 +59,20 @@ internal fun DownloadControl(card: Card, item: DownloadItem?, actions: DownloadA
     Box(modifier) {
         Box(Modifier.size(44.dp).secondaryClickMenu(hold, openMenu).pointerClickable(role = Role.Button, shape = CircleShape) {
             when (state) {
-                DownloadControlState.None -> actions.title(card)
-                DownloadControlState.Failed -> item?.let(actions::retry)
+                DownloadControlState.None -> if (!offline) actions.title(card)
+                DownloadControlState.Failed -> if (offline) menu = true else item?.let(actions::retry)
                 DownloadControlState.Requested -> Unit
                 else -> menu = true
             }
         }.holdMenu(hold, openMenu).semantics {
             contentDescription = controlName(card, item, requested)
-            if (hold) customActions = listOf(CustomAccessibilityAction(if (item == null) CHOOSE_SOURCE else CHANGE_SOURCE) {
+            if (hold && !offline) customActions = listOf(CustomAccessibilityAction(if (item == null) CHOOSE_SOURCE else CHANGE_SOURCE) {
                 if (item == null) actions.chooseSource(card) else actions.changeSource(item.id); true
             })
         }, contentAlignment = Alignment.Center) {
             DownloadGlyph(state, item?.fraction, 24.dp)
         }
-        if (item != null) DownloadItemMenu(item, actions, menu, details) { menu = false }
+        if (item != null) DownloadItemMenu(item, actions, menu, details, offline = offline) { menu = false }
         else DownloadStartMenu(card, actions, menu) { menu = false }
     }
 }
@@ -86,8 +86,12 @@ internal fun DownloadStartMenu(card: Card, actions: DownloadActions, expanded: B
 }
 
 @Composable
-internal fun DownloadItemMenu(item: DownloadItem, actions: DownloadActions, expanded: Boolean, details: (() -> Unit)? = null, dismiss: () -> Unit) {
+internal fun DownloadItemMenu(item: DownloadItem, actions: DownloadActions, expanded: Boolean, details: (() -> Unit)? = null,
+    offline: Boolean = false, dismiss: () -> Unit) {
     val downloads = actions.downloads
+    val retryReason = retryDisabledReason(offline)
+    val resumeReason = resumeDisabledReason(item, offline)
+    val changeSourceReason = changeSourceDisabledReason(offline)
     PopoverMenu(expanded, dismiss, paneTitle = episodeLabel(item.card)) {
         val close = { act: () -> Unit -> { dismiss(); act() } }
         when {
@@ -97,15 +101,17 @@ internal fun DownloadItemMenu(item: DownloadItem, actions: DownloadActions, expa
                     onClick = close { downloads.keep(item.id, !item.keep) })
             }
             item.state == DownloadState.Failed -> {
-                PopoverMenuItem("Try again", Lucide.RotateCw, onClick = close { actions.retry(item) })
+                PopoverMenuItem("Try again", Lucide.RotateCw, enabled = retryReason == null, note = retryReason, onClick = close { actions.retry(item) })
             }
             else -> {
-                if (item.state == DownloadState.Paused) PopoverMenuItem("Resume", Lucide.Play, onClick = close { downloads.resume(item.id) })
+                if (item.state == DownloadState.Paused) PopoverMenuItem("Resume", Lucide.Play, enabled = resumeReason == null, note = resumeReason,
+                    onClick = close { downloads.resume(item.id) })
                 else PopoverMenuItem("Pause", Lucide.Pause, onClick = close { downloads.pause(item.id) })
             }
         }
         details?.let { PopoverMenuItem(DOWNLOAD_DETAILS_TITLE, Lucide.Info, onClick = close(it)) }
-        PopoverMenuItem(CHANGE_SOURCE, Lucide.ListFilter, onClick = close { actions.changeSource(item.id) })
+        PopoverMenuItem(CHANGE_SOURCE, Lucide.ListFilter, enabled = changeSourceReason == null, note = changeSourceReason,
+            onClick = close { actions.changeSource(item.id) })
         PopoverMenuDivider()
         when (item.state) {
             DownloadState.Completed -> PopoverMenuItem("Delete download", Lucide.Trash2, onClick = close { downloads.delete(item.id) })

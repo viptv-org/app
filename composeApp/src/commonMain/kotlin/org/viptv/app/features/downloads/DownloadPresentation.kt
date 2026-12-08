@@ -18,6 +18,8 @@ internal const val STORAGE_LIMIT_BODY = "Raise the limit or delete downloads to 
 internal const val DOWNLOADS_EMPTY_TITLE = "No downloads yet"
 internal const val DOWNLOADS_EMPTY_BODY = "Download episodes from a title's page to watch them without a connection."
 internal const val OFFLINE_BANNER = "You're offline. Downloads still play."
+internal const val OFFLINE_ACTION_REASON = "Needs a connection"
+internal const val CHANGE_SOURCE_OFFLINE_REASON = "Changing sources needs a connection."
 internal const val DOWNLOAD_DETAILS_TITLE = "Download details"
 internal const val CHOOSE_SOURCE = "Choose source…"
 internal const val CHANGE_SOURCE = "Change source"
@@ -45,6 +47,13 @@ internal val DownloadItem.fraction: Float?
     get() = bytesTotal?.takeIf { it > 0 }?.let { (bytesDone.toDouble() / it).toFloat().coerceIn(0f, 1f) }
 
 internal fun DownloadItem.percent(): Int = ((fraction ?: 0f) * 100).toInt()
+
+internal fun retryDisabledReason(offline: Boolean): String? = OFFLINE_ACTION_REASON.takeIf { offline }
+
+internal fun resumeDisabledReason(item: DownloadItem, offline: Boolean): String? =
+    OFFLINE_ACTION_REASON.takeIf { offline && item.state == DownloadState.Paused }
+
+internal fun changeSourceDisabledReason(offline: Boolean): String? = OFFLINE_ACTION_REASON.takeIf { offline }
 
 internal val DownloadItem.watched: Boolean get() = watchedAtMillis != null
 

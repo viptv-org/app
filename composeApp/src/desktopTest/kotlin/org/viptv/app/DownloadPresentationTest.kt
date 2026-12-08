@@ -100,6 +100,20 @@ class DownloadPresentationTest {
     @Test fun offlineDownloadsIsTheRootSoBackLeavesTheApp() {
         assertFalse(org.viptv.app.state.ApplicationState(screen = org.viptv.app.state.Screen.Downloads, offline = true, selectedProfile = "p1").canNavigateBack())
         assertTrue(org.viptv.app.state.ApplicationState(screen = org.viptv.app.state.Screen.Downloads, offline = false, selectedProfile = "p1").canNavigateBack())
+        assertFalse(offlineBannerScreen(org.viptv.app.state.Screen.Downloads))
+        assertTrue(offlineBannerScreen(org.viptv.app.state.Screen.Home))
+    }
+
+    @Test fun offlineDisablesNetworkActionsWithReason() {
+        val paused = item(episode(1, 2), DownloadState.Paused, done = GIB)
+        val downloading = item(episode(1, 3), DownloadState.Downloading, done = GIB)
+        assertNull(retryDisabledReason(offline = false))
+        assertEquals(OFFLINE_ACTION_REASON, retryDisabledReason(offline = true))
+        assertNull(resumeDisabledReason(paused, offline = false))
+        assertEquals(OFFLINE_ACTION_REASON, resumeDisabledReason(paused, offline = true))
+        assertNull(resumeDisabledReason(downloading, offline = true))
+        assertNull(changeSourceDisabledReason(offline = false))
+        assertEquals(OFFLINE_ACTION_REASON, changeSourceDisabledReason(offline = true))
     }
 
     @Test fun seriesPlanSkipsDownloadedEpisodesAndStartsAtTheNextUnwatched() {
