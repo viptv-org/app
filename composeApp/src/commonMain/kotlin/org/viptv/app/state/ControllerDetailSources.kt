@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.connection.LocalFailure
+import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.app.connection.SourcesOutcome
@@ -74,6 +75,20 @@ internal fun ApplicationController.adoptDetailSourcePreview(card: Card): DetailS
     return preview
 }
 
+internal fun ApplicationController.detailSourceSeed(card: Card): SourceStartSeed? {
+    val session = sourcePreviewSession ?: return null
+    val profile = mutable.value.selectedProfile ?: return null
+    if (session.key != detailSourcePreviewKey(card, profile)) return null
+    val preview = mutable.value.detailSourcePreview?.takeIf { it.rows.isNotEmpty() } ?: return null
+    val ranked = session.ranked?.takeIf { it.rows == preview.rows } ?: return null
+    return SourceStartSeed(preview, ranked, session.clock.copy())
+}
+
+private fun DetailSourcePreviewSession.observe(ranked: RankedSources) {
+    this.ranked = ranked
+    clock.observe(ranked)
+}
+
 private fun ApplicationController.resolveSourcePreviewTarget(card: Card): Card? {
     if (card.identity.episode != null || card.identity.kind != "series") return card
     val state = mutable.value
@@ -102,7 +117,7 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
             coroutineScope {
                 val ranking = ProgressiveSourceRanking(this,
                     rank = { candidates -> device?.rankSources(profile, candidates, context) ?: remote!!.rankSources(profile, candidates, context) },
-                    show = { ranked -> rows = ranked.rows; groups = ranked.groups; publish(false) })
+                    show = { ranked -> rows = ranked.rows; groups = ranked.groups; session.observe(ranked); publish(false) })
                 val observed: (SourcesOutcome) -> Unit = { outcome ->
                     producers = producersLabelled(outcome.producers)
                     torrentOnly = outcome.torrentOnlyProviders
@@ -113,7 +128,7 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
                 producers = producersLabelled(outcome.producers)
                 torrentOnly = outcome.torrentOnlyProviders
                 ranking.arrived(outcome.candidates)
-                ranking.finish().also { ranked -> ranked?.let { rows = it.rows; groups = it.groups } }
+                ranking.finish().also { ranked -> ranked?.let { rows = it.rows; groups = it.groups; session.observe(it) } }
             }
             true
         } ?: false

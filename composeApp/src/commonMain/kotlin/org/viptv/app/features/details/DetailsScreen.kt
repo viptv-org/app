@@ -43,6 +43,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     cancelSourcesPreview: (() -> Unit)? = null,
     manageAddons: () -> Unit = {},
     failures: List<AddonFailure> = emptyList()) {
+    DetailSourcePreviewEffect(detail, continuing, previewSources, cancelSourcesPreview)
     if (television) {
         TvDetailsScreen(detail, busy, error, sources, chooseSource = chooseSource, extras = remember(detail, continuing) { detailExtras(detail, continuing) }, open = open, save = save, saved = saved, loadPage = loadPage, playFromStart = playFromStart, back = back,
             continuing = continuing, shown = paging, playTap = playTap, retry = retry, pageError = pageError, retryPage = retryPage, focus = focus, failures = failures)
@@ -76,16 +77,6 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         val gutter = if (phone) 16.dp else 40.dp
         val listState = rememberDetailListState(detail?.item)
         val desktop = !phone && !tablet
-        val previewCard = detail?.let { heroEpisode ?: it.item }
-        if ((phone || desktop) && previewCard != null) {
-            DisposableEffect(previewCard.identity, previewCard.provider_id, detail.episodes.isNotEmpty()) {
-                previewSources?.invoke(previewCard)
-                onDispose {}
-            }
-            DisposableEffect(Unit) {
-                onDispose { cancelSourcesPreview?.invoke() }
-            }
-        }
         val episodesShown = detail != null && (!desktop && section == DetailSection.Episodes || desktop && seasons.isNotEmpty())
         val landing = if (!episodesShown) null
             else (if (playTap || focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected)
@@ -209,5 +200,17 @@ private fun DetailUnavailable(error: String?, back: () -> Unit, retry: (() -> Un
             retry?.let { again -> Button(onClick = again) { Text("Try again") } }
             Button(onClick = back) { Text("Go back") }
         }
+    }
+}
+
+@Composable
+private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<Card>, previewSources: ((Card) -> Unit)?, cancelSourcesPreview: (() -> Unit)?) {
+    val previewCard = remember(detail, continuing) { detail?.let { detailResume(it, continuing).heroEpisode(it) ?: it.item } } ?: return
+    DisposableEffect(previewCard.identity, previewCard.provider_id, detail?.episodes?.isNotEmpty()) {
+        previewSources?.invoke(previewCard)
+        onDispose {}
+    }
+    DisposableEffect(Unit) {
+        onDispose { cancelSourcesPreview?.invoke() }
     }
 }

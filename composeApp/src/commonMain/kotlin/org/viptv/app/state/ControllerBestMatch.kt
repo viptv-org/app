@@ -7,14 +7,78 @@ import org.viptv.app.player.PlaybackTracks
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.features.sources.CacheKind
 import org.viptv.app.features.sources.cacheStatus
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
-internal const val BEST_MATCH_GRACE_MILLIS = 2_500L
+internal const val BEST_MATCH_GRACE_MILLIS = 1_500L
+internal const val BEST_MATCH_CAP_MILLIS = 5_000L
 internal const val PREFERRED_SOURCE_WAIT_MILLIS = 3_000L
 
 internal fun RankedSources.instantTarget(preferredHeight: Int?): SourceCandidate? =
     groups.bestMatches.mapNotNull { id -> rows.firstOrNull { it.id == id } }
         .filter { it.cacheStatus()?.kind == CacheKind.Instant && (preferredHeight == null || it.quality_height?.let { height -> height <= preferredHeight } == true) }
         .maxByOrNull { it.quality_height ?: 0L }
+
+internal class BestMatchClock {
+    class Timers(val scope: CoroutineScope, val graceMillis: Long, val capMillis: Long, val wake: () -> Unit)
+
+    private var eligibleSince: TimeMark? = null
+    private var fullSince: TimeMark? = null
+    private var fullTargetId: String? = null
+    private var timers: Timers? = null
+    private val jobs = mutableListOf<Job>()
+    private var graceAfterEligible = false
+    private var capReached = false
+    private var fullGraceDone = false
+
+    fun copy() = BestMatchClock().also { it.eligibleSince = eligibleSince; it.fullSince = fullSince; it.fullTargetId = fullTargetId }
+
+    fun arm(timers: Timers) {
+        this.timers = timers
+        eligibleSince?.let(::armEligible)
+        fullSince?.let(::armFull)
+    }
+
+    fun cancel() { jobs.forEach { it.cancel() }; jobs.clear() }
+
+    fun observe(ranked: RankedSources) {
+        val target = ranked.autoplayTarget() ?: return
+        if (eligibleSince == null) armEligible(TimeSource.Monotonic.markNow().also { eligibleSince = it })
+        if (!ranked.bestMatchFullyMatches) return
+        if (fullSince == null) armFull(TimeSource.Monotonic.markNow().also { fullSince = it })
+        fullTargetId = target.id
+    }
+
+    fun due(ranked: RankedSources, preferredHeight: Int?, discoveryComplete: Boolean): SourceCandidate? {
+        val full = fullTargetId?.let { id -> ranked.rows.firstOrNull { it.id == id } }
+        val best = ranked.autoplayTarget()
+        if (discoveryComplete) return full ?: best
+        if (fullSince != null) return full?.takeIf { fullGraceDone }
+        if (eligibleSince == null) return null
+        if (graceAfterEligible) ranked.instantTarget(preferredHeight)?.let { return it }
+        return best?.takeIf { capReached }
+    }
+
+    private fun armEligible(mark: TimeMark) {
+        val timers = timers ?: return
+        after(mark, timers.graceMillis) { graceAfterEligible = true }
+        after(mark, timers.capMillis) { capReached = true }
+    }
+
+    private fun armFull(mark: TimeMark) {
+        val timers = timers ?: return
+        after(mark, timers.graceMillis) { fullGraceDone = true }
+    }
+
+    private fun after(mark: TimeMark, millis: Long, done: () -> Unit) {
+        val timers = timers ?: return
+        val remaining = millis.milliseconds - mark.elapsedNow()
+        if (remaining <= Duration.ZERO) { done(); return }
+        jobs += timers.scope.launch { delay(remaining); done(); timers.wake() }
+    }
+}
 
 internal fun ApplicationController.startBestMatch(ranked: RankedSources, target: SourceCandidate, context: RankingContext? = null, startOver: Boolean = false) {
     mutable.value.sourceTitle?.let(::completedDownloadFor)?.let { playDownload(it, startOver); return }

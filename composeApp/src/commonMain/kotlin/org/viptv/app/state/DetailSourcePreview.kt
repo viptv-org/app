@@ -2,6 +2,7 @@ package org.viptv.app.state
 
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Job
+import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.engine.wire.Card
@@ -26,7 +27,11 @@ data class DetailSourcePreview(
 internal class DetailSourcePreviewSession(val key: String) {
     var job: Job? = null
     var adopted = false
+    var ranked: RankedSources? = null
+    val clock = BestMatchClock()
 }
+
+internal class SourceStartSeed(val preview: DetailSourcePreview, val ranked: RankedSources, val clock: BestMatchClock)
 
 internal fun detailSourcePreviewKey(card: Card, profile: String): String = listOf(profile, card.provider_id,
     card.identity.kind, card.identity.id, card.identity.episode?.order.orEmpty(),
