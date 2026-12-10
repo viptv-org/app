@@ -12,8 +12,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.junit.Rule
+import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 
+@TestTimeout(600)
 class PageMatrixTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
