@@ -20,49 +20,51 @@ import org.viptv.app.preview.PreviewData
 
 internal class A11ySurface(
     val name: String,
-    val width: Int,
-    val height: Int,
-    val television: Boolean = false,
+    val surface: TestSurface,
     val content: @Composable () -> Unit,
-)
+) {
+    val width get() = surface.width
+    val height get() = surface.height
+    val television get() = surface.television
+}
 
 internal val a11ySurfaces: List<A11ySurface> = listOf(
-    A11ySurface("Player, phone", 390, 844) {
+    A11ySurface("Player, phone", Surfaces.phone) {
         PlayerScreen(null, true, {}, {}, {}, title = PreviewData.playerTitle, phone = true,
             preview = PlayerFact.Progress(842_000, 3_132_000))
     },
-    A11ySurface("Player, desktop", 1280, 720) {
+    A11ySurface("Player, desktop", Surfaces.desktop1280) {
         PlayerScreen(null, false, {}, {}, {}, title = PreviewData.playerTitle, phone = false,
             preview = PlayerFact.Progress(842_000, 3_132_000))
     },
-    A11ySurface("Profile PIN, phone", 390, 844) {
+    A11ySurface("Profile PIN, phone", Surfaces.phone) {
         MobilePinScreen(a11yLockedProfile, "12", false, null, {}, {}, {}, {})
     },
-    A11ySurface("Profile PIN, TV", 1920, 1080, television = true) {
+    A11ySurface("Profile PIN, TV", Surfaces.tv) {
         TvPinScreen(a11yLockedProfile, "12", false, null, {}, {}, {}, {})
     },
-    A11ySurface("Sheet, phone", 390, 844) {
+    A11ySurface("Sheet, phone", Surfaces.phone) {
         PhoneSheet(visible = true, title = "Seasons", dismiss = {}, touch = true) { Text("content") }
     },
-    A11ySurface("Filter sheet, phone", 390, 844) {
+    A11ySurface("Filter sheet, phone", Surfaces.phone) {
         val open = remember { mutableStateOf(true) }
         CompositionLocalProvider(LocalSelectPresentation provides SelectPresentation.Sheet) {
             SearchableSelect("Type", listOf(SelectOption("series", "TV")), listOf("series"), {}, open = open)
         }
     },
-    A11ySurface("Filter panel, TV", 1920, 1080, television = true) {
+    A11ySurface("Filter panel, TV", Surfaces.tv) {
         val open = remember { mutableStateOf(true) }
         CompositionLocalProvider(LocalSelectPresentation provides SelectPresentation.Panel) {
             SearchableSelect("Type", listOf(SelectOption("series", "TV")), listOf("series"), {}, open = open)
         }
     },
-    A11ySurface("Details dialog, desktop", 1280, 900) {
+    A11ySurface("Details dialog, desktop", Surfaces.desktop1280) {
         BrowserDetailsDialog(PreviewData.detail, false, null, {}, {})
     },
-    A11ySurface("Source panel, tablet", 1024, 768) {
+    A11ySurface("Source panel, tablet", Surfaces.tablet) {
         SourcesScreen(PreviewData.hero, PreviewData.sources, false, null, {}, {}, PreviewData.detail, tablet = true)
     },
-    A11ySurface("Source panel, TV", 1920, 1080, television = true) {
+    A11ySurface("Source panel, TV", Surfaces.tv) {
         SourcesScreen(PreviewData.hero, PreviewData.sources, false, null, {}, {}, PreviewData.detail, television = true)
     },
 )

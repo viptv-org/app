@@ -4,15 +4,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
-import java.io.File
 import kotlin.test.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Monitor
@@ -49,15 +46,15 @@ class SettingsSelectValuesFitTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private class Layout(val name: String, val width: Int, val height: Int, val television: Boolean = false,
-        val pointer: Boolean = true, val browser: Boolean = true)
+    private class Layout(val surface: TestSurface, val heightDp: Int = surface.heightDp) {
+        val name get() = surface.name
+        val television get() = surface.television
+        val pointer get() = surface.pointer
+        val browser get() = surface.browser
+    }
 
-    private val layouts = listOf(
-        Layout("phone-app", 390, 1400, pointer = false, browser = false),
-        Layout("phone-web", 390, 1400),
-        Layout("desktop-1280", 1280, 1100),
-        Layout("desktop-1440", 1440, 1100),
-        Layout("tv", 1920, 1080, television = true, pointer = false, browser = false))
+    private val layouts = listOf(Layout(Surfaces.phone, 1400), Layout(Surfaces.phoneLargeFont, 1400), Layout(Surfaces.webPhone, 1400),
+        Layout(Surfaces.desktop1280, 1100), Layout(Surfaces.webHiDpi, 1100), Layout(Surfaces.tv), Layout(Surfaces.tvLargeText))
 
     private val sections = listOf(null, "Profile", "Playback", "Subtitles & audio", "Xtream connections", "VOD matches")
 
@@ -79,19 +76,15 @@ class SettingsSelectValuesFitTest {
 
     private fun ellipsized(layout: Layout, section: String?): List<String> {
         var frame = 0L
-        val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        val scene = layout.surface.scene(layout.heightDp) {
             ViptvTheme(television = layout.television, pointer = layout.pointer) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { settings(layout, section) }
             }
         }
         try {
             repeat(30) { scene.render(frame++ * 16_666_667L).close() }
-            System.getenv("VIPTV_SELECT_CAPTURE_DIR")?.let { path ->
-                File(path).mkdirs()
-                scene.render(frame++ * 16_666_667L).use { image ->
-                    image.encodeToData()!!.use { File(path, "${layout.name}-${(section ?: "Settings").replace(Regex("[^A-Za-z]+"), "-").lowercase()}.png").writeBytes(it.bytes) }
-                }
-            }
+            scene.capture("VIPTV_SELECT_CAPTURE_DIR", layout.surface,
+                (section ?: "Settings").replace(Regex("[^A-Za-z]+"), "-").lowercase(), frame++ * 16_666_667L)
             return scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }.mapNotNull { node ->
                 val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
                 text?.takeIf { it.isNotBlank() && node.layout()?.cut() == true }
@@ -101,7 +94,7 @@ class SettingsSelectValuesFitTest {
 
     @Test fun theSettingsListRowValueWraps() {
         var frame = 0L
-        val scene = ImageComposeScene(390, 400, Density(1f)) {
+        val scene = Surfaces.phone.scene(400) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 SettingsItem("Watch on TV", Lucide.Monitor, subtitle = "Use this phone as a Vizio TV remote",
                     value = "Living room television, second floor") {}
@@ -120,7 +113,7 @@ class SettingsSelectValuesFitTest {
         val values = listOf("Living room IPTV — sports, news and kids", "Documentaries and nature", "Portuguese (pt)")
         val failures = layouts.flatMap { layout ->
             var frame = 0L
-            val scene = ImageComposeScene(layout.width, 400, Density(1f)) {
+            val scene = layout.surface.scene(400) {
                 ViptvTheme(television = layout.television, pointer = layout.pointer) {
                     Surface(Modifier.fillMaxSize(), color = Palette.background) {
                         FilterBar { values.forEachIndexed { index, value -> item(key = index) {

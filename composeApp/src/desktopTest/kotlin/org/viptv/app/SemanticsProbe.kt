@@ -26,13 +26,14 @@ internal fun SemanticsNode.semanticsLabel(): String = (
     .joinToString(" ").ifBlank { config.getOrNull(SemanticsProperties.Role)?.toString() ?: "unlabelled" }
 
 // SemanticsNode.size is the target as laid out; boundsInRoot is clipped to every ancestor, so it only says whether the node is on screen.
-internal fun List<SemanticsNode>.tapTargetViolations(sceneWidth: Int, sceneHeight: Int): List<String> =
+internal fun List<SemanticsNode>.tapTargetViolations(sceneWidth: Int, sceneHeight: Int, density: Float = 1f): List<String> =
     filter { it.config.contains(SemanticsActions.OnClick) }.mapNotNull { node ->
         val bounds = node.boundsInRoot
         val visible = bounds.width > 0f && bounds.height > 0f && bounds.right > 0f && bounds.bottom > 0f &&
             bounds.left < sceneWidth && bounds.top < sceneHeight
-        if (!visible || (node.size.width >= TapTargetPixels && node.size.height >= TapTargetPixels)) null
-        else "${node.semanticsLabel()} is ${node.size.width}x${node.size.height} at ${bounds.left.toInt()},${bounds.top.toInt()}"
+        val minimum = TapTargetPixels * density - 0.5f
+        if (!visible || (node.size.width >= minimum && node.size.height >= minimum)) null
+        else "${node.semanticsLabel()} is ${node.size.width / density}x${node.size.height / density}dp at ${bounds.left.toInt()},${bounds.top.toInt()}"
     }
 
 internal fun List<SemanticsNode>.unnamedClickables(sceneWidth: Int, sceneHeight: Int): List<String> =

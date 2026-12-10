@@ -556,7 +556,7 @@
 0.457 org.viptv.app.TvLocalParentalSettingsTest
 4.416 org.viptv.app.TvMenuMetricsTest
 0.631 org.viptv.app.TvNavigationFocusTest
-20.000 org.viptv.app.TvPagesTextFitTest
+120.000 org.viptv.app.PageMatrixTest
 2.464 org.viptv.app.TvParentalControlsFocusTest
 9.522 org.viptv.app.TvParentalDialogsTest
 0.400 org.viptv.app.TvPinScreenTest
