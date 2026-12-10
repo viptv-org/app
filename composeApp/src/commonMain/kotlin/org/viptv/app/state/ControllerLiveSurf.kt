@@ -17,11 +17,23 @@ internal fun ApplicationState.liveSurfChannels(): List<LiveSurfChannel> =
 
 internal fun ApplicationController.chooseLiveChannel(id: String): Boolean {
     val channels = mutable.value.liveSurfChannels()
-    if (channels.none { it.id == id }) return false
+    if (channels.none { it.id == id }) return liveSurf.choose(id, recentLiveSurfChannels())
     return liveSurf.choose(id, channels, scopeLiveSurf())
 }
 
-internal fun ApplicationController.startLiveSurf(id: String) = liveSurf.start(mutable.value.liveSurfChannels(), id, scopeLiveSurf())
+internal fun ApplicationController.startLiveSurf(id: String) {
+    val channels = mutable.value.liveSurfChannels()
+    if (channels.none { it.id == id }) liveSurf.start(recentLiveSurfChannels(), id)
+    else liveSurf.start(channels, id, scopeLiveSurf())
+}
+
+private fun ApplicationController.recentLiveSurfChannels(): List<LiveSurfChannel> {
+    val state = mutable.value
+    val profile = state.selectedProfile ?: return emptyList()
+    return sourceMemory.recentChannels(profile).mapNotNull(state::liveChannel)
+        .filter { channel -> state.liveQuery.connection_id.let { it == null || it == channel.connection_id } }
+        .mapIndexed { index, channel -> LiveSurfChannel(channel, channel.number.takeIf { it > 0 } ?: (index + 1L)) }
+}
 
 private fun ApplicationController.scopeLiveSurf(): Boolean {
     liveSurfQuery = mutable.value.liveQuery

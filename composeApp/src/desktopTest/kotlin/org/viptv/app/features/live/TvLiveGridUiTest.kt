@@ -45,12 +45,15 @@ class TvLiveGridUiTest {
 
     private var favourites = mutableListOf<String>()
 
-    private fun run(recent: List<String> = emptyList(), check: Run.() -> Unit) {
+    private var recentAsked = 0
+
+    private fun run(recent: List<String> = emptyList(), recentChannels: List<LiveChannel> = emptyList(), check: Run.() -> Unit) {
         val watched = mutableListOf<String>(); val asked = mutableListOf<List<String>>()
         val scene = Surfaces.tv.scene(deterministicImages) {
             ViptvTheme(true) { CompositionLocalProvider(LocalLiveClock provides LiveClock(1_796_869_800_000, 1_796_871_240_000)) {
                 Box(Modifier.fillMaxSize()) {
-                    TvLiveScreen(rows, 24, { watched += it.id }, favoritesFilter = {}, favoriteChanged = { favourites += it.id }, recent = recent, guidesWanted = { asked += it.map(LiveChannel::id) })
+                    TvLiveScreen(rows, 24, { watched += it.id }, favoritesFilter = {}, favoriteChanged = { favourites += it.id }, recent = recent,
+                        recentChannels = recentChannels, recentWanted = { recentAsked++ }, guidesWanted = { asked += it.map(LiveChannel::id) })
                 }
             } }
         }
@@ -128,6 +131,19 @@ class TvLiveGridUiTest {
 
     @Test fun theGuideOpensOnTheChannelJustWatched() = run(recent = listOf("nesn")) {
         assertTrue(texts(scene).contains("Outside the Fame") && texts(scene).any { it.endsWith("6 min left") }, "${texts(scene)}")
+    }
+
+    @Test fun recentListsStoredChannelsBeyondTheLoadedPageNewestFirst() = run(recent = listOf("far", "cbs", "gone"),
+        recentChannels = listOf(channel("far", "9001", "Far Away TV", "Elsewhere"))) {
+        assertEquals(0, recentAsked)
+        nodes(scene).single { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "Recent" } &&
+            it.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
+            .config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
+        scene.renderUntil(what = "the Recent rows") { texts(scene).contains("Far Away TV") && !texts(scene).contains("NESN") }
+        assertEquals(1, recentAsked, "choosing Recent asks for the stored channels missing from the page")
+        val shown = texts(scene)
+        assertTrue(shown.indexOf("Far Away TV") < shown.indexOf("CBS News"), "newest first: $shown")
+        assertFalse(shown.contains("MSG Sportsnet 2"), "$shown")
     }
 
     @Test fun guidesLoadOnceForTheRowsAroundTheViewWhenScrollingSettles() = run {

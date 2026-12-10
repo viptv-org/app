@@ -100,6 +100,39 @@ class LiveControllerTest {
         } finally { f.controller.liveSurf.stop(); f.close() }
     }
 
+    @Test fun recentResolvesStoredChannelsFromDirectoryPagesNotYetLoaded() = runTest {
+        val offsets = EngineRequests<String>()
+        val tuned = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            val path = request.url.encodedPath
+            when {
+                path.endsWith("/sources") -> { tuned += path.split("/").dropLast(1).last(); """{"streams":[]}""" }
+                path.endsWith("/guides") || path.endsWith("/guide") -> """{"guides":[]}"""
+                else -> { val offset = request.url.parameters["offset"] ?: "0"; offsets += offset
+                    assertEquals("m3u:1", request.url.parameters["connection_id"]); assertNull(request.url.parameters["group_id"])
+                    when (offset) { "2" -> page("three", "four", next = "4"); "4" -> page("five"); else -> page("one", "two", next = "2") } }
+            }
+        }
+        try {
+            f.controller.updateState { it.copy(liveQuery = LiveQuery(connection_id = "m3u:1", offset = 0), livePage = it.livePage!!.copy(next_cursor = "2", complete = false)) }
+            listOf("gone", "one", "five").forEach { f.controller.sourceMemory.rememberChannel("1", it) }
+
+            f.controller.loadLiveRecent(); advanceUntilIdle()
+            assertEquals(listOf("five"), f.controller.state.value.liveRecent.map { it.id }, "a recent channel beyond the loaded page resolves from the directory")
+            assertEquals(listOf("2", "4"), offsets.toList(), "the search continues after the loaded page to the directory's end")
+            assertEquals(listOf("one", "two"), f.controller.state.value.livePage!!.channels.map { it.id }, "the guide's pages stay as they were")
+
+            f.controller.loadLiveRecent(); advanceUntilIdle()
+            assertEquals(listOf("2", "4"), offsets.toList(), "a channel the whole directory lacks is not searched for again")
+
+            f.controller.updateState { it.copy(screen = Screen.Player) }
+            assertTrue(f.controller.chooseLiveChannel("five"))
+            advanceUntilIdle()
+            assertEquals(listOf("five"), tuned.toList(), "a resolved recent channel tunes from the guide over the player")
+            assertEquals(listOf("five", "one"), f.controller.liveSurf.around("five"), "surfing from it walks the Recent list")
+        } finally { f.controller.liveSurf.stop(); f.close() }
+    }
+
     @Test fun surfingAndNumberEntryReachChannelsOnDirectoryPagesNotYetLoaded() = runTest {
         val offsets = EngineRequests<String>()
         val limits = EngineRequests<String>()

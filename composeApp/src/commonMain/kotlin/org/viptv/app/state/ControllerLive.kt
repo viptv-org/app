@@ -86,11 +86,11 @@ fun ApplicationController.moreLive() = run {
         updateState { it.copy(livePageError = failureMessage(e) ?: "Could not load more.") }
     }
 }
-fun ApplicationController.refreshLive() = run { loadLive(mutable.value.liveQuery.copy(offset = 0)) }
+fun ApplicationController.refreshLive() = run { resetLiveRecent(); loadLive(mutable.value.liveQuery.copy(offset = 0)) }
 fun ApplicationController.retryLiveGuide() { mutable.value.liveGuideChannel?.let { showLiveGuide(it, true) } }
 
 fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false) {
-    if (mutable.value.screen !in LiveGuideScreens || mutable.value.livePage?.channels?.none { it.id == channel } != false) return
+    if (mutable.value.screen !in LiveGuideScreens || mutable.value.liveChannel(channel) == null) return
     liveGuideJob?.cancel()
     val request = ++liveGuideRequest
     val context = liveContext()
@@ -115,7 +115,7 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
             val guide = if (fetched.channel_id != channel) LiveGuide(channel_id = channel, programs = emptyList(), availability = Availability.TEMPORARILYUNAVAILABLE, reason = "Could not load the program guide.")
                 else if (fetched.availability == Availability.AVAILABLE && fetched.programs.isEmpty() && fetched.reason == null)
                     fetched.copy(reason = "Guide data isn’t available for this source yet. You can still watch this channel.") else fetched
-            if (ownsLive(context) && generation == operation && liveGuideRequest == request && mutable.value.livePage?.channels?.any { it.id == channel } == true) {
+            if (ownsLive(context) && generation == operation && liveGuideRequest == request && mutable.value.liveChannel(channel) != null) {
                 liveGuideFetchedAt[channel] = TimeSource.Monotonic.markNow()
                 updateState { next -> next.copy(liveGuides = next.liveGuides + (channel to guide)) }
             }
@@ -130,7 +130,7 @@ fun ApplicationController.playLive(channel: String) = run {
     startLiveSurf(channel)
     val operation = generation
     liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
-    val card = mutable.value.livePage?.channels?.find { it.id == channel }?.card ?: throw LocalFailure("Choose an available channel first.")
+    val card = mutable.value.liveChannel(channel)?.card ?: throw LocalFailure("Choose an available channel first.")
     val profile = requireNotNull(mutable.value.selectedProfile)
     sourceMemory.rememberChannel(profile, channel)
     cancelDetailSourcePreview()
@@ -147,5 +147,6 @@ internal fun ApplicationController.resetLiveRequests() {
     liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++
     liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideFetchedAt.clear()
     liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurf.reset(); liveSurfQuery = null; liveSurfNext = null
+    resetLiveRecent()
     cancelLiveFavoriteMutations()
 }
