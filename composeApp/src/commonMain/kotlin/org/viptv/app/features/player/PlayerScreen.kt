@@ -300,7 +300,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val keyboardFocusVisible = isKeyboardFocusVisible()
     val playerKeys = LocalDesktopPlayerKeyHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
-    val controlsShown = visible && !locked && phonePanel == null && sync == null && !(phone && showTracks || stopped)
+    val controlsShown = visible && !locked && phonePanel == null && sync == null && startup == null && !(phone && showTracks || stopped)
     val modalOverlayOpen = menuOpen || showTracks || phonePanel != null || sync != null || stopped || startup != null
     val latestModalOverlayOpen by rememberUpdatedState(modalOverlayOpen)
     LaunchedEffect(desktopShortcuts, controlsFocused, keyboardFocusVisible, modalOverlayOpen) {
@@ -411,7 +411,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val hasPlayback = input != null || playbackActive
     val shouldAutoHide = visible && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
         !stopped && startup == null && hasPlayback &&
-        (if (pointerHover) !controlsHovered && !menuOpen && !pointerPressed else interaction > 0)
+        (!pointerHover || !controlsHovered && !menuOpen && !pointerPressed)
     LaunchedEffect(shouldAutoHide, pointerHover, interaction) {
         if (!shouldAutoHide) return@LaunchedEffect
         val timeout = if (pointerHover) pointerControlsAutoHideMillis else controlsAutoHideMillis
@@ -512,7 +512,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 Box(Modifier.fillMaxSize()
                     .then(if (surfaceCursor != null) Modifier.pointerHoverIcon(surfaceCursor, overrideDescendants = true) else Modifier)
                     .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-                        enabled = !locked && !stopped,
+                        enabled = !locked && !stopped && startup == null,
                         onClickLabel = sync?.let { "Close ${syncTitle(it)}" } ?: if (visible) "Hide controls" else "Show controls") {
                         if (desktopShortcuts && !playerHasFocus) playerFocus.requestPlacedFocus()
                         if (sync != null) sync = null else visible = !visible; interaction++ })
