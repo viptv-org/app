@@ -89,5 +89,21 @@ class ShardCoverageTest(unittest.TestCase):
             self.assertNotEqual(0, self.shard(index, total=shards).returncode)
 
 
+class ShardGradleCacheTest(unittest.TestCase):
+    def job(self, name):
+        workflow = (ROOT / '.github/workflows/app-checks.yml').read_text()
+        match = re.search(rf'^  {name}:\n(.*?)(?=^  [\w-]+:\n|\Z)', workflow, re.M | re.S)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_shards_restore_the_native_prep_gradle_home(self):
+        prep, shard = self.job('native-prep'), self.job('desktop-test')
+        instance = re.search(r'GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: (\S+)', prep)
+        self.assertIsNotNone(instance)
+        self.assertIn(f'GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: {instance.group(1)}', shard)
+        self.assertIn('GRADLE_BUILD_ACTION_CACHE_KEY_JOB: native-prep', shard)
+        self.assertIn(':composeApp:resolveDesktopTestRuntimeClasspath', prep)
+
+
 if __name__ == '__main__':
     unittest.main()
