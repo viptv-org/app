@@ -68,7 +68,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 noChannelsReason = emptyReason,
                 noChannelsRetry = retry, sourceIntegrations = if (mayManageSources) ({ controller.openLiveSetup(LiveSourceIntegrationsSection) }) else null,
                 statusNotice = notice, noticeRetry = retry, pageError = state.livePageError,
-                search = search, searchChanged = controller::searchLive, recent = state.liveRecent,
+                search = search, searchChanged = controller::searchLive, recent = state.selectedProfile?.let(controller.sourceMemory::recentChannels).orEmpty(),
                 guidesWanted = { rows -> controller.loadLiveGuides(rows.map { it.id }) },
                 playing = player?.let { guide -> channels.find { it.id == guide.playing } },
                 video = player?.let { guide -> { modifier -> Box(modifier.onGloballyPositioned(guide.window)) } },

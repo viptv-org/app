@@ -108,7 +108,6 @@ data class ApplicationState(
     val liveGuides: Map<String, LiveGuide> = emptyMap(),
     val liveGuideChannel: String? = null,
     val liveGuideLoading: Boolean = false,
-    val liveRecent: List<String> = emptyList(),
     val liveFavorites: Set<String> = emptySet(),
     val liveFavoritesAvailable: Boolean = false,
     val liveFavoritesCanRetry: Boolean = false,

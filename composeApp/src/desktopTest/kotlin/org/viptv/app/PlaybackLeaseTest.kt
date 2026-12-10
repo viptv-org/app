@@ -265,6 +265,7 @@ class PlaybackLeaseTest {
             livePage = LivePage(channels = listOf(channel), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE), preferences = PreferencesSnapshot())
         try {
             controller.playLive("channel-1"); runCurrent()
+            assertEquals(listOf("channel-1"), controller.sourceMemory.recentChannels("profile"), "a tuned channel joins the profile's Recent")
             val input = assertNotNull(controller.state.value.playback)
             assertTrue(input.live)
             assertEquals("lease-1", input.id)
