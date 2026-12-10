@@ -15,7 +15,13 @@ enum class DecodeSupport(val wire: String) {
 }
 
 @Immutable
-data class VideoCodecSupport(val codec: String, val support: DecodeSupport, val maxHeight: Int? = null)
+data class VideoCodecSupport(
+    val codec: String,
+    val support: DecodeSupport,
+    val maxHeight: Int? = null,
+    val tenBit: Boolean = false,
+    val maxLevel: Int? = null,
+)
 
 @Immutable
 data class AudioCodecSupport(val codec: String, val support: DecodeSupport)
