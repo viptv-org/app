@@ -27,7 +27,8 @@ internal val surfRing = listOf(surfChannel(3625, "CBS News", "News")) + (3626L..
 class LiveSurfTest {
     private class Rig(scope: TestScope) {
         val tuned = mutableListOf<Long>()
-        val surf = LiveSurf(scope) { tuned += it.number }
+        val opened = mutableListOf<Long>()
+        val surf = LiveSurf(scope, openSources = { opened += it.number }) { tuned += it.number }
     }
 
     private fun TestScope.rig(from: Long = 3625): Rig = Rig(this).also { it.surf.start(surfRing, "ch-$from") }
@@ -200,6 +201,53 @@ class LiveSurfTest {
         advanceTimeBy(SurfSettleMillis * 2); runCurrent()
         assertEquals(emptyList(), rig.tuned)
         assertNull(rig.surf.playing)
+    }
+
+    @Test fun anUnplayableChannelKeepsTheBannerAndSurfingContinuesFromIt() = runTest {
+        val rig = rig()
+        rig.surf.step(1); advanceTimeBy(SurfSettleMillis); runCurrent()
+        rig.surf.unplayable("ch-3626")
+        assertEquals("ch-3626", rig.surf.view.unplayable)
+        assertEquals(3626, rig.surf.view.shown!!.number)
+        assertTrue(rig.surf.view.banner)
+        assertTrue(rig.surf.owns(surfRing.first().channel.card), "the player keeps the surf overlay over the stream still playing")
+        rig.surf.key(Key.ChannelUp, dpad = false)
+        assertEquals(3627, rig.surf.view.shown!!.number)
+        assertEquals(3625, rig.surf.view.last!!.number, "Last names the stream still playing, not the channel that failed")
+        advanceTimeBy(SurfSettleMillis); runCurrent()
+        assertEquals(listOf(3626L, 3627), rig.tuned)
+        assertNull(rig.surf.view.unplayable)
+        assertEquals(3625, rig.surf.view.last!!.number)
+        rig.surf.stop()
+    }
+
+    @Test fun okOnAnUnplayableBannerOpensItsSources() = runTest {
+        val rig = rig()
+        rig.surf.step(1); advanceTimeBy(SurfSettleMillis); runCurrent()
+        rig.surf.unplayable("ch-3626")
+        assertTrue(rig.surf.ok())
+        assertEquals(listOf(3626L), rig.opened)
+        rig.surf.stop()
+    }
+
+    @Test fun lastAfterAnUnplayableChannelReturnsToTheStreamStillPlaying() = runTest {
+        val rig = rig()
+        rig.surf.step(1); advanceTimeBy(SurfSettleMillis); runCurrent()
+        rig.surf.unplayable("ch-3626")
+        assertTrue(rig.surf.last())
+        assertEquals(3625, rig.surf.playing!!.number)
+        assertEquals(listOf(3626L, 3625), rig.tuned)
+        assertNull(rig.surf.view.unplayable)
+        rig.surf.stop()
+    }
+
+    @Test fun aLateFailureForAChannelAlreadyLeftIsIgnored() = runTest {
+        val rig = rig()
+        rig.surf.step(1); advanceTimeBy(SurfSettleMillis); runCurrent()
+        rig.surf.step(1); advanceTimeBy(SurfSettleMillis); runCurrent()
+        rig.surf.unplayable("ch-3626")
+        assertNull(rig.surf.view.unplayable)
+        rig.surf.stop()
     }
 
     private fun program(id: String, startMinute: Long, endMinute: Long) = LiveProgram(id, id, start_millis = startMinute * 60_000, end_millis = endMinute * 60_000)

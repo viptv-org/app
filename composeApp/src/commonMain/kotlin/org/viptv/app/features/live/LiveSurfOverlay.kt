@@ -29,7 +29,7 @@ internal fun LiveSurfOverlay(surf: LiveSurf?, guides: Map<String, LiveGuide>, gu
         val scale = maxWidth / 1920.dp
         content()
         if (view.banner && shown != null)
-            TvChannelBanner(shown, view.last, guides[shown.id]?.programs.orEmpty(), clock, scale)
+            TvChannelBanner(shown, view.last, guides[shown.id]?.programs.orEmpty(), clock, scale, unplayable = shown.id == view.unplayable)
         view.entry?.let { entry -> TvNumberEntry(entry, entry.match?.let { guides[it.id]?.programs }.orEmpty(), clock, scale) }
     }
 }

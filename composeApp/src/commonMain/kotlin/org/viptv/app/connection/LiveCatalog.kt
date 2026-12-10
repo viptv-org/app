@@ -9,11 +9,7 @@ import org.viptv.engine.wire.SourceCandidate
 
 private val liveCodec = Json { ignoreUnknownKeys = true }
 
-suspend fun RemoteConnection.liveChannels(profile: String, query: LiveQuery): LivePage = liveChannelPage(profile, query).page
-
-internal class NumberedLivePage(val page: LivePage, val numbers: Map<String, Long> = emptyMap())
-
-internal suspend fun RemoteConnection.liveChannelPage(profile: String, query: LiveQuery): NumberedLivePage {
+suspend fun RemoteConnection.liveChannels(profile: String, query: LiveQuery): LivePage {
     val parameters = buildList {
         add("offset=${query.offset}")
         query.limit?.let { add("limit=$it") }
@@ -21,14 +17,7 @@ internal suspend fun RemoteConnection.liveChannelPage(profile: String, query: Li
         query.group_id?.let { add("group_id=${it.encodeURLParameter()}") }
         query.search?.let { add("search=${it.encodeURLParameter()}") }
     }
-    val body = call("/api/profiles/${profile.encodeURLPathPart()}/live/channels?${parameters.joinToString("&")}")
-    val numbers = (body as? JsonObject)?.get("channels")?.let { it as? JsonArray }.orEmpty().mapNotNull { element ->
-        val row = element as? JsonObject ?: return@mapNotNull null
-        val id = row["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-        val number = row["number"]?.jsonPrimitive?.longOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
-        id to number
-    }.toMap()
-    return NumberedLivePage(liveCodec.decodeFromJsonElement(body), numbers)
+    return liveCodec.decodeFromJsonElement(call("/api/profiles/${profile.encodeURLPathPart()}/live/channels?${parameters.joinToString("&")}"))
 }
 
 internal fun interface LiveGuideSource {

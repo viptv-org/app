@@ -106,7 +106,6 @@ data class ApplicationState(
     val livePageError: String? = null,
     val liveQuery: LiveQuery = LiveQuery(offset = 0),
     val liveGuides: Map<String, LiveGuide> = emptyMap(),
-    val liveNumbers: Map<String, Long> = emptyMap(),
     val liveGuideChannel: String? = null,
     val liveGuideLoading: Boolean = false,
     val liveRecent: List<String> = emptyList(),

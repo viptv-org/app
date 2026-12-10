@@ -57,7 +57,8 @@ internal fun LiveChannelLogo(channel: LiveSurfChannel, width: Dp, height: Dp, ra
 }
 
 @Composable
-internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, programs: List<LiveProgram>, nowMillis: Long, scale: Float, modifier: Modifier = Modifier) {
+internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, programs: List<LiveProgram>, nowMillis: Long, scale: Float, modifier: Modifier = Modifier,
+    unplayable: Boolean = false) {
     val now = liveBannerNow(programs, nowMillis)
     val detail = channel.channel.group_name
     val display = viptvDisplayFamily()
@@ -79,7 +80,8 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
                 if (program != null) {
                     Text(program.title, fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold,
                         color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.u(scale))) {
+                    if (unplayable) LiveUnplayable(scale)
+                    else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.u(scale))) {
                         Text(liveTimeAt(program.start_millis, false), fontSize = 18.t(scale), color = Palette.secondary, maxLines = 1)
                         val span = (now.endMillis - program.start_millis).coerceAtLeast(1)
                         LiveBannerBar(((nowMillis - program.start_millis).toFloat() / span).coerceIn(0f, 1f), 620.u(scale), 5.u(scale))
@@ -89,7 +91,7 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
                 } else {
                     Text(channel.name, fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold,
                         color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    LiveNowLabel(detail, scale)
+                    if (unplayable) LiveUnplayable(scale) else LiveNowLabel(detail, scale)
                 }
                 now.next?.let { next ->
                     Text("Next ${liveTimeAt(next.start_millis, false)}   ${next.title}", fontSize = 20.t(scale), color = Palette.tertiary,
@@ -108,6 +110,11 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
             }
         }
     }
+}
+
+@Composable
+private fun LiveUnplayable(scale: Float) {
+    Text("Can't play this channel", fontSize = 22.t(scale), fontWeight = FontWeight.SemiBold, color = Palette.danger, maxLines = 1)
 }
 
 @Composable
