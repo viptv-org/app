@@ -76,7 +76,7 @@ class SettingsSelectValuesFitTest {
 
     private fun ellipsized(layout: Layout, section: String?): List<String> {
         var frame = 0L
-        val scene = layout.surface.scene(layout.heightDp) {
+        val scene = layout.surface.scene(deterministicImages, layout.heightDp) {
             ViptvTheme(television = layout.television, pointer = layout.pointer) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) { settings(layout, section) }
             }
@@ -94,7 +94,7 @@ class SettingsSelectValuesFitTest {
 
     @Test fun theSettingsListRowValueWraps() {
         var frame = 0L
-        val scene = Surfaces.phone.scene(400) {
+        val scene = Surfaces.phone.scene(deterministicImages, 400) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 SettingsItem("Watch on TV", Lucide.Monitor, subtitle = "Use this phone as a Vizio TV remote",
                     value = "Living room television, second floor") {}
@@ -113,7 +113,7 @@ class SettingsSelectValuesFitTest {
         val values = listOf("Living room IPTV — sports, news and kids", "Documentaries and nature", "Portuguese (pt)")
         val failures = layouts.flatMap { layout ->
             var frame = 0L
-            val scene = layout.surface.scene(400) {
+            val scene = layout.surface.scene(deterministicImages, 400) {
                 ViptvTheme(television = layout.television, pointer = layout.pointer) {
                     Surface(Modifier.fillMaxSize(), color = Palette.background) {
                         FilterBar { values.forEachIndexed { index, value -> item(key = index) {

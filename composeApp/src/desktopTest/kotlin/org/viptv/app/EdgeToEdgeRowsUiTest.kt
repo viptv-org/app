@@ -146,7 +146,7 @@ class EdgeToEdgeRowsUiTest {
     private var frame = 0L
     private fun scene(surface: TestSurface, heightDp: Int, content: @Composable () -> Unit): ImageComposeScene {
         frame = 0
-        return surface.scene(heightDp) {
+        return surface.scene(deterministicImages, heightDp) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
     }

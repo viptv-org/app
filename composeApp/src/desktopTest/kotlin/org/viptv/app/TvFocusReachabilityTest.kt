@@ -85,7 +85,7 @@ class TvFocusReachabilityTest {
 
     private suspend fun inspect(page: CatalogPage): Report {
         val name = page.name
-        val scene = Surfaces.tv.scene { page.content(Surfaces.tv) }
+        val scene = Surfaces.tv.scene(deterministicImages) { page.content(Surfaces.tv) }
         var frame = 0L
         fun render(times: Int = 1) = repeat(times) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, times) }
         try {

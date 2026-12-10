@@ -38,7 +38,7 @@ class TapTargetTest {
         val violations = try {
             buildList {
                 for (surface in listOf(Surfaces.phone, Surfaces.desktop1280)) {
-                    AppShell(surface).use { shell ->
+                    AppShell(surface, deterministicImages).use { shell ->
                         for ((name, state) in a11yPages) {
                             shell.show(state)
                             addAll(shell.violations().map { "$name on ${surface.name}: $it" })
@@ -54,7 +54,7 @@ class TapTargetTest {
 
     private fun surfaceViolations(): List<String> = buildList {
         for (surface in a11ySurfaces.filter { !it.television }) {
-            val scene = surface.surface.scene {
+            val scene = surface.surface.scene(deterministicImages) {
                 ViptvTheme(surface.television) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) { surface.content() }
                 }
@@ -66,7 +66,7 @@ class TapTargetTest {
         }
     }
 
-    private class AppShell(private val surface: TestSurface) : AutoCloseable {
+    private class AppShell(private val surface: TestSurface, images: DeterministicImageLoaderRule) : AutoCloseable {
         private val store = object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
@@ -77,7 +77,7 @@ class TapTargetTest {
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         private var frame = 0L
-        private val scene = surface.scene {
+        private val scene = surface.scene(images) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             App(providedController = controller, manageControllerLifecycle = false)

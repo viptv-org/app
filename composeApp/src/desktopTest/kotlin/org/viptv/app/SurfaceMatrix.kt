@@ -37,7 +37,8 @@ internal class TestSurface(
     fun px(dp: Int): Int = (dp * density).roundToInt()
     fun px(dp: Float): Float = dp * density
 
-    fun scene(heightDp: Int = this.heightDp, content: @Composable () -> Unit): ImageComposeScene =
+    @Suppress("UNUSED_PARAMETER")
+    fun scene(images: DeterministicImageLoaderRule, heightDp: Int = this.heightDp, content: @Composable () -> Unit): ImageComposeScene =
         ImageComposeScene(width, px(heightDp), Density(density, fontScale)) {
             CompositionLocalProvider(LocalTvTextScale provides tvTextScale, content = content)
         }

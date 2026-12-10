@@ -15,11 +15,13 @@ class DeterministicImageLoaderGuardTest {
 
     private fun servesImagesOverARealSocket(file: File) = "HttpServer" in file.readText()
 
+    private fun takesTheRuleFromItsCaller(file: File) = "images: " + "DeterministicImageLoaderRule" in file.readText()
+
     @Test fun everyDesktopSceneTestInstallsTheDeterministicImageLoader() {
         assertTrue(root.isDirectory, "run from composeApp: ${File(".").absolutePath}")
         val rule = "@get:Rule val deterministicImages = " + "DeterministicImageLoaderRule()"
         val missing = sceneTests()
-            .filter { file -> rule !in file.readText() && !servesImagesOverARealSocket(file) }
+            .filter { file -> rule !in file.readText() && !servesImagesOverARealSocket(file) && !takesTheRuleFromItsCaller(file) }
             .map { it.path }.sorted().toList()
         assertEquals(emptyList(), missing, "Scene tests render artwork through Coil; install $rule (app#844)")
     }

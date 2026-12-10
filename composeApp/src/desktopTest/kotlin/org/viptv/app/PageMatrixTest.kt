@@ -42,7 +42,7 @@ class PageMatrixTest {
     }.also { cache = it }
 
     private fun render(surface: TestSurface, page: CatalogPage): Render {
-        val scene = surface.scene { page.content(surface) }
+        val scene = surface.scene(deterministicImages) { page.content(surface) }
         try {
             settle(scene)
             scene.capture("VIPTV_PAGES_CAPTURE_DIR", surface, page.name, SETTLE_FRAMES * FRAME_NANOS)

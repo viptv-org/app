@@ -90,7 +90,7 @@ class AccessibilitySemanticsTest {
                 }
             }
             for (surface in a11ySurfaces) {
-                val scene = surface.surface.scene {
+                val scene = surface.surface.scene(deterministicImages) {
                     ViptvTheme(surface.television) {
                         Surface(Modifier.fillMaxSize(), color = Palette.background) { surface.content() }
                     }
