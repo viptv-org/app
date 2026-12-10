@@ -1,12 +1,15 @@
 package org.viptv.app.features.live
 
 import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.LocalTvScale
+import org.viptv.app.components.PageRestoreState
+import org.viptv.app.components.rememberPageRestore
 
 @Composable
 internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveChannel) -> Unit,
@@ -17,7 +20,8 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     spread: LiveSpread = LiveSpread.Channels, noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null,
     sourceIntegrations: (() -> Unit)? = null, search: String = "", searchChanged: ((String) -> Unit)? = null,
     recent: List<String> = emptyList(), playing: LiveChannel? = null, video: (@Composable (Modifier) -> Unit)? = null,
-    resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}) {
+    resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}, pageError: String? = null,
+    restore: PageRestoreState = rememberPageRestore("live")) {
     var category by remember { mutableStateOf(AllGroups) }
     var recentOnly by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) }
@@ -31,13 +35,22 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     LaunchedEffect(actual) { chosen = null }
     val shown = chosen ?: actual
     val grid = remember { TvLiveGridState() }
-    grid.preferred = (playing?.id ?: recent.firstOrNull())?.let { id -> visible.find { it.id == id }?.key() }
+    grid.preferred = restore.lastKey ?: (playing?.id ?: recent.firstOrNull())?.let { id -> visible.find { it.id == id }?.key() }
+    grid.key?.let { key -> SideEffect { restore.mark(key, visible.indexOfFirst { it.key() == key }.coerceAtLeast(0)) } }
     val gridFocus = remember { FocusRequester() }; val chip = remember { FocusRequester() }
     val searchField = remember { FocusRequester() }; val previewFocus = remember { FocusRequester() }
     val empty = remember { FocusRequester() }; val integrationsFocus = remember { FocusRequester() }
     val searchable = draft != null && (spread == LiveSpread.Channels || spread == LiveSpread.Filtered)
     val chipsOnly = spread.showsChannelRows()
     val minute = now ?: 0
+    val hasRows = visible.isNotEmpty()
+    LaunchedEffect(hasRows) {
+        if (!hasRows) return@LaunchedEffect
+        repeat(30) {
+            if (runCatching { gridFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            withFrameNanos { }
+        }
+    }
     fun reset() { if (favoritesOnly || activeCategory != AllGroups) groupChanged?.invoke(null); category = AllGroups }
     val chips = buildList {
         favoritesFilter?.let { filter -> add(TvGuideChip("favourites", "Favourites", shown == "favourites") {
@@ -75,8 +88,10 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         val limit = remember(visible) { liveGridLimit(visible.map { it.programs }) }
         val target = grid.target(visible, limit)
         Column(Modifier.fillMaxSize().padding(start = 96.dp * scale, end = 96.dp * scale, top = 24.dp * scale, bottom = 24.dp * scale)
-            .focusProperties { onEnter = { if (visible.isNotEmpty()) gridFocus.requestFocus() else chip.requestFocus() } }.focusGroup()) {
-            Row(Modifier.fillMaxWidth().height(290.dp * scale), horizontalArrangement = Arrangement.spacedBy(48.dp * scale)) {
+            .focusProperties { onEnter = {
+                if (requestedFocusDirection != FocusDirection.Enter) { if (visible.isNotEmpty()) gridFocus.requestFocus() else chip.requestFocus() }
+            } }.focusGroup()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 290.dp * scale), horizontalArrangement = Arrangement.spacedBy(48.dp * scale)) {
                 TvGuidePanel(target, minute, scale, grid.expanded, Modifier.weight(1f).padding(top = 8.dp * scale))
                 TvGuidePreview(playing, target?.channel, scale, previewFocus, chip, resume, video)
             }
@@ -97,7 +112,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                         chosen = "all"; recentOnly = false; reset()
                     }
                     else -> TvGuideGrid(visible, grid, minute, scale, playing?.id, gridFocus, chip, watch, resume, favoriteChanged,
-                        guidesWanted, more, busy, Modifier.fillMaxSize())
+                        guidesWanted, more, busy, pageError, Modifier.fillMaxSize())
                 }
             }
         }

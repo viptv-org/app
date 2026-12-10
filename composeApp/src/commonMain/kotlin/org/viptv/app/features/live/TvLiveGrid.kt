@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +35,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.Font
 import org.viptv.app.components.FavouriteStar
+import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.TvAction
@@ -101,14 +103,14 @@ private fun TvGuideFlag(flag: String, scale: Float, text: Float = 11f) {
 @Composable
 private fun TvGuideLiveLabel(channel: LiveChannel, size: Float, scale: Float, dark: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
-        val slot = liveEmptyEventSlot(channel.card.title)
+        val slot = channel.emptySlot
         if (!slot) {
             Box(Modifier.size((size * .42f).dp * scale).background(LiveRed, CircleShape))
             Text("Live", fontSize = (size * scale).sp, lineHeight = (size * 1.25f * scale).sp, fontWeight = FontWeight.Bold,
                 color = if (dark) Palette.background else Palette.text, maxLines = 1)
             channel.category?.let { Text("·", fontSize = (size * scale).sp, color = if (dark) TvGuideMuted else Palette.tertiary) }
         }
-        val detail = if (slot) "Nothing scheduled" else channel.category
+        val detail = if (slot) LiveNothingScheduled else channel.category
         detail?.let { Text(it, fontSize = (size * scale).sp, lineHeight = (size * 1.25f * scale).sp, color = if (dark) TvGuideMuted else Palette.secondary,
             maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
@@ -201,7 +203,7 @@ internal val TvGuideOk = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 @Composable
 internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: Int, scale: Float, playing: String?, requester: FocusRequester,
     up: FocusRequester?, watch: (LiveChannel) -> Unit, resume: () -> Unit, favourite: ((LiveChannel) -> Unit)?,
-    guidesWanted: (List<LiveChannel>) -> Unit, more: (() -> Unit)?, busy: Boolean, modifier: Modifier = Modifier) {
+    guidesWanted: (List<LiveChannel>) -> Unit, more: (() -> Unit)?, busy: Boolean, pageError: String? = null, modifier: Modifier = Modifier) {
     val limit = remember(rows) { liveGridLimit(rows.map { it.programs }) }
     val row = state.row(rows)
     val top = state.firstRow(rows)
@@ -209,7 +211,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         delay(300)
         guidesWanted(rows.subList(maxOf(0, top - state.visible), minOf(rows.size, top + 2 * state.visible)))
     }
-    LaunchedEffect(top, rows.size, busy) { if (!busy && more != null && top + 2 * state.visible >= rows.size) more() }
+    LaunchedEffect(top, rows.size, busy) { if (!busy && pageError == null && more != null && top + 2 * state.visible >= rows.size) more() }
     fun activate(channel: LiveChannel, block: LiveGridBlock?) {
         when {
             block == null -> watch(channel)
@@ -231,7 +233,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val focus = state.focus
         when (key) {
             Key.DirectionUp -> if (row == 0) return up?.let { it.requestFocus(); true } ?: false else moveTo(row - 1, focus)
-            Key.DirectionDown -> if (row < rows.lastIndex) moveTo(row + 1, focus)
+            Key.DirectionDown -> if (row < rows.lastIndex) moveTo(row + 1, focus) else return false
             Key.DirectionRight -> moveTo(row, focus.right(blocks, limit))
             Key.DirectionLeft -> if (focus.channel) return false else moveTo(row, focus.left(blocks))
             Key.ChannelUp, Key.PageUp -> moveTo(row - state.visible, focus)
@@ -254,9 +256,11 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val window = state.focus.window
         val nowX = unit * (now - window)
         val focusedTarget = state.target(rows, limit)
+        val numberWidth = tvGuideNumberWidth(rows, scale)
         Column(Modifier.focusRequester(requester).onFocusChanged { state.focused = it.isFocused }
             .onPreviewKeyEvent(::handle).focusable()
-            .semantics { contentDescription = focusedTarget?.let { target -> listOfNotNull(target.channel.number, target.channel.card.title,
+            .semantics { onClick { if (rows.isEmpty()) false else { activate(rows[row], if (state.focus.channel) null else state.focus.cell(liveGridBlocks(rows[row].programs, 0, limit))?.block); true } }
+                contentDescription = focusedTarget?.let { target -> listOfNotNull(target.channel.number, target.channel.card.title,
                 (target.block as? LiveGridProgramme)?.program?.title ?: if (target.block != null) "Live" else null).joinToString(", ") } ?: "Guide" }) {
             Row(Modifier.height(ruler), verticalAlignment = Alignment.CenterVertically) {
                 Text("Today", Modifier.width(channelWidth + gap).padding(start = 16.dp * scale), fontSize = (18 * scale).sp, lineHeight = (22 * scale).sp,
@@ -276,7 +280,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                         key(channel.key()) {
                             val focusedRow = index == row
                             Row(Modifier.height(rowHeight)) {
-                                TvGuideChannelCell(channel, scale, channelWidth, focusedRow, focusedRow && state.focused && state.focus.channel, channel.id == playing) {
+                                TvGuideChannelCell(channel, scale, channelWidth, numberWidth, focusedRow, focusedRow && state.focused && state.focus.channel, channel.id == playing) {
                                     moveTo(index, state.focus.copy(channel = true)); requester.requestFocus(); activate(channel, null)
                                 }
                                 Spacer(Modifier.width(gap))
@@ -285,6 +289,14 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                                     moveTo(index, state.focus.copy(channel = false, minute = maxOf(block.begin, window))); requester.requestFocus(); activate(channel, block)
                                 }
                             }
+                        }
+                    }
+                    if (top + fits > rows.size) {
+                        val footer = Modifier.fillMaxWidth()
+                        when {
+                            busy -> ListEndFooter(loading = true, noun = "channels", modifier = footer, television = true, scale = scale)
+                            pageError != null -> ListEndFooter(failed = true, retry = more, noun = "channels", modifier = footer, television = true, scale = scale)
+                            more == null -> ListEndFooter(ended = true, noun = "channels", modifier = footer, television = true, scale = scale)
                         }
                     }
                 }
@@ -297,17 +309,29 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
 }
 
 @Composable
-private fun TvGuideChannelCell(channel: LiveChannel, scale: Float, width: Dp, focusedRow: Boolean, lit: Boolean, playing: Boolean, click: () -> Unit) {
+private fun tvGuideNumberWidth(rows: List<LiveChannel>, scale: Float): Dp {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val numbers = rows.mapNotNull { it.number }.distinct()
+    return remember(measurer, density, scale, numbers) {
+        val style = androidx.compose.ui.text.TextStyle(fontSize = (20 * scale).sp, fontWeight = FontWeight.SemiBold)
+        val widest = numbers.maxOfOrNull { measurer.measure(it, style, softWrap = false).size.width } ?: 0
+        maxOf(62.dp * scale, with(density) { widest.toDp() } + 1.dp)
+    }
+}
+
+@Composable
+private fun TvGuideChannelCell(channel: LiveChannel, scale: Float, width: Dp, numberWidth: Dp, focusedRow: Boolean, lit: Boolean, playing: Boolean, click: () -> Unit) {
     val ink = if (lit) Palette.background else Palette.text
     Row(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(10.dp * scale))
         .background(if (lit) Palette.text else if (focusedRow) Palette.surface3 else Palette.surface)
         .pointerClickable(onClick = click, shape = RoundedCornerShape(10.dp * scale)).padding(horizontal = 16.dp * scale),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-        Text(channel.number.orEmpty(), Modifier.width(62.dp * scale), fontSize = (20 * scale).sp, lineHeight = (24 * scale).sp, fontWeight = FontWeight.SemiBold,
+        Text(channel.number.orEmpty(), Modifier.width(numberWidth), fontSize = (20 * scale).sp, lineHeight = (24 * scale).sp, fontWeight = FontWeight.SemiBold,
             color = when { playing -> if (lit) Color(0xFF1F5FA8) else TvGuidePlaying; lit -> TvGuideMuted; else -> Palette.secondary }, maxLines = 1, softWrap = false)
         TvGuideLogo(channel, 70.dp * scale, 46.dp * scale, 8.dp * scale, 5.dp * scale, 14f, scale)
         Text(channel.card.title, Modifier.weight(1f), fontSize = (20 * scale).sp, lineHeight = (24 * scale).sp, fontWeight = FontWeight.SemiBold,
-            color = if (liveEmptyEventSlot(channel.card.title) && !lit) Palette.tertiary else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            color = if (channel.emptySlot && !lit) Palette.tertiary else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (channel.favorite) FavouriteStar(true, 18.dp * scale, ink)
     }
 }

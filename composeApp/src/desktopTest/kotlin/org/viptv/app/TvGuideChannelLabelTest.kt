@@ -35,7 +35,7 @@ class TvGuideChannelLabelTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val channels = listOf(
-        channel("101", "BBC One HD"), channel("402", "Sky Sports Main Event"), channel("205", "CNN International"),
+        channel("3778", "BBC One HD"), channel("402", "Sky Sports Main Event"), channel("205", "CNN International"),
         channel("240", "Discovery Channel"), channel("601", "Cartoon Network"), channel("260", "National Geographic"))
 
     private fun channel(number: String, title: String) = LiveChannel(
@@ -48,17 +48,18 @@ class TvGuideChannelLabelTest {
 
     private fun checkNumbers(fontScale: Float) {
         Page(fontScale) { LiveScreen(channels, television = true, start = 0, now = 30, watch = {}) }.use { page ->
-            val numbers = page.nodes().filter { page.text(it) in channels.map { it.number } }
+            val grid = page.nodes().first { page.text(it) == "Today" }.boundsInRoot.bottom
+            val numbers = page.nodes().filter { page.text(it) in channels.map { it.number } && it.boundsInRoot.top > grid }
             assertEquals(channels.size, numbers.size, "every channel label draws its number")
             val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f, fontScale), LayoutDirection.Ltr)
             for (node in numbers) {
                 val lines = node.boundsInRoot.height / (26f * fontScale)
                 assertTrue(lines < 1.6f, "channel number ${page.text(node)} wraps onto ${"%.1f".format(lines)} lines")
-                val needed = measurer.measure(page.text(node), TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold), softWrap = false).size.width
+                val needed = measurer.measure(page.text(node), TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold), softWrap = false).size.width
                 assertTrue(node.boundsInRoot.width >= needed, "channel number ${page.text(node)} is cut off: " +
                     "${node.boundsInRoot.width} px column for $needed px of digits")
             }
-            val names = page.nodes().filter { page.text(it) in channels.map { it.card.title } }
+            val names = page.nodes().filter { page.text(it) in channels.map { it.card.title } && it.boundsInRoot.top > grid }
             assertEquals(channels.size, names.size, "every channel label draws its name")
             val lefts = names.map { it.boundsInRoot.left }.distinct()
             assertEquals(1, lefts.size, "names share one column, whatever the number's digit count: $lefts")

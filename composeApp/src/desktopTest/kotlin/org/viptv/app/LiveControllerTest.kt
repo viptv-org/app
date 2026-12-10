@@ -6,7 +6,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
@@ -18,14 +18,14 @@ class LiveControllerTest {
     private fun guide(id: String, available: Boolean = true) = Json.encodeToString(LiveGuide(channel_id = id,
         programs = if (available) listOf(LiveProgram(id = "program", title = "Program", start_millis = 1000, end_millis = 2000)) else emptyList(),
         availability = if (available) Availability.AVAILABLE else Availability.UNSUPPORTED, reason = if (available) null else "No XMLTV guide configured for this channel"))
-    private inner class Fixture(scope: CoroutineScope, scheduler: TestCoroutineScheduler, reply: suspend (HttpRequestData) -> String) {
+    private inner class Fixture(scope: CoroutineScope, scheduler: TestCoroutineScheduler, status: (HttpRequestData) -> HttpStatusCode = { HttpStatusCode.OK }, reply: suspend (HttpRequestData) -> String) {
         val store = object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
         val client = HttpClient(MockEngine) {
-            engine { dispatcher = StandardTestDispatcher(scheduler); addHandler { request -> respond(reply(request), headers = headersOf(HttpHeaders.ContentType, "application/json")) } }
+            engine { dispatcher = StandardTestDispatcher(scheduler); addHandler { request -> respond(reply(request), status(request), headers = headersOf(HttpHeaders.ContentType, "application/json")) } }
             configureTransport()
         }
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
@@ -123,14 +123,36 @@ class LiveControllerTest {
     }
 
     @Test fun visibleRowsLoadTheirGuidesInOneBatchAndFreshGuidesAreNotAskedAgain() = runTest {
-        val paths = EngineRequests<String>()
-        val f = Fixture(this, testScheduler) { request -> paths += request.url.encodedPath; guide(request.url.encodedPath.split("/").dropLast(1).last()) }
+        val bodies = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            assertEquals("/api/profiles/1/live/guides", request.url.encodedPath); assertEquals(HttpMethod.Post, request.method)
+            bodies += (request.body as io.ktor.http.content.TextContent).text
+            """{"guides":[${guide("one")},${guide("two")}]}"""
+        }
         try {
             f.controller.loadLiveGuides(listOf("one", "two", "missing")); advanceUntilIdle()
-            assertEquals(setOf("/api/profiles/1/live/one/guide", "/api/profiles/1/live/two/guide"), paths.toSet())
+            assertEquals(1, bodies.size)
+            val sent = Json.parseToJsonElement(bodies.single()).jsonObject
+            assertEquals(listOf("one", "two"), sent.getValue("channel_ids").jsonArray.map { it.jsonPrimitive.content })
+            assertTrue(sent.getValue("to").jsonPrimitive.long > sent.getValue("from").jsonPrimitive.long)
             assertEquals(setOf("one", "two"), f.controller.state.value.liveGuides.keys)
             f.controller.loadLiveGuides(listOf("one", "two")); advanceUntilIdle()
-            assertEquals(2, paths.size, "a guide fetched in the last minute is not asked again")
+            assertEquals(1, bodies.size, "a guide fetched in the last minute is not asked again")
+        } finally { f.close() }
+    }
+
+    @Test fun withoutTheBatchedRouteGuidesLoadPerChannelAndTheRouteIsNotRetried() = runTest {
+        val paths = EngineRequests<String>()
+        val f = Fixture(this, testScheduler, status = { if (it.url.encodedPath.endsWith("/live/guides")) HttpStatusCode.NotFound else HttpStatusCode.OK }) { request ->
+            paths += request.url.encodedPath
+            if (request.url.encodedPath.endsWith("/live/guides")) """{"error":"not found"}""" else guide(request.url.encodedPath.split("/").dropLast(1).last())
+        }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); advanceUntilIdle()
+            assertEquals(listOf("/api/profiles/1/live/guides", "/api/profiles/1/live/one/guide"), paths.toList())
+            f.controller.loadLiveGuides(listOf("two")); advanceUntilIdle()
+            assertEquals("/api/profiles/1/live/two/guide", paths.last()); assertEquals(3, paths.size)
+            assertEquals(setOf("one", "two"), f.controller.state.value.liveGuides.keys)
         } finally { f.close() }
     }
 

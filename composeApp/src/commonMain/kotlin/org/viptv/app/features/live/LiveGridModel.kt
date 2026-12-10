@@ -105,6 +105,8 @@ internal fun liveProgrammeFlag(title: String): Pair<String, String?> {
     return title.replace(flag.first, "").trim() to flag.second
 }
 
+internal const val LiveNothingScheduled = "Nothing scheduled"
+
 private val liveEventStamp = Regex("""\(2098-\d{2}-\d{2}""")
 
 internal fun liveEmptyEventSlot(title: String): Boolean = title.isBlank() || liveEventStamp.containsMatchIn(title) || title.trimEnd().endsWith(":")

@@ -6,11 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -33,25 +31,24 @@ class TvLiveGridUiTest {
         channel("msg", "3760", "MSG Sportsnet 2", "Sports"),
         channel("nesn", "3778", "NESN", "PWHL Boston", LiveProgram("fame", "Outside the Fame", 0, 30),
             LiveProgram("pwhl", "PWHL Hockey : Seattle Torrent at San Jose Sea Lions", 30, 180, flag = "LIVE")),
-        channel("slot", "8221", "(FLSP 517) |  (2098-12-31 08:04:22)", "FloSports event"),
+        channel("slot", "8221", "FloSports 517", "FloSports event").copy(emptySlot = true),
     )
 
     private class Run(val scene: ImageComposeScene, val watched: MutableList<String>, val asked: MutableList<List<String>>)
 
+    private var favourites = mutableListOf<String>()
+
     private fun run(recent: List<String> = emptyList(), check: Run.() -> Unit) {
-        var manager: androidx.compose.ui.focus.FocusManager? = null
         val watched = mutableListOf<String>(); val asked = mutableListOf<List<String>>()
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+        val scene = ImageComposeScene(1920, 1080, Density(2f)) {
             ViptvTheme(true) { CompositionLocalProvider(LocalLiveClock provides LiveClock(1_796_869_800_000, 1_796_871_240_000)) {
-                manager = LocalFocusManager.current
                 Box(Modifier.fillMaxSize()) {
-                    TvLiveScreen(rows, 24, { watched += it.id }, favoritesFilter = {}, recent = recent, guidesWanted = { asked += it.map(LiveChannel::id) })
+                    TvLiveScreen(rows, 24, { watched += it.id }, favoritesFilter = {}, favoriteChanged = { favourites += it.id }, recent = recent, guidesWanted = { asked += it.map(LiveChannel::id) })
                 }
             } }
         }
         try {
             scene.renderUntil(what = "the guide") { texts(scene).contains("Today") }
-            manager!!.moveFocus(FocusDirection.Next)
             scene.renderUntil(what = "the grid's focus") { nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.getOrNull(SemanticsProperties.ContentDescription) != null } }
             Run(scene, watched, asked).check() } finally { scene.close() }
     }
@@ -100,6 +97,11 @@ class TvLiveGridUiTest {
         assertTrue("MSG Sportsnet 2" in texts(scene).filter { it == "MSG Sportsnet 2" }, "the panel names the channel")
         press(Key.Enter)
         assertEquals(listOf("msg"), watched, "OK on a Live block tunes the channel")
+    }
+
+    @Test fun menuFavouritesTheFocusedChannel() = run {
+        press(Key.DirectionDown); press(Key.Menu)
+        assertEquals(listOf("msg"), favourites)
     }
 
     @Test fun theGuideOpensOnTheChannelJustWatched() = run(recent = listOf("nesn")) {

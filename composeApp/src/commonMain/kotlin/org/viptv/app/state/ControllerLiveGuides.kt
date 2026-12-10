@@ -11,6 +11,8 @@ import kotlin.time.TimeSource
 
 internal const val LiveRecentLimit = 20
 private const val LiveGuideConcurrency = 4
+internal const val LiveGuideBatchLimit = 60
+private const val LiveGuideHorizonSeconds = 6 * 60 * 60L
 
 internal fun interface LiveGuideBatch {
     suspend fun guides(profile: String, channels: List<String>): List<LiveGuide>
@@ -28,13 +30,34 @@ internal fun LiveContext.perChannelGuides(): LiveGuideBatch = LiveGuideBatch { p
                         if (error is RemoteFailure && error.status == 401) throw error
                         null
                     }
-                    fetched?.takeIf { it.channel_id == channel } ?: LiveGuide(channel_id = channel, programs = emptyList(),
-                        availability = Availability.TEMPORARILYUNAVAILABLE, reason = "Could not load the program guide.")
+                    fetched?.takeIf { it.channel_id == channel } ?: unavailableGuide(channel)
                 }
             }
         }.awaitAll()
     }
 }
+
+internal fun ApplicationController.guideBatch(context: LiveContext): LiveGuideBatch {
+    val single = context.perChannelGuides()
+    val remote = context.remote?.takeIf { context.device == null } ?: return single
+    return LiveGuideBatch { profile, channels ->
+        if (liveGuideRouteMissing) return@LiveGuideBatch single.guides(profile, channels)
+        val from = org.viptv.app.features.live.liveClock().originMillis / 1000
+        try {
+            channels.chunked(LiveGuideBatchLimit).flatMap { remote.liveGuides(profile, it, from, from + LiveGuideHorizonSeconds) }
+        } catch (error: CancellationException) { throw error }
+        catch (error: RemoteFailure) {
+            when (error.status) {
+                401 -> throw error
+                404, 405 -> { liveGuideRouteMissing = true; single.guides(profile, channels) }
+                else -> channels.map(::unavailableGuide)
+            }
+        } catch (error: Exception) { channels.map(::unavailableGuide) }
+    }
+}
+
+private fun unavailableGuide(channel: String) = LiveGuide(channel_id = channel, programs = emptyList(),
+    availability = Availability.TEMPORARILYUNAVAILABLE, reason = "Guide temporarily unavailable")
 
 fun ApplicationController.loadLiveGuides(channels: List<String>) {
     val state = mutable.value
