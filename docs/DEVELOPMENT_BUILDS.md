@@ -11,7 +11,10 @@ bash tools/dev-build.sh test --tests 'org.viptv.app.ExampleTest'
 
 `web` and `desktop` compile Kotlin without packaging a distribution. `test`
 includes the native desktop prerequisites; use a real test class filter for
-focused checks. Browser interaction testing additionally needs an isolated
+focused checks. The helper turns on multiplatform incremental compilation, which
+Kotlin marks unsafe: if a build fails or behaves in a way the source can't
+explain, delete `composeApp/build/kotlin` and rerun. Under the workspace
+`heavy.sh` it uses the slot it was given. Browser interaction testing additionally needs an isolated
 Wasm bundle and HTTPS server.
 
 For a full desktop suite on a high-memory machine, run
