@@ -22,6 +22,7 @@ import org.viptv.engine.wire.LiveChannel
 import org.viptv.engine.wire.LiveProgram
 import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class TvChannelBannerUiTest {
@@ -67,6 +68,22 @@ class TvChannelBannerUiTest {
             assertTrue(end.width >= start.width * .9f, "$surface: the end time keeps its width ($end vs start $start)")
             assertTrue(left.left >= end.right && left.width > end.width, "$surface: minutes left follow the end time unsquashed ($left after $end)")
             assertTrue(left.right <= last.left, "$surface: the progress row stays clear of the last-channel chip ($left vs $last)")
+        } finally { scene.close() }
+    }
+
+    @Test fun aChannelWithNothingOnTitlesTheBannerLiveInsteadOfItsName() {
+        val name = "MSG Sportsnet 2"
+        val scene = Surfaces.tv.scene(images) {
+            Surfaces.tv.Themed { Box(Modifier.fillMaxSize()) { TvChannelBanner(channel(3760, name), null, emptyList(), now, 1f, Modifier.align(Alignment.BottomCenter)) } }
+        }
+        try {
+            scene.renderUntil(what = "the banner") { runCatching { bounds(scene) { it == "Live" } }.isSuccess }
+            val texts = nodes(scene).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+            assertEquals(1, texts.count { it == name }, "the name shows once, in the [name] [detail] line: $texts")
+            val header = bounds(scene) { it == name }
+            val live = bounds(scene) { it == "Live" }
+            assertTrue(live.top >= header.bottom, "● Live · [detail] is the title under the name line ($live vs $header)")
+            assertTrue(texts.none { it.endsWith("min left") }, "no bar or times without a programme: $texts")
         } finally { scene.close() }
     }
 
