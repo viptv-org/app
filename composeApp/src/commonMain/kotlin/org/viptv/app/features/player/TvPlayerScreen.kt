@@ -105,9 +105,9 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val skippedNotice = state.autoSkip.notice
     LaunchedEffect(skippedNotice) { if (skippedNotice != null) { frameDelay(skippedNoticeMillis); state.autoSkip.notice = null } }
     LaunchedEffect(state.visible) { if (state.visible) state.autoSkip.notice = null }
-    LaunchedEffect(state.visible, state.buffering, stopped, state.showTracks, state.showNext, state.showEpisodes, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync) {
+    LaunchedEffect(state.visible, state.buffering, stopped, state.showTracks, state.showNext, state.showEpisodes, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening) {
         if (state.sync != null) Unit
-        else if (state.visible && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
+        else if (state.visible && !opening && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
             val live = state.live || (title?.identity?.kind in listOf("channel", "tv") && state.duration == null)
             if (!state.focusAudio && (state.duration ?: 0) > 0 && !live) timeline.focusWhenPlaced() else audio.focusWhenPlaced()
         }
@@ -117,7 +117,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     TvBackdrop(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.focusRequester(root).onFocusChanged { state.rootFocused = it.isFocused }.onPreviewKeyEvent { event ->
         if (event.type == KeyEventType.KeyDown) { state.interaction++; if (event.key.cancelsCountdown) state.interruptions++ }
         val surfing = liveSurf?.takeIf { it.playing != null && !state.showTracks && state.sync == null && !state.showEpisodes && !state.showNext }
-        if (event.type == KeyEventType.KeyDown && surfing != null && surfing.key(event.key, dpad = !state.visible && !stopped && !slateNotice)) true
+        if (event.type == KeyEventType.KeyDown && surfing != null && surfing.key(event.key, dpad = (!state.visible || !latestChromeDrawn) && !stopped && !slateNotice)) true
         else if ((state.showTracks || state.sync != null) && event.key != Key.Escape) false
         else if (event.type == KeyEventType.KeyUp && event.key in listOf(Key.DirectionLeft, Key.DirectionRight) &&
             (state.timelineFocused || state.scrub != null)) true

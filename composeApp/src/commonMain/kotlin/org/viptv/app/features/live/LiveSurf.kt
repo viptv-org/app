@@ -63,7 +63,7 @@ class LiveSurf(private val scope: CoroutineScope, private val tune: (LiveSurfCha
         clearEntry()
         show(target)
         settle?.cancel()
-        settle = scope.launch { delay(SurfSettleMillis); commit(target) }
+        settle = scope.launch { delay(SurfSettleMillis); commit(target, keyed = false) }
     }
 
     fun last(): Boolean {
@@ -143,7 +143,7 @@ class LiveSurf(private val scope: CoroutineScope, private val tune: (LiveSurfCha
         entryTimer = scope.launch { delay(NumberEntryMillis); clearEntry() }
     }
 
-    private fun commit(target: LiveSurfChannel, tuneIt: Boolean = true) {
+    private fun commit(target: LiveSurfChannel, tuneIt: Boolean = true, keyed: Boolean = true) {
         settle?.cancel()
         val before = playing
         if (before?.id != target.id) {
@@ -152,12 +152,13 @@ class LiveSurf(private val scope: CoroutineScope, private val tune: (LiveSurfCha
             recents = (listOf(target) + recents.filter { it.id != target.id }).take(RecentChannels)
             if (tuneIt) tune(target)
         }
-        show(target)
+        show(target, restartHide = keyed || !view.banner || view.shown?.id != target.id)
     }
 
-    private fun show(target: LiveSurfChannel) {
+    private fun show(target: LiveSurfChannel, restartHide: Boolean = true) {
         val last = if (target.id != playing?.id) playing else previous
         view = view.copy(shown = target, banner = true, last = last?.takeIf { it.id != target.id })
+        if (!restartHide) return
         hide?.cancel()
         hide = scope.launch { delay(BannerVisibleMillis); view = view.copy(banner = false) }
     }

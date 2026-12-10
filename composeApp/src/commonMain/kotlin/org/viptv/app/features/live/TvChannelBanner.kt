@@ -84,7 +84,7 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
                         val span = (now.endMillis - program.start_millis).coerceAtLeast(1)
                         LiveBannerBar(((nowMillis - program.start_millis).toFloat() / span).coerceIn(0f, 1f), 620.u(scale), 5.u(scale))
                         Text(liveTimeAt(program.end_millis, false), fontSize = 18.t(scale), color = Palette.secondary, maxLines = 1)
-                        Text("${((now.endMillis - nowMillis) / 60_000).coerceAtLeast(0)} min left", fontSize = 18.t(scale), color = Palette.secondary, maxLines = 1)
+                        Text("${((now.endMillis - nowMillis) / 60_000).coerceAtLeast(1)} min left", fontSize = 18.t(scale), color = Palette.secondary, maxLines = 1)
                     }
                 } else {
                     Text(channel.name, fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold,
