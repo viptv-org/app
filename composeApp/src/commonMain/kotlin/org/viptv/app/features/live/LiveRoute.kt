@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.viptv.app.components.ServerMessages
@@ -11,8 +13,10 @@ import org.viptv.app.state.*
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Availability
 
+internal class LiveGuidePlayer(val playing: String, val window: (LayoutCoordinates) -> Unit, val resume: () -> Unit, val tune: (String) -> Unit)
+
 @Composable
-internal fun LiveRoute(state: ApplicationState, controller: ApplicationController, television: Boolean) {
+internal fun LiveRoute(state: ApplicationState, controller: ApplicationController, television: Boolean, player: LiveGuidePlayer? = null) {
     var clock by remember { mutableStateOf(liveClock()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); clock = liveClock() } }
     val channels = state.livePage?.channels.orEmpty().mapIndexed { index, channel ->
@@ -52,7 +56,9 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 else -> null
             }
             val mayManageSources = state.localMode || state.accountAccess?.managesSources == true
-            LiveScreen(channels, television, if (channels.any { it.programs.isNotEmpty() }) 0 else null, clock.nowMinute, { controller.playLive(it.id) },
+            val watch: (LiveChannel) -> Unit = if (player == null) ({ controller.playLive(it.id) })
+                else ({ if (it.id == player.playing) player.resume() else player.tune(it.id) })
+            LiveScreen(channels, television, if (channels.any { it.programs.isNotEmpty() }) 0 else null, clock.nowMinute, watch,
                 groupLabels = state.livePage?.groups.orEmpty().associate { it.id to it.label }, groupChanged = controller::filterLive,
                 guideRequested = { controller.showLiveGuide(it.id) }, more = if (state.livePage?.next_cursor != null && (!state.liveFavoritesOnly || state.liveFavorites.any { id -> state.livePage.channels.none { it.id == id } })) controller::moreLive else null, busy = state.busy,
                 favoriteChanged = if (state.liveFavoritesAvailable) ({ controller.toggleLiveFavorite(it.id) }) else null,
@@ -63,7 +69,10 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 noChannelsRetry = retry, sourceIntegrations = if (mayManageSources) ({ controller.openLiveSetup(LiveSourceIntegrationsSection) }) else null,
                 statusNotice = notice, noticeRetry = retry, pageError = state.livePageError,
                 search = search, searchChanged = controller::searchLive, recent = state.selectedProfile?.let(controller.sourceMemory::recentChannels).orEmpty(),
-                guidesWanted = { rows -> controller.loadLiveGuides(rows.map { it.id }) })
+                guidesWanted = { rows -> controller.loadLiveGuides(rows.map { it.id }) },
+                playing = player?.let { guide -> channels.find { it.id == guide.playing } },
+                video = player?.let { guide -> { modifier -> Box(modifier.onGloballyPositioned(guide.window)) } },
+                resume = player?.resume ?: {})
             if (state.busy || state.liveGuideLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
         }
     }
