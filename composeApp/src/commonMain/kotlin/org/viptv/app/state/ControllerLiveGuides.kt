@@ -59,8 +59,6 @@ internal fun ApplicationController.guideBatch(context: LiveContext): LiveGuideBa
 private fun unavailableGuide(channel: String) = LiveGuide(channel_id = channel, programs = emptyList(),
     availability = Availability.TEMPORARILYUNAVAILABLE, reason = "Guide temporarily unavailable")
 
-private val LiveGuideScreens = setOf(Screen.Live, Screen.Player)
-
 private fun ApplicationController.ownsLiveGuide(context: LiveContext): Boolean =
     ownsLive(context, visible = false) && liveDirectoryRequest == context.directory && mutable.value.screen in LiveGuideScreens
 
