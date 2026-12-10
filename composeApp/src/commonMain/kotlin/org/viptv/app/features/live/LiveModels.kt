@@ -11,10 +11,15 @@ data class LiveProgram(val id: String, val title: String, val start: Int, val en
     val description: String? = null, val artwork: String? = null, val flag: String? = null)
 data class LiveChannel(val card: Card, val number: String? = null, val category: String? = null,
     val programs: List<LiveProgram> = emptyList(), val id: String = card.identity.id, val connectionId: String = card.provider_id, val groupId: String? = null, val favorite: Boolean = false,
-    val emptySlot: Boolean = false) {
+    val emptySlot: Boolean = false, val displayName: String? = null) {
+    val name: String get() = liveChannelName(displayName, card.title)
     fun current(now: Int?) = now?.let { minute -> programs.firstOrNull { minute in it.start until it.end } }
     fun next(now: Int?) = now?.let { minute -> programs.firstOrNull { it.start > minute } }
 }
+
+internal fun liveChannelName(displayName: String?, title: String): String = displayName?.takeIf { it.isNotBlank() } ?: title
+
+internal fun org.viptv.engine.wire.LiveChannel.name(): String = liveChannelName(display_name, card.title)
 
 internal fun LiveChannel.key(): String = card.provider_id + ":" + card.identity.id
 

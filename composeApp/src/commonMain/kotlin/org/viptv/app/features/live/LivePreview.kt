@@ -39,13 +39,13 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     val favoritePending = mutations.isPending(favoriteTarget)
     if (phone) {
         Box(Modifier.fillMaxWidth().heightIn(min = 196.dp).pointerClickable(onClick = watch).clip(RoundedCornerShape(12.dp)).background(Palette.surface)) {
-            if (art != null) AsyncImage(art, channel.card.title, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            if (art != null) AsyncImage(art, channel.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
             Box(Modifier.matchParentSize().background(Scrim.phoneLivePreview))
             Column(Modifier.fillMaxWidth().heightIn(min = 196.dp)
                 .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             if (program == null || liveFraming(program, now) == LiveFraming.OnAir) LiveBadge() else Spacer(Modifier.height(19.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(listOfNotNull(channel.number, channel.card.title).joinToString(" · "), fontSize = 12.sp, color = Palette.secondary)
+                Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 12.sp, color = Palette.secondary)
                 (program?.title ?: channel.card.subtitle)?.let {
                     Text(it, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
@@ -61,9 +61,9 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
     val imageWidth = (maxWidth * 0.4f).coerceAtMost(480.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp * scale), verticalAlignment = Alignment.CenterVertically) {
-        if (!television && art != null) AsyncImage(art, channel.card.title, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        if (!television && art != null) AsyncImage(art, channel.name, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-            Text(listOfNotNull(channel.number, channel.card.title).joinToString(" · "), fontSize = (if (television) 24 * scale else 14f).sp, color = Palette.secondary)
+            Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = (if (television) 24 * scale else 14f).sp, color = Palette.secondary)
             (program?.title ?: channel.card.subtitle)?.let {
                 Text(it, fontSize = (if (television) 54 * scale else 28f).sp,
                     lineHeight = (if (television) 62 * scale else 34f).sp, fontWeight = FontWeight.Bold)
@@ -89,7 +89,7 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
             }
             MutationFailure(favoriteTarget)
         }
-        if (television && art != null) AsyncImage(art, channel.card.title, Modifier.width(640.dp * scale).aspectRatio(16f / 9)
+        if (television && art != null) AsyncImage(art, channel.name, Modifier.width(640.dp * scale).aspectRatio(16f / 9)
             .clip(RoundedCornerShape(16.dp * scale)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
     }
     }

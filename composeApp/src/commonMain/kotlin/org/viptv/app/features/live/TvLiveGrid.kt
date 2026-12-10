@@ -126,10 +126,10 @@ internal fun TvGuidePanel(target: TvLiveGridTarget?, now: Int, scale: Float, exp
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
             channel.number?.let { Text(it, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, color = Palette.secondary, fontWeight = FontWeight.SemiBold) }
             TvGuideLogo(channel, 54.dp * scale, 36.dp * scale, 6.dp * scale, 4.dp * scale, 12f, scale)
-            Text(channel.card.title, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.body,
+            Text(channel.name, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.body,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val title = programme?.title ?: channel.card.title
+        val title = programme?.title ?: channel.name
         Text(title, fontSize = (44 * scale).sp, lineHeight = (51 * scale).sp, fontFamily = displayFamily, fontWeight = FontWeight.ExtraBold,
             color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (programme == null) TvGuideLiveLabel(channel, 22f, scale, false)
@@ -173,7 +173,7 @@ internal fun TvGuidePreview(playing: LiveChannel?, focused: LiveChannel?, scale:
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f))))
             .padding(14.dp * scale), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
             Box(Modifier.size(9.dp * scale).background(TvGuidePlaying, CircleShape))
-            Text(listOfNotNull("Playing ·", playing.number, playing.card.title).joinToString(" "), fontSize = (17 * scale).sp, lineHeight = (22 * scale).sp,
+            Text(listOfNotNull("Playing ·", playing.number, playing.name).joinToString(" "), fontSize = (17 * scale).sp, lineHeight = (22 * scale).sp,
                 fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (lit) Box(Modifier.matchParentSize().border(3.dp * scale, Palette.text, shape))
@@ -262,7 +262,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         Column(Modifier.focusRequester(requester).onFocusChanged { state.focused = it.isFocused }
             .onPreviewKeyEvent(::handle).focusable()
             .semantics { onClick { if (rows.isEmpty()) false else { activate(rows[row], if (state.focus.channel) null else state.focus.cell(liveGridBlocks(rows[row].programs, 0, limit))?.block); true } }
-                contentDescription = focusedTarget?.let { target -> listOfNotNull(target.channel.number, target.channel.card.title,
+                contentDescription = focusedTarget?.let { target -> listOfNotNull(target.channel.number, target.channel.name,
                 (target.block as? LiveGridProgramme)?.program?.title ?: if (target.block != null) "Live" else null).joinToString(", ") } ?: "Guide" }) {
             Row(Modifier.height(ruler), verticalAlignment = Alignment.CenterVertically) {
                 Text("Today", Modifier.width(channelWidth + gap).padding(start = 16.dp * scale), fontSize = (18 * scale).sp, lineHeight = (22 * scale).sp,
@@ -332,7 +332,7 @@ private fun TvGuideChannelCell(channel: LiveChannel, scale: Float, width: Dp, nu
         Text(channel.number.orEmpty(), Modifier.width(numberWidth), fontSize = (20 * scale).sp, lineHeight = (24 * scale).sp, fontWeight = FontWeight.SemiBold,
             color = when { playing -> if (lit) Color(0xFF1F5FA8) else TvGuidePlaying; lit -> TvGuideMuted; else -> Palette.secondary }, maxLines = 1, softWrap = false)
         TvGuideLogo(channel, 70.dp * scale, 46.dp * scale, 8.dp * scale, 5.dp * scale, 14f, scale)
-        Text(channel.card.title, Modifier.weight(1f), fontSize = (20 * scale).sp, lineHeight = (24 * scale).sp, fontWeight = FontWeight.SemiBold,
+        Text(channel.name, Modifier.weight(1f), fontSize = (20 * scale).sp, lineHeight = (24 * scale).sp, fontWeight = FontWeight.SemiBold,
             color = if (channel.emptySlot && !lit) Palette.tertiary else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (channel.favorite) FavouriteStar(true, 18.dp * scale, ink)
     }
