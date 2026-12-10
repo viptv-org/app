@@ -67,23 +67,30 @@ fun ApplicationController.loadLiveGuides(channels: List<String>) {
     if (state.screen !in LiveGuideScreens) return
     val known = (state.livePage?.channels.orEmpty() + state.liveRecent).mapTo(HashSet()) { it.id }
     val wanted = channels.distinct().filter { channel ->
-        channel in known && (state.liveGuides[channel]?.availability == Availability.TEMPORARILYUNAVAILABLE ||
-            liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 1.minutes } != true)
+        channel in known &&
+            channel !in liveGuideInFlight &&
+            (state.liveGuides[channel]?.availability == Availability.TEMPORARILYUNAVAILABLE ||
+                liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 5.minutes } != true)
     }
     if (wanted.isEmpty()) return
-    liveGuideBatchJob?.cancel()
+    val parent = liveGuideBatchJob?.takeIf { it.isActive } ?: SupervisorJob(scope.coroutineContext[Job]).also { liveGuideBatchJob = it }
+    liveGuideInFlight.addAll(wanted)
     val context = liveContext()
     val operation = generation
-    liveGuideBatchJob = scope.launch {
-        val guides = try { liveGuideBatch(context).guides(context.profile, wanted) }
-        catch (error: CancellationException) { throw error }
-        catch (error: Exception) {
-            if (ownsLiveGuide(context)) run { throw error }
-            return@launch
+    scope.launch(parent) {
+        try {
+            val guides = try { liveGuideBatch(context).guides(context.profile, wanted) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                if (ownsLiveGuide(context)) run { throw error }
+                return@launch
+            }
+            if (!ownsLiveGuide(context) || generation != operation) return@launch
+            val fetched = TimeSource.Monotonic.markNow()
+            guides.forEach { liveGuideFetchedAt[it.channel_id] = fetched }
+            updateState { next -> next.copy(liveGuides = next.liveGuides + guides.associateBy { it.channel_id }) }
+        } finally {
+            liveGuideInFlight.removeAll(wanted.toSet())
         }
-        if (!ownsLiveGuide(context) || generation != operation) return@launch
-        val fetched = TimeSource.Monotonic.markNow()
-        guides.forEach { liveGuideFetchedAt[it.channel_id] = fetched }
-        updateState { next -> next.copy(liveGuides = next.liveGuides + guides.associateBy { it.channel_id }) }
     }
 }

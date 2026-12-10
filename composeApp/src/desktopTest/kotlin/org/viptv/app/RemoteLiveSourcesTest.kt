@@ -30,4 +30,34 @@ class RemoteLiveSourcesTest {
         assertEquals(listOf("eng"), source.audio_languages)
         connection.close()
     }
+
+    @Test fun mergedLineupSourcesDecodeProviderNameQualityAndHealth() = runBlocking {
+        val client = HttpClient(MockEngine { _ ->
+            respond(
+                """{"streams":[
+                    {"id":"s-1","provider_id":"iptv:1","source_name":"Provider Alpha","name":"Provider Alpha","title":"USA Cartoon Network UHD","quality":"4K","quality_height":2160,"health":"alive","presentation":{"provider_name":"Provider Alpha","source_id":"iptv:1"}},
+                    {"id":"s-2","source_id":"iptv:2","source_name":"Provider Beta","name":"Provider Beta","title":"Cartoon Network FHD","quality":"1080p","health":"dead"}
+                ]}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }) { configureTransport() }
+        val store = object : RemoteSessionStore {
+            override suspend fun read(): SavedRemoteSession? = null
+            override suspend fun save(session: SavedRemoteSession) = Unit
+            override suspend fun clear() = Unit
+        }
+        val connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        val sources = connection.liveSources("1", "lineup:US_Combined:506")
+        assertEquals(2, sources.size)
+        assertEquals("iptv:1", sources[0].provider_id)
+        assertEquals("Provider Alpha", sources[0].presentation?.provider_name)
+        assertEquals(2160L, sources[0].quality_height)
+        assertEquals("USA Cartoon Network UHD", sources[0].detail)
+
+        assertEquals("iptv:2", sources[1].provider_id)
+        assertEquals("Provider Beta", sources[1].presentation?.provider_name)
+        assertEquals(1080L, sources[1].quality_height)
+        assertEquals("Offline · Cartoon Network FHD", sources[1].detail)
+        connection.close()
+    }
 }

@@ -23,7 +23,6 @@ import org.viptv.app.components.SideNavigation
 import org.viptv.app.components.TopNavigation
 import org.viptv.app.components.TvNavigation
 import org.viptv.app.connection.Bootstrap
-import org.viptv.app.connection.BrowsingConfiguration
 import org.viptv.app.connection.DiscoveryCatalog
 import org.viptv.app.connection.DiscoveryControls
 import org.viptv.app.connection.FeatureAvailability
@@ -51,10 +50,9 @@ class AnimeTabAvailabilityTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private val profile = Profile("12", "Parent", null)
 
-    @Test fun onlyTheSimklProviderHasAnAnimeCatalog() {
+    @Test fun animeComesFromTheDiscoveryControlsThatExist() {
         assertTrue(ApplicationState().animeAvailable)
-        assertTrue(ApplicationState(browsingConfiguration = browsing("simkl")).animeAvailable)
-        assertFalse(ApplicationState(browsingConfiguration = browsing("stremio")).animeAvailable)
+        assertFalse(ApplicationState(profileConfiguration = browsing("stremio")).animeAvailable)
         val available = FeatureAvailability("Available")
         val unsupported = FeatureAvailability("Unsupported")
         val animeInMediaTypes = DiscoveryControls("stremio", listOf("movie", "series", "anime"), emptyList(),
@@ -65,9 +63,9 @@ class AnimeTabAvailabilityTest {
         val withoutAnime = DiscoveryControls("stremio", listOf("movie", "series"), emptyList(),
             catalogs = listOf(DiscoveryCatalog("top", "Popular", "movie", "addon:1", 1, connection_name = "Cinemeta")),
             discovery = available, search = available, filters = available, calendar = unsupported)
-        assertTrue(ApplicationState(browsingConfiguration = browsing("stremio"), browseControls = animeInMediaTypes).animeAvailable)
-        assertTrue(ApplicationState(browsingConfiguration = browsing("stremio"), browseControls = animeInCatalogs).animeAvailable)
-        assertFalse(ApplicationState(browsingConfiguration = browsing("stremio"), browseControls = withoutAnime).animeAvailable)
+        assertTrue(ApplicationState(profileConfiguration = browsing("stremio"), browseControls = animeInMediaTypes).animeAvailable)
+        assertTrue(ApplicationState(profileConfiguration = browsing("stremio"), browseControls = animeInCatalogs).animeAvailable)
+        assertFalse(ApplicationState(profileConfiguration = browsing("stremio"), browseControls = withoutAnime).animeAvailable)
         assertFalse(ApplicationState(browseControls = withoutAnime).animeAvailable)
     }
 
@@ -149,9 +147,9 @@ class AnimeTabAvailabilityTest {
         val controller = ApplicationController(this)
         controller.connection = RemoteConnection("https://watch.example", store(), client, browserMode = false)
         controller.accept(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = null, library = emptyList()))
-        withTimeout(5_000) { while (controller.state.value.browsingConfiguration == null) delay(10) }
+        withTimeout(5_000) { while (controller.state.value.profileConfiguration == null) delay(10) }
         assertTrue("/api/profiles/12/integrations" in paths)
-        assertTrue(controller.state.value.animeAvailable)
+        assertFalse(controller.state.value.animeAvailable)
         controller.connection?.close()
     }
 
@@ -164,16 +162,15 @@ class AnimeTabAvailabilityTest {
             controller.profileConfigurationChanged()
             withTimeout(5_000) { while (controller.state.value.screen != Screen.Home) delay(10) }
             assertEquals(Screen.Home, controller.state.value.screen)
-            assertEquals("stremio", controller.state.value.browsingConfiguration?.profile?.browsing_plugin)
+            assertEquals("stremio", controller.state.value.profileConfiguration?.browsing_plugin)
             assertFalse(controller.state.value.animeAvailable)
             assertNull(controller.state.value.error)
             assertFalse(controller.state.value.busy)
         } finally { fixture.close(controller) }
     }
 
-    private fun browsing(plugin: String) = BrowsingConfiguration(
-        ProfileConfiguration(Scope("server", "1", "12", 1), ExecutionMode.SERVER, "Parent", browsing_plugin = plugin, assignments = emptyList()),
-        emptyList())
+    private fun browsing(plugin: String) = ProfileConfiguration(
+        Scope("server", "1", "12", 1), ExecutionMode.SERVER, "Parent", browsing_plugin = plugin, assignments = emptyList())
 
     private fun integrations(plugin: String) =
         """{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"12","revision":1},""" +

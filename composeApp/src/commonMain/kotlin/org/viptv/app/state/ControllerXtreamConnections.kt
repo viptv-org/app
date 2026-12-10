@@ -57,6 +57,18 @@ fun ApplicationController.replaceXtreamPassword(id: Long, password: String) = ru
     profileConfigurationChanged()
 }
 
+fun ApplicationController.checkXtreamConnection(id: Long) = mutate(MutationTarget(MutationKind.Xtream, xtreamTarget(id)),
+    ownsControllerJob = true) {
+    val remote = xtreamRemote()
+    val owner = generation
+    val checked = remote.checkXtreamConnection(id)
+    if (connection === remote && generation == owner) updateState { next ->
+        next.copy(xtreamConnections = next.xtreamConnections?.map { if (it.id == id) checked else it },
+            xtreamNotice = "Connection info checked.")
+    }
+    profileConfigurationChanged()
+}
+
 fun ApplicationController.syncXtreamConnection(id: Long) = mutate(MutationTarget(MutationKind.Xtream, xtreamTarget(id)),
     ownsControllerJob = true) {
     val remote = xtreamRemote()

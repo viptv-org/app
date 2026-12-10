@@ -18,14 +18,21 @@ import org.viptv.app.state.*
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.addonLogo
 import org.viptv.app.connection.xtreamReadOnly
+import org.viptv.app.features.live.LiveOrganizeScreen
+import org.viptv.app.features.live.TvLiveOrganizeScreen
 
 @Composable
 internal fun SettingsRoute(state: ApplicationState, controller: ApplicationController, browser: Boolean, television: Boolean, compact: Boolean = false,
     desktop: Boolean = false, entryBackChanged: ((() -> Unit)?) -> Unit = {}) {
     val returnsToPlayer = state.settingsReturnsToPlayer
-    val backStaysInSettings = state.parentTitles != null || state.settingsPage?.subpage == true || returnsToPlayer
-    DisposableEffect(backStaysInSettings) {
-        entryBackChanged(if (backStaysInSettings) controller::navigateBack else null)
+    var organizeOpen by remember { mutableStateOf(false) }
+    val backStaysInSettings = organizeOpen || state.parentTitles != null || state.settingsPage?.subpage == true || returnsToPlayer
+    DisposableEffect(backStaysInSettings, organizeOpen) {
+        entryBackChanged(when {
+            organizeOpen -> ({ organizeOpen = false })
+            backStaysInSettings -> controller::navigateBack
+            else -> null
+        })
         onDispose { entryBackChanged(null) }
     }
     val deviceLink by controller.deviceLink.collectAsState()
@@ -42,6 +49,41 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val xtreamCanManage = integrationWrites
     val xtreamManageNote = xtreamReadOnly
     val logos = remember(remote) { remote?.let { connection -> AddonLogoSource { connection.addonLogo(it) } } }
+    if (organizeOpen && !state.localMode) {
+        if (television) TvLiveOrganizeScreen(
+            state = state.liveOrganize,
+            onClose = { organizeOpen = false },
+            onRefresh = controller::loadLiveOrganize,
+            onUpdateSettings = controller::updateLiveViewSettings,
+            onToggleCategory = controller::toggleLiveCategoryHidden,
+            onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
+            onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
+            onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
+            onStartHealthCheck = { controller.startLiveHealthCheck() },
+            onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
+            onRunEpgHeal = controller::runLiveEpgHeal,
+            onCancelHealthCheck = controller::cancelLiveHealthCheck,
+        ) else LiveOrganizeScreen(
+            state = state.liveOrganize,
+            onClose = { organizeOpen = false },
+            onRefresh = controller::loadLiveOrganize,
+            onUpdateSettings = controller::updateLiveViewSettings,
+            onToggleCategory = controller::toggleLiveCategoryHidden,
+            onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
+            onRenameCategory = controller::renameLiveCategory,
+            onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
+            onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
+            onCreateCustomCategory = { name -> controller.createLiveCustomCategory(name) },
+            onDeleteCustomCategory = controller::deleteLiveCustomCategory,
+            onStartHealthCheck = { controller.startLiveHealthCheck() },
+            onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
+            onRunEpgHeal = controller::runLiveEpgHeal,
+            onPinEpg = controller::pinLiveEpg,
+            onStartHealthCheckScoped = { scope -> controller.startLiveHealthCheck(scope = scope) },
+            onCancelHealthCheck = controller::cancelLiveHealthCheck,
+        )
+        return
+    }
     CompositionLocalProvider(LocalAddonLogos provides logos) {
     val escapeReturns = returnsToPlayer && (desktop || browser) && !television
     val keyboard = remember { FocusRequester() }
@@ -97,26 +139,31 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         } },
         account = if (state.localMode) null else ({ AccountIdentityScreen(state.accountIdentity ?: state.accountDevices?.account,
             state.busy, state.error, controller::refreshAccounts, notice = state.passwordChangeNotice, compact = compact) }),
-        sourceIntegrations = { first, sidebar, scale -> Column(verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-            BrowsingProviderSettings(state.browsingConfiguration, state.plugins, state.busy, controller::selectBrowsingProvider, tv = television, scale = scale, left = sidebar, canManage = state.localMode || profileIntegrationWrites)
-            SourceIntegrationSettings(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
-            controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration, television = television,
-            profileName = state.profiles.find { it.id == state.selectedProfile }?.name,
-            origin = controller.connection?.accountDashboardUrl?.trimEnd('/'), tvScale = scale, first = first, left = sidebar, canManage = integrationWrites) } },
-        xtreamConnections = if (state.localMode) null else ({ compact: Boolean, back: (() -> Unit)? ->
-            XtreamConnectionsSettings(state.xtreamConnections, state.xtreamDefaultLive, state.busy, state.error, state.xtreamNotice,
-                canManage = xtreamCanManage, manageNote = xtreamManageNote, compact = compact, back = back,
-                request = controller::refreshXtreamConnections, create = controller::createXtreamConnection,
-                update = controller::updateXtreamConnection, replacePassword = controller::replaceXtreamPassword,
-                sync = controller::syncXtreamConnection, setDefault = controller::setXtreamDefaultLive,
-                remove = controller::deleteXtreamConnection) }),
-        tvXtreamConnections = if (state.localMode) null else ({ first: FocusRequester, sidebar: FocusRequester, scale: Float ->
-            TvXtreamConnections(state.xtreamConnections, state.xtreamDefaultLive, state.busy, state.error, state.xtreamNotice,
-                canManage = xtreamCanManage, manageNote = xtreamManageNote, scale = scale, first = first, sidebar = sidebar,
-                request = controller::refreshXtreamConnections, create = controller::createXtreamConnection,
-                update = controller::updateXtreamConnection, replacePassword = controller::replaceXtreamPassword,
-                sync = controller::syncXtreamConnection, setDefault = controller::setXtreamDefaultLive,
-                remove = controller::deleteXtreamConnection) }),
+        sourceIntegrations = { first, sidebar, scale ->
+            val profileName = state.profiles.find { it.id == state.selectedProfile }?.name
+            val origin = controller.connection?.accountDashboardUrl?.trimEnd('/')
+            val connections = if (state.localMode) null else state.xtreamConnections ?: emptyList()
+            val openOrganize: (() -> Unit)? = if (!state.localMode && xtreamCanManage) ({
+                organizeOpen = true
+                controller.loadLiveOrganize()
+            }) else null
+            if (television) TvSourceIntegrations(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
+                controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration,
+                scale, first, sidebar, profileName, integrationWrites,
+                connections, state.xtreamDefaultLive, state.xtreamNotice, xtreamCanManage, xtreamManageNote,
+                controller::createXtreamConnection, controller::updateXtreamConnection, controller::replaceXtreamPassword,
+                controller::syncXtreamConnection, controller::checkXtreamConnection, controller::setXtreamDefaultLive,
+                controller::deleteXtreamConnection, controller::refreshXtreamConnections, onOpenLiveOrganize = openOrganize)
+            else SourceIntegrationSettings(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
+                controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration,
+                television = false, profileName = profileName, origin = origin, tvScale = scale, first = first, left = sidebar,
+                canManage = integrationWrites, xtreamConnections = connections, xtreamDefaultLive = state.xtreamDefaultLive,
+                xtreamNotice = state.xtreamNotice, xtreamCanManage = xtreamCanManage, xtreamManageNote = xtreamManageNote,
+                xtreamRequest = controller::refreshXtreamConnections, createXtream = controller::createXtreamConnection,
+                updateXtream = controller::updateXtreamConnection, replaceXtreamPassword = controller::replaceXtreamPassword,
+                syncXtream = controller::syncXtreamConnection, checkXtream = controller::checkXtreamConnection,
+                setXtreamDefault = controller::setXtreamDefaultLive, removeXtream = controller::deleteXtreamConnection,
+                onOpenLiveOrganize = openOrganize) },
         gateways = if (!state.localMode) ({ first, sidebar, scale -> GatewaySettings(
             state.gateways, state.gatewayChecks, state.gatewayGrants, state.busy, state.error, state.errorCode, state.gatewaysError,
             controller.connection?.takeUnless { state.localMode },

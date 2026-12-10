@@ -286,7 +286,16 @@ class PageRestoreUiTest {
         try {
             frames(scene)
             scrollDown(scene, 900f)
-            val title = openRow(scene, 800, "Channel ") { opened?.card?.title }
+            // First click on an unselected desktop guide channel previews it; second click watches it.
+            val targetLabel = label(
+                nodes(scene)
+                    .filter { it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.bottom < 800 && label(it).contains("Channel ") }
+                    .maxBy { it.boundsInRoot.top }
+            )
+            click(scene, targetLabel)
+            assertNull(opened, "first click previews the channel")
+            click(scene, targetLabel)
+            val title = requireNotNull(opened?.card?.title) { "second click opens the channel; clicked $targetLabel" }
             visiting.value = false; frames(scene)
             visiting.value = true; frames(scene)
             assertTrue(onScreen(scene, title), "$title is back on screen")

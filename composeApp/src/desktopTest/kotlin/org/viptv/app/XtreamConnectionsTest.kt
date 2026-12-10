@@ -101,8 +101,9 @@ class XtreamConnectionsTest {
             assertEquals(6, writes.size, "each action sends one request: $writes")
 
             val created = writes.single { it.method == HttpMethod.Post && it.path == "/api/iptv/connections" }.body!!
-            assertEquals(setOf("name", "url", "username", "password", "enabled", "enable_live", "enable_movies", "enable_series"),
+            assertEquals(setOf("name", "url", "username", "password", "enabled", "enable_live", "enable_movies", "enable_series", "filter_adult"),
                 created.keys)
+            assertEquals(true, created["filter_adult"]?.jsonPrimitive?.boolean, "adult filtering is on by default")
             assertEquals("Garage", created["name"]?.jsonPrimitive?.content)
             assertEquals("https://garage.example:8080", created["url"]?.jsonPrimitive?.content)
             assertEquals("viewer", created["username"]?.jsonPrimitive?.content)
@@ -111,7 +112,7 @@ class XtreamConnectionsTest {
             assertEquals(false, created["enable_series"]?.jsonPrimitive?.boolean)
 
             val edited = writes.single { it.method == HttpMethod.Patch }.body!!
-            assertEquals(setOf("name", "enabled", "enable_live", "enable_movies", "enable_series"), edited.keys)
+            assertEquals(setOf("name", "enabled", "enable_live", "enable_movies", "enable_series", "filter_adult"), edited.keys)
             assertEquals("Living room TV", edited["name"]?.jsonPrimitive?.content)
             assertEquals(true, edited["enable_series"]?.jsonPrimitive?.boolean)
 
@@ -121,6 +122,55 @@ class XtreamConnectionsTest {
 
             assertEquals(2, writes.single { it.path == "/api/iptv/live-default" }.body!!["catalog_id"]?.jsonPrimitive?.int)
             assertNull(writes.single { it.path == "/api/iptv/connections/2/refresh" }.body)
+        } finally { remote.close() }
+    }
+
+    @Test fun accountInfoAndAdultFilterSurviveTheListAndAConnectionCheck() = runBlocking {
+        val detail = """{"id":9,"name":"Premium","enabled":true,"enable_live":true,"enable_movies":true,"enable_series":true,
+"credentials_encrypted":true,"filter_adult":false,"max_connections":3,
+"refresh":{"state":"succeeded","error":null,"finished_at":"2026-12-01T00:00:00Z","next_at":"2026-12-08T00:00:00Z",
+"counts":{"live":7300,"vod":12416,"series":1527}},
+"account_info":{"status":"Active","exp_date":"1767225600","is_trial":false,"active_cons":ACTIVE,"max_connections":3,
+"created_at":"2024-01-01","allowed_output_formats":["ts","m3u8"],"server_host":"provider.example","server_protocol":"https","server_timezone":"UTC","checked_at":"2026-12-10T00:00:00Z"}}"""
+        val log = EngineRequests<Sent>()
+        val remote = RemoteConnection("https://watch.example", store, client(log) { request ->
+            when (request.url.encodedPath) {
+                "/api/iptv/connections" -> when (request.method) {
+                    HttpMethod.Get -> json("""{"items":[${detail.replace("ACTIVE", "1")}],"next_cursor":null}""")
+                    HttpMethod.Post -> json(detail.replace("ACTIVE", "0"))
+                    else -> error("Unexpected connection method")
+                }
+                "/api/iptv/connections/9/check" -> json(detail.replace("ACTIVE", "2"))
+                "/api/iptv/live-default" -> json("""{"catalog_id":9}""")
+                else -> error("Unexpected request ${request.url.encodedPath}")
+            }
+        }, browserMode = true)
+        val controller = ApplicationController(this, store)
+        controller.connection = remote
+        controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
+        try {
+            controller.refreshXtreamConnections(); controller.job!!.join()
+            val listed = controller.state.value.xtreamConnections!!.single()
+            assertFalse(listed.filterAdult, "the persisted adult filter is not forced back on")
+            assertEquals(3, listed.maxConnections)
+            assertEquals(7300L, listed.refresh.counts?.live)
+            assertEquals(12416L, listed.refresh.counts?.vod)
+            assertEquals(1527L, listed.refresh.counts?.series)
+            assertEquals("Active", listed.accountInfo?.status)
+            assertEquals(listOf("ts", "m3u8"), listed.accountInfo?.allowedOutputFormats)
+            assertEquals("provider.example", listed.accountInfo?.serverHost)
+            assertEquals(1, listed.accountInfo?.activeCons)
+
+            controller.checkXtreamConnection(9); controller.job!!.join()
+            assertEquals(2, controller.state.value.xtreamConnections!!.single().accountInfo?.activeCons,
+                "POST /check replaces the connection's live account info")
+            assertEquals("Connection info checked.", controller.state.value.xtreamNotice)
+            assertEquals(1, log.count { it.path == "/api/iptv/connections/9/check" && it.method == HttpMethod.Post })
+
+            controller.createXtreamConnection("Premium 2", "https://provider.example", "viewer", "secret",
+                XtreamScopes(filterAdult = false)); controller.job!!.join()
+            val posted = log.single { it.method == HttpMethod.Post && it.path == "/api/iptv/connections" }.body!!
+            assertEquals(false, posted["filter_adult"]?.jsonPrimitive?.boolean, "the toggle is sent on creation")
         } finally { remote.close() }
     }
 

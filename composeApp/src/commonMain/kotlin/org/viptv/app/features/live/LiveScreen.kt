@@ -1,12 +1,18 @@
 package org.viptv.app.features.live
 
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.AutomaticPage
@@ -14,6 +20,7 @@ import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
+import org.viptv.app.components.frameDelay
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.theme.Palette
@@ -23,14 +30,16 @@ import org.viptv.app.components.TextButton
 fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, now: Int?, watch: (LiveChannel) -> Unit, groupLabels: Map<String, String> = emptyMap(),
     groupChanged: ((String?) -> Unit)? = null, guideRequested: (LiveChannel) -> Unit = {}, more: (() -> Unit)? = null, busy: Boolean = false, favoriteChanged: ((LiveChannel) -> Unit)? = null,
     favoritesOnly: Boolean = false, favoritesFilter: (() -> Unit)? = null, sources: Map<String, String> = emptyMap(), selectedSource: String? = null,
-    sourceChanged: ((String) -> Unit)? = null, spread: LiveSpread = LiveSpread.Channels,
+    sourceChanged: ((String?) -> Unit)? = null, spread: LiveSpread = LiveSpread.Channels,
     noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null,
     statusNotice: String? = null, noticeRetry: (() -> Unit)? = null, pageError: String? = null,
     search: String = "", searchChanged: ((String) -> Unit)? = null, recent: List<String> = emptyList(), playing: LiveChannel? = null,
     recentChannels: List<LiveChannel> = emptyList(), recentWanted: () -> Unit = {},
-    guidesWanted: (List<LiveChannel>) -> Unit = {}, video: (@Composable (Modifier) -> Unit)? = null, resume: () -> Unit = {}) {
+    guidesWanted: (List<LiveChannel>) -> Unit = {}, video: (@Composable (Modifier) -> Unit)? = null, resume: () -> Unit = {},
+    organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
+    chooseSources: ((LiveChannel) -> Unit)? = null) {
     val restore = rememberPageRestore("live")
-    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume); return }
+    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary); return }
     var fullGuide by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf(AllGroups) }
     LaunchedEffect(selectedSource) { category = AllGroups }
@@ -50,19 +59,59 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     AutomaticPage(visible.size, busy, more) { channelList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp
+        val phoneFirstVisible by remember { derivedStateOf { channelList.firstVisibleItemIndex } }
+        val phoneVisibleCount by remember { derivedStateOf { channelList.layoutInfo.visibleItemsInfo.size.coerceAtLeast(12) } }
+        LaunchedEffect(phone, start, visible, phoneFirstVisible, phoneVisibleCount) {
+            if ((!phone && start != null) || visible.isEmpty()) return@LaunchedEffect
+            val from = (phoneFirstVisible - 3).coerceAtLeast(0)
+            val to = (phoneFirstVisible + phoneVisibleCount + 24).coerceAtMost(visible.size)
+            if (to > from) {
+                val slice = visible.subList(from, to)
+                if (slice.any { it.programs.isNotEmpty() }) frameDelay(50)
+                guidesWanted(slice)
+            }
+        }
         val gutter = if (phone) 16.dp else 40.dp
         val groups = if (groupLabels.isNotEmpty()) groupLabels else channels.mapNotNull { it.category }.distinct().associateWith { it }
         val chooseGroup: (String?) -> Unit = { category = it ?: AllGroups; groupChanged?.invoke(it) }
         val reset: () -> Unit = { chooseGroup(null) }
         val chipsOnly = spread.showsChannelRows()
-        val hasFilters = if (chipsOnly) sourceChanged != null && sources.size > 1 else groups.isNotEmpty() || favoritesFilter != null || (sourceChanged != null && sources.size > 1)
+        val organizeForBar = organize.takeIf { !chipsOnly }
+        val hasFilters = if (chipsOnly) (sourceChanged != null && sources.size > 1) || organizeForBar != null
+            else groups.isNotEmpty() || favoritesFilter != null || (sourceChanged != null && sources.size > 1) || organizeForBar != null
         val searchable = draft != null && (spread == LiveSpread.Channels || spread == LiveSpread.Filtered)
         Column(Modifier.fillMaxSize().padding(horizontal = gutter, vertical = if (phone) 8.dp else 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (!chipsOnly) modeSummary?.subtitle?.let { subtitle ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Palette.surface)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (modeSummary.isLineup || modeSummary.isCombined) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(Palette.accent))
+                        }
+                        Text(
+                            subtitle,
+                            fontSize = if (phone) 12.sp else 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (modeSummary.isLineup) Palette.text else Palette.secondary,
+                        )
+                    }
+                }
+            }
             if (searchable) draft?.let { LiveSearchField(it, maxWidth = !phone) }
             if (hasFilters) LiveFilters(if (chipsOnly) emptyMap() else groups, if (chipsOnly) null else category.takeUnless { it == AllGroups }, chooseGroup,
                 favoritesOnly, if (chipsOnly) null else favoritesFilter, reset,
-                sources, selectedSource, sourceChanged, gutter = gutter)
+                sources, selectedSource, sourceChanged, organize = organizeForBar, gutter = gutter)
             statusNotice?.let { message ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(message, Modifier.weight(1f), color = Palette.secondary, fontSize = if (phone) 13.sp else 15.sp)
@@ -70,7 +119,8 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 }
             }
             if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram ?: channel.current(now), now, phone,
-                { watch(channel) }, favoriteChanged?.let { save -> { save(channel) } }, if (!phone && start != null) ({ fullGuide = true }) else null) }
+                { watch(channel) }, favoriteChanged?.let { save -> { save(channel) } }, if (!phone && start != null) ({ fullGuide = true }) else null,
+                chooseSources = chooseSources?.let { pick -> { pick(channel) } }) }
             if (fullGuide) TextButton(onClick = { fullGuide = false }) { Text("Show preview") }
             if (visible.isEmpty() && (spread == LiveSpread.Loading || typing)) {
                 Box(Modifier.weight(1f)) { LiveChannelSkeletons(false, 1f, phone) }
@@ -82,9 +132,11 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 Box(Modifier.weight(1f)) { LiveSearchEmpty(false, 1f, phone, Modifier.fillMaxSize(), draft::clear) }
             } else if (visible.isEmpty()) {
                 LiveFilteredEmpty(false, 1f, phone, favoritesOnly, busy, sources[selectedSource]) { chooseGroup(null) }
-            } else if (!phone && start != null && visible.any { it.programs.isNotEmpty() }) {
+            } else if (!phone && start != null) {
                 Box(Modifier.weight(1f)) { LiveGuide(visible, start, now,
-                    { channel, program -> selected = channel; selectedProgram = program; guideRequested(channel) }, watch, more = more, busy = busy, restore = restore, pageError = pageError) }
+                    { channel, program -> selected = channel; selectedProgram = program; guideRequested(channel) }, watch, more = more, busy = busy, restore = restore, pageError = pageError,
+                    guidesWanted = guidesWanted, chooseSources = chooseSources,
+                    selectedChannelKey = selected?.key(), selectedProgramId = (selectedProgram ?: selected?.current(now))?.id) }
             } else {
                 PageRestore(channelList, restore, target = { restore.anchor(visible.size) { visible[it].key() } })
                 LazyColumn(state = channelList, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {

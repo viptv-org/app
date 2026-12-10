@@ -49,6 +49,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
     back: () -> Unit, save: (JsonObject) -> Unit, scale: Float, profileName: String? = null, origin: String? = null) {
     val values = remember(schema.plugin_id) { mutableStateMapOf<String, String>() }
     var selected by remember(schema.plugin_id) { mutableStateOf(schema.initialProviders()) }
+    var hideAdult by remember(schema.plugin_id) { mutableStateOf(true) }
     val shown = remember(schema.plugin_id) { mutableStateMapOf<String, Boolean>() }
     val fieldFocus = remember { FocusRequester() }
     val cancelFocus = remember { FocusRequester() }
@@ -87,6 +88,23 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                     TvTextField(raw, { values[field.id] = it.take(512) }, scale, Modifier.fillMaxWidth(),
                         placeholder = field.label, enabled = !busy, secret = field.secret && shown[field.id] != true,
                         requester = requester, trailing = reveal)
+                    Spacer(Modifier.height(24.dp * scale))
+                }
+                if (schema.supportsAdultFilter()) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).clip(RoundedCornerShape(14.dp * scale))
+                        .background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 24.dp * scale),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+                        Box(Modifier.size((24 * scale).dp).clip(RoundedCornerShape(6.dp * scale))
+                            .background(if (hideAdult) Palette.text else Color.White.copy(alpha = 0.12f))) {
+                            if (hideAdult) Icon(Lucide.Check, null, Modifier.size((18 * scale).dp).align(Alignment.Center), tint = Palette.background)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Hide adult / XXX content", fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
+                            Text("Hides adult channels and titles from this playlist.", color = Palette.secondary, fontSize = (20 * scale).sp)
+                        }
+                        org.viptv.app.components.TvAction(Modifier.heightIn(min = 60.dp * scale).width(160.dp * scale), scale, enabled = !busy,
+                            activate = { hideAdult = !hideAdult }) { tint -> Text(if (hideAdult) "On" else "Off", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold) }
+                    }
                     Spacer(Modifier.height(24.dp * scale))
                 }
                 if (origin != null) {
@@ -152,7 +170,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     TvAction(Modifier.heightIn(min = 72.dp * scale).width(280.dp * scale), scale, primary = true, enabled = !busy, keepFocus = true, activate = {
-                        save(schema.configuration(values, selected))
+                        save(schema.configuration(values, selected, hideAdult))
                     }) { tint ->
                         if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp * scale), color = tint, strokeWidth = 3.dp * scale)
                         else Text("Save", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
@@ -172,9 +190,11 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
 internal fun TvSourceIntegrationList(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
     retry: () -> Unit, configure: (SourceIntegrationSchema) -> Unit, remove: (SourceIntegrationSchema) -> Unit,
     scale: Float, first: FocusRequester? = null, left: FocusRequester? = null, profileName: String? = null,
-    canManage: Boolean = true) {
-    Text("Source integrations", fontSize = (40 * scale).sp, letterSpacing = (-0.8f * scale).sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(34.dp * scale))
+    canManage: Boolean = true, showHeading: Boolean = true) {
+    if (showHeading) {
+        Text("Source integrations", fontSize = (40 * scale).sp, letterSpacing = (-0.8f * scale).sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(34.dp * scale))
+    }
     if (error != null) {
         Text(error, color = Palette.danger, fontSize = (22 * scale).sp)
         Spacer(Modifier.height(12.dp * scale))

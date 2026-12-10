@@ -15,8 +15,8 @@ class MetadataPresentationTest {
     @Test fun animeCategoryDoesNotChangeEpisodePlaybackIdentityOrRankOrder() {
         val movie = anime.copy(identity = MediaIdentity("film", "movie", emptyList()), category = "movie")
         val groups = searchGroups(listOf(anime, movie), emptyList())
-        assertEquals(listOf("Anime", "Movies"), groups.map { it.label })
-        assertEquals("series", groups.first().cards.first().identity.kind)
+        assertEquals(listOf("Search results"), groups.map { it.label })
+        assertEquals(listOf("series", "movie"), groups.first().cards.map { it.identity.kind })
     }
     @Test fun resumeTextDoesNotReplaceStructuredTitleMetadata() {
         val enriched = anime.copy(subtitle = "36m left", metadata = CardMetadata(year = 2002, runtime_minutes = 23, genres = listOf("Action"), rating = 8.4, certification = "TV-14"))

@@ -29,7 +29,7 @@ import org.viptv.app.components.pressScale
 @Composable
 internal fun PhoneTransport(paused: Boolean, toggle: () -> Unit, skip: (Long) -> Unit, seekEnabled: Boolean = true, buffering: Boolean = false) {
     Row(horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(enabled = seekEnabled, onClick = { skip(-10000) }, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
+        if (seekEnabled) IconButton(enabled = true, onClick = { skip(-10000) }, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
             PlaybackSkipIcon(false, 34.dp)
         }
         val toggleSource = remember { MutableInteractionSource() }
@@ -42,7 +42,7 @@ internal fun PhoneTransport(paused: Boolean, toggle: () -> Unit, skip: (Long) ->
                 else Icon(Lucide.Pause, "Pause", Modifier.size(28.dp))
             }
         }
-        IconButton(enabled = seekEnabled, onClick = { skip(10000) }, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
+        if (seekEnabled) IconButton(enabled = true, onClick = { skip(10000) }, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
             PlaybackSkipIcon(true, 34.dp)
         }
     }
@@ -72,7 +72,8 @@ private val ToolRowWidthNeedingNoWrap = 342.dp
 internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, lock: () -> Unit, tracks: () -> Unit,
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false, next: (() -> Unit)? = null,
     nextEnabled: Boolean = false, episodesFocus: FocusRequester? = null, nextFocus: FocusRequester? = null,
-    fill: Boolean = false, toggleFill: () -> Unit = {}) {
+    fill: Boolean = false, toggleFill: () -> Unit = {},
+    live: Boolean = false, streams: (() -> Unit)? = null) {
     var speeds by remember { mutableStateOf(false) }
     val episodeAction: @Composable () -> Unit = {
         if (episodes != null) TextButton(episodes, enabled = episodesEnabled, pressedScale = Motion.control,
@@ -85,8 +86,13 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
             Icon(Lucide.Captions, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Audio & subtitles")
         }
     }
+    val streamsAction: @Composable () -> Unit = {
+        if (streams != null) TextButton(onClick = streams, pressedScale = Motion.control) {
+            Icon(Lucide.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Streams")
+        }
+    }
     val speedAction: @Composable () -> Unit = {
-        Box {
+        if (!live) Box {
             TextButton(onClick = { speeds = true }, pressedScale = Motion.control) {
                 Icon(Lucide.Gauge, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(playbackSpeed(speed))
             }
@@ -111,16 +117,16 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val labelled = maxWidth >= ToolRowWidthNeedingNoWrap * LocalDensity.current.fontScale.coerceAtMost(PlayerTextScaleCap)
         if (maxWidth < 600.dp) Column {
-            if (labelled) Row { episodeAction(); tracksAction() }
+            if (labelled) Row { episodeAction(); tracksAction(); if (live) streamsAction() }
             else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) { episodeAction(); tracksAction() }
+                verticalArrangement = Arrangement.spacedBy(4.dp)) { episodeAction(); tracksAction(); if (live) streamsAction() }
             if (labelled) Row(Modifier.fillMaxWidth()) { speedAction(); lockAction(); PlaybackFitFill(fill, toggleFill); Spacer(Modifier.weight(1f)); nextAction() }
             else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 speedAction(); lockAction(); PlaybackFitFill(fill, toggleFill); Spacer(Modifier.weight(1f)); nextAction()
             }
         } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            episodeAction(); tracksAction(); speedAction(); lockAction(); PlaybackFitFill(fill, toggleFill); Spacer(Modifier.weight(1f)); nextAction()
+            episodeAction(); tracksAction(); if (live) streamsAction(); speedAction(); lockAction(); PlaybackFitFill(fill, toggleFill); Spacer(Modifier.weight(1f)); nextAction()
         }
     }
 }

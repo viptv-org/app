@@ -16,12 +16,13 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     categories: List<String> = channels.mapNotNull { it.category }.distinct(), groupLabels: Map<String, String> = emptyMap(),
     groupChanged: ((String?) -> Unit)? = null, more: (() -> Unit)? = null, busy: Boolean = false,
     favoriteChanged: ((LiveChannel) -> Unit)? = null, favoritesOnly: Boolean = false, favoritesFilter: (() -> Unit)? = null,
-    sources: Map<String, String> = emptyMap(), selectedSource: String? = null, sourceChanged: ((String) -> Unit)? = null,
+    sources: Map<String, String> = emptyMap(), selectedSource: String? = null, sourceChanged: ((String?) -> Unit)? = null,
     spread: LiveSpread = LiveSpread.Channels, noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null,
     sourceIntegrations: (() -> Unit)? = null, search: String = "", searchChanged: ((String) -> Unit)? = null,
     recent: List<String> = emptyList(), recentChannels: List<LiveChannel> = emptyList(), recentWanted: () -> Unit = {}, playing: LiveChannel? = null, video: (@Composable (Modifier) -> Unit)? = null,
     resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}, pageError: String? = null,
-    restore: PageRestoreState = rememberPageRestore("live")) {
+    restore: PageRestoreState = rememberPageRestore("live"),
+    organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null) {
     var category by remember { mutableStateOf(AllGroups) }
     var recentOnly by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) }
@@ -62,13 +63,19 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         add(TvGuideChip("all", "All channels", shown == "all") { chosen = "all"; recentOnly = false; reset() })
         groups.forEach { (id, label) -> add(TvGuideChip("group:$id", label, shown == "group:$id") {
             chosen = "group:$id"; recentOnly = false; category = id; groupChanged?.invoke(id) }) }
-        if (sourceChanged != null && sources.size > 1) sources.forEach { (id, name) ->
-            add(TvGuideChip("source:$id", name, id == selectedSource) { sourceChanged(id) }) }
+        if (sourceChanged != null && sources.size > 1) {
+            add(TvGuideChip("source:all", AllSources, selectedSource == null) { sourceChanged(null) })
+            sources.forEach { (id, name) ->
+                add(TvGuideChip("source:$id", name, id == selectedSource) { sourceChanged(id) })
+            }
+        }
+        if (organize != null) add(TvGuideChip("organize", "Organize", false) { organize() })
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         if (chipsOnly) {
-            val hasFilters = sourceChanged != null && sources.size > 1
+            val organizeForBar = organize.takeIf { spread == LiveSpread.NoChannels }
+            val hasFilters = (sourceChanged != null && sources.size > 1) || organizeForBar != null
             Box(Modifier.fillMaxSize().focusProperties { onEnter = { when {
                 noChannelsRetry != null -> empty.requestFocus()
                 hasFilters -> chip.requestFocus()
@@ -78,7 +85,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     if (hasFilters) Box(Modifier.fillMaxWidth().focusGroup()) {
                         CompositionLocalProvider(LocalTvScale provides scale) {
-                            LiveFilters(emptyMap(), null, { _ -> }, false, null, {}, sources, selectedSource, sourceChanged, entry = chip)
+                            LiveFilters(emptyMap(), null, { _ -> }, false, null, {}, sources, selectedSource, sourceChanged, organize = organizeForBar, entry = chip)
                         }
                     }
                     if (spread == LiveSpread.Loading) LiveChannelSkeletons(true, scale, false)
@@ -95,7 +102,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                 if (requestedFocusDirection != FocusDirection.Enter) { if (visible.isNotEmpty()) gridFocus.requestFocus() else chip.requestFocus() }
             } }.focusGroup()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 290.dp * scale), horizontalArrangement = Arrangement.spacedBy(48.dp * scale)) {
-                TvGuidePanel(target, minute, scale, grid.expanded, Modifier.weight(1f).padding(top = 8.dp * scale))
+                TvGuidePanel(target, minute, scale, grid.expanded, Modifier.weight(1f).padding(top = 8.dp * scale), modeSummary = modeSummary)
                 TvGuidePreview(playing, target?.channel, scale, previewFocus, chip, resume, video)
             }
             Spacer(Modifier.height(18.dp * scale))

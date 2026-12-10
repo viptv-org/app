@@ -2,8 +2,12 @@ package org.viptv.app.features.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -13,16 +17,31 @@ import org.viptv.app.connection.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.Checkbox
+import org.viptv.app.components.FilterChip
+import com.composables.icons.lucide.*
 
 @Composable
 internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
     retry: () -> Unit, configure: (String, JsonObject) -> Unit, remove: (String) -> Unit, television: Boolean = false,
     profileName: String? = null, origin: String? = null, tvScale: Float = 1f, first: androidx.compose.ui.focus.FocusRequester? = null,
-    left: androidx.compose.ui.focus.FocusRequester? = null, canManage: Boolean = true) {
+    left: androidx.compose.ui.focus.FocusRequester? = null, canManage: Boolean = true,
+    onOpenLiveOrganize: (() -> Unit)? = null,
+    xtreamConnections: List<XtreamConnection>? = null, xtreamDefaultLive: Long? = null, xtreamNotice: String? = null,
+    xtreamCanManage: Boolean = true, xtreamManageNote: String? = null, xtreamRequest: () -> Unit = {},
+    createXtream: (String, String, String, String, XtreamScopes) -> Unit = { _, _, _, _, _ -> },
+    updateXtream: (Long, String, XtreamScopes) -> Unit = { _, _, _ -> },
+    replaceXtreamPassword: (Long, String) -> Unit = { _, _ -> },
+    syncXtream: (Long) -> Unit = {}, checkXtream: (Long) -> Unit = {},
+    setXtreamDefault: (Long) -> Unit = {}, removeXtream: (Long) -> Unit = {}) {
     var editing by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var deleting by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
+    var xtreamMode by remember { mutableStateOf<XtreamFormMode?>(null) }
+    var xtreamEditing by remember { mutableStateOf<XtreamConnection?>(null) }
+    var xtreamDeleting by remember { mutableStateOf<XtreamConnection?>(null) }
+    val serverMode = xtreamConnections != null
+    LaunchedEffect(serverMode) { if (serverMode) xtreamRequest() }
     if (television) {
-        // The screen hands down the canvas scale (screen/1920): deriving it from this pane again shrinks every card and clips it.
         val schema = editing
         if (schema != null) {
             androidx.compose.ui.window.Popup(
@@ -36,49 +55,279 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
                 }
             }
         }
-        Column { TvSourceIntegrationList(snapshot, busy, error, retry, { editing = it }, { deleting = it }, tvScale,
-            first = first, left = left, profileName = profileName, canManage = canManage) }
+        org.viptv.app.components.TvFocusScroll(horizontal = false) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                TvSourceIntegrationList(snapshot, busy, error, retry, { editing = it }, { deleting = it }, tvScale,
+                    first = first, left = left, profileName = profileName, canManage = canManage)
+            }
+        }
         deleting?.let { target -> TvSourceRemoveConfirmation(target, profileName, busy, tvScale,
             confirm = { target.connection_id?.let(remove); deleting = null },
             dismiss = { if (!busy) deleting = null }) }
-    } else BoxWithConstraints {
+        return
+    }
+    BoxWithConstraints {
         val compact = maxWidth < 640.dp
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (compact) TextButton(retry, enabled = !busy) { Text("Refresh") }
-        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            SettingsPaneTitle("Source integrations")
-            TextButton(retry, enabled = !busy) { Text("Refresh") }
-        }
-        Text("Configuration applies to this profile. Saved credentials are never displayed.", color = Palette.secondary)
-        if (error != null) {
-            Text(error, color = Palette.danger)
-            TextButton(retry, enabled = !busy) { Text("Retry") }
-        }
-        snapshot.schemas.forEach { schema ->
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(schema.name, style = MaterialTheme.typography.titleMedium)
-                Text(when {
-                    !schema.runtime_enabled -> "Unavailable on this connection"
-                    schema.state == "Ready" -> schema.savedSummary() ?: "Configured for this profile"
-                    else -> "Needs configuration"
-                }, color = Palette.secondary)
-                if (canManage) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button({ editing = schema }, enabled = schema.runtime_enabled && !busy) {
-                        Text(if (schema.connection_id == null) "Configure" else "Replace configuration")
-                    }
-                    if (schema.connection_id != null) TextButton({ deleting = schema }, enabled = !busy) { Text("Remove") }
-                }
+        val sources = snapshot.schemas.filterNot { serverMode && it.plugin_id.isXtreamPlugin() }
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (compact) TextButton(retry, enabled = !busy) { Text("Refresh") }
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                SettingsPaneTitle("Source integrations")
+                TextButton(retry, enabled = !busy) { Text("Refresh") }
             }
-        }
+            Text("Accounts, playlists and providers for this profile. Saved credentials are never displayed.",
+                fontSize = 13.sp, lineHeight = 19.sp, color = Palette.secondary)
+            if (error != null) {
+                Text(error, fontSize = 13.sp, lineHeight = 19.sp, color = Palette.danger)
+                TextButton(retry, enabled = !busy) { Text("Retry") }
+            }
+            xtreamNotice?.let { Text(it, fontSize = 13.sp, color = Palette.secondary) }
+            if (serverMode) {
+                XtreamAccountsSection(
+                    connections = xtreamConnections.orEmpty(), defaultLive = xtreamDefaultLive, busy = busy,
+                    canManage = xtreamCanManage, manageNote = xtreamManageNote,
+                    add = { xtreamMode = XtreamFormMode.Create; xtreamEditing = null },
+                    edit = { xtreamMode = XtreamFormMode.Edit; xtreamEditing = it },
+                    password = { xtreamMode = XtreamFormMode.Password; xtreamEditing = it },
+                    check = checkXtream, sync = syncXtream, setDefault = setXtreamDefault,
+                    remove = { xtreamDeleting = it }, onOpenLiveOrganize = onOpenLiveOrganize)
+            }
+            SourcesSection(sources, snapshot, busy, canManage, profileName, origin,
+                configure = { editing = it }, remove = { deleting = it })
         }
     }
-    if (!television) editing?.let { schema ->
+    editing?.let { schema ->
         val dismiss = { editing = null }
         val save: (JsonObject) -> Unit = { configuration -> configure(schema.plugin_id, configuration); editing = null }
         SourceIntegrationForm(schema, busy, error, dismiss, save = save)
     }
-    if (!television) deleting?.let { schema -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Remove ${schema.name}?") },
+    deleting?.let { schema -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Remove ${schema.name}?") },
         text = { Text("This removes its saved credentials and source assignment from this profile.") },
         confirmButton = { TextButton({ schema.connection_id?.let(remove); deleting = null }, enabled = !busy) { Text("Remove") } },
         dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
+    xtreamMode?.let { mode ->
+        XtreamFormDialog(mode, xtreamEditing, busy, error, onDismiss = { if (!busy) { xtreamMode = null; xtreamEditing = null } },
+            onSave = { name, url, username, password, scopes ->
+                val target = xtreamEditing
+                when {
+                    target == null -> createXtream(name, url, username, password, scopes)
+                    mode == XtreamFormMode.Password -> replaceXtreamPassword(target.id, password)
+                    else -> updateXtream(target.id, name, scopes)
+                }
+                xtreamMode = null; xtreamEditing = null
+            })
+    }
+    xtreamDeleting?.let { connection ->
+        AlertDialog(onDismissRequest = { if (!busy) xtreamDeleting = null }, title = { Text("Remove ${connection.name}?") },
+            text = { Text("This removes the connection and its saved credentials. Its catalogues and live channels stop showing. Viewing history is kept.") },
+            confirmButton = { TextButton({ removeXtream(connection.id); xtreamDeleting = null }, enabled = !busy) { Text("Remove", color = Palette.danger) } },
+            dismissButton = { TextButton({ xtreamDeleting = null }, enabled = !busy) { Text("Cancel") } })
+    }
+}
+
+internal fun String.isXtreamPlugin(): Boolean = contains("xtream", ignoreCase = true)
+
+@Composable
+private fun XtreamAccountsSection(connections: List<XtreamConnection>, defaultLive: Long?, busy: Boolean,
+    canManage: Boolean, manageNote: String?, add: () -> Unit, edit: (XtreamConnection) -> Unit,
+    password: (XtreamConnection) -> Unit, check: (Long) -> Unit, sync: (Long) -> Unit,
+    setDefault: (Long) -> Unit, remove: (XtreamConnection) -> Unit, onOpenLiveOrganize: (() -> Unit)?) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SourceSectionHeader("IPTV & Xtream accounts", "Live TV, movies and series from your provider logins.")
+        if (canManage) Button(add, Modifier.fillMaxWidth().heightIn(min = 44.dp), enabled = !busy,
+            shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
+            Icon(Lucide.Plus, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Text("Add Xtream account", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        if (!canManage && manageNote != null) Text(manageNote, fontSize = 13.sp, color = Palette.secondary)
+        if (canManage && onOpenLiveOrganize != null) TextButton({ onOpenLiveOrganize() }, enabled = !busy) {
+            Icon(Lucide.List, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Organize live channels")
+        }
+        if (connections.isEmpty()) {
+            Text("No Xtream accounts yet. Add one to browse its catalogues.", fontSize = 13.sp, color = Palette.secondary)
+        }
+        val live = connections.filter { it.scopes.enabled && it.scopes.live }
+        if (live.size > 1) {
+            Text("Default live playlist", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                live.forEach { connection ->
+                    FilterChip(selected = defaultLive == connection.id,
+                        onClick = { if (canManage && !busy) setDefault(connection.id) },
+                        enabled = canManage && !busy, label = { Text(connection.name, fontSize = 12.sp) })
+                }
+            }
+        }
+        connections.forEach { connection ->
+            XtreamConnectionCard(connection, defaultLive == connection.id, busy, canManage,
+                edit = { edit(connection) }, password = { password(connection) },
+                check = { check(connection.id) }, sync = { sync(connection.id) },
+                useDefault = { setDefault(connection.id) }, remove = { remove(connection) })
+        }
+    }
+}
+
+@Composable
+private fun XtreamConnectionCard(connection: XtreamConnection, defaultLive: Boolean, busy: Boolean, canManage: Boolean,
+    edit: () -> Unit, password: () -> Unit, check: () -> Unit, sync: () -> Unit, useDefault: () -> Unit, remove: () -> Unit) {
+    val status = xtreamStatusLabel(connection)
+    val editable = canManage && !busy && connection.credentialsEncrypted
+    val now = xtreamNowMillis()
+    Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Lucide.Server, null, Modifier.size(20.dp), tint = Palette.secondary)
+                Text(connection.name, Modifier.weight(1f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                SourcePill(status, when (status) {
+                    "Active" -> Palette.accent
+                    "Expired" -> Palette.danger
+                    else -> Palette.tertiary
+                })
+                if (defaultLive) SourcePill("Default live", Palette.accent)
+                if (connection.filterAdult) SourcePill("XXX filtered", Palette.secondary)
+            }
+            Text(xtreamSyncLabel(connection.refresh), fontSize = 13.sp, color = Palette.secondary)
+            xtreamStreamsLabel(connection)?.let { Text(it, fontSize = 13.sp, color = Palette.body) }
+            connection.accountInfo?.expDate?.let { exp ->
+                val label = xtreamDateLabel(exp) ?: exp
+                val warn = xtreamExpiresSoon(exp, now)
+                Text(if (status == "Expired") "Expired $label" else "Expires $label",
+                    fontSize = 13.sp, color = if (warn) Palette.danger else Palette.secondary)
+            }
+            xtreamServerLabel(connection)?.let { Text(it, fontSize = 13.sp, color = Palette.secondary) }
+            xtreamCountsLabel(connection.refresh.counts)?.let { Text(it, fontSize = 13.sp, color = Palette.secondary) }
+            xtreamScopeSummary(connection.scopes).let { Text("Content: $it", fontSize = 12.sp, color = Palette.tertiary) }
+            connection.refresh.error?.let { Text(it, fontSize = 13.sp, lineHeight = 19.sp, color = Palette.danger) }
+            if (!connection.credentialsEncrypted) Text("Operator migration required before this connection can be changed.",
+                fontSize = 12.sp, lineHeight = 18.sp, color = Palette.secondary)
+            XtreamActions {
+                TextButton(edit, enabled = editable) { Text("Edit") }
+                TextButton(check, enabled = canManage && !busy) { Text("Check info") }
+                TextButton(sync, enabled = editable && !connection.refresh.running) { Text("Sync") }
+                TextButton(password, enabled = editable) { Text("Password") }
+                if (connection.scopes.enabled && connection.scopes.live && !defaultLive)
+                    TextButton(useDefault, enabled = canManage && !busy) { Text("Set default") }
+                TextButton(remove, enabled = editable) { Text("Remove", color = Palette.danger) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun XtreamActions(content: @Composable FlowRowScope.() -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+}
+
+@Composable
+private fun SourcesSection(schemas: List<SourceIntegrationSchema>, snapshot: SourceIntegrationSnapshot, busy: Boolean,
+    canManage: Boolean, profileName: String?, origin: String?, configure: (SourceIntegrationSchema) -> Unit,
+    remove: (SourceIntegrationSchema) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SourceSectionHeader("M3U playlists & VIPTV Sources", "Playlists and metadata providers for this profile.")
+        if (schemas.isEmpty()) {
+            Text("No playlists or sources available on this connection.", fontSize = 13.sp, color = Palette.secondary)
+        }
+        schemas.forEach { schema ->
+            SourceCard(schema, canManage, configure = { configure(schema) }, remove = if (schema.connection_id != null) ({ remove(schema) }) else null)
+        }
+        Text("Applies to ${profileName?.let { "$it’s" } ?: "this"} profile only. Saved values are never shown again. To change one, enter a new value.",
+            fontSize = 12.sp, lineHeight = 18.sp, color = Palette.tertiary)
+    }
+}
+
+@Composable
+private fun SourceCard(schema: SourceIntegrationSchema, canManage: Boolean, configure: () -> Unit, remove: (() -> Unit)?) {
+    val available = schema.runtime_enabled
+    val ready = available && schema.state == "Ready"
+    val configured = schema.connection_id != null
+    Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(sourceIntegrationIcon(schema.plugin_id), null, Modifier.size(20.dp), tint = Palette.secondary)
+                Column(Modifier.weight(1f)) {
+                    Text(schema.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(sourceIntegrationRole(schema.plugin_id), fontSize = 12.sp, color = Palette.secondary)
+                }
+                SourcePill(when {
+                    ready -> "Ready"
+                    available -> "Needs configuration"
+                    else -> "Unavailable"
+                }, when {
+                    ready -> Palette.accent
+                    available -> Palette.tertiary
+                    else -> Palette.danger
+                })
+                if (configured) SourcePill("Saved", Palette.secondary)
+            }
+            Text(sourceIntegrationDetail(schema), fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
+            if (available && canManage) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(configure, Modifier.heightIn(min = 40.dp), enabled = true, shape = RoundedCornerShape(10.dp)) {
+                    Text(if (configured) "Replace" else "Configure", fontSize = 14.sp)
+                }
+                remove?.let { TextButton(it) { Text("Remove", color = Palette.danger) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceSectionHeader(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, fontSize = 12.sp, lineHeight = 17.sp, color = Palette.secondary)
+    }
+    HorizontalDivider(color = Palette.raised, thickness = 1.dp)
+}
+
+@Composable
+private fun SourcePill(text: String, color: androidx.compose.ui.graphics.Color) {
+    Surface(shape = RoundedCornerShape(999.dp), color = color.copy(alpha = .16f)) {
+        Text(text, Modifier.padding(horizontal = 9.dp, vertical = 3.dp), fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold, color = color)
+    }
+}
+
+@Composable
+private fun XtreamFormDialog(mode: XtreamFormMode, connection: XtreamConnection?, busy: Boolean, error: String?,
+    onDismiss: () -> Unit, onSave: (String, String, String, String, XtreamScopes) -> Unit) {
+    val draft = rememberXtreamDraft(mode, connection)
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(xtreamFormTitle(mode)) }, text = {
+        Column(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            XtreamFormFields(mode, draft, busy, error, onEscape = onDismiss)
+        }
+    }, confirmButton = {
+        TextButton({
+            if (draft.valid && !busy) onSave(draft.name.trim(), draft.url.trim(), draft.username.trim(), draft.password, draft.scopes)
+        }, enabled = draft.valid && !busy) { Text(xtreamFormAction(mode)) }
+    }, dismissButton = { TextButton(onDismiss, enabled = !busy) { Text("Cancel") } })
+}
+
+@Composable
+private fun sourceIntegrationIcon(pluginId: String): androidx.compose.ui.graphics.vector.ImageVector = when {
+    pluginId.isXtreamPlugin() -> Lucide.Tv
+    pluginId.contains("m3u", true) || pluginId.contains("playlist", true) -> Lucide.List
+    else -> Lucide.Puzzle
+}
+
+private fun sourceIntegrationRole(pluginId: String): String = when {
+    pluginId.isXtreamPlugin() -> "Live channels and guide"
+    pluginId.contains("m3u", true) || pluginId.contains("playlist", true) -> "Live channels from a playlist"
+    else -> "Movies and series"
+}
+
+private fun sourceIntegrationDetail(schema: SourceIntegrationSchema): String {
+    if (!schema.runtime_enabled) return sourceIntegrationUnavailableReason(schema.plugin_id)
+    schema.savedSummary()?.let { return it }
+    val names = schema.credential_fields.map { it.label }
+    return when {
+        names.isEmpty() -> "No configuration required"
+        names.size == 1 -> names.first()
+        else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+    }
+}
+
+private fun sourceIntegrationUnavailableReason(pluginId: String): String = when {
+    pluginId.contains("m3u", true) || pluginId.contains("playlist", true) -> "This server doesn’t accept playlists"
+    pluginId.isXtreamPlugin() -> "This server doesn’t accept Xtream accounts"
+    else -> "This server doesn’t include this provider runtime"
 }

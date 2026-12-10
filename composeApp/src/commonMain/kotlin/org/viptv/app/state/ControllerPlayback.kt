@@ -126,6 +126,11 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     completionSeen=false
     progressSavedAt=freshness.time.markNow()
     sourcePreviewSession?.adopted = false
+    if (opened.live && liveSurf.playing == null) {
+        livePlaybackChannel?.let { channelId ->
+            startLiveSurf(channelId)
+        }
+    }
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
     updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
     armStartDeadline(input, source)
@@ -241,6 +246,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         presentedPlayback = mutable.value.presentedPlayback()
         updateState { next -> next.copy(presentation = fact, openingSource = null) }
         firstFrameSeen = true
+        liveFailoverTried.clear()
         mutable.value.selectedProfile?.let { profile ->
             rememberStartedSource(profile, mutable.value.sourceTitle, mutable.value.playingSource)
             rememberProviderAffinity(profile)

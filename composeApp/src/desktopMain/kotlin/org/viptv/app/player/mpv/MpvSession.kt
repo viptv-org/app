@@ -67,7 +67,8 @@ internal class MpvSession(input: PlaybackInput) {
             option("demuxer-readahead-secs", "10"); option("video-timing-offset", "0")
             input.preferences.preferred_audio_language?.let { option("alang", it) }
             option("sub-auto", "no"); option("sid", "no")
-            input.preferences.preferred_subtitle_language?.let { option("slang", it) }
+            val slang = desktopSubtitleLanguages(input.preferences)
+            if (slang.isNotEmpty()) option("slang", slang.joinToString(","))
             val caption = desktopSubtitleConfig(input.preferences)
             subtitleOption("sub-scale", caption.fontScale.toString())
             caption.style?.let { style ->

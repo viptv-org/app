@@ -38,7 +38,6 @@ internal enum class SettingsRow(val group: SettingsGroup, val key: String, val l
     AddDevice(SettingsGroup.Account, "Add a device", "Add a device", Lucide.Smartphone),
     Addons(SettingsGroup.Account, "Add-ons", "Add-ons", Lucide.Puzzle),
     SourceIntegrations(SettingsGroup.Account, "Source integrations", "Source integrations", Lucide.Server),
-    XtreamConnections(SettingsGroup.Account, xtreamConnectionsSection, xtreamConnectionsSection, Lucide.ServerCog),
     VodMatches(SettingsGroup.Account, "VOD matches", "VOD matches", Lucide.Merge),
     Gateways(SettingsGroup.Account, "Gateways", "Playback gateways", Lucide.Network),
     SignOut(SettingsGroup.Account, "Sign out", "Sign out", Lucide.LogOut),
@@ -59,7 +58,7 @@ internal fun settingsSections(available: Set<SettingsRow>): List<SettingsSection
 internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: Boolean, account: Boolean,
     devices: Boolean, addDevice: Boolean, information: Boolean,
     householdPin: Boolean = false, sourceIntegrations: Boolean = false, deleteAccount: Boolean = false,
-    linkedServices: Boolean = false, password: Boolean = false, xtreamConnections: Boolean = false,
+    linkedServices: Boolean = false, password: Boolean = false,
     vodMatches: Boolean = false, gateways: Boolean = false, watchOnTv: Boolean = false, downloads: Boolean = false): Set<SettingsRow> = buildSet {
     add(SettingsRow.Profile)
     if (linkedServices) add(SettingsRow.LinkedServices)
@@ -76,7 +75,6 @@ internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: 
     if (addDevice) add(SettingsRow.AddDevice)
     add(SettingsRow.Addons)
     if (sourceIntegrations) add(SettingsRow.SourceIntegrations)
-    if (xtreamConnections) add(SettingsRow.XtreamConnections)
     if (vodMatches) add(SettingsRow.VodMatches)
     if (gateways) add(SettingsRow.Gateways)
     add(SettingsRow.SignOut)

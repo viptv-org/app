@@ -62,6 +62,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var progressRetryJob: Job? = null
     internal var liveGuideJob: Job? = null
     internal var liveGuideBatchJob: Job? = null
+    internal val liveGuideInFlight = mutableSetOf<String>()
     internal var liveGuideRouteMissing = false
     internal var liveGuideBatch: (LiveContext) -> LiveGuideBatch = { guideBatch(it) }
     internal var liveGuideRequest = 0L
@@ -152,6 +153,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playbackStallPosition = 0L
     internal var liveRecovery: LiveRecovery? = null
     internal var liveRecoveryJob: Job? = null
+    internal val liveFailoverTried = mutableSetOf<String>()
+    internal var liveAutoFailover = false
     internal var playbackWaiting = false
     internal var sourceChoice = SourceChoice.None
     internal var sourceMemory = SourceMemory.book()

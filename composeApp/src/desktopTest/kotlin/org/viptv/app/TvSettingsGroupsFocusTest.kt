@@ -47,7 +47,7 @@ class TvSettingsGroupsFocusTest {
                 .containsAll(listOf("PROFILE", "PLAYBACK", "THIS DEVICE", "ACCOUNT")), "the rail labels every group")
             val rail = nodes.filter { it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.left < 560f }
             assertEquals(listOf("Profile", "Switch profile", "Parental controls", "Playback", "Subtitles & audio", "Display", "About",
-                "Account", "Add-ons", "Source integrations", "Xtream connections", "VOD matches",
+                "Account", "Add-ons", "Source integrations", "VOD matches",
                 "Playback gateways"), rail.map(::text), "the rail's rows in group order")
             for (label in listOf("PROFILE", "PLAYBACK", "THIS DEVICE", "ACCOUNT")) {
                 val node = nodes.first { text(it) == label }

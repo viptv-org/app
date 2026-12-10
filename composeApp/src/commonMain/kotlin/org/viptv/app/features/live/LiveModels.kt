@@ -11,10 +11,58 @@ data class LiveProgram(val id: String, val title: String, val start: Int, val en
     val description: String? = null, val artwork: String? = null, val flag: String? = null)
 data class LiveChannel(val card: Card, val number: String? = null, val category: String? = null,
     val programs: List<LiveProgram> = emptyList(), val id: String = card.identity.id, val connectionId: String = card.provider_id, val groupId: String? = null, val favorite: Boolean = false,
-    val emptySlot: Boolean = false, val displayName: String? = null) {
+    val emptySlot: Boolean = false, val displayName: String? = null,
+    val sourceCount: Long? = null, val qualityLabel: String? = null, val health: String? = null, val epgSource: String? = null) {
     val name: String get() = liveChannelName(displayName, card.title)
     fun current(now: Int?) = now?.let { minute -> programs.firstOrNull { minute in it.start until it.end } }
     fun next(now: Int?) = now?.let { minute -> programs.firstOrNull { it.start > minute } }
+}
+
+internal fun LiveChannel.sourceCountLabel(): String? =
+    sourceCount?.takeIf { it > 1L }?.let { "$it sources" }
+
+internal fun LiveChannel.isOffline(): Boolean =
+    health.equals("dead", ignoreCase = true)
+
+internal fun LiveChannel.hasMetaBadges(): Boolean =
+    !qualityLabel.isNullOrBlank() || sourceCountLabel() != null || isOffline()
+
+data class LiveModeSummary(
+    val mode: String? = null,
+    val lineupLabel: String? = null,
+    val hiddenGroupCount: Long = 0L,
+) {
+    val isLineup: Boolean get() = mode == "lineup"
+    val isCombined: Boolean get() = mode == "combined"
+    val subtitle: String?
+        get() = when {
+            isLineup -> lineupLabel ?: "Rebuilt lineup"
+            isCombined -> "Combined sources"
+            hiddenGroupCount > 0L -> if (hiddenGroupCount == 1L) "1 hidden category" else "$hiddenGroupCount hidden categories"
+            else -> null
+        }
+}
+
+internal fun liveLineupDisplayName(lineupId: String?, presets: List<org.viptv.app.connection.LiveLineupPreset> = emptyList()): String? {
+    val id = lineupId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    presets.find { it.id == id }?.name?.let { return it }
+    return when (id.lowercase()) {
+        "us-combined", "us_combined" -> "US Combined"
+        "uk-combined", "uk_combined" -> "UK Combined"
+        "ca-telus", "ca_telus" -> "CA Telus"
+        "es-movistar", "es_movistar" -> "ES Movistar+"
+        "fr-canal", "fr_canal" -> "FR Canal+"
+        "nl-kpn", "nl_kpn" -> "NL KPN"
+        "au-foxtel", "au_foxtel" -> "AU Foxtel"
+        "do-combined", "do_combined" -> "DO Combined"
+        "pe-claro", "pe_claro" -> "PE Claro"
+        else -> id.replace('-', ' ').replace('_', ' ').split(' ')
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { part ->
+                if (part.length <= 2) part.uppercase()
+                else part.replaceFirstChar { it.uppercaseChar() }
+            }
+    }
 }
 
 internal fun liveChannelName(displayName: String?, title: String): String = displayName?.takeIf { it.isNotBlank() } ?: title
