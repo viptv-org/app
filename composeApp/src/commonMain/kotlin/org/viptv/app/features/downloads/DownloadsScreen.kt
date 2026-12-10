@@ -40,7 +40,8 @@ import org.viptv.app.downloads.DownloadState
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse: () -> Unit, showTitle: Boolean) {
+internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse: () -> Unit, showTitle: Boolean,
+    status: org.viptv.app.components.OfflineStatus? = null) {
     val items by actions.downloads.items.collectAsState()
     val storage by actions.downloads.storage.collectAsState()
     val settings by actions.downloads.settings.collectAsState()
@@ -63,7 +64,7 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
             if (showTitle || offline) item(key = "title") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (showTitle) Text(DOWNLOADS_TITLE, Modifier.semantics { heading() }, fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
-                    if (offline) DownloadsOfflineLine()
+                    if (offline) org.viptv.app.components.OfflineLine(status ?: org.viptv.app.components.OfflineStatus(org.viptv.app.state.OfflineCause.NoNetwork))
                 }
             }
             if (evicted > 0) item(key = "evicted") {
@@ -134,18 +135,6 @@ private fun DownloadsNotice(icon: androidx.compose.ui.graphics.vector.ImageVecto
             }
             dismiss?.let { AccessibleIconButton(Lucide.X, "Dismiss", it) }
         }
-    }
-}
-
-@Composable
-private fun DownloadsOfflineLine() {
-    Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(Lucide.CloudOff, null, Modifier.size(16.dp), tint = Palette.body)
-        Text(OFFLINE_BANNER, color = Palette.body, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -268,16 +257,3 @@ internal fun DownloadsEntry(actions: DownloadActions, modifier: Modifier = Modif
     }
 }
 
-@Composable
-internal fun OfflineBanner(openDownloads: (() -> Unit)?, modifier: Modifier = Modifier) {
-    PlainSurface(modifier.widthIn(max = 520.dp).fillMaxWidth(), RoundedCornerShape(20.dp), color = Palette.surface) {
-        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(36.dp).background(Palette.raised, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Lucide.CloudOff, null, Modifier.size(18.dp), tint = Palette.text)
-            }
-            Text(OFFLINE_BANNER, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
-            if (openDownloads != null) PillButton(DOWNLOADS_TITLE, openDownloads)
-        }
-    }
-}

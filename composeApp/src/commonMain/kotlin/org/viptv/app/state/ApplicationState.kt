@@ -199,6 +199,9 @@ data class ApplicationState(
     val pendingCrashReport: CrashReport? = null,
     val downloads: List<org.viptv.app.downloads.DownloadItem> = emptyList(),
     val offline: Boolean = false,
+    val offlineCause: OfflineCause = OfflineCause.NoNetwork,
+    val offlineSession: Boolean = false,
+    val offlineRetrying: Boolean = false,
     val lastProfile: Profile? = null,
 )
 
@@ -231,7 +234,7 @@ internal fun ApplicationState.keepShell(): ApplicationState = ApplicationState(
     updateRequired = updateRequired, backendUnreachableSince = backendUnreachableSince,
     backendRetrySeconds = backendRetrySeconds, backendBannerDismissed = backendBannerDismissed,
     pendingCrashReport = pendingCrashReport,
-    downloads = downloads, offline = offline,
+    downloads = downloads, offline = offline, offlineCause = offlineCause, offlineSession = offlineSession, offlineRetrying = offlineRetrying,
 )
 
 internal val ApplicationState.availableDiscoveryTypes: List<String>

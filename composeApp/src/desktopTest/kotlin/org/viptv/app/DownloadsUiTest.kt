@@ -94,13 +94,13 @@ class DownloadsUiTest {
             frames(online)
             val shown = texts(online)
             assertTrue(DOWNLOADS_EMPTY_TITLE in shown && "Browse" in shown)
-            assertFalse(OFFLINE_BANNER in shown)
+            assertFalse(org.viptv.app.state.OFFLINE_NO_NETWORK in shown)
         } finally { online.close() }
         val away = scene(actions) { DownloadsScreen(actions, offline = true, browse = {}, showTitle = true) }
         try {
             frames(away)
             val shown = texts(away)
-            assertTrue(OFFLINE_BANNER in shown, "offline page shows its offline line: $shown")
+            assertTrue(org.viptv.app.state.OFFLINE_NO_NETWORK in shown, "offline page shows its offline line: $shown")
             assertFalse("Browse" in shown)
         } finally { away.close() }
     }
@@ -116,7 +116,7 @@ class DownloadsUiTest {
         try {
             frames(scene)
             val shown = texts(scene)
-            assertTrue(OFFLINE_BANNER in shown, "phone offline page shows offline line without showTitle: $shown")
+            assertTrue(org.viptv.app.state.OFFLINE_NO_NETWORK in shown, "phone offline page shows offline line without showTitle: $shown")
             assertTrue(OFFLINE_ACTION_REASON in shown, "disabled Try again explains why: $shown")
 
             val tryAgain = button(scene, "Try again")
@@ -138,7 +138,7 @@ class DownloadsUiTest {
         val pausedScene = scene(actions, width = 390, height = 960) { DownloadsScreen(actions, offline = true, browse = {}, showTitle = true) }
         try {
             frames(pausedScene)
-            assertTrue(OFFLINE_BANNER in texts(pausedScene))
+            assertTrue(org.viptv.app.state.OFFLINE_NO_NETWORK in texts(pausedScene))
             click(described(pausedScene, "Downloading 50%"))
             frames(pausedScene)
             val resume = menuRow(pausedScene, "Resume")
@@ -164,7 +164,7 @@ class DownloadsUiTest {
         val onlineScene = scene(actions, width = 390, height = 960) { DownloadsScreen(actions, offline = false, browse = {}, showTitle = true) }
         try {
             frames(onlineScene)
-            assertFalse(OFFLINE_BANNER in texts(onlineScene))
+            assertFalse(org.viptv.app.state.OFFLINE_NO_NETWORK in texts(onlineScene))
             assertFalse(button(onlineScene, "Try again").config.contains(SemanticsProperties.Disabled))
             click(clickable(onlineScene, "Try again"))
             assertEquals(listOf("resume:${failed.id}"), fake.calls)

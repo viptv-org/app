@@ -30,8 +30,7 @@ internal fun ApplicationController.startDownloads() {
     scope.launch {
         mutable.collect { state ->
             val items = engine.items.value
-            val offline = serverOffline(state)
-            if (state.downloads != items || state.offline != offline) updateState { it.copy(downloads = items, offline = offline) }
+            if (state.downloads != items || connectivityChanged(state)) updateState { withConnectivity(it.copy(downloads = items)) }
             confirmServer(engine, state)
             val downloaded = downloadedSourcesFor(engine, state)
             val downloadable = if (state.sourcesForDownload) state.sources.associate { it.id to downloadBlockReason(it) } else emptyMap()
@@ -49,7 +48,7 @@ internal fun ApplicationController.startDownloads() {
     scope.launch {
         combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
             if (network != DownloadNetwork.None && !validated) engine.serverReachable(false)
-            updateState { it.copy(offline = serverOffline(it)) }
+            updateState { withConnectivity(it) }
             if (network != DownloadNetwork.None) {
                 if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
                 if (offlineStart) reconnectWake.trySend(Unit)
@@ -59,7 +58,7 @@ internal fun ApplicationController.startDownloads() {
     }
     scope.launch {
         engine.serverAnswered.collect { answered ->
-            updateState { it.copy(offline = serverOffline(it)) }
+            updateState { withConnectivity(it) }
             if (answered) syncOfflineProgress()
         }
     }
@@ -161,6 +160,7 @@ internal fun ApplicationController.playDownload(id: String, startOver: Boolean) 
     releasePlaybackSession()
     downloadReturn = returnTo
     downloadWatchNoted = null
+    offlineLanding = false
     val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(record.card) }
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
         error = null, playbackFailure = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = returnTo) }
@@ -179,7 +179,7 @@ internal fun ApplicationController.downloadsOnline(): Boolean = connection != nu
 
 internal fun ApplicationController.offlineWithoutCopy(): Boolean {
     if (!serverOffline()) return false
-    showNotice(org.viptv.app.features.downloads.OFFLINE_BANNER)
+    showNotice(offlineMessage(offlineCause()))
     return true
 }
 

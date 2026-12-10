@@ -139,7 +139,12 @@ fun App(
     }
     val downloadIndex = downloadActions?.let { org.viptv.app.features.downloads.rememberDownloadIndex(it) } ?: emptyMap()
     val offlineHandled = downloadActions != null && state.offline
-    val offlineBanner = offlineHandled && offlineBannerScreen(state.screen)
+    val offlineStatus = remember(controller, state.offlineCause, state.offlineRetrying) {
+        org.viptv.app.components.OfflineStatus(state.offlineCause, state.offlineRetrying, controller::retryConnection)
+    }
+    val offlineSession = downloadActions != null && state.offlineSession
+    val offlinePage = offlineSession && state.offlinePage
+    val offlineBanner = offlineHandled && !offlinePage && offlineBannerScreen(state.screen)
     val bannerSince = state.backendUnreachableSince?.takeIf { state.backendBannerShown && backendBannerScreen(state.screen) && !offlineHandled }
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
@@ -285,7 +290,7 @@ fun App(
                         else if (tablet) TabletHeader(navigationScreen)
                     }
                     if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-                        org.viptv.app.features.downloads.OfflineBanner({ controller.navigate(Screen.Downloads) })
+                        org.viptv.app.components.OfflineBanner(offlineStatus, { controller.navigate(Screen.Downloads) })
                     }
 
                     Row(Modifier.weight(1f)) {
@@ -298,7 +303,9 @@ fun App(
                         PullRefresh(touch, enabled = state.screen in PULL_REFRESH_SCREENS,
                             refresh = controller::pullToRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val pageArea: @Composable (Screen) -> Unit = { current ->
-                        when (current) {
+                        if (offlineSession && offlinePageScreen(current)) org.viptv.app.components.OfflinePage(offlineStatus,
+                            org.viptv.app.components.pageStateLayout(television, compact), { controller.navigate(Screen.Downloads) })
+                        else when (current) {
                             Screen.Home -> {
                                 // The hero rotates while the viewer is present, so an idle window draws nothing; TV keeps its own timer.
                                 if (!television) LaunchedEffect(controller) { controller.trackViewerPresence() }
@@ -346,7 +353,8 @@ fun App(
                             }
                             Screen.Downloads -> routes.SaveableStateProvider("${state.selectedProfile}:downloads") {
                                 downloadActions?.let { actions ->
-                                    org.viptv.app.features.downloads.DownloadsScreen(actions, state.offline, { controller.navigate(Screen.Home) }, showTitle = !phone)
+                                    org.viptv.app.features.downloads.DownloadsScreen(actions, state.offline, { controller.navigate(Screen.Home) }, showTitle = !phone,
+                                        status = offlineStatus)
                                 }
                             }
                             Screen.ContinueWatching -> routes.SaveableStateProvider("${state.selectedProfile}:continue") {

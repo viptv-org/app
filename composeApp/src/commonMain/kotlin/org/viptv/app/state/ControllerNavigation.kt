@@ -17,6 +17,7 @@ private fun ApplicationController.restoreScreen(entry: BackEntry) {
 private fun ApplicationController.transition(screen: Screen, record: Boolean, browse: BrowseQuery?, restore: BackEntry?) {
     val previousScreen = mutable.value.screen
     val navigation = ++navigationGeneration
+    offlineLanding = false
     pageRequestJob?.let { pending ->
         pending.cancel()
         if (job === pending) {
@@ -84,6 +85,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
 
 // Back to a list screen restores its captured entry and skips the load that would reset filters, data and scroll.
 private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: BrowseQuery?, navigation: Long, restore: BackEntry?) {
+    if (offlineStart) return
     // Restrictions dropped the catalog, so a restored screen reads it again instead of drawing its old entry.
     val skip = restore != null && screen in restoredListScreens && !mutable.value.catalogDropped
     if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) run {

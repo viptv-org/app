@@ -69,7 +69,8 @@ private fun ApplicationController.pendingRestore(remote: RemoteConnection) = Pen
 // The device refresh can't be cancelled without tearing a token rotation, so start-up stops waiting instead.
 private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, remote: RemoteConnection) {
     val pending = pendingRestore(remote)
-    val early = withTimeoutOrNull(offlineStartMillis) { pending.result.await() }
+    var early = withTimeoutOrNull(offlineStartMillis) { pending.result.await() }
+    if (early == null && generation == operation && serverAnswers(remote)) early = pending.result.await()
     if (generation != operation) { pending.result.cancel(); remote.close(); return }
     val failure = early?.exceptionOrNull() as? Exception
     when {
@@ -79,6 +80,9 @@ private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, re
         else -> { remote.close(); startOffline() }
     }
 }
+
+private suspend fun ApplicationController.serverAnswers(remote: RemoteConnection): Boolean =
+    downloadEngine?.network?.value != org.viptv.app.downloads.DownloadNetwork.None && remote.probeHealth(healthProbeTimeoutMillis)
 
 private fun ApplicationController.rejectSavedSession(failure: Exception) {
     val expired = failure is RemoteFailure && failure.sessionExpired
@@ -155,7 +159,8 @@ fun ApplicationController.retryStartup() {
 
 internal fun ApplicationController.startOffline(pending: PendingRestore? = null) {
     offlineStart = true
-    updateState { it.copy(starting = false, screen = Screen.Downloads, offline = true, error = null, startupRetryable = false) }
+    offlineLanding = true
+    updateState { withConnectivity(it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false)) }
     scope.launch {
         val last = try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null } ?: return@launch
         updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it }
@@ -199,20 +204,27 @@ private suspend fun ApplicationController.reconnectOnce(pending: PendingRestore?
     if (!offlineStart || connection != null || local != null) { remote.close(); return true }
     offlineStart = false
     connection = remote
-    accept(restored, mutable.value.screen.takeIf { restored.selected != null })
-    resumeReopen()
+    val landing = offlineLanding
+    val screen = mutable.value.screen.takeIf { restored.selected != null && !landing }
+    accept(restored, screen)
+    if (landing) resumeNavigation()
+    else if (!resumeReopen() && screen != null && screen in serverPages) navigate(screen, record = false)
     return true
 }
 
-private suspend fun ApplicationController.savedRemote(): RemoteConnection? {
+internal suspend fun ApplicationController.savedRemote(): RemoteConnection? {
     val saved = try { (sessionStore.savedConnection() as? SavedConnection.Remote)?.session }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
     return saved?.let { session -> try { remoteFactory(session.origin, sessionStore) } catch (_: IllegalArgumentException) { null } }
 }
 
+private val serverPages = setOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime, Screen.Search, Screen.Calendar,
+    Screen.Live, Screen.Library, Screen.ContinueWatching, Screen.History, Screen.Settings)
+
 private fun ApplicationController.stopReconnecting() {
     offlineStart = false
+    offlineLanding = false
     reconnectJob?.cancel(); reconnectJob = null
     startupRetryJob?.cancel(); startupRetryJob = null
     startupFailures = 0
