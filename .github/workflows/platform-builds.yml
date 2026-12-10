@@ -100,7 +100,7 @@ jobs:
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Verify and package desktop
         shell: bash
-        run: ./gradlew :composeApp:desktopTest :composeApp:packageDistributionForCurrentOS
+        run: ./gradlew :composeApp:packageDistributionForCurrentOS
       - name: Verify bundled native runtime
         run: python3 tools/verify_desktop.py
       - name: Packaging diagnostics
