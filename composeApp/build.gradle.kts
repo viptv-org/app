@@ -77,6 +77,15 @@ kotlin {
                 implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
             }
         }
+        val desktopTest by getting {
+            dependencies {
+                implementation(kotlin("test-junit"))
+                implementation("junit:junit:4.13.2")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-debug:1.10.2")
+                implementation("org.junit.platform:junit-platform-launcher:1.14.5")
+                runtimeOnly("org.junit.vintage:junit-vintage-engine:5.14.5")
+            }
+        }
         // The manual nativePlayerMain dependsOn edges disable the default
         // hierarchy template, so the iOS source set must be wired explicitly.
         val iosMain by creating {
@@ -122,6 +131,17 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     val forks = providers.gradleProperty("viptv.desktopTestForks").orNull?.toInt() ?: 1
     maxParallelForks = minOf(forks, gradle.startParameter.maxWorkerCount)
     systemProperty("viptv.disableImageDiskCache", "true")
+    useJUnitPlatform()
+    val guardrailReports = layout.buildDirectory.dir("reports/test-guardrails")
+    systemProperty("viptv.testTimeoutSeconds", providers.gradleProperty("viptv.testTimeoutSeconds").orElse("60").get())
+    systemProperty("viptv.testLeakCheck", providers.gradleProperty("viptv.testLeakCheck").orElse("true").get())
+    systemProperty("viptv.testGuardrailReports", "build/reports/test-guardrails")
+    jvmArgs("-XX:+EnableDynamicAgentLoading", "-Djdk.attach.allowAttachSelf=true")
+    doFirst { guardrailReports.get().asFile.deleteRecursively() }
+    doLast {
+        val leaks = guardrailReports.get().dir("leaks").asFile.listFiles().orEmpty().map { it.nameWithoutExtension }.sorted()
+        if (leaks.isNotEmpty()) throw GradleException("Tests left ApplicationController coroutines running (reports in ${guardrailReports.get().asFile}/leaks):\n" + leaks.joinToString("\n"))
+    }
 }
 
 val hostPlatform = "${System.getProperty("os.name")}:${System.getProperty("os.arch")}"

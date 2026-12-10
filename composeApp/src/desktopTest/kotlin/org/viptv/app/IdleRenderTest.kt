@@ -21,12 +21,14 @@ import io.ktor.http.*
 import kotlinx.coroutines.*
 import org.junit.Rule
 import org.viptv.app.connection.*
+import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.*
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
+@TestTimeout(180)
 class IdleRenderTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()

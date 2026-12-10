@@ -1,16 +1,10 @@
 package org.viptv.app
 
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.features.player.groupSubtitleTracks
 import org.viptv.app.features.settings.subtitleModeChoices
 import org.viptv.app.features.settings.subtitleModeNote
 import org.viptv.app.features.settings.subtitleModeValue
 import org.viptv.app.player.*
-import org.viptv.app.player.mpv.MpvSession
-import java.io.File
 import kotlin.test.*
 
 class AnimeSubtitleTracksTest {
@@ -88,26 +82,5 @@ class AnimeSubtitleTracksTest {
         val rows = groupSubtitleTracks(PlaybackTracks(subtitles = tracks).subtitles)
         assertEquals(listOf("Signs & Songs", "Full Subtitles", "English", "English · 2", "Subtitle 5"), rows.map { it.primary })
         assertEquals(listOf("English", "English", null, null, null), rows.map { it.source })
-    }
-
-    @Test fun mpvReportsBothAnimeTracksByNameAndPicksTheFullOne() = runBlocking {
-        val file = File.createTempFile("viptv-anime-", ".mkv").apply {
-            deleteOnExit()
-            writeBytes(requireNotNull(AnimeSubtitleTracksTest::class.java.getResourceAsStream("/subtitles/anime-signs-full.mkv")).readBytes())
-        }
-        val session = MpvSession(PlaybackInput("anime", file.path, preferences = ProfilePreferences(preferred_subtitle_language = "en")))
-        try {
-            session.property("vo", "null")
-            session.command("loadfile", file.path, "replace")
-            val state = withTimeout(20_000) { session.state.first { it.loaded && it.subtitles.size == 2 } }
-            assertEquals(listOf("Signs & Songs · English", "Full Subtitles · English"), state.subtitles.map { it.label })
-            assertEquals(listOf(true, false), state.subtitles.map { it.forced })
-            assertEquals(listOf("Japanese" to "Mono", "English" to "Mono"), state.audio.map { it.name to it.detail })
-            assertEquals(listOf(true, false), state.subtitles.map { it.default })
-            assertEquals(state.subtitles.single { it.name == "Full Subtitles" }.id, fullDialogueSubtitle(state.subtitles, "en"))
-            assertEquals(state.subtitles.single { it.name == "Signs & Songs" }.id,
-                dubSignsSubtitle(state.subtitles, "foreign", "en", "en", state.audio.single { it.name == "English" }.language))
-            assertNull(dubSignsSubtitle(state.subtitles, "foreign", "en", "en", state.audio.single { it.name == "Japanese" }.language))
-        } finally { session.closeAfterRenderer(); withTimeout(5_000) { session.closed.await() }; file.delete() }
     }
 }

@@ -7,10 +7,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assume.assumeTrue
+import org.viptv.app.guardrails.RealPlayerTest
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.mpv.*
 import kotlin.test.*
 
+@RealPlayerTest
 class MpvGlNativeTest {
     @Test fun mpvRendersIntoTexturesThatASharingContextReadsTopRowFirst() = runBlocking {
         assumeTrue("Opt-in on a display with a hardware GLX driver", Platform.isLinux() && System.getenv("VIPTV_MPV_GL_TEST") == "1")

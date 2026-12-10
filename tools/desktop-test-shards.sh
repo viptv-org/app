@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Longest-processing-time split over the checked-in durations so a new class lands in the least-loaded shard.
+# @RealPlayerTest classes start libmpv and run in their own job (real-player mode), never in a shard.
 set -euo pipefail
 
 shards=${SHARDS:-4}
@@ -14,11 +15,17 @@ if [[ ! "$shards" =~ ^[1-9][0-9]*$ || ! "$shard" =~ ^[0-9]+$ ]] || (( shard >= s
   exit 2
 fi
 
-mapfile -t classes < <(
-  for dir in "${test_dirs[@]}"; do find "$dir" -name '*Test.kt' -printf '%P\n'; done \
-    | sed 's#/#.#g; s#\.kt$##' \
-    | LC_ALL=C sort -u
-)
+test_classes() {
+  local select=$1 dir
+  for dir in "${test_dirs[@]}"; do
+    find "$dir" -name '*Test.kt' -print0 \
+      | xargs -0 -r grep "$select" -x -E '@RealPlayerTest[[:space:]]*' \
+      | sed "s#^$dir/##"
+  done | sed 's#/#.#g; s#\.kt$##' | LC_ALL=C sort -u
+}
+
+mapfile -t classes < <(test_classes -L)
+mapfile -t real_player_classes < <(test_classes -l)
 
 assignment() {
   printf '%s\n' "${classes[@]}" | awk -v shards="$shards" -v durations="$durations_file" '
@@ -64,6 +71,9 @@ case "$mode" in
   count)
     printf '%s\n' "${#classes[@]}"
     ;;
+  real-player)
+    printf '%s\n' "${real_player_classes[@]}"
+    ;;
   check)
     assignment | awk -v shards="$shards" -v total="${#classes[@]}" '
       { n[$1]++; seen[$2]++ }
@@ -83,7 +93,7 @@ case "$mode" in
       }'
     ;;
   *)
-    printf 'usage: %s [list|count|check]\n' "$0" >&2
+    printf 'usage: %s [list|count|check|real-player]\n' "$0" >&2
     exit 2
     ;;
 esac

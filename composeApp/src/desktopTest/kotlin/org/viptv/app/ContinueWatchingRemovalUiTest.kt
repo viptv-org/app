@@ -36,6 +36,7 @@ import org.viptv.app.features.home.HomeScreen
 import org.viptv.app.features.home.LocalCardActions
 import org.viptv.app.features.home.MARK_WATCHED_LABEL
 import org.viptv.app.features.home.WATCH_FROM_START_LABEL
+import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -50,6 +51,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+@TestTimeout(180)
 class ContinueWatchingRemovalUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()

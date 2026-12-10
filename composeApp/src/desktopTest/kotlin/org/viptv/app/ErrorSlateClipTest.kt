@@ -5,6 +5,7 @@ import com.sun.jna.ptr.PointerByReference
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.jetbrains.skia.*
+import org.viptv.app.guardrails.RealPlayerTest
 import org.viptv.app.player.ErrorSlateDetector
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.SlateSampleHeight
@@ -18,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 // The detector against real decoded frames: lavfi renders the clips, so no fixture is checked in and no network is used.
+@RealPlayerTest
 class ErrorSlateClipTest {
     private val api = MpvNative.api
     private val width = 640
