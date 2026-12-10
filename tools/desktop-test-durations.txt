@@ -184,6 +184,7 @@
 0.016 org.viptv.app.FavoriteLookupIntentTest
 3.747 org.viptv.app.FilterBarPagesTest
 3.296 org.viptv.app.FilterPatternScanTest
+0.100 org.viptv.app.FireTvDensityTest
 0.094 org.viptv.app.FirstQualifyingSourcePlaybackTest
 0.152 org.viptv.app.ForgotPasswordTest
 0.011 org.viptv.app.FrameDelayTest
@@ -309,6 +310,7 @@
 0.075 org.viptv.app.OverlayMotionTest
 0.503 org.viptv.app.PageBackControlTest
 53.152 org.viptv.app.PageFontScaleUiTest
+120.000 org.viptv.app.PageMatrixTest
 0.914 org.viptv.app.PageRequestOwnershipTest
 3.232 org.viptv.app.PageRestoreUiTest
 0.002 org.viptv.app.PairingQrPayloadTest
@@ -449,7 +451,7 @@
 0.044 org.viptv.app.SettingsRowValueTest
 0.016 org.viptv.app.SettingsSaveBusyTest
 0.034 org.viptv.app.SettingsSaveKeepsShellTest
-2.631 org.viptv.app.SettingsSelectValuesFitTest
+12.000 org.viptv.app.SettingsSelectValuesFitTest
 0.049 org.viptv.app.SharedSessionRotationTest
 0.199 org.viptv.app.SharpCatalogArtTest
 1.644 org.viptv.app.SheetDragDismissTest
@@ -509,7 +511,7 @@
 0.002 org.viptv.app.SubtitleTimelineTest
 0.238 org.viptv.app.SubtitleTimingPickerUiTest
 0.003 org.viptv.app.SubtitleTrackGroupsTest
-29.646 org.viptv.app.TapTargetTest
+60.000 org.viptv.app.TapTargetTest
 24.742 org.viptv.app.TextOverArtworkContrastTest
 1.216 org.viptv.app.ThirdPartyNoticesTest
 0.203 org.viptv.app.TimelineSeekPreviewUiTest
@@ -538,7 +540,7 @@
 43.076 org.viptv.app.TvEpisodeJumpTest
 1.495 org.viptv.app.TvEpisodeShelfTitleTest
 13.824 org.viptv.app.TvFilterBarTest
-47.881 org.viptv.app.TvFocusReachabilityTest
+80.000 org.viptv.app.TvFocusReachabilityTest
 0.027 org.viptv.app.TvFocusRingShapeTest
 0.823 org.viptv.app.TvGatewaySettingsFocusTest
 0.767 org.viptv.app.TvGuideChannelLabelTest
@@ -556,7 +558,6 @@
 0.457 org.viptv.app.TvLocalParentalSettingsTest
 4.416 org.viptv.app.TvMenuMetricsTest
 0.631 org.viptv.app.TvNavigationFocusTest
-120.000 org.viptv.app.PageMatrixTest
 2.464 org.viptv.app.TvParentalControlsFocusTest
 9.522 org.viptv.app.TvParentalDialogsTest
 0.400 org.viptv.app.TvPinScreenTest
