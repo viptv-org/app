@@ -127,7 +127,7 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
 
 fun ApplicationController.playLive(channel: String) = run {
     livePlaybackChannel = channel
-    liveSurf.start(mutable.value.liveSurfChannels(), channel)
+    startLiveSurf(channel)
     val operation = generation
     liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
     val card = mutable.value.livePage?.channels?.find { it.id == channel }?.card ?: throw LocalFailure("Choose an available channel first.")
@@ -146,6 +146,6 @@ fun ApplicationController.playLive(channel: String) = run {
 internal fun ApplicationController.resetLiveRequests() {
     liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++
     liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideFetchedAt.clear()
-    liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurf.reset()
+    liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurf.reset(); liveSurfQuery = null; liveSurfNext = null
     cancelLiveFavoriteMutations()
 }

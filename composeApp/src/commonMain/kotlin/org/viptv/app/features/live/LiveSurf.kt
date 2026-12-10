@@ -5,10 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal const val SurfSettleMillis = 400L
 internal const val BannerVisibleMillis = 4_000L
@@ -23,13 +26,14 @@ data class LiveSurfChannel(val channel: org.viptv.engine.wire.LiveChannel, val n
 }
 
 @Immutable
-data class LiveNumberEntry(val digits: String, val match: LiveSurfChannel?, val submitted: Boolean = false)
+data class LiveNumberEntry(val digits: String, val match: LiveSurfChannel?, val submitted: Boolean = false, val searching: Boolean = false)
 
 @Immutable
 data class LiveSurfView(val shown: LiveSurfChannel? = null, val banner: Boolean = false, val last: LiveSurfChannel? = null, val entry: LiveNumberEntry? = null,
     val unplayable: String? = null)
 
-class LiveSurf(private val scope: CoroutineScope, private val openSources: (LiveSurfChannel) -> Unit = {}, private val tune: (LiveSurfChannel) -> Unit) {
+class LiveSurf(private val scope: CoroutineScope, private val openSources: (LiveSurfChannel) -> Unit = {},
+    private val more: suspend () -> List<org.viptv.engine.wire.LiveChannel>? = { null }, private val tune: (LiveSurfChannel) -> Unit) {
     var view by mutableStateOf(LiveSurfView())
         private set
     var playing: LiveSurfChannel? by mutableStateOf(null)
@@ -37,19 +41,23 @@ class LiveSurf(private val scope: CoroutineScope, private val openSources: (Live
     var recents: List<LiveSurfChannel> = emptyList()
         private set
     private var ring: List<LiveSurfChannel> = emptyList()
+    private var complete = true
+    private var scoped = 0L
+    private val extending = Mutex()
+    private var extension: Job? = null
     private var previous: LiveSurfChannel? = null
     private var settle: Job? = null
     private var hide: Job? = null
     private var entryTimer: Job? = null
 
-    fun start(channels: List<LiveSurfChannel>, id: String) {
+    fun start(channels: List<LiveSurfChannel>, id: String, complete: Boolean = true) {
         val target = channels.firstOrNull { it.id == id } ?: return
-        ring = channels
+        rescope(channels, complete)
         commit(target, tuneIt = false)
     }
 
     fun stop() {
-        settle?.cancel(); hide?.cancel(); entryTimer?.cancel()
+        settle?.cancel(); hide?.cancel(); entryTimer?.cancel(); extension?.cancel()
         playing = null
         view = LiveSurfView()
     }
@@ -63,12 +71,23 @@ class LiveSurf(private val scope: CoroutineScope, private val openSources: (Live
         show(channel)
     }
 
-    fun reset() { stop(); ring = emptyList(); previous = null; recents = emptyList() }
+    fun reset() { stop(); rescope(emptyList(), true); previous = null; recents = emptyList() }
 
-    fun step(delta: Int) {
+    fun step(delta: Int) = step(delta, extend = true)
+
+    private fun step(delta: Int, extend: Boolean) {
         val from = view.shown?.takeIf { view.banner } ?: playing ?: return
         val index = ring.indexOfFirst { it.id == from.id }
         if (index < 0) return
+        if (extend && !complete && index + delta !in ring.indices) {
+            if (extension?.isActive == true) return
+            val fence = scoped
+            extension = scope.launch {
+                if (delta > 0) extend() else while (extend()) Unit
+                if (scoped == fence) step(delta, extend = false)
+            }
+            return
+        }
         val target = ring[(index + delta).mod(ring.size)]
         clearEntry()
         show(target)
@@ -76,9 +95,9 @@ class LiveSurf(private val scope: CoroutineScope, private val openSources: (Live
         settle = scope.launch { delay(SurfSettleMillis); commit(target, keyed = false) }
     }
 
-    fun choose(id: String, channels: List<LiveSurfChannel>): Boolean {
+    fun choose(id: String, channels: List<LiveSurfChannel>, complete: Boolean = true): Boolean {
         val target = channels.firstOrNull { it.id == id } ?: return false
-        ring = channels
+        rescope(channels, complete)
         clearEntry()
         commit(target)
         return true
@@ -154,12 +173,49 @@ class LiveSurf(private val scope: CoroutineScope, private val openSources: (Live
     }
 
     private fun submitEntry() {
-        val entry = view.entry ?: return
+        val entry = view.entry?.takeUnless { it.searching } ?: return
         entryTimer?.cancel()
+        val number = entry.digits.toLongOrNull()
+        if (!complete && ring.none { it.number == number }) {
+            val fence = scoped
+            view = view.copy(entry = entry.copy(searching = true))
+            entryTimer = scope.launch {
+                while (ring.none { it.number == number } && extend()) Unit
+                if (scoped != fence || view.entry?.digits != entry.digits) return@launch
+                settleEntry(entry.copy(match = channelFor(entry.digits)))
+            }
+            return
+        }
+        settleEntry(entry)
+    }
+
+    private fun settleEntry(entry: LiveNumberEntry) {
         val match = entry.match
         if (match != null) { view = view.copy(entry = null); commit(match); return }
         view = view.copy(entry = entry.copy(submitted = true))
         entryTimer = scope.launch { delay(NumberEntryMillis); clearEntry() }
+    }
+
+    private fun rescope(channels: List<LiveSurfChannel>, complete: Boolean) {
+        extension?.cancel()
+        ring = channels
+        this.complete = complete
+        scoped++
+    }
+
+    private suspend fun extend(): Boolean = extending.withLock {
+        val fence = scoped
+        while (!complete) {
+            val page = try { more() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { return@withLock false }
+            if (scoped != fence) return@withLock false
+            if (page == null) { complete = true; return@withLock false }
+            val known = ring.map { it.id }.toSet()
+            val added = page.filter { it.id !in known }.distinctBy { it.id }
+            if (added.isEmpty()) continue
+            ring = ring + added.mapIndexed { index, channel -> LiveSurfChannel(channel, channel.number.takeIf { it > 0 } ?: (ring.size + index + 1L)) }
+            return@withLock true
+        }
+        false
     }
 
     private fun commit(target: LiveSurfChannel, tuneIt: Boolean = true, keyed: Boolean = true) {
