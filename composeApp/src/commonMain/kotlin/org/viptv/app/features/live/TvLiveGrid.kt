@@ -119,15 +119,20 @@ private fun TvGuideLiveLabel(channel: LiveChannel, size: Float, scale: Float, da
 }
 
 @Composable
-internal fun TvGuidePanel(target: TvLiveGridTarget?, now: Int, scale: Float, expanded: Boolean, modifier: Modifier = Modifier) {
+internal fun TvGuidePanel(target: TvLiveGridTarget?, now: Int, scale: Float, expanded: Boolean, modifier: Modifier = Modifier,
+    modeSummary: LiveModeSummary? = null) {
     val channel = target?.channel ?: return
     val programme = (target.block as? LiveGridProgramme)?.program
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
             channel.number?.let { Text(it, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, color = Palette.secondary, fontWeight = FontWeight.SemiBold) }
             TvGuideLogo(channel, 54.dp * scale, 36.dp * scale, 6.dp * scale, 4.dp * scale, 12f, scale)
-            Text(channel.name, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.body,
+            Text(channel.name, Modifier.weight(1f, fill = false), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.body,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TvChannelMetaBadges(channel, scale)
+            modeSummary?.subtitle?.let { label ->
+                TvGuideMetaPill(label, scale, fill = Palette.surface, ink = Palette.secondary)
+            }
         }
         val title = programme?.title ?: channel.name
         Text(title, fontSize = (44 * scale).sp, lineHeight = (51 * scale).sp, fontFamily = displayFamily, fontWeight = FontWeight.ExtraBold,
@@ -333,9 +338,59 @@ private fun TvGuideChannelCell(channel: LiveChannel, scale: Float, width: Dp, nu
             color = when { playing -> if (lit) Color(0xFF1F5FA8) else TvGuidePlaying; lit -> TvGuideMuted; else -> Palette.secondary }, maxLines = 1, softWrap = false)
         TvGuideLogo(channel, 70.dp * scale, 46.dp * scale, 8.dp * scale, 5.dp * scale, 14f, scale)
         Text(channel.name, Modifier.weight(1f), fontSize = (20 * scale).sp, lineHeight = (24 * scale).sp, fontWeight = FontWeight.SemiBold,
-            color = if (channel.emptySlot && !lit) Palette.tertiary else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            color = if ((channel.emptySlot || channel.isOffline()) && !lit) Palette.tertiary else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val cellBadge = when {
+            channel.isOffline() -> "Offline"
+            !channel.qualityLabel.isNullOrBlank() -> channel.qualityLabel
+            channel.sourceCountLabel() != null -> channel.sourceCountLabel()
+            else -> null
+        }
+        cellBadge?.let { badge ->
+            val badgeFill = when {
+                lit -> Palette.background.copy(alpha = 0.14f)
+                channel.isOffline() -> Palette.danger.copy(alpha = 0.16f)
+                else -> Palette.raised
+            }
+            val badgeInk = when {
+                lit -> Palette.background
+                channel.isOffline() -> Palette.danger.copy(alpha = 0.85f)
+                else -> Palette.secondary
+            }
+            TvGuideMetaPill(badge, scale, fill = badgeFill, ink = badgeInk, fontSize = 12f)
+        }
         if (channel.favorite) FavouriteStar(true, 18.dp * scale, ink)
     }
+}
+
+@Composable
+private fun TvChannelMetaBadges(channel: LiveChannel, scale: Float) {
+    if (!channel.hasMetaBadges()) return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
+        channel.qualityLabel?.takeIf { it.isNotBlank() }?.let { quality ->
+            TvGuideMetaPill(quality, scale, fill = Palette.raised, ink = Palette.body)
+        }
+        channel.sourceCountLabel()?.let { sources ->
+            TvGuideMetaPill(sources, scale, fill = Palette.surface3, ink = Palette.secondary)
+        }
+        if (channel.isOffline()) {
+            TvGuideMetaPill("Offline", scale, fill = Palette.danger.copy(alpha = 0.16f), ink = Palette.danger.copy(alpha = 0.85f))
+        }
+    }
+}
+
+@Composable
+private fun TvGuideMetaPill(label: String, scale: Float, fill: Color, ink: Color, fontSize: Float = 14f) {
+    Text(
+        label,
+        Modifier.clip(RoundedCornerShape(6.dp * scale)).background(fill)
+            .padding(horizontal = 8.dp * scale, vertical = 2.dp * scale),
+        fontSize = (fontSize * scale).sp,
+        lineHeight = (fontSize * 1.25f * scale).sp,
+        fontWeight = FontWeight.SemiBold,
+        color = ink,
+        maxLines = 1,
+        softWrap = false,
+    )
 }
 
 @Composable

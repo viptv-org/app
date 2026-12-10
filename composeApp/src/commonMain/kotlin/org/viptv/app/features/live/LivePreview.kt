@@ -45,7 +45,10 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
                 .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             if (program == null || liveFraming(program, now) == LiveFraming.OnAir) LiveBadge() else Spacer(Modifier.height(19.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 12.sp, color = Palette.secondary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 12.sp, color = Palette.secondary)
+                    LiveChannelMetaBadges(channel)
+                }
                 (program?.title ?: channel.card.subtitle)?.let {
                     Text(it, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
@@ -63,7 +66,10 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         if (!television && art != null) AsyncImage(art, channel.name, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-            Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = (if (television) 24 * scale else 14f).sp, color = Palette.secondary)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+                Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = (if (television) 24 * scale else 14f).sp, color = Palette.secondary)
+                if (!television) LiveChannelMetaBadges(channel)
+            }
             (program?.title ?: channel.card.subtitle)?.let {
                 Text(it, fontSize = (if (television) 54 * scale else 28f).sp,
                     lineHeight = (if (television) 62 * scale else 34f).sp, fontWeight = FontWeight.Bold)

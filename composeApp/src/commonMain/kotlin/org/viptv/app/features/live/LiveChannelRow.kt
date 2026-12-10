@@ -1,11 +1,14 @@
 package org.viptv.app.features.live
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,10 +47,13 @@ internal fun LiveChannelRow(channel: LiveChannel, now: Int?, watch: () -> Unit, 
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val onTv = org.viptv.app.cast.LocalCast.current?.state?.onTvChannel == channel.id
-                if (onTv) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(program?.title ?: channel.card.subtitle ?: channel.name, Modifier.weight(1f, fill = false), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
-                    org.viptv.app.cast.OnTvLabel()
-                } else Text(program?.title ?: channel.card.subtitle ?: channel.name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+                val titleColor = if (channel.isOffline()) Palette.tertiary else Palette.text
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(program?.title ?: channel.card.subtitle ?: channel.name, Modifier.weight(1f, fill = false),
+                        fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
+                    if (onTv) org.viptv.app.cast.OnTvLabel()
+                    LiveChannelMetaBadges(channel)
+                }
                 if (program != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LinearProgressIndicator(progress = { liveProgress(program, now) }, modifier = Modifier.width(54.dp).height(3.dp),
                         color = Palette.text, trackColor = Palette.raised)
@@ -61,4 +67,33 @@ internal fun LiveChannelRow(channel: LiveChannel, now: Int?, watch: () -> Unit, 
         MutationFailure(target, Modifier.padding(start = 76.dp, bottom = 8.dp))
         HorizontalDivider(color = Palette.raised)
     }
+}
+
+@Composable
+internal fun LiveChannelMetaBadges(channel: LiveChannel, modifier: Modifier = Modifier) {
+    if (!channel.hasMetaBadges()) return
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        channel.qualityLabel?.takeIf { it.isNotBlank() }?.let { quality ->
+            LiveMetaPill(quality, fill = Palette.raised, ink = Palette.body)
+        }
+        channel.sourceCountLabel()?.let { count ->
+            LiveMetaPill(count, fill = Palette.surface3, ink = Palette.secondary)
+        }
+        if (channel.isOffline()) {
+            LiveMetaPill("Offline", fill = Palette.danger.copy(alpha = 0.14f), ink = Palette.danger.copy(alpha = 0.85f))
+        }
+    }
+}
+
+@Composable
+internal fun LiveMetaPill(label: String, fill: Color, ink: Color, modifier: Modifier = Modifier) {
+    Text(
+        label,
+        modifier.clip(RoundedCornerShape(6.dp)).background(fill).padding(horizontal = 6.dp, vertical = 2.dp),
+        fontSize = 10.sp,
+        lineHeight = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = ink,
+        maxLines = 1,
+    )
 }
