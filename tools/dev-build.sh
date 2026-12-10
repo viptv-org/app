@@ -29,4 +29,5 @@ lock=(flock /tmp/viptv-heavy-build.lock)
 [[ -n "${VIPTV_HEAVY_SLOT:-}" ]] && lock=()
 exec "${lock[@]}" ./gradlew "$task" \
   --build-cache "${options[@]}" \
-  -Pkotlin.compiler.execution.strategy=in-process "$@"
+  -Pkotlin.compiler.execution.strategy=in-process \
+  -Pkotlin.internal.incremental.enableUnsafeOptimizationsForMultiplatform=true "$@"
