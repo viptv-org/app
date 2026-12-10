@@ -50,7 +50,7 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
         }
         // One focus target per item, chained left/right: Compose's 2D search would otherwise drop from the nav into a card below.
         val navFocus = remember(destinations.size) { List(destinations.size + 1) { androidx.compose.ui.focus.FocusRequester() } }
-        // The outage banner floats above the rail and never takes focus; Up is how the D-pad reaches its Dismiss.
+        // The outage banner floats above the rail and never takes focus; Up is how the D-pad reaches its Retry.
         val banner = LocalTvBannerFocus.current
         val topStop = banner?.requester ?: androidx.compose.ui.focus.FocusRequester.Cancel
         var bannerHadFocus by remember { mutableStateOf(false) }

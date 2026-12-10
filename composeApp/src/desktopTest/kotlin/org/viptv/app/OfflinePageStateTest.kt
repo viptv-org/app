@@ -141,11 +141,19 @@ class OfflinePageStateTest {
             it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = me.id, profiles = listOf(me),
                 backendUnreachableSince = FakeDownloads.NOW, backendRetrySeconds = 10)
         }
+        val desktop = ImageComposeScene(1280, 800, Density(1f)) {
+            ViptvTheme(true) { App(desktopChrome = true, providedController = tv, manageControllerLifecycle = false) }
+        }
+        try {
+            desktop.renderUntil(what = "the desktop server banner") { OFFLINE_NO_SERVER_ONLY in texts(desktop) }
+            repeat(30) { desktop.render((200 + it) * 16_666_667L).close() }
+            save(desktop, File(dir, "after-desktop-1280-nodownloads-home-server.png"))
+        } finally { desktop.close() }
         val scene = ImageComposeScene(3840, 2160, Density(2f)) {
             ViptvTheme(true) { App(television = true, providedController = tv, manageControllerLifecycle = false) }
         }
         try {
-            scene.renderUntil(what = "the TV backend banner") { texts(scene).any { "Can't reach" in it } }
+            scene.renderUntil(what = "the TV server banner") { OFFLINE_NO_SERVER_ONLY in texts(scene) }
             assertFalse(texts(scene).any { it == OFFLINE_NO_SERVER || it == OFFLINE_PAGE_NO_SERVER }, "TV keeps the backend banner")
             repeat(30) { scene.render((200 + it) * 16_666_667L).close() }
             save(scene, File(dir, "after-tv-1920-home-server.png"))

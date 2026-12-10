@@ -6,7 +6,8 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
-import org.viptv.app.components.backendUnreachableLabel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
@@ -109,9 +110,9 @@ class BackendBannerTest {
         controller.connection?.close()
     }
 
-    @Test fun dismissHidesTheBannerUntilTheBackendAnswersAndStopsAnsweringAgain() = runBlocking<Unit> {
+    @Test fun retryAsksTheServerAtOnceAndAnAnswerClearsTheBanner() = runBlocking<Unit> {
         var dead = true
-        val server = Server { path -> if (dead) throw IOException("Connection refused") else answer(path) }
+        val server = Server { path -> if (dead) throw IOException("Connection refused") else if (path == "/api/health") json("{}") else answer(path) }
         val time = TestTimeSource()
         val controller = controller(server, time)
         controller.freshness.homeBuilt(null)
@@ -119,20 +120,15 @@ class BackendBannerTest {
         controller.tick(server, time)
         assertTrue(controller.state.value.backendBannerShown)
 
-        controller.dismissBackendBanner()
-        assertFalse(controller.state.value.backendBannerShown, "Dismiss hides it")
-        repeat(6) { controller.tick(server, time) }
-        assertFalse(controller.state.value.backendBannerShown, "A dismissed banner stays hidden while the same outage lasts")
+        controller.retryConnection()
+        assertTrue(controller.state.value.offlineRetrying, "Retry reads Checking… at once")
+        withTimeout(5_000) { controller.state.first { !it.offlineRetrying } }
+        assertTrue(controller.state.value.backendBannerShown, "A server that still does not answer keeps the banner")
 
         dead = false
-        repeat(10) { controller.tick(server, time) }
-        assertNull(controller.state.value.backendUnreachableSince, "An answer ends the outage")
-        assertFalse(controller.state.value.backendBannerDismissed)
-
-        dead = true
-        time += 5.minutes
-        controller.tick(server, time)
-        assertTrue(controller.state.value.backendBannerShown, "A new outage shows the banner again")
+        controller.retryConnection()
+        withTimeout(5_000) { controller.state.first { it.backendUnreachableSince == null && !it.offlineRetrying } }
+        assertTrue("/api/health" in server.paths.toList(), "Retry asks the server now instead of waiting for the backoff")
         controller.connection?.close()
     }
 
@@ -158,11 +154,5 @@ class BackendBannerTest {
         repeat(3) { controller.tick(server, time) }
         assertNull(controller.state.value.backendUnreachableSince, "A server that answered is reachable, whatever it answered")
         controller.connection?.close()
-    }
-
-    @Test fun theBannerLabelNamesTheLocalTimeTheBackendStoppedAnswering() {
-        val local = java.time.Instant.ofEpochMilli(started).atZone(java.time.ZoneId.systemDefault())
-        val clock = org.viptv.app.format.formatTimeOfDay(local.hour, local.minute, org.viptv.app.format.is24HourTime())
-        assertEquals("Backend unreachable since $clock.", backendUnreachableLabel(started))
     }
 }
