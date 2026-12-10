@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
 
 internal fun ApplicationState.liveSurfChannels(): List<LiveSurfChannel> =
-    livePage?.channels.orEmpty().mapIndexed { index, channel -> LiveSurfChannel(channel, liveNumbers[channel.id] ?: (index + 1L)) }
+    livePage?.channels.orEmpty().mapIndexed { index, channel -> LiveSurfChannel(channel, channel.number.takeIf { it > 0 } ?: (index + 1L)) }
 
 internal fun ApplicationController.liveGuideSource(): LiveGuideSource = perChannelLiveGuides(connection, local)
 
