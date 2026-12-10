@@ -34,10 +34,7 @@ import com.composables.icons.lucide.Puzzle
 import com.composables.icons.lucide.SlidersHorizontal
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Tv
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvPagePadding
@@ -51,7 +48,7 @@ import org.viptv.app.components.pointerClickable
 internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Boolean, error: String?,
     back: () -> Unit, save: (JsonObject) -> Unit, scale: Float, profileName: String? = null, origin: String? = null) {
     val values = remember(schema.plugin_id) { mutableStateMapOf<String, String>() }
-    var selected by remember(schema.plugin_id) { mutableStateOf(emptySet<String>()) }
+    var selected by remember(schema.plugin_id) { mutableStateOf(schema.initialProviders()) }
     val shown = remember(schema.plugin_id) { mutableStateMapOf<String, Boolean>() }
     val fieldFocus = remember { FocusRequester() }
     val cancelFocus = remember { FocusRequester() }
@@ -73,7 +70,8 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                 schema.credential_fields.forEach { field ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                         Text(field.label, fontSize = (24 * scale).sp, color = Palette.text, fontWeight = FontWeight.SemiBold)
-                        if (field.required) Text("Required", color = Palette.tertiary, fontSize = (20 * scale).sp)
+                        if (schema.keepsSaved(field)) Text(KEEP_SAVED_HINT, color = Palette.tertiary, fontSize = (20 * scale).sp)
+                        else if (field.required) Text("Required", color = Palette.tertiary, fontSize = (20 * scale).sp)
                     }
                     Spacer(Modifier.height(10.dp * scale))
                     val requester = if (field.id == schema.credential_fields.firstOrNull()?.id) fieldFocus else remember { FocusRequester() }
@@ -154,11 +152,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     TvAction(Modifier.heightIn(min = 72.dp * scale).width(280.dp * scale), scale, primary = true, enabled = !busy, keepFocus = true, activate = {
-                        val configuration = buildJsonObject {
-                            values.forEach { (key, value) -> if (value.isNotBlank()) put(key, value.trim()) }
-                            if (schema.provider_choices.isNotEmpty()) put("providers", JsonArray(selected.map { kotlinx.serialization.json.JsonPrimitive(it) }))
-                        }
-                        save(configuration)
+                        save(schema.configuration(values, selected))
                     }) { tint ->
                         if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp * scale), color = tint, strokeWidth = 3.dp * scale)
                         else Text("Save", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
@@ -302,12 +296,7 @@ private fun sourceIntegrationRole(pluginId: String): String = when {
 
 private fun sourceIntegrationDetail(schema: SourceIntegrationSchema): String {
     if (!schema.runtime_enabled) return sourceIntegrationUnavailableReason(schema.plugin_id)
-    if (schema.connection_id != null) {
-        val label = schema.credential_fields.firstOrNull { it.required }?.label ?: "Settings"
-        val key = label.replace(" API", "")
-        val count = schema.saved_provider_count
-        return key + " saved" + (count?.let { " · $it provider${if (it == 1) "" else "s"}" } ?: "")
-    }
+    schema.savedSummary()?.let { return it }
     val names = schema.credential_fields.map { it.label }
     return when {
         names.isEmpty() -> "No configuration required"

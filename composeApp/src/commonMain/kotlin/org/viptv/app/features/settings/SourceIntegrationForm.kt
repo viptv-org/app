@@ -17,24 +17,28 @@ import kotlinx.serialization.json.*
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.Checkbox
+import org.viptv.app.theme.Palette
 
 @Composable
 internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolean, error: String?, dismiss: () -> Unit,
     keyboardInsets: WindowInsets? = null, save: (JsonObject) -> Unit) {
     val values = remember(schema.plugin_id) { mutableStateMapOf<String, String>() }
-    var selected by remember(schema.plugin_id) { mutableStateOf(emptySet<String>()) }
-    val valid = schema.credential_fields.all { !it.required || !values[it.id].isNullOrBlank() }
+    var selected by remember(schema.plugin_id) { mutableStateOf(schema.initialProviders()) }
+    val valid = schema.canSave(values)
     AlertDialog(onDismissRequest = dismiss,
         modifier = Modifier.composed { windowInsetsPadding(keyboardInsets ?: WindowInsets.ime) },
         title = { Text(schema.name) }, text = {
         org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            schema.savedSummary()?.let { Text(it, color = Palette.secondary) }
             schema.credential_fields.forEach { field ->
                 AppTextField(values[field.id].orEmpty(), { values[field.id] = it }, label = field.label, enabled = !busy, onEscape = dismiss,
                     keyboardOptions = if (field.secret) KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false) else KeyboardOptions.Default,
-                    visualTransformation = if (field.secret) PasswordVisualTransformation() else VisualTransformation.None)
+                    visualTransformation = if (field.secret) PasswordVisualTransformation() else VisualTransformation.None,
+                    supportingText = if (schema.keepsSaved(field)) ({ Text(KEEP_SAVED_HINT) }) else null)
             }
             if (schema.provider_choices.isNotEmpty()) {
-                Text("Providers (leave empty to use the default selection)")
+                Text("Providers · ${selected.size} of ${schema.maximum_providers}")
+                Text("Leave them all off to use the default set.", color = Palette.secondary)
                 schema.provider_choices.forEach { provider ->
                     Row {
                         Checkbox(provider.id in selected, { checked ->
@@ -48,10 +52,7 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
         } }
     }, confirmButton = {
         TextButton({
-            val configuration = buildJsonObject {
-                values.forEach { (key, value) -> if (value.isNotBlank()) put(key, value.trim()) }
-                if (schema.provider_choices.isNotEmpty()) put("providers", JsonArray(selected.map(::JsonPrimitive)))
-            }
+            val configuration = schema.configuration(values, selected)
             values.clear()
             save(configuration)
         }, enabled = valid && !busy) { Text("Save") }

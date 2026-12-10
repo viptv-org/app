@@ -59,7 +59,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
                 Text(schema.name, style = MaterialTheme.typography.titleMedium)
                 Text(when {
                     !schema.runtime_enabled -> "Unavailable on this connection"
-                    schema.state == "Ready" -> "Configured for this profile"
+                    schema.state == "Ready" -> schema.savedSummary() ?: "Configured for this profile"
                     else -> "Needs configuration"
                 }, color = Palette.secondary)
                 if (canManage) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
