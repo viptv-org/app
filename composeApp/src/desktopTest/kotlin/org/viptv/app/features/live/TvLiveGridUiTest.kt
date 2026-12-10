@@ -112,6 +112,15 @@ class TvLiveGridUiTest {
         assertEquals(listOf("msg"), watched, "OK on a Live block tunes the channel")
     }
 
+    @Test fun aFocusedBlockWithNothingOnTitlesThePanelLiveInsteadOfTheChannelName() = run {
+        press(Key.DirectionDown)
+        assertEquals(2, texts(scene).count { it == "MSG Sportsnet 2" }, "the name shows in the row and the panel header only: ${texts(scene)}")
+        assertTrue(texts(scene).count { it == "Live" } >= 2 && texts(scene).count { it == "Sports" } >= 2, "the panel reads Live over the detail line: ${texts(scene)}")
+        press(Key.DirectionDown); press(Key.DirectionDown)
+        assertEquals(2, texts(scene).count { it == "FloSports 517" }, "an empty event slot doesn't repeat its name: ${texts(scene)}")
+        assertEquals(2, texts(scene).count { it == "Nothing scheduled" }, "the panel titles an empty event slot Nothing scheduled: ${texts(scene)}")
+    }
+
     @Test fun menuFavouritesTheFocusedChannel() = run {
         press(Key.DirectionDown); press(Key.Menu)
         assertEquals(listOf("msg"), favourites)
