@@ -79,6 +79,8 @@ class LiveGridModelTest {
         assertEquals("Spectrum Sports 360" to "LIVE", liveProgrammeFlag("Spectrum Sports 360  ᴸᶦᵛᵉ"))
         assertEquals("Jeopardy!" to "NEW", liveProgrammeFlag("Jeopardy!  ᴺᵉʷ"))
         assertEquals("Newsday" to null, liveProgrammeFlag("Newsday"))
+        assertEquals("Newsday" to "NEW", liveProgrammeFlag("Newsday", new = true))
+        assertEquals("Spectrum Sports 360" to "LIVE", liveProgrammeFlag("Spectrum Sports 360  ᴸᶦᵛᵉ", new = true))
         assertTrue(liveEmptyEventSlot("(FLSP 517) |  (2098-12-31 08:04:22)"))
         assertTrue(liveEmptyEventSlot("NFL 05:"))
         assertFalse(liveEmptyEventSlot("NESN"))
