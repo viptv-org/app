@@ -165,11 +165,11 @@ class NextEpisodeEndPanelUiTest {
         val player = Player(844, 390, phone = true, next = episode(25), autoplay = true) { played += it }
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended"))
-            assertTrue(player.hasText("Next episode in 10"), "The primary action shows the countdown")
-            player.seconds(3.2)
-            assertTrue(player.hasText("Next episode in 7")); assertTrue(played.isEmpty())
+            assertTrue(player.hasText("Next episode in 3"), "The primary action shows the countdown")
+            player.seconds(1.2)
+            assertTrue(player.hasText("Next episode in 2")); assertTrue(played.isEmpty())
             player.capture("phone-end-panel-countdown")
-            player.seconds(6.0); assertTrue(played.isEmpty(), "Nothing plays before 0")
+            player.seconds(1.0); assertTrue(player.hasText("Next episode in 1")); assertTrue(played.isEmpty(), "Nothing plays before 0")
             player.seconds(1.0)
             assertEquals(listOf(episode(25)), played, "At 0 it plays the next episode")
             player.seconds(12.0); assertEquals(1, played.size)
@@ -181,10 +181,10 @@ class NextEpisodeEndPanelUiTest {
         val player = Player(1280, 720, phone = false, next = episode(25), autoplay = true) { played += it }
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended"))
-            player.seconds(10.5)
+            player.seconds(3.5)
             assertEquals(listOf(episode(25)), played)
             player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.seconds(1.2)
-            player.click("Next episode in 9")
+            player.click("Next episode in 2")
             assertEquals(listOf(episode(25), episode(25)), played)
             player.seconds(12.0); assertEquals(2, played.size)
         } finally { player.close() }
@@ -195,11 +195,12 @@ class NextEpisodeEndPanelUiTest {
         val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true) { played += it }
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
-            assertTrue(player.hasText("Next episode in 10"))
-            player.seconds(3.0); assertTrue(player.hasText("Next episode in 7")); assertEquals(.3f, player.ring()!!, .001f)
+            assertTrue(player.hasText("Next episode in 3"))
+            player.seconds(1.0); assertTrue(player.hasText("Next episode in 2")); assertEquals(1f / 3, player.ring()!!, .001f)
             player.capture("tv-end-panel-countdown")
-            player.seconds(3.0); assertTrue(player.hasText("Next episode in 4")); assertEquals(.6f, player.ring()!!, .001f, "The ring reports each second")
-            player.seconds(4.0)
+            player.seconds(1.0); assertTrue(player.hasText("Next episode in 1")); assertEquals(2f / 3, player.ring()!!, .001f, "The ring reports each second")
+            assertTrue(played.isEmpty())
+            player.seconds(1.0)
             assertEquals(listOf(episode(25)), played)
         } finally { player.close() }
     }
@@ -211,7 +212,7 @@ class NextEpisodeEndPanelUiTest {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended"))
             player.click("Watch credits"); player.seconds(12.0)
             assertFalse(player.hasText("Up next")); assertTrue(played.isEmpty(), "Watch credits cancels")
-            player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); assertTrue(player.hasText("Next episode in 10"))
+            player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); assertTrue(player.hasText("Next episode in 3"))
             player.press(420, 40); player.seconds(12.0)
             assertTrue(player.hasText("Up next")); assertTrue(player.hasText("Next episode")); assertTrue(played.isEmpty(), "A pointer press cancels")
             player.click("Watch credits")
@@ -242,14 +243,14 @@ class NextEpisodeEndPanelUiTest {
         val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true, skips = credits) { played += it }
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_650_000, 1_800_000)); player.frames(60)
-            assertFalse(player.hasText("Next episode in 10"))
+            assertFalse(player.hasText("Next episode in 3"))
             player.capture("tv-sequence-1-playing")
             player.facts(PlayerFact.Progress(1_700_500, 1_800_000)); player.frames(60)
-            assertTrue(player.hasText("Next episode in 10"), "The panel at the credits counts down while the credits play")
+            assertTrue(player.hasText("Next episode in 3"), "The panel at the credits counts down while the credits play")
             player.capture("tv-sequence-2-credits-panel")
-            player.seconds(4.0); assertTrue(player.hasText("Next episode in 6"))
+            player.seconds(1.0); assertTrue(player.hasText("Next episode in 2"))
             player.capture("tv-sequence-3-countdown")
-            player.seconds(6.0)
+            player.seconds(2.5)
             assertEquals(listOf(episode(25)), played, "At 0 the credits panel plays the next episode")
             assertNoPassiveFootnote(player)
         } finally { player.close() }
@@ -261,8 +262,8 @@ class NextEpisodeEndPanelUiTest {
         val player = Player(844, 390, phone = true, next = episode(25), autoplay = true, skips = credits) { played += it }
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_700_500, 1_800_000))
-            assertTrue(player.hasText("Next episode in 10"))
-            player.seconds(10.5)
+            assertTrue(player.hasText("Next episode in 3"))
+            player.seconds(3.5)
             assertEquals(listOf(episode(25)), played)
         } finally { player.close() }
     }
@@ -272,24 +273,24 @@ class NextEpisodeEndPanelUiTest {
         val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true) { played += it }
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
-            player.focus("Next episode in 10")
+            player.focus("Next episode in 3")
             listOf(Key.DirectionRight, Key.DirectionLeft, Key.DirectionUp, Key.DirectionDown).forEach(player::key)
-            player.seconds(3.0)
+            player.seconds(.5)
             assertTrue(player.nodes().any { player.text(it).startsWith("Next episode in ") }, "Moving focus keeps counting")
             player.seconds(8.0)
             assertEquals(listOf(episode(25)), played, "Navigation never cancels")
             played.clear()
             player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
-            player.focus("Next episode in 10"); player.key(Key.DirectionRight); player.seconds(1.0)
+            player.focus("Next episode in 3"); player.key(Key.DirectionRight); player.seconds(1.0)
             player.click("Keep watching credits"); player.seconds(12.0)
             assertFalse(player.hasText("Play next episode")); assertTrue(played.isEmpty(), "Keep watching cancels")
             player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
-            player.focus("Next episode in 10"); player.key(Key.MediaPlayPause); player.seconds(12.0)
+            player.focus("Next episode in 3"); player.key(Key.MediaPlayPause); player.seconds(12.0)
             assertTrue(played.isEmpty(), "Play/pause cancels"); assertTrue(player.hasText("Play next episode"))
             assertNoPassiveFootnote(player)
             player.back(); player.frames()
-            player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.seconds(2.0)
-            assertTrue(player.hasText("Next episode in 8"))
+            player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.seconds(1.0)
+            assertTrue(player.hasText("Next episode in 2"))
             player.back(); player.seconds(12.0)
             assertFalse(player.hasText("Play next episode")); assertTrue(played.isEmpty(), "Back cancels")
         } finally { player.close() }
@@ -307,7 +308,7 @@ class NextEpisodeEndPanelUiTest {
             assertTrue(played.isEmpty(), "Seeking cancels")
             player.back(); player.frames()
             player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
-            assertTrue(player.hasText("Next episode in 10"))
+            assertTrue(player.hasText("Next episode in 3"))
             player.press(400, 300); player.seconds(12.0)
             assertTrue(played.isEmpty(), "A pointer press cancels"); assertTrue(player.hasText("Play next episode"))
         } finally { player.close() }
@@ -351,8 +352,8 @@ class NextEpisodeEndPanelUiTest {
         val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true, reduceMotion = true) { played += it }
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
-            player.seconds(3.0); assertTrue(player.hasText("Next episode in 7")); assertNull(player.ring(), "No ring animation")
-            player.seconds(7.0); assertEquals(listOf(episode(25)), played)
+            player.seconds(1.0); assertTrue(player.hasText("Next episode in 2")); assertNull(player.ring(), "No ring animation")
+            player.seconds(2.5); assertEquals(listOf(episode(25)), played)
         } finally { player.close() }
     }
 
