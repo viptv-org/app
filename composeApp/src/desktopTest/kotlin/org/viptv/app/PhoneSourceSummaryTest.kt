@@ -126,6 +126,24 @@ class PhoneSourceSummaryTest {
         assertEquals(1, cancelled, "leaving the page cancels the preview")
     }
 
+    @Test fun everyDetailsLayoutPreviewsTheResumeTargetAndCancelsIt() = onEdt {
+        data class Layout(val name: String, val width: Int, val height: Int, val density: Float, val television: Boolean = false,
+            val tablet: Boolean = false, val browser: Boolean = false)
+        listOf(Layout("phone", 390, 844, 1f), Layout("desktop", 1440, 900, 1f), Layout("tablet", 1024, 1366, 1f, tablet = true),
+            Layout("web", 1280, 800, 1f, browser = true), Layout("tv", 1920, 1080, 2f, television = true)).forEach { layout ->
+            var asked: Card? = null
+            var cancelled = 0
+            val scene = ImageComposeScene(layout.width, layout.height, Density(layout.density)) { ViptvTheme(false) {
+                DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, television = layout.television, tablet = layout.tablet,
+                    browser = layout.browser, continuing = resuming, chooseSource = {}, previewSources = { asked = it }, cancelSourcesPreview = { cancelled++ }) } }
+            try {
+                scene.render(0).close()
+                assertEquals(episode(1, 2).identity, asked?.identity, "${layout.name} previews the target Play starts")
+            } finally { scene.close() }
+            assertEquals(1, cancelled, "${layout.name} cancels the preview on the way out")
+        }
+    }
+
     @Test fun aTitleWithoutArtworkKeepsTheRowBelowItsPlayButton() = onEdt {
         val movie = Card(MediaIdentity("tt561", "movie", emptyList()), provider_id = "addon:21", title = "Fixture film", badges = emptyList())
         Page(360, 844, DetailSnapshot(movie, episodes = emptyList()), preview(source("a", "Comet"))).use { page ->
