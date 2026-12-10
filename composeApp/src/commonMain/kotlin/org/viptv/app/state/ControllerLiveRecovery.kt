@@ -15,11 +15,39 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
     val state = mutable.value
     val source = state.playingSource ?: return false
     val recovering = liveRecovery?.takeIf { it.sourceId == source.id }
+    val isLiveChannel = livePlaybackChannel != null && (input == null || input.live)
+    // Automatic multi-source failover for multi-stream live channels: if the current stream fails
+    // before presenting a first frame (or fails to open), immediately roll to the next untried backup stream.
+    if (isLiveChannel && liveAutoFailover && !firstFrameSeen && state.sources.size > 1) {
+        liveFailoverTried.add(source.id)
+        val backup = state.sources.firstOrNull { it.id !in liveFailoverTried }
+        if (backup != null) {
+            startDeadlineJob?.cancel(); startDeadlineJob = null
+            cancelPlaybackStall()
+            reportPlaybackFailure(playbackFailureRecord(origin, input, operation, status))
+            openSource(backup, forceGateway = false, pausedAfterOpen = state.paused, choice = SourceChoice.None)
+            return true
+        }
+    }
     if (input == null && recovering == null) return false
     if (input != null && (!input.live || state.playback !== input)) return false
     if (recovering != null && liveRecoveryJob?.isActive == true) return true
     val attempts = recovering?.attempts ?: 0
-    if (attempts >= liveRecoveryDelaysMillis.size) { liveRecovery = null; return false }
+    if (attempts >= liveRecoveryDelaysMillis.size) {
+        liveRecovery = null
+        if (isLiveChannel && state.sources.size > 1) {
+            liveFailoverTried.add(source.id)
+            val backup = state.sources.firstOrNull { it.id !in liveFailoverTried }
+            if (backup != null) {
+                startDeadlineJob?.cancel(); startDeadlineJob = null
+                cancelPlaybackStall()
+                reportPlaybackFailure(playbackFailureRecord(origin, input, operation, status))
+                openSource(backup, forceGateway = false, pausedAfterOpen = state.paused, choice = SourceChoice.None)
+                return true
+            }
+        }
+        return false
+    }
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
     reportPlaybackFailure(playbackFailureRecord(origin, input, operation, status))

@@ -20,6 +20,7 @@ import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
+import org.viptv.app.components.frameDelay
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.theme.Palette
@@ -34,7 +35,8 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     statusNotice: String? = null, noticeRetry: (() -> Unit)? = null, pageError: String? = null,
     search: String = "", searchChanged: ((String) -> Unit)? = null, recent: List<String> = emptyList(), playing: LiveChannel? = null,
     guidesWanted: (List<LiveChannel>) -> Unit = {}, video: (@Composable (Modifier) -> Unit)? = null, resume: () -> Unit = {},
-    organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null) {
+    organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
+    chooseSources: ((LiveChannel) -> Unit)? = null) {
     val restore = rememberPageRestore("live")
     if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, search = search, searchChanged = searchChanged, recent = recent, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary); return }
     var fullGuide by remember { mutableStateOf(false) }
@@ -54,6 +56,15 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     val channelList = rememberLazyListState()
     val anchored = restore.anchor(visible.size) { visible[it].key() }
     AutomaticPage(visible.size, busy, more) { channelList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+    val phoneFirstVisible by remember { derivedStateOf { channelList.firstVisibleItemIndex } }
+    val phoneVisibleCount by remember { derivedStateOf { channelList.layoutInfo.visibleItemsInfo.size.coerceAtLeast(12) } }
+    LaunchedEffect(visible, phoneFirstVisible, phoneVisibleCount) {
+        if (visible.isEmpty()) return@LaunchedEffect
+        frameDelay(200)
+        val from = (phoneFirstVisible - 3).coerceAtLeast(0)
+        val to = (phoneFirstVisible + phoneVisibleCount + 6).coerceAtMost(visible.size)
+        if (to > from) guidesWanted(visible.subList(from, to))
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp
         val gutter = if (phone) 16.dp else 40.dp
@@ -91,11 +102,6 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                             color = if (modeSummary.isLineup) Palette.text else Palette.secondary,
                         )
                     }
-                    organize?.let { open ->
-                        TextButton(onClick = open) {
-                            Text("Organize", fontSize = if (phone) 12.sp else 13.sp)
-                        }
-                    }
                 }
             }
             if (searchable) draft?.let { LiveSearchField(it, maxWidth = !phone) }
@@ -109,7 +115,8 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 }
             }
             if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram ?: channel.current(now), now, phone,
-                { watch(channel) }, favoriteChanged?.let { save -> { save(channel) } }, if (!phone && start != null) ({ fullGuide = true }) else null) }
+                { watch(channel) }, favoriteChanged?.let { save -> { save(channel) } }, if (!phone && start != null) ({ fullGuide = true }) else null,
+                chooseSources = chooseSources?.let { pick -> { pick(channel) } }) }
             if (fullGuide) TextButton(onClick = { fullGuide = false }) { Text("Show preview") }
             if (visible.isEmpty() && (spread == LiveSpread.Loading || typing)) {
                 Box(Modifier.weight(1f)) { LiveChannelSkeletons(false, 1f, phone) }
@@ -121,9 +128,10 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 Box(Modifier.weight(1f)) { LiveSearchEmpty(false, 1f, phone, Modifier.fillMaxSize(), draft::clear) }
             } else if (visible.isEmpty()) {
                 LiveFilteredEmpty(false, 1f, phone, favoritesOnly, busy, sources[selectedSource]) { chooseGroup(null) }
-            } else if (!phone && start != null && visible.any { it.programs.isNotEmpty() }) {
+            } else if (!phone && start != null) {
                 Box(Modifier.weight(1f)) { LiveGuide(visible, start, now,
-                    { channel, program -> selected = channel; selectedProgram = program; guideRequested(channel) }, watch, more = more, busy = busy, restore = restore, pageError = pageError) }
+                    { channel, program -> selected = channel; selectedProgram = program; guideRequested(channel) }, watch, more = more, busy = busy, restore = restore, pageError = pageError,
+                    guidesWanted = guidesWanted, chooseSources = chooseSources) }
             } else {
                 PageRestore(channelList, restore, target = { restore.anchor(visible.size) { visible[it].key() } })
                 LazyColumn(state = channelList, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {

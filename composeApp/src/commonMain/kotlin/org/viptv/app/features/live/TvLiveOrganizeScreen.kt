@@ -51,6 +51,7 @@ internal fun TvLiveOrganizeScreen(
     onStartHealthCheck: () -> Unit,
     onRefreshHealthCheck: () -> Unit,
     onRunEpgHeal: (Boolean) -> Unit,
+    onCancelHealthCheck: (() -> Unit)? = null,
 ) {
     var section by remember { mutableStateOf(TvOrganizeSection.ModeAndLineup) }
     var search by remember { mutableStateOf("") }
@@ -488,7 +489,12 @@ internal fun TvLiveOrganizeScreen(
                             ) {
                                 Text("Stream Health Check", fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold, color = Palette.text)
                                 Text(
-                                    if (health.running) "Checking ${health.checked} / ${health.total}… Skipped streams are never marked dead."
+                                    "Runs in the background on your VIPTV server — safe to leave this screen.",
+                                    fontSize = (19 * scale).sp,
+                                    color = Palette.body,
+                                )
+                                Text(
+                                    if (health.running) "Running on server: ${health.checked} / ${health.total} (auto-updating)… Skipped streams are never marked dead."
                                     else "Alive: ${health.alive} · Dead: ${health.dead} · Skipped: ${health.skipped} (skipped streams are never marked dead)",
                                     fontSize = (20 * scale).sp,
                                     color = Palette.secondary,
@@ -503,7 +509,20 @@ internal fun TvLiveOrganizeScreen(
                                         contentPadding = PaddingValues(horizontal = 28.dp * scale),
                                         activate = onStartHealthCheck,
                                     ) { ink ->
-                                        Text("Check stream health", color = ink, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                                        Text(if (health.running) "Running on server…" else "Check stream health", color = ink, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    if (health.running && onCancelHealthCheck != null) {
+                                        TvAction(
+                                            Modifier.heightIn(min = 66.dp * scale),
+                                            scale,
+                                            enabled = !state.busy,
+                                            background = Palette.raised,
+                                            cornerRadius = 14.dp * scale,
+                                            contentPadding = PaddingValues(horizontal = 24.dp * scale),
+                                            activate = onCancelHealthCheck,
+                                        ) { ink ->
+                                            Text("Stop check", color = ink, fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold)
+                                        }
                                     }
                                     TvAction(
                                         Modifier.heightIn(min = 66.dp * scale),

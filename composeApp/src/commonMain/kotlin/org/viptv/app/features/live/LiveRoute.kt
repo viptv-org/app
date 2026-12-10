@@ -38,8 +38,9 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
                 onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
                 onStartHealthCheck = { controller.startLiveHealthCheck() },
-                onRefreshHealthCheck = controller::refreshLiveHealthCheck,
+                onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
                 onRunEpgHeal = controller::runLiveEpgHeal,
+                onCancelHealthCheck = controller::cancelLiveHealthCheck,
             )
         } else {
             LiveOrganizeScreen(
@@ -55,9 +56,11 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 onCreateCustomCategory = { name -> controller.createLiveCustomCategory(name) },
                 onDeleteCustomCategory = controller::deleteLiveCustomCategory,
                 onStartHealthCheck = { controller.startLiveHealthCheck() },
-                onRefreshHealthCheck = controller::refreshLiveHealthCheck,
+                onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
                 onRunEpgHeal = controller::runLiveEpgHeal,
                 onPinEpg = controller::pinLiveEpg,
+                onStartHealthCheckScoped = { scope -> controller.startLiveHealthCheck(scope = scope) },
+                onCancelHealthCheck = controller::cancelLiveHealthCheck,
             )
         }
         return
@@ -113,7 +116,8 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
             }?.takeIf { it.subtitle != null }
             val watch: (LiveChannel) -> Unit = if (player == null) ({ controller.playLive(it.id) })
                 else ({ if (it.id == player.playing) player.resume() else player.tune(it.id) })
-            LiveScreen(channels, television, if (channels.any { it.programs.isNotEmpty() }) 0 else null, clock.nowMinute, watch,
+            val chooseSources: ((LiveChannel) -> Unit)? = if (player == null) ({ controller.chooseLiveSources(it.id) }) else null
+            LiveScreen(channels, television, if (channels.isNotEmpty()) 0 else null, clock.nowMinute, watch,
                 groupLabels = state.livePage?.groups.orEmpty().associate { it.id to it.label }, groupChanged = controller::filterLive,
                 guideRequested = { controller.showLiveGuide(it.id) }, more = if (state.livePage?.next_cursor != null && (!state.liveFavoritesOnly || state.liveFavorites.any { id -> state.livePage.channels.none { it.id == id } })) controller::moreLive else null, busy = state.busy,
                 favoriteChanged = if (state.liveFavoritesAvailable) ({ controller.toggleLiveFavorite(it.id) }) else null,
@@ -129,7 +133,8 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 video = player?.let { guide -> { modifier -> Box(modifier.onGloballyPositioned(guide.window)) } },
                 resume = player?.resume ?: {},
                 organize = openOrganize,
-                modeSummary = modeSummary)
+                modeSummary = modeSummary,
+                chooseSources = chooseSources)
             if (state.busy || state.liveGuideLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
         }
     }

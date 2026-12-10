@@ -111,9 +111,11 @@ data class LiveHealthStatus(
     val skipped: Long = 0L,
     val startedAt: Long? = null,
     val finishedAt: Long? = null,
+    val scope: String? = null,
 ) {
     val running: Boolean get() = state == "running"
     val completed: Boolean get() = state == "completed"
+    val cancelled: Boolean get() = state == "cancelled"
 }
 
 @Immutable
@@ -248,6 +250,7 @@ private fun decodeLiveHealthStatus(element: JsonElement): LiveHealthStatus {
         skipped = obj.long("skipped") ?: 0L,
         startedAt = obj.long("started_at"),
         finishedAt = obj.long("finished_at"),
+        scope = obj.str("scope"),
     )
 }
 
@@ -404,6 +407,7 @@ suspend fun RemoteConnection.startLiveHealthCheck(
     sourceIds: List<String>? = null,
     categoryIds: List<String>? = null,
     limit: Int? = null,
+    scope: String? = null,
 ): LiveHealthStatus = decodeLiveHealthStatus(
     call(
         "/api/iptv/live/health-check",
@@ -412,12 +416,16 @@ suspend fun RemoteConnection.startLiveHealthCheck(
             if (sourceIds != null) putJsonArray("source_ids") { sourceIds.forEach(::add) }
             if (categoryIds != null) putJsonArray("category_ids") { categoryIds.forEach(::add) }
             if (limit != null) put("limit", limit)
+            if (scope != null) put("scope", scope)
         },
     ),
 )
 
 suspend fun RemoteConnection.liveHealthStatus(): LiveHealthStatus =
     decodeLiveHealthStatus(call("/api/iptv/live/health-check"))
+
+suspend fun RemoteConnection.cancelLiveHealthCheck(): LiveHealthStatus =
+    decodeLiveHealthStatus(call("/api/iptv/live/health-check", HttpMethod.Delete))
 
 suspend fun RemoteConnection.runLiveEpgHeal(apply: Boolean): LiveEpgHealResult =
     decodeLiveEpgHealResult(

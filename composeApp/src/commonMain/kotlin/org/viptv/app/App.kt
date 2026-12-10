@@ -294,7 +294,11 @@ fun App(
                     Row(Modifier.weight(1f)) {
                         if (tablet && state.screen !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(navigationScreen, state.currentProfile, controller::navigate)
                         else if (desktopChrome && (!compact || desktopMenuOpen)) SideNavigation(
-                            if (state.screen == Screen.Details || state.screen == Screen.Sources) navHighlightPage(state.detailReturnScreen) else navigationScreen,
+                            when (state.screen) {
+                                Screen.Details -> navHighlightPage(state.detailReturnScreen)
+                                Screen.Sources -> navHighlightPage(if (state.sourceReturnScreen == Screen.Details) state.detailReturnScreen else state.sourceReturnScreen)
+                                else -> navigationScreen
+                            },
                             openAddons = controller::openAddonsSettings,
                             navigate = controller::navigate)
                         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -376,11 +380,13 @@ fun App(
                         if (television) {
                             pageArea(state.screen)
                         } else {
+                            val overlaySourcesOverBackdrop = state.screen == Screen.Sources && state.sourceReturnScreen != Screen.Details
                             val page = when {
                                 browser && (state.screen == Screen.Details || state.screen == Screen.Sources) ->
                                     detailBackdrop(state.detailReturnScreen)
-                                state.screen == Screen.Sources ->
-                                    if (state.sourceReturnScreen == Screen.Details) Screen.Details else Screen.Sources
+                                overlaySourcesOverBackdrop ->
+                                    detailBackdrop(state.sourceReturnScreen)
+                                state.screen == Screen.Sources -> Screen.Details
                                 else -> state.screen
                             }
                             val enter: FiniteAnimationSpec<Float> = motionSpec(tween<Float>(Motion.arrive, easing = Motion.standard))
@@ -392,8 +398,8 @@ fun App(
                                 },
                                 label = "page area",
                             ) { current -> pageArea(current) }
-                            if (browser && (state.screen == Screen.Details || state.screen == Screen.Sources))
-                                DetailsAndSources(state.screen, state, controller, television, tablet, browser = true)
+                            if ((browser && (state.screen == Screen.Details || state.screen == Screen.Sources)) || overlaySourcesOverBackdrop)
+                                DetailsAndSources(state.screen, state, controller, television, tablet, browser = browser)
                         }
                         }
                         if (tablet && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast)
@@ -501,8 +507,8 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
         var sourceDrawerOpen by remember { mutableStateOf(false) }
         if (showingSources) sourceDrawerOpen = true
         val drawerShown = if (television) showingSources else showingSources || sourceDrawerOpen
-        val detailsUnderDrawer = remember(showingSources) { !showingSources || state.sourceReturnScreen == Screen.Details }
-        if (!browser || detailsUnderDrawer) DetailsScreen(state.detail, state.detailsBusy(),
+        val detailsUnderDrawer = remember(showingSources, state.sourceReturnScreen) { !showingSources || state.sourceReturnScreen == Screen.Details }
+        if (detailsUnderDrawer) DetailsScreen(state.detail, state.detailsBusy(),
             // A failed first load lands in state.error, which the page must show instead of drawing blank.
             (if (state.detail == null) state.detailFailure else null) ?: state.error.takeIf { state.detail == null || state.detailShell },
             // Under the drawer, the dialog's own Escape and dismissal close only the drawer.

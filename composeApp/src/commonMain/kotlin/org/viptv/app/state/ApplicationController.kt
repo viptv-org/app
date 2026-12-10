@@ -147,6 +147,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playbackStallPosition = 0L
     internal var liveRecovery: LiveRecovery? = null
     internal var liveRecoveryJob: Job? = null
+    internal val liveFailoverTried = mutableSetOf<String>()
+    internal var liveAutoFailover = false
     internal var playbackWaiting = false
     internal var sourceChoice = SourceChoice.None
     internal var sourceMemory = SourceMemory.book()

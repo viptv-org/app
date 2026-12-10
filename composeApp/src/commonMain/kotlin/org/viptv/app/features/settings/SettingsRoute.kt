@@ -60,8 +60,9 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
             onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
             onStartHealthCheck = { controller.startLiveHealthCheck() },
-            onRefreshHealthCheck = controller::refreshLiveHealthCheck,
+            onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
             onRunEpgHeal = controller::runLiveEpgHeal,
+            onCancelHealthCheck = controller::cancelLiveHealthCheck,
         ) else LiveOrganizeScreen(
             state = state.liveOrganize,
             onClose = { organizeOpen = false },
@@ -75,9 +76,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             onCreateCustomCategory = { name -> controller.createLiveCustomCategory(name) },
             onDeleteCustomCategory = controller::deleteLiveCustomCategory,
             onStartHealthCheck = { controller.startLiveHealthCheck() },
-            onRefreshHealthCheck = controller::refreshLiveHealthCheck,
+            onRefreshHealthCheck = { controller.refreshLiveHealthCheck(silent = true) },
             onRunEpgHeal = controller::runLiveEpgHeal,
             onPinEpg = controller::pinLiveEpg,
+            onStartHealthCheckScoped = { scope -> controller.startLiveHealthCheck(scope = scope) },
+            onCancelHealthCheck = controller::cancelLiveHealthCheck,
         )
         return
     }

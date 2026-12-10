@@ -338,14 +338,15 @@ fun ApplicationController.startLiveHealthCheck(
     sourceIds: List<String>? = null,
     categoryIds: List<String>? = null,
     limit: Int? = null,
+    scope: String? = null,
 ) = runLiveOrganize { remote ->
-    val status = remote.startLiveHealthCheck(sourceIds, categoryIds, limit)
+    val status = remote.startLiveHealthCheck(sourceIds, categoryIds, limit, scope)
     if (connection === remote) {
         updateState { next ->
             next.copy(
                 liveOrganize = next.liveOrganize.copy(
                     healthStatus = status,
-                    notice = if (status.running) "Stream health check started." else "Stream health check complete.",
+                    notice = if (status.running) "Stream health check running on your server — safe to leave this page." else "Stream health check complete.",
                     error = null,
                 ),
             )
@@ -354,20 +355,62 @@ fun ApplicationController.startLiveHealthCheck(
     }
 }
 
-fun ApplicationController.refreshLiveHealthCheck() = runLiveOrganize(clearNotice = false) { remote ->
-    val status = remote.liveHealthStatus()
+fun ApplicationController.cancelLiveHealthCheck() = runLiveOrganize { remote ->
+    val status = remote.cancelLiveHealthCheck()
     if (connection === remote) {
-        val wasRunning = mutable.value.liveOrganize.healthStatus.running
         updateState { next ->
             next.copy(
                 liveOrganize = next.liveOrganize.copy(
                     healthStatus = status,
-                    notice = if (wasRunning && status.completed) "Stream health check complete." else next.liveOrganize.notice,
+                    notice = "Stream health check stopped.",
                     error = null,
                 ),
             )
         }
-        if (wasRunning && status.completed) refreshLiveAfterOrganize()
+    }
+}
+
+fun ApplicationController.refreshLiveHealthCheck(silent: Boolean = false) {
+    if (!silent) {
+        runLiveOrganize(clearNotice = false) { remote ->
+            val status = remote.liveHealthStatus()
+            if (connection === remote) {
+                val wasRunning = mutable.value.liveOrganize.healthStatus.running
+                updateState { next ->
+                    next.copy(
+                        liveOrganize = next.liveOrganize.copy(
+                            healthStatus = status,
+                            notice = if (wasRunning && status.completed) "Stream health check complete." else next.liveOrganize.notice,
+                            error = null,
+                        ),
+                    )
+                }
+                if (wasRunning && status.completed) refreshLiveAfterOrganize()
+            }
+        }
+        return
+    }
+    val remote = connection ?: return
+    scope.launch {
+        try {
+            val status = remote.liveHealthStatus()
+            if (connection === remote) {
+                val wasRunning = mutable.value.liveOrganize.healthStatus.running
+                updateState { next ->
+                    next.copy(
+                        liveOrganize = next.liveOrganize.copy(
+                            healthStatus = status,
+                            notice = if (wasRunning && status.completed) "Stream health check complete." else next.liveOrganize.notice,
+                        ),
+                    )
+                }
+                if (wasRunning && status.completed) refreshLiveAfterOrganize()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Silent background poll failures should not disrupt the current page.
+        }
     }
 }
 

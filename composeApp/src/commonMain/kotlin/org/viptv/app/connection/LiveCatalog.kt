@@ -47,15 +47,60 @@ suspend fun RemoteConnection.liveGuides(profile: String, channels: List<String>,
     return page.getValue("guides").jsonArray.map { liveCodec.decodeFromJsonElement(it) }
 }
 
+private val liveSourceCodec = Json { ignoreUnknownKeys = true }
+
+private fun liveQualityHeight(label: String?): Long? = when (label?.trim()?.uppercase()) {
+    "4K", "UHD", "2160P" -> 2160L
+    "FHD", "1080P" -> 1080L
+    "HD", "720P" -> 720L
+    "SD", "480P" -> 480L
+    else -> null
+}
+
 suspend fun RemoteConnection.liveSources(profile: String, channel: String): List<SourceCandidate> {
     val page = call("/api/profiles/${profile.encodeURLPathPart()}/live/${channel.encodeURLPathPart()}/sources",
         HttpMethod.Post, buildJsonObject {}).jsonObject
     return page.getValue("streams").jsonArray.map { element ->
         val row = element.jsonObject
-        SourceCandidate(row.getValue("id").jsonPrimitive.content, row["provider_id"]?.jsonPrimitive?.contentOrNull ?: "server",
-            row["label"]?.jsonPrimitive?.contentOrNull ?: row["name"]?.jsonPrimitive?.contentOrNull ?: "Live source",
-            detail = row["detail"]?.jsonPrimitive?.contentOrNull, quality_height = row["quality_height"]?.jsonPrimitive?.longOrNull,
-            audio_languages = row["audio_languages"]?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull })
-            .withReleaseFacts(row)
+        val providerId = row["provider_id"]?.jsonPrimitive?.contentOrNull
+            ?: row["source_addon_id"]?.jsonPrimitive?.contentOrNull
+            ?: row["source_id"]?.jsonPrimitive?.contentOrNull
+            ?: "server"
+        val sourceName = row["source_name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val qualityText = row["quality"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val parsedPresentation = row["presentation"]?.takeUnless { it is JsonNull }?.let {
+            runCatching { liveSourceCodec.decodeFromJsonElement<org.viptv.engine.wire.SourcePresentation>(it) }.getOrNull()
+        }
+        val presentation = when {
+            parsedPresentation != null -> parsedPresentation.copy(
+                provider_name = parsedPresentation.provider_name?.takeIf { it.isNotBlank() } ?: sourceName,
+                source_id = parsedPresentation.source_id?.takeIf { it.isNotBlank() } ?: providerId.takeUnless { it == "server" },
+                quality = parsedPresentation.quality?.takeIf { it.isNotBlank() } ?: qualityText,
+            )
+            sourceName != null || qualityText != null -> org.viptv.engine.wire.SourcePresentation(
+                provider_name = sourceName,
+                source_id = providerId.takeUnless { it == "server" },
+                quality = qualityText,
+            )
+            else -> null
+        }
+        val rawDetail = row["detail"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: row["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        val health = row["health"]?.jsonPrimitive?.contentOrNull
+        val detail = when {
+            health == "dead" && rawDetail != null -> "Offline · $rawDetail"
+            health == "dead" -> "Offline"
+            else -> rawDetail
+        }
+        SourceCandidate(
+            id = row.getValue("id").jsonPrimitive.content,
+            provider_id = providerId,
+            label = row["label"]?.jsonPrimitive?.contentOrNull ?: row["name"]?.jsonPrimitive?.contentOrNull ?: "Live source",
+            detail = detail,
+            quality_height = row["quality_height"]?.jsonPrimitive?.longOrNull ?: liveQualityHeight(qualityText),
+            audio_languages = row["audio_languages"]?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull },
+            presentation = presentation,
+            source_fingerprint = row["source_fingerprint"]?.jsonPrimitive?.contentOrNull,
+        ).withReleaseFacts(row)
     }
 }

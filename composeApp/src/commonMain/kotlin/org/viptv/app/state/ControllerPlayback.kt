@@ -241,6 +241,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         presentedPlayback = mutable.value.presentedPlayback()
         updateState { next -> next.copy(presentation = fact, openingSource = null) }
         firstFrameSeen = true
+        liveFailoverTried.clear()
         mutable.value.selectedProfile?.let { profile ->
             rememberStartedSource(profile, mutable.value.sourceTitle, mutable.value.playingSource)
             rememberProviderAffinity(profile)

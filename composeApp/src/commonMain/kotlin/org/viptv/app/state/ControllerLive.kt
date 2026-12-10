@@ -136,6 +136,30 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
 
 fun ApplicationController.playLive(channel: String) = run {
     livePlaybackChannel = channel
+    liveFailoverTried.clear()
+    liveAutoFailover = true
+    liveSurf.start(mutable.value.liveSurfChannels(), channel)
+    val operation = generation
+    liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
+    val card = mutable.value.livePage?.channels?.find { it.id == channel }?.card ?: throw LocalFailure("Choose an available channel first.")
+    val profile = requireNotNull(mutable.value.selectedProfile)
+    sourceMemory.rememberChannel(profile, channel)
+    cancelDetailSourcePreview()
+    sourcesDiscoveryComplete = false
+    updateState { next -> next.copy(sourceReturnScreen = Screen.Live, detail = null, sourceTitle = card, sources = emptyList(), sourceProducers = emptyList(), sourceGroups = org.viptv.app.connection.SourceGroups(), findingSources = true, liveGuideLoading = false, sourcesForDownload = false) }
+    try {
+        val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
+        if (generation != operation) return@run
+        updateState { next -> next.copy(sources = sources, findingSources = false) }
+        val best = sources.firstOrNull() ?: throw LocalFailure("No playable streams found for this channel.")
+        playSource(best, forceGateway = false, choice = SourceChoice.None)
+    } finally { if (generation == operation) updateState { next -> next.copy(findingSources = false) } }
+}
+
+fun ApplicationController.chooseLiveSources(channel: String) = run {
+    livePlaybackChannel = channel
+    liveFailoverTried.clear()
+    liveAutoFailover = false
     liveSurf.start(mutable.value.liveSurfChannels(), channel)
     val operation = generation
     liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
@@ -147,8 +171,7 @@ fun ApplicationController.playLive(channel: String) = run {
     updateState { next -> next.copy(screen = Screen.Sources, sourceReturnScreen = Screen.Live, detail = null, sourceTitle = card, sources = emptyList(), sourceProducers = emptyList(), sourceGroups = org.viptv.app.connection.SourceGroups(), findingSources = true, liveGuideLoading = false, sourcesForDownload = false) }
     try {
         val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
-        updateState { next -> next.copy(sources = sources) }
-        if (sources.size == 1) playSource(sources.first())
+        if (generation == operation) updateState { next -> next.copy(sources = sources) }
     } finally { if (generation == operation) updateState { next -> next.copy(findingSources = false) } }
 }
 

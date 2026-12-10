@@ -28,16 +28,18 @@ internal fun ApplicationController.tuneLive(target: LiveSurfChannel) {
         val first = sources.firstOrNull()
         if (first == null) { liveSurf.unplayable(target.id); return@run }
         livePlaybackChannel = target.id
+        liveFailoverTried.clear()
+        liveAutoFailover = true
         sourcesDiscoveryComplete = false
         updateState { next -> next.copy(sourceTitle = target.channel.card, sources = sources, sourceProducers = emptyList(),
             sourceGroups = org.viptv.app.connection.SourceGroups(), playbackFailure = null) }
-        playSource(first)
+        playSource(first, forceGateway = false, choice = SourceChoice.None)
     }
 }
 
 internal fun ApplicationController.openLiveSources(target: LiveSurfChannel) {
     closePlayer()
-    playLive(target.id)
+    chooseLiveSources(target.id)
 }
 
 internal fun ApplicationController.loadLiveSurfGuides(channels: List<String>) {

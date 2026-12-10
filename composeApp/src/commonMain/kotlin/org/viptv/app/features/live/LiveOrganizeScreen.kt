@@ -98,6 +98,8 @@ internal fun LiveOrganizeScreen(
     onRefreshHealthCheck: () -> Unit,
     onRunEpgHeal: (Boolean) -> Unit,
     onPinEpg: (channelId: String, epgId: String?) -> Unit,
+    onStartHealthCheckScoped: ((String?) -> Unit)? = null,
+    onCancelHealthCheck: (() -> Unit)? = null,
 ) {
     var tab by remember { mutableStateOf(OrganizeTab.Categories) }
     var search by remember { mutableStateOf("") }
@@ -115,6 +117,9 @@ internal fun LiveOrganizeScreen(
 
     var pinChannelId by remember { mutableStateOf("") }
     var pinEpgId by remember { mutableStateOf("") }
+    var healthScope by remember(state.settings.mode, state.settings.activeLineupId) {
+        mutableStateOf(if (state.settings.mode == "lineup" && !state.settings.activeLineupId.isNullOrBlank()) "lineup" else "all")
+    }
 
     LaunchedEffect(state.healthStatus.running) {
         while (state.healthStatus.running) {
@@ -475,10 +480,18 @@ internal fun LiveOrganizeScreen(
 
                     OrganizeTab.Tools -> {
                         item(key = "health-check") {
+                            val hasLineup = state.settings.mode == "lineup" && !state.settings.activeLineupId.isNullOrBlank()
                             StreamHealthCard(
                                 status = state.healthStatus,
                                 busy = state.busy,
-                                onStart = onStartHealthCheck,
+                                hasLineup = hasLineup,
+                                selectedScope = healthScope,
+                                onSelectScope = { healthScope = it },
+                                onStart = {
+                                    if (onStartHealthCheckScoped != null) onStartHealthCheckScoped(healthScope)
+                                    else onStartHealthCheck()
+                                },
+                                onCancel = onCancelHealthCheck,
                                 onRefresh = onRefreshHealthCheck,
                             )
                         }
@@ -907,7 +920,11 @@ private fun LineupPreviewCard(preview: LiveLineupPreview, presets: List<LiveLine
 private fun StreamHealthCard(
     status: LiveHealthStatus,
     busy: Boolean,
+    hasLineup: Boolean,
+    selectedScope: String,
+    onSelectScope: (String) -> Unit,
     onStart: () -> Unit,
+    onCancel: (() -> Unit)?,
     onRefresh: () -> Unit,
 ) {
     Surface(shape = RoundedCornerShape(16.dp), color = Palette.surface) {
@@ -915,8 +932,9 @@ private fun StreamHealthCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Stream Health Check", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Palette.text)
                 val badgeLabel = when {
-                    status.running -> "Checking ${status.checked} / ${status.total}..."
+                    status.running -> "Running on server · ${status.checked} / ${status.total}"
                     status.completed -> "Completed"
+                    status.cancelled -> "Stopped"
                     else -> "Idle"
                 }
                 LiveMetaPill(
@@ -925,11 +943,34 @@ private fun StreamHealthCard(
                     ink = if (status.running) Palette.accent else Palette.secondary,
                 )
             }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Palette.background)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Lucide.Server, null, Modifier.size(15.dp), tint = Palette.accent)
+                Text(
+                    "Runs in the background on your VIPTV server — safe to leave this page and check back anytime.",
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = Palette.body,
+                )
+            }
             Text(
-                "Probes channels to flag offline streams. Skipped or rate-limited streams are never marked dead.",
+                "Probes channel streams to prioritize healthy sources and demote offline ones. Skipped or rate-limited streams are never marked dead.",
                 fontSize = 13.sp,
                 color = Palette.secondary,
             )
+            if (hasLineup && !status.running) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OrganizePill("Active lineup", selectedScope == "lineup") { onSelectScope("lineup") }
+                    OrganizePill("All channels (first 200)", selectedScope == "all") { onSelectScope("all") }
+                }
+            }
             if (status.running) {
                 if (status.total > 0L) {
                     LinearProgressIndicator(
@@ -941,6 +982,12 @@ private fun StreamHealthCard(
                 } else {
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
                 }
+                val scopeLabel = if (status.scope == "lineup") "active lineup" else "all channels"
+                Text(
+                    "Auto-updating every 2s · Checking $scopeLabel (${status.checked} of ${status.total})",
+                    fontSize = 12.sp,
+                    color = Palette.secondary,
+                )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile("Alive", status.alive.toString(), Palette.segmentCredits, Modifier.weight(1f))
@@ -955,7 +1002,18 @@ private fun StreamHealthCard(
                 ) {
                     Icon(Lucide.Gauge, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (status.running) "Checking…" else "Check stream health")
+                    Text(if (status.running) "Running on server…" else "Check stream health")
+                }
+                if (status.running && onCancel != null) {
+                    OutlinedButton(
+                        onClick = onCancel,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Lucide.Square, null, Modifier.size(14.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Stop check")
+                    }
                 }
                 OutlinedButton(
                     onClick = onRefresh,
