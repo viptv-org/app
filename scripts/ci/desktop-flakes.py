@@ -21,6 +21,40 @@ def flakes_in(directory):
     return dict(sorted(found.items()))
 
 
+def failed(case):
+    return case.find("failure") is not None or case.find("error") is not None
+
+
+def failed_tests(directory):
+    selectors = []
+    for path in sorted(Path(directory).glob("TEST-*.xml")):
+        for case in ET.parse(path).getroot().iter("testcase"):
+            if failed(case):
+                selectors.append(f"{case.get('classname')}.{case.get('name').removesuffix('[desktop]')}")
+    return list(dict.fromkeys(selectors))
+
+
+def merge_rerun(first, rerun, output):
+    passed = set()
+    for path in Path(rerun).glob("TEST-*.xml"):
+        for case in ET.parse(path).getroot().iter("testcase"):
+            if not failed(case) and case.find("skipped") is None:
+                passed.add((case.get("classname"), case.get("name")))
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    for path in sorted(Path(first).glob("TEST-*.xml")):
+        tree = ET.parse(path)
+        suite = tree.getroot()
+        for case in suite.iter("testcase"):
+            if failed(case) and (case.get("classname"), case.get("name")) in passed:
+                for child in case:
+                    if child.tag in ("failure", "error"):
+                        child.tag = "flakyFailure" if child.tag == "failure" else "flakyError"
+                        key = "failures" if child.tag == "flakyFailure" else "errors"
+                        suite.set(key, str(int(suite.get(key, "1")) - 1))
+        tree.write(output / path.name, encoding="unicode")
+
+
 def guardrail_reports(directory):
     reports = {}
     for kind in ("timeouts", "leaks"):
@@ -72,11 +106,19 @@ def file_issues(flakes, repository, run_url):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("summary", "file-issues"))
+    parser.add_argument("action", choices=("summary", "file-issues", "failed", "merge"))
     parser.add_argument("--results", type=Path, required=True)
+    parser.add_argument("--first", type=Path)
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--reports", type=Path)
     parser.add_argument("--heading", default="Desktop test flakes")
     args = parser.parse_args()
+    if args.action == "failed":
+        print("\n".join(failed_tests(args.results)))
+        raise SystemExit(0)
+    if args.action == "merge":
+        merge_rerun(args.first, args.results, args.output)
+        raise SystemExit(0)
     flakes = flakes_in(args.results)
     if args.action == "summary":
         write_summary(summary(flakes, guardrail_reports(args.reports) if args.reports else {}, args.heading))

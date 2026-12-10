@@ -108,6 +108,7 @@ class TestGuardrails : TestExecutionListener {
         report("leaks", name, buildString {
             appendLine("COROUTINE LEAK: $name left ${leaked.size} ApplicationController coroutine(s) active after it finished.")
             appendLine("Cancel the controller's scope (or use the test's own scope) before the test returns.")
+            appendLine("A child launched later by an earlier test's leaked controller is reported here too: check the stack's launch site.")
             leaked.forEach { info ->
                 appendLine()
                 appendLine("${info.job ?: info.context} ${info.state}")

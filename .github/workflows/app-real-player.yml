@@ -102,9 +102,7 @@ jobs:
           tools/desktop-test-shards.sh real-player > "$RUNNER_TEMP/real-player/filters.txt"
           mapfile -t classes < "$RUNNER_TEMP/real-player/filters.txt"
           test "${#classes[@]}" -gt 0
-          args=()
-          for class in "${classes[@]}"; do args+=(--tests "$class"); done
-          ./gradlew --max-workers=2 --build-cache -Pviptv.testRetries=1 :composeApp:desktopTest "${args[@]}"
+          scripts/ci/desktop-test-retry.sh "$RUNNER_TEMP/real-player/filters.txt" --max-workers=2 --build-cache
           python3 scripts/ci/desktop-regression.py verify-tests --output "$RUNNER_TEMP/real-player"
       - name: Report flakes, timeouts and leaks
         if: always()

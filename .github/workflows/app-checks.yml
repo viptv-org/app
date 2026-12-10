@@ -335,19 +335,7 @@ jobs:
           mapfile -t classes < "$RUNNER_TEMP/shard/filters.txt"
           test "${#classes[@]}" -gt 0
           printf 'shard %d: %d of %d desktop test classes\n' "${{ matrix.shard }}" "${#classes[@]}" "$total"
-          args=()
-          for class in "${classes[@]}"; do args+=(--tests "$class"); done
-          ./gradlew --max-workers=4 -Pviptv.desktopTestForks=4 -Pviptv.testRetries=1 :composeApp:desktopTest \
-            -x compileKotlinDesktop -x compileTestKotlinDesktop \
-            -x compileDesktopMainJava -x compileDesktopTestJava \
-            -x desktopJar -x desktopProcessResources -x desktopTestProcessResources \
-            -x desktopMainClasses -x desktopTestClasses \
-            -x assembleDesktopMainResources -x assembleDesktopTestResources \
-            -x buildDesktopMpv -x buildDesktopEngine -x buildDesktopTorrent \
-            -x checkDesktopMainComposeLibrariesCompatibility \
-            -x checkDesktopTestComposeLibrariesCompatibility \
-            -x kmpPartiallyResolvedDependenciesChecker \
-            "${args[@]}"
+          DESKTOP_TEST_PREBUILT=1 scripts/ci/desktop-test-retry.sh "$RUNNER_TEMP/shard/filters.txt" --max-workers=4 -Pviptv.desktopTestForks=4
           python3 scripts/ci/desktop-regression.py verify-tests --output "$RUNNER_TEMP/shard"
       - name: Report flakes, timeouts and leaks (shard ${{ matrix.shard }})
         if: always()

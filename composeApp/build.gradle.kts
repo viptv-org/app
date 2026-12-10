@@ -6,7 +6,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.compose")
     id("com.android.kotlin.multiplatform.library")
-    id("org.gradle.test-retry")
 }
 
 kotlin {
@@ -133,17 +132,11 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     maxParallelForks = minOf(forks, gradle.startParameter.maxWorkerCount)
     systemProperty("viptv.disableImageDiskCache", "true")
     useJUnitPlatform()
-    reports.junitXml.mergeReruns = true
     val guardrailReports = layout.buildDirectory.dir("reports/test-guardrails")
     systemProperty("viptv.testTimeoutSeconds", providers.gradleProperty("viptv.testTimeoutSeconds").orElse("60").get())
     systemProperty("viptv.testLeakCheck", providers.gradleProperty("viptv.testLeakCheck").orElse("true").get())
     systemProperty("viptv.testGuardrailReports", "build/reports/test-guardrails")
     jvmArgs("-XX:+EnableDynamicAgentLoading", "-Djdk.attach.allowAttachSelf=true")
-    retry {
-        maxRetries = providers.gradleProperty("viptv.testRetries").orNull?.toInt() ?: 0
-        maxFailures = 25
-        failOnPassedAfterRetry = false
-    }
     doFirst { guardrailReports.get().asFile.deleteRecursively() }
     doLast {
         val leaks = guardrailReports.get().dir("leaks").asFile.listFiles().orEmpty().map { it.nameWithoutExtension }.sorted()

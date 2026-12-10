@@ -1,6 +1,10 @@
 import importlib.util
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
+import textwrap
 import unittest
 
 
@@ -51,6 +55,77 @@ class FlakeReportTest(unittest.TestCase):
     def test_a_clean_run_says_so(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertIn("No test needed a retry.", flakes.summary(flakes.flakes_in(directory), {}, "Shard 0"))
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+FAKE_GRADLE = textwrap.dedent("""\
+    #!/usr/bin/env bash
+    printf '%s\\n' "$*" >> calls.txt
+    out=composeApp/build/test-results/desktopTest
+    rm -rf "$out" && mkdir -p "$out"
+    round=$(wc -l < calls.txt)
+    case "$MODE:$round" in
+      flaky:1|broken:*) result='<failure message="boom" type="java.lang.AssertionError">trace</failure>' ;;
+      *) result='' ;;
+    esac
+    if [[ $round == 1 ]]; then
+      steady='<testcase name="steady[desktop]" classname="org.viptv.app.CastTest" time="0.1"/>'
+    else
+      steady=''
+    fi
+    if [[ $MODE == leak && $round == 1 ]]; then
+      mkdir -p composeApp/build/reports/test-guardrails/leaks
+      touch composeApp/build/reports/test-guardrails/leaks/org.viptv.app.CastTest.racy.txt
+      result='<failure message="boom" type="java.lang.AssertionError">trace</failure>'
+    fi
+    cat > "$out/TEST-org.viptv.app.CastTest.xml" <<XML
+    <testsuite name="org.viptv.app.CastTest" tests="2" failures="1" errors="0">
+      $steady
+      <testcase name="racy[desktop]" classname="org.viptv.app.CastTest" time="0.4">$result</testcase>
+    </testsuite>
+    XML
+    [[ -z $result ]]
+""")
+
+
+class RetryScriptTest(unittest.TestCase):
+    def run_script(self, mode):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory)
+        (directory / "scripts/ci").mkdir(parents=True)
+        shutil.copy(ROOT / "scripts/ci/desktop-flakes.py", directory / "scripts/ci")
+        (directory / "gradlew").write_text(FAKE_GRADLE)
+        (directory / "gradlew").chmod(0o755)
+        (directory / "filters.txt").write_text("org.viptv.app.CastTest\n")
+        result = subprocess.run([str(ROOT / "scripts/ci/desktop-test-retry.sh"), "filters.txt", "--max-workers=4"],
+                                cwd=directory, env=dict(os.environ, MODE=mode), text=True, capture_output=True)
+        calls = (directory / "calls.txt").read_text().splitlines()
+        return result, calls, directory / "composeApp/build/test-results/desktopTest"
+
+    def test_a_test_that_passes_on_its_rerun_passes_the_run_as_a_flake(self):
+        result, calls, results = self.run_script("flaky")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, len(calls))
+        self.assertIn("--tests org.viptv.app.CastTest.racy :composeApp:desktopTest", calls[1])
+        self.assertEqual(["org.viptv.app.CastTest.racy[desktop]"], list(flakes.flakes_in(results)))
+        self.assertIn("steady[desktop]", (results / "TEST-org.viptv.app.CastTest.xml").read_text())
+
+    def test_a_test_that_fails_twice_fails_the_run(self):
+        result, calls, results = self.run_script("broken")
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(2, len(calls))
+        self.assertEqual({}, flakes.flakes_in(results))
+
+    def test_a_leak_is_never_retried(self):
+        result, calls, _ = self.run_script("leak")
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(1, len(calls))
+
+    def test_a_green_run_runs_once(self):
+        result, calls, _ = self.run_script("green")
+        self.assertEqual(0, result.returncode)
+        self.assertEqual(1, len(calls))
 
 
 class MergedRerunResultsTest(unittest.TestCase):
