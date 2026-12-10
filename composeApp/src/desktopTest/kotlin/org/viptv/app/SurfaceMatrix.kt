@@ -38,10 +38,12 @@ internal class TestSurface(
     fun px(dp: Float): Float = dp * density
 
     @Suppress("UNUSED_PARAMETER")
-    fun scene(images: DeterministicImageLoaderRule, heightDp: Int = this.heightDp, content: @Composable () -> Unit): ImageComposeScene =
-        ImageComposeScene(width, px(heightDp), Density(density, fontScale)) {
+    fun scene(images: DeterministicImageLoaderRule, heightDp: Int = this.heightDp, content: @Composable () -> Unit): ImageComposeScene {
+        requireUiThread()
+        return ImageComposeScene(width, px(heightDp), Density(density, fontScale)) {
             CompositionLocalProvider(LocalTvTextScale provides tvTextScale, content = content)
         }
+    }
 
     @Composable fun Themed(content: @Composable () -> Unit) {
         ViptvTheme(television, pointer = pointer) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }

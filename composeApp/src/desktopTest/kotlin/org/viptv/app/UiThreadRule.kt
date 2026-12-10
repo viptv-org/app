@@ -6,6 +6,8 @@ import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
 
+internal fun requireUiThread() = check(EventQueue.isDispatchThread()) { "render scenes from a test with UiThreadRule" }
+
 // Compose posts layout callbacks to the Swing event thread ~16 ms later; a worker thread driving the same scene corrupts its RectList.
 class UiThreadRule : TestRule {
     override fun apply(base: Statement, description: Description) = object : Statement() {
