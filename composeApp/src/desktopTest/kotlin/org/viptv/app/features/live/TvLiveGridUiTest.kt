@@ -1,0 +1,113 @@
+package org.viptv.app.features.live
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
+import org.viptv.app.renderUntil
+import org.viptv.app.theme.ViptvTheme
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.MediaIdentity
+import kotlin.test.*
+import androidx.compose.ui.InternalComposeUiApi
+
+@OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+class TvLiveGridUiTest {
+    private fun channel(id: String, number: String, name: String, detail: String, vararg programs: LiveProgram) =
+        LiveChannel(Card(MediaIdentity(id, "live", emptyList()), provider_id = "xtream:1", title = name, badges = emptyList()),
+            number = number, category = detail, programs = programs.toList(), id = id)
+
+    private val rows = listOf(
+        channel("cbs", "3625", "CBS News", "News", LiveProgram("daily", "The Daily Report", -30, 30), LiveProgram("evening", "CBS Evening News", 30, 60)),
+        channel("msg", "3760", "MSG Sportsnet 2", "Sports"),
+        channel("nesn", "3778", "NESN", "PWHL Boston", LiveProgram("fame", "Outside the Fame", 0, 30),
+            LiveProgram("pwhl", "PWHL Hockey : Seattle Torrent at San Jose Sea Lions", 30, 180, flag = "LIVE")),
+        channel("slot", "8221", "(FLSP 517) |  (2098-12-31 08:04:22)", "FloSports event"),
+    )
+
+    private class Run(val scene: ImageComposeScene, val watched: MutableList<String>, val asked: MutableList<List<String>>)
+
+    private fun run(recent: List<String> = emptyList(), check: Run.() -> Unit) {
+        var manager: androidx.compose.ui.focus.FocusManager? = null
+        val watched = mutableListOf<String>(); val asked = mutableListOf<List<String>>()
+        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+            ViptvTheme(true) { CompositionLocalProvider(LocalLiveClock provides LiveClock(1_796_869_800_000, 1_796_871_240_000)) {
+                manager = LocalFocusManager.current
+                Box(Modifier.fillMaxSize()) {
+                    TvLiveScreen(rows, 24, { watched += it.id }, favoritesFilter = {}, recent = recent, guidesWanted = { asked += it.map(LiveChannel::id) })
+                }
+            } }
+        }
+        try {
+            scene.renderUntil(what = "the guide") { texts(scene).contains("Today") }
+            manager!!.moveFocus(FocusDirection.Next)
+            scene.renderUntil(what = "the grid's focus") { nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.getOrNull(SemanticsProperties.ContentDescription) != null } }
+            Run(scene, watched, asked).check() } finally { scene.close() }
+    }
+
+    private fun Run.press(key: Key) {
+        scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+        scene.render().close()
+    }
+
+    private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
+    private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
+    private fun texts(scene: ImageComposeScene) = nodes(scene).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+    private fun focusedTexts(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { owner ->
+        flatten(owner.unmergedRootSemanticsNode).filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
+            .flatMap(::flatten).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+    }
+
+    @Test fun everyRowFillsTheWindowWithProgrammesAndLiveBlocks() = run {
+        val texts = texts(scene)
+        assertTrue("Outside the Fame" in texts && "PWHL Hockey : Seattle Torrent at San Jose Sea Lions" in texts, "$texts")
+        assertTrue("LIVE" in texts, "the guide's live flag follows the title")
+        assertTrue("Live" in texts && "Sports" in texts, "a row without a guide is a Live block with its detail line")
+        assertTrue("Nothing scheduled" in texts, "an empty event slot says so without the dot")
+        assertTrue(texts.none { it.contains("Program information unavailable") })
+        assertTrue(texts.containsAll(listOf("Favourites", "Recent", "All channels")))
+    }
+
+    @Test fun eachKeyShowsItsResultInTheNextFrame() = run {
+        assertTrue(texts(scene).contains("The Daily Report"))
+        press(Key.DirectionDown); press(Key.DirectionDown)
+        assertTrue(texts(scene).any { it.endsWith("6 min left") }, "Down lands on NESN's on-now block at the kept time: ${texts(scene)}")
+        press(Key.DirectionRight)
+        assertTrue(texts(scene).any { it.endsWith("Starts in 6 min") }, "Right moves to the next block")
+        press(Key.DirectionLeft); press(Key.DirectionLeft); press(Key.Enter)
+        assertEquals(listOf("nesn"), watched, "Left at the current half hour reaches the channel cell, where OK tunes")
+        press(Key.DirectionRight); press(Key.Enter)
+        assertEquals(listOf("nesn", "nesn"), watched, "OK on the on-now block tunes")
+        press(Key.DirectionRight); press(Key.Enter)
+        assertEquals(2, watched.size, "OK on a later programme shows its details instead of tuning")
+        press(Key.DirectionUp); press(Key.DirectionUp); press(Key.DirectionUp)
+        assertTrue("All channels" in focusedTexts(scene), "Up from the first row reaches the chips: ${focusedTexts(scene)}")
+    }
+
+    @Test fun theUnguidedRowIsOneFocusableLiveBlock() = run {
+        press(Key.DirectionDown)
+        assertTrue("MSG Sportsnet 2" in texts(scene).filter { it == "MSG Sportsnet 2" }, "the panel names the channel")
+        press(Key.Enter)
+        assertEquals(listOf("msg"), watched, "OK on a Live block tunes the channel")
+    }
+
+    @Test fun theGuideOpensOnTheChannelJustWatched() = run(recent = listOf("nesn")) {
+        assertTrue(texts(scene).contains("Outside the Fame") && texts(scene).any { it.endsWith("6 min left") }, "${texts(scene)}")
+    }
+
+    @Test fun guidesLoadOnceForTheRowsAroundTheViewWhenScrollingSettles() = run {
+        scene.renderUntil(what = "a guide request") { asked.isNotEmpty() }
+        assertEquals(listOf(listOf("cbs", "msg", "nesn", "slot")), asked)
+    }
+}

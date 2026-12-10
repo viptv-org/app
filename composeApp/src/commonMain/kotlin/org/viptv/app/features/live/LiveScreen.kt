@@ -26,9 +26,10 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     sourceChanged: ((String) -> Unit)? = null, spread: LiveSpread = LiveSpread.Channels,
     noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null,
     statusNotice: String? = null, noticeRetry: (() -> Unit)? = null, pageError: String? = null,
-    search: String = "", searchChanged: ((String) -> Unit)? = null) {
+    search: String = "", searchChanged: ((String) -> Unit)? = null, recent: List<String> = emptyList(), playing: LiveChannel? = null,
+    guidesWanted: (List<LiveChannel>) -> Unit = {}) {
     val restore = rememberPageRestore("live")
-    if (television) { TvLiveScreen(channels, start, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, guideRequested = guideRequested, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, restore = restore, pageError = pageError, search = search, searchChanged = searchChanged); return }
+    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, search = search, searchChanged = searchChanged, recent = recent, playing = playing, guidesWanted = guidesWanted); return }
     var fullGuide by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf(AllGroups) }
     LaunchedEffect(selectedSource) { category = AllGroups }

@@ -322,6 +322,7 @@ data class LiveChannel(
     val group_id: String? = null,
     val group_name: String? = null,
     val group_ids: List<String> = emptyList(),
+    val number: Long = 0,
 )
 
 @Serializable

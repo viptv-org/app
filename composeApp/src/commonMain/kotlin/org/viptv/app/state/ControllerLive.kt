@@ -18,7 +18,7 @@ internal fun ApplicationController.ownsLive(context: LiveContext, visible: Boole
 internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Boolean = false) {
     val operation = generation
     if (!append) {
-        liveDirectoryRequest++; liveGuideRequest++; liveGuideJob?.cancel(); liveGuideFetchedAt.clear()
+        liveDirectoryRequest++; liveGuideRequest++; liveGuideJob?.cancel(); liveGuideBatchJob?.cancel(); liveGuideFetchedAt.clear()
         updateState { next -> next.copy(liveGuideLoading = false, liveGuideChannel = null, liveGuides = emptyMap(), livePageError = null) }
     }
     val context = liveContext()
@@ -127,8 +127,9 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
 fun ApplicationController.playLive(channel: String) = run {
     livePlaybackChannel = channel
     val operation = generation
-    liveGuideJob?.cancel()
+    liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
     val card = mutable.value.livePage?.channels?.find { it.id == channel }?.card ?: throw LocalFailure("Choose an available channel first.")
+    updateState { next -> next.copy(liveRecent = (listOf(channel) + next.liveRecent.filterNot { it == channel }).take(LiveRecentLimit)) }
     val profile = requireNotNull(mutable.value.selectedProfile)
     cancelDetailSourcePreview()
     sourcesDiscoveryComplete = false
@@ -142,6 +143,6 @@ fun ApplicationController.playLive(channel: String) = run {
 
 internal fun ApplicationController.resetLiveRequests() {
     liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++
-    liveGuideJob?.cancel(); liveGuideJob = null; liveGuideFetchedAt.clear()
+    liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideFetchedAt.clear()
     cancelLiveFavoriteMutations()
 }

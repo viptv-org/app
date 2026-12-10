@@ -105,25 +105,6 @@ class LiveFavoriteFeedbackUiTest {
         }
     }
 
-    @Test fun theTvActionSpinsWhileSavingAndRetriesOnTheSameButtonOnceItFails() {
-        val pending = scene(1920, 1080, feedback(pending = true), television = true) { TvLivePreview(channel(true), LiveProgram("p1", "Evening News", 0, 30), 15, 1f, favorite = {}, watch = {}) }
-        try {
-            frames(pending)
-            assertTrue(nodes(pending).any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null }, "the TV action spins while the write runs")
-            capture(pending, "tv-1920-favourite-pending")
-        } finally { pending.close() }
-
-        val failed = scene(1920, 1080, feedback(failure = "Could not save this change. Try again."), television = true) { TvLivePreview(channel(false), LiveProgram("p1", "Evening News", 0, 30), 15, 1f, favorite = {}, watch = {}) }
-        try {
-            frames(failed)
-            assertTrue(nodes(failed).map(::text).contains("Could not save this change. Try again."))
-            val action = nodes(failed).first { text(it) == "Retry" }
-            assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke(), "the failed action retries the same write")
-            assertEquals(1, retried)
-            capture(failed, "tv-1920-favourite-failed")
-        } finally { failed.close() }
-    }
-
     @Test fun everyLayoutNamesTheFavouriteControlTheSameWay() {
         assertEquals("Favourite channel", favouriteActionLabel(false), "copy.md §Live")
         assertEquals("Remove favourite channel", favouriteActionLabel(true), "copy.md §Live")
@@ -141,11 +122,6 @@ class LiveFavoriteFeedbackUiTest {
                 frames(preview)
                 assertTrue(nodes(preview).map(::text).contains(label), "the preview button reads $label")
             } finally { preview.close() }
-            val tv = scene(1920, 1080, feedback(), television = true) { TvLivePreview(channel(saved), program, 15, 1f, favorite = {}, watch = {}) }
-            try {
-                frames(tv)
-                assertTrue(nodes(tv).map(::text).contains(label), "the TV action reads $label")
-            } finally { tv.close() }
         }
     }
 

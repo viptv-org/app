@@ -33,7 +33,7 @@ class LiveControllerTest {
             it.connection = remote
             it.mutable.value = ApplicationState(screen = Screen.Live, selectedProfile = "1", livePage = LivePage(channels = listOf(channel("one"), channel("two")), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE), liveFavoritesAvailable = true)
         }
-        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
+        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.liveGuideBatchJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
     }
 
     @Test fun favoriteToggleIsDeduplicatedUsesProfileRoutesAndDoesNotEnterVodLibrary() = runTest {
@@ -120,6 +120,29 @@ class LiveControllerTest {
             f.controller.retryLiveGuide(); advanceUntilIdle(); assertEquals(3, reads)
             assertEquals(Availability.AVAILABLE, f.controller.state.value.liveGuides["one"]?.availability); assertFalse(f.controller.state.value.liveGuideLoading)
         } finally { f.close() }
+    }
+
+    @Test fun visibleRowsLoadTheirGuidesInOneBatchAndFreshGuidesAreNotAskedAgain() = runTest {
+        val paths = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request -> paths += request.url.encodedPath; guide(request.url.encodedPath.split("/").dropLast(1).last()) }
+        try {
+            f.controller.loadLiveGuides(listOf("one", "two", "missing")); advanceUntilIdle()
+            assertEquals(setOf("/api/profiles/1/live/one/guide", "/api/profiles/1/live/two/guide"), paths.toSet())
+            assertEquals(setOf("one", "two"), f.controller.state.value.liveGuides.keys)
+            f.controller.loadLiveGuides(listOf("one", "two")); advanceUntilIdle()
+            assertEquals(2, paths.size, "a guide fetched in the last minute is not asked again")
+        } finally { f.close() }
+    }
+
+    @Test fun aGuideBatchThatArrivesAfterLeavingLiveIsDropped() = runTest {
+        val finish = CompletableDeferred<Unit>()
+        val f = Fixture(this, testScheduler) { finish.await(); guide("one") }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); runCurrent()
+            f.controller.mutable.value = f.controller.state.value.copy(screen = Screen.Home)
+            finish.complete(Unit); advanceUntilIdle()
+            assertTrue(f.controller.state.value.liveGuides.isEmpty())
+        } finally { finish.complete(Unit); f.close() }
     }
 
     @Test fun guideResponseIsFencedByCurrentChannelProfileAndVisibleLiveRoute() = runTest {
