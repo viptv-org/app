@@ -56,17 +56,20 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     val channelList = rememberLazyListState()
     val anchored = restore.anchor(visible.size) { visible[it].key() }
     AutomaticPage(visible.size, busy, more) { channelList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-    val phoneFirstVisible by remember { derivedStateOf { channelList.firstVisibleItemIndex } }
-    val phoneVisibleCount by remember { derivedStateOf { channelList.layoutInfo.visibleItemsInfo.size.coerceAtLeast(12) } }
-    LaunchedEffect(visible, phoneFirstVisible, phoneVisibleCount) {
-        if (visible.isEmpty()) return@LaunchedEffect
-        frameDelay(200)
-        val from = (phoneFirstVisible - 3).coerceAtLeast(0)
-        val to = (phoneFirstVisible + phoneVisibleCount + 6).coerceAtMost(visible.size)
-        if (to > from) guidesWanted(visible.subList(from, to))
-    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp
+        val phoneFirstVisible by remember { derivedStateOf { channelList.firstVisibleItemIndex } }
+        val phoneVisibleCount by remember { derivedStateOf { channelList.layoutInfo.visibleItemsInfo.size.coerceAtLeast(12) } }
+        LaunchedEffect(phone, start, visible, phoneFirstVisible, phoneVisibleCount) {
+            if ((!phone && start != null) || visible.isEmpty()) return@LaunchedEffect
+            val from = (phoneFirstVisible - 3).coerceAtLeast(0)
+            val to = (phoneFirstVisible + phoneVisibleCount + 24).coerceAtMost(visible.size)
+            if (to > from) {
+                val slice = visible.subList(from, to)
+                if (slice.any { it.programs.isNotEmpty() }) frameDelay(50)
+                guidesWanted(slice)
+            }
+        }
         val gutter = if (phone) 16.dp else 40.dp
         val groups = if (groupLabels.isNotEmpty()) groupLabels else channels.mapNotNull { it.category }.distinct().associateWith { it }
         val chooseGroup: (String?) -> Unit = { category = it ?: AllGroups; groupChanged?.invoke(it) }
@@ -131,7 +134,8 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
             } else if (!phone && start != null) {
                 Box(Modifier.weight(1f)) { LiveGuide(visible, start, now,
                     { channel, program -> selected = channel; selectedProgram = program; guideRequested(channel) }, watch, more = more, busy = busy, restore = restore, pageError = pageError,
-                    guidesWanted = guidesWanted, chooseSources = chooseSources) }
+                    guidesWanted = guidesWanted, chooseSources = chooseSources,
+                    selectedChannelKey = selected?.key(), selectedProgramId = (selectedProgram ?: selected?.current(now))?.id) }
             } else {
                 PageRestore(channelList, restore, target = { restore.anchor(visible.size) { visible[it].key() } })
                 LazyColumn(state = channelList, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {

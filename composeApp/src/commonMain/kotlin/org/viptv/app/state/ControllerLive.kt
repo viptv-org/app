@@ -18,7 +18,7 @@ internal fun ApplicationController.ownsLive(context: LiveContext, visible: Boole
 internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Boolean = false) {
     val operation = generation
     if (!append) {
-        liveDirectoryRequest++; liveGuideRequest++; liveGuideJob?.cancel(); liveGuideBatchJob?.cancel(); liveGuideFetchedAt.clear()
+        liveDirectoryRequest++; liveGuideRequest++; liveGuideJob?.cancel(); liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear()
         updateState { next -> next.copy(liveGuideLoading = false, liveGuideChannel = null, liveGuides = emptyMap(), livePageError = null) }
     }
     val context = liveContext()
@@ -106,7 +106,7 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
     val operation = generation
     updateState { next -> next.copy(liveGuideChannel = channel, liveGuideLoading = false) }
     val cached = mutable.value.liveGuides[channel]
-    val fresh = liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 1.minutes } == true
+    val fresh = liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 5.minutes } == true
     if (!force && fresh && cached?.availability != Availability.TEMPORARILYUNAVAILABLE && cached != null) return
     liveGuideJob = scope.launch {
         try {
@@ -177,7 +177,7 @@ fun ApplicationController.chooseLiveSources(channel: String) = run {
 
 internal fun ApplicationController.resetLiveRequests() {
     liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++
-    liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideFetchedAt.clear()
+    liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear()
     liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurf.reset()
     cancelLiveFavoriteMutations()
 }

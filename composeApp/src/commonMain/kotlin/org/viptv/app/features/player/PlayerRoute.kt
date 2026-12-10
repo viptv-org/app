@@ -55,6 +55,17 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
             ?: state.downloads.firstOrNull { it.card.parent_identity == parent }?.seriesTitle
     }
     val surf = controller.liveSurf.takeIf { !phone && it.owns(state.sourceTitle) }
+    val activeLiveChannel = surf?.view?.shown ?: surf?.playing
+        ?: state.sourceTitle?.takeIf { current.input?.live == true || it.identity.kind in listOf("channel", "tv") }?.let { card ->
+            state.liveSurfChannels().firstOrNull { it.channel.card == card }
+        }
+    LaunchedEffect(activeLiveChannel?.id) {
+        activeLiveChannel?.id?.let { id ->
+            val channels = surf?.around(id).orEmpty().ifEmpty { listOf(id) }
+            controller.loadLiveSurfGuides(channels)
+        }
+    }
+    var nonTvControlsVisible by remember { mutableStateOf(false) }
     val latestSurf by rememberUpdatedState(surf)
     val surfBack = remember(backChanged) { { handler: (() -> Unit)? -> backChanged(handler?.let { back -> { if (latestSurf?.clearEntry() != true) back() } }) } }
     val guideable = television && surf?.playing != null
@@ -64,8 +75,11 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         { window -> LiveRoute(state, controller, true, LiveGuidePlayer(playing.id, window, resume = { guideOpen = false },
             tune = { id -> surf.choose(id); guideOpen = false })) }
     }
-    LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides) {
+    LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides,
+        showBanner = television || !nonTvControlsVisible) {
         PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, title, episodes, nextEpisode, fallback, current, preferences, devicePlayback, show, surf,
+            liveChannel = activeLiveChannel,
+            controlsVisibleChanged = { nonTvControlsVisible = it },
             close = if (guideable && !guideOpen) ({ guideOpen = true }) else controller::closePlayer, guide = guide,
             openGuide = if (guideable) ({ guideOpen = true }) else null)
     }
@@ -76,6 +90,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     backChanged: ((() -> Unit)?) -> Unit, fullscreen: Boolean, toggleFullscreen: (() -> Unit)?, title: Card?, episodes: List<Card>, nextEpisode: Card?,
     fallback: SourceCandidate?, current: CurrentPlayback, preferences: org.viptv.app.connection.ProfilePreferences?,
     devicePlayback: org.viptv.app.features.settings.DevicePlaybackPreferences, show: String?, liveSurf: LiveSurf?,
+    liveChannel: org.viptv.app.features.live.LiveSurfChannel?,
+    controlsVisibleChanged: (Boolean) -> Unit,
     close: () -> Unit, guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)?, openGuide: (() -> Unit)?) {
     val detail = state.detail
     val fallbackNotice = state.fallbackNotice
@@ -102,7 +118,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
         failure = state.playbackFailure, failedSource = state.playingSource?.failureName(),
         stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show,
-        desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf, guide = guide, openGuide = openGuide)
+        desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf, guide = guide, openGuide = openGuide,
+        liveChannel = liveChannel, liveGuides = state.liveGuides, controlsVisibleChanged = controlsVisibleChanged)
 }
 
 internal fun SourceCandidate.failureName(): String =

@@ -82,7 +82,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     failure: PlaybackFailure? = null, failedSource: String? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null,
     desktopShortcuts: Boolean = false, liveSurf: org.viptv.app.features.live.LiveSurf? = null,
-    guide: (@Composable ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null) {
+    guide: (@Composable ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
+    liveChannel: org.viptv.app.features.live.LiveSurfChannel? = null,
+    liveGuides: Map<String, org.viptv.engine.wire.LiveGuide> = emptyMap(),
+    liveNowMillis: Long? = null,
+    controlsVisibleChanged: (Boolean) -> Unit = {}) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
@@ -304,6 +308,22 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val controlsShown = visible && !locked && phonePanel == null && sync == null && startup == null && !(phone && showTracks || stopped)
     val modalOverlayOpen = menuOpen || showTracks || phonePanel != null || sync != null || stopped || startup != null
+    val isLive = input?.live == true || title?.identity?.kind in listOf("channel", "tv") && duration == null
+    val displayedLiveChannel = liveSurf?.view?.shown ?: liveChannel
+    val displayedLivePrograms = displayedLiveChannel?.let { liveGuides[it.id]?.programs }.orEmpty()
+    var liveClockMillis by remember(liveNowMillis) { mutableStateOf(liveNowMillis ?: org.viptv.app.features.live.liveClock().nowMillis) }
+    LaunchedEffect(isLive, controlsShown, liveNowMillis) {
+        if (liveNowMillis != null) { liveClockMillis = liveNowMillis; return@LaunchedEffect }
+        if (!isLive || !controlsShown) return@LaunchedEffect
+        while (true) { liveClockMillis = org.viptv.app.features.live.liveClock().nowMillis; frameDelay(15_000) }
+    }
+    LaunchedEffect(controlsShown) {
+        controlsVisibleChanged(controlsShown)
+        if (controlsShown && liveSurf?.view?.banner == true && liveSurf.view.shown?.id == liveSurf.playing?.id) {
+            liveSurf.hideBanner()
+        }
+    }
+    DisposableEffect(Unit) { onDispose { controlsVisibleChanged(false) } }
     val latestModalOverlayOpen by rememberUpdatedState(modalOverlayOpen)
     LaunchedEffect(desktopShortcuts, controlsFocused, keyboardFocusVisible, modalOverlayOpen) {
         if (desktopShortcuts && controlsFocused && !keyboardFocusVisible && !modalOverlayOpen) {
@@ -346,7 +366,15 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         }
     }
     val handleDesktopShortcut: (KeyEvent) -> Boolean = { event ->
-        when (val action = desktopPlayerShortcut(event, controlsFocused)) {
+        val surfHandled = if (event.type == KeyEventType.KeyDown && liveSurf != null && !modalOverlayOpen && !locked) {
+            when (event.key) {
+                Key.ChannelUp, Key.PageUp -> { liveSurf.step(1); true }
+                Key.ChannelDown, Key.PageDown -> { liveSurf.step(-1); true }
+                Key.LastChannel -> { liveSurf.last(); true }
+                else -> null
+            }
+        } else null
+        surfHandled ?: when (val action = desktopPlayerShortcut(event, controlsFocused)) {
             null -> false
             DesktopPlayerAction.BackOrExitFullscreen -> {
                 if (menuOpen) false
@@ -536,8 +564,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     controlsFocused = it.hasFocus
                     if (controlsShown) hadControlsFocus = it.hasFocus
                 }) {
+                    val bottomScrimStart = if (isLive && displayedLiveChannel != null) 0.52f else 0.75f
+                    val bottomScrimAlpha = if (isLive && displayedLiveChannel != null) 0.90f else 0.8f
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f),
-                        0.25f to Color.Transparent, 0.75f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
+                        0.25f to Color.Transparent, bottomScrimStart to Color.Transparent, 1f to Color.Black.copy(alpha = bottomScrimAlpha))))
                     Row(Modifier.align(Alignment.TopStart)
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                         .hoverable(topControlsHover)
@@ -548,7 +578,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         .padding(24.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BackControl(close, desktop = !phone)
-                        Column {
+                        if (!isLive || displayedLiveChannel == null) Column {
                             Text(title?.title ?: "Playback", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             title?.subtitle?.let { Text(it, fontSize = 12.sp, color = Palette.secondary) }
                         }
@@ -556,7 +586,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     if (phone) org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player, Modifier.align(Alignment.TopEnd)
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(18.dp))
                     if (phone) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
-                        PhoneTransport(paused, { interaction++; toggle() }, { seek(position + it) }, seekEnabled = input?.live != true,
+                        PhoneTransport(paused, { interaction++; toggle() }, { seek(position + it) }, seekEnabled = !isLive,
                             buffering = waiting && startup == null)
                     }
                     BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().testTag(PlayerChromeTag)
@@ -570,8 +600,16 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         val gutter = if (!phone && maxWidth < CompactButtonsBelow) 12.dp else 24.dp
                         Column(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp)) {
                             Box(Modifier.onGloballyPositioned { timelineTopPx = it.positionInRoot().y }) {
-                                if (input?.live == true || title?.identity?.kind in listOf("channel", "tv") && duration == null) {
-                                    Text("LIVE", color = Palette.danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                if (isLive) {
+                                    LivePlayerBanner(
+                                        channel = displayedLiveChannel,
+                                        last = liveSurf?.view?.last,
+                                        programs = displayedLivePrograms,
+                                        nowMillis = liveClockMillis,
+                                        phone = phone,
+                                        unplayable = displayedLiveChannel != null && displayedLiveChannel.id == liveSurf?.view?.unplayable,
+                                        onLast = liveSurf?.let { surf -> { surf.last(); interaction++; visible = true } },
+                                    )
                                 } else PlaybackTimeline(position, duration, ::seek, remaining = phone, skips = tvExtras.skips, buffered = buffered)
                             }
                             if (phone) {
@@ -580,17 +618,21 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                     episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                     next = if (episodeTitle && next != null) playNext else null,
                                     nextEnabled = nextEnabled, episodesFocus = episodesFocus, nextFocus = nextFocus,
-                                    fill = fill, toggleFill = toggleFill)
+                                    fill = fill, toggleFill = toggleFill,
+                                    live = isLive, streams = if (isLive) chooseSources else null)
                             }
                             else PlaybackButtons(paused, { interaction++; toggle() }, { seek(position + it) }, volume,
-                                ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, { showTracks = true }, seekEnabled = input?.live != true,
-                                streams = if (input?.live != true) chooseSources else null, streamLabel = tvExtras.sourceLabel,
+                                ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, { showTracks = true }, seekEnabled = !isLive,
+                                streams = chooseSources, streamLabel = tvExtras.sourceLabel,
                                 next = if (seriesEpisode && next != null) playNext else null, nextEnabled = nextEnabled,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                 fill = fill, toggleFill = toggleFill,
                                 fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
                                 menuOpenChanged = { menuOpen = it },
-                                toggleMute = ::toggleMute)
+                                toggleMute = ::toggleMute,
+                                live = isLive,
+                                previousChannel = if (isLive && liveSurf != null) ({ liveSurf.step(-1); interaction++; visible = true }) else null,
+                                nextChannel = if (isLive && liveSurf != null) ({ liveSurf.step(1); interaction++; visible = true }) else null)
                         }
                     }
                 }

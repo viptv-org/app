@@ -14,7 +14,7 @@ import org.viptv.engine.wire.LiveGuide
 
 @Composable
 internal fun LiveSurfOverlay(surf: LiveSurf?, guides: Map<String, LiveGuide>, guidesWanted: (List<String>) -> Unit,
-    modifier: Modifier = Modifier, nowMillis: Long? = null, content: @Composable () -> Unit) {
+    modifier: Modifier = Modifier, nowMillis: Long? = null, showBanner: Boolean = true, content: @Composable () -> Unit) {
     val view = surf?.view ?: LiveSurfView()
     var clock by remember { mutableStateOf(nowMillis ?: liveClock().nowMillis) }
     LaunchedEffect(nowMillis, view.banner, view.entry != null) {
@@ -28,7 +28,7 @@ internal fun LiveSurfOverlay(surf: LiveSurf?, guides: Map<String, LiveGuide>, gu
     BoxWithConstraints(modifier.fillMaxSize().onPreviewKeyEvent { event -> event.type == KeyEventType.KeyDown && surf?.entryKey(event.key) == true }) {
         val scale = maxWidth / 1920.dp
         content()
-        if (view.banner && shown != null)
+        if (showBanner && view.banner && shown != null)
             TvChannelBanner(shown, view.last, guides[shown.id]?.programs.orEmpty(), clock, scale, unplayable = shown.id == view.unplayable)
         view.entry?.let { entry -> TvNumberEntry(entry, entry.match?.let { guides[it.id]?.programs }.orEmpty(), clock, scale) }
     }

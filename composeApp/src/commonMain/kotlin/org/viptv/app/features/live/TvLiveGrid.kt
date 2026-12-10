@@ -215,8 +215,8 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
     val row = state.row(rows)
     val top = state.firstRow(rows)
     LaunchedEffect(top, rows) {
-        frameDelay(300)
-        guidesWanted(rows.subList(maxOf(0, top - state.visible), minOf(rows.size, top + 2 * state.visible)))
+        frameDelay(60)
+        guidesWanted(rows.subList(maxOf(0, top - state.visible), minOf(rows.size, top + 3 * state.visible)))
     }
     LaunchedEffect(top, rows.size, busy) { if (!busy && pageError == null && more != null && top + 2 * state.visible >= rows.size) more() }
     fun activate(channel: LiveChannel, block: LiveGridBlock?) {

@@ -5,6 +5,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -44,20 +45,25 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
     select: (LiveChannel, LiveProgram?) -> Unit, watch: (LiveChannel) -> Unit,
     first: FocusRequester? = null, up: FocusRequester? = null, more: (() -> Unit)? = null, busy: Boolean = false,
     restore: PageRestoreState = rememberPageRestore("live"), pageError: String? = null,
-    guidesWanted: (List<LiveChannel>) -> Unit = {}, chooseSources: ((LiveChannel) -> Unit)? = null) {
+    guidesWanted: (List<LiveChannel>) -> Unit = {}, chooseSources: ((LiveChannel) -> Unit)? = null,
+    selectedChannelKey: String? = null, selectedProgramId: String? = null) {
     val rows = rememberLazyListState()
     val entrance = rememberListEntrance(channels.isNotEmpty())
     AutomaticPage(channels.size, busy, more) { rows.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     val anchored = restore.landing(channels.size) { channels[it].key() }
     PageRestore(rows, restore, claimOnEntry = false, target = { restore.landing(channels.size) { channels[it].key() } })
     val firstVisible by remember { derivedStateOf { rows.firstVisibleItemIndex } }
-    val visibleCount by remember { derivedStateOf { rows.layoutInfo.visibleItemsInfo.size.coerceAtLeast(14) } }
+    val visibleCount by remember { derivedStateOf { rows.layoutInfo.visibleItemsInfo.size.coerceAtLeast(16) } }
     LaunchedEffect(channels, firstVisible, visibleCount) {
         if (channels.isEmpty()) return@LaunchedEffect
-        frameDelay(200)
         val from = (firstVisible - 4).coerceAtLeast(0)
-        val to = (firstVisible + visibleCount + 8).coerceAtMost(channels.size)
-        if (to > from) guidesWanted(channels.subList(from, to))
+        val to = (firstVisible + visibleCount + 40).coerceAtMost(channels.size)
+        if (to > from) {
+            val slice = channels.subList(from, to)
+            // Fetch immediately on first appearance (zero artificial delay); debounce rapid scrolls gently.
+            if (slice.any { it.programs.isNotEmpty() }) frameDelay(50)
+            guidesWanted(slice)
+        }
     }
     val span = 150
     BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
@@ -83,11 +89,19 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                 itemsIndexed(channels, key = { _, channel -> channel.key() }) { index, channel ->
                     val key = channel.key()
                     val row = anchored == index
+                    val isSelectedChannel = key == selectedChannelKey
                     val slots = liveGuideSlots(channel.programs, start, span, minimumMinutes)
                     val initial = slots.initial(now)
+                    val tileShape = RoundedCornerShape(8.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.listItemEntrance(index, entrance.animate)) {
-                        Row(Modifier.width(channelWidth).height(rowHeight).clip(RoundedCornerShape(8.dp))
-                            .background(Palette.surface).pointerClickable(shape = RoundedCornerShape(8.dp)) { restore.mark(key, index); select(channel, channel.current(now)); watch(channel) }
+                        Row(Modifier.width(channelWidth).height(rowHeight).clip(tileShape)
+                            .background(if (isSelectedChannel) Palette.raised else Palette.surface)
+                            .then(if (isSelectedChannel) Modifier.border(1.5.dp, Palette.accent, tileShape) else Modifier)
+                            .pointerClickable(shape = tileShape) {
+                                restore.mark(key, index)
+                                if (isSelectedChannel) watch(channel)
+                                else select(channel, channel.current(now))
+                            }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             channel.number?.let {
@@ -120,13 +134,19 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                             if (slots.isEmpty()) {
                                 DesktopGuideLiveBlock(
                                     channel = channel,
+                                    selected = isSelectedChannel,
                                     modifier = Modifier.fillMaxSize().pageAnchor(restore, key, index, row),
-                                    onClick = { restore.mark(key, index); select(channel, null); watch(channel) },
+                                    onClick = {
+                                        restore.mark(key, index)
+                                        if (isSelectedChannel) watch(channel)
+                                        else select(channel, null)
+                                    },
                                 )
                             } else {
                                 slots.forEachIndexed { position, slot ->
                                     key(slot.program.id) {
                                         val isOnNow = now != null && now in slot.program.start until slot.program.end
+                                        val isSelectedProgram = isSelectedChannel && selectedProgramId == slot.program.id
                                         LiveProgramCell(slot.program,
                                             Modifier.offset(x = unit * (slot.begin - start)).width((unit * (slot.end - slot.begin) - programGap).coerceAtLeast(1.dp)).fillMaxHeight()
                                                 .then(if (first != null && channel == firstChannel && slot.program == initialProgram) Modifier.focusRequester(first) else Modifier)
@@ -139,9 +159,10 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                                             { restore.mark(key, index); select(channel, slot.program) },
                                             {
                                                 restore.mark(key, index)
-                                                select(channel, slot.program)
-                                                if (isOnNow) watch(channel)
-                                            })
+                                                if (isOnNow && isSelectedProgram) watch(channel)
+                                                else select(channel, slot.program)
+                                            },
+                                            selected = isSelectedProgram)
                                     }
                                 }
                             }
@@ -189,12 +210,13 @@ private fun DesktopGuideLogo(channel: LiveChannel) {
 }
 
 @Composable
-private fun DesktopGuideLiveBlock(channel: LiveChannel, modifier: Modifier, onClick: () -> Unit) {
+private fun DesktopGuideLiveBlock(channel: LiveChannel, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Row(
         modifier
             .clip(shape)
-            .background(Palette.surface)
+            .background(if (selected) Palette.raised else Palette.surface)
+            .then(if (selected) Modifier.border(1.5.dp, Palette.accent, shape) else Modifier)
             .pointerClickable(onClick = onClick, shape = shape)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
