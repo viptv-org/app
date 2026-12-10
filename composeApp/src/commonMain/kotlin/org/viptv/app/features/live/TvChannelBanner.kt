@@ -84,7 +84,7 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
                     else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.u(scale))) {
                         Text(liveTimeAt(program.start_millis, false), fontSize = 18.t(scale), color = Palette.secondary, maxLines = 1)
                         val span = (now.endMillis - program.start_millis).coerceAtLeast(1)
-                        LiveBannerBar(((nowMillis - program.start_millis).toFloat() / span).coerceIn(0f, 1f), 620.u(scale), 5.u(scale))
+                        LiveBannerBar(((nowMillis - program.start_millis).toFloat() / span).coerceIn(0f, 1f), 5.u(scale), Modifier.weight(1f, fill = false).widthIn(max = 620.u(scale)))
                         Text(liveTimeAt(program.end_millis, false), fontSize = 18.t(scale), color = Palette.secondary, maxLines = 1)
                         Text("${((now.endMillis - nowMillis) / 60_000).coerceAtLeast(1)} min left", fontSize = 18.t(scale), color = Palette.secondary, maxLines = 1)
                     }
@@ -98,13 +98,13 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(14.u(scale))) {
+            Column(Modifier.weight(.6f, fill = false), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(14.u(scale))) {
                 Text(liveTimeAt(nowMillis, true), fontSize = 24.t(scale), fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1)
                 last?.let { previous ->
                     Row(Modifier.background(Color.White.copy(alpha = .12f), RoundedCornerShape(50)).padding(horizontal = 16.u(scale), vertical = 8.u(scale)),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.u(scale))) {
                         Text("↺", fontSize = 18.t(scale), color = Palette.secondary)
-                        Text("Last  ${previous.number} ${previous.name}", fontSize = 17.t(scale), color = Palette.body, maxLines = 1)
+                        Text("Last  ${previous.number} ${previous.name}", fontSize = 17.t(scale), color = Palette.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -118,8 +118,8 @@ private fun LiveUnplayable(scale: Float) {
 }
 
 @Composable
-private fun LiveBannerBar(fraction: Float, width: Dp, height: Dp) {
-    Box(Modifier.width(width).height(height).clip(RoundedCornerShape(height)).background(Color.White.copy(alpha = .18f))) {
+private fun LiveBannerBar(fraction: Float, height: Dp, modifier: Modifier) {
+    Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(height)).background(Color.White.copy(alpha = .18f))) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Palette.text))
     }
 }
