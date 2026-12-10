@@ -12,6 +12,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -42,7 +52,10 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     fallback: PlayerFallbackNotice? = null, stopFallback: (() -> Unit)? = null, audioNotice: String? = null, nextSource: (() -> Unit)? = null,
     slateProvider: String? = null, configureSource: (() -> Unit)? = null,
     failure: PlaybackFailure? = null, failedSource: String? = null, startup: StartupProgress? = null,
-    stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null, liveSurf: LiveSurf? = null) {
+    stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null, liveSurf: LiveSurf? = null,
+    guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
+    surface: @Composable (PlaybackInput, Boolean, Boolean, Modifier, (PlayerFact) -> Unit, Flow<PlayerCommand>) -> Unit =
+        { input, paused, fill, modifier, observe, commands -> PlayerSurface(input, paused, fill, modifier, observe, commands) }) {
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
@@ -95,6 +108,11 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         state.offerNext(extras.nextEpisode != null && playEpisode != null, upNextDue)
     }
     LaunchedEffect(state.visible) { if (state.visible) liveSurf?.hideBanner() }
+    val guiding = guide != null
+    var stage by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var window by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var overlay by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    LaunchedEffect(guiding) { if (guiding) { state.visible = false; liveSurf?.hideBanner() } else window = null }
     LaunchedEffect(state.visible, paused, state.interaction, state.buffering, state.showTracks, state.showNext, state.showEpisodes, stopped, state.scrub) {
         if (state.visible && !paused && !state.buffering && !state.showTracks && !state.showNext && !state.showEpisodes && !stopped && state.scrub == null && input != null) { frameDelay(controlsAutoHideMillis); state.visible = false }
     }
@@ -105,8 +123,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val skippedNotice = state.autoSkip.notice
     LaunchedEffect(skippedNotice) { if (skippedNotice != null) { frameDelay(skippedNoticeMillis); state.autoSkip.notice = null } }
     LaunchedEffect(state.visible) { if (state.visible) state.autoSkip.notice = null }
-    LaunchedEffect(state.visible, state.buffering, stopped, state.showTracks, state.showNext, state.showEpisodes, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening) {
-        if (state.sync != null) Unit
+    LaunchedEffect(state.visible, state.buffering, stopped, state.showTracks, state.showNext, state.showEpisodes, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding) {
+        if (guiding || state.sync != null) Unit
         else if (state.visible && !opening && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
             val live = state.live || (title?.identity?.kind in listOf("channel", "tv") && state.duration == null)
             if (!state.focusAudio && (state.duration ?: 0) > 0 && !live) timeline.focusWhenPlaced() else audio.focusWhenPlaced()
@@ -115,6 +133,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     }
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
     TvBackdrop(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.focusRequester(root).onFocusChanged { state.rootFocused = it.isFocused }.onPreviewKeyEvent { event ->
+        if (guiding) return@onPreviewKeyEvent if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { back(); true } else false
         if (event.type == KeyEventType.KeyDown) { state.interaction++; if (event.key.cancelsCountdown) state.interruptions++ }
         val surfing = liveSurf?.takeIf { it.playing != null && !state.showTracks && state.sync == null && !state.showEpisodes && !state.showNext }
         if (event.type == KeyEventType.KeyDown && surfing != null && surfing.key(event.key, dpad = (!state.visible || !latestChromeDrawn) && !stopped && !slateNotice)) true
@@ -123,6 +142,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             (state.timelineFocused || state.scrub != null)) true
         else if (event.type != KeyEventType.KeyDown) false else when (event.key) {
             Key.Escape -> { back(); true }
+            Key.Guide -> openGuide?.let { it(); true } ?: false
             Key.Spacebar, Key.MediaPlayPause -> if (activationKeys) { if (!stopped) { state.reveal(); toggle() }; true } else false
             Key.MediaFastForward -> if (activationKeys) { if (!stopped) state.skip(MediaSkipMillis, previewCommand); true } else false
             Key.MediaRewind -> if (activationKeys) { if (!stopped) state.skip(-MediaSkipMillis, previewCommand); true } else false
@@ -146,9 +166,9 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     }.focusable()) {
         val scale = maxWidth / 1920.dp
         val failureStyle = tvFailureStyle(scale)
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { stage = it }) {
             if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            if (rendering != null && !stopped) PlayerSurface(rendering, paused || input == null, LocalFitToScreen.current, Modifier.fillMaxSize(), {
+            if (rendering != null && !stopped) surface(rendering, paused || input == null, LocalFitToScreen.current, Modifier.fillMaxSize().guideWindow(stage, window.takeIf { guiding }), {
                 if (input === rendering) { noteSlate(it); state.observe(it); observe(it) }
             }, state.commands)
         }
@@ -216,7 +236,23 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         if (slateNotice && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes)
             TvSlateNotice(slateProvider, scale, configureSource, chooseSources, slateConfigure, slateChoose) { slateFocused = it }
         else audioPrompt?.let { TvAudioNotice(it, scale, nextSource, audioRequester) }
+        if (guide != null) Box(Modifier.fillMaxSize().onGloballyPositioned { overlay = it }.drawBehind {
+            val bounds = overlay?.let { from -> window?.takeIf { it.isAttached && from.isAttached }?.let { from.localBoundingBoxOf(it, false) } }
+            if (bounds == null) drawRect(Palette.background)
+            else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }
+        }) { guide { window = it } }
     }
+    }
+}
+
+private fun Modifier.guideWindow(stage: LayoutCoordinates?, window: LayoutCoordinates?): Modifier = layout { measurable, constraints ->
+    val bounds = stage?.let { from -> window?.takeIf { it.isAttached && from.isAttached }?.let { from.localBoundingBoxOf(it, false) } }
+    if (bounds == null) {
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    } else {
+        val placeable = measurable.measure(Constraints.fixed(bounds.width.roundToInt().coerceAtLeast(1), bounds.height.roundToInt().coerceAtLeast(1)))
+        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt()) }
     }
 }
 
