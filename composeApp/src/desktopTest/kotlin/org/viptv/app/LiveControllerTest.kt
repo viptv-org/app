@@ -102,13 +102,14 @@ class LiveControllerTest {
 
     @Test fun surfingAndNumberEntryReachChannelsOnDirectoryPagesNotYetLoaded() = runTest {
         val offsets = EngineRequests<String>()
+        val limits = EngineRequests<String>()
         val tuned = EngineRequests<String>()
         val f = Fixture(this, testScheduler) { request ->
             val path = request.url.encodedPath
             when {
                 path.endsWith("/sources") -> { tuned += path.split("/").dropLast(1).last(); """{"streams":[]}""" }
                 path.endsWith("/guides") || path.endsWith("/guide") -> """{"guides":[]}"""
-                else -> { val offset = request.url.parameters["offset"] ?: "0"; offsets += offset
+                else -> { val offset = request.url.parameters["offset"] ?: "0"; offsets += offset; limits += request.url.parameters["limit"].orEmpty()
                     when (offset) { "2" -> page("three", "four", next = "4"); "4" -> page("five"); else -> page("one", "two", next = "2") } }
             }
         }
@@ -120,6 +121,7 @@ class LiveControllerTest {
             f.controller.liveSurf.step(1); settle()
             assertEquals("three", f.controller.liveSurf.playing?.id, "Channel Up past the loaded page moves on to the next page")
             assertEquals(listOf("2"), offsets.toList())
+            assertEquals(listOf("200"), limits.toList(), "on-demand pages ask for 200 channels")
 
             f.controller.liveSurf.digit(5)
             advanceTimeBy(org.viptv.app.features.live.NumberEntryMillis); advanceUntilIdle()

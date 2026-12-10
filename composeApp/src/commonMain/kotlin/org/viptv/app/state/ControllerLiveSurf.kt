@@ -29,11 +29,13 @@ private fun ApplicationController.scopeLiveSurf(): Boolean {
     return liveSurfNext == null
 }
 
+private const val LiveSurfPageSize = 200L
+
 internal suspend fun ApplicationController.liveSurfPage(): List<LiveChannel>? {
     val query = liveSurfQuery ?: return null
     val offset = liveSurfNext ?: return null
     val profile = mutable.value.selectedProfile ?: return null
-    val wanted = query.copy(offset = offset)
+    val wanted = query.copy(offset = offset, limit = LiveSurfPageSize)
     val page = local?.liveChannels(profile, wanted) ?: requireNotNull(connection).liveChannels(profile, wanted)
     if (liveSurfQuery !== query || liveSurfNext != offset || mutable.value.selectedProfile != profile) return emptyList()
     liveSurfNext = page.next_cursor?.toLongOrNull()?.takeIf { it > offset }
