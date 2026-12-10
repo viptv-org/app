@@ -163,7 +163,7 @@ internal fun TvGuidePreview(playing: LiveChannel?, focused: LiveChannel?, scale:
     }
     var lit by remember { mutableStateOf(false) }
     Box(modifier.size(480.dp * scale, 270.dp * scale).focusRequester(requester).focusProperties { if (down != null) this.down = down }
-        .onFocusChanged { lit = it.isFocused }.clip(shape).background(Color.Black)
+        .onFocusChanged { lit = it.isFocused }.clip(shape).background(if (video == null) Color.Black else Color.Transparent)
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = resume, shape = shape)
         .onPreviewKeyEvent { event -> if (event.key in TvGuideOk) { if (event.type == KeyEventType.KeyDown) resume(); true } else false }
         .focusable()) {
