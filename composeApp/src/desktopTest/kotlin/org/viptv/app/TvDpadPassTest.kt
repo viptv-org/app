@@ -112,7 +112,9 @@ class TvDpadPassTest {
             tv.press(Key.DirectionLeft)
             assertEquals("Episodes", tv.focused())
             tv.press(Key.DirectionLeft)
-            assertEquals("Episodes", tv.focused(), "Left stops at the first pill")
+            assertEquals("Play", tv.focused())
+            tv.press(Key.DirectionLeft)
+            assertEquals("Play", tv.focused(), "Left stops at the first pill")
         }
     }
 

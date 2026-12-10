@@ -7,6 +7,7 @@ import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 
 internal const val MediaSkipMillis = 10_000L
+internal const val ScrubCommitMillis = 1_000L
 
 internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, scene: TvPlayerScene) {
     val live = input?.live == true
@@ -31,6 +32,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     val upNext = UpNextDismissal()
     var progressed by mutableStateOf(false)
     var scrub by mutableStateOf<Long?>(if (scene == TvPlayerScene.Scrub) 1300000 else null)
+    var scrubSteps by mutableIntStateOf(0)
     var timelineFocused by mutableStateOf(false)
     var rootFocused by mutableStateOf(false)
     var focusAudio by mutableStateOf(false)
@@ -126,6 +128,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         val length = duration?.takeIf { it > 0 } ?: return
         val increment = if (length < 60000) 1000L else 10000L
         scrub = ((scrub ?: position) + direction * increment).coerceIn(0, length)
+        scrubSteps++
         reveal()
     }
     fun commit(preview: ((PlayerCommand) -> Unit)?) {
@@ -151,7 +154,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
         autoSkip.undo(range)
         send(PlayerCommand.Seek(range.startMillis), preview)
     }
-    fun back(close: () -> Unit): Boolean {
+    fun back(close: () -> Unit, chromeDrawn: Boolean = true): Boolean {
         when {
             sync != null -> sync = null
             showTracks -> dismissTracks?.invoke() ?: run { showTracks = false }
@@ -159,7 +162,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             showNext && stillAsking -> { close(); return false }
             showNext -> keepWatching()
             scrub != null -> { scrub = null; reveal() }
-            visible && !failed -> visible = false
+            visible && chromeDrawn && !failed -> visible = false
             autoSkip.notice != null -> autoSkip.notice = null
             else -> { close(); return false }
         }

@@ -11,6 +11,7 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
@@ -24,7 +25,7 @@ import org.viptv.engine.wire.Card
 
 @Composable
 internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extras: TvPlaybackExtras, scale: Float,
-    timeline: FocusRequester, audio: FocusRequester, toggle: () -> Unit, previewCommand: ((PlayerCommand) -> Unit)?,
+    timeline: FocusRequester, audio: FocusRequester, paused: Boolean, toggle: () -> Unit, previewCommand: ((PlayerCommand) -> Unit)?,
     chooseSources: (() -> Unit)?, playEpisode: ((Card) -> Unit)?) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .72f),
         (280f / 1080f) to Color.Transparent, (640f / 1080f) to Color.Transparent, 1f to Color.Black.copy(alpha = .82f))))
@@ -37,16 +38,19 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
     if (state.scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().subtitleObstacle().padding(start = 96.dp * scale, end = 96.dp * scale, bottom = 178.dp * scale),
         horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         val dur = state.duration
-        val belowTimeline = if (state.live || dur == null || dur <= 0) audio else timeline
+        val live = state.live || title?.identity?.kind in listOf("channel", "tv") && dur == null
+        val belowTimeline = if (live || dur == null || dur <= 0) audio else timeline
         val showEpisodes = extras.episodes.isNotEmpty() && playEpisode != null
         val showNext = extras.nextEpisode != null && playEpisode != null
-        val episodes = remember { FocusRequester() }; val source = remember { FocusRequester() }; val next = remember { FocusRequester() }
+        val play = remember { FocusRequester() }; val episodes = remember { FocusRequester() }; val source = remember { FocusRequester() }; val next = remember { FocusRequester() }
         // Compose's geometric search prefers the full-width timeline over a neighbouring pill, so the row is chained explicitly.
-        val chain = listOfNotNull(episodes.takeIf { showEpisodes }, audio, source.takeIf { chooseSources != null }, next.takeIf { showNext })
+        val chain = listOfNotNull(play.takeIf { !live }, episodes.takeIf { showEpisodes }, audio, source.takeIf { chooseSources != null }, next.takeIf { showNext })
         fun neighbours(own: FocusRequester): Pair<FocusRequester, FocusRequester> {
             val index = chain.indexOf(own)
             return (chain.getOrNull(index - 1) ?: FocusRequester.Cancel) to (chain.getOrNull(index + 1) ?: FocusRequester.Cancel)
         }
+        if (!live) TvPlayerPill(if (paused) "Play" else "Pause", if (paused) Lucide.Play else Lucide.Pause, scale, belowTimeline, play, neighbours(play),
+            minWidth = 160.dp * scale) { state.reveal(); toggle() }
         if (showEpisodes) TvPlayerPill("Episodes", Lucide.List, scale, belowTimeline, episodes, neighbours(episodes)) { state.showEpisodes = true }
         TvPlayerPill("Audio & subtitles", Lucide.Captions, scale, belowTimeline, audio, neighbours(audio)) { state.showTracks = true; state.interaction++ }
         if (chooseSources != null) TvPlayerPill("Source" + (extras.sourceQuality?.let { " · $it" } ?: ""), Lucide.SlidersHorizontal, scale, belowTimeline, source, neighbours(source), activate = chooseSources)
@@ -59,8 +63,9 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
 
 @Composable
 private fun TvPlayerPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, scale: Float,
-    down: FocusRequester, requester: FocusRequester, sides: Pair<FocusRequester, FocusRequester>, pending: Boolean = false, activate: () -> Unit) {
-    TvGlassAction(Modifier.heightIn(min = 56.dp * scale).focusProperties { left = sides.first; right = sides.second }, scale, requester = requester, down = down, activate = activate,
+    down: FocusRequester, requester: FocusRequester, sides: Pair<FocusRequester, FocusRequester>, pending: Boolean = false,
+    minWidth: Dp = Dp.Unspecified, activate: () -> Unit) {
+    TvGlassAction(Modifier.heightIn(min = 56.dp * scale).widthIn(min = minWidth).focusProperties { left = sides.first; right = sides.second }, scale, requester = requester, down = down, activate = activate,
         cornerRadius = 28.dp * scale, contentPadding = PaddingValues(horizontal = 22.dp * scale), background = Color.White.copy(alpha = .16f)) {
         if (pending) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = it)
         else Icon(icon, null, Modifier.size(24.dp * scale), it)
