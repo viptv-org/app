@@ -302,8 +302,7 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
     sourcesManualSelection = manualSelection
     val navigation = navigationGeneration
     val before = mutable.value
-    val origin = before.screen.takeUnless { it in listOf(Screen.Details, Screen.Sources, Screen.Player) }
-        ?: before.detailReturnScreen
+    val origin = before.flowOrigin()
     val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(card) }
     val resolvedTarget = try { keptDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
     val remembered = if (!manualSelection && before.preferences.rememberedSourceReuseEnabled())
@@ -708,8 +707,7 @@ internal fun ApplicationController.beginDetails() {
     cancelDetailSourcePreview()
     cancelSourceDetail()
     updateState { previous ->
-        val origin = previous.screen.takeUnless { it in listOf(Screen.Details, Screen.Sources, Screen.Player) }
-            ?: previous.detailReturnScreen
+        val origin = previous.flowOrigin()
         val history = if (previous.screen == Screen.Details) previous.detailHistory + listOfNotNull(previous.detail) else emptyList()
         val navBack = if (previous.screen in listOf(Screen.Details, Screen.Sources, Screen.Player)) previous.navBack
             else (previous.navBack + previous.captureBackEntry(previous.screen)).takeLast(32)

@@ -153,17 +153,15 @@ internal fun ApplicationController.playDownload(id: String, startOver: Boolean) 
     val record = downloadEngine?.record(id)?.takeIf { it.state == DownloadState.Completed } ?: return
     val source = record.localSource()
     val before = mutable.value
-    val returnTo = before.screen.takeIf { it != Screen.Player } ?: downloadReturn ?: before.detailReturnScreen
     cancelSeekReopen()
     job?.cancel()
     clearBestMatchSession()
     if (before.playback != null) saveLeavingProgress()
     releasePlaybackSession()
-    downloadReturn = returnTo
     downloadWatchNoted = null
     val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(record.card) }
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
-        error = null, playbackFailure = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = returnTo) }
+        error = null, playbackFailure = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin()) }
     openSource(source, forceGateway = false, positionMillis = if (startOver) 0L else null, localCopy = id)
     if (keptDetail == null) loadLocalPlaybackDetail(record.card)
 }
@@ -311,8 +309,6 @@ internal fun ApplicationController.storeDownloadSubtitle(input: PlaybackInput, c
     val subtitle = input.providerSubtitles.value.firstOrNull { it.id == subtitleId } ?: return
     if (content.isNotEmpty()) engine.storeSubtitle(record.id, subtitle, content)
 }
-
-internal fun ApplicationController.closeDownloadScreen(): Screen? = downloadReturn.also { downloadReturn = null }
 
 internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, completed: Boolean): Job? {
     val id = input.downloadId() ?: return null

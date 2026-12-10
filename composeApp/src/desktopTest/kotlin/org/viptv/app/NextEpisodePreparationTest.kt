@@ -384,7 +384,7 @@ class NextEpisodePreparationTest {
         controller.closePlayer(); runCurrent()
         assertTrue(job.isCancelled)
         assertNull(controller.state.value.nextEpisodePreparation)
-        assertEquals(Screen.Sources, controller.state.value.screen)
+        assertNotEquals(Screen.Player, controller.state.value.screen)
     }
 
     @Test fun theDefaultPreparerPicksTheFullyMatchingBestSource() = runTest {

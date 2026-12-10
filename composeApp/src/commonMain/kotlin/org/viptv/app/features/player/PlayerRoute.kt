@@ -51,7 +51,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
             sourceQuality = state.playingSource?.qualityLabel(), episodes = episodes,
             skips = current.segments, skipIntros = preferences?.skip_intros != false, skipCredits = preferences?.skipCredits != false,
             nextEpisode = nextEpisode.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label),
-        chooseSources = controller::closePlayer, playEpisode = controller::playEpisode,
+        chooseSources = controller::chooseAnotherSource, playEpisode = controller::playEpisode,
         retry = fallback?.let { { controller.retrySource(it) } }, backChanged = backChanged,
         playbackKey = current.key,
         trackChosen = controller::rememberTrackChoice, openSettings = controller::openPlayerSettings,

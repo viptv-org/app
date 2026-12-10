@@ -35,10 +35,13 @@ import org.viptv.app.downloads.OfflineProgress
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
+import org.viptv.app.state.BackEntry
+import org.viptv.app.state.navigateBack
 import org.viptv.app.state.Screen
 import org.viptv.app.state.playDownload
 import org.viptv.app.state.playTitle
 import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.Test
@@ -231,6 +234,19 @@ class DownloadResumeTest {
         assertEquals(0L, playing.playback!!.positionMillis)
         val seen = requests.snapshot()
         assertTrue(seen.none { it.path == "/api/resume" || it.path.endsWith("/history") })
+    }
+
+    @Test fun aDownloadResumedFromDetailsReturnsToDetailsAndDetailsBackStillLeaves() = scenario {
+        val show = Card(series, provider_id = "catalog", title = "Show", badges = emptyList())
+        controller.mutable.value = controller.state.value.copy(screen = Screen.Details, detail = DetailSnapshot(show, episodes = listOf(episode)),
+            detailReturnScreen = Screen.Home, navBack = listOf(BackEntry(Screen.Home)))
+        controller.playTitle(episode)
+        withTimeout(5_000) { controller.state.first { it.playback != null && it.screen == Screen.Player } }
+        assertEquals(Screen.Home, controller.state.value.detailReturnScreen, "playing a download never makes Details its own return")
+        controller.navigateBack()
+        assertEquals(Screen.Details, controller.state.value.screen, "Back from the player returns to Details")
+        controller.navigateBack()
+        assertEquals(Screen.Home, controller.state.value.screen, "Back from Details leaves Details")
     }
 
     @Test fun savedPositionParsesContractAndRejectsUnknownReason() = scenario {

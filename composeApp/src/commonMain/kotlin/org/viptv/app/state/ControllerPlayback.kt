@@ -32,7 +32,6 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     pausedAfterOpen: Boolean = false, choice: SourceChoice = SourceChoice.None, retryFullCapacity: Boolean = false, localCopy: String? = null) {
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
-    if (localCopy == null && mutable.value.bestMatch?.fromDownload != true) downloadReturn = null
     updateState { next -> next.copy(playingSource = source, openingSource = source, playbackFailure = null) }
     run {
         try {
@@ -327,8 +326,17 @@ internal fun ApplicationController.cancelPlaybackStall() {
     playbackStall?.cancel(); playbackStall = null
 }
 
+fun ApplicationController.chooseAnotherSource() {
+    val state = mutable.value
+    val title = state.sourceTitle
+    val listed = state.sources.any { it.id == state.playingSource?.id }
+    closePlayer()
+    if (title == null) return
+    if (listed) updateState { it.copy(screen = Screen.Sources, sourceReturnScreen = it.pickerExit()) } else chooseSource(title)
+}
+
 fun ApplicationController.closePlayer() {
-    val returnTo = closeDownloadScreen() ?: Screen.Sources
+    val returnTo = mutable.value.playerExit()
     sourcePreviewSession?.adopted = false
     cancelSeekReopen()
     cancelLiveRecovery()

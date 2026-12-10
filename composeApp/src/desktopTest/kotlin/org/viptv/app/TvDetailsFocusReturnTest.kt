@@ -238,7 +238,7 @@ class TvDetailsFocusReturnTest {
         }
         /** The selector plays a source; the player's Back closes onto the selector, whose Back returns to Details. */
         fun playThenBack() {
-            controller.mutable.value = state.copy(screen = Screen.Player)
+            controller.updateState { it.copy(screen = Screen.Player) }
             frames(20)
             controller.closePlayer()
             frames(20)
