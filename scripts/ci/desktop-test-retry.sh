@@ -4,6 +4,7 @@ set -uo pipefail
 
 filters=$1
 shift
+options=("$@")
 results=composeApp/build/test-results/desktopTest
 reports=composeApp/build/reports/test-guardrails
 first=$(mktemp -d)
@@ -22,11 +23,11 @@ prebuilt=()
     -x kmpPartiallyResolvedDependenciesChecker
 )
 
-run() { ./gradlew "$@" :composeApp:desktopTest "${prebuilt[@]}"; }
+run() { ./gradlew "${options[@]}" :composeApp:desktopTest "${prebuilt[@]}" "$@"; }
 
 args=()
 while IFS= read -r test; do [[ -n $test ]] && args+=(--tests "$test"); done < "$filters"
-run "$@" "${args[@]}" && exit 0
+run "${args[@]}" && exit 0
 status=$?
 
 mapfile -t retry < <(python3 scripts/ci/desktop-flakes.py failed --results "$results")
@@ -45,7 +46,7 @@ printf 'Retrying %d failed tests once:\n' "${#retry[@]}"
 printf '  %s\n' "${retry[@]}"
 args=()
 for test in "${retry[@]}"; do args+=(--tests "$test"); done
-run "$@" "${args[@]}"
+run "${args[@]}"
 rerun=$?
 
 merged=$(mktemp -d)

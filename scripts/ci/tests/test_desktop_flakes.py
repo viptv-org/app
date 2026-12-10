@@ -107,7 +107,8 @@ class RetryScriptTest(unittest.TestCase):
         result, calls, results = self.run_script("flaky")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(2, len(calls))
-        self.assertIn("--tests org.viptv.app.CastTest.racy :composeApp:desktopTest", calls[1])
+        self.assertEqual("--max-workers=4 :composeApp:desktopTest --tests org.viptv.app.CastTest.racy", calls[1])
+        self.assertEqual("--max-workers=4 :composeApp:desktopTest --tests org.viptv.app.CastTest", calls[0])
         self.assertEqual(["org.viptv.app.CastTest.racy[desktop]"], list(flakes.flakes_in(results)))
         self.assertIn("steady[desktop]", (results / "TEST-org.viptv.app.CastTest.xml").read_text())
 
