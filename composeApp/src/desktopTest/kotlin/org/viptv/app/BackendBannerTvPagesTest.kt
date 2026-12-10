@@ -29,12 +29,11 @@ import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.ContinueWatchingList
 import org.viptv.app.state.Screen
 import org.viptv.app.state.backSources
-import org.viptv.app.state.dismissBackendBanner
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * On TV the outage banner takes no focus, so the D-pad reaches Dismiss by pressing Up at the top of
+ * On TV the outage banner takes no focus, so the D-pad reaches Retry by pressing Up at the top of
  * whatever page the viewer is on. The pages without a header rail (Details, Sources, Settings,
  * Continue Watching) have no rail to move out of, so App owns that Up, and the focus the viewer
  * had on the page comes back when the banner goes.
@@ -103,12 +102,12 @@ class BackendBannerTvPagesTest {
         fun showBanner(seconds: Int = 20) {
             controller.mutable.value = state.copy(backendUnreachableSince = started, backendRetrySeconds = seconds)
             frames(8)
-            until("the banner") { shows("Can't reach the backend") }
+            until("the banner") { shows("Can't reach your server.") }
         }
         override fun close() { scene.close(); controller.job?.cancel(); scope.cancel() }
     }
 
-    @Test fun upFromTheTopOfEveryHeaderlessPageReachesDismissAndThePageKeepsItsFocus() {
+    @Test fun upFromTheTopOfEveryHeaderlessPageReachesRetryAndThePageKeepsItsFocus() {
         for ((screen, start) in listOf(Screen.Details to "Play", Screen.Settings to "Profile")) {
             TvApp(screen).use { app ->
                 app.frames()
@@ -118,12 +117,15 @@ class BackendBannerTvPagesTest {
                 assertEquals(before, app.focused(), "$screen: the banner appears without taking focus")
 
                 var presses = 0
-                while (!app.focused().contains("Dismiss") && presses < 8) { app.press(Key.DirectionUp); presses++ }
-                assertTrue(app.focused().contains("Dismiss"), "$screen: Up reaches Dismiss (focus '${app.focused()}' after $presses)")
+                while (!app.focused().contains("Retry") && presses < 8) { app.press(Key.DirectionUp); presses++ }
+                assertTrue(app.focused().contains("Retry"), "$screen: Up reaches Retry (focus '${app.focused()}' after $presses)")
 
                 app.press(Key.Enter)
-                app.until("the banner to go") { !app.shows("Can't reach the backend") }
-                assertEquals(screen, app.state.screen, "$screen: dismissing the banner stays on the page")
+                assertTrue(app.shows("Can't reach your server."), "$screen: Retry asks again and the banner stays until the server answers")
+                app.controller.mutable.value = app.state.copy(backendUnreachableSince = null, backendRetrySeconds = 0)
+                app.frames()
+                app.until("the banner to go") { !app.shows("Can't reach your server.") }
+                assertEquals(screen, app.state.screen, "$screen: the answer stays on the page")
                 assertTrue(app.focused().contains(start), "$screen: focus returns to the page ($start, got '${app.focused()}')")
             }
         }
@@ -137,19 +139,21 @@ class BackendBannerTvPagesTest {
             app.showBanner()
             assertEquals(Screen.Sources, app.state.screen)
             app.press(Key.DirectionUp)
-            assertFalse(app.focused().contains("Dismiss"), "Up in the sheet moves inside the sheet, not to the banner behind it")
+            assertFalse(app.focused().contains("Retry"), "Up in the sheet moves inside the sheet, not to the banner behind it")
             assertEquals(Screen.Sources, app.state.screen, "the sheet stays open")
 
             app.controller.backSources()
             app.until("the sheet to close") { app.state.screen == Screen.Details }
             app.frames()
-            app.until("the banner over Details") { app.shows("Can't reach the backend") }
+            app.until("the banner over Details") { app.shows("Can't reach your server.") }
             var presses = 0
-            while (!app.focused().contains("Dismiss") && presses < 8) { app.press(Key.DirectionUp); presses++ }
-            assertTrue(app.focused().contains("Dismiss"), "Up reaches Dismiss once the sheet is gone (focus '${app.focused()}')")
+            while (!app.focused().contains("Retry") && presses < 8) { app.press(Key.DirectionUp); presses++ }
+            assertTrue(app.focused().contains("Retry"), "Up reaches Retry once the sheet is gone (focus '${app.focused()}')")
             app.press(Key.Enter)
-            app.until("the banner to go") { !app.shows("Can't reach the backend") }
-            assertEquals(Screen.Details, app.state.screen, "dismissing the banner stays on the page")
+            app.controller.mutable.value = app.state.copy(backendUnreachableSince = null, backendRetrySeconds = 0)
+            app.frames()
+            app.until("the banner to go") { !app.shows("Can't reach your server.") }
+            assertEquals(Screen.Details, app.state.screen, "the answer stays on the page")
         }
     }
 
@@ -160,10 +164,10 @@ class BackendBannerTvPagesTest {
             app.showBanner()
             val top = app.focused()
             app.press(Key.DirectionDown)
-            assertFalse(app.focused().contains("Dismiss"), "Down leaves the rail row for the page, not the banner")
+            assertFalse(app.focused().contains("Retry"), "Down leaves the rail row for the page, not the banner")
             assertNotEquals(top, app.focused(), "Down moves off Profile")
             app.press(Key.DirectionUp)
-            assertFalse(app.focused().contains("Dismiss"), "Up inside the page does not jump to the banner")
+            assertFalse(app.focused().contains("Retry"), "Up inside the page does not jump to the banner")
             assertEquals(top, app.focused(), "Up returns to Profile")
         }
     }
@@ -177,27 +181,29 @@ class BackendBannerTvPagesTest {
             assertEquals(before, app.focused())
             app.controller.mutable.value = app.state.copy(backendUnreachableSince = null, backendRetrySeconds = 0)
             app.frames()
-            app.until("the banner to clear") { !app.shows("Can't reach the backend") }
+            app.until("the banner to clear") { !app.shows("Can't reach your server.") }
             assertEquals(before, app.focused(), "an answer that clears the banner leaves the viewer on Play")
         }
     }
 
-    @Test fun dismissKeepsThePageAndTheRestoredFocusAfterASecondOutage() {
+    @Test fun retryKeepsThePageAndTheRestoredFocusAfterASecondOutage() {
         TvApp(Screen.Settings).use { app ->
             app.frames()
             app.focus("Profile")
             app.showBanner()
             app.press(Key.DirectionUp); app.press(Key.Enter)
-            app.until("the banner to go") { !app.shows("Can't reach the backend") }
-            app.controller.mutable.value = app.state.copy(backendBannerDismissed = false, backendUnreachableSince = started, backendRetrySeconds = 40)
+            app.controller.mutable.value = app.state.copy(backendUnreachableSince = null, backendRetrySeconds = 0)
+            app.frames()
+            app.until("the banner to go") { !app.shows("Can't reach your server.") }
+            app.controller.mutable.value = app.state.copy(backendUnreachableSince = started, backendRetrySeconds = 40)
             app.frames(8)
-            app.until("the banner again") { app.shows("Can't reach the backend") }
+            app.until("the banner again") { app.shows("Can't reach your server.") }
             assertTrue(app.focused().contains("Profile"), "the next outage does not move the viewer (${app.focused()})")
             app.press(Key.DirectionUp)
-            assertEquals("Dismiss", app.focused(), "the next outage is dismissible the same way")
-            app.controller.dismissBackendBanner()
+            assertEquals("Retry", app.focused(), "the next outage offers Retry the same way")
+            app.controller.mutable.value = app.state.copy(backendUnreachableSince = null, backendRetrySeconds = 0)
             app.frames()
-            app.until("the banner to go") { !app.shows("Can't reach the backend") }
+            app.until("the banner to go") { !app.shows("Can't reach your server.") }
             assertTrue(app.focused().contains("Profile"), "focus returns to the page again (${app.focused()})")
         }
     }

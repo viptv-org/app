@@ -138,9 +138,15 @@ fun App(
         }
     }
     val downloadIndex = downloadActions?.let { org.viptv.app.features.downloads.rememberDownloadIndex(it) } ?: emptyMap()
-    val offlineHandled = downloadActions != null && state.offline
-    val offlineBanner = offlineHandled && offlineBannerScreen(state.screen)
-    val bannerSince = state.backendUnreachableSince?.takeIf { state.backendBannerShown && backendBannerScreen(state.screen) && !offlineHandled }
+    val hasDownloads = downloadActions != null
+    val serverDown = (hasDownloads && state.offline) || state.backendBannerShown
+    val offlineStatus = remember(controller, state.offlineCause, state.offlineRetrying, hasDownloads) {
+        org.viptv.app.components.OfflineStatus(state.offlineCause, state.offlineRetrying, controller::retryConnection, downloads = hasDownloads)
+    }
+    val offlineSession = hasDownloads && state.offlineSession
+    val offlinePage = offlineSession && state.offlinePage
+    val offlineBanner = serverDown && !television && !offlinePage && offlineBannerScreen(state.screen)
+    val tvBanner = serverDown && television && backendBannerScreen(state.screen)
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
     val noticeFocus = remember { TvNoticeFocus() }
@@ -148,14 +154,14 @@ fun App(
     var appHasFocus by remember { mutableStateOf(false) }
     var bannerHadFocus by remember { mutableStateOf(false) }
     var noticeHadFocus by remember { mutableStateOf(false) }
-    LaunchedEffect(bannerSince != null) {
-        if (bannerSince != null) {
+    LaunchedEffect(tvBanner) {
+        if (tvBanner) {
             snapshotFlow { bannerFocus.focused.value }.collect { if (it) bannerHadFocus = true }
             return@LaunchedEffect
         }
         if (!bannerHadFocus) return@LaunchedEffect
         bannerHadFocus = false
-        // The banner's Dismiss leaves composition while it holds focus, so Compose clears focus with it: put the D-pad back on the page.
+        // The banner's Retry leaves composition while it holds focus, so Compose clears focus with it: put the D-pad back on the page.
         repeat(2) { withFrameNanos { } }
         if (!appHasFocus) focusManager.moveFocus(FocusDirection.Down)
     }
@@ -191,12 +197,12 @@ fun App(
             // Observed, never consumed: an aged Home waits until the viewer stops interacting.
             .onPreviewKeyEvent { controller.userActivity(); false }
             // Neither the banner nor the notice takes focus: Up from a page's topmost control is how the D-pad
-            // reaches Dismiss and Undo, with or without a header rail.
+            // reaches Retry and Undo, with or without a header rail.
             .onKeyEvent { event ->
                 if (!television || event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp) false
-                else if (bannerSince == null && notice?.action == null) false
+                else if (!tvBanner && notice?.action == null) false
                 else if (focusManager.moveFocus(FocusDirection.Up)) true
-                else if (bannerSince != null) { bannerFocus.requester.requestFocus(); true }
+                else if (tvBanner) { bannerFocus.requester.requestFocus(); true }
                 else { noticeFocus.requester.requestFocus(); true }
             }
             .onFocusChanged { appHasFocus = it.hasFocus }
@@ -278,14 +284,11 @@ fun App(
                       LocalBarsFadeContent provides barFades, LocalBottomBarFades provides bottomBar,
                       LocalBottomClearance provides bottomClearance, LocalAnimeAvailable provides animeAvailable,
                       LocalHeaderRemote provides remote, LocalPhoneScroll provides phoneScroll, LocalHeaderPills provides phone,
-                      LocalTvBannerFocus provides bannerFocus.takeIf { television && bannerSince != null }) { Column(Modifier.fillMaxSize()) {
+                      LocalTvBannerFocus provides bannerFocus.takeIf { tvBanner }) { Column(Modifier.fillMaxSize()) {
                     if (browser || (television && state.screen !in listOf(Screen.Home, Screen.Details, Screen.Sources, Screen.Settings))) TopNavigation(navigationScreen, television, controller::navigate, state.currentProfile)
                     else if (!desktopChrome && !browser && !television && state.screen !in listOf(Screen.Details, Screen.Sources, Screen.History, Screen.Search, Screen.Settings)) {
                         if (phone) PhoneHeader(navigationScreen, state.currentProfile, controller::navigate)
                         else if (tablet) TabletHeader(navigationScreen)
-                    }
-                    if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-                        org.viptv.app.features.downloads.OfflineBanner({ controller.navigate(Screen.Downloads) })
                     }
 
                     Row(Modifier.weight(1f)) {
@@ -295,10 +298,15 @@ fun App(
                             openAddons = controller::openAddonsSettings,
                             navigate = controller::navigate)
                         Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                            org.viptv.app.components.OfflineBanner(offlineStatus, if (hasDownloads) ({ controller.navigate(Screen.Downloads) }) else null)
+                        }
                         PullRefresh(touch, enabled = state.screen in PULL_REFRESH_SCREENS,
                             refresh = controller::pullToRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val pageArea: @Composable (Screen) -> Unit = { current ->
-                        when (current) {
+                        if (offlineSession && offlinePageScreen(current)) org.viptv.app.components.OfflinePage(offlineStatus,
+                            org.viptv.app.components.pageStateLayout(television, compact), { controller.navigate(Screen.Downloads) })
+                        else when (current) {
                             Screen.Home -> {
                                 // The hero rotates while the viewer is present, so an idle window draws nothing; TV keeps its own timer.
                                 if (!television) LaunchedEffect(controller) { controller.trackViewerPresence() }
@@ -346,7 +354,8 @@ fun App(
                             }
                             Screen.Downloads -> routes.SaveableStateProvider("${state.selectedProfile}:downloads") {
                                 downloadActions?.let { actions ->
-                                    org.viptv.app.features.downloads.DownloadsScreen(actions, state.offline, { controller.navigate(Screen.Home) }, showTitle = !phone)
+                                    org.viptv.app.features.downloads.DownloadsScreen(actions, state.offline, { controller.navigate(Screen.Home) }, showTitle = !phone,
+                                        status = offlineStatus)
                                 }
                             }
                             Screen.ContinueWatching -> routes.SaveableStateProvider("${state.selectedProfile}:continue") {
@@ -398,10 +407,7 @@ fun App(
                   if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
                       PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden)
                   }
-                  if (bannerSince != null) {
-                      BackendBanner(television, phone, bottomBar, bannerSince, state.backendRetrySeconds,
-                          controller::dismissBackendBanner, bannerFocus)
-                  }
+                  if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus)
                   notice?.let { shown ->
                       NoticeToast(shown, television, phone, bottomBar, undo = controller::undoRemoval,
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })

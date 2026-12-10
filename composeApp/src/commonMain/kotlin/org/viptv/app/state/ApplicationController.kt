@@ -173,6 +173,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var downloadWatchNoted: Any? = null
     internal val offlineProgressGate = Mutex()
     @Volatile internal var offlineStart = false
+    internal var offlineLanding = false
     internal var reconnectJob: Job? = null
     internal var startupRetryJob: Job? = null
     internal var startupFailures = 0
@@ -256,7 +257,7 @@ internal fun ApplicationController.failureMessage(error: Exception): String? = w
     is RemoteFailure -> error.message
     is LocalFailure -> error.message
     is kotlinx.serialization.SerializationException -> "The server returned an incompatible response."
-    is IllegalArgumentException -> SERVER_ADDRESS_ERROR
+    is IllegalArgumentException -> if (offlineStart) offlineMessage(offlineCause()) else SERVER_ADDRESS_ERROR
     else -> if (local != null) "Could not complete this action on this device." else "Could not reach your server. Check the connection and try again."
 }
 

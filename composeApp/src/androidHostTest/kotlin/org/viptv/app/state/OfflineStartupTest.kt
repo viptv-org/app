@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -30,7 +31,6 @@ import org.viptv.app.downloads.DownloadRecord
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.MemoryFiles
 import org.viptv.app.downloads.downloadId
-import org.viptv.app.features.downloads.OFFLINE_BANNER
 import org.viptv.app.startupUnreachable
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
@@ -43,7 +43,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OfflineStartupTest {
-    private enum class Server { Up, Down, Hanging, Expired }
+    private enum class Server { Up, Down, Hanging, Expired, Slow }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val network = MutableStateFlow(DownloadNetwork.Unmetered)
@@ -64,12 +64,13 @@ class OfflineStartupTest {
         val path = request.url.encodedPath
         requests += path
         val json = headersOf(HttpHeaders.ContentType, "application/json")
+        if (server == Server.Slow && path != "/api/health") delay(600)
         when (server) {
             Server.Down -> throw IOException("connection refused")
             Server.Hanging -> { delay(1_000); throw IOException("timed out") }
             Server.Expired -> if (path == "/api/auth/device/refresh") throw RemoteFailure(401, "Sign in to continue.", sessionExpired = true)
                 else respond("{}", HttpStatusCode.OK, json)
-            Server.Up -> when (path) {
+            Server.Up, Server.Slow -> when (path) {
                 "/api/auth/device/refresh" -> respond("""{"access_token":"a1","refresh_token":"r1"}""", HttpStatusCode.OK, json)
                 "/api/bootstrap" -> respond("""{"identity":{"profiles":[{"id":"12","name":"Me"}],"profile_id":"12"},"home":null}""", HttpStatusCode.OK, json)
                 else -> respond("{}", HttpStatusCode.OK, json)
@@ -79,21 +80,71 @@ class OfflineStartupTest {
 
     @After fun stop() = scope.cancel()
 
-    @Test fun anUnreachableServerOpensDownloadsOfflineAndRestoresInPlaceWhenItAnswers() = runBlocking<Unit> {
+    @Test fun anUnreachableServerOpensDownloadsOfflineAndReturnsHomeWhenItAnswers() = runBlocking<Unit> {
         server = Server.Down
         val app = controller()
         app.restore()
         val offline = withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
         assertTrue(offline.offline, "the offline banner shows")
+        assertEquals(OfflineCause.ServerUnreachable, offline.offlineCause, "a working network reads as the server, not offline")
         assertNull(offline.error, "a connectivity failure never reads as signed out")
         assertNull(app.connection)
         assertFalse(app.downloadsOnline())
 
         server = Server.Up
         val restored = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.offline } }
-        assertEquals(Screen.Downloads, restored.screen, "the restore keeps the screen")
+        assertEquals(Screen.Home, restored.screen, "a viewer who never left the offline landing goes where they meant to")
+        assertFalse(restored.offlineSession)
         assertTrue(app.downloadsOnline())
         assertTrue(requests.none { it.contains("login") }, "no sign-in is needed")
+    }
+
+    @Test fun aPageChosenWhileOfflineWaitsForTheServerAndLoadsWhenItAnswers() = runBlocking<Unit> {
+        server = Server.Down
+        val app = controller()
+        app.restore()
+        withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
+        requests.clear()
+        app.navigate(Screen.Library)
+        delay(200)
+        val waiting = app.state.value
+        assertTrue(waiting.offlinePage, "the page explains it needs the server")
+        assertNull(waiting.error, "no request error reaches the page: ${waiting.error}")
+        assertTrue(requests.none { it.contains("library") }, "nothing asks the server for the page: $requests")
+
+        server = Server.Up
+        val restored = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.offline } }
+        assertEquals(Screen.Library, restored.screen, "the page the viewer chose stays")
+        withTimeout(5_000) { while (requests.none { it.contains("library") }) delay(10) }
+    }
+
+    @Test fun aSlowServerThatAnswersNeverStartsOffline() = runBlocking<Unit> {
+        server = Server.Slow
+        val app = controller(offlineStartMillis = 200)
+        val seen = Collections.synchronizedList(mutableListOf<ApplicationState>())
+        val watch = scope.launch { app.state.collect { seen += it } }
+        app.restore()
+        val home = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.starting } }
+        watch.cancel()
+        assertEquals(Screen.Home, home.screen)
+        assertTrue(seen.none { it.screen == Screen.Downloads || it.offlineSession }, "no offline flash on a slow start")
+        assertTrue("/api/health" in requests, "the start limit asks the server before deciding")
+    }
+
+    @Test fun retryReconnectsAtOnceAndShowsItIsChecking() = runBlocking<Unit> {
+        server = Server.Down
+        val app = ApplicationController(scope, store, remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },
+            reconnectDelays = listOf(60_000L), downloads = engine())
+        app.restore()
+        withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
+        delay(200)
+
+        server = Server.Up
+        app.retryConnection()
+        assertTrue(app.state.value.offlineRetrying, "Retry shows Checking… at once")
+        val restored = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.offline } }
+        assertEquals(Screen.Home, restored.screen)
+        withTimeout(5_000) { app.state.first { !it.offlineRetrying } }
     }
 
     @Test fun aServerThatNeverAnswersOpensDownloadsWithinTheStartLimit() = runBlocking<Unit> {
@@ -177,7 +228,7 @@ class OfflineStartupTest {
 
         requests.clear()
         app.playTitle(episodes[1])
-        assertEquals(OFFLINE_BANNER, app.state.value.notice?.text, "a title that isn't downloaded explains itself")
+        assertEquals(OFFLINE_NO_SERVER, app.state.value.notice?.text, "a title that isn't downloaded explains itself")
         assertNull(app.state.value.pendingAction, "no spinner waits for the server")
 
         app.playTitle(episodes[0])

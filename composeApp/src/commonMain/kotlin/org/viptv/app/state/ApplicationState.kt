@@ -44,7 +44,6 @@ data class ApplicationState(
     val updateRequired: Boolean = false,
     val backendUnreachableSince: Long? = null,
     val backendRetrySeconds: Int = 0,
-    val backendBannerDismissed: Boolean = false,
     val profiles: List<Profile> = emptyList(),
     val profileToOpen: String? = null,
     val profileToEdit: String? = null,
@@ -200,6 +199,9 @@ data class ApplicationState(
     val pendingCrashReport: CrashReport? = null,
     val downloads: List<org.viptv.app.downloads.DownloadItem> = emptyList(),
     val offline: Boolean = false,
+    val offlineCause: OfflineCause = OfflineCause.ServerUnreachable,
+    val offlineSession: Boolean = false,
+    val offlineRetrying: Boolean = false,
     val lastProfile: Profile? = null,
 )
 
@@ -230,9 +232,9 @@ internal fun ApplicationState.keepShell(): ApplicationState = ApplicationState(
     xtreamConnections = xtreamConnections, xtreamDefaultLive = xtreamDefaultLive, xtreamNotice = xtreamNotice,
     gateways = gateways, gatewaysError = gatewaysError, gatewayChecks = gatewayChecks, gatewayGrants = gatewayGrants,
     updateRequired = updateRequired, backendUnreachableSince = backendUnreachableSince,
-    backendRetrySeconds = backendRetrySeconds, backendBannerDismissed = backendBannerDismissed,
+    backendRetrySeconds = backendRetrySeconds,
     pendingCrashReport = pendingCrashReport,
-    downloads = downloads, offline = offline,
+    downloads = downloads, offline = offline, offlineCause = offlineCause, offlineSession = offlineSession, offlineRetrying = offlineRetrying,
 )
 
 internal val ApplicationState.availableDiscoveryTypes: List<String>

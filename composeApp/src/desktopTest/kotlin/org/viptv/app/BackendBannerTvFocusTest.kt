@@ -107,21 +107,24 @@ class BackendBannerTvFocusTest {
 
             app.controller.mutable.value = app.state.copy(backendUnreachableSince = started, backendRetrySeconds = 20)
             app.frames()
-            app.until("the banner") { app.shows("Can't reach the backend") }
+            app.until("the banner") { app.shows("Can't reach your server.") }
             assertEquals("Movies", app.focused(), "the banner appears without taking focus from the page")
 
             app.press(Key.DirectionUp)
-            assertEquals("Dismiss", app.focused(), "Up from the header rail reaches the banner's Dismiss")
+            assertEquals("Retry", app.focused(), "Up from the header rail reaches the banner's Retry")
 
             app.press(Key.DirectionDown)
-            assertNotEquals("Dismiss", app.focused(), "Down leaves the banner instead of trapping the viewer")
-            assertTrue(app.shows("Can't reach the backend"), "the banner stays until it is dismissed or the backend answers")
+            assertNotEquals("Retry", app.focused(), "Down leaves the banner instead of trapping the viewer")
+            assertTrue(app.shows("Can't reach your server."), "the banner stays until the server answers")
 
             app.press(Key.DirectionUp)
-            assertEquals("Dismiss", app.focused())
+            assertEquals("Retry", app.focused())
             app.press(Key.Enter)
-            app.until("the banner to go") { !app.shows("Can't reach the backend") }
-            assertEquals("Home", app.focused(), "dismissing from the banner returns focus to the header rail")
+            assertTrue(app.shows("Can't reach your server."), "Retry asks again without hiding the banner")
+            app.controller.mutable.value = app.state.copy(backendUnreachableSince = null, backendRetrySeconds = 0)
+            app.frames()
+            app.until("the banner to go") { !app.shows("Can't reach your server.") }
+            assertEquals("Home", app.focused(), "the banner clearing from Retry returns focus to the header rail")
         }
     }
 
@@ -132,13 +135,13 @@ class BackendBannerTvFocusTest {
             app.focus("Movies")
             app.controller.mutable.value = app.state.copy(backendUnreachableSince = started, backendRetrySeconds = 10)
             app.frames()
-            app.until("the banner") { app.shows("Can't reach the backend") }
+            app.until("the banner") { app.shows("Can't reach your server.") }
             app.press(Key.DirectionUp)
-            assertEquals("Dismiss", app.focused())
+            assertEquals("Retry", app.focused())
 
             app.controller.mutable.value = app.state.copy(backendUnreachableSince = null, backendRetrySeconds = 0)
             app.frames()
-            app.until("the banner to clear") { !app.shows("Can't reach the backend") }
+            app.until("the banner to clear") { !app.shows("Can't reach your server.") }
             assertEquals("Home", app.focused(), "a banner that clears itself hands focus back to the header rail")
         }
     }
