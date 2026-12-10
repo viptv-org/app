@@ -36,7 +36,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     createXtream: (String, String, String, String, XtreamScopes) -> Unit,
     updateXtream: (Long, String, XtreamScopes) -> Unit, replacePassword: (Long, String) -> Unit,
     sync: (Long) -> Unit, check: (Long) -> Unit, setDefault: (Long) -> Unit, removeXtream: (Long) -> Unit,
-    xtreamRequest: () -> Unit = {}) {
+    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null) {
     val serverMode = connections != null
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -102,6 +102,15 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
                         contentAlignment = Alignment.Center) { Icon(Lucide.Plus, null, Modifier.size(28.dp * scale), tint) }
                     Spacer(Modifier.width(18.dp * scale))
                     Text("Add Xtream account", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
+                }
+                if (xtreamCanManage && onOpenLiveOrganize != null) TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale), scale,
+                    left = sidebar, ring = false, background = Palette.surface, enabled = !busy,
+                    arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
+                    activate = onOpenLiveOrganize) { tint ->
+                    Box(Modifier.size(54.dp * scale).background(tint.copy(alpha = .1f), RoundedCornerShape(12.dp * scale)),
+                        contentAlignment = Alignment.Center) { Icon(Lucide.SlidersHorizontal, null, Modifier.size(28.dp * scale), tint) }
+                    Spacer(Modifier.width(18.dp * scale))
+                    Text("Manage Live TV categories & lineups", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(8.dp * scale))
