@@ -25,9 +25,14 @@ import org.viptv.app.features.live.TvLiveOrganizeScreen
 internal fun SettingsRoute(state: ApplicationState, controller: ApplicationController, browser: Boolean, television: Boolean, compact: Boolean = false,
     desktop: Boolean = false, entryBackChanged: ((() -> Unit)?) -> Unit = {}) {
     val returnsToPlayer = state.settingsReturnsToPlayer
-    val backStaysInSettings = state.parentTitles != null || state.settingsPage?.subpage == true || returnsToPlayer
-    DisposableEffect(backStaysInSettings) {
-        entryBackChanged(if (backStaysInSettings) controller::navigateBack else null)
+    var organizeOpen by remember { mutableStateOf(false) }
+    val backStaysInSettings = organizeOpen || state.parentTitles != null || state.settingsPage?.subpage == true || returnsToPlayer
+    DisposableEffect(backStaysInSettings, organizeOpen) {
+        entryBackChanged(when {
+            organizeOpen -> ({ organizeOpen = false })
+            backStaysInSettings -> controller::navigateBack
+            else -> null
+        })
         onDispose { entryBackChanged(null) }
     }
     val deviceLink by controller.deviceLink.collectAsState()
@@ -44,6 +49,38 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val xtreamCanManage = integrationWrites
     val xtreamManageNote = xtreamReadOnly
     val logos = remember(remote) { remote?.let { connection -> AddonLogoSource { connection.addonLogo(it) } } }
+    if (organizeOpen && !state.localMode) {
+        if (television) TvLiveOrganizeScreen(
+            state = state.liveOrganize,
+            onClose = { organizeOpen = false },
+            onRefresh = controller::loadLiveOrganize,
+            onUpdateSettings = controller::updateLiveViewSettings,
+            onToggleCategory = controller::toggleLiveCategoryHidden,
+            onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
+            onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
+            onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
+            onStartHealthCheck = { controller.startLiveHealthCheck() },
+            onRefreshHealthCheck = controller::refreshLiveHealthCheck,
+            onRunEpgHeal = controller::runLiveEpgHeal,
+        ) else LiveOrganizeScreen(
+            state = state.liveOrganize,
+            onClose = { organizeOpen = false },
+            onRefresh = controller::loadLiveOrganize,
+            onUpdateSettings = controller::updateLiveViewSettings,
+            onToggleCategory = controller::toggleLiveCategoryHidden,
+            onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
+            onRenameCategory = controller::renameLiveCategory,
+            onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
+            onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
+            onCreateCustomCategory = { name -> controller.createLiveCustomCategory(name) },
+            onDeleteCustomCategory = controller::deleteLiveCustomCategory,
+            onStartHealthCheck = { controller.startLiveHealthCheck() },
+            onRefreshHealthCheck = controller::refreshLiveHealthCheck,
+            onRunEpgHeal = controller::runLiveEpgHeal,
+            onPinEpg = controller::pinLiveEpg,
+        )
+        return
+    }
     CompositionLocalProvider(LocalAddonLogos provides logos) {
     val escapeReturns = returnsToPlayer && (desktop || browser) && !television
     val keyboard = remember { FocusRequester() }
@@ -100,7 +137,6 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         account = if (state.localMode) null else ({ AccountIdentityScreen(state.accountIdentity ?: state.accountDevices?.account,
             state.busy, state.error, controller::refreshAccounts, notice = state.passwordChangeNotice, compact = compact) }),
         sourceIntegrations = { first, sidebar, scale ->
-            var organizeOpen by remember { mutableStateOf(false) }
             val profileName = state.profiles.find { it.id == state.selectedProfile }?.name
             val origin = controller.connection?.accountDashboardUrl?.trimEnd('/')
             val connections = if (state.localMode) null else state.xtreamConnections ?: emptyList()
@@ -108,37 +144,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 organizeOpen = true
                 controller.loadLiveOrganize()
             }) else null
-            if (organizeOpen && !state.localMode) {
-                if (television) TvLiveOrganizeScreen(
-                    state = state.liveOrganize,
-                    onClose = { organizeOpen = false },
-                    onRefresh = controller::loadLiveOrganize,
-                    onUpdateSettings = controller::updateLiveViewSettings,
-                    onToggleCategory = controller::toggleLiveCategoryHidden,
-                    onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
-                    onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
-                    onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
-                    onStartHealthCheck = { controller.startLiveHealthCheck() },
-                    onRefreshHealthCheck = controller::refreshLiveHealthCheck,
-                    onRunEpgHeal = controller::runLiveEpgHeal,
-                ) else LiveOrganizeScreen(
-                    state = state.liveOrganize,
-                    onClose = { organizeOpen = false },
-                    onRefresh = controller::loadLiveOrganize,
-                    onUpdateSettings = controller::updateLiveViewSettings,
-                    onToggleCategory = controller::toggleLiveCategoryHidden,
-                    onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
-                    onRenameCategory = controller::renameLiveCategory,
-                    onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
-                    onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
-                    onCreateCustomCategory = { name -> controller.createLiveCustomCategory(name) },
-                    onDeleteCustomCategory = controller::deleteLiveCustomCategory,
-                    onStartHealthCheck = { controller.startLiveHealthCheck() },
-                    onRefreshHealthCheck = controller::refreshLiveHealthCheck,
-                    onRunEpgHeal = controller::runLiveEpgHeal,
-                    onPinEpg = controller::pinLiveEpg,
-                )
-            } else if (television) TvSourceIntegrations(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
+            if (television) TvSourceIntegrations(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
                 controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration,
                 scale, first, sidebar, profileName, integrationWrites,
                 connections, state.xtreamDefaultLive, state.xtreamNotice, xtreamCanManage, xtreamManageNote,
