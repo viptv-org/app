@@ -82,6 +82,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var calendarReread: Job? = null
     internal var remotePlayback: RemotePlaybackLease? = null
     internal var livePlaybackChannel: String? = null
+    internal val liveSurf = org.viptv.app.features.live.LiveSurf(scope) { tuneLive(it) }
+    internal var liveSurfGuideJob: Job? = null
     internal val cast = org.viptv.app.cast.CastController(scope, ApplicationCastHost(this))
     internal var castAllowed = false
     internal var castFrom: org.viptv.app.player.PlaybackInput? = null
