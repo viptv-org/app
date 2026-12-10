@@ -145,7 +145,7 @@ internal fun TvNumberEntry(entry: LiveNumberEntry, programs: List<LiveProgram>, 
             Text(entry.digits.padEnd(NumberEntryDigits, '–'), fontSize = 64.t(scale), lineHeight = 68.t(scale), fontFamily = viptvDisplayFamily(),
                 fontWeight = FontWeight.ExtraBold, letterSpacing = (6 * scale).sp, color = Palette.text, maxLines = 1)
             val match = entry.match
-            if (match == null) Text("No channel ${entry.digits}", fontSize = 20.t(scale), fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+            if (match == null) { if (!entry.searching) Text("No channel ${entry.digits}", fontSize = 20.t(scale), fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1) }
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.u(scale))) {
                 LiveChannelLogo(match, 72.u(scale), 48.u(scale), 8.u(scale), 5.u(scale), 14.t(scale))
                 Column {

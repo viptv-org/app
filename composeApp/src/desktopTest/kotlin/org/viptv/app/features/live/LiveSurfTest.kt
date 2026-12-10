@@ -181,6 +181,26 @@ class LiveSurfTest {
         rig.surf.stop()
     }
 
+    @Test fun aNumberPastTheLoadedChannelsSearchesTheRestBeforeSayingNoChannel() = runTest {
+        val tuned = mutableListOf<Long>()
+        val pages = ArrayDeque(listOf(listOf(surfChannel(4000).channel.copy(number = 4000)), listOf(surfChannel(4210).channel.copy(number = 4210))))
+        val surf = LiveSurf(this, more = { kotlinx.coroutines.delay(100); pages.removeFirstOrNull() }) { tuned += it.number }
+        surf.start(surfRing, "ch-3625", complete = false)
+        surf.digit(4); surf.digit(2); surf.digit(1); surf.digit(0)
+        val searching = surf.view.entry!!
+        assertTrue(searching.searching)
+        assertNull(searching.match)
+        assertFalse(searching.submitted)
+        advanceTimeBy(250); runCurrent()
+        assertEquals(listOf(4210L), tuned)
+        assertNull(surf.view.entry)
+        repeat(4) { surf.digit(9) }
+        advanceTimeBy(150); runCurrent()
+        assertTrue(surf.view.entry!!.submitted, "once every page is loaded a missing number says No channel")
+        assertEquals(listOf(4210L), tuned)
+        surf.stop()
+    }
+
     @Test fun backClearsTheEntry() = runTest {
         val rig = rig()
         rig.surf.digit(3); rig.surf.digit(7)
