@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.AutomaticPage
@@ -82,7 +83,8 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?, telev
                             .background(Palette.surface).pointerClickable(shape = RoundedCornerShape(8.dp * scale)) { restore.mark(key, index); watch(channel) }.padding(horizontal = (if (television) 18 else 12).dp * scale),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                             channel.number?.let { Text(it, fontSize = (if (television) 20 * scale else 12f).sp, color = Palette.secondary) }
-                            Text(channel.name, fontSize = (if (television) 26 * scale else 14f).sp, fontWeight = FontWeight.Bold)
+                            Text(channel.name, Modifier.weight(1f, fill = false), fontSize = (if (television) 26 * scale else 14f).sp, lineHeight = (if (television) 32 * scale else 18f).sp,
+                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Box(Modifier.weight(1f).heightIn(min = rowHeight).clipToBounds()) {
                             slots.forEachIndexed { position, slot ->
