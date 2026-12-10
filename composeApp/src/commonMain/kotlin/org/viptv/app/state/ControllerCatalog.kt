@@ -534,7 +534,6 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             var latest: RankedSources? = null
             val activeSeed = seed.takeIf { activeReuse == null }
             val clock = activeSeed?.clock ?: BestMatchClock()
-            var wake: Job? = null
             var phase: String? = null
             lateinit var ranking: ProgressiveSourceRanking
 
@@ -561,16 +560,10 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
                 } else {
                     if (targetFor(ranked) == null) return
                     clock.observe(ranked)
-                    clock.due(ranked, preferences?.max_quality_height, bestMatchGraceMillis, bestMatchCapMillis, discoveryComplete) ?: run {
-                        wake?.cancel()
-                        wake = clock.nextCheck(bestMatchGraceMillis, bestMatchCapMillis)?.let { wait ->
-                            launch { delay(wait); if (!ranking.failed) latest?.let(::consider) }
-                        }
-                        return
-                    }
+                    clock.due(ranked, preferences?.max_quality_height, discoveryComplete) ?: return
                 }
                 started = true
-                wake?.cancel()
+                clock.cancel()
                 startBestMatch(ranked, target, context.takeIf { activeReuse != null }, startOver = takeStartOver())
             }
 
@@ -586,6 +579,7 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
                     }
                     if (!ranking.failed) consider(ranked)
                 })
+            clock.arm(BestMatchClock.Timers(this, bestMatchGraceMillis, bestMatchCapMillis) { if (!ranking.failed) latest?.let(::consider) })
             activeSeed?.let { consider(it.ranked) }
             val preferredWait = if (activeReuse != null && !preferredDiscovery) launch {
                 delay(PREFERRED_SOURCE_WAIT_MILLIS)
@@ -603,13 +597,13 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             val outcome = if (discoveryComplete) activeSeed!!.preview.let { SourcesOutcome(it.rows, it.torrentOnly, it.producers) } else try {
                 device?.discoverSources(profile, card, context, observed) ?: requireNotNull(remote).sources(card, context.reuse, context.device, publish = observed)
             } catch (deadline: TimeoutCancellationException) {
-                wake?.cancel(); preferredWait?.cancel(); ranking.finish(); throw deadline
+                clock.cancel(); preferredWait?.cancel(); ranking.finish(); throw deadline
             }
             phase = outcome.discoveryPhase ?: phase
             if (!discoveryComplete) ranking.arrived(withSeed(outcome.candidates))
             val finished = ranking.finish()
             val finalRanking = (if (finished?.rows?.isEmpty() == true && activeSeed != null) activeSeed.ranked else finished)?.copy(discoveryPhase = phase)
-            wake?.cancel()
+            clock.cancel()
             preferredWait?.cancel()
             discoveryComplete = true
             if (generation == operation) sourcesDiscoveryComplete = true

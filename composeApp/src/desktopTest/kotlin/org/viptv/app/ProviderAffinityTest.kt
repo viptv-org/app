@@ -55,6 +55,8 @@ class ProviderAffinityTest {
         try {
             controller.playTitle(movie)
             runCurrent()
+            advanceTimeBy(BEST_MATCH_GRACE_MILLIS)
+            runCurrent()
             check(controller, device, memory)
         } finally { fixture.close(controller) }
     }

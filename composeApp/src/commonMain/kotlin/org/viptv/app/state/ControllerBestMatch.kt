@@ -21,36 +21,62 @@ internal fun RankedSources.instantTarget(preferredHeight: Int?): SourceCandidate
         .filter { it.cacheStatus()?.kind == CacheKind.Instant && (preferredHeight == null || it.quality_height?.let { height -> height <= preferredHeight } == true) }
         .maxByOrNull { it.quality_height ?: 0L }
 
-internal class BestMatchClock(
-    private var eligibleSince: TimeMark? = null,
-    private var fullSince: TimeMark? = null,
-    private var fullTargetId: String? = null,
-) {
-    fun copy() = BestMatchClock(eligibleSince, fullSince, fullTargetId)
+internal class BestMatchClock {
+    class Timers(val scope: CoroutineScope, val graceMillis: Long, val capMillis: Long, val wake: () -> Unit)
+
+    private var eligibleSince: TimeMark? = null
+    private var fullSince: TimeMark? = null
+    private var fullTargetId: String? = null
+    private var timers: Timers? = null
+    private val jobs = mutableListOf<Job>()
+    private var graceAfterEligible = false
+    private var capReached = false
+    private var fullGraceDone = false
+
+    fun copy() = BestMatchClock().also { it.eligibleSince = eligibleSince; it.fullSince = fullSince; it.fullTargetId = fullTargetId }
+
+    fun arm(timers: Timers) {
+        this.timers = timers
+        eligibleSince?.let(::armEligible)
+        fullSince?.let(::armFull)
+    }
+
+    fun cancel() { jobs.forEach { it.cancel() }; jobs.clear() }
 
     fun observe(ranked: RankedSources) {
         val target = ranked.autoplayTarget() ?: return
-        if (eligibleSince == null) eligibleSince = TimeSource.Monotonic.markNow()
+        if (eligibleSince == null) armEligible(TimeSource.Monotonic.markNow().also { eligibleSince = it })
         if (!ranked.bestMatchFullyMatches) return
-        if (fullSince == null) fullSince = TimeSource.Monotonic.markNow()
+        if (fullSince == null) armFull(TimeSource.Monotonic.markNow().also { fullSince = it })
         fullTargetId = target.id
     }
 
-    fun due(ranked: RankedSources, preferredHeight: Int?, graceMillis: Long, capMillis: Long, discoveryComplete: Boolean): SourceCandidate? {
+    fun due(ranked: RankedSources, preferredHeight: Int?, discoveryComplete: Boolean): SourceCandidate? {
         val full = fullTargetId?.let { id -> ranked.rows.firstOrNull { it.id == id } }
         val best = ranked.autoplayTarget()
         if (discoveryComplete) return full ?: best
-        fullSince?.let { mark -> return full?.takeIf { mark.elapsedNow() >= graceMillis.milliseconds } }
-        val eligible = eligibleSince?.elapsedNow() ?: return null
-        if (eligible >= graceMillis.milliseconds) ranked.instantTarget(preferredHeight)?.let { return it }
-        return best?.takeIf { eligible >= capMillis.milliseconds }
+        if (fullSince != null) return full?.takeIf { fullGraceDone }
+        if (eligibleSince == null) return null
+        if (graceAfterEligible) ranked.instantTarget(preferredHeight)?.let { return it }
+        return best?.takeIf { capReached }
     }
 
-    fun nextCheck(graceMillis: Long, capMillis: Long): Duration? {
-        val deadlines = fullSince?.let { listOf(it to graceMillis) }
-            ?: eligibleSince?.let { listOf(it to graceMillis, it to capMillis) }
-            ?: return null
-        return deadlines.map { (mark, millis) -> millis.milliseconds - mark.elapsedNow() }.filter { it > Duration.ZERO }.minOrNull()
+    private fun armEligible(mark: TimeMark) {
+        val timers = timers ?: return
+        after(mark, timers.graceMillis) { graceAfterEligible = true }
+        after(mark, timers.capMillis) { capReached = true }
+    }
+
+    private fun armFull(mark: TimeMark) {
+        val timers = timers ?: return
+        after(mark, timers.graceMillis) { fullGraceDone = true }
+    }
+
+    private fun after(mark: TimeMark, millis: Long, done: () -> Unit) {
+        val timers = timers ?: return
+        val remaining = millis.milliseconds - mark.elapsedNow()
+        if (remaining <= Duration.ZERO) { done(); return }
+        jobs += timers.scope.launch { delay(remaining); done(); timers.wake() }
     }
 }
 
