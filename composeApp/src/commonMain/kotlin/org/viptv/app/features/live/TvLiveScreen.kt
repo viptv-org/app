@@ -19,7 +19,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     sources: Map<String, String> = emptyMap(), selectedSource: String? = null, sourceChanged: ((String?) -> Unit)? = null,
     spread: LiveSpread = LiveSpread.Channels, noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null,
     sourceIntegrations: (() -> Unit)? = null, search: String = "", searchChanged: ((String) -> Unit)? = null,
-    recent: List<String> = emptyList(), playing: LiveChannel? = null, video: (@Composable (Modifier) -> Unit)? = null,
+    recent: List<String> = emptyList(), recentChannels: List<LiveChannel> = emptyList(), recentWanted: () -> Unit = {}, playing: LiveChannel? = null, video: (@Composable (Modifier) -> Unit)? = null,
     resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}, pageError: String? = null,
     restore: PageRestoreState = rememberPageRestore("live"),
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null) {
@@ -31,7 +31,10 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     val activeCategory = category.takeIf { it == AllGroups || it in groups } ?: AllGroups
     val draft = searchChanged?.let { rememberLiveSearchDraft(search, it) }
     val filtered = channels.filter { (!favoritesOnly || it.favorite) && (groupChanged != null || activeCategory == AllGroups || (it.groupId ?: it.category) == activeCategory) && draft?.matches(it) != false }
-    val visible = if (recentOnly) recent.mapNotNull { id -> filtered.find { it.id == id } } else filtered
+    val visible = if (recentOnly) recent.mapNotNull { id -> filtered.find { it.id == id } ?: recentChannels.find { channel -> channel.id == id &&
+        (selectedSource == null || channel.connectionId == selectedSource) && (!favoritesOnly || channel.favorite) &&
+        channel.card.title.contains(search.trim(), ignoreCase = true) && draft?.matches(channel) != false } } else filtered
+    LaunchedEffect(recentOnly, recent) { if (recentOnly) recentWanted() }
     val actual = when { recentOnly -> "recent"; favoritesOnly -> "favourites"; activeCategory == AllGroups -> "all"; else -> "group:$activeCategory" }
     LaunchedEffect(actual) { chosen = null }
     val shown = chosen ?: actual

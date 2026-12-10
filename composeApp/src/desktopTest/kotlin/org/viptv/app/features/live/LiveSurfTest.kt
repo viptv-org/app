@@ -32,7 +32,7 @@ class LiveSurfTest {
         val surf = LiveSurf(scope, openSources = { opened += it.number }) { tuned += it.number }
     }
 
-    private fun TestScope.rig(from: Long = 3625): Rig = Rig(this).also { it.surf.start(surfRing, "ch-$from") }
+    private fun TestScope.rig(from: Long = 3625, ring: List<LiveSurfChannel> = surfRing): Rig = Rig(this).also { it.surf.start(ring, "ch-$from") }
 
     @Test fun theSurfNameIsTheDisplayNameWithTheRawTitleAsFallback() {
         assertEquals("ESPN+ 145 · Bethesda vs. Sacramento State", surfChannel(145, "US (ESPN+ 145) | Bethesda vs. Sacramento State Dec 09 10:00PM ET",
@@ -139,7 +139,7 @@ class LiveSurfTest {
         val rig = rig()
         rig.surf.digit(3); rig.surf.digit(7); rig.surf.digit(7)
         assertEquals("377", rig.surf.view.entry!!.digits)
-        assertEquals(3778, rig.surf.view.entry!!.match!!.number)
+        assertNull(rig.surf.view.entry!!.match)
         assertEquals(emptyList(), rig.tuned)
         rig.surf.digit(8)
         assertEquals(listOf(3778L), rig.tuned)
@@ -149,22 +149,22 @@ class LiveSurfTest {
     }
 
     @Test fun numberEntryTunes1500msAfterTheLastDigit() = runTest {
-        val rig = rig()
+        val rig = rig(ring = surfRing + surfChannel(376))
         rig.surf.digit(3); advanceTimeBy(1_000); rig.surf.digit(7); rig.surf.digit(6)
         advanceTimeBy(NumberEntryMillis - 1); runCurrent()
         assertEquals(emptyList(), rig.tuned)
         advanceTimeBy(1); runCurrent()
-        assertEquals(listOf(3760L), rig.tuned)
+        assertEquals(listOf(376L), rig.tuned)
         rig.surf.stop()
     }
 
     @Test fun okTunesTheEnteredNumberAtOnce() = runTest {
-        val rig = rig()
+        val rig = rig(ring = surfRing + surfChannel(376))
         rig.surf.entryKey(Key.Three); rig.surf.entryKey(Key.Six); rig.surf.entryKey(Key.Two); rig.surf.entryKey(Key.Seven)
         assertEquals(listOf(3627L), rig.tuned)
         rig.surf.entryKey(Key.NumPad3); rig.surf.entryKey(Key.NumPad7); rig.surf.entryKey(Key.NumPad6)
         assertTrue(rig.surf.entryKey(Key.Enter))
-        assertEquals(listOf(3627L, 3760), rig.tuned)
+        assertEquals(listOf(3627L, 376), rig.tuned)
         rig.surf.stop()
     }
 
@@ -175,6 +175,44 @@ class LiveSurfTest {
         assertEquals("9999", entry.digits)
         assertNull(entry.match)
         assertTrue(entry.submitted)
+        advanceTimeBy(NumberEntryMillis); runCurrent()
+        assertNull(rig.surf.view.entry)
+        assertEquals(emptyList(), rig.tuned)
+        rig.surf.stop()
+    }
+
+    @Test fun aNumberPastTheLoadedChannelsSearchesTheRestBeforeSayingNoChannel() = runTest {
+        val tuned = mutableListOf<Long>()
+        val pages = ArrayDeque(listOf(listOf(surfChannel(4000).channel.copy(number = 4000)), listOf(surfChannel(4210).channel.copy(number = 4210))))
+        val surf = LiveSurf(this, more = { kotlinx.coroutines.delay(100); pages.removeFirstOrNull() }) { tuned += it.number }
+        surf.start(surfRing, "ch-3625", complete = false)
+        surf.digit(4); surf.digit(2); surf.digit(1); surf.digit(0)
+        val searching = surf.view.entry!!
+        assertTrue(searching.searching)
+        assertNull(searching.match)
+        assertFalse(searching.submitted)
+        advanceTimeBy(250); runCurrent()
+        assertEquals(listOf(4210L), tuned)
+        assertNull(surf.view.entry)
+        repeat(4) { surf.digit(9) }
+        advanceTimeBy(150); runCurrent()
+        assertTrue(surf.view.entry!!.submitted, "once every page is loaded a missing number says No channel")
+        assertEquals(listOf(4210L), tuned)
+        surf.stop()
+    }
+
+    @Test fun aNumberThatOnlyPrefixesAChannelTunesNothing() = runTest {
+        val rig = rig()
+        rig.surf.digit(3); rig.surf.digit(7); rig.surf.digit(7)
+        advanceTimeBy(NumberEntryMillis); runCurrent()
+        val entry = rig.surf.view.entry!!
+        assertEquals("377", entry.digits)
+        assertNull(entry.match)
+        assertTrue(entry.submitted)
+        rig.surf.digit(5)
+        assertTrue(rig.surf.entryKey(Key.Enter))
+        assertEquals("5", rig.surf.view.entry!!.digits)
+        assertNull(rig.surf.view.entry!!.match)
         advanceTimeBy(NumberEntryMillis); runCurrent()
         assertNull(rig.surf.view.entry)
         assertEquals(emptyList(), rig.tuned)

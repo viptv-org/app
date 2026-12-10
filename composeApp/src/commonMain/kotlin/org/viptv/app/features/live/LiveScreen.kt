@@ -34,11 +34,12 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null,
     statusNotice: String? = null, noticeRetry: (() -> Unit)? = null, pageError: String? = null,
     search: String = "", searchChanged: ((String) -> Unit)? = null, recent: List<String> = emptyList(), playing: LiveChannel? = null,
+    recentChannels: List<LiveChannel> = emptyList(), recentWanted: () -> Unit = {},
     guidesWanted: (List<LiveChannel>) -> Unit = {}, video: (@Composable (Modifier) -> Unit)? = null, resume: () -> Unit = {},
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
     chooseSources: ((LiveChannel) -> Unit)? = null) {
     val restore = rememberPageRestore("live")
-    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, search = search, searchChanged = searchChanged, recent = recent, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary); return }
+    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary); return }
     var fullGuide by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf(AllGroups) }
     LaunchedEffect(selectedSource) { category = AllGroups }

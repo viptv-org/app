@@ -8,6 +8,7 @@ import org.viptv.engine.wire.AddonFailure
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.IntegrationConnection
+import org.viptv.engine.wire.LiveChannel
 import org.viptv.engine.wire.LiveGuide
 import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.LiveQuery
@@ -104,6 +105,7 @@ data class ApplicationState(
     val homeGenres: HomeGenres? = null,
     val livePage: LivePage? = null,
     val livePageError: String? = null,
+    val liveRecent: List<LiveChannel> = emptyList(),
     val liveQuery: LiveQuery = LiveQuery(offset = 0),
     val liveGuides: Map<String, LiveGuide> = emptyMap(),
     val liveGuideChannel: String? = null,

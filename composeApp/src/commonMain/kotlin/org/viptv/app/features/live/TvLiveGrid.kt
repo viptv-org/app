@@ -134,10 +134,11 @@ internal fun TvGuidePanel(target: TvLiveGridTarget?, now: Int, scale: Float, exp
                 TvGuideMetaPill(label, scale, fill = Palette.surface, ink = Palette.secondary)
             }
         }
-        val title = programme?.title ?: channel.name
+        val title = programme?.title ?: if (channel.emptySlot) LiveNothingScheduled else "Live"
         Text(title, fontSize = (44 * scale).sp, lineHeight = (51 * scale).sp, fontFamily = displayFamily, fontWeight = FontWeight.ExtraBold,
             color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (programme == null) TvGuideLiveLabel(channel, 22f, scale, false)
+        if (programme == null) channel.category?.let { Text(it, fontSize = (19 * scale).sp, lineHeight = (27 * scale).sp, color = Palette.body,
+            maxLines = 1, overflow = TextOverflow.Ellipsis) }
         else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                 programme.flag?.let { TvGuideFlag(it, scale, 15f) }

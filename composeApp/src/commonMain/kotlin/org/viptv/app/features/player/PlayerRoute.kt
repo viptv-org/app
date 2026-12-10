@@ -58,6 +58,9 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     val activeLiveChannel = surf?.view?.shown ?: surf?.playing
         ?: state.sourceTitle?.takeIf { current.input?.live == true || it.identity.kind in listOf("channel", "tv") }?.let { card ->
             state.liveSurfChannels().firstOrNull { it.channel.card == card }
+                ?: state.liveRecent.firstOrNull { it.card == card }?.let {
+                    org.viptv.app.features.live.LiveSurfChannel(it, it.number.takeIf { n -> n > 0 } ?: 1L)
+                }
         }
     LaunchedEffect(activeLiveChannel?.id) {
         activeLiveChannel?.id?.let { id ->
@@ -73,7 +76,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     if (!guideable && guideOpen) SideEffect { guideOpen = false }
     val guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)? = surf?.playing?.takeIf { guideable && guideOpen }?.let { playing ->
         { window -> LiveRoute(state, controller, true, LiveGuidePlayer(playing.id, window, resume = { guideOpen = false },
-            tune = { id -> surf.choose(id); guideOpen = false })) }
+            tune = { id -> controller.chooseLiveChannel(id); guideOpen = false })) }
     }
     LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides,
         showBanner = television || !nonTvControlsVisible) {

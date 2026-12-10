@@ -89,9 +89,8 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
                         Text("${((now.endMillis - nowMillis) / 60_000).coerceAtLeast(1)} min left", fontSize = 18.t(scale), color = Palette.secondary, maxLines = 1)
                     }
                 } else {
-                    Text(channel.name, fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold,
-                        color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (unplayable) LiveUnplayable(scale) else LiveNowLabel(detail, scale)
+                    LiveNowTitle(detail, scale)
+                    if (unplayable) LiveUnplayable(scale)
                 }
                 now.next?.let { next ->
                     Text("Next ${liveTimeAt(next.start_millis, false)}   ${next.title}", fontSize = 20.t(scale), color = Palette.tertiary,
@@ -125,13 +124,15 @@ private fun LiveBannerBar(fraction: Float, height: Dp, modifier: Modifier) {
 }
 
 @Composable
-private fun LiveNowLabel(detail: String?, scale: Float) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.u(scale))) {
-        Box(Modifier.size(9.u(scale)).background(LiveRed, CircleShape))
-        Text("Live", fontSize = 22.t(scale), fontWeight = FontWeight.Bold, color = Palette.text, maxLines = 1)
+private fun LiveNowTitle(detail: String?, scale: Float) {
+    val display = viptvDisplayFamily()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.u(scale))) {
+        Box(Modifier.size(16.u(scale)).background(LiveRed, CircleShape))
+        Text("Live", fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold, color = Palette.text, maxLines = 1)
         detail?.let {
-            Text("·", fontSize = 22.t(scale), color = Palette.tertiary)
-            Text(it, fontSize = 22.t(scale), color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("·", fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, color = Palette.tertiary, maxLines = 1)
+            Text(it, fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold, color = Palette.secondary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -145,7 +146,7 @@ internal fun TvNumberEntry(entry: LiveNumberEntry, programs: List<LiveProgram>, 
             Text(entry.digits.padEnd(NumberEntryDigits, '–'), fontSize = 64.t(scale), lineHeight = 68.t(scale), fontFamily = viptvDisplayFamily(),
                 fontWeight = FontWeight.ExtraBold, letterSpacing = (6 * scale).sp, color = Palette.text, maxLines = 1)
             val match = entry.match
-            if (match == null) Text("No channel ${entry.digits}", fontSize = 20.t(scale), fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+            if (match == null) { if (!entry.searching) Text("No channel ${entry.digits}", fontSize = 20.t(scale), fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1) }
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.u(scale))) {
                 LiveChannelLogo(match, 72.u(scale), 48.u(scale), 8.u(scale), 5.u(scale), 14.t(scale))
                 Column {

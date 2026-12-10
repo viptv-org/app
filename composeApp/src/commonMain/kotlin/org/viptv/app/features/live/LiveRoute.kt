@@ -65,16 +65,15 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
         }
         return
     }
-    val channels = state.livePage?.channels.orEmpty().mapIndexed { index, channel ->
+    fun shown(channels: List<org.viptv.engine.wire.LiveChannel>) = channels.mapIndexed { index, channel ->
         LiveChannel(channel.card, number = (channel.number.takeIf { it > 0 } ?: (index + 1L)).toString(), category = channel.group_name, id = channel.id,
             connectionId = channel.connection_id, groupId = channel.group_id, favorite = state.isLiveFavorite(channel.id),
             emptySlot = liveEmptyEventSlot(channel.card.title) || state.liveGuides[channel.id]?.reason == LiveNothingScheduled, displayName = channel.display_name,
             sourceCount = channel.source_count, qualityLabel = channel.quality_label, health = channel.health, epgSource = channel.epg_source,
-            programs = state.liveGuides[channel.id]?.programs.orEmpty().map { program ->
-                val (title, flag) = liveProgrammeFlag(program.title)
-                LiveProgram(program.id, title, clock.minute(program.start_millis), clock.minute(program.end_millis), program.description, flag = flag)
-            })
+            programs = state.liveGuides[channel.id]?.programs.orEmpty().map { it.toLiveProgram(clock) })
     }
+    val channels = shown(state.livePage?.channels.orEmpty())
+    val recentChannels = shown(state.liveRecent)
     val search = state.liveQuery.search.orEmpty()
     val filtered = state.liveFavoritesOnly || state.liveQuery.group_id != null || search.isNotBlank()
     val spread = liveSpread(state.livePage, state.busy, filtered)
@@ -128,8 +127,9 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 noChannelsRetry = retry, sourceIntegrations = if (mayManageSources) ({ controller.openLiveSetup(LiveSourceIntegrationsSection) }) else null,
                 statusNotice = notice, noticeRetry = retry, pageError = state.livePageError,
                 search = search, searchChanged = controller::searchLive, recent = state.selectedProfile?.let(controller.sourceMemory::recentChannels).orEmpty(),
+                recentChannels = recentChannels, recentWanted = controller::loadLiveRecent,
                 guidesWanted = { rows -> controller.loadLiveGuides(rows.map { it.id }) },
-                playing = player?.let { guide -> channels.find { it.id == guide.playing } },
+                playing = player?.let { guide -> channels.find { it.id == guide.playing } ?: recentChannels.find { it.id == guide.playing } },
                 video = player?.let { guide -> { modifier -> Box(modifier.onGloballyPositioned(guide.window)) } },
                 resume = player?.resume ?: {},
                 organize = openOrganize,

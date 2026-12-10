@@ -128,7 +128,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     sourcePreviewSession?.adopted = false
     if (opened.live && liveSurf.playing == null) {
         livePlaybackChannel?.let { channelId ->
-            liveSurf.start(mutable.value.liveSurfChannels(), channelId)
+            startLiveSurf(channelId)
         }
     }
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
