@@ -11,7 +11,5 @@ internal fun PreviewTvGuide(variant: String, watch: (LiveChannel) -> Unit) {
         "NoGuide" -> PreviewTvLive.channels.map { it.copy(programs = emptyList()) }
         else -> PreviewTvLive.channels
     }
-    // The initial target must be a rendered future cell, not the off-window current cell.
-    val start = PreviewLive.start + if (variant == "FutureGuide") 60 else 0
-    TvLiveScreen(channels, start, PreviewLive.now, watch, PreviewTvLive.categories)
+    TvLiveScreen(channels, PreviewLive.now, watch, PreviewTvLive.categories)
 }

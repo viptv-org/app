@@ -61,6 +61,9 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var pendingProgress: ProgressWrite? = null
     internal var progressRetryJob: Job? = null
     internal var liveGuideJob: Job? = null
+    internal var liveGuideBatchJob: Job? = null
+    internal var liveGuideRouteMissing = false
+    internal var liveGuideBatch: (LiveContext) -> LiveGuideBatch = { guideBatch(it) }
     internal var liveGuideRequest = 0L
     internal var liveDirectoryRequest = 0L
     internal val liveGuideFetchedAt = mutableMapOf<String, kotlin.time.TimeMark>()

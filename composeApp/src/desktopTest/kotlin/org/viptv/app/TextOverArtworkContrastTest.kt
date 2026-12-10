@@ -49,7 +49,6 @@ import org.viptv.app.features.live.LivePreview
 import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.live.LocalLiveClock
 import org.viptv.app.features.live.LocalLiveEmptyArt
-import org.viptv.app.features.live.TvLivePreview
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.preview.PreviewTvDetails
@@ -124,10 +123,6 @@ class TextOverArtworkContrastTest {
             content = { LivePreview(channel, program, now = 15, phone = true, television = false, scale = 1f, watch = {}, favourite = {}) },
             copy = listOf("LIVE", "101 · BBC One HD", "Evening News", "15 min left"),
             hero = listOf("LIVE", "101 · BBC One HD", "Evening News")),
-        Surface("TV Live", 1920, 1080, television = true,
-            content = { TvLivePreview(channel, program, now = 15, scale = 1f, favorite = null, watch = {}) },
-            copy = listOf("LIVE", "101 · BBC One HD", "Evening News", "15 min left", "OK to watch"),
-            hero = listOf("OK to watch")),
         Surface("phone Live empty", 393, 852, television = false,
             content = { LiveNoSourcePage(false, owner, false, false, {}, {}, {}, {}) },
             copy = emptyLiveCopy, hero = emptyList()),

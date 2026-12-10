@@ -25,7 +25,6 @@ import org.viptv.app.components.withoutLiveTag
 import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LivePreview
 import org.viptv.app.features.live.LiveProgram
-import org.viptv.app.features.live.TvLivePreview
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
@@ -69,7 +68,6 @@ class LiveBadgeTest {
     @Test fun everyLayoutDrawsThatOneBadge() {
         val surfaces = listOf(
             Triple(390 to 260, false, @Composable { LivePreview(channel, program, 15, phone = true, television = false, scale = 1f, watch = {}, favourite = null) }),
-            Triple(1920 to 1080, true, @Composable { TvLivePreview(channel, program, 15, 1f, favorite = null, watch = {}) }),
         )
         for ((size, television, content) in surfaces) {
             val scene = scene(size.first, size.second, television, content)
@@ -89,7 +87,6 @@ class LiveBadgeTest {
         val tagged = channel.copy(card = channel.card.copy(badges = listOf("LIVE", "1080p")))
         val surfaces = listOf(
             Triple(390 to 260, false, @Composable { LivePreview(tagged, program, 15, phone = true, television = false, scale = 1f, watch = {}, favourite = null) }),
-            Triple(1920 to 1080, true, @Composable { TvLivePreview(tagged, program, 15, 1f, favorite = null, watch = {}) }),
         )
         for ((size, television, content) in surfaces) {
             val scene = scene(size.first, size.second, television, content)

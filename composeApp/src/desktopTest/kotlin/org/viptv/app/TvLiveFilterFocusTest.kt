@@ -32,87 +32,45 @@ class TvLiveFilterFocusTest {
         Card(MediaIdentity("one", "live", emptyList()), provider_id = "m3u:1", title = "Fixture news", badges = emptyList()),
         id = "one", connectionId = "m3u:1", programs = listOf(LiveProgram("p1", "Morning news", 0, 180)))
 
-    @Test fun tvGuideUpReachesTheGroupChip() {
-        Page {
-            LiveScreen(listOf(channel()), television = true, start = 0, now = 30, watch = {},
-                groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, favoritesFilter = {})
-        }.use { page ->
-            page.focusGuide()
-            page.press(Key.DirectionUp)
-            assertEquals("Group: All", page.focusedChip(), "Up from the guide reaches the Group chip, not the guide")
-        }
+    private fun screen(search: ((String) -> Unit)? = null, playing: Boolean = false, resumed: () -> Unit = {}): @Composable () -> Unit = {
+        val channel = channel()
+        TvLiveScreen(listOf(channel), 30, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, favoritesFilter = {},
+            searchChanged = search, playing = channel.takeIf { playing }, resume = resumed)
     }
 
-    @Test fun tvGuideUpReachesTheFavouritesChipWhenItIsTheOnlyFilter() {
-        Page {
-            LiveScreen(listOf(channel()), television = true, start = 0, now = 30, watch = {},
-                favoritesFilter = {})
-        }.use { page ->
+    @Test fun upFromTheGuideReachesTheSelectedChipAndDownReturns() {
+        Page(screen()).use { page ->
             page.focusGuide()
             page.press(Key.DirectionUp)
-            assertEquals("Favourites", page.focusedText(), "Up from the guide reaches the only chip")
-        }
-    }
-
-    @Test fun tvGuideUpReachesTheFavouriteActionThroughTheChips() {
-        Page {
-            LiveScreen(listOf(channel()), television = true, start = 0, now = 30, watch = {}, favoriteChanged = {},
-                groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, favoritesFilter = {})
-        }.use { page ->
-            page.focusGuide()
-            page.press(Key.DirectionUp)
-            assertEquals("Group: All", page.focusedChip(), "Up from the guide reaches the chips")
-            page.press(Key.DirectionUp)
-            assertEquals("Favourite channel", page.focusedText(), "Up from the chips reaches the preview's favourite action")
+            assertEquals("All channels", page.focusedChip(), "Up from the first row reaches the selected chip")
             page.press(Key.DirectionRight)
-            assertEquals("OK to watch", page.focusedText(), "Right from the favourite action reaches the watch tile")
+            assertEquals("News", page.focusedChip())
             page.press(Key.DirectionDown)
-            assertEquals("Group: All", page.focusedChip(), "Down from the preview returns to the chips")
-            page.press(Key.DirectionDown)
-            assertEquals("Morning news", page.focusedText(), "Down from the chips returns to the guide")
+            assertEquals("Fixture news, Morning news", page.focusedGrid(), "Down from any chip returns to the guide")
         }
     }
 
-    @Test fun tvGuideUpReachesTheFavouriteActionWithoutChips() {
-        Page {
-            LiveScreen(listOf(channel()), television = true, start = 0, now = 30, watch = {}, favoriteChanged = {})
-        }.use { page ->
+    @Test fun upFromTheChipsReachesThePlayingPreviewWhereOkResumes() {
+        var resumed = 0
+        Page(screen(playing = true, resumed = { resumed++ })).use { page ->
+            page.focusGuide()
+            page.press(Key.DirectionUp); page.press(Key.DirectionUp)
+            assertTrue(page.focusedPreview(), "Up from the chips reaches the playing preview")
+            page.press(Key.Enter)
+            assertEquals(1, resumed, "OK on the preview returns to full screen")
+            page.press(Key.DirectionDown)
+            assertEquals("All channels", page.focusedChip(), "Down from the preview returns to the chips")
+        }
+    }
+
+    @Test fun theRemoteReachesTheChannelSearchAndLeavesItForTheGuide() {
+        Page(screen(search = {})).use { page ->
             page.focusGuide()
             page.press(Key.DirectionUp)
-            assertEquals("Favourite channel", page.focusedText(), "Up from the guide reaches the favourite action when no chip is drawn")
-            page.press(Key.DirectionDown)
-            assertEquals("Morning news", page.focusedText(), "Down returns to the guide")
-        }
-    }
-
-    @Test fun tvChannelRowsReachTheFavouriteAction() {
-        Page {
-            LiveScreen(listOf(channel()), television = true, start = null, now = 30, watch = {}, favoriteChanged = {}, favoritesFilter = {})
-        }.use { page ->
-            page.until("the rows") { page.nodes().any { page.text(it).startsWith("Fixture news") } }
-            page.until("the rows' focus") { page.focusedText()?.startsWith("Fixture news") == true }
-            page.press(Key.DirectionUp)
-            assertEquals("Favourites", page.focusedText(), "Up from the rows reaches the only chip")
-            page.press(Key.DirectionUp)
-            assertEquals("Favourite channel", page.focusedText(), "Up from the chips reaches the favourite action")
-        }
-    }
-
-    @Test fun theRemoteReachesTheChannelSearchAndLeavesItForTheChips() {
-        Page {
-            LiveScreen(listOf(channel()), television = true, start = 0, now = 30, watch = {},
-                groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, favoritesFilter = {},
-                search = "", searchChanged = {})
-        }.use { page ->
-            page.focusGuide()
-            page.press(Key.DirectionUp)
-            assertEquals("Group: All", page.focusedChip(), "Up from the guide reaches the chips")
-            page.press(Key.DirectionLeft)
+            repeat(3) { page.press(Key.DirectionLeft) }
             assertTrue(page.focusedEditor(), "Left from the first chip reaches the channel search field, focused '${page.focusedText()}'")
             page.press(Key.DirectionDown)
-            assertEquals("Group: All", page.focusedChip(), "Down from the field returns to the chips")
-            page.press(Key.DirectionDown)
-            assertEquals("Morning news", page.focusedText(), "and Down from the chips returns to the guide")
+            assertEquals("Fixture news, Morning news", page.focusedGrid(), "Down from the field returns to the guide")
         }
     }
 
@@ -133,9 +91,11 @@ class TvLiveFilterFocusTest {
         fun focusedText() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::text)
         fun focusedEditor() = nodes().any {
             it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.contains(SemanticsActions.SetText) }
-        fun focusedChip() = nodes().firstOrNull {
-            it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList
-        }?.let(::text)
+        private fun focused() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
+        fun focusedChip() = focused()?.takeIf { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }?.let { node ->
+            text(node).ifEmpty { node.children.joinToString(" ", transform = ::text) } }
+        fun focusedGrid() = focused()?.config?.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ")
+        fun focusedPreview() = focused()?.let { node -> flatten(node).any { text(it).startsWith("Playing ·") } } == true
 
         fun until(what: String, condition: () -> Boolean) {
             val deadline = System.nanoTime() + 10_000_000_000L
@@ -144,7 +104,7 @@ class TvLiveFilterFocusTest {
 
         fun focusGuide() {
             until("the guide") { nodes().any { text(it) == "Morning news" } }
-            until("the guide's focus") { focusedText() == "Morning news" }
+            until("the guide's focus") { focusedGrid() == "Fixture news, Morning news" }
         }
 
         // Desktop maps no arrow key to a focus move, so an unconsumed D-pad press has to drive the focus manager.

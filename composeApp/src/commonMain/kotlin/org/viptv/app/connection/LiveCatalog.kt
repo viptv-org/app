@@ -38,6 +38,15 @@ internal fun perChannelLiveGuides(remote: RemoteConnection?, device: LocalConnec
 suspend fun RemoteConnection.liveGuide(profile: String, channel: String): LiveGuide =
     liveCodec.decodeFromJsonElement(call("/api/profiles/${profile.encodeURLPathPart()}/live/${channel.encodeURLPathPart()}/guide"))
 
+suspend fun RemoteConnection.liveGuides(profile: String, channels: List<String>, fromSeconds: Long, toSeconds: Long): List<LiveGuide> {
+    val body = buildJsonObject {
+        putJsonArray("channel_ids") { channels.forEach { add(it) } }
+        put("from", fromSeconds); put("to", toSeconds)
+    }
+    val page = call("/api/profiles/${profile.encodeURLPathPart()}/live/guides", HttpMethod.Post, body).jsonObject
+    return page.getValue("guides").jsonArray.map { liveCodec.decodeFromJsonElement(it) }
+}
+
 suspend fun RemoteConnection.liveSources(profile: String, channel: String): List<SourceCandidate> {
     val page = call("/api/profiles/${profile.encodeURLPathPart()}/live/${channel.encodeURLPathPart()}/sources",
         HttpMethod.Post, buildJsonObject {}).jsonObject

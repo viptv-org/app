@@ -42,7 +42,6 @@ class FireTvDensityTest {
         "TvFilterBarTest" to 1,
         "TvGatewaySettingsFocusTest" to 1,
         "TvGuideChannelLabelTest" to 2,
-        "TvGuideRowBoundsTest" to 1,
         "TvHeroParkTest" to 1,
         "TvHeroResumeBarTest" to 1,
         "TvHistoryCorrectionFocusTest" to 1,

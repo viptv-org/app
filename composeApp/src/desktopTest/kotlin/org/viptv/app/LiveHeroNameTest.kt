@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.Density
 import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LivePreview
 import org.viptv.app.features.live.LiveProgram
-import org.viptv.app.features.live.TvLivePreview
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
@@ -45,36 +44,6 @@ class LiveHeroNameTest {
             assertTrue(texts.any { it == "Morning news" }, "the programme title is the headline: $texts")
             assertEquals(1, occurrences(texts, "LAT | Animal Planet HD"), "the channel name stays in the eyebrow: $texts")
         } finally { scene.close() }
-    }
-
-    @Test fun tvHeroPrintsTheChannelNameOnceWhenNoProgrammeIsScheduled() {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                TvLivePreview(channel(), null, null, 1f, favorite = {}, watch = {})
-            } }
-        }
-        try {
-            assertEquals(1, occurrences(texts(scene), "LAT | Animal Planet HD"), "the hero names the channel in its eyebrow only: ${texts(scene)}")
-        } finally { scene.close() }
-    }
-
-    @Test fun tvHeroKeepsTheFavoriteAndArtworkInPlaceWhenTheHeadlineIsAbsent() {
-        val noProgramme = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                TvLivePreview(channel(), null, null, 1f, favorite = {}, watch = {})
-            } }
-        }
-        val withProgramme = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                TvLivePreview(channel(), LiveProgram("p1", "Morning news", 0, 180), 30, 1f, favorite = {}, watch = {})
-            } }
-        }
-        try {
-            assertEquals(bounds(noProgramme, "Favourite channel").top, bounds(withProgramme, "Favourite channel").top, 1f,
-                "the favourite stays put when the headline is omitted")
-            assertEquals(bounds(noProgramme, "OK to watch").top, bounds(withProgramme, "OK to watch").top, 1f,
-                "the artwork stays put when the headline is omitted")
-        } finally { noProgramme.close(); withProgramme.close() }
     }
 
     private fun channel() = LiveChannel(

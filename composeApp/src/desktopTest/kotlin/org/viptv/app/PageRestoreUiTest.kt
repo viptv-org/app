@@ -322,13 +322,14 @@ class PageRestoreUiTest {
         val visiting = mutableStateOf(true)
         var focusManager: FocusManager? = null
         var opened: LiveChannel? = null
+        val recent = mutableStateOf(emptyList<String>())
         val scene = page(1920, 1080, visiting, television = true) {
             focusManager = LocalFocusManager.current
-            LiveScreen(channels.value, true, 0, 30, { opened = it })
+            LiveScreen(channels.value, true, 0, 30, { opened = it; recent.value = listOf(it.id) }, recent = recent.value)
         }
         try {
             frames(scene)
-            focusOn(scene, "Show 01")
+            assertEquals("Show 01", focusedTitle(scene), "the guide takes the remote's focus on entry")
             repeat(6) { move(scene, Key.DirectionDown, FocusDirection.Down, focusManager) }
             val title = requireNotNull(focusedTitle(scene)) { "the remote is on a guide cell" }
             ok(scene)

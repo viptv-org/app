@@ -83,18 +83,6 @@ class LiveGuideSliverCellsTest {
         Card(MediaIdentity("one", "live", emptyList()), provider_id = "m3u:1", title = "Fixture news", badges = emptyList()),
         id = "one", connectionId = "m3u:1", programs = programs)
 
-    @Test fun tvGuideFocusOnlyRestsOnVisiblePrograms() {
-        Page { LiveScreen(listOf(channel(sliverGuide)), television = true, start = 0, now = 30, watch = {}) }.use { page ->
-            page.focus("Started earlier")
-            val cells = page.cells(setOf("Started earlier", "Afternoon"))
-            assertEquals(2, cells.size, "only the programs wide enough to read are cells")
-            assertTrue(cells.all { it.boundsInRoot.width >= 100f }, "cells stay wide: " + cells.map { it.boundsInRoot.width })
-            page.press(Key.DirectionRight)
-            assertEquals("Afternoon", page.text(assertNotNull(page.focused())))
-            assertTrue(page.nodes().none { page.text(it).startsWith("Filler") }, "sliver programs are merged away, not rendered")
-        }
-    }
-
     @Test fun desktopGuideShowsNoSliverCells() {
         Page(1200, 800, television = false) {
             LiveScreen(listOf(channel(sliverGuide)), television = false, start = 0, now = 30, watch = {})

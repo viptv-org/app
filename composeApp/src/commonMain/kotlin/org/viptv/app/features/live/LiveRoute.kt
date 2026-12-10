@@ -15,10 +15,13 @@ import org.viptv.engine.wire.Availability
 internal fun LiveRoute(state: ApplicationState, controller: ApplicationController, television: Boolean) {
     var clock by remember { mutableStateOf(liveClock()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); clock = liveClock() } }
-    val channels = state.livePage?.channels.orEmpty().map { channel ->
-        LiveChannel(channel.card, category = channel.group_name, id = channel.id, connectionId = channel.connection_id, groupId = channel.group_id, favorite = state.isLiveFavorite(channel.id),
+    val channels = state.livePage?.channels.orEmpty().mapIndexed { index, channel ->
+        LiveChannel(channel.card, number = (channel.number.takeIf { it > 0 } ?: (index + 1L)).toString(), category = channel.group_name, id = channel.id,
+            connectionId = channel.connection_id, groupId = channel.group_id, favorite = state.isLiveFavorite(channel.id),
+            emptySlot = liveEmptyEventSlot(channel.card.title) || state.liveGuides[channel.id]?.reason == LiveNothingScheduled,
             programs = state.liveGuides[channel.id]?.programs.orEmpty().map { program ->
-                LiveProgram(program.id, program.title, clock.minute(program.start_millis), clock.minute(program.end_millis), program.description)
+                val (title, flag) = liveProgrammeFlag(program.title)
+                LiveProgram(program.id, title, clock.minute(program.start_millis), clock.minute(program.end_millis), program.description, flag = flag)
             })
     }
     val search = state.liveQuery.search.orEmpty()
@@ -59,7 +62,8 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 noChannelsReason = emptyReason,
                 noChannelsRetry = retry, sourceIntegrations = if (mayManageSources) ({ controller.openLiveSetup(LiveSourceIntegrationsSection) }) else null,
                 statusNotice = notice, noticeRetry = retry, pageError = state.livePageError,
-                search = search, searchChanged = controller::searchLive)
+                search = search, searchChanged = controller::searchLive, recent = state.liveRecent,
+                guidesWanted = { rows -> controller.loadLiveGuides(rows.map { it.id }) })
             if (state.busy || state.liveGuideLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
         }
     }
