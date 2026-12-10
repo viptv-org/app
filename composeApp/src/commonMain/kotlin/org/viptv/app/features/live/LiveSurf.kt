@@ -54,7 +54,8 @@ class LiveSurf(private val scope: CoroutineScope, private val openSources: (Live
         view = LiveSurfView()
     }
 
-    fun owns(card: org.viptv.engine.wire.Card?): Boolean = playing != null && card != null && ring.any { it.channel.card == card }
+    fun owns(card: org.viptv.engine.wire.Card?): Boolean = playing != null && card != null &&
+        (ring.any { it.channel.card == card } || recents.any { it.channel.card == card })
 
     fun unplayable(id: String) {
         val channel = playing?.takeIf { it.id == id } ?: return
@@ -75,8 +76,9 @@ class LiveSurf(private val scope: CoroutineScope, private val openSources: (Live
         settle = scope.launch { delay(SurfSettleMillis); commit(target, keyed = false) }
     }
 
-    fun choose(id: String): Boolean {
-        val target = ring.firstOrNull { it.id == id } ?: return false
+    fun choose(id: String, channels: List<LiveSurfChannel>): Boolean {
+        val target = channels.firstOrNull { it.id == id } ?: return false
+        ring = channels
         clearEntry()
         commit(target)
         return true
