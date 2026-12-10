@@ -169,6 +169,7 @@ data class ApplicationState(
     val sourceTitle: Card? = null,
     val sourcesStartOver: Boolean = false,
     val sourceReturnScreen: Screen = Screen.Home,
+    val playerReturn: Screen = Screen.Home,
     val sources: List<SourceCandidate> = emptyList(),
     val sourceProducers: List<org.viptv.app.connection.SourceProducerOutcome> = emptyList(),
     val sourceGroups: org.viptv.app.connection.SourceGroups = org.viptv.app.connection.SourceGroups(),

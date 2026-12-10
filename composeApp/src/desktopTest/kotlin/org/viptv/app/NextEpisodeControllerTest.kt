@@ -120,7 +120,7 @@ class NextEpisodeControllerTest {
             controller.loadNextEpisode(); val pending = controller.nextEpisodeJob!!; withTimeout(2_000) { started.await() }
             controller.closePlayer(); withTimeout(2_000) { pending.join() }
             assertNull(controller.state.value.nextEpisode); assertFalse(controller.state.value.nextEpisodeLoading)
-            assertEquals(Screen.Sources, controller.state.value.screen)
+            assertEquals(Screen.Home, controller.state.value.screen)
         } finally { controller.cancelNextEpisode(); lane.cancel(); remote.close() }
     }
     @Test fun theNextButtonStillResolvesFromTheEpisodesListWhenTheContinuationIsUnavailable() = runBlocking<Unit> {

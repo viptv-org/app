@@ -96,6 +96,7 @@ fun ApplicationController.playEpisode(card: Card) {
         state.nextEpisode?.let { cardLookupKey(it) == cardLookupKey(card) } == true &&
         state.sourceTitle?.let { validNextEpisode(it, card) } == true
     if (successor) saveLeavingProgress(acceptedNext = true)
+    if (state.screen == Screen.Player) updateState { it.withoutPickerReturn() }
     if (download != null) { playDownload(download); return }
     if (successor && asksForSource(card, state)) { closePlayer(); chooseSource(card); return }
     if (startPreparedNextEpisode(card)) return

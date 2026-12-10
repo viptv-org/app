@@ -167,7 +167,6 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val seriesMemory = mutableMapOf<SeriesMemoryKey, SeriesMemory>()
     internal val fillerCache = mutableMapOf<String, Map<Long, org.viptv.app.connection.FillerKind>>()
     internal var episodeFillerJob: Job? = null
-    internal var downloadReturn: Screen? = null
     internal var downloadWatchNoted: Any? = null
     internal val offlineProgressGate = Mutex()
     @Volatile internal var offlineStart = false
@@ -235,7 +234,7 @@ private class RunClaim(val prior: Job?, val generation: Long, val job: Job)
 // A write built from a snapshot drops whatever another coroutine published in between, so every state change publishes atomically.
 internal fun ApplicationController.updateState(change: (ApplicationState) -> ApplicationState) {
     mutable.update { before ->
-        val changed = change(before)
+        val changed = change(before).keepingPlaybackReturns(before)
         val startup = startupProgress(changed.startup, changed.startupSignals(startupBuffered, presentedPlayback))
         val after = if (startup == changed.startup) changed else changed.copy(startup = startup)
         if (startup == null) startupBuffered = null
