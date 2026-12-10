@@ -1,5 +1,7 @@
 package org.viptv.app.features.live
 
+import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +46,7 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
                 .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             if (program == null || liveFraming(program, now) == LiveFraming.OnAir) LiveBadge() else Spacer(Modifier.height(19.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 12.sp, color = Palette.secondary)
+                Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 12.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 (program?.title ?: channel.card.subtitle)?.let {
                     Text(it, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
@@ -62,7 +64,8 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
         if (art != null) AsyncImage(art, channel.name, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 14.sp, color = Palette.secondary)
+            Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 14.sp, color = Palette.secondary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             (program?.title ?: channel.card.subtitle)?.let {
                 Text(it, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
             }

@@ -1,5 +1,7 @@
 package org.viptv.app.features.live
 
+import androidx.compose.ui.text.style.TextOverflow
+
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
@@ -72,7 +74,8 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                             .background(Palette.surface).pointerClickable(shape = RoundedCornerShape(8.dp)) { restore.mark(key, index); watch(channel) }.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             channel.number?.let { Text(it, fontSize = 12.sp, color = Palette.secondary) }
-                            Text(channel.name, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(channel.name, Modifier.weight(1f, fill = false), fontSize = 14.sp, lineHeight = 18.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Box(Modifier.weight(1f).heightIn(min = rowHeight).clipToBounds()) {
                             slots.forEachIndexed { position, slot ->
