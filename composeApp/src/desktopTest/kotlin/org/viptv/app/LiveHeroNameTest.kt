@@ -25,7 +25,7 @@ class LiveHeroNameTest {
     @Test fun desktopHeroPrintsTheChannelNameOnceWhenNoProgrammeIsScheduled() {
         val scene = ImageComposeScene(1200, 800, Density(1f)) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                LivePreview(channel(), null, null, phone = false, television = false, scale = 1f, watch = {}, favourite = null)
+                LivePreview(channel(), null, null, phone = false, watch = {}, favourite = null)
             } }
         }
         try {
@@ -36,7 +36,7 @@ class LiveHeroNameTest {
     @Test fun desktopHeroShowsTheProgrammeAsTheHeadline() {
         val scene = ImageComposeScene(1200, 800, Density(1f)) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                LivePreview(channel(), LiveProgram("p1", "Morning news", 0, 180), 30, phone = false, television = false, scale = 1f, watch = {}, favourite = null)
+                LivePreview(channel(), LiveProgram("p1", "Morning news", 0, 180), 30, phone = false, watch = {}, favourite = null)
             } }
         }
         try {

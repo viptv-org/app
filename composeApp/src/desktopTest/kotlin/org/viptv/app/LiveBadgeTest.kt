@@ -67,7 +67,7 @@ class LiveBadgeTest {
 
     @Test fun everyLayoutDrawsThatOneBadge() {
         val surfaces = listOf(
-            Triple(390 to 260, false, @Composable { LivePreview(channel, program, 15, phone = true, television = false, scale = 1f, watch = {}, favourite = null) }),
+            Triple(390 to 260, false, @Composable { LivePreview(channel, program, 15, phone = true, watch = {}, favourite = null) }),
         )
         for ((size, television, content) in surfaces) {
             val scene = scene(size.first, size.second, television, content)
@@ -86,7 +86,7 @@ class LiveBadgeTest {
     @Test fun aCardLiveTagDoesNotSayLiveTwiceBesideTheBadge() {
         val tagged = channel.copy(card = channel.card.copy(badges = listOf("LIVE", "1080p")))
         val surfaces = listOf(
-            Triple(390 to 260, false, @Composable { LivePreview(tagged, program, 15, phone = true, television = false, scale = 1f, watch = {}, favourite = null) }),
+            Triple(390 to 260, false, @Composable { LivePreview(tagged, program, 15, phone = true, watch = {}, favourite = null) }),
         )
         for ((size, television, content) in surfaces) {
             val scene = scene(size.first, size.second, television, content)

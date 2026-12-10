@@ -60,7 +60,7 @@ class LiveChannelEmblemTest {
         val scene = ImageComposeScene(390, 400, Density(1f)) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ConfigureImageLoading()
-                LivePreview(channel, null, null, phone = true, television = false, scale = 1f, watch = {}, favourite = null)
+                LivePreview(channel, null, null, phone = true, watch = {}, favourite = null)
             } }
         }
         try {

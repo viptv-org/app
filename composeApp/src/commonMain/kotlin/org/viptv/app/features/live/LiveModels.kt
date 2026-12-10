@@ -90,12 +90,12 @@ internal fun liveChannelMonogram(title: String): String? {
     }
 }
 
-internal fun liveProgramPadding(television: Boolean, scale: Float) = (if (television) 18 else 12).dp * scale
+private val liveProgramPadding = 12.dp
 
 private val liveProgramLabelWidth = 32.dp
 
-internal fun liveGuideMinimumMinutes(television: Boolean, scale: Float, minuteWidth: Dp, gap: Dp): Int =
-    ceil((liveProgramPadding(television, scale) * 2 + liveProgramLabelWidth * scale + gap) / minuteWidth).toInt().coerceAtLeast(1)
+internal fun liveGuideMinimumMinutes(minuteWidth: Dp, gap: Dp): Int =
+    ceil((liveProgramPadding * 2 + liveProgramLabelWidth + gap) / minuteWidth).toInt().coerceAtLeast(1)
 
 internal data class LiveGuideSlot(val program: LiveProgram, val begin: Int, val end: Int)
 

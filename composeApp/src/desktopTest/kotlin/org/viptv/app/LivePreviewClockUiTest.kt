@@ -40,7 +40,7 @@ class LivePreviewClockUiTest {
         }
 
     private fun phone(name: String, program: LiveProgram, now: Int): List<String> {
-        val scene = scene(390, 400, false) { LivePreview(channel(), program, now, phone = true, television = false, scale = 1f, watch = {}, favourite = null) }
+        val scene = scene(390, 400, false) { LivePreview(channel(), program, now, phone = true, watch = {}, favourite = null) }
         return try {
             frames(scene)
             capture(scene, "phone-390-$name")
@@ -96,7 +96,7 @@ class LivePreviewClockUiTest {
             Case("on-air", program("Evening News", 0, 30), 15, " · 15 min left"),
             Case("upcoming", program("The Late Show", 90, 150), 0, " · 60 min"),
             Case("ended", program("Evening News", 0, 30), 60, " · Ended"))) {
-            val scene = scene(1280, 420, false) { LivePreview(channel(), case.program, case.now, phone = false, television = false, scale = 1f, watch = {}, favourite = null) }
+            val scene = scene(1280, 420, false) { LivePreview(channel(), case.program, case.now, phone = false, watch = {}, favourite = null) }
             try {
                 frames(scene)
                 assertTrue(texts(scene).any { it.endsWith(case.expected) }, "${case.name} preview ends its range line with ${case.expected}")
@@ -106,7 +106,7 @@ class LivePreviewClockUiTest {
     }
 
     private fun phoneScene(title: String, start: Int, end: Int, now: Int) =
-        scene(390, 400, false) { LivePreview(channel(), program(title, start, end), now, phone = true, television = false, scale = 1f, watch = {}, favourite = null) }
+        scene(390, 400, false) { LivePreview(channel(), program(title, start, end), now, phone = true, watch = {}, favourite = null) }
 
     private fun progressBars(scene: ImageComposeScene) = try { frames(scene); nodes(scene).any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null } }
         finally { scene.close() }
