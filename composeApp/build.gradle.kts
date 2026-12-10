@@ -124,6 +124,12 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     systemProperty("viptv.disableImageDiskCache", "true")
 }
 
+tasks.register("resolveDesktopTestRuntimeClasspath") {
+    val runtime = files(configurations.named("desktopTestRuntimeClasspath"))
+    inputs.files(runtime).withNormalizer(ClasspathNormalizer::class)
+    doLast { check(!runtime.isEmpty) }
+}
+
 val hostPlatform = "${System.getProperty("os.name")}:${System.getProperty("os.arch")}"
 
 val mpvFingerprint = providers.exec {
