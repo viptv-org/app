@@ -72,7 +72,7 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                             .background(Palette.surface).pointerClickable(shape = RoundedCornerShape(8.dp)) { restore.mark(key, index); watch(channel) }.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             channel.number?.let { Text(it, fontSize = 12.sp, color = Palette.secondary) }
-                            Text(channel.card.title, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(channel.name, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                         Box(Modifier.weight(1f).heightIn(min = rowHeight).clipToBounds()) {
                             slots.forEachIndexed { position, slot ->

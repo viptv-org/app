@@ -28,13 +28,14 @@ class TvLiveGridUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private fun channel(id: String, number: String, name: String, detail: String, vararg programs: LiveProgram) =
+    private fun channel(id: String, number: String, name: String, detail: String, vararg programs: LiveProgram, displayName: String? = null) =
         LiveChannel(Card(MediaIdentity(id, "live", emptyList()), provider_id = "xtream:1", title = name, badges = emptyList()),
-            number = number, category = detail, programs = programs.toList(), id = id)
+            number = number, category = detail, programs = programs.toList(), id = id, displayName = displayName)
 
     private val rows = listOf(
-        channel("cbs", "3625", "CBS News", "News", LiveProgram("daily", "The Daily Report", -30, 30), LiveProgram("evening", "CBS Evening News", 30, 60)),
-        channel("msg", "3760", "MSG Sportsnet 2", "Sports"),
+        channel("cbs", "3625", "US (CBS 3625) | CBS News", "News", LiveProgram("daily", "The Daily Report", -30, 30), LiveProgram("evening", "CBS Evening News", 30, 60),
+            displayName = "CBS News"),
+        channel("msg", "3760", "MSG Sportsnet 2", "Sports", displayName = " "),
         channel("nesn", "3778", "NESN", "PWHL Boston", LiveProgram("fame", "Outside the Fame", 0, 30),
             LiveProgram("pwhl", "PWHL Hockey : Seattle Torrent at San Jose Sea Lions", 30, 180, flag = "LIVE")),
         channel("slot", "8221", "FloSports 517", "FloSports event").copy(emptySlot = true),
@@ -80,6 +81,12 @@ class TvLiveGridUiTest {
         assertTrue("Nothing scheduled" in texts, "an empty event slot says so without the dot")
         assertTrue(texts.none { it.contains("Program information unavailable") })
         assertTrue(texts.containsAll(listOf("Favourites", "Recent", "All channels")))
+    }
+
+    @Test fun rowsShowTheServerDisplayNameAndFallBackToTheRawTitle() = run {
+        val texts = texts(scene)
+        assertTrue("CBS News" in texts && texts.none { it.contains("US (CBS 3625)") }, "the display name replaces the raw title: $texts")
+        assertTrue("NESN" in texts && "MSG Sportsnet 2" in texts, "a missing or blank display name falls back to the raw title: $texts")
     }
 
     @Test fun eachKeyShowsItsResultInTheNextFrame() = run {

@@ -38,13 +38,13 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     val favoritePending = mutations.isPending(favoriteTarget)
     if (phone) {
         Box(Modifier.fillMaxWidth().heightIn(min = 196.dp).pointerClickable(onClick = watch).clip(RoundedCornerShape(12.dp)).background(Palette.surface)) {
-            if (art != null) AsyncImage(art, channel.card.title, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            if (art != null) AsyncImage(art, channel.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
             Box(Modifier.matchParentSize().background(Scrim.phoneLivePreview))
             Column(Modifier.fillMaxWidth().heightIn(min = 196.dp)
                 .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             if (program == null || liveFraming(program, now) == LiveFraming.OnAir) LiveBadge() else Spacer(Modifier.height(19.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(listOfNotNull(channel.number, channel.card.title).joinToString(" · "), fontSize = 12.sp, color = Palette.secondary)
+                Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 12.sp, color = Palette.secondary)
                 (program?.title ?: channel.card.subtitle)?.let {
                     Text(it, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
@@ -60,9 +60,9 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
     val imageWidth = (maxWidth * 0.4f).coerceAtMost(480.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (art != null) AsyncImage(art, channel.card.title, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        if (art != null) AsyncImage(art, channel.name, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(listOfNotNull(channel.number, channel.card.title).joinToString(" · "), fontSize = 14.sp, color = Palette.secondary)
+            Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 14.sp, color = Palette.secondary)
             (program?.title ?: channel.card.subtitle)?.let {
                 Text(it, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
             }

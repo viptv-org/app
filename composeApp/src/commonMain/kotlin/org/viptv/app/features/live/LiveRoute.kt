@@ -22,7 +22,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
     val channels = state.livePage?.channels.orEmpty().mapIndexed { index, channel ->
         LiveChannel(channel.card, number = (channel.number.takeIf { it > 0 } ?: (index + 1L)).toString(), category = channel.group_name, id = channel.id,
             connectionId = channel.connection_id, groupId = channel.group_id, favorite = state.isLiveFavorite(channel.id),
-            emptySlot = liveEmptyEventSlot(channel.card.title) || state.liveGuides[channel.id]?.reason == LiveNothingScheduled,
+            emptySlot = liveEmptyEventSlot(channel.card.title) || state.liveGuides[channel.id]?.reason == LiveNothingScheduled, displayName = channel.display_name,
             programs = state.liveGuides[channel.id]?.programs.orEmpty().map { program ->
                 val (title, flag) = liveProgrammeFlag(program.title)
                 LiveProgram(program.id, title, clock.minute(program.start_millis), clock.minute(program.end_millis), program.description, flag = flag)
@@ -68,7 +68,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 noChannelsReason = emptyReason,
                 noChannelsRetry = retry, sourceIntegrations = if (mayManageSources) ({ controller.openLiveSetup(LiveSourceIntegrationsSection) }) else null,
                 statusNotice = notice, noticeRetry = retry, pageError = state.livePageError,
-                search = search, searchChanged = controller::searchLive, recent = state.liveRecent,
+                search = search, searchChanged = controller::searchLive, recent = state.selectedProfile?.let(controller.sourceMemory::recentChannels).orEmpty(),
                 guidesWanted = { rows -> controller.loadLiveGuides(rows.map { it.id }) },
                 playing = player?.let { guide -> channels.find { it.id == guide.playing } },
                 video = player?.let { guide -> { modifier -> Box(modifier.onGloballyPositioned(guide.window)) } },

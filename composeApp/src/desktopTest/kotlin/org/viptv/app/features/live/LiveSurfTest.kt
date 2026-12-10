@@ -16,8 +16,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-internal fun surfChannel(number: Long, name: String = "Channel $number", group: String? = "Sports") = LiveSurfChannel(
-    LiveChannel("ch-$number", "conn", Card(MediaIdentity("ch-$number", "channel", emptyList()), provider_id = "conn", title = name, badges = emptyList()), group_name = group),
+internal fun surfChannel(number: Long, name: String = "Channel $number", group: String? = "Sports", displayName: String? = null) = LiveSurfChannel(
+    LiveChannel("ch-$number", "conn", Card(MediaIdentity("ch-$number", "channel", emptyList()), provider_id = "conn", title = name, badges = emptyList()), group_name = group,
+        display_name = displayName),
     number)
 
 internal val surfRing = listOf(surfChannel(3625, "CBS News", "News")) + (3626L..3630L).map { surfChannel(it) } +
@@ -32,6 +33,13 @@ class LiveSurfTest {
     }
 
     private fun TestScope.rig(from: Long = 3625): Rig = Rig(this).also { it.surf.start(surfRing, "ch-$from") }
+
+    @Test fun theSurfNameIsTheDisplayNameWithTheRawTitleAsFallback() {
+        assertEquals("ESPN+ 145 · Bethesda vs. Sacramento State", surfChannel(145, "US (ESPN+ 145) | Bethesda vs. Sacramento State Dec 09 10:00PM ET",
+            displayName = "ESPN+ 145 · Bethesda vs. Sacramento State").name)
+        assertEquals("FloSports 802", surfChannel(802, "FloSports 802").name)
+        assertEquals("FloSports 802", surfChannel(802, "FloSports 802", displayName = "  ").name)
+    }
 
     @Test fun fiveQuickChannelUpsShowFiveBannersAndOpenOneStreamForTheFifth() = runTest {
         val rig = rig()

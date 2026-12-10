@@ -130,8 +130,8 @@ fun ApplicationController.playLive(channel: String) = run {
     val operation = generation
     liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
     val card = mutable.value.livePage?.channels?.find { it.id == channel }?.card ?: throw LocalFailure("Choose an available channel first.")
-    updateState { next -> next.copy(liveRecent = (listOf(channel) + next.liveRecent.filterNot { it == channel }).take(LiveRecentLimit)) }
     val profile = requireNotNull(mutable.value.selectedProfile)
+    sourceMemory.rememberChannel(profile, channel)
     cancelDetailSourcePreview()
     sourcesDiscoveryComplete = false
     updateState { next -> next.copy(screen = Screen.Sources, sourceReturnScreen = Screen.Live, detail = null, sourceTitle = card, sources = emptyList(), sourceProducers = emptyList(), sourceGroups = org.viptv.app.connection.SourceGroups(), findingSources = true, liveGuideLoading = false, sourcesForDownload = false) }
