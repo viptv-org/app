@@ -1,5 +1,8 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.frameDelay
+import androidx.compose.ui.platform.LocalDensity
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -32,7 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.Font
 import org.viptv.app.components.FavouriteStar
 import org.viptv.app.components.ListEndFooter
@@ -208,7 +210,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
     val row = state.row(rows)
     val top = state.firstRow(rows)
     LaunchedEffect(top, rows) {
-        delay(300)
+        frameDelay(300)
         guidesWanted(rows.subList(maxOf(0, top - state.visible), minOf(rows.size, top + 2 * state.visible)))
     }
     LaunchedEffect(top, rows.size, busy) { if (!busy && pageError == null && more != null && top + 2 * state.visible >= rows.size) more() }
@@ -250,7 +252,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val gridWidth = maxWidth - channelWidth - gap
         val unit = gridWidth / LiveGridSpan
         val rowHeight = TvGuideRowHeight * scale
-        val ruler = TvGuideRulerHeight * scale
+        val ruler = maxOf(TvGuideRulerHeight * scale, with(LocalDensity.current) { (26 * scale).sp.toDp() })
         val fits = ((maxHeight - ruler + gap) / (rowHeight + gap)).toInt().coerceAtLeast(1)
         SideEffect { state.visible = fits }
         val window = state.focus.window

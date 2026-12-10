@@ -54,7 +54,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         detail?.item?.takeIf { sameLookupIdentity(it.identity, parent) }?.title
             ?: state.downloads.firstOrNull { it.card.parent_identity == parent }?.seriesTitle
     }
-    val surf = controller.liveSurf.takeIf { !phone && it.playing?.channel?.card?.let { card -> card == state.sourceTitle } == true }
+    val surf = controller.liveSurf.takeIf { !phone && it.owns(state.sourceTitle) }
     val latestSurf by rememberUpdatedState(surf)
     val surfBack = remember(backChanged) { { handler: (() -> Unit)? -> backChanged(handler?.let { back -> { if (latestSurf?.clearEntry() != true) back() } }) } }
     val guideable = television && surf?.playing != null
