@@ -24,8 +24,10 @@ import androidx.compose.ui.unit.Dp
 import kotlin.math.ceil
 import org.viptv.engine.wire.Card
 
+internal const val NextEpisodeCountdownSeconds = 3
+
 @Stable
-internal class NextEpisodeCountdown(private val totalMillis: Long = 10_000) {
+internal class NextEpisodeCountdown(private val totalMillis: Long = NextEpisodeCountdownSeconds * 1_000L) {
     private val totalSeconds = ceil(totalMillis / 1000.0).toInt()
     var secondsLeft by mutableIntStateOf(totalSeconds)
         private set
