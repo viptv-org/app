@@ -100,7 +100,6 @@ class TvChannelSurfUiTest {
             assertTrue("No channel 377" in player.texts(), "${player.texts()}")
             player.press(Key.Escape)
             player.frames(1)
-            player.frames(1)
             assertFalse("377–" in player.texts())
             player.settle(5_000)
             assertEquals(emptyList(), player.tuned)
