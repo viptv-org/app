@@ -23,11 +23,19 @@ import platform.objc.method_getImplementation
 import platform.objc.objc_lookUpClass
 import platform.objc.sel_registerName
 
+private data class IosVideoCodec(
+    val codec: String,
+    val type: UInt,
+    val maxHeight: Int?,
+    val tenBit: Boolean = false,
+    val maxLevel: Int? = null,
+)
+
 private val VIDEO_CODECS = listOf(
-    "avc" to kCMVideoCodecType_H264,
-    "hevc" to kCMVideoCodecType_HEVC,
-    "av1" to kCMVideoCodecType_AV1,
-    "vp9" to kCMVideoCodecType_VP9,
+    IosVideoCodec("avc", kCMVideoCodecType_H264, maxHeight = 2160, tenBit = false, maxLevel = 51),
+    IosVideoCodec("hevc", kCMVideoCodecType_HEVC, maxHeight = 2160, tenBit = true, maxLevel = 153),
+    IosVideoCodec("av1", kCMVideoCodecType_AV1, maxHeight = 2160, tenBit = true),
+    IosVideoCodec("vp9", kCMVideoCodecType_VP9, maxHeight = null),
 )
 
 private val DISPLAY_HDR = listOf(
@@ -36,12 +44,23 @@ private val DISPLAY_HDR = listOf(
     "dv" to AVPlayerHDRModeDolbyVision,
 )
 
+private val IOS_AUDIO_CODECS = listOf(
+    AudioCodecSupport("aac", DecodeSupport.SUPPORTED),
+    AudioCodecSupport("ac3", DecodeSupport.SUPPORTED),
+    AudioCodecSupport("eac3", DecodeSupport.SUPPORTED),
+)
+
 internal actual suspend fun platformDeviceCapability(): DeviceCapability = DeviceCapability(
-    videoCodecs = VIDEO_CODECS.map { (codec, type) ->
-        VideoCodecSupport(codec, if (VTIsHardwareDecodeSupported(type)) DecodeSupport.SUPPORTED else DecodeSupport.UNSUPPORTED)
+    videoCodecs = VIDEO_CODECS.map { spec ->
+        if (VTIsHardwareDecodeSupported(spec.type)) {
+            VideoCodecSupport(spec.codec, DecodeSupport.SUPPORTED, spec.maxHeight, spec.tenBit, spec.maxLevel)
+        } else {
+            VideoCodecSupport(spec.codec, DecodeSupport.UNSUPPORTED)
+        }
     },
     dolbyVision = if (VTIsHardwareDecodeSupported(kCMVideoCodecType_DolbyVisionHEVC)) DecodeSupport.SUPPORTED else DecodeSupport.UNSUPPORTED,
     displayHdr = displayHdrSupport(),
+    audioCodecs = IOS_AUDIO_CODECS,
 )
 
 private fun displayHdrSupport(): List<HdrSupport> {

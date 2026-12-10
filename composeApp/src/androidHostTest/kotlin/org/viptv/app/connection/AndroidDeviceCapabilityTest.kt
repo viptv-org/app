@@ -1,11 +1,26 @@
 package org.viptv.app.connection
 
 import android.media.AudioFormat
+import android.media.MediaCodecInfo
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class AndroidDeviceCapabilityTest {
+    private fun profileLevel(profile: Int, level: Int): MediaCodecInfo.CodecProfileLevel =
+        MediaCodecInfo.CodecProfileLevel().apply {
+            this.profile = profile
+            this.level = level
+        }
+
     @Test fun videoCodecsReportHardwareHeightsAndMissingDecodersAsUnsupported() {
         val facts = listOf(
             DecoderFact("video/avc", hardware = true, maxHeight = 1080),
@@ -20,6 +35,95 @@ class AndroidDeviceCapabilityTest {
         ), videoCodecSupports(facts))
         assertEquals(VideoCodecSupport("avc", DecodeSupport.SUPPORTED), videoCodecSupports(
             listOf(DecoderFact("video/avc", hardware = false, maxHeight = null))).first())
+    }
+
+    @Test fun hardwareProfileLevelsPopulateTenBitAndMaxLevel() {
+        assertEquals(true to 153, profileLevelFacts("video/hevc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain, MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel5),
+            profileLevel(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10, MediaCodecInfo.CodecProfileLevel.HEVCHighTierLevel51),
+        )))
+        assertEquals(true to 150, profileLevelFacts("video/hevc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10, MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel5),
+        )))
+        assertEquals(true to 123, profileLevelFacts("video/hevc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus, MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel41),
+        )))
+        assertEquals(false to 120, profileLevelFacts("video/hevc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain, MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel4),
+        )))
+        assertEquals(false to 51, profileLevelFacts("video/avc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh, MediaCodecInfo.CodecProfileLevel.AVCLevel51),
+        )))
+        assertEquals(false to 42, profileLevelFacts("video/avc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh, MediaCodecInfo.CodecProfileLevel.AVCLevel42),
+        )))
+        assertEquals(false to 41, profileLevelFacts("video/avc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh, MediaCodecInfo.CodecProfileLevel.AVCLevel41),
+        )))
+        assertEquals(false to 40, profileLevelFacts("video/avc", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.AVCProfileHigh, MediaCodecInfo.CodecProfileLevel.AVCLevel4),
+        )))
+        assertEquals(true to null, profileLevelFacts("video/x-vnd.on2.vp9", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.VP9Profile2, 0),
+        )))
+        assertEquals(true to null, profileLevelFacts("video/x-vnd.on2.vp9", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR, 0),
+        )))
+        assertEquals(true to null, profileLevelFacts("video/av01", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10, 0),
+        )))
+        assertEquals(true to null, profileLevelFacts("video/av01", arrayOf(
+            profileLevel(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10, 0),
+        )))
+    }
+
+    @Test fun videoCodecSupportsAggregatesHardwareTenBitAndMaxLevelAndIgnoresSoftware() {
+        val facts = listOf(
+            DecoderFact("video/avc", hardware = true, maxHeight = 1080, tenBit = false, maxLevel = 41),
+            DecoderFact("video/hevc", hardware = true, maxHeight = 2160, tenBit = true, maxLevel = 153),
+            DecoderFact("video/hevc", hardware = false, maxHeight = 2160, tenBit = true, maxLevel = 186),
+            DecoderFact("video/av01", hardware = false, maxHeight = 2160, tenBit = true, maxLevel = null),
+            DecoderFact("video/x-vnd.on2.vp9", hardware = true, maxHeight = 2160, tenBit = true, maxLevel = null),
+        )
+        assertEquals(listOf(
+            VideoCodecSupport("avc", DecodeSupport.SUPPORTED, maxHeight = 1080, tenBit = false, maxLevel = 41),
+            VideoCodecSupport("hevc", DecodeSupport.SUPPORTED, maxHeight = 2160, tenBit = true, maxLevel = 153),
+            VideoCodecSupport("av1", DecodeSupport.SUPPORTED, maxHeight = null, tenBit = false, maxLevel = null),
+            VideoCodecSupport("vp9", DecodeSupport.SUPPORTED, maxHeight = 2160, tenBit = true, maxLevel = null),
+        ), videoCodecSupports(facts))
+    }
+
+    @Test fun androidTvFactsEnrichPlaybackPayloadWithHdrAndPassthroughAudio() {
+        val capability = DeviceCapability(
+            videoCodecs = videoCodecSupports(listOf(
+                DecoderFact("video/avc", hardware = true, maxHeight = 1080, tenBit = false, maxLevel = 42),
+                DecoderFact("video/hevc", hardware = true, maxHeight = 2160, tenBit = true, maxLevel = 153),
+            )),
+            dolbyVision = DecodeSupport.SUPPORTED,
+            displayHdr = listOf(
+                HdrSupport("hdr10", DecodeSupport.SUPPORTED),
+                HdrSupport("hdr10_plus", DecodeSupport.SUPPORTED),
+                HdrSupport("hlg", DecodeSupport.SUPPORTED),
+                HdrSupport("dv", DecodeSupport.SUPPORTED),
+            ),
+            audioCodecs = audioCodecSupports(emptyList(), setOf(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_E_AC3)),
+        )
+        val base = buildJsonObject {
+            put("platform", "android")
+            put("can_play_direct", true)
+            put("supports_required_audio_index", true)
+            put("max_width", 1920)
+            put("max_height", 1080)
+        }
+        val enriched = enrichPlaybackClientFacts(base, capability)
+        assertEquals(3840, enriched.getValue("max_width").jsonPrimitive.content.toInt())
+        assertEquals(2160, enriched.getValue("max_height").jsonPrimitive.content.toInt())
+        assertEquals(listOf("aac", "ac3", "eac3"), enriched.getValue("audio_codecs").jsonArray.map { it.jsonPrimitive.content })
+        val hevc = enriched.getValue("video").jsonArray.single { it.jsonObject.getValue("codec").jsonPrimitive.content == "hevc" }.jsonObject
+        assertEquals(JsonPrimitive(153), hevc["max_level"])
+        assertTrue(hevc.getValue("ten_bit").jsonPrimitive.content.toBoolean())
+        assertEquals(listOf("hdr10", "hlg", "dolby_vision"), hevc.getValue("hdr").jsonArray.map { it.jsonPrimitive.content })
+        assertFalse("hdr" in enriched.getValue("video").jsonArray.first().jsonObject)
     }
 
     @Test fun audioCodecsUseDecodersPassthroughProfilesAndUnknownWithoutThem() {

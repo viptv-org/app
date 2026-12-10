@@ -9,6 +9,128 @@ import org.viptv.engine.wire.SourceCandidate
 
 internal expect fun playbackClientFacts(): JsonObject
 
+private val PLAYBACK_VIDEO_CODECS = listOf("h264", "hevc", "vp9", "av1")
+private val PLAYBACK_EXTRA_AUDIO_CODECS = listOf("ac3", "eac3")
+private val PLAYBACK_CONTAINERS = listOf("hls_fmp4", "hls_ts")
+
+private data class WireVideoFact(
+    val codec: String,
+    val maxHeight: Int,
+    val maxLevel: Int?,
+    val tenBit: Boolean,
+    val hdr: List<String>,
+)
+
+internal fun enrichPlaybackClientFacts(base: JsonObject, capability: DeviceCapability): JsonObject {
+    if ((base["kind"] as? JsonPrimitive)?.contentOrNull == "cast_receiver" || "video" in base) return base
+
+    val baseMaxHeight = (base["max_height"] as? JsonPrimitive)?.intOrNull
+    val baseMaxWidth = (base["max_width"] as? JsonPrimitive)?.intOrNull
+    val fallbackHeight = wireHeight(baseMaxHeight) ?: 1080
+
+    val supportedVideoByCodec = linkedMapOf<String, VideoCodecSupport>()
+    capability.videoCodecs.forEach { entry ->
+        if (entry.support != DecodeSupport.SUPPORTED) return@forEach
+        val normalized = when (val lower = entry.codec.lowercase()) {
+            "avc" -> "h264"
+            else -> lower
+        }
+        if (normalized in PLAYBACK_VIDEO_CODECS && normalized !in supportedVideoByCodec) {
+            supportedVideoByCodec[normalized] = entry
+        }
+    }
+
+    val supportedDisplayHdr = capability.displayHdr
+        .filter { it.support == DecodeSupport.SUPPORTED }
+        .map { it.hdr.lowercase() }
+        .toSet()
+
+    val hdrFormats = buildList {
+        if ("hdr10" in supportedDisplayHdr) add("hdr10")
+        if ("hlg" in supportedDisplayHdr) add("hlg")
+        if (("dv" in supportedDisplayHdr || "dolby_vision" in supportedDisplayHdr) &&
+            capability.dolbyVision == DecodeSupport.SUPPORTED
+        ) {
+            add("dolby_vision")
+        }
+    }
+
+    val videoEntries = buildList {
+        val h264 = supportedVideoByCodec["h264"]
+        add(
+            WireVideoFact(
+                codec = "h264",
+                maxHeight = wireHeight(h264?.maxHeight) ?: fallbackHeight,
+                maxLevel = h264?.maxLevel?.takeIf { it > 0 },
+                tenBit = false,
+                hdr = emptyList(),
+            ),
+        )
+        for (codec in listOf("hevc", "vp9", "av1")) {
+            val entry = supportedVideoByCodec[codec] ?: continue
+            add(
+                WireVideoFact(
+                    codec = codec,
+                    maxHeight = wireHeight(entry.maxHeight) ?: fallbackHeight,
+                    maxLevel = entry.maxLevel?.takeIf { it > 0 },
+                    tenBit = entry.tenBit,
+                    hdr = if (entry.tenBit) hdrFormats else emptyList(),
+                ),
+            )
+        }
+    }
+
+    val supportedAudio = capability.audioCodecs
+        .filter { it.support == DecodeSupport.SUPPORTED }
+        .map { it.codec.lowercase() }
+        .toSet()
+    val audioCodecs = buildList {
+        add("aac")
+        for (codec in PLAYBACK_EXTRA_AUDIO_CODECS) {
+            if (codec in supportedAudio) add(codec)
+        }
+    }
+
+    val raisedHeight = videoEntries.maxOf { it.maxHeight }.coerceAtMost(2160)
+    val shouldRaiseBounds = baseMaxHeight != null && raisedHeight > baseMaxHeight
+    val effectiveHeight = if (shouldRaiseBounds) raisedHeight else baseMaxHeight
+    val effectiveWidth = if (shouldRaiseBounds) {
+        maxOf(baseMaxWidth ?: 0, (raisedHeight * 16 + 8) / 9).coerceAtMost(3840)
+    } else {
+        baseMaxWidth
+    }
+
+    return buildJsonObject {
+        base.forEach { (key, value) ->
+            when (key) {
+                "containers", "video", "video_codecs", "audio_codecs" -> {}
+                "max_height" -> if (effectiveHeight != null) put("max_height", effectiveHeight) else put(key, value)
+                "max_width" -> if (effectiveWidth != null) put("max_width", effectiveWidth) else put(key, value)
+                else -> put(key, value)
+            }
+        }
+        if ("max_width" !in base && shouldRaiseBounds && effectiveWidth != null) {
+            put("max_width", effectiveWidth)
+        }
+        putJsonArray("containers") { PLAYBACK_CONTAINERS.forEach(::add) }
+        putJsonArray("video") {
+            videoEntries.forEach { entry ->
+                addJsonObject {
+                    put("codec", entry.codec)
+                    put("max_height", entry.maxHeight)
+                    entry.maxLevel?.let { put("max_level", it) }
+                    put("ten_bit", entry.tenBit)
+                    if (entry.hdr.isNotEmpty()) {
+                        putJsonArray("hdr") { entry.hdr.forEach(::add) }
+                    }
+                }
+            }
+        }
+        putJsonArray("video_codecs") { videoEntries.forEach { add(it.codec) } }
+        putJsonArray("audio_codecs") { audioCodecs.forEach(::add) }
+    }
+}
+
 
 internal class RemotePlaybackLease(val input: PlaybackInput, val renewSeconds: Long, private val remote: RemoteConnection, val gateway: Boolean = true, val reopensForSeek: Boolean = gateway,
     private val local: LocalTorrentPlayback? = null, val castToken: String? = null, val castArtwork: JsonObject? = null) {
@@ -51,11 +173,12 @@ internal suspend fun <T> RemoteConnection.withHeartbeatStats(stats: JsonObject?,
 
 internal class PlaybackAdmission(val request: JsonObject, val native: LocalTorrents?, val canPlayDirect: Boolean)
 
-private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, clientFacts: JsonObject, forceGateway: Boolean, positionMillis: Long?, torrents: LocalTorrents?): PlaybackAdmission {
+private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, clientFacts: JsonObject?, forceGateway: Boolean, positionMillis: Long?, torrents: LocalTorrents?, capability: suspend () -> DeviceCapability = ::deviceCapability): PlaybackAdmission {
     val requestId = kotlin.uuid.Uuid.random().toString()
-    val negotiatedFacts = if (requiredAudioIndexSupported) clientFacts
-        else JsonObject(clientFacts - "supports_required_audio_index")
-    val canPlayDirect = clientFacts["can_play_direct"]?.jsonPrimitive?.booleanOrNull == true
+    val resolvedFacts = clientFacts ?: enrichPlaybackClientFacts(playbackClientFacts(), capability())
+    val negotiatedFacts = if (requiredAudioIndexSupported) resolvedFacts
+        else JsonObject(resolvedFacts - "supports_required_audio_index")
+    val canPlayDirect = resolvedFacts["can_play_direct"]?.jsonPrimitive?.booleanOrNull == true
     val native = torrents?.takeIf { canPlayDirect && source.delivery != "direct" && it.negotiate(this) }
     val request = buildJsonObject {
         put("request_id", requestId); put("stream_id", source.id)
@@ -67,9 +190,9 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
     return PlaybackAdmission(request, native, canPlayDirect)
 }
 
-internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, profile: String, clientFacts: JsonObject = playbackClientFacts(), forceGateway: Boolean = false, positionMillis: Long? = null,
-    torrents: LocalTorrents? = localTorrents(), stage: (String) -> Unit = {}): RemotePlaybackLease {
-    val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents)
+internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, profile: String, clientFacts: JsonObject? = null, forceGateway: Boolean = false, positionMillis: Long? = null,
+    torrents: LocalTorrents? = localTorrents(), capability: suspend () -> DeviceCapability = ::deviceCapability, stage: (String) -> Unit = {}): RemotePlaybackLease {
+    val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents, capability)
     val requestId = admission.request.getValue("request_id").jsonPrimitive.content
     var playbackId: String? = null
     try {
@@ -92,9 +215,9 @@ internal suspend fun RemoteConnection.openPlayback(source: SourceCandidate, prof
     }
 }
 
-internal suspend fun RemoteConnection.preparePlayback(source: SourceCandidate, profile: String, clientFacts: JsonObject = playbackClientFacts(), forceGateway: Boolean = false,
-    positionMillis: Long? = null, torrents: LocalTorrents? = localTorrents()): PreparedPlaybackLease {
-    val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents)
+internal suspend fun RemoteConnection.preparePlayback(source: SourceCandidate, profile: String, clientFacts: JsonObject? = null, forceGateway: Boolean = false,
+    positionMillis: Long? = null, torrents: LocalTorrents? = localTorrents(), capability: suspend () -> DeviceCapability = ::deviceCapability): PreparedPlaybackLease {
+    val admission = playbackAdmission(source, clientFacts, forceGateway, positionMillis, torrents, capability)
     val request = buildJsonObject {
         admission.request.forEach { (key, value) -> put(key, value) }
         put("prepare", true)
