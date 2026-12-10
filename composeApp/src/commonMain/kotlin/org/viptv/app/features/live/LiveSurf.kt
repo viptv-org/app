@@ -130,7 +130,6 @@ class LiveSurf(private val scope: CoroutineScope, private val openSources: (Live
     fun channelFor(digits: String): LiveSurfChannel? {
         val number = digits.toLongOrNull() ?: return null
         return ring.firstOrNull { it.number == number }
-            ?: ring.filter { it.number.toString().startsWith(digits) }.minByOrNull { it.number }
     }
 
     fun key(key: Key, dpad: Boolean): Boolean = when (key) {
