@@ -87,15 +87,12 @@ class PageMatrixTest {
                 Invariant.TextFits to "$name is cut vertically (${layout.size.height} of ${layout.multiParagraph.height} px)"
             text.boundsInRoot.height < text.size.height - 1f ->
                 Invariant.TextFits to "$name is clipped by its container (${text.boundsInRoot.height} of ${text.size.height} px shown)"
-            (0 until layout.lineCount).any { layout.lineWidth(it) > layout.size.width + 1f } ->
-                Invariant.TextFits to "$name overflows its width (${(0 until layout.lineCount).maxOf { layout.lineWidth(it) }} of ${layout.size.width} px)"
+            layout.overflowsWidth() -> Invariant.TextFits to "$name overflows its width (${layout.size.width} px)"
             surface.television && layout.lineSpacing() > MAX_LINE_SPACING ->
                 Invariant.TextFits to "$name sits in a line ${"%.1f".format(layout.lineSpacing())}x its font size"
             else -> null
         }
     }
-
-    private fun TextLayoutResult.lineWidth(line: Int) = getLineRight(line) - getLineLeft(line)
 
     private fun TextLayoutResult.lineSpacing(): Float {
         val fontPx = with(layoutInput.density) { layoutInput.style.fontSize.toPx() }

@@ -174,5 +174,5 @@ class SettingsSelectValuesFitTest {
     }
 
     private fun TextLayoutResult.cut() = multiParagraph.didExceedMaxLines ||
-        (0 until lineCount).any { isLineEllipsized(it) || getLineRight(it) - getLineLeft(it) > size.width + 1f }
+        (0 until lineCount).any { isLineEllipsized(it) } || overflowsWidth()
 }

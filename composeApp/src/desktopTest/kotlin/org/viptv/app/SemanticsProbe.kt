@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 
 internal const val TapTargetPixels = 44f
 
@@ -47,5 +48,10 @@ internal fun List<SemanticsNode>.unnamedClickables(sceneWidth: Int, sceneHeight:
         if (!visible || named) null
         else "${node.size.width}x${node.size.height} at ${bounds.left.toInt()},${bounds.top.toInt()}"
     }
+
+// Unbounded text lays out in a 2^31 px paragraph, where float line positions are only accurate to about 128 px.
+internal fun TextLayoutResult.overflowsWidth(): Boolean =
+    if (!layoutInput.constraints.hasBoundedWidth) multiParagraph.intrinsics.maxIntrinsicWidth > size.width + 1f
+    else (0 until lineCount).any { getLineRight(it) - getLineLeft(it) > size.width + 1f }
 
 private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
