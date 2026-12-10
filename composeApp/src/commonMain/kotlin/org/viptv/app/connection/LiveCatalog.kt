@@ -9,7 +9,11 @@ import org.viptv.engine.wire.SourceCandidate
 
 private val liveCodec = Json { ignoreUnknownKeys = true }
 
-suspend fun RemoteConnection.liveChannels(profile: String, query: LiveQuery): LivePage {
+suspend fun RemoteConnection.liveChannels(profile: String, query: LiveQuery): LivePage = liveChannelPage(profile, query).page
+
+internal class NumberedLivePage(val page: LivePage, val numbers: Map<String, Long> = emptyMap())
+
+internal suspend fun RemoteConnection.liveChannelPage(profile: String, query: LiveQuery): NumberedLivePage {
     val parameters = buildList {
         add("offset=${query.offset}")
         query.limit?.let { add("limit=$it") }
@@ -17,7 +21,29 @@ suspend fun RemoteConnection.liveChannels(profile: String, query: LiveQuery): Li
         query.group_id?.let { add("group_id=${it.encodeURLParameter()}") }
         query.search?.let { add("search=${it.encodeURLParameter()}") }
     }
-    return liveCodec.decodeFromJsonElement(call("/api/profiles/${profile.encodeURLPathPart()}/live/channels?${parameters.joinToString("&")}"))
+    val body = call("/api/profiles/${profile.encodeURLPathPart()}/live/channels?${parameters.joinToString("&")}")
+    val numbers = (body as? JsonObject)?.get("channels")?.let { it as? JsonArray }.orEmpty().mapNotNull { element ->
+        val row = element as? JsonObject ?: return@mapNotNull null
+        val id = row["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        val number = row["number"]?.jsonPrimitive?.longOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
+        id to number
+    }.toMap()
+    return NumberedLivePage(liveCodec.decodeFromJsonElement(body), numbers)
+}
+
+internal fun interface LiveGuideSource {
+    suspend fun guides(profile: String, channels: List<String>): Map<String, LiveGuide>
+}
+
+internal fun perChannelLiveGuides(remote: RemoteConnection?, device: LocalConnection?) = LiveGuideSource { profile, channels ->
+    buildMap {
+        for (channel in channels) {
+            val guide = try { device?.liveGuide(profile, channel) ?: remote?.liveGuide(profile, channel) ?: continue }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { continue }
+            if (guide.channel_id == channel) put(channel, guide)
+        }
+    }
 }
 
 suspend fun RemoteConnection.liveGuide(profile: String, channel: String): LiveGuide =
