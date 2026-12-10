@@ -23,10 +23,7 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
         LiveChannel(channel.card, number = (channel.number.takeIf { it > 0 } ?: (index + 1L)).toString(), category = channel.group_name, id = channel.id,
             connectionId = channel.connection_id, groupId = channel.group_id, favorite = state.isLiveFavorite(channel.id),
             emptySlot = liveEmptyEventSlot(channel.card.title) || state.liveGuides[channel.id]?.reason == LiveNothingScheduled, displayName = channel.display_name,
-            programs = state.liveGuides[channel.id]?.programs.orEmpty().map { program ->
-                val (title, flag) = liveProgrammeFlag(program.title)
-                LiveProgram(program.id, title, clock.minute(program.start_millis), clock.minute(program.end_millis), program.description, flag = flag)
-            })
+            programs = state.liveGuides[channel.id]?.programs.orEmpty().map { it.toLiveProgram(clock) })
     }
     val search = state.liveQuery.search.orEmpty()
     val filtered = state.liveFavoritesOnly || state.liveQuery.group_id != null || search.isNotBlank()
