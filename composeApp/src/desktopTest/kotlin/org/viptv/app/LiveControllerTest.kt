@@ -36,6 +36,12 @@ class LiveControllerTest {
         fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
     }
 
+    @Test fun surfNumbersAreTheProvidersNumberElseTheListPosition() {
+        val state = ApplicationState(livePage = LivePage(channels = listOf(channel("one").copy(number = 3625), channel("two")), groups = emptyList(),
+            connections = emptyList(), complete = true, availability = Availability.AVAILABLE))
+        assertEquals(listOf(3625L, 2L), state.liveSurfChannels().map { it.number })
+    }
+
     @Test fun favoriteToggleIsDeduplicatedUsesProfileRoutesAndDoesNotEnterVodLibrary() = runTest {
         val finish = CompletableDeferred<Unit>(); val writes = EngineRequests<HttpMethod>()
         val f = Fixture(this, testScheduler) { request ->
