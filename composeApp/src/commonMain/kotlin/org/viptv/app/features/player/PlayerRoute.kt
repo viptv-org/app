@@ -62,7 +62,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     if (!guideable && guideOpen) SideEffect { guideOpen = false }
     val guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)? = surf?.playing?.takeIf { guideable && guideOpen }?.let { playing ->
         { window -> LiveRoute(state, controller, true, LiveGuidePlayer(playing.id, window, resume = { guideOpen = false },
-            tune = { id -> surf.choose(id); guideOpen = false })) }
+            tune = { id -> controller.chooseLiveChannel(id); guideOpen = false })) }
     }
     LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides) {
         PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, title, episodes, nextEpisode, fallback, current, preferences, devicePlayback, show, surf,

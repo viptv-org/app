@@ -13,6 +13,8 @@ import kotlin.time.TimeSource
 internal fun ApplicationState.liveSurfChannels(): List<LiveSurfChannel> =
     livePage?.channels.orEmpty().mapIndexed { index, channel -> LiveSurfChannel(channel, channel.number.takeIf { it > 0 } ?: (index + 1L)) }
 
+internal fun ApplicationController.chooseLiveChannel(id: String): Boolean = liveSurf.choose(id, mutable.value.liveSurfChannels())
+
 internal fun ApplicationController.liveGuideSource(): LiveGuideSource = perChannelLiveGuides(connection, local)
 
 internal fun ApplicationController.tuneLive(target: LiveSurfChannel) {

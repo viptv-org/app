@@ -10,10 +10,11 @@ import kotlin.time.Duration.Companion.minutes
 
 internal data class LiveContext(val profile: String, val remote: RemoteConnection?, val device: LocalConnection?, val directory: Long, val favorites: Long, val configuration: Long)
 internal fun ApplicationController.liveContext(): LiveContext = LiveContext(requireNotNull(mutable.value.selectedProfile), connection, local, liveDirectoryRequest, liveFavoriteScope, mutable.value.sourceIntegrations.revision)
+internal val LiveGuideScreens = setOf(Screen.Live, Screen.Player)
 internal fun ApplicationController.ownsLive(context: LiveContext, visible: Boolean = true): Boolean =
     mutable.value.selectedProfile == context.profile && connection === context.remote && local === context.device &&
         liveFavoriteScope == context.favorites && mutable.value.sourceIntegrations.revision == context.configuration && !mutable.value.policyRefreshNeeded &&
-        (!visible || liveDirectoryRequest == context.directory && mutable.value.screen == Screen.Live)
+        (!visible || liveDirectoryRequest == context.directory && mutable.value.screen in LiveGuideScreens)
 
 internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Boolean = false) {
     val operation = generation
@@ -89,7 +90,7 @@ fun ApplicationController.refreshLive() = run { loadLive(mutable.value.liveQuery
 fun ApplicationController.retryLiveGuide() { mutable.value.liveGuideChannel?.let { showLiveGuide(it, true) } }
 
 fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false) {
-    if (mutable.value.screen != Screen.Live || mutable.value.livePage?.channels?.none { it.id == channel } != false) return
+    if (mutable.value.screen !in LiveGuideScreens || mutable.value.livePage?.channels?.none { it.id == channel } != false) return
     liveGuideJob?.cancel()
     val request = ++liveGuideRequest
     val context = liveContext()
