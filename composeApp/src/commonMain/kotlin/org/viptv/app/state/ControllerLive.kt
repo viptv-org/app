@@ -24,19 +24,23 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
     val context = liveContext()
     var wanted = query
     var channels = if (append) mutable.value.livePage?.channels.orEmpty() else emptyList()
+    var numbers = if (append) mutable.value.liveNumbers else emptyMap()
     val initiallyVisibleFavorites = channels.count { mutable.value.isLiveFavorite(it.id) }
     val offsets = mutableSetOf<Long>()
     var favoritesLoaded = append
     while (true) {
         if (!offsets.add(wanted.offset)) throw LocalFailure("Could not continue loading channels. Refresh Live TV.")
-        val page = context.device?.liveChannels(context.profile, wanted) ?: requireNotNull(context.remote).liveChannels(context.profile, wanted)
+        val numbered = context.device?.liveChannels(context.profile, wanted)?.let(::NumberedLivePage) ?: requireNotNull(context.remote).liveChannelPage(context.profile, wanted)
+        val page = numbered.page
+        numbers = numbers + numbered.numbers
         if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
         val selected = wanted.connection_id ?: page.channels.firstOrNull()?.connection_id ?: page.connections.firstOrNull()?.id
         if (selected != null && page.channels.any { it.connection_id != selected })
             throw LocalFailure("The server returned channels from a different TV source. Refresh Live TV.")
         wanted = wanted.copy(connection_id = selected)
         channels = (channels + page.channels).distinctBy { it.id }
-        updateState { next -> next.copy(liveQuery = wanted, livePage = page.copy(channels = channels), livePageError = null) }
+        updateState { next -> next.copy(liveQuery = wanted, livePage = page.copy(channels = channels), livePageError = null,
+            liveNumbers = numbers) }
         if (!favoritesLoaded) { loadLiveFavorites(context); favoritesLoaded = true }
         if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
         val state = mutable.value
@@ -126,6 +130,7 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
 
 fun ApplicationController.playLive(channel: String) = run {
     livePlaybackChannel = channel
+    liveSurf.start(mutable.value.liveSurfChannels(), channel)
     val operation = generation
     liveGuideJob?.cancel()
     val card = mutable.value.livePage?.channels?.find { it.id == channel }?.card ?: throw LocalFailure("Choose an available channel first.")
@@ -143,5 +148,6 @@ fun ApplicationController.playLive(channel: String) = run {
 internal fun ApplicationController.resetLiveRequests() {
     liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++
     liveGuideJob?.cancel(); liveGuideJob = null; liveGuideFetchedAt.clear()
+    liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurf.reset()
     cancelLiveFavoriteMutations()
 }

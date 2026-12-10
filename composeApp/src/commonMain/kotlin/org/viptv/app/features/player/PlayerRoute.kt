@@ -2,6 +2,9 @@ package org.viptv.app.features.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Color
 import org.viptv.app.features.settings.rememberDevicePlaybackState
 import org.viptv.app.features.settings.rememberReducedMotion
@@ -9,6 +12,8 @@ import org.viptv.app.features.sources.providerLabel
 import org.viptv.app.features.sources.qualityLabel
 import org.viptv.app.state.*
 import org.viptv.app.state.ApplicationState
+import org.viptv.app.features.live.LiveSurf
+import org.viptv.app.features.live.LiveSurfOverlay
 import org.viptv.engine.wire.Card
 import org.viptv.app.connection.seasonNumber
 import org.viptv.app.connection.skipCredits
@@ -28,7 +33,6 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         controller.loadPlaybackSeason()
     }
     val fallback = state.sources.firstOrNull { it.id != state.playingSource?.id } ?: state.playingSource
-    val fallbackNotice = state.fallbackNotice
     val current = state.currentPlayback()
     val preferences = current.input?.preferences ?: state.preferences?.preferences
     val title = state.sourceTitle?.let { card ->
@@ -44,6 +48,21 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         detail?.item?.takeIf { sameLookupIdentity(it.identity, parent) }?.title
             ?: state.downloads.firstOrNull { it.card.parent_identity == parent }?.seriesTitle
     }
+    val surf = controller.liveSurf.takeIf { !phone && it.playing?.channel?.card?.let { card -> card == state.sourceTitle } == true }
+    val latestSurf by rememberUpdatedState(surf)
+    val surfBack = remember(backChanged) { { handler: (() -> Unit)? -> backChanged(handler?.let { back -> { if (latestSurf?.clearEntry() != true) back() } }) } }
+    LiveSurfOverlay(surf, state.liveGuides, controller::loadLiveSurfGuides) {
+        PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, title, episodes, nextEpisode, fallback, current, preferences, devicePlayback, show, surf)
+    }
+}
+
+@Composable
+private fun PlayerView(state: ApplicationState, controller: ApplicationController, television: Boolean, phone: Boolean, browser: Boolean,
+    backChanged: ((() -> Unit)?) -> Unit, fullscreen: Boolean, toggleFullscreen: (() -> Unit)?, title: Card?, episodes: List<Card>, nextEpisode: Card?,
+    fallback: SourceCandidate?, current: CurrentPlayback, preferences: org.viptv.app.connection.ProfilePreferences?,
+    devicePlayback: org.viptv.app.features.settings.DevicePlaybackPreferences, show: String?, liveSurf: LiveSurf?) {
+    val detail = state.detail
+    val fallbackNotice = state.fallbackNotice
     PlayerScreen(current.input, state.paused, controller::pausePlayback,
         { fact -> controller.observePlaybackFor(current.input, fact) }, controller::closePlayer,
         title, phone = phone, canvasColor = if (browser) Color.Transparent else Color.Black, television = television,
@@ -67,7 +86,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
         failure = state.playbackFailure, failedSource = state.playingSource?.failureName(),
         stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show,
-        desktopShortcuts = !television && !phone && !browser)
+        desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf)
 }
 
 internal fun SourceCandidate.failureName(): String =

@@ -346,6 +346,7 @@ fun ApplicationController.closePlayer() {
     clearBestMatchSession()
     playerIdle.closed()
     val live = mutable.value.playback?.live == true
+    liveSurf.stop()
     saveLeavingProgress()
     releasePlaybackSession()
     declaredFailure = null
