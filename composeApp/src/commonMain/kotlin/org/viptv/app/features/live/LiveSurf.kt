@@ -75,6 +75,13 @@ class LiveSurf(private val scope: CoroutineScope, private val openSources: (Live
         settle = scope.launch { delay(SurfSettleMillis); commit(target, keyed = false) }
     }
 
+    fun choose(id: String): Boolean {
+        val target = ring.firstOrNull { it.id == id } ?: return false
+        clearEntry()
+        commit(target)
+        return true
+    }
+
     fun last(): Boolean {
         val back = previous ?: return false
         clearEntry()
