@@ -1,7 +1,6 @@
 package org.viptv.app.features.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.LiveRed
+import org.viptv.app.components.pointerClickable
 import org.viptv.app.features.live.LiveChannelLogo
 import org.viptv.app.features.live.LiveSurfChannel
 import org.viptv.app.features.live.liveBannerNow
@@ -161,10 +161,11 @@ internal fun LivePlayerBanner(
                 style = TabularTime,
             )
             last?.let { previous ->
+                val pillShape = RoundedCornerShape(50)
                 val pillModifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(pillShape)
                     .background(Color.White.copy(alpha = 0.14f))
-                    .then(if (onLast != null) Modifier.clickable(onClick = onLast) else Modifier)
+                    .then(if (onLast != null) Modifier.pointerClickable(shape = pillShape, onClick = onLast) else Modifier)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                 Row(
                     pillModifier,

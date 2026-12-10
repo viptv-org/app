@@ -27,6 +27,7 @@ import kotlin.test.*
 @OptIn(ExperimentalComposeUiApi::class)
 class SourceIntegrationsUiTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val connection = XtreamConnection(1, "Living room", XtreamScopes(), true,
         XtreamRefresh("succeeded", null, counts = XtreamRefreshCounts(7300, 12416, 1527)), true, 3,

@@ -2,7 +2,9 @@ package org.viptv.app.features.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,8 +55,12 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
                 }
             }
         }
-        Column { TvSourceIntegrationList(snapshot, busy, error, retry, { editing = it }, { deleting = it }, tvScale,
-            first = first, left = left, profileName = profileName, canManage = canManage) }
+        org.viptv.app.components.TvFocusScroll(horizontal = false) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                TvSourceIntegrationList(snapshot, busy, error, retry, { editing = it }, { deleting = it }, tvScale,
+                    first = first, left = left, profileName = profileName, canManage = canManage)
+            }
+        }
         deleting?.let { target -> TvSourceRemoveConfirmation(target, profileName, busy, tvScale,
             confirm = { target.connection_id?.let(remove); deleting = null },
             dismiss = { if (!busy) deleting = null }) }
