@@ -290,9 +290,6 @@ fun App(
                         if (phone) PhoneHeader(navigationScreen, state.currentProfile, controller::navigate)
                         else if (tablet) TabletHeader(navigationScreen)
                     }
-                    if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-                        org.viptv.app.components.OfflineBanner(offlineStatus, if (hasDownloads) ({ controller.navigate(Screen.Downloads) }) else null)
-                    }
 
                     Row(Modifier.weight(1f)) {
                         if (tablet && state.screen !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(navigationScreen, state.currentProfile, controller::navigate)
@@ -301,6 +298,9 @@ fun App(
                             openAddons = controller::openAddonsSettings,
                             navigate = controller::navigate)
                         Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                            org.viptv.app.components.OfflineBanner(offlineStatus, if (hasDownloads) ({ controller.navigate(Screen.Downloads) }) else null)
+                        }
                         PullRefresh(touch, enabled = state.screen in PULL_REFRESH_SCREENS,
                             refresh = controller::pullToRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val pageArea: @Composable (Screen) -> Unit = { current ->
