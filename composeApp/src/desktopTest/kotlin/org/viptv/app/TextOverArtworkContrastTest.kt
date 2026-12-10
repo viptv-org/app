@@ -120,7 +120,7 @@ class TextOverArtworkContrastTest {
             content = { DetailsScreen(detail, busy = false, error = null, back = {}, sources = {}, browser = true) },
             copy = listOf("The End of Oak Street", "Add to My List", starring), hero = listOf("The End of Oak Street")),
         Surface("phone Live", 393, 852, television = false,
-            content = { LivePreview(channel, program, now = 15, phone = true, television = false, scale = 1f, watch = {}, favourite = {}) },
+            content = { LivePreview(channel, program, now = 15, phone = true, watch = {}, favourite = {}) },
             copy = listOf("LIVE", "101 · BBC One HD", "Evening News", "15 min left"),
             hero = listOf("LIVE", "101 · BBC One HD", "Evening News")),
         Surface("phone Live empty", 393, 852, television = false,

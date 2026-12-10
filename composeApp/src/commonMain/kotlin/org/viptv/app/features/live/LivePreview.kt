@@ -1,5 +1,7 @@
 package org.viptv.app.features.live
 
+import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -32,8 +33,7 @@ import org.viptv.app.format.providerText
 import org.viptv.app.state.liveFavoriteTarget
 
 @Composable
-internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?, phone: Boolean, television: Boolean,
-    scale: Float, watch: () -> Unit, favourite: (() -> Unit)?, guide: (() -> Unit)? = null) {
+internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?, phone: Boolean, watch: () -> Unit, favourite: (() -> Unit)?, guide: (() -> Unit)? = null) {
     val art = program?.artwork ?: channel.card.landscape ?: channel.card.poster
     val mutations = LocalPendingMutation.current
     val favoriteTarget = liveFavoriteTarget(channel.id)
@@ -61,21 +61,20 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
         }
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
     val imageWidth = (maxWidth * 0.4f).coerceAtMost(480.dp)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp * scale), verticalAlignment = Alignment.CenterVertically) {
-        if (!television && art != null) AsyncImage(art, channel.name, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-            Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = (if (television) 24 * scale else 14f).sp, color = Palette.secondary,
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (art != null) AsyncImage(art, channel.name, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), fontSize = 14.sp, color = Palette.secondary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             (program?.title ?: channel.card.subtitle)?.let {
-                Text(it, fontSize = (if (television) 54 * scale else 28f).sp,
-                    lineHeight = (if (television) 62 * scale else 34f).sp, fontWeight = FontWeight.Bold)
+                Text(it, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
             }
             program?.let {
-                Text("${liveTime(it.start)} – ${liveTime(it.end, period = true)}${liveRangeStatus(it, now)}", fontSize = (if (television) 24 * scale else 14f).sp, color = Palette.body)
-                it.description.providerText()?.let { description -> ClampedText(description, fontSize = (if (television) 26 * scale else 14f).sp, color = Palette.body, maxLines = 2) }
+                Text("${liveTime(it.start)} – ${liveTime(it.end, period = true)}${liveRangeStatus(it, now)}", fontSize = 14.sp, color = Palette.body)
+                it.description.providerText()?.let { description -> ClampedText(description, fontSize = 14.sp, color = Palette.body, maxLines = 2) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-                Button(watch, Modifier.heightIn(min = 40.dp * if (television) scale * 1.5f else 1f), shape = RoundedCornerShape(12.dp),
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(watch, Modifier.heightIn(min = 40.dp), shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
                     Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Watch")
                 }
@@ -91,8 +90,6 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
             }
             MutationFailure(favoriteTarget)
         }
-        if (television && art != null) AsyncImage(art, channel.name, Modifier.width(640.dp * scale).aspectRatio(16f / 9)
-            .clip(RoundedCornerShape(16.dp * scale)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
     }
     }
 }

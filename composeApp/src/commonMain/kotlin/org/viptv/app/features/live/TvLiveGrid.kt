@@ -323,7 +323,7 @@ private fun tvGuideNumberWidth(rows: List<LiveChannel>, scale: Float): Dp {
 }
 
 @Composable
-private fun TvGuideChannelCell(channel: LiveChannel, scale: Float, width: Dp, numberWidth: Dp, focusedRow: Boolean, lit: Boolean, playing: Boolean, click: () -> Unit) {
+internal fun TvGuideChannelCell(channel: LiveChannel, scale: Float, width: Dp, numberWidth: Dp, focusedRow: Boolean, lit: Boolean, playing: Boolean, click: () -> Unit) {
     val ink = if (lit) Palette.background else Palette.text
     Row(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(10.dp * scale))
         .background(if (lit) Palette.text else if (focusedRow) Palette.surface3 else Palette.surface)
