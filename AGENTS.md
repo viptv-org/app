@@ -35,6 +35,14 @@ cache diagnostics and the full-suite command.
 - `:composeApp:testAndroidHostTest` (Robolectric) when `androidMain` changes;
   `:androidApp:assembleDebug -Pviptv.abis=x86_64` when `androidApp/` changes.
 - Compose "LayoutNode not found in RectList" is a known flake: rerun that class alone.
+- Every desktop test fails after 60 s with a thread dump in
+  `composeApp/build/reports/test-guardrails/timeouts`; give a slow class
+  `@TestTimeout(seconds)`. A test that leaves `ApplicationController` coroutines
+  active fails the task (`.../leaks`): cancel the controller's scope before returning.
+- CI retries a failed test once and lists every retried pass as a flake in the job
+  summary; on `edge` each flake files or updates a `Flaky desktop test:` issue.
+- Classes that start libmpv carry `@RealPlayerTest` and run in the `real-player`
+  job on pushes, not on PRs; `RealPlayerTestScanTest` enforces the marker.
 - Wait for asynchronous controller work with `scene.renderUntil { … }`
   (`composeApp/src/desktopTest/kotlin/org/viptv/app/RenderUntil.kt`), never a fixed
   frame count; fixed counts are only for animations, which need the frame clock.
