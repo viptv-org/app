@@ -50,7 +50,7 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
             return (chain.getOrNull(index - 1) ?: FocusRequester.Cancel) to (chain.getOrNull(index + 1) ?: FocusRequester.Cancel)
         }
         if (!live) TvPlayerPill(if (paused) "Play" else "Pause", if (paused) Lucide.Play else Lucide.Pause, scale, belowTimeline, play, neighbours(play),
-            width = 160.dp * scale) { state.reveal(); toggle() }
+            minWidth = 160.dp * scale) { state.reveal(); toggle() }
         if (showEpisodes) TvPlayerPill("Episodes", Lucide.List, scale, belowTimeline, episodes, neighbours(episodes)) { state.showEpisodes = true }
         TvPlayerPill("Audio & subtitles", Lucide.Captions, scale, belowTimeline, audio, neighbours(audio)) { state.showTracks = true; state.interaction++ }
         if (chooseSources != null) TvPlayerPill("Source" + (extras.sourceQuality?.let { " · $it" } ?: ""), Lucide.SlidersHorizontal, scale, belowTimeline, source, neighbours(source), activate = chooseSources)
@@ -64,8 +64,8 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
 @Composable
 private fun TvPlayerPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, scale: Float,
     down: FocusRequester, requester: FocusRequester, sides: Pair<FocusRequester, FocusRequester>, pending: Boolean = false,
-    width: Dp = Dp.Unspecified, activate: () -> Unit) {
-    TvGlassAction(Modifier.heightIn(min = 56.dp * scale).width(width).focusProperties { left = sides.first; right = sides.second }, scale, requester = requester, down = down, activate = activate,
+    minWidth: Dp = Dp.Unspecified, activate: () -> Unit) {
+    TvGlassAction(Modifier.heightIn(min = 56.dp * scale).widthIn(min = minWidth).focusProperties { left = sides.first; right = sides.second }, scale, requester = requester, down = down, activate = activate,
         cornerRadius = 28.dp * scale, contentPadding = PaddingValues(horizontal = 22.dp * scale), background = Color.White.copy(alpha = .16f)) {
         if (pending) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = it)
         else Icon(icon, null, Modifier.size(24.dp * scale), it)
