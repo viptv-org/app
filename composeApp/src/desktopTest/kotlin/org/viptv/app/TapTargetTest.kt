@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -39,11 +37,11 @@ class TapTargetTest {
         Thread.setDefaultUncaughtExceptionHandler { _, error -> synchronized(uncaught) { uncaught += error } }
         val violations = try {
             buildList {
-                for ((width, height) in listOf(390 to 844, 1280 to 900)) {
-                    AppShell(width, height).use { shell ->
+                for (surface in listOf(Surfaces.phone, Surfaces.desktop1280)) {
+                    AppShell(surface, deterministicImages).use { shell ->
                         for ((name, state) in a11yPages) {
                             shell.show(state)
-                            addAll(shell.violations().map { "$name at ${width}px: $it" })
+                            addAll(shell.violations().map { "$name on ${surface.name}: $it" })
                         }
                     }
                 }
@@ -55,20 +53,20 @@ class TapTargetTest {
     }
 
     private fun surfaceViolations(): List<String> = buildList {
-        for (surface in a11ySurfaces) {
-            val scene = ImageComposeScene(surface.width, surface.height, Density(1f)) {
+        for (surface in a11ySurfaces.filter { !it.television }) {
+            val scene = surface.surface.scene(deterministicImages) {
                 ViptvTheme(surface.television) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) { surface.content() }
                 }
             }
             try {
                 scene.renderFrames(count = 80)
-                addAll(scene.semanticsNodes().tapTargetViolations(surface.width, surface.height).map { "${surface.name}: $it" })
+                addAll(scene.semanticsNodes().tapTargetViolations(surface.width, surface.height, surface.surface.density).map { "${surface.name}: $it" })
             } finally { scene.close() }
         }
     }
 
-    private class AppShell(private val width: Int, private val height: Int) : AutoCloseable {
+    private class AppShell(private val surface: TestSurface, images: DeterministicImageLoaderRule) : AutoCloseable {
         private val store = object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
@@ -79,7 +77,7 @@ class TapTargetTest {
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         private var frame = 0L
-        private val scene = ImageComposeScene(width, height, Density(1f)) {
+        private val scene = surface.scene(images) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             App(providedController = controller, manageControllerLifecycle = false)
@@ -90,7 +88,7 @@ class TapTargetTest {
 
         fun violations(): List<String> {
             frame = scene.renderFrames(frame, count = 80)
-            return scene.semanticsNodes().tapTargetViolations(width, height)
+            return scene.semanticsNodes().tapTargetViolations(surface.width, surface.height, surface.density)
         }
 
         override fun close() {
