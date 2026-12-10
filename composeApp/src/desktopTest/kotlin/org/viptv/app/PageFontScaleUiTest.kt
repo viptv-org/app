@@ -42,6 +42,7 @@ import org.viptv.app.features.live.LiveChannelRow
 import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
+import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.preview.UiPreview
@@ -59,6 +60,7 @@ import org.viptv.engine.wire.MediaIdentity
  * that owns a height clips its text and then collides with its neighbour.
  */
 @OptIn(ExperimentalComposeUiApi::class)
+@TestTimeout(180)
 class PageFontScaleUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()

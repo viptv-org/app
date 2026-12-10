@@ -4,10 +4,12 @@ import com.sun.jna.Memory
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
+import org.viptv.app.guardrails.RealPlayerTest
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.mpv.*
 import kotlin.test.*
 
+@RealPlayerTest
 class MpvNativeTest {
     @Test fun createsAClientEvenWhenTheProcessNumericLocaleIsNotC() {
         runBlocking {

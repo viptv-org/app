@@ -50,6 +50,7 @@ import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.live.LocalLiveClock
 import org.viptv.app.features.live.LocalLiveEmptyArt
 import org.viptv.app.features.live.TvLivePreview
+import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.preview.PreviewTvDetails
 import org.viptv.app.preview.PreviewTvHome
@@ -60,6 +61,7 @@ import org.viptv.engine.wire.CardMetadata
 import org.viptv.engine.wire.MediaIdentity
 
 // Every line drawn over artwork or over a component's own fill keeps 4.5:1, so the fixture behind the copy is flat white.
+@TestTimeout(180)
 class TextOverArtworkContrastTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()

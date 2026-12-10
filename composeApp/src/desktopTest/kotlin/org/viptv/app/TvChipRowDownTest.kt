@@ -35,6 +35,7 @@ import org.viptv.app.features.live.LiveScreen
 import org.viptv.app.features.sources.TvSourceInfo
 import org.viptv.app.features.sources.TvSourcesScreen
 import org.viptv.app.features.sources.qualityLabel
+import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.preview.PreviewTvCalendar
 import org.viptv.app.theme.Palette
@@ -48,6 +49,7 @@ import org.junit.Rule
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+@TestTimeout(180)
 class TvChipRowDownTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()

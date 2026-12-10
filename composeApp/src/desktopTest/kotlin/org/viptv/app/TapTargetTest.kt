@@ -19,6 +19,7 @@ import kotlinx.coroutines.cancel
 import org.junit.Rule
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.theme.Palette
@@ -27,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
+@TestTimeout(180)
 class TapTargetTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()

@@ -64,10 +64,14 @@ class ShardCoverageTest(unittest.TestCase):
 
     def test_all_desktop_classes_are_assigned_once(self):
         total = self.workflow_shards()
-        expected = {str(path.relative_to(source).with_suffix('')).replace('/', '.')
-                    for source in (ROOT / "composeApp/src" / name / "kotlin" for name in ("desktopTest", "commonTest"))
-                    for path in source.rglob("*Test.kt")}
+        every = {str(path.relative_to(source).with_suffix('')).replace('/', '.'): path
+                 for source in (ROOT / "composeApp/src" / name / "kotlin" for name in ("desktopTest", "commonTest"))
+                 for path in source.rglob("*Test.kt")}
+        real_player = {name for name, path in every.items() if re.search(r'^@RealPlayerTest\s*$', path.read_text(), re.M)}
+        expected = set(every) - real_player
         self.assertIn("org.viptv.app.player.SubtitleSyncTest", expected)
+        self.assertIn("org.viptv.app.MpvNativeTest", real_player)
+        self.assertEqual(sorted(real_player), self.shard(0, 'real-player', total=total).stdout.splitlines())
         assigned = []
         for index in range(total):
             result = self.shard(index, total=total)
