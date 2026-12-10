@@ -97,26 +97,26 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         } },
         account = if (state.localMode) null else ({ AccountIdentityScreen(state.accountIdentity ?: state.accountDevices?.account,
             state.busy, state.error, controller::refreshAccounts, notice = state.passwordChangeNotice, compact = compact) }),
-        sourceIntegrations = { first, sidebar, scale -> Column(verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-            BrowsingProviderSettings(state.browsingConfiguration, state.plugins, state.busy, controller::selectBrowsingProvider, tv = television, scale = scale, left = sidebar, canManage = state.localMode || profileIntegrationWrites)
-            SourceIntegrationSettings(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
-            controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration, television = television,
-            profileName = state.profiles.find { it.id == state.selectedProfile }?.name,
-            origin = controller.connection?.accountDashboardUrl?.trimEnd('/'), tvScale = scale, first = first, left = sidebar, canManage = integrationWrites) } },
-        xtreamConnections = if (state.localMode) null else ({ compact: Boolean, back: (() -> Unit)? ->
-            XtreamConnectionsSettings(state.xtreamConnections, state.xtreamDefaultLive, state.busy, state.error, state.xtreamNotice,
-                canManage = xtreamCanManage, manageNote = xtreamManageNote, compact = compact, back = back,
-                request = controller::refreshXtreamConnections, create = controller::createXtreamConnection,
-                update = controller::updateXtreamConnection, replacePassword = controller::replaceXtreamPassword,
-                sync = controller::syncXtreamConnection, setDefault = controller::setXtreamDefaultLive,
-                remove = controller::deleteXtreamConnection) }),
-        tvXtreamConnections = if (state.localMode) null else ({ first: FocusRequester, sidebar: FocusRequester, scale: Float ->
-            TvXtreamConnections(state.xtreamConnections, state.xtreamDefaultLive, state.busy, state.error, state.xtreamNotice,
-                canManage = xtreamCanManage, manageNote = xtreamManageNote, scale = scale, first = first, sidebar = sidebar,
-                request = controller::refreshXtreamConnections, create = controller::createXtreamConnection,
-                update = controller::updateXtreamConnection, replacePassword = controller::replaceXtreamPassword,
-                sync = controller::syncXtreamConnection, setDefault = controller::setXtreamDefaultLive,
-                remove = controller::deleteXtreamConnection) }),
+        sourceIntegrations = { first, sidebar, scale ->
+            val profileName = state.profiles.find { it.id == state.selectedProfile }?.name
+            val origin = controller.connection?.accountDashboardUrl?.trimEnd('/')
+            val connections = if (state.localMode) null else state.xtreamConnections ?: emptyList()
+            if (television) TvSourceIntegrations(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
+                controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration,
+                scale, first, sidebar, profileName, integrationWrites,
+                connections, state.xtreamDefaultLive, state.xtreamNotice, xtreamCanManage, xtreamManageNote,
+                controller::createXtreamConnection, controller::updateXtreamConnection, controller::replaceXtreamPassword,
+                controller::syncXtreamConnection, controller::checkXtreamConnection, controller::setXtreamDefaultLive,
+                controller::deleteXtreamConnection, controller::refreshXtreamConnections)
+            else SourceIntegrationSettings(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
+                controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration,
+                television = false, profileName = profileName, origin = origin, tvScale = scale, first = first, left = sidebar,
+                canManage = integrationWrites, xtreamConnections = connections, xtreamDefaultLive = state.xtreamDefaultLive,
+                xtreamNotice = state.xtreamNotice, xtreamCanManage = xtreamCanManage, xtreamManageNote = xtreamManageNote,
+                xtreamRequest = controller::refreshXtreamConnections, createXtream = controller::createXtreamConnection,
+                updateXtream = controller::updateXtreamConnection, replaceXtreamPassword = controller::replaceXtreamPassword,
+                syncXtream = controller::syncXtreamConnection, checkXtream = controller::checkXtreamConnection,
+                setXtreamDefault = controller::setXtreamDefaultLive, removeXtream = controller::deleteXtreamConnection) },
         gateways = if (!state.localMode) ({ first, sidebar, scale -> GatewaySettings(
             state.gateways, state.gatewayChecks, state.gatewayGrants, state.busy, state.error, state.errorCode, state.gatewaysError,
             controller.connection?.takeUnless { state.localMode },

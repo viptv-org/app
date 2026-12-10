@@ -51,7 +51,7 @@ interface LocalConnection : AutoCloseable {
     suspend fun libraryMembership(profile: String): org.viptv.engine.wire.LibraryMembershipSnapshot? = null
     suspend fun saveFavorite(profile: String, card: Card): Unit = throw LocalFailure("My List is unavailable on this device.")
     suspend fun removeFavorite(profile: String, card: Card): Unit = throw LocalFailure("My List is unavailable on this device.")
-    suspend fun browsingConfiguration(profile: String): BrowsingConfiguration? = null
+    suspend fun profileConfiguration(profile: String): org.viptv.engine.wire.ProfileConfiguration? = null
     suspend fun profilePreferences(profile: String): PreferencesSnapshot = PreferencesSnapshot()
     suspend fun updateProfilePreferences(profile: String, revision: Long, preferences: ProfilePreferences): PreferencesSnapshot = throw LocalFailure("Profile preferences are unavailable on this device.")
     suspend fun sourceIntegrationSchemas(profile: String): SourceIntegrationSnapshot = SourceIntegrationSnapshot()

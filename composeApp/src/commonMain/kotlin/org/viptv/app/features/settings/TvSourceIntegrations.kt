@@ -1,0 +1,129 @@
+package org.viptv.app.features.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import com.composables.icons.lucide.*
+import kotlinx.serialization.json.JsonObject
+import org.viptv.app.components.LocalTvColumnFocus
+import org.viptv.app.components.TvAction
+import org.viptv.app.connection.SourceIntegrationSchema
+import org.viptv.app.connection.SourceIntegrationSnapshot
+import org.viptv.app.connection.XtreamConnection
+import org.viptv.app.connection.XtreamScopes
+import org.viptv.app.theme.Palette
+
+@Composable
+internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
+    retry: () -> Unit, configure: (String, JsonObject) -> Unit, remove: (String) -> Unit,
+    scale: Float, first: FocusRequester, sidebar: FocusRequester, profileName: String?, canManage: Boolean,
+    connections: List<XtreamConnection>?, defaultLive: Long?, notice: String?, xtreamCanManage: Boolean, manageNote: String?,
+    createXtream: (String, String, String, String, XtreamScopes) -> Unit,
+    updateXtream: (Long, String, XtreamScopes) -> Unit, replacePassword: (Long, String) -> Unit,
+    sync: (Long) -> Unit, check: (Long) -> Unit, setDefault: (Long) -> Unit, removeXtream: (Long) -> Unit,
+    xtreamRequest: () -> Unit = {}) {
+    val serverMode = connections != null
+    var openId by remember { mutableStateOf<Long?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var editingSource by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
+    var deletingSource by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
+    val addFocus = remember { FocusRequester() }
+    LaunchedEffect(serverMode) { if (serverMode) xtreamRequest() }
+    val open = openId?.let { id -> connections?.find { it.id == id } }
+    LaunchedEffect(connections, openId) { if (openId != null && connections != null && open == null) openId = null }
+    if (creating || open != null) {
+        TvXtreamPage(open, creating, defaultLive == open?.id, busy, error, xtreamCanManage, manageNote.orEmpty(), scale,
+            close = { creating = false; openId = null }, create = createXtream, update = updateXtream,
+            replacePassword = replacePassword, sync = sync, setDefault = setDefault,
+            remove = { id -> removeXtream(id); creating = false; openId = null })
+        return
+    }
+    val sources = snapshot.schemas.filterNot { serverMode && it.plugin_id.isXtreamPlugin() }
+    org.viptv.app.components.TvFocusScroll(horizontal = false) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+        Text("Source integrations", fontSize = (40 * scale).sp, letterSpacing = (-0.8f * scale).sp, fontWeight = FontWeight.Bold)
+        if (!serverMode) {
+            Text("This device keeps its sources locally.", color = Palette.secondary, fontSize = (22 * scale).sp)
+        }
+        if (serverMode) {
+            Text("IPTV & Xtream accounts", fontSize = (30 * scale).sp, fontWeight = FontWeight.Bold)
+            Text("Live TV, movies and series from your provider logins.", color = Palette.secondary, fontSize = (22 * scale).sp)
+            notice?.let { Text(it, color = Palette.secondary, fontSize = (22 * scale).sp) }
+            settingsGateMessage(xtreamCanManage, manageNote, error)?.let { (text, failure) ->
+                Text(text, color = if (failure) Palette.danger else Palette.tertiary, fontSize = (22 * scale).sp)
+            }
+            run {
+                val list = connections.orEmpty()
+                list.forEachIndexed { index, connection ->
+                    val requester = if (index == 0) first else null
+                    TvAction(Modifier.fillMaxWidth().heightIn(min = 110.dp * scale), scale, requester = requester,
+                        left = sidebar, ring = false, background = Palette.surface,
+                        arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
+                        enabled = !busy, activate = { openId = connection.id }) { tint ->
+                        Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)
+                        Spacer(Modifier.width(20.dp * scale))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+                                Text(connection.name, color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (defaultLive == connection.id) Text("Default live", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp)
+                                if (connection.filterAdult) Text("XXX filtered", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp)
+                            }
+                            Text(xtreamStatusLabel(connection) + " · " + xtreamScopeSummary(connection.scopes),
+                                color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            xtreamCountsLabel(connection.refresh.counts)?.let {
+                                Text(it, color = tint.copy(alpha = 0.65f), fontSize = (18 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)
+                    }
+                }
+                if (xtreamCanManage) TvAction(Modifier.fillMaxWidth().heightIn(min = 88.dp * scale)
+                    .then(if (list.isEmpty()) Modifier.focusRequester(first) else Modifier.focusRequester(addFocus)), scale, ring = false,
+                    enabled = !busy, arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
+                    activate = { creating = true }) { tint ->
+                    Box(Modifier.size(54.dp * scale).background(tint.copy(alpha = .1f), RoundedCornerShape(12.dp * scale)),
+                        contentAlignment = Alignment.Center) { Icon(Lucide.Plus, null, Modifier.size(28.dp * scale), tint) }
+                    Spacer(Modifier.width(18.dp * scale))
+                    Text("Add Xtream account", color = tint, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(8.dp * scale))
+        }
+        Text("M3U playlists & VIPTV Sources", fontSize = (30 * scale).sp, fontWeight = FontWeight.Bold)
+        Text("Playlists and metadata providers for this profile.", color = Palette.secondary, fontSize = (22 * scale).sp)
+        TvSourceIntegrationList(snapshot.copy(schemas = sources), busy, error, retry, { editingSource = it }, { deletingSource = it },
+            scale, first = if (serverMode) null else first, left = sidebar, profileName = profileName, canManage = canManage, showHeading = false)
+    }
+    }
+    editingSource?.let { schema ->
+        Popup(onDismissRequest = { if (!busy) editingSource = null }, properties = PopupProperties(focusable = true)) {
+            Box(Modifier.fillMaxSize().background(Palette.background)) {
+                TvSourceIntegrationPage(schema, busy, error, { editingSource = null }, { configuration ->
+                    configure(schema.plugin_id, configuration); editingSource = null
+                }, scale, profileName, null)
+            }
+        }
+    }
+    deletingSource?.let { target ->
+        TvSourceRemoveConfirmation(target, profileName, busy, scale,
+            confirm = { target.connection_id?.let(remove); deletingSource = null },
+            dismiss = { if (!busy) deletingSource = null })
+    }
+}

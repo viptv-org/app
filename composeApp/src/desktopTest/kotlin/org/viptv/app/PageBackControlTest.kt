@@ -120,7 +120,7 @@ class PageBackControlTest {
                 profiles = {}, addons = {}, leave = {}, back = {},
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
                 information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
-                xtreamConnections = {}, password = {}, deleteAccount = {}, profilePage = {},
+                password = {}, deleteAccount = {}, profilePage = {},
                 linkedServices = {}, gateways = {}, vodMatches = {}, watchOnTv = true, openWatchOnTv = {})
         }
         try {

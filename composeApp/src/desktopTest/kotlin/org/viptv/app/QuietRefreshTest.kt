@@ -530,9 +530,8 @@ class QuietRefreshTest {
             """"discovery":{"availability":"Available"},"search":{"availability":"Available"},"filters":{"availability":"Available"},"calendar":{"availability":"Unsupported"}}"""
     }
 
-    private fun stremioBrowsing() = BrowsingConfiguration(
-        ProfileConfiguration(Scope("server", "7", "12", 1), ExecutionMode.SERVER, "Parent", browsing_plugin = "stremio", assignments = emptyList()),
-        emptyList(),
+    private fun stremioBrowsing() = ProfileConfiguration(
+        Scope("server", "7", "12", 1), ExecutionMode.SERVER, "Parent", browsing_plugin = "stremio", assignments = emptyList(),
     )
 
     @Test fun quietAddonReloadRepopulatesDiscoveryMediaTypesWhenCleared() = runBlocking<Unit> {
@@ -551,7 +550,7 @@ class QuietRefreshTest {
             screen = Screen.Home,
             selectedProfile = "12",
             home = addonHome(6, 1),
-            browsingConfiguration = stremioBrowsing(),
+            profileConfiguration = stremioBrowsing(),
             discoveryMediaTypes = listOf("movie", "series"),
         ))
         try {
@@ -577,7 +576,7 @@ class QuietRefreshTest {
         val controller = controller(server, state = ApplicationState(
             screen = Screen.Settings,
             selectedProfile = "12",
-            browsingConfiguration = stremioBrowsing(),
+            profileConfiguration = stremioBrowsing(),
             discoveryMediaTypes = listOf("movie", "series"),
         ))
         try {
@@ -601,7 +600,7 @@ class QuietRefreshTest {
             screen = Screen.Home,
             selectedProfile = "12",
             home = shown,
-            browsingConfiguration = stremioBrowsing(),
+            profileConfiguration = stremioBrowsing(),
             discoveryMediaTypes = null,
         ))
         try {
@@ -632,7 +631,7 @@ class QuietRefreshTest {
             screen = Screen.Home,
             selectedProfile = "12",
             home = shown,
-            browsingConfiguration = stremioBrowsing(),
+            profileConfiguration = stremioBrowsing(),
             discoveryMediaTypes = null,
         ))
         try {

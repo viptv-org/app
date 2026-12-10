@@ -19,8 +19,8 @@ internal suspend fun ApplicationController.loadAddons(operation: AddonOperationO
             owner.requireCurrent(this)
             val enabled = device.enabledAddons(profile)
             owner.requireCurrent(this)
-            val browsing = device.browsingConfiguration(profile)
-            RemoteAddons(addons, enabled, browsing)
+            val configuration = device.profileConfiguration(profile)
+            RemoteAddons(addons, enabled, configuration)
         } else requireNotNull(owner.remote).addons(profile)
     } catch (error: Exception) { owner.requireCurrent(this); throw error }
     owner.requireCurrent(this)
@@ -32,7 +32,7 @@ private fun ApplicationController.leaveAnimeIfUnavailable() {
 }
 
 internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrowse: Boolean = false, refreshDiscovery: Boolean = !keepBrowse) {
-    updateState { state -> state.copy(addons = result.addons, addonsLoaded = true, addonLogos = result.logos, enabledAddonIds = result.enabled, browsingConfiguration = result.browsing,
+    updateState { state -> state.copy(addons = result.addons, addonsLoaded = true, addonLogos = result.logos, enabledAddonIds = result.enabled, profileConfiguration = result.profileConfiguration,
         configurableAddons = result.configurable,
         browseControls = state.browseControls.takeIf { keepBrowse },
         discoveryMediaTypes = state.discoveryMediaTypes.takeIf { keepBrowse },
@@ -71,7 +71,7 @@ internal fun ApplicationController.startBrowsingConfiguration(profile: String) {
     val version = beginDiscoveryMediaTypesRefresh()
     scope.launch {
         val result = try {
-            device?.browsingConfiguration(profile) ?: remote?.browsingConfiguration(profile)
+            device?.profileConfiguration(profile) ?: remote?.profileConfiguration(profile)
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
         val controls = fetchDiscoveryControls(device, remote, profile)
@@ -80,7 +80,7 @@ internal fun ApplicationController.startBrowsingConfiguration(profile: String) {
         updateState { state ->
             val superseded = synchronized(discoveryMediaTypesGate) { discoveryMediaTypesVersion != version }
             state.copy(
-                browsingConfiguration = result,
+                profileConfiguration = result,
                 discoveryMediaTypes = if (superseded) state.discoveryMediaTypes else freshTypes,
             )
         }

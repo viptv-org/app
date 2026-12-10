@@ -105,7 +105,7 @@ class DesignCopyTest {
 
     @Test fun theCalendarUsesTheDesignSystemsLines() {
         assertEquals("Nothing is scheduled in these dates.", CALENDAR_EMPTY_WEEK)
-        assertEquals("The calendar needs series in My List or a Simkl connection.", CALENDAR_UNAVAILABLE)
+        assertEquals("The calendar needs series in My List.", CALENDAR_UNAVAILABLE)
         assertEquals("None of your shows air this day.", calendarEmptyDay(CalendarFilter.YourShows))
         assertEquals("No releases for this day.", calendarEmptyDay(CalendarFilter.All))
         assertEquals("No releases for this day.", calendarEmptyDay(null))

@@ -150,16 +150,6 @@ class SettingsSelectValuesFitTest {
                 if (compact && !layout.browser) PhoneProfilePreferences(name, snapshot, false, null, {}, {})
                 else ProfilePreferencesSettings(name, snapshot, false, null, {}, {})
             },
-            xtreamConnections = { compact, back ->
-                XtreamConnectionsSettings(connections, 1L, false, null, null, canManage = true, manageNote = null,
-                    compact = compact, back = back, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
-                    replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
-            },
-            tvXtreamConnections = { first, sidebar, scale ->
-                TvXtreamConnections(connections, 1L, false, null, null, canManage = true, manageNote = null, scale = scale,
-                    first = first, sidebar = sidebar, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
-                    replacePassword = { _, _ -> }, sync = {}, setDefault = {}, remove = {})
-            },
             vodMatches = { compact -> VodMatchesSettings(vodMatches, {}, {}, {}, {}, {}, {}, {}, {}, {}, compact = compact) },
             tvVodMatches = { first, sidebar, scale -> TvVodMatchesSettings(vodMatches, scale, first, sidebar, {}, {}, {}, {}, {}, {}, {}, {}, {}) })
     }

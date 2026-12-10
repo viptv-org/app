@@ -157,7 +157,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             }
         }
         focused?.let { entry ->
-            val releaseAction=if(watchRelease!=null)entry.actionLabel()?.let{TvCalendarAction(it,entry.card,if(entry.library)null else "Data from Simkl")}else null
+            val releaseAction=if(watchRelease!=null)entry.actionLabel()?.let{TvCalendarAction(it,entry.card,null)}else null
             TvCalendarPreview(entry, actions[entry.id] ?: releaseAction, scale, preview, selectedRow, date, { choose(entry) },
                 if(releaseAction!=null&&watchRelease!=null){{ _: Card -> watchRelease(entry) }}else watch,contentY)
         }

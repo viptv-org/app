@@ -31,7 +31,6 @@ import kotlinx.coroutines.yield
 import org.junit.Rule
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusColumn
-import org.viptv.app.connection.BrowsingConfiguration
 import org.viptv.app.connection.Gateway
 import org.viptv.app.connection.GatewaySnapshot
 import org.viptv.app.connection.XtreamConnection
@@ -89,11 +88,12 @@ class TvDpadPassTest {
 
     private fun settings(section: TvSettingsSection, addons: List<IntegrationConnection> = emptyList(),
         gateways: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-        xtream: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
+        sourceIntegrations: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
         vodMatches: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
         busy: () -> Boolean = { false }, toggle: (String, Boolean) -> Unit = { _, _ -> }): @Composable () -> Unit = {
         TvSettingsScreen(false, addons, addons.map { it.id }.toSet(), busy(), null, null, {}, toggle, {}, {}, PreviewData.profile,
-            initialSection = section, prefs = TvSettingsPreferences(), change = { _, _ -> }, gateways = gateways, xtream = xtream, vodMatches = vodMatches)
+            initialSection = section, prefs = TvSettingsPreferences(), change = { _, _ -> }, gateways = gateways,
+            sourceIntegrations = sourceIntegrations, vodMatches = vodMatches)
     }
 
     @Test fun playerPillsAreChainedSoSourceAndNextEpisodeAreReachable() = onEdt {
@@ -169,12 +169,7 @@ class TvDpadPassTest {
             TvXtreamConnections(connections, null, busy, null, null, true, "managed", scale, first, sidebar,
                 {}, { _, _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> }, {}, {}, {})
         }
-        Tv(settings(TvSettingsSection.Playback, xtream = page)).use { tv ->
-            tv.settle()
-            tv.press(Key.DirectionLeft)
-            tv.press(Key.DirectionDown, 7)
-            assertEquals("Xtream connections", tv.focused())
-            tv.ok()
+        Tv(settings(TvSettingsSection.Sources, sourceIntegrations = page)).use { tv ->
             tv.settle()
             assertEquals("Retry", tv.focused(), "the page takes focus")
             busy = true
@@ -185,7 +180,7 @@ class TvDpadPassTest {
             tv.settle()
             assertEquals("Add an Xtream connection", tv.focused(), "focus follows the page once its list arrives")
             tv.press(Key.DirectionLeft)
-            assertEquals("Xtream connections", tv.focused())
+            assertEquals("Source integrations", tv.focused())
         }
     }
 
@@ -198,36 +193,6 @@ class TvDpadPassTest {
             tv.press(Key.DirectionUp)
             val reached = buildList { repeat(4) { tv.press(Key.DirectionLeft); add(tv.focused()) } }
             assertEquals("Add-ons", reached.last(), "Left from the chips lands on the selected row: $reached")
-        }
-    }
-
-    @Test fun providerRowsLeadBackToTheSidebar() = onEdt {
-        val sidebar = FocusRequester()
-        fun descriptor(id: String, name: String) = PluginDescriptor(id, name, 1, listOf(ExecutionMode.SERVER), listOf(Capability.DISCOVERY))
-        fun connection(id: String, plugin: String) = IntegrationConnection(id, plugin, "acc", null, plugin, true, 1, listOf(Capability.DISCOVERY))
-        val configuration = BrowsingConfiguration(
-            ProfileConfiguration(Scope("c", "acc", "p", 1), ExecutionMode.SERVER, "P", browsing_plugin = "simkl", assignments = emptyList()),
-            listOf(connection("c1", "simkl"), connection("c2", "stremio")))
-        val decoy = FocusRequester()
-        Tv {
-            Row(Modifier.fillMaxSize()) {
-                Column {
-                    Box(Modifier.size(200.dp, 400.dp).semantics { contentDescription = "decoy" }.focusRequester(decoy).focusable())
-                    Spacer(Modifier.height(300.dp))
-                    Box(Modifier.size(200.dp, 80.dp).semantics { contentDescription = "sidebar" }.focusRequester(sidebar).focusable())
-                }
-                Column(Modifier.width(800.dp)) {
-                    BrowsingProviderSettings(configuration, listOf(descriptor("simkl", "Simkl"), descriptor("stremio", "Stremio addons")),
-                        false, {}, tv = true, scale = 1f, left = sidebar)
-                }
-            }
-        }.use { tv ->
-            tv.settle()
-            decoy.requestFocus(); tv.frames()
-            tv.press(Key.DirectionRight)
-            assertTrue(tv.focused().orEmpty().let { it == "Simkl" || it == "Stremio addons" }, "a provider row is focused: ${tv.focused()}")
-            tv.press(Key.DirectionLeft)
-            assertEquals("sidebar", tv.focused())
         }
     }
 

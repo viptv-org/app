@@ -67,13 +67,11 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
             error = ServerMessages.human(scoped.discovery.message, "Configure a browsing integration for this profile.")) }
         return
     }
-    val scopedQuery = if (scoped.provider_id == "simkl") {
-        val timeframe = scoped.controls.find { it.id == "timeframe" }
-        val priorTimeframe = resolvedQuery.extras["timeframe"]
-        if (priorTimeframe != null && timeframe != null && timeframe.choices.none { it.value == priorTimeframe })
-            resolvedQuery.copy(extras = resolvedQuery.extras - "timeframe" + listOfNotNull(timeframe.choices.firstOrNull()?.let { "timeframe" to it.value }).toMap())
-        else resolvedQuery
-    } else resolvedQuery
+    val timeframe = scoped.controls.find { it.id == "timeframe" }
+    val priorTimeframe = resolvedQuery.extras["timeframe"]
+    val scopedQuery: BrowseQuery = if (priorTimeframe != null && timeframe != null && timeframe.choices.none { it.value == priorTimeframe })
+        resolvedQuery.copy(extras = resolvedQuery.extras - "timeframe" + listOfNotNull(timeframe.choices.firstOrNull()?.let { "timeframe" to it.value }).toMap())
+    else resolvedQuery
     val selected = scopedQuery.withDefaultCatalog(scoped).withRequiredDefaults(scoped)
     if (!append && selected != query) rememberNavigation(selected)
     updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,

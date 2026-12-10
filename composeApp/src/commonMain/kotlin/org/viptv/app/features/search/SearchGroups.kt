@@ -30,10 +30,9 @@ internal fun Card.searchCategory(): String = category ?: when (identity.kind) {
     else -> "series"
 }
 internal fun searchGroups(cards: List<Card>, addons: List<IntegrationConnection>): List<SearchGroup> {
-    return cards.groupBy { card -> card.provider_id to card.searchCategory().takeIf { card.provider_id == "simkl" } }.map { (key, titles) ->
-        val category = when (key.second) { "movie" -> "Movies"; "anime" -> "Anime"; "channel" -> "Channels"; else -> "Series" }
-        val provider = addons.find { it.id == key.first }?.name
-        SearchGroup("${key.first}:${key.second}", if (key.first == "simkl") category else provider ?: "Search results", titles.distinctBy(::searchCardKey))
+    return cards.groupBy { it.provider_id }.map { (providerId, titles) ->
+        val provider = addons.find { it.id == providerId }?.name
+        SearchGroup(providerId, provider ?: "Search results", titles.distinctBy(::searchCardKey))
     }
 }
 

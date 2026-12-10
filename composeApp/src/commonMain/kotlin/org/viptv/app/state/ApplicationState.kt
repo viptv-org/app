@@ -149,7 +149,7 @@ data class ApplicationState(
     val sessionNotice: String? = null,
     val devicePairing: DevicePairingDisplay? = null,
     val plugins: List<org.viptv.engine.wire.PluginDescriptor> = emptyList(),
-    val browsingConfiguration: BrowsingConfiguration? = null,
+    val profileConfiguration: org.viptv.engine.wire.ProfileConfiguration? = null,
     val addons: List<IntegrationConnection> = emptyList(),
     val addonsLoaded: Boolean = false,
     val addonLogos: Map<String, String> = emptyMap(),
@@ -226,7 +226,7 @@ internal fun ApplicationState.keepShell(): ApplicationState = ApplicationState(
     manageAccount = manageAccount, accountOwner = accountOwner, accountRole = accountRole, accountAccess = accountAccess,
     simkl = simkl, linkedServicesProfile = linkedServicesProfile,
     addons = addons, addonLogos = addonLogos, enabledAddonIds = enabledAddonIds, plugins = plugins,
-    preferences = preferences, preferencesError = preferencesError, browsingConfiguration = browsingConfiguration,
+    preferences = preferences, preferencesError = preferencesError, profileConfiguration = profileConfiguration,
     discoveryMediaTypes = discoveryMediaTypes,
     sourceIntegrations = sourceIntegrations, sourceIntegrationError = sourceIntegrationError,
     xtreamConnections = xtreamConnections, xtreamDefaultLive = xtreamDefaultLive, xtreamNotice = xtreamNotice,
@@ -261,7 +261,7 @@ internal val ApplicationState.animeAvailable: Boolean
         val knownTypes = discoveryMediaTypes
         if (knownTypes != null) return knownTypes.any { it.equals("anime", ignoreCase = true) }
         if (home?.rows.orEmpty().any { it.pageQuery()?.type.equals("anime", ignoreCase = true) }) return true
-        return browsingConfiguration?.profile?.browsing_plugin?.let { it == "simkl" } ?: true
+        return profileConfiguration == null
     }
 
 internal fun ApplicationState.detailsPending(): Boolean =

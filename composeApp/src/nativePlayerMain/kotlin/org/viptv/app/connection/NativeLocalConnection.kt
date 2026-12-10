@@ -173,9 +173,8 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
         }
     }
 
-    override suspend fun browsingConfiguration(profile: String): BrowsingConfiguration = withContext(Dispatchers.IO) {
-        BrowsingConfiguration(json.decodeFromString(engine.profile(profile)), json.decodeFromString<List<IntegrationConnection>>(engine.addons())
-            .filter { it.private_profile_id == null || it.private_profile_id == profile })
+    override suspend fun profileConfiguration(profile: String): ProfileConfiguration = withContext(Dispatchers.IO) {
+        json.decodeFromString(engine.profile(profile))
     }
     override suspend fun profilePreferences(profile: String): PreferencesSnapshot = withContext(Dispatchers.IO) {
         json.decodeFromString(engine.profilePreferences(profile))
