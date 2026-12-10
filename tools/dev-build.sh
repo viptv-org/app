@@ -25,6 +25,9 @@ fi
 export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-1.98.0}
 export LC_ALL=C
 cd "$root"
-exec flock /tmp/viptv-heavy-build.lock ./gradlew "$task" \
+lock=(flock /tmp/viptv-heavy-build.lock)
+[[ -n "${VIPTV_HEAVY_SLOT:-}" ]] && lock=()
+exec "${lock[@]}" ./gradlew "$task" \
   --build-cache "${options[@]}" \
-  -Pkotlin.compiler.execution.strategy=in-process "$@"
+  -Pkotlin.compiler.execution.strategy=in-process \
+  -Pkotlin.internal.incremental.enableUnsafeOptimizationsForMultiplatform=true "$@"
