@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.SourceIntegrationForm
+import org.viptv.app.features.settings.initialProviders
+import org.viptv.app.features.settings.savedSummary
 import org.viptv.app.theme.ViptvTheme
 import java.io.File
 import org.junit.Rule
@@ -44,6 +46,31 @@ class SourceIntegrationFormUiTest {
             assertEquals("fixture-only", saved?.get("key")?.jsonPrimitive?.content)
             assertEquals(emptyList(), saved?.get("providers")?.jsonArray?.toList())
         } finally { scene.close() }
+    }
+    @Test fun savedConfigurationShowsSavedProvidersAndKeepsTheKeyWhenLeftBlank() {
+        val schema = SourceIntegrationSchema("vsources", "VIPTV Sources", "Ready", true,
+            listOf(SourceCredentialField("tmdb_api_key", "TMDB API key", required = true, secret = true)),
+            connection_id = "vsources:7", provider_choices = (1..20).map { SourceProviderChoice("provider-$it", "Provider $it") },
+            saved_provider_count = 2, saved_providers = listOf("provider-3", "provider-1"))
+        var saved: JsonObject? = null
+        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+            SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
+        } }
+        try {
+            frames(scene)
+            assertTrue(nodes(scene).any { text(it) == "TMDB key saved · 2 providers" })
+            assertTrue(nodes(scene).any { text(it) == "Providers · 2 of 12" })
+            assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(null, saved?.get("tmdb_api_key"))
+            assertEquals(listOf("provider-1", "provider-3"), saved?.get("providers")?.jsonArray?.map { it.jsonPrimitive.content })
+        } finally { scene.close() }
+    }
+    @Test fun defaultSelectionLargerThanTheLimitStartsWithNothingTicked() {
+        val schema = SourceIntegrationSchema("vsources", "VIPTV Sources", "Ready", true, connection_id = "vsources:7",
+            provider_choices = (1..20).map { SourceProviderChoice("provider-$it", "Provider $it") },
+            saved_provider_count = 20, saved_providers = (1..20).map { "provider-$it" })
+        assertEquals(emptySet(), schema.initialProviders())
+        assertEquals("Settings saved · 20 providers", schema.savedSummary())
     }
     private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }

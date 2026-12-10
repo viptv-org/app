@@ -20,6 +20,7 @@ data class SourceIntegrationSchema(
     val provider_choices: List<SourceProviderChoice> = emptyList(),
     val maximum_providers: Int = 12,
     val saved_provider_count: Int? = null,
+    val saved_providers: List<String> = emptyList(),
 )
 
 @Serializable
