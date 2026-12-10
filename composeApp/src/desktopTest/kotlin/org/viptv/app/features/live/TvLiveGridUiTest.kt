@@ -12,7 +12,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
+import org.junit.Rule
+import org.viptv.app.DeterministicImageLoaderRule
+import org.viptv.app.Surfaces
+import org.viptv.app.UiThreadRule
 import org.viptv.app.renderUntil
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
@@ -22,6 +25,9 @@ import androidx.compose.ui.InternalComposeUiApi
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class TvLiveGridUiTest {
+    @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
+
     private fun channel(id: String, number: String, name: String, detail: String, vararg programs: LiveProgram) =
         LiveChannel(Card(MediaIdentity(id, "live", emptyList()), provider_id = "xtream:1", title = name, badges = emptyList()),
             number = number, category = detail, programs = programs.toList(), id = id)
@@ -40,7 +46,7 @@ class TvLiveGridUiTest {
 
     private fun run(recent: List<String> = emptyList(), check: Run.() -> Unit) {
         val watched = mutableListOf<String>(); val asked = mutableListOf<List<String>>()
-        val scene = ImageComposeScene(1920, 1080, Density(2f)) {
+        val scene = Surfaces.tv.scene(deterministicImages) {
             ViptvTheme(true) { CompositionLocalProvider(LocalLiveClock provides LiveClock(1_796_869_800_000, 1_796_871_240_000)) {
                 Box(Modifier.fillMaxSize()) {
                     TvLiveScreen(rows, 24, { watched += it.id }, favoritesFilter = {}, favoriteChanged = { favourites += it.id }, recent = recent, guidesWanted = { asked += it.map(LiveChannel::id) })
