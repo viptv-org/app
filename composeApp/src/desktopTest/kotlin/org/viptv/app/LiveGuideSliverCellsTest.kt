@@ -68,9 +68,8 @@ class LiveGuideSliverCellsTest {
     }
 
     @Test fun theMinimumProgramWidthGrowsWithTheTimeline() {
-        assertEquals(7, liveGuideMinimumMinutes(television = true, scale = 1f, minuteWidth = 11.7.dp, gap = 8.dp))
-        assertEquals(10, liveGuideMinimumMinutes(television = false, scale = 1f, minuteWidth = 6.dp, gap = 4.dp))
-        assertEquals(3, liveGuideMinimumMinutes(television = false, scale = 1f, minuteWidth = 20.dp, gap = 4.dp))
+        assertEquals(10, liveGuideMinimumMinutes(minuteWidth = 6.dp, gap = 4.dp))
+        assertEquals(3, liveGuideMinimumMinutes(minuteWidth = 20.dp, gap = 4.dp))
     }
 
     private val sliverGuide = listOf(

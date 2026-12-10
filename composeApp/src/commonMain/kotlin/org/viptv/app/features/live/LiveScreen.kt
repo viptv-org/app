@@ -48,17 +48,16 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     val anchored = restore.anchor(visible.size) { visible[it].key() }
     AutomaticPage(visible.size, busy, more) { channelList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val phone = maxWidth < 640.dp && !television
-        val scale = if (television) maxWidth / 1920.dp else 1f
-        val gutter = if (phone) 16.dp else if (television) 96.dp * scale else 40.dp
+        val phone = maxWidth < 640.dp
+        val gutter = if (phone) 16.dp else 40.dp
         val groups = if (groupLabels.isNotEmpty()) groupLabels else channels.mapNotNull { it.category }.distinct().associateWith { it }
         val chooseGroup: (String?) -> Unit = { category = it ?: AllGroups; groupChanged?.invoke(it) }
         val reset: () -> Unit = { chooseGroup(null) }
         val chipsOnly = spread.showsChannelRows()
         val hasFilters = if (chipsOnly) sourceChanged != null && sources.size > 1 else groups.isNotEmpty() || favoritesFilter != null || (sourceChanged != null && sources.size > 1)
         val searchable = draft != null && (spread == LiveSpread.Channels || spread == LiveSpread.Filtered)
-        Column(Modifier.fillMaxSize().padding(horizontal = gutter, vertical = if (phone) 8.dp else 28.dp * scale),
-            verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = gutter, vertical = if (phone) 8.dp else 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (searchable) draft?.let { LiveSearchField(it, maxWidth = !phone) }
             if (hasFilters) LiveFilters(if (chipsOnly) emptyMap() else groups, if (chipsOnly) null else category.takeUnless { it == AllGroups }, chooseGroup,
                 favoritesOnly, if (chipsOnly) null else favoritesFilter, reset,
@@ -69,21 +68,21 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                     noticeRetry?.let { retry -> TextButton(retry, enabled = !busy) { Text("Retry") } }
                 }
             }
-            if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram ?: channel.current(now), now, phone, television, scale,
+            if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram ?: channel.current(now), now, phone,
                 { watch(channel) }, favoriteChanged?.let { save -> { save(channel) } }, if (!phone && start != null) ({ fullGuide = true }) else null) }
             if (fullGuide) TextButton(onClick = { fullGuide = false }) { Text("Show preview") }
             if (visible.isEmpty() && (spread == LiveSpread.Loading || typing)) {
-                Box(Modifier.weight(1f)) { LiveChannelSkeletons(false, scale, phone) }
+                Box(Modifier.weight(1f)) { LiveChannelSkeletons(false, 1f, phone) }
             } else if (visible.isEmpty() && spread == LiveSpread.NoChannels) {
-                LiveNoChannels(false, scale, phone, noChannelsReason, noChannelsRetry, sourceIntegrations)
+                LiveNoChannels(false, 1f, phone, noChannelsReason, noChannelsRetry, sourceIntegrations)
             } else if (visible.isEmpty() && spread == LiveSpread.Failed) {
-                LiveLoadFailed(false, scale, phone, noChannelsReason, noChannelsRetry, sourceIntegrations)
+                LiveLoadFailed(false, 1f, phone, noChannelsReason, noChannelsRetry, sourceIntegrations)
             } else if (visible.isEmpty() && search.isNotBlank() && draft != null) {
-                Box(Modifier.weight(1f)) { LiveSearchEmpty(television, scale, phone, Modifier.fillMaxSize(), draft::clear) }
+                Box(Modifier.weight(1f)) { LiveSearchEmpty(false, 1f, phone, Modifier.fillMaxSize(), draft::clear) }
             } else if (visible.isEmpty()) {
-                LiveFilteredEmpty(television, scale, phone, favoritesOnly, busy, sources[selectedSource]) { chooseGroup(null) }
+                LiveFilteredEmpty(false, 1f, phone, favoritesOnly, busy, sources[selectedSource]) { chooseGroup(null) }
             } else if (!phone && start != null && visible.any { it.programs.isNotEmpty() }) {
-                Box(Modifier.weight(1f)) { LiveGuide(visible, start, now, television, scale,
+                Box(Modifier.weight(1f)) { LiveGuide(visible, start, now,
                     { channel, program -> selected = channel; selectedProgram = program; guideRequested(channel) }, watch, more = more, busy = busy, restore = restore, pageError = pageError) }
             } else {
                 PageRestore(channelList, restore, target = { restore.anchor(visible.size) { visible[it].key() } })

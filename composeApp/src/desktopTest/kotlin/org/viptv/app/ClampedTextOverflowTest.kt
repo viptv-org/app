@@ -23,7 +23,7 @@ import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LiveChannelRow
 import org.viptv.app.features.live.LivePreview
 import org.viptv.app.features.live.LiveProgram
-import org.viptv.app.features.live.TvLiveChannelLabel
+import org.viptv.app.features.live.TvGuideChannelCell
 import org.viptv.app.features.remote.TvRemoteOverlay
 import org.viptv.app.features.remote.VizioRemoteEngine
 import org.viptv.app.features.settings.VizioTv
@@ -71,8 +71,8 @@ class ClampedTextOverflowTest {
                     now = 30, watch = {}, favourite = null)
             }
         },
-        SurfaceCase("tv channel label") { text ->
-            tvScene(300, 72) { TvLiveChannelLabel(LiveChannel(channel(text)), 1f, 34.dp, null, null, Modifier, focus = {}, watch = {}) }
+        SurfaceCase("tv guide channel cell") { text ->
+            tvScene(380, 72) { TvGuideChannelCell(LiveChannel(channel(text), number = "3625"), 1f, 380.dp, 62.dp, false, false, false) {} }
         },
         SurfaceCase("calendar subtitle") { text ->
             phoneScene(390, 140) { CalendarRow(entry(text), phone = true, television = false, scale = 1f, focus = {}, open = {}) }
@@ -83,7 +83,7 @@ class ClampedTextOverflowTest {
         SurfaceCase("live hero description") { text ->
             phoneScene(400, 320) {
                 LivePreview(LiveChannel(channel("Channel One")), LiveProgram("p", "Programme", 0, 120, description = text), 30,
-                    phone = false, television = false, scale = 1f, watch = {}, favourite = null)
+                    phone = false, watch = {}, favourite = null)
             }
         },
         SurfaceCase("tablet hero description") { text ->
