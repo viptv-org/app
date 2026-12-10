@@ -324,12 +324,20 @@ data class LiveChannel(
     val group_ids: List<String> = emptyList(),
     val number: Long = 0,
     val display_name: String? = null,
+    val source_count: Long? = null,
+    val health: String? = null,
+    val quality_label: String? = null,
+    val epg_source: String? = null,
 )
 
 @Serializable
 data class LiveGroup(
     val id: String,
     val label: String,
+    val hidden: Boolean? = null,
+    val is_adult: Boolean? = null,
+    val connection_id: String? = null,
+    val channel_count: Long? = null,
 )
 
 @Serializable
@@ -349,6 +357,10 @@ data class LivePage(
     val complete: Boolean,
     val availability: Availability,
     val reason: String? = null,
+    val mode: String? = null,
+    val lineup_id: String? = null,
+    val hidden_group_count: Long? = null,
+    val adult_filtered: Boolean? = null,
 )
 
 @Serializable
@@ -464,7 +476,7 @@ data class ProfileConfiguration(
     val avatar_id: String? = null,
     val avatar_style: String? = null,
     val avatar_choice: Int? = null,
-    val browsing_plugin: String,
+    val browsing_plugin: String = "stremio",
     val assignments: List<ProfileAssignment>,
 )
 
