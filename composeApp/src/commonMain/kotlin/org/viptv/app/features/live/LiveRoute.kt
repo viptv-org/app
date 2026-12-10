@@ -19,12 +19,14 @@ internal class LiveGuidePlayer(val playing: String, val window: (LayoutCoordinat
 internal fun LiveRoute(state: ApplicationState, controller: ApplicationController, television: Boolean, player: LiveGuidePlayer? = null) {
     var clock by remember { mutableStateOf(liveClock()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); clock = liveClock() } }
-    val channels = state.livePage?.channels.orEmpty().mapIndexed { index, channel ->
+    fun shown(channels: List<org.viptv.engine.wire.LiveChannel>) = channels.mapIndexed { index, channel ->
         LiveChannel(channel.card, number = (channel.number.takeIf { it > 0 } ?: (index + 1L)).toString(), category = channel.group_name, id = channel.id,
             connectionId = channel.connection_id, groupId = channel.group_id, favorite = state.isLiveFavorite(channel.id),
             emptySlot = liveEmptyEventSlot(channel.card.title) || state.liveGuides[channel.id]?.reason == LiveNothingScheduled, displayName = channel.display_name,
             programs = state.liveGuides[channel.id]?.programs.orEmpty().map { it.toLiveProgram(clock) })
     }
+    val channels = shown(state.livePage?.channels.orEmpty())
+    val recentChannels = shown(state.liveRecent)
     val search = state.liveQuery.search.orEmpty()
     val filtered = state.liveFavoritesOnly || state.liveQuery.group_id != null || search.isNotBlank()
     val spread = liveSpread(state.livePage, state.busy, filtered)
@@ -66,8 +68,9 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 noChannelsRetry = retry, sourceIntegrations = if (mayManageSources) ({ controller.openLiveSetup(LiveSourceIntegrationsSection) }) else null,
                 statusNotice = notice, noticeRetry = retry, pageError = state.livePageError,
                 search = search, searchChanged = controller::searchLive, recent = state.selectedProfile?.let(controller.sourceMemory::recentChannels).orEmpty(),
+                recentChannels = recentChannels, recentWanted = controller::loadLiveRecent,
                 guidesWanted = { rows -> controller.loadLiveGuides(rows.map { it.id }) },
-                playing = player?.let { guide -> channels.find { it.id == guide.playing } },
+                playing = player?.let { guide -> channels.find { it.id == guide.playing } ?: recentChannels.find { it.id == guide.playing } },
                 video = player?.let { guide -> { modifier -> Box(modifier.onGloballyPositioned(guide.window)) } },
                 resume = player?.resume ?: {})
             if (state.busy || state.liveGuideLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)

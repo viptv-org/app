@@ -65,7 +65,7 @@ private fun ApplicationController.ownsLiveGuide(context: LiveContext): Boolean =
 fun ApplicationController.loadLiveGuides(channels: List<String>) {
     val state = mutable.value
     if (state.screen !in LiveGuideScreens) return
-    val known = state.livePage?.channels.orEmpty().mapTo(HashSet()) { it.id }
+    val known = (state.livePage?.channels.orEmpty() + state.liveRecent).mapTo(HashSet()) { it.id }
     val wanted = channels.distinct().filter { channel ->
         channel in known && (state.liveGuides[channel]?.availability == Availability.TEMPORARILYUNAVAILABLE ||
             liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 1.minutes } != true)
