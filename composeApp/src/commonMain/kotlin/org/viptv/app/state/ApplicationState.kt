@@ -114,6 +114,7 @@ data class ApplicationState(
     val liveFavoriteError: String? = null,
     val liveFavoritesOnly: Boolean = false,
     val liveSetupReturnFocus: Boolean = false,
+    val liveOrganize: LiveOrganizeState = LiveOrganizeState(),
     val calendarType: String = org.viptv.app.features.calendar.CALENDAR_DEFAULT_TYPE,
     val calendarWeek: Int = 0,
     val calendarMonth: Int = 0,

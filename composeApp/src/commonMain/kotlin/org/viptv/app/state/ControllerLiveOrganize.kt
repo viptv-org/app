@@ -1,0 +1,416 @@
+package org.viptv.app.state
+
+import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.viptv.app.connection.*
+
+@Immutable
+data class LiveOrganizeState(
+    val settings: LiveViewSettings = LiveViewSettings(),
+    val categories: List<LiveCategoryRuleItem> = emptyList(),
+    val presets: List<LiveLineupPreset> = emptyList(),
+    val customCategories: List<LiveCustomCategory> = emptyList(),
+    val preview: LiveLineupPreview? = null,
+    val healthStatus: LiveHealthStatus = LiveHealthStatus(),
+    val epgHealResult: LiveEpgHealResult? = null,
+    val loaded: Boolean = false,
+    val busy: Boolean = false,
+    val notice: String? = null,
+    val error: String? = null,
+)
+
+private fun ApplicationController.liveOrganizeRemote(): RemoteConnection =
+    connection ?: throw LocalFailure("Live TV organizer needs a server account.")
+
+private fun ApplicationController.runLiveOrganize(
+    clearNotice: Boolean = true,
+    block: suspend (RemoteConnection) -> Unit,
+) {
+    scope.launch {
+        val remote = try { liveOrganizeRemote() } catch (error: Exception) {
+            updateState { it.copy(liveOrganize = it.liveOrganize.copy(busy = false, error = failureMessage(error))) }
+            return@launch
+        }
+        updateState { next ->
+            next.copy(
+                liveOrganize = next.liveOrganize.copy(
+                    busy = true,
+                    error = null,
+                    notice = if (clearNotice) null else next.liveOrganize.notice,
+                ),
+            )
+        }
+        try {
+            block(remote)
+            if (connection === remote) {
+                updateState { next -> next.copy(liveOrganize = next.liveOrganize.copy(busy = false)) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (connection === remote) {
+                if (error is RemoteFailure && error.sessionExpired && local == null) {
+                    releasePlaybackSession()
+                    resetLiveRequests()
+                    discardStremioImport()
+                    connection?.close(); connection = null
+                    mutable.value = ApplicationState(error = "Session expired. Sign in again.")
+                } else {
+                    updateState { next ->
+                        next.copy(
+                            liveOrganize = next.liveOrganize.copy(
+                                busy = false,
+                                error = failureMessage(error) ?: "Could not update Live TV organizer.",
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun ApplicationController.refreshLiveAfterOrganize(clearConnection: Boolean = false) {
+    val state = mutable.value
+    if (state.selectedProfile == null || state.screen != Screen.Live) return
+    val nextQuery = state.liveQuery.copy(
+        connection_id = if (clearConnection) null else state.liveQuery.connection_id,
+        group_id = null,
+        offset = 0,
+    )
+    try {
+        loadLive(nextQuery)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // Keep the completed organizer write state if the background directory refresh fails transiently.
+    }
+}
+
+fun ApplicationController.loadLiveOrganize() = runLiveOrganize { remote ->
+    val (settings, categories, lineups, health) = coroutineScope {
+        val settingsJob = async { remote.liveViewSettings() }
+        val categoriesJob = async { remote.liveCategoryRules() }
+        val lineupsJob = async { remote.liveLineups() }
+        val healthJob = async {
+            try { remote.liveHealthStatus() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { LiveHealthStatus() }
+        }
+        LiveOrganizeSnapshot(settingsJob.await(), categoriesJob.await(), lineupsJob.await(), healthJob.await())
+    }
+    if (connection === remote) {
+        updateState { next ->
+            next.copy(
+                liveOrganize = next.liveOrganize.copy(
+                    settings = settings,
+                    categories = categories,
+                    presets = lineups.presets,
+                    customCategories = lineups.customCategories,
+                    healthStatus = health,
+                    loaded = true,
+                    error = null,
+                ),
+            )
+        }
+    }
+}
+
+private data class LiveOrganizeSnapshot(
+    val settings: LiveViewSettings,
+    val categories: List<LiveCategoryRuleItem>,
+    val lineups: LiveLineupsCatalog,
+    val health: LiveHealthStatus,
+)
+
+fun ApplicationController.updateLiveViewSettings(settings: LiveViewSettings) = runLiveOrganize { remote ->
+    val saved = remote.updateLiveViewSettings(settings)
+    if (connection === remote) {
+        val label = when (saved.mode) {
+            "lineup" -> "Switched to Rebuilt lineup."
+            "combined" -> "Switched to Combined sources."
+            else -> "Live TV view settings saved."
+        }
+        updateState { next ->
+            next.copy(liveOrganize = next.liveOrganize.copy(settings = saved, notice = label, error = null))
+        }
+        val clearConnection = saved.mode == "combined" || saved.mode == "lineup" || saved.combineSources
+        refreshLiveAfterOrganize(clearConnection = clearConnection)
+    }
+}
+
+fun ApplicationController.updateLiveViewSettings(
+    mode: String = mutable.value.liveOrganize.settings.mode,
+    activeLineupId: String? = mutable.value.liveOrganize.settings.activeLineupId,
+    combineSources: Boolean = mutable.value.liveOrganize.settings.combineSources,
+    autoEpgHeal: Boolean = mutable.value.liveOrganize.settings.autoEpgHeal,
+) = updateLiveViewSettings(
+    LiveViewSettings(
+        mode = mode,
+        activeLineupId = activeLineupId,
+        combineSources = combineSources,
+        autoEpgHeal = autoEpgHeal,
+    ),
+)
+
+fun ApplicationController.toggleLiveCategoryHidden(sourceId: String, categoryId: String, hidden: Boolean) {
+    val existing = mutable.value.liveOrganize.categories.find { it.sourceId == sourceId && it.categoryId == categoryId }
+    val rule = LiveCategoryRuleUpdate(
+        sourceId = sourceId,
+        categoryId = categoryId,
+        hidden = hidden,
+        customName = existing?.customName,
+        sortOrder = existing?.sortOrder,
+    )
+    runLiveOrganize { remote ->
+        val updatedItems = remote.updateLiveCategoryRules(listOf(rule))
+        if (connection === remote) {
+            updateState { next ->
+                val categories = updatedItems ?: next.liveOrganize.categories.map { item ->
+                    if (item.sourceId == sourceId && item.categoryId == categoryId) item.copy(hidden = hidden) else item
+                }
+                next.copy(
+                    liveOrganize = next.liveOrganize.copy(
+                        categories = categories,
+                        notice = if (hidden) "Category hidden." else "Category shown.",
+                        error = null,
+                    ),
+                )
+            }
+            refreshLiveAfterOrganize()
+        }
+    }
+}
+
+fun ApplicationController.bulkSetLiveCategoriesHidden(targets: List<LiveCategoryRuleItem>, hidden: Boolean) {
+    if (targets.isEmpty()) return
+    val rules = targets.map { item ->
+        LiveCategoryRuleUpdate(
+            sourceId = item.sourceId,
+            categoryId = item.categoryId,
+            hidden = hidden,
+            customName = item.customName,
+            sortOrder = item.sortOrder,
+        )
+    }
+    val keys = targets.mapTo(mutableSetOf()) { it.key }
+    runLiveOrganize { remote ->
+        val updatedItems = remote.updateLiveCategoryRules(rules)
+        if (connection === remote) {
+            val noun = if (targets.size == 1) "category" else "categories"
+            updateState { next ->
+                val categories = updatedItems ?: next.liveOrganize.categories.map { item ->
+                    if (item.key in keys) item.copy(hidden = hidden) else item
+                }
+                next.copy(
+                    liveOrganize = next.liveOrganize.copy(
+                        categories = categories,
+                        notice = "${targets.size} $noun ${if (hidden) "hidden" else "shown"}.",
+                        error = null,
+                    ),
+                )
+            }
+            refreshLiveAfterOrganize()
+        }
+    }
+}
+
+fun ApplicationController.renameLiveCategory(sourceId: String, categoryId: String, customName: String?) {
+    val existing = mutable.value.liveOrganize.categories.find { it.sourceId == sourceId && it.categoryId == categoryId }
+    val normalized = customName?.trim()?.takeIf { it.isNotEmpty() }
+    val rule = LiveCategoryRuleUpdate(
+        sourceId = sourceId,
+        categoryId = categoryId,
+        hidden = existing?.hidden ?: false,
+        customName = normalized,
+        sortOrder = existing?.sortOrder,
+    )
+    runLiveOrganize { remote ->
+        val updatedItems = remote.updateLiveCategoryRules(listOf(rule))
+        if (connection === remote) {
+            updateState { next ->
+                val categories = updatedItems ?: next.liveOrganize.categories.map { item ->
+                    if (item.sourceId == sourceId && item.categoryId == categoryId) item.copy(customName = normalized) else item
+                }
+                next.copy(
+                    liveOrganize = next.liveOrganize.copy(
+                        categories = categories,
+                        notice = if (normalized != null) "Category renamed." else "Category name reset.",
+                        error = null,
+                    ),
+                )
+            }
+            refreshLiveAfterOrganize()
+        }
+    }
+}
+
+fun ApplicationController.previewLiveLineup(
+    lineupId: String,
+    sensitivity: String = "balanced",
+    preserveExisting: Boolean = false,
+    sourceIds: List<String>? = null,
+) = runLiveOrganize { remote ->
+    val preview = remote.previewLiveLineup(lineupId, sensitivity, preserveExisting, sourceIds)
+    if (connection === remote) {
+        updateState { next ->
+            next.copy(
+                liveOrganize = next.liveOrganize.copy(
+                    preview = preview,
+                    notice = "Preview ready: ${preview.matchedChannels} / ${preview.totalLineupChannels} channels matched.",
+                    error = null,
+                ),
+            )
+        }
+    }
+}
+
+fun ApplicationController.applyLiveLineup(
+    lineupId: String,
+    sensitivity: String = "balanced",
+    preserveExisting: Boolean = false,
+    sourceIds: List<String>? = null,
+) = runLiveOrganize { remote ->
+    val applied = remote.applyLiveLineup(lineupId, sensitivity, preserveExisting, sourceIds)
+    if (connection === remote) {
+        updateState { next ->
+            next.copy(
+                liveOrganize = next.liveOrganize.copy(
+                    settings = next.liveOrganize.settings.copy(mode = "lineup", activeLineupId = lineupId),
+                    preview = applied,
+                    notice = "Lineup rebuilt: ${applied.matchedChannels} / ${applied.totalLineupChannels} channels active.",
+                    error = null,
+                ),
+            )
+        }
+        refreshLiveAfterOrganize(clearConnection = true)
+    }
+}
+
+fun ApplicationController.createLiveCustomCategory(
+    name: String,
+    sortOrder: Int = mutable.value.liveOrganize.customCategories.size,
+) {
+    val trimmed = name.trim()
+    if (trimmed.isEmpty()) {
+        updateState { it.copy(liveOrganize = it.liveOrganize.copy(error = "Enter a category name.")) }
+        return
+    }
+    runLiveOrganize { remote ->
+        val created = remote.createLiveCustomCategory(trimmed, sortOrder)
+        if (connection === remote) {
+            updateState { next ->
+                val list = (next.liveOrganize.customCategories.filterNot { it.id == created.id } + created)
+                    .sortedWith(compareBy<LiveCustomCategory> { it.sortOrder }.thenBy { it.id })
+                next.copy(
+                    liveOrganize = next.liveOrganize.copy(
+                        customCategories = list,
+                        notice = "Custom category created.",
+                        error = null,
+                    ),
+                )
+            }
+            refreshLiveAfterOrganize()
+        }
+    }
+}
+
+fun ApplicationController.deleteLiveCustomCategory(id: Long) = runLiveOrganize { remote ->
+    remote.deleteLiveCustomCategory(id)
+    if (connection === remote) {
+        updateState { next ->
+            next.copy(
+                liveOrganize = next.liveOrganize.copy(
+                    customCategories = next.liveOrganize.customCategories.filterNot { it.id == id },
+                    notice = "Custom category removed.",
+                    error = null,
+                ),
+            )
+        }
+        refreshLiveAfterOrganize()
+    }
+}
+
+fun ApplicationController.startLiveHealthCheck(
+    sourceIds: List<String>? = null,
+    categoryIds: List<String>? = null,
+    limit: Int? = null,
+) = runLiveOrganize { remote ->
+    val status = remote.startLiveHealthCheck(sourceIds, categoryIds, limit)
+    if (connection === remote) {
+        updateState { next ->
+            next.copy(
+                liveOrganize = next.liveOrganize.copy(
+                    healthStatus = status,
+                    notice = if (status.running) "Stream health check started." else "Stream health check complete.",
+                    error = null,
+                ),
+            )
+        }
+        if (status.completed) refreshLiveAfterOrganize()
+    }
+}
+
+fun ApplicationController.refreshLiveHealthCheck() = runLiveOrganize(clearNotice = false) { remote ->
+    val status = remote.liveHealthStatus()
+    if (connection === remote) {
+        val wasRunning = mutable.value.liveOrganize.healthStatus.running
+        updateState { next ->
+            next.copy(
+                liveOrganize = next.liveOrganize.copy(
+                    healthStatus = status,
+                    notice = if (wasRunning && status.completed) "Stream health check complete." else next.liveOrganize.notice,
+                    error = null,
+                ),
+            )
+        }
+        if (wasRunning && status.completed) refreshLiveAfterOrganize()
+    }
+}
+
+fun ApplicationController.runLiveEpgHeal(apply: Boolean) = runLiveOrganize { remote ->
+    val result = remote.runLiveEpgHeal(apply)
+    if (connection === remote) {
+        val message = if (apply) {
+            "Healed ${result.healed} missing channel guides."
+        } else {
+            "Preview: ${result.healed} of ${result.missingBefore} missing guides can be healed."
+        }
+        updateState { next ->
+            next.copy(
+                liveOrganize = next.liveOrganize.copy(
+                    epgHealResult = result,
+                    notice = message,
+                    error = null,
+                ),
+            )
+        }
+        if (apply && result.healed > 0L) refreshLiveAfterOrganize()
+    }
+}
+
+fun ApplicationController.pinLiveEpg(channelId: String, epgId: String?) {
+    val channel = channelId.trim()
+    if (channel.isEmpty()) {
+        updateState { it.copy(liveOrganize = it.liveOrganize.copy(error = "Enter a channel ID.")) }
+        return
+    }
+    val guide = epgId?.trim()?.takeIf { it.isNotEmpty() }
+    runLiveOrganize { remote ->
+        remote.pinLiveEpg(channel, guide)
+        if (connection === remote) {
+            updateState { next ->
+                next.copy(
+                    liveOrganize = next.liveOrganize.copy(
+                        notice = if (guide != null) "EPG guide pinned." else "EPG pin cleared.",
+                        error = null,
+                    ),
+                )
+            }
+            refreshLiveAfterOrganize()
+        }
+    }
+}

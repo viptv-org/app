@@ -19,10 +19,54 @@ internal class LiveGuidePlayer(val playing: String, val window: (LayoutCoordinat
 internal fun LiveRoute(state: ApplicationState, controller: ApplicationController, television: Boolean, player: LiveGuidePlayer? = null) {
     var clock by remember { mutableStateOf(liveClock()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); clock = liveClock() } }
+    var organizeOpen by remember { mutableStateOf(false) }
+    val canManageLiveOrganize = !state.localMode &&
+        state.livePage?.connections.orEmpty().isNotEmpty() &&
+        (state.accountAccess?.managesSources ?: state.managesOwnIntegrations)
+    LaunchedEffect(canManageLiveOrganize) {
+        if (!canManageLiveOrganize) organizeOpen = false
+    }
+    if (organizeOpen && canManageLiveOrganize && player == null) {
+        if (television) {
+            TvLiveOrganizeScreen(
+                state = state.liveOrganize,
+                onClose = { organizeOpen = false },
+                onRefresh = controller::loadLiveOrganize,
+                onUpdateSettings = controller::updateLiveViewSettings,
+                onToggleCategory = controller::toggleLiveCategoryHidden,
+                onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
+                onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
+                onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
+                onStartHealthCheck = { controller.startLiveHealthCheck() },
+                onRefreshHealthCheck = controller::refreshLiveHealthCheck,
+                onRunEpgHeal = controller::runLiveEpgHeal,
+            )
+        } else {
+            LiveOrganizeScreen(
+                state = state.liveOrganize,
+                onClose = { organizeOpen = false },
+                onRefresh = controller::loadLiveOrganize,
+                onUpdateSettings = controller::updateLiveViewSettings,
+                onToggleCategory = controller::toggleLiveCategoryHidden,
+                onBulkSetHidden = controller::bulkSetLiveCategoriesHidden,
+                onRenameCategory = controller::renameLiveCategory,
+                onPreviewLineup = { id, sensitivity, preserve -> controller.previewLiveLineup(id, sensitivity, preserve) },
+                onApplyLineup = { id, sensitivity, preserve -> controller.applyLiveLineup(id, sensitivity, preserve) },
+                onCreateCustomCategory = { name -> controller.createLiveCustomCategory(name) },
+                onDeleteCustomCategory = controller::deleteLiveCustomCategory,
+                onStartHealthCheck = { controller.startLiveHealthCheck() },
+                onRefreshHealthCheck = controller::refreshLiveHealthCheck,
+                onRunEpgHeal = controller::runLiveEpgHeal,
+                onPinEpg = controller::pinLiveEpg,
+            )
+        }
+        return
+    }
     val channels = state.livePage?.channels.orEmpty().mapIndexed { index, channel ->
         LiveChannel(channel.card, number = (channel.number.takeIf { it > 0 } ?: (index + 1L)).toString(), category = channel.group_name, id = channel.id,
             connectionId = channel.connection_id, groupId = channel.group_id, favorite = state.isLiveFavorite(channel.id),
             emptySlot = liveEmptyEventSlot(channel.card.title) || state.liveGuides[channel.id]?.reason == LiveNothingScheduled, displayName = channel.display_name,
+            sourceCount = channel.source_count, qualityLabel = channel.quality_label, health = channel.health, epgSource = channel.epg_source,
             programs = state.liveGuides[channel.id]?.programs.orEmpty().map { program ->
                 val (title, flag) = liveProgrammeFlag(program.title)
                 LiveProgram(program.id, title, clock.minute(program.start_millis), clock.minute(program.end_millis), program.description, flag = flag)
@@ -56,6 +100,17 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 else -> null
             }
             val mayManageSources = state.localMode || state.accountAccess?.managesSources == true
+            val openOrganize: (() -> Unit)? = if (player == null && canManageLiveOrganize) ({
+                organizeOpen = true
+                controller.loadLiveOrganize()
+            }) else null
+            val modeSummary = state.livePage?.let { page ->
+                LiveModeSummary(
+                    mode = page.mode,
+                    lineupLabel = liveLineupDisplayName(page.lineup_id ?: state.liveOrganize.settings.activeLineupId, state.liveOrganize.presets),
+                    hiddenGroupCount = page.hidden_group_count ?: 0L,
+                )
+            }?.takeIf { it.subtitle != null }
             val watch: (LiveChannel) -> Unit = if (player == null) ({ controller.playLive(it.id) })
                 else ({ if (it.id == player.playing) player.resume() else player.tune(it.id) })
             LiveScreen(channels, television, if (channels.any { it.programs.isNotEmpty() }) 0 else null, clock.nowMinute, watch,
@@ -72,7 +127,9 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 guidesWanted = { rows -> controller.loadLiveGuides(rows.map { it.id }) },
                 playing = player?.let { guide -> channels.find { it.id == guide.playing } },
                 video = player?.let { guide -> { modifier -> Box(modifier.onGloballyPositioned(guide.window)) } },
-                resume = player?.resume ?: {})
+                resume = player?.resume ?: {},
+                organize = openOrganize,
+                modeSummary = modeSummary)
             if (state.busy || state.liveGuideLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
         }
     }

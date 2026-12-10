@@ -31,8 +31,18 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
         if (!offsets.add(wanted.offset)) throw LocalFailure("Could not continue loading channels. Refresh Live TV.")
         val page = context.device?.liveChannels(context.profile, wanted) ?: requireNotNull(context.remote).liveChannels(context.profile, wanted)
         if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
-        val selected = wanted.connection_id ?: page.channels.firstOrNull()?.connection_id ?: page.connections.firstOrNull()?.id
-        if (selected != null && page.channels.any { it.connection_id != selected })
+        val isSingleSourceRaw = page.mode == null || page.mode == "raw"
+        // With combined sources on, a Raw page that reports one provider still means "All sources" for the caller.
+        val combineRaw = isSingleSourceRaw && mutable.value.liveOrganize.settings.combineSources
+        val multiSourcePage = !isSingleSourceRaw || combineRaw ||
+            page.channels.any { it.connection_id == "combined" || it.connection_id == "lineup" } ||
+            page.channels.map { it.connection_id }.distinct().size > 1
+        val selected = when {
+            wanted.connection_id != null -> wanted.connection_id
+            multiSourcePage -> null
+            else -> page.channels.firstOrNull()?.connection_id ?: page.connections.firstOrNull()?.id
+        }
+        if (isSingleSourceRaw && wanted.connection_id != null && page.channels.any { it.connection_id != wanted.connection_id })
             throw LocalFailure("The server returned channels from a different TV source. Refresh Live TV.")
         wanted = wanted.copy(connection_id = selected)
         channels = (channels + page.channels).distinctBy { it.id }
@@ -53,8 +63,8 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
     selected?.let { showLiveGuide(it) }
 }
 
-fun ApplicationController.selectLiveConnection(id: String) {
-    if (mutable.value.livePage?.connections?.none { it.id == id && it.enabled } != false) return
+fun ApplicationController.selectLiveConnection(id: String?) {
+    if (id != null && mutable.value.livePage?.connections?.none { it.id == id && it.enabled } != false) return
     run { loadLive(mutable.value.liveQuery.copy(connection_id = id, group_id = null, offset = 0)) }
 }
 
