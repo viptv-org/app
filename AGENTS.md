@@ -41,8 +41,9 @@ cache diagnostics and the full-suite command.
   active fails the task (`.../leaks`): cancel the controller's scope before returning.
 - CI retries a failed test once and lists every retried pass as a flake in the job
   summary; on `edge` each flake files or updates a `Flaky desktop test:` issue.
-- Classes that start libmpv carry `@RealPlayerTest` and run in the `real-player`
-  job on pushes, not on PRs; `RealPlayerTestScanTest` enforces the marker.
+- Classes that start libmpv carry `@RealPlayerTest` and run only in the
+  `app real-player` workflow (`edge` pushes and nightly), never in `app checks`;
+  `RealPlayerTestScanTest` enforces the marker.
 - Wait for asynchronous controller work with `scene.renderUntil { … }`
   (`composeApp/src/desktopTest/kotlin/org/viptv/app/RenderUntil.kt`), never a fixed
   frame count; fixed counts are only for animations, which need the frame clock.

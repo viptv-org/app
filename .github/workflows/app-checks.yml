@@ -378,92 +378,12 @@ jobs:
           path: composeApp/build/reports/tests/desktopTest
           if-no-files-found: ignore
           retention-days: 14
-  real-player:
-    name: desktop real-player tests
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: native-prep
-    env:
-      APT_PACKAGES: libegl1 libgl1 libdrm2 libgbm1 libvulkan1 libwayland-client0 libwayland-cursor0 libwayland-egl1
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
-      - name: Compute the apt deb cache key
-        run: bash scripts/ci/apt-cache-key.sh >> "$GITHUB_ENV"
-      - name: Restore the apt deb cache
-        id: apt-debs
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/apt-debs
-          key: ${{ env.APT_DEB_CACHE_KEY }}
-      - name: Install host media runtime libraries
-        timeout-minutes: 12
-        run: bash scripts/ci/install-apt-packages.sh
-      - name: Download desktop test bundle
-        uses: actions/download-artifact@v7
-        with:
-          name: desktop-test-bundle
-          path: .
-      - name: Unpack desktop test bundle
-        run: |
-          mkdir -p composeApp/build
-          tar --zstd -xf desktop-test-bundle.tar.zst -C composeApp/build
-      - name: Test real-player classes
-        shell: bash
-        env:
-          VIPTV_NATIVE_PREBUILT: '1'
-        run: |
-          mkdir -p "$RUNNER_TEMP/shard"
-          tools/desktop-test-shards.sh real-player > "$RUNNER_TEMP/shard/filters.txt"
-          mapfile -t classes < "$RUNNER_TEMP/shard/filters.txt"
-          test "${#classes[@]}" -gt 0
-          args=()
-          for class in "${classes[@]}"; do args+=(--tests "$class"); done
-          ./gradlew --max-workers=4 -Pviptv.testRetries=1 :composeApp:desktopTest \
-            -x compileKotlinDesktop -x compileTestKotlinDesktop \
-            -x compileDesktopMainJava -x compileDesktopTestJava \
-            -x desktopJar -x desktopProcessResources -x desktopTestProcessResources \
-            -x desktopMainClasses -x desktopTestClasses \
-            -x assembleDesktopMainResources -x assembleDesktopTestResources \
-            -x buildDesktopMpv -x buildDesktopEngine -x buildDesktopTorrent \
-            -x checkDesktopMainComposeLibrariesCompatibility \
-            -x checkDesktopTestComposeLibrariesCompatibility \
-            -x kmpPartiallyResolvedDependenciesChecker \
-            "${args[@]}"
-          python3 scripts/ci/desktop-regression.py verify-tests --output "$RUNNER_TEMP/shard"
-      - name: Report flakes, timeouts and leaks
-        if: always()
-        run: >-
-          python3 scripts/ci/desktop-flakes.py summary --heading "Desktop real-player tests"
-          --results composeApp/build/test-results/desktopTest --reports composeApp/build/reports/test-guardrails
-      - name: Upload real-player results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: desktop-test-results-real-player
-          path: |
-            composeApp/build/test-results/desktopTest
-            composeApp/build/reports/test-guardrails
-          if-no-files-found: ignore
-          retention-days: 14
   flake-issues:
     name: file desktop flakes
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/edge'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [desktop-test, real-player]
+    needs: desktop-test
     permissions:
       contents: read
       issues: write

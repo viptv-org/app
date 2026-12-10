@@ -1,0 +1,130 @@
+name: app real-player
+on:
+  push:
+    branches: [edge]
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: app-real-player-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  LC_ALL: C
+  RUSTUP_TOOLCHAIN: 1.98.0
+  CARGO_BUILD_JOBS: '1'
+jobs:
+  real-player:
+    name: desktop real-player tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      issues: write
+    env:
+      APT_PACKAGES: libdbus-1-dev libmpv2 mpv patchelf
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Prepare exact native cache identity
+        id: selection
+        run: python3 scripts/ci/desktop-regression.py prepare-natives --output "$RUNNER_TEMP/real-player"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Compute apt cache identity
+        run: bash scripts/ci/apt-cache-key.sh >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/apt-debs
+          key: ${{ env.APT_DEB_CACHE_KEY }}
+      - name: Install native dependencies
+        timeout-minutes: 12
+        run: bash scripts/ci/install-apt-packages.sh
+      - name: Restore exact native outputs
+        id: natives
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            composeApp/build/nativeResources
+            composeApp/build/torrentResources
+          key: ${{ steps.selection.outputs.native_key }}
+      - uses: actions/setup-go@v7
+        if: steps.natives.outputs.cache-hit != 'true'
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - name: Install pinned Rust
+        if: steps.natives.outputs.cache-hit != 'true'
+        run: rustup toolchain install 1.98.0 --profile minimal
+      - uses: actions/cache@v6
+        if: steps.natives.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/rust
+          key: cargo-${{ runner.os }}-${{ hashFiles('native/core/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Build pinned native prerequisites on a cache miss
+        if: steps.natives.outputs.cache-hit != 'true'
+        run: |
+          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
+          export VIPTV_PLAYBACK_GATEWAY="$RUNNER_TEMP/playback-gateway"
+          python3 tools/build_engine.py desktop
+          python3 tools/build_desktop_torrent.py
+      - name: Verify native outputs
+        run: python3 scripts/ci/desktop-regression.py verify-natives --output "$RUNNER_TEMP/real-player"
+      - name: Save built native prerequisites before running regressions
+        if: steps.natives.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            composeApp/build/nativeResources
+            composeApp/build/torrentResources
+          key: ${{ steps.selection.outputs.native_key }}
+      - name: Test real-player classes
+        env:
+          VIPTV_NATIVE_PREBUILT: '1'
+        run: |
+          tools/desktop-test-shards.sh real-player > "$RUNNER_TEMP/real-player/filters.txt"
+          mapfile -t classes < "$RUNNER_TEMP/real-player/filters.txt"
+          test "${#classes[@]}" -gt 0
+          args=()
+          for class in "${classes[@]}"; do args+=(--tests "$class"); done
+          ./gradlew --max-workers=2 --build-cache -Pviptv.testRetries=1 :composeApp:desktopTest "${args[@]}"
+          python3 scripts/ci/desktop-regression.py verify-tests --output "$RUNNER_TEMP/real-player"
+      - name: Report flakes, timeouts and leaks
+        if: always()
+        run: >-
+          python3 scripts/ci/desktop-flakes.py summary --heading "Desktop real-player tests"
+          --results composeApp/build/test-results/desktopTest --reports composeApp/build/reports/test-guardrails
+      - name: File or update one issue per flaky real-player test
+        if: always() && github.event_name != 'workflow_dispatch'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/desktop-flakes.py file-issues --results composeApp/build/test-results/desktopTest
+      - name: Upload real-player results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-real-player-results
+          path: |
+            composeApp/build/test-results/desktopTest
+            composeApp/build/reports/test-guardrails
+            composeApp/build/reports/tests/desktopTest
+          if-no-files-found: ignore
+          retention-days: 14
