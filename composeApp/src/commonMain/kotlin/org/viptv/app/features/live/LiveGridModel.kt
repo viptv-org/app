@@ -100,9 +100,14 @@ internal fun liveGridTop(top: Int, row: Int, visible: Int): Int = when {
 
 private val liveTitleFlags = listOf("ᴸᶦᵛᵉ" to "LIVE", "ᴺᵉʷ" to "NEW")
 
-internal fun liveProgrammeFlag(title: String): Pair<String, String?> {
-    val flag = liveTitleFlags.firstOrNull { (mark, _) -> mark in title } ?: return title.trim() to null
+internal fun liveProgrammeFlag(title: String, new: Boolean = false): Pair<String, String?> {
+    val flag = liveTitleFlags.firstOrNull { (mark, _) -> mark in title } ?: return title.trim() to "NEW".takeIf { new }
     return title.replace(flag.first, "").trim() to flag.second
+}
+
+internal fun org.viptv.engine.wire.LiveProgram.toLiveProgram(clock: LiveClock): LiveProgram {
+    val (title, flag) = liveProgrammeFlag(title, new)
+    return LiveProgram(id, title, clock.minute(start_millis), clock.minute(end_millis), description, flag = flag)
 }
 
 internal const val LiveNothingScheduled = "Nothing scheduled"

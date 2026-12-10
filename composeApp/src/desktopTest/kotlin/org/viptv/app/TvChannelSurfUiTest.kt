@@ -97,7 +97,7 @@ class TvChannelSurfUiTest {
             player.press(Key.Three); player.press(Key.Seven); player.press(Key.Seven)
             player.frames(1)
             assertTrue("377–" in player.texts(), "${player.texts()}")
-            assertTrue("3778 NESN" in player.texts())
+            assertTrue("No channel 377" in player.texts(), "${player.texts()}")
             player.press(Key.Escape)
             player.frames(1)
             assertFalse("377–" in player.texts())
@@ -107,6 +107,11 @@ class TvChannelSurfUiTest {
             player.frames(1)
             assertTrue("No channel 9999" in player.texts())
             assertEquals(emptyList(), player.tuned)
+            player.settle(5_000)
+            player.press(Key.Three); player.press(Key.Seven); player.press(Key.Six); player.press(Key.Zero)
+            player.frames(1)
+            assertEquals(listOf(3760L), player.tuned)
+            assertTrue("Anchorage Local" in player.texts(), "${player.texts()}")
         }
     }
 
