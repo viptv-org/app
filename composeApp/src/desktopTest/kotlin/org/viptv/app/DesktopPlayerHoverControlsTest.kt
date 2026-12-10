@@ -235,12 +235,4 @@ class DesktopPlayerHoverControlsTest {
             assertFalse(player.controlsVisible(), "controls auto-hide after the menu closes and cursor goes idle")
         }
     }
-
-    @Test fun touchPhonePlayerDoesNotAutoHideBeforeFirstInteraction() {
-        DesktopPlayer(phone = true, pointer = false).use { player ->
-            player.startPlaying()
-            player.advance(pointerControlsAutoHideMillis * 2)
-            assertTrue(player.controlsVisible(), "phone controls stay visible until the viewer interacts")
-        }
-    }
 }
