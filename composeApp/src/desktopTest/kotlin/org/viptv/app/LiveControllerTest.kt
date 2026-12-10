@@ -37,7 +37,7 @@ class LiveControllerTest {
     }
 
     @Test fun surfingOntoAChannelWithNoStreamStaysInThePlayerOnTheStreamStillPlaying() = runTest {
-        val asked = mutableListOf<String>()
+        val asked = EngineRequests<String>()
         val f = Fixture(this, testScheduler) { request -> asked += request.url.encodedPath; """{"streams":[]}""" }
         try {
             val ring = f.controller.state.value.liveSurfChannels()
