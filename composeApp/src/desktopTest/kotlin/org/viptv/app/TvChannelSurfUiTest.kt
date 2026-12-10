@@ -2,10 +2,8 @@
 
 package org.viptv.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -13,7 +11,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
@@ -28,8 +25,6 @@ import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.features.player.TvPlayerScreen
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.state.StartupStage
-import org.viptv.app.theme.Palette
-import org.viptv.app.theme.ViptvTheme
 import kotlin.test.*
 
 class TvChannelSurfUiTest {
@@ -37,15 +32,15 @@ class TvChannelSurfUiTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private fun ui(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
 
-    private class Player(startup: StartupProgress? = null) : AutoCloseable {
+    private inner class Player(startup: StartupProgress? = null) : AutoCloseable {
         val timers = TestScope()
         val tuned = mutableListOf<Long>()
         val surf = LiveSurf(timers) { tuned += it.number }.also { it.start(surfRing, "ch-3625") }
         private var back: (() -> Unit)? = null
         private var time = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(television = true) {
-                Box(Modifier.fillMaxSize().background(Palette.background)) {
+        val scene = Surfaces.tv.scene(deterministicImages) {
+            Surfaces.tv.Themed {
+                Box(Modifier.fillMaxSize()) {
                     LiveSurfOverlay(surf, emptyMap(), {}, nowMillis = 0) {
                         TvPlayerScreen(null, false, {}, {}, {}, surf.playing!!.channel.card, TvPlaybackExtras(), null, null, null, { back = it },
                             playbackKey = "live", startup = startup, liveSurf = surf)

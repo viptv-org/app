@@ -9,7 +9,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import org.viptv.app.components.frameDelay
 import org.viptv.engine.wire.LiveGuide
 
 @Composable
@@ -19,7 +19,7 @@ internal fun LiveSurfOverlay(surf: LiveSurf?, guides: Map<String, LiveGuide>, gu
     var clock by remember { mutableStateOf(nowMillis ?: liveClock().nowMillis) }
     LaunchedEffect(nowMillis, view.banner, view.entry != null) {
         if (nowMillis != null) { clock = nowMillis; return@LaunchedEffect }
-        while (view.banner || view.entry != null) { clock = liveClock().nowMillis; delay(15_000) }
+        while (view.banner || view.entry != null) { clock = liveClock().nowMillis; frameDelay(15_000) }
     }
     val shown = view.shown
     LaunchedEffect(shown?.id, view.entry?.match?.id) {
