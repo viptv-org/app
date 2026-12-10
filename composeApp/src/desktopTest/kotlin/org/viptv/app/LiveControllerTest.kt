@@ -36,6 +36,25 @@ class LiveControllerTest {
         fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
     }
 
+    @Test fun surfingOntoAChannelWithNoStreamStaysInThePlayerOnTheStreamStillPlaying() = runTest {
+        val asked = mutableListOf<String>()
+        val f = Fixture(this, testScheduler) { request -> asked += request.url.encodedPath; """{"streams":[]}""" }
+        try {
+            val ring = f.controller.state.value.liveSurfChannels()
+            f.controller.updateState { it.copy(screen = Screen.Player, sourceTitle = ring.first().channel.card) }
+            f.controller.liveSurf.start(ring, "one")
+            f.controller.liveSurf.step(1)
+            advanceTimeBy(org.viptv.app.features.live.SurfSettleMillis); advanceUntilIdle()
+            assertEquals(listOf("/api/profiles/1/live/two/sources"), asked)
+            val state = f.controller.state.value
+            assertEquals(Screen.Player, state.screen)
+            assertEquals(ring.first().channel.card, state.sourceTitle)
+            assertNull(state.error)
+            assertEquals("two", f.controller.liveSurf.view.unplayable)
+            assertTrue(f.controller.liveSurf.owns(state.sourceTitle))
+        } finally { f.controller.liveSurf.stop(); f.close() }
+    }
+
     @Test fun favoriteToggleIsDeduplicatedUsesProfileRoutesAndDoesNotEnterVodLibrary() = runTest {
         val finish = CompletableDeferred<Unit>(); val writes = EngineRequests<HttpMethod>()
         val f = Fixture(this, testScheduler) { request ->

@@ -26,9 +26,10 @@ data class LiveSurfChannel(val channel: org.viptv.engine.wire.LiveChannel, val n
 data class LiveNumberEntry(val digits: String, val match: LiveSurfChannel?, val submitted: Boolean = false)
 
 @Immutable
-data class LiveSurfView(val shown: LiveSurfChannel? = null, val banner: Boolean = false, val last: LiveSurfChannel? = null, val entry: LiveNumberEntry? = null)
+data class LiveSurfView(val shown: LiveSurfChannel? = null, val banner: Boolean = false, val last: LiveSurfChannel? = null, val entry: LiveNumberEntry? = null,
+    val unplayable: String? = null)
 
-class LiveSurf(private val scope: CoroutineScope, private val tune: (LiveSurfChannel) -> Unit) {
+class LiveSurf(private val scope: CoroutineScope, private val openSources: (LiveSurfChannel) -> Unit = {}, private val tune: (LiveSurfChannel) -> Unit) {
     var view by mutableStateOf(LiveSurfView())
         private set
     var playing: LiveSurfChannel? by mutableStateOf(null)
@@ -53,6 +54,14 @@ class LiveSurf(private val scope: CoroutineScope, private val tune: (LiveSurfCha
         view = LiveSurfView()
     }
 
+    fun owns(card: org.viptv.engine.wire.Card?): Boolean = playing != null && card != null && ring.any { it.channel.card == card }
+
+    fun unplayable(id: String) {
+        val channel = playing?.takeIf { it.id == id } ?: return
+        view = view.copy(unplayable = id)
+        show(channel)
+    }
+
     fun reset() { stop(); ring = emptyList(); previous = null; recents = emptyList() }
 
     fun step(delta: Int) {
@@ -75,6 +84,8 @@ class LiveSurf(private val scope: CoroutineScope, private val tune: (LiveSurfCha
 
     fun ok(): Boolean {
         if (view.entry?.submitted == false) { submitEntry(); return true }
+        val shown = view.shown
+        if (view.banner && shown != null && shown.id == view.unplayable) { openSources(shown); return true }
         if (view.banner) return false
         show(playing ?: return false)
         return true
@@ -147,8 +158,9 @@ class LiveSurf(private val scope: CoroutineScope, private val tune: (LiveSurfCha
         settle?.cancel()
         val before = playing
         if (before?.id != target.id) {
-            if (before != null) previous = before
+            if (before != null && before.id != view.unplayable) previous = before
             playing = target
+            view = view.copy(unplayable = null)
             recents = (listOf(target) + recents.filter { it.id != target.id }).take(RecentChannels)
             if (tuneIt) tune(target)
         }
@@ -156,7 +168,8 @@ class LiveSurf(private val scope: CoroutineScope, private val tune: (LiveSurfCha
     }
 
     private fun show(target: LiveSurfChannel, restartHide: Boolean = true) {
-        val last = if (target.id != playing?.id) playing else previous
+        val streaming = playing?.takeIf { it.id != view.unplayable }
+        val last = if (target.id != playing?.id) streaming ?: previous else previous
         view = view.copy(shown = target, banner = true, last = last?.takeIf { it.id != target.id })
         if (!restartHide) return
         hide?.cancel()
