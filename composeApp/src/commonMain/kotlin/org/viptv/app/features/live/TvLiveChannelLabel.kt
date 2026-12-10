@@ -50,7 +50,7 @@ internal fun TvLiveChannelLabel(channel: LiveChannel, scale: Float, numberWidth:
             lineHeight = (26 * scale).sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
             color = if (it == Palette.background) it else Palette.secondary, fontWeight = FontWeight.SemiBold) }
         Spacer(Modifier.width(16.dp * scale))
-        ClampedText(channel.card.title, Modifier.weight(1f), fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp, letterSpacing = (-.6f * scale).sp, color = it,
+        ClampedText(channel.name, Modifier.weight(1f), fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp, letterSpacing = (-.6f * scale).sp, color = it,
             fontFamily = FontFamily(Font(Res.font.bricolage, FontWeight.ExtraBold)), fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }

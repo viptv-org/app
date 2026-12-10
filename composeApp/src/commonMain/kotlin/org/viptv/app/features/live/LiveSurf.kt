@@ -19,7 +19,7 @@ internal const val RecentChannels = 20
 @Immutable
 data class LiveSurfChannel(val channel: org.viptv.engine.wire.LiveChannel, val number: Long) {
     val id: String get() = channel.id
-    val name: String get() = channel.card.title
+    val name: String get() = channel.name()
 }
 
 @Immutable

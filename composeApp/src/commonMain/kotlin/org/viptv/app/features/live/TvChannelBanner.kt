@@ -52,7 +52,7 @@ internal fun LiveChannelLogo(channel: LiveSurfChannel, width: Dp, height: Dp, ra
     Box(Modifier.size(width, height).clip(RoundedCornerShape(radius)).background(LogoTile), contentAlignment = Alignment.Center) {
         val art = channel.channel.card.logo ?: channel.channel.card.poster
         if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().padding(padding), contentScale = ContentScale.Fit)
-        else Text(liveChannelMonogram(channel.name) ?: "TV", fontSize = monogram, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+        else Text(liveChannelMonogram(channel.channel.card.title) ?: "TV", fontSize = monogram, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
     }
 }
 
