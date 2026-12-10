@@ -29,6 +29,7 @@ import org.viptv.app.components.TvBackdrop
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.components.tvBackdropSource
+import org.viptv.app.features.live.LiveSurf
 
 @Composable
 internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
@@ -41,7 +42,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     fallback: PlayerFallbackNotice? = null, stopFallback: (() -> Unit)? = null, audioNotice: String? = null, nextSource: (() -> Unit)? = null,
     slateProvider: String? = null, configureSource: (() -> Unit)? = null,
     failure: PlaybackFailure? = null, failedSource: String? = null, startup: StartupProgress? = null,
-    stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null) {
+    stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null, liveSurf: LiveSurf? = null) {
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
@@ -93,6 +94,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     LaunchedEffect(state, upNextDue, extras.nextEpisode, playEpisode != null, stopped) {
         state.offerNext(extras.nextEpisode != null && playEpisode != null, upNextDue)
     }
+    LaunchedEffect(state.visible) { if (state.visible) liveSurf?.hideBanner() }
     LaunchedEffect(state.visible, paused, state.interaction, state.buffering, state.showTracks, state.showNext, state.showEpisodes, stopped, state.scrub) {
         if (state.visible && !paused && !state.buffering && !state.showTracks && !state.showNext && !state.showEpisodes && !stopped && state.scrub == null && input != null) { frameDelay(controlsAutoHideMillis); state.visible = false }
     }
@@ -114,7 +116,9 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
     TvBackdrop(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.focusRequester(root).onFocusChanged { state.rootFocused = it.isFocused }.onPreviewKeyEvent { event ->
         if (event.type == KeyEventType.KeyDown) { state.interaction++; if (event.key.cancelsCountdown) state.interruptions++ }
-        if ((state.showTracks || state.sync != null) && event.key != Key.Escape) false
+        val surfing = liveSurf?.takeIf { it.playing != null && !state.showTracks && state.sync == null && !state.showEpisodes && !state.showNext }
+        if (event.type == KeyEventType.KeyDown && surfing != null && surfing.key(event.key, dpad = !state.visible && !stopped && !slateNotice)) true
+        else if ((state.showTracks || state.sync != null) && event.key != Key.Escape) false
         else if (event.type == KeyEventType.KeyUp && event.key in listOf(Key.DirectionLeft, Key.DirectionRight) &&
             (state.timelineFocused || state.scrub != null)) true
         else if (event.type != KeyEventType.KeyDown) false else when (event.key) {

@@ -101,6 +101,12 @@ class LiveSurf(private val scope: CoroutineScope, private val tune: (LiveSurfCha
         return true
     }
 
+    fun around(id: String): List<String> {
+        val index = ring.indexOfFirst { it.id == id }
+        if (index < 0) return listOf(id)
+        return listOf(id, ring[(index + 1).mod(ring.size)].id, ring[(index - 1).mod(ring.size)].id).distinct()
+    }
+
     fun channelFor(digits: String): LiveSurfChannel? {
         val number = digits.toLongOrNull() ?: return null
         return ring.firstOrNull { it.number == number }

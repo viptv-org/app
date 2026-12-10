@@ -81,7 +81,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
     failure: PlaybackFailure? = null, failedSource: String? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null,
-    desktopShortcuts: Boolean = false) {
+    desktopShortcuts: Boolean = false, liveSurf: org.viptv.app.features.live.LiveSurf? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
@@ -90,7 +90,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             fallback = fallback, stopFallback = stopFallback, audioNotice = shownAudioNotice, nextSource = nextSource,
             slateProvider = slateProvider, configureSource = configureSource,
             failure = failure, failedSource = failedSource, startup = startup,
-            stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show)
+            stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf)
         return
     }
     val commands = remember(playbackKey) { MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16) }
