@@ -7,12 +7,14 @@ import org.viptv.app.connection.*
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.LiveGuide
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 internal const val LiveRecentLimit = 20
 private const val LiveGuideConcurrency = 4
 internal const val LiveGuideBatchLimit = 60
 private const val LiveGuideHorizonSeconds = 6 * 60 * 60L
+internal val LiveGuideRetryDelays = listOf(4.seconds, 10.seconds)
 
 internal fun interface LiveGuideBatch {
     suspend fun guides(profile: String, channels: List<String>): List<LiveGuide>
@@ -65,32 +67,58 @@ private fun ApplicationController.ownsLiveGuide(context: LiveContext): Boolean =
 fun ApplicationController.loadLiveGuides(channels: List<String>) {
     val state = mutable.value
     if (state.screen !in LiveGuideScreens) return
+    liveGuideWindow = channels.toSet()
+    liveGuideRetries.keys.retainAll(liveGuideWindow)
     val known = (state.livePage?.channels.orEmpty() + state.liveRecent).mapTo(HashSet()) { it.id }
-    val wanted = channels.distinct().filter { channel ->
+    fetchLiveGuides(channels.distinct().filter { channel ->
         channel in known &&
             channel !in liveGuideInFlight &&
             (state.liveGuides[channel]?.availability == Availability.TEMPORARILYUNAVAILABLE ||
                 liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 5.minutes } != true)
-    }
+    })
+}
+
+private fun ApplicationController.fetchLiveGuides(wanted: List<String>) {
     if (wanted.isEmpty()) return
     val parent = liveGuideBatchJob?.takeIf { it.isActive } ?: SupervisorJob(scope.coroutineContext[Job]).also { liveGuideBatchJob = it }
     liveGuideInFlight.addAll(wanted)
     val context = liveContext()
     val operation = generation
     scope.launch(parent) {
-        try {
-            val guides = try { liveGuideBatch(context).guides(context.profile, wanted) }
+        val guides = try {
+            try { liveGuideBatch(context).guides(context.profile, wanted) }
             catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 if (ownsLiveGuide(context)) run { throw error }
                 return@launch
             }
-            if (!ownsLiveGuide(context) || generation != operation) return@launch
-            val fetched = TimeSource.Monotonic.markNow()
-            guides.forEach { liveGuideFetchedAt[it.channel_id] = fetched }
-            updateState { next -> next.copy(liveGuides = next.liveGuides + guides.associateBy { it.channel_id }) }
         } finally {
             liveGuideInFlight.removeAll(wanted.toSet())
+        }
+        if (!ownsLiveGuide(context) || generation != operation) return@launch
+        val fetched = TimeSource.Monotonic.markNow()
+        guides.filter { it.availability != Availability.TEMPORARILYUNAVAILABLE }.forEach { liveGuideFetchedAt[it.channel_id] = fetched }
+        updateState { next ->
+            next.copy(liveGuides = next.liveGuides + guides.filterNot {
+                it.availability == Availability.TEMPORARILYUNAVAILABLE && next.liveGuides[it.channel_id]?.availability == Availability.AVAILABLE
+            }.associateBy { it.channel_id })
+        }
+        retryLiveGuides(guides.filter { it.availability == Availability.TEMPORARILYUNAVAILABLE }.map { it.channel_id }, parent)
+    }
+}
+
+private fun ApplicationController.retryLiveGuides(channels: List<String>, parent: Job) {
+    channels.filter { it in liveGuideWindow }.groupBy { liveGuideRetries[it] ?: 0 }.forEach { (attempt, group) ->
+        val wait = LiveGuideRetryDelays.getOrNull(attempt) ?: return@forEach
+        scope.launch(parent) {
+            delay(wait)
+            if (mutable.value.screen !in LiveGuideScreens) return@launch
+            val due = group.filter {
+                it in liveGuideWindow && it !in liveGuideInFlight && (liveGuideRetries[it] ?: 0) == attempt &&
+                    mutable.value.liveGuides[it]?.availability == Availability.TEMPORARILYUNAVAILABLE
+            }
+            due.forEach { liveGuideRetries[it] = attempt + 1 }
+            fetchLiveGuides(due)
         }
     }
 }
