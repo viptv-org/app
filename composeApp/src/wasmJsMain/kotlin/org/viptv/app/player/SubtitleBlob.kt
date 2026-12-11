@@ -7,7 +7,23 @@ internal external fun subtitleBlob(text: String): String
 @JsFun("(url) => URL.revokeObjectURL(url)")
 internal external fun revokeSubtitleBlob(url: String)
 
-@JsFun("(video, callback) => { if(video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => callback()); }")
+@JsFun("""(video, callback) => {
+  if (video.requestVideoFrameCallback) { video.requestVideoFrameCallback(() => callback()); return; }
+  // Chromium before 83 and Firefox before 132 lack requestVideoFrameCallback; a
+  // decoded first frame still means the browser compositor is presenting, so watch
+  // the media elements that fire once dimensions are known.
+  let reported = false;
+  const report = () => {
+    if (reported || !(video.videoWidth > 0)) return;
+    reported = true;
+    video.removeEventListener('loadeddata', report);
+    video.removeEventListener('playing', report);
+    callback();
+  };
+  if (video.videoWidth > 0) { report(); return; }
+  video.addEventListener('loadeddata', report);
+  video.addEventListener('playing', report);
+}""")
 internal external fun observeBrowserFrame(video: org.w3c.dom.HTMLVideoElement, callback: () -> Unit)
 
 // Snapped provider cues are lifted above the canvas toolbar; explicit WebVTT line settings stay the provider's.
