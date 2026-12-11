@@ -19,6 +19,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.window.PopupProperties
+
+// Android popups handle Back before Compose sees it; drawers must leave Back to backHidesKeyboardFirst.
+internal val DrawerPopupProperties = PopupProperties(focusable = true, dismissOnBackPress = false)
 
 internal val LocalKeyboardInsets = staticCompositionLocalOf<WindowInsets?> { null }
 

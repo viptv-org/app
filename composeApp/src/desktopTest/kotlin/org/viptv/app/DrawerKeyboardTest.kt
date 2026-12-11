@@ -162,6 +162,8 @@ class DrawerKeyboardTest {
         assertTrue(drawers.size >= 4, "drawer scan found ${drawers.map { it.name }}")
         val missing = drawers.filterNot { "AboveKeyboard" in it.readText() }.map { it.name }
         assertEquals(emptyList(), missing, "drawers that ignore the keyboard; lay them out in AboveKeyboard")
+        val popupBack = drawers.filter { "Popup(" in it.readText() && "DrawerPopupProperties" !in it.readText() }.map { it.name }
+        assertEquals(emptyList(), popupBack, "popup drawers whose window takes Back first; use DrawerPopupProperties")
     }
 
     @Composable
