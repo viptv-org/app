@@ -210,6 +210,7 @@ open class RemoteConnection(
     internal var sourceReuseSupported = false
     internal var providerAffinitySupported = true
     internal val reuseAudioLanguages = mutableMapOf<String, String?>()
+    internal val directAdmissions = mutableMapOf<String, Boolean>()
 
     suspend fun bootstrap(): Bootstrap {
         val accessEpoch = accountAccessEpoch

@@ -138,6 +138,7 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
 fun ApplicationController.playLive(channel: String) = run {
     livePlaybackChannel = channel
     liveFailoverTried.clear()
+    liveGatewayFallback.clear()
     liveAutoFailover = true
     startLiveSurf(channel)
     val operation = generation
@@ -160,6 +161,7 @@ fun ApplicationController.playLive(channel: String) = run {
 fun ApplicationController.chooseLiveSources(channel: String) = run {
     livePlaybackChannel = channel
     liveFailoverTried.clear()
+    liveGatewayFallback.clear()
     liveAutoFailover = false
     startLiveSurf(channel)
     val operation = generation
