@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.engine.wire.SourceCandidate
 
 internal val liveRecoveryDelaysMillis = listOf(3_000L, 5_000L, 8_000L, 15_000L, 30_000L)
 internal const val LIVE_RECOVERY_HEALTHY_MILLIS = 30_000L
@@ -16,6 +17,14 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
     val source = state.playingSource ?: return false
     val recovering = liveRecovery?.takeIf { it.sourceId == source.id }
     val isLiveChannel = livePlaybackChannel != null && (input == null || input.live)
+    if (liveGatewayFallbackDue(source, input)) {
+        liveGatewayFallback.add(source.id)
+        startDeadlineJob?.cancel(); startDeadlineJob = null
+        cancelPlaybackStall()
+        reportPlaybackFailure(playbackFailureRecord(origin, input, operation, status))
+        openSource(source, forceGateway = true, pausedAfterOpen = state.paused, choice = SourceChoice.None)
+        return true
+    }
     // Automatic multi-source failover for multi-stream live channels: if the current stream fails
     // before presenting a first frame (or fails to open), immediately roll to the next untried backup stream.
     if (isLiveChannel && liveAutoFailover && !firstFrameSeen && state.sources.size > 1) {
@@ -58,9 +67,15 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         liveRecoveryJob = null
         val now = mutable.value
         if (now.playingSource?.id != source.id || now.playbackFailure != null) return@launch
-        openSource(source, forceGateway = false, pausedAfterOpen = now.paused)
+        openSource(source, forceGateway = source.id in liveGatewayFallback, pausedAfterOpen = now.paused)
     }
     return true
+}
+
+internal fun ApplicationController.liveGatewayFallbackDue(source: SourceCandidate, input: PlaybackInput?): Boolean {
+    if (livePlaybackChannel == null || input?.live == false || firstFrameSeen || source.id in liveGatewayFallback) return false
+    val lease = remotePlayback ?: return connection?.directAdmissions?.get(source.id) == true
+    return !lease.gateway && !lease.input.localTorrent
 }
 
 internal fun ApplicationController.noteLiveRecoveryHealth(fact: PlayerFact) {

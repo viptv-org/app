@@ -150,9 +150,10 @@ fun ApplicationController.dismissAudioNotice() {
 internal fun ApplicationController.armStartDeadline(input: org.viptv.app.player.PlaybackInput, source: SourceCandidate) {
     startDeadlineJob?.cancel()
     startDeadlineJob = null
-    if (mutable.value.bestMatch == null || source.delivery == "torrent") return
+    val liveDirect = liveGatewayFallbackDue(source, input)
+    if ((mutable.value.bestMatch == null && !liveDirect) || source.delivery == "torrent") return
     startDeadlineJob = scope.launch {
-        delay(startDeadlineMillis)
+        delay(if (liveDirect) liveDirectStartMillis else startDeadlineMillis)
         if (mutable.value.playback === input && !firstFrameSeen) startFailed(PlaybackFailureOrigin.StartTimeout, input)
     }
 }

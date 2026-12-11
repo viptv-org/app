@@ -70,6 +70,7 @@ internal fun ApplicationController.tuneLive(target: LiveSurfChannel) {
         if (first == null) { liveSurf.unplayable(target.id); return@run }
         livePlaybackChannel = target.id
         liveFailoverTried.clear()
+        liveGatewayFallback.clear()
         liveAutoFailover = true
         sourcesDiscoveryComplete = false
         updateState { next -> next.copy(sourceTitle = target.channel.card, sources = sources, sourceProducers = emptyList(),

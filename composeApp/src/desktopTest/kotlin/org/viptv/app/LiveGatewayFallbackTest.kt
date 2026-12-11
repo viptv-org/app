@@ -1,0 +1,150 @@
+package org.viptv.app
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.*
+import io.ktor.http.*
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
+import kotlinx.serialization.json.*
+import org.viptv.app.connection.*
+import org.viptv.app.features.player.PlaybackFailure
+import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
+import org.viptv.app.state.*
+import org.viptv.engine.wire.*
+import kotlin.test.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveGatewayFallbackTest {
+    private val store = object : RemoteSessionStore {
+        override suspend fun read(): SavedRemoteSession? = null
+        override suspend fun save(session: SavedRemoteSession) = Unit
+        override suspend fun clear() = Unit
+    }
+    private val title = Card(MediaIdentity("channel", "news", emptyList()), provider_id = "live", title = "News", badges = emptyList())
+    private val news = SourceCandidate("live-news", "xtream:1", "News")
+    private val facts = buildJsonObject { put("platform", "android"); put("can_play_direct", true) }
+
+    private class Server {
+        val requests = mutableListOf<String>()
+        val failures = mutableListOf<JsonObject>()
+        var directFails = false
+        var gatewayFails = false
+    }
+
+    private class Observed(val failures: MutableList<PlaybackFailure?> = mutableListOf(), val errors: MutableList<String?> = mutableListOf())
+
+    private fun TestScope.controller(server: Server, observed: Observed = Observed()): ApplicationController {
+        var opens = 0
+        val client = HttpClient(MockEngine) {
+            engine {
+                dispatcher = StandardTestDispatcher(testScheduler)
+                addHandler { request ->
+                    val path = request.url.encodedPath
+                    fun json(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
+                        respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+                    when {
+                        path == "/api/playback" && request.method == HttpMethod.Post -> {
+                            val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                            val gateway = body.getValue("force_gateway").jsonPrimitive.boolean
+                            val kind = if (gateway) "gateway" else "direct"
+                            server.requests += "open:$kind"
+                            if (if (gateway) server.gatewayFails else server.directFails)
+                                return@addHandler json("""{"error":"source_unavailable"}""", HttpStatusCode.BadGateway)
+                            opens++
+                            json("""{"id":"lease-$opens","status":"ready","renew_after_seconds":20,
+                                "delivery":{"kind":"$kind","url":"https://media.example/live-$opens.m3u8","format":"hls","live":true,"position":0}}""")
+                        }
+                        path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> {
+                            server.requests += "close:${path.removePrefix("/api/playback/")}"
+                            json("{}")
+                        }
+                        path == PLAYBACK_FAILURES_PATH -> {
+                            server.failures += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                            json("{}")
+                        }
+                        else -> json("{}")
+                    }
+                }
+            }
+            configureTransport()
+        }
+        val controller = ApplicationController(backgroundScope, store)
+        controller.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        controller.clockMillis = { testScheduler.currentTime }
+        controller.leaseOpener = PlaybackLeaseOpener { connection, candidate, profile, forceGateway, position, stage ->
+            connection.openPlayback(candidate, profile, facts, forceGateway, position, torrents = null, stage = stage)
+        }
+        controller.livePlaybackChannel = "news"
+        controller.mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sources = listOf(news),
+            sourceTitle = title, preferences = PreferencesSnapshot())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            controller.state.collect { observed.failures += it.playbackFailure; observed.errors += it.error }
+        }
+        return controller
+    }
+
+    private fun TestScope.present(controller: ApplicationController) {
+        val input = assertNotNull(controller.state.value.playback)
+        controller.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
+        controller.observePlaybackFor(input, PlayerFact.Status("Playing")); runCurrent()
+    }
+
+    @Test fun aFailedDirectOpenReopensThroughTheGatewayWithoutAnErrorFlash() = runTest {
+        val server = Server().apply { directFails = true }
+        val observed = Observed()
+        val controller = controller(server, observed)
+        controller.playSource(news); runCurrent()
+        assertEquals(listOf("open:direct", "open:gateway"), server.requests)
+        val input = assertNotNull(controller.state.value.playback)
+        assertTrue(input.uri.endsWith("live-1.m3u8"))
+        assertEquals(news, controller.state.value.openingSource, "The loading state stays up until the gateway's first frame")
+        present(controller)
+        assertNull(controller.state.value.openingSource)
+        assertTrue(observed.failures.all { it == null }, "No failure is shown across the fallback")
+        assertTrue(observed.errors.all { it == null })
+        assertEquals(listOf("open_failed"), server.failures.map { it.getValue("cause").jsonPrimitive.content })
+        controller.closePlayer()
+    }
+
+    @Test fun aDirectStreamWithoutAFirstFrameReleasesItsLeaseAndReopensThroughTheGateway() = runTest {
+        val server = Server()
+        val observed = Observed()
+        val controller = controller(server, observed)
+        controller.playSource(news); runCurrent()
+        assertEquals(listOf("open:direct"), server.requests)
+        advanceTimeBy(controller.liveDirectStartMillis - 1); runCurrent()
+        assertEquals(listOf("open:direct"), server.requests)
+        advanceTimeBy(2); runCurrent()
+        assertEquals(listOf("open:direct", "close:lease-1", "open:gateway"), server.requests)
+        present(controller)
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(listOf("open:direct", "close:lease-1", "open:gateway"), server.requests, "The gateway is tried once")
+        assertTrue(observed.failures.all { it == null })
+        assertEquals(listOf("start_timeout"), server.failures.map { it.getValue("cause").jsonPrimitive.content })
+        controller.closePlayer()
+    }
+
+    @Test fun aGatewayThatAlsoFailsShowsOneError() = runTest {
+        val server = Server().apply { directFails = true; gatewayFails = true }
+        val observed = Observed()
+        val controller = controller(server, observed)
+        controller.playSource(news); runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(listOf("open:direct", "open:gateway"), server.requests)
+        assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure)
+        assertEquals(1, observed.failures.zipWithNext().count { (before, after) -> before == null && after != null }, "The error appears once")
+        controller.closePlayer()
+    }
+
+    @Test fun aGatewayOpenIsNotRetriedThroughTheGateway() = runTest {
+        val server = Server().apply { gatewayFails = true }
+        val controller = controller(server)
+        controller.openSource(news, forceGateway = true); runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(listOf("open:gateway"), server.requests)
+        assertNotNull(controller.state.value.playbackFailure)
+        controller.closePlayer()
+    }
+}

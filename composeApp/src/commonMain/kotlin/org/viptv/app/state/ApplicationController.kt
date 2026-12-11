@@ -23,6 +23,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val backend: BackendHealth = BackendHealth(freshness.time),
     internal val bestMatchNoticeMillis: Long = 2_000L,
     internal val startDeadlineMillis: Long = 20_000L,
+    internal val liveDirectStartMillis: Long = 10_000L,
     internal val searchStreamTimeoutMillis: Long = 60_000L,
     internal val startupRetryDelays: List<Long> = listOf(1_000L, 2_000L, 4_000L),
     internal val offlineStartMillis: Long = 4_000L,
@@ -154,6 +155,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var liveRecovery: LiveRecovery? = null
     internal var liveRecoveryJob: Job? = null
     internal val liveFailoverTried = mutableSetOf<String>()
+    internal val liveGatewayFallback = mutableSetOf<String>()
     internal var liveAutoFailover = false
     internal var playbackWaiting = false
     internal var sourceChoice = SourceChoice.None
