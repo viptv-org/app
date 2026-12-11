@@ -64,6 +64,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var liveGuideJob: Job? = null
     internal var liveGuideBatchJob: Job? = null
     internal val liveGuideInFlight = mutableSetOf<String>()
+    internal val liveGuideRetries = LiveGuideRetries()
+    internal val liveSurfGuideRetries = LiveGuideRetries()
     internal var liveGuideRouteMissing = false
     internal var liveGuideBatch: (LiveContext) -> LiveGuideBatch = { guideBatch(it) }
     internal var liveGuideRequest = 0L

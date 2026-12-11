@@ -33,7 +33,7 @@ class LiveControllerTest {
             it.connection = remote
             it.mutable.value = ApplicationState(screen = Screen.Live, selectedProfile = "1", livePage = LivePage(channels = listOf(channel("one"), channel("two")), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE), liveFavoritesAvailable = true)
         }
-        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.liveGuideBatchJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
+        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.liveGuideBatchJob?.cancel(); controller.liveSurfGuideJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
     }
 
     @Test fun surfingOntoAChannelWithNoStreamStaysInThePlayerOnTheStreamStillPlaying() = runTest {
@@ -280,6 +280,92 @@ class LiveControllerTest {
             assertEquals(setOf("one", "two"), f.controller.state.value.liveGuides.keys)
             f.controller.loadLiveGuides(listOf("one", "two")); advanceUntilIdle()
             assertEquals(1, bodies.size, "a guide fetched in the last minute is not asked again")
+        } finally { f.close() }
+    }
+
+    private fun pending(id: String) = """{"channel_id":"$id","programs":[],"availability":"TemporarilyUnavailable","reason":"Guide still loading"}"""
+    private fun asked(body: String) = Json.parseToJsonElement(body).jsonObject.getValue("channel_ids").jsonArray.map { it.jsonPrimitive.content }
+
+    @Test fun aGuideStillLoadingIsAskedAgainOnItsOwnAndShowsWithoutUserInput() = runTest {
+        val batches = EngineRequests<List<String>>()
+        val f = Fixture(this, testScheduler) { request ->
+            val ids = asked((request.body as io.ktor.http.content.TextContent).text); batches += ids
+            """{"guides":[${ids.joinToString(",") { if (it == "one" && batches.size == 1) pending(it) else guide(it) }}]}"""
+        }
+        try {
+            f.controller.loadLiveGuides(listOf("one", "two")); runCurrent()
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            val shown = f.controller.state.value.liveGuides["two"]
+            advanceTimeBy(LiveGuideRetryDelays[0] - kotlin.time.Duration.parse("1ms")); runCurrent()
+            assertEquals(1, batches.size, "the retry waits for its delay")
+            advanceTimeBy(kotlin.time.Duration.parse("1ms")); runCurrent()
+            assertEquals(listOf(listOf("one", "two"), listOf("one")), batches.toList(), "only the unavailable channel is asked again")
+            assertEquals(Availability.AVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            assertSame(shown, f.controller.state.value.liveGuides["two"], "a guide already shown is left alone")
+            advanceUntilIdle(); assertEquals(2, batches.size)
+        } finally { f.close() }
+    }
+
+    @Test fun aGuideThatStaysUnavailableIsRetriedTwiceThenLeftAlone() = runTest {
+        val batches = EngineRequests<List<String>>()
+        val f = Fixture(this, testScheduler) { request ->
+            val ids = asked((request.body as io.ktor.http.content.TextContent).text); batches += ids
+            """{"guides":[${ids.joinToString(",", transform = ::pending)}]}"""
+        }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); runCurrent()
+            advanceTimeBy(LiveGuideRetryDelays[0]); runCurrent(); assertEquals(2, batches.size)
+            advanceTimeBy(LiveGuideRetryDelays[1]); runCurrent(); assertEquals(3, batches.size)
+            advanceTimeBy(kotlin.time.Duration.parse("10m")); advanceUntilIdle()
+            assertEquals(3, batches.size, "at most two retries per channel while it stays in view")
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+        } finally { f.close() }
+    }
+
+    @Test fun guideRetriesStopWhenTheChannelScrollsAwayOrLiveIsLeft() = runTest {
+        val batches = EngineRequests<List<String>>()
+        val f = Fixture(this, testScheduler) { request ->
+            val ids = asked((request.body as io.ktor.http.content.TextContent).text); batches += ids
+            """{"guides":[${ids.joinToString(",", transform = ::pending)}]}"""
+        }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); runCurrent()
+            f.controller.loadLiveGuides(listOf("two")); runCurrent()
+            advanceTimeBy(LiveGuideRetryDelays[0]); runCurrent()
+            assertEquals(listOf(listOf("one"), listOf("two"), listOf("two")), batches.toList(), "a channel no longer in view is not retried")
+            f.controller.mutable.value = f.controller.state.value.copy(screen = Screen.Home)
+            advanceTimeBy(kotlin.time.Duration.parse("1m")); runCurrent()
+            assertEquals(3, batches.size, "leaving Live stops the retries")
+        } finally { f.close() }
+    }
+
+    @Test fun aGuideBatchThatFailsShowsUnavailableButSchedulesNoRetry() = runTest {
+        val batches = EngineRequests<String>()
+        val f = Fixture(this, testScheduler, status = { HttpStatusCode.InternalServerError }) { request -> batches += request.url.encodedPath; """{"error":"down"}""" }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); runCurrent()
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            advanceTimeBy(kotlin.time.Duration.parse("1m")); runCurrent()
+            assertEquals(1, batches.size, "only a guide the server reports as still loading is retried")
+        } finally { f.close() }
+    }
+
+    @Test fun theSurfBannersGuideStillLoadingIsAskedAgainAndShowsWithoutUserInput() = runTest {
+        val paths = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            val id = request.url.encodedPath.split("/").dropLast(1).last(); paths += id
+            if (id == "one" && paths.count { it == "one" } == 1) pending(id) else guide(id)
+        }
+        try {
+            f.controller.updateState { it.copy(screen = Screen.Player) }
+            f.controller.loadLiveSurfGuides(listOf("one", "two")); runCurrent()
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            val shown = f.controller.state.value.liveGuides["two"]
+            advanceTimeBy(LiveGuideRetryDelays[0]); runCurrent()
+            assertEquals(listOf("one", "two", "one"), paths.toList(), "only the unavailable channel is asked again")
+            assertEquals(Availability.AVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            assertSame(shown, f.controller.state.value.liveGuides["two"], "a guide already shown is left alone")
+            advanceUntilIdle(); assertEquals(3, paths.size)
         } finally { f.close() }
     }
 

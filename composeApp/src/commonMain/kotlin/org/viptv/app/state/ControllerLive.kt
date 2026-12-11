@@ -19,7 +19,7 @@ internal fun ApplicationController.ownsLive(context: LiveContext, visible: Boole
 internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Boolean = false) {
     val operation = generation
     if (!append) {
-        liveDirectoryRequest++; liveGuideRequest++; liveGuideJob?.cancel(); liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear()
+        liveDirectoryRequest++; liveGuideRequest++; liveGuideJob?.cancel(); liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear(); liveGuideRetries.clear()
         updateState { next -> next.copy(liveGuideLoading = false, liveGuideChannel = null, liveGuides = emptyMap(), livePageError = null) }
     }
     val context = liveContext()
@@ -180,8 +180,8 @@ fun ApplicationController.chooseLiveSources(channel: String) = run {
 
 internal fun ApplicationController.resetLiveRequests() {
     liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++
-    liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear()
-    liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurf.reset(); liveSurfQuery = null; liveSurfNext = null
+    liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear(); liveGuideRetries.clear()
+    liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurfGuideRetries.clear(); liveSurf.reset(); liveSurfQuery = null; liveSurfNext = null
     resetLiveRecent()
     cancelLiveFavoriteMutations()
 }

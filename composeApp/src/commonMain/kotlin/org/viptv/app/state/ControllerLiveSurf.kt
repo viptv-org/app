@@ -1,6 +1,8 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.LiveGuideSource
 import org.viptv.app.connection.RemoteFailure
@@ -8,9 +10,9 @@ import org.viptv.app.connection.liveChannels
 import org.viptv.app.connection.liveSources
 import org.viptv.app.connection.perChannelLiveGuides
 import org.viptv.app.features.live.LiveSurfChannel
+import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.LiveChannel
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.TimeSource
 
 internal fun ApplicationState.liveSurfChannels(): List<LiveSurfChannel> =
     livePage?.channels.orEmpty().mapIndexed { index, channel -> LiveSurfChannel(channel, channel.number.takeIf { it > 0 } ?: (index + 1L)) }
@@ -85,18 +87,26 @@ internal fun ApplicationController.openLiveSources(target: LiveSurfChannel) {
 }
 
 internal fun ApplicationController.loadLiveSurfGuides(channels: List<String>) {
-    val wanted = channels.distinct().filter { id -> liveGuideFetchedAt[id]?.elapsedNow()?.let { it < 1.minutes } != true }
+    liveSurfGuideRetries.show(channels)
+    val wanted = channels.distinct().filter { id ->
+        mutable.value.liveGuides[id]?.availability == Availability.TEMPORARILYUNAVAILABLE ||
+            liveGuideFetchedAt[id]?.elapsedNow()?.let { it < 1.minutes } != true
+    }
+    liveSurfGuideJob?.cancel(); liveSurfGuideJob = null
+    fetchLiveSurfGuides(wanted)
+}
+
+private fun ApplicationController.fetchLiveSurfGuides(wanted: List<String>) {
     if (wanted.isEmpty()) return
     val profile = mutable.value.selectedProfile ?: return
     val remote = connection
     val device = local
     val source = liveGuideSource()
-    liveSurfGuideJob?.cancel()
-    liveSurfGuideJob = scope.launch {
+    val parent = liveSurfGuideJob?.takeIf { it.isActive } ?: SupervisorJob(scope.coroutineContext[Job]).also { liveSurfGuideJob = it }
+    scope.launch(parent) {
         val guides = try { source.guides(profile, wanted) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { return@launch }
         if (mutable.value.selectedProfile != profile || connection !== remote || local !== device) return@launch
-        val fetched = TimeSource.Monotonic.markNow()
-        guides.keys.forEach { liveGuideFetchedAt[it] = fetched }
-        updateState { next -> next.copy(liveGuides = next.liveGuides + guides) }
+        showLiveGuides(guides.values)
+        retryUnavailableGuides(liveSurfGuideRetries, guides.values, parent, ::fetchLiveSurfGuides)
     }
 }
