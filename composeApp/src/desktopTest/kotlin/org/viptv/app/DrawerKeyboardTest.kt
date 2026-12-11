@@ -1,6 +1,16 @@
 package org.viptv.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import org.viptv.app.theme.Palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,7 +69,7 @@ class DrawerKeyboardTest {
         for (case in cases) {
             val keyboard = mutableIntStateOf(0)
             val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { ViptvTheme {
-                CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = keyboard.intValue)) { case.content() }
+                Phone(keyboard.intValue) { case.content() }
             } }
             try {
                 frames(scene, 45)
@@ -87,7 +97,7 @@ class DrawerKeyboardTest {
 
     @Test fun aDialogOpenedFromADrawerPadsForTheKeyboardOnce() {
         val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { ViptvTheme {
-            CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = KEYBOARD)) {
+            Phone(KEYBOARD) {
                 PhoneSheet(visible = true, title = "Audio & subtitles", dismiss = {}, touch = true) {
                     androidx.compose.material3.Text("Subtitle language")
                 }
@@ -116,6 +126,13 @@ class DrawerKeyboardTest {
         assertEquals(emptyList(), missing, "drawers that ignore the keyboard; lay them out in AboveKeyboard")
     }
 
+    @Composable
+    private fun Phone(keyboard: Int, content: @Composable () -> Unit) {
+        Box(Modifier.fillMaxSize().background(Palette.background)) {
+            CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = keyboard)) { content() }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(keyboard.dp).background(Color(0xFF3A3A3C)))
+        }
+    }
     private fun pane(scene: ImageComposeScene, title: String) =
         nodes(scene).singleOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == title }?.boundsInWindow ?: fail("no drawer '$title'")
     private fun assertInside(what: String, inner: Rect, outer: Rect) =
