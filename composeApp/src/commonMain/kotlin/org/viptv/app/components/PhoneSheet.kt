@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -54,7 +56,7 @@ internal fun PhoneSheet(
         leave = leave)
     if (!motion.presented) return
     Popup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        AboveKeyboard {
             var sheetHeight by remember { mutableFloatStateOf(0f) }
             val drag = rememberSheetDrag(enabled = touch && dragEnabled, threshold = sheetHeight / 3f, dismiss = dismiss,
                 dismissSpec = leave, settleSpec = motionSpec(tween(Motion.response, easing = Motion.standard)))
@@ -77,7 +79,7 @@ internal fun PhoneSheet(
                         AccessibleIconButton(Lucide.X, closeLabel, dismiss, enabled = closeEnabled)
                     }
                 }
-                content()
+                Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
             }
         }
     }
