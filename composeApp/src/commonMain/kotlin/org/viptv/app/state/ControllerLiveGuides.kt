@@ -16,13 +16,15 @@ internal const val LiveGuideBatchLimit = 60
 private const val LiveGuideHorizonSeconds = 6 * 60 * 60L
 internal val LiveGuideRetryDelays = listOf(4.seconds, 10.seconds)
 
+internal class LiveGuideReply(val guides: List<LiveGuide>, val unanswered: Set<String> = emptySet())
+
 internal fun interface LiveGuideBatch {
-    suspend fun guides(profile: String, channels: List<String>): List<LiveGuide>
+    suspend fun guides(profile: String, channels: List<String>): LiveGuideReply
 }
 
 internal fun LiveContext.perChannelGuides(): LiveGuideBatch = LiveGuideBatch { profile, channels ->
     val permits = Semaphore(LiveGuideConcurrency)
-    coroutineScope {
+    val fetched = coroutineScope {
         channels.map { channel ->
             async {
                 permits.withPermit {
@@ -32,11 +34,18 @@ internal fun LiveContext.perChannelGuides(): LiveGuideBatch = LiveGuideBatch { p
                         if (error is RemoteFailure && error.status == 401) throw error
                         null
                     }
-                    fetched?.takeIf { it.channel_id == channel } ?: unavailableGuide(channel)
+                    fetched?.takeIf { it.channel_id == channel }
                 }
             }
         }.awaitAll()
     }
+    unanswered(channels, fetched.filterNotNull())
+}
+
+private fun unanswered(channels: List<String>, guides: List<LiveGuide>): LiveGuideReply {
+    val answered = guides.mapTo(HashSet()) { it.channel_id }
+    val missing = channels.filterNot { it in answered }
+    return LiveGuideReply(guides + missing.map(::unavailableGuide), missing.toSet())
 }
 
 internal fun ApplicationController.guideBatch(context: LiveContext): LiveGuideBatch {
@@ -46,15 +55,15 @@ internal fun ApplicationController.guideBatch(context: LiveContext): LiveGuideBa
         if (liveGuideRouteMissing) return@LiveGuideBatch single.guides(profile, channels)
         val from = org.viptv.app.features.live.liveClock().originMillis / 1000
         try {
-            channels.chunked(LiveGuideBatchLimit).flatMap { remote.liveGuides(profile, it, from, from + LiveGuideHorizonSeconds) }
+            LiveGuideReply(channels.chunked(LiveGuideBatchLimit).flatMap { remote.liveGuides(profile, it, from, from + LiveGuideHorizonSeconds) })
         } catch (error: CancellationException) { throw error }
         catch (error: RemoteFailure) {
             when (error.status) {
                 401 -> throw error
                 404, 405 -> { liveGuideRouteMissing = true; single.guides(profile, channels) }
-                else -> channels.map(::unavailableGuide)
+                else -> unanswered(channels, emptyList())
             }
-        } catch (error: Exception) { channels.map(::unavailableGuide) }
+        } catch (error: Exception) { unanswered(channels, emptyList()) }
     }
 }
 
@@ -118,7 +127,7 @@ private fun ApplicationController.fetchLiveGuides(wanted: List<String>) {
     val context = liveContext()
     val operation = generation
     scope.launch(parent) {
-        val guides = try {
+        val reply = try {
             try { liveGuideBatch(context).guides(context.profile, wanted) }
             catch (error: CancellationException) { throw error }
             catch (error: Exception) {
@@ -129,7 +138,7 @@ private fun ApplicationController.fetchLiveGuides(wanted: List<String>) {
             liveGuideInFlight.removeAll(wanted.toSet())
         }
         if (!ownsLiveGuide(context) || generation != operation) return@launch
-        showLiveGuides(guides)
-        retryUnavailableGuides(liveGuideRetries, guides, parent, ::fetchLiveGuides)
+        showLiveGuides(reply.guides)
+        retryUnavailableGuides(liveGuideRetries, reply.guides.filterNot { it.channel_id in reply.unanswered }, parent, ::fetchLiveGuides)
     }
 }

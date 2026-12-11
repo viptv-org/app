@@ -339,6 +339,17 @@ class LiveControllerTest {
         } finally { f.close() }
     }
 
+    @Test fun aGuideBatchThatFailsShowsUnavailableButSchedulesNoRetry() = runTest {
+        val batches = EngineRequests<String>()
+        val f = Fixture(this, testScheduler, status = { HttpStatusCode.InternalServerError }) { request -> batches += request.url.encodedPath; """{"error":"down"}""" }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); runCurrent()
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            advanceTimeBy(kotlin.time.Duration.parse("1m")); runCurrent()
+            assertEquals(1, batches.size, "only a guide the server reports as still loading is retried")
+        } finally { f.close() }
+    }
+
     @Test fun theSurfBannersGuideStillLoadingIsAskedAgainAndShowsWithoutUserInput() = runTest {
         val paths = EngineRequests<String>()
         val f = Fixture(this, testScheduler) { request ->
