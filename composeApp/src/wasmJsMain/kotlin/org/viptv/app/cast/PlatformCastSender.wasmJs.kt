@@ -78,7 +78,7 @@ private class WebCastSender(appId: String) : CastSender {
             load.positionMillis?.let { put("position", it) }
             load.durationMillis?.let { put("duration", it) }
             if (load.customData.isNotEmpty()) put("customData", load.customData)
-            put("fmp4", load.defaultReceiver && load.mimeType.contains("mpegurl", ignoreCase = true))
+            put("fmp4", load.forceFmp4())
         }
         suspendCancellableCoroutine { continuation ->
             castLoad(request.toString()) { error ->
@@ -99,6 +99,22 @@ private class WebCastSender(appId: String) : CastSender {
     override fun end() = castCall("end", "")
     override fun leave() = castCall("leave", "")
     override fun reconnect() = castCall("choose", "")
+}
+
+// The default Chromecast receiver has to be told the HLS segment format, but forcing
+// FMP4 on every mpegurl load makes MPEG-TS manifests (live channels and provider
+// passthrough) fail. Honour an explicit customData hint and otherwise assume the
+// gateway's fMP4 packaging only for buffered titles.
+private fun CastLoad.forceFmp4(): Boolean {
+    if (!defaultReceiver || !mimeType.contains("mpegurl", ignoreCase = true)) return false
+    val hint = (customData["hls_segment_format"] as? JsonPrimitive)?.contentOrNull
+        ?: (customData["segment_format"] as? JsonPrimitive)?.contentOrNull
+    when (hint?.lowercase()) {
+        "fmp4" -> return true
+        "ts", "mpegts", "mpeg-ts" -> return false
+    }
+    if ((customData["fmp4"] as? JsonPrimitive)?.booleanOrNull == true) return true
+    return !live
 }
 
 @JsFun("""(appId, namespace, emit) => {
