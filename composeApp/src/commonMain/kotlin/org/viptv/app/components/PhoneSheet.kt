@@ -55,7 +55,7 @@ internal fun PhoneSheet(
         leave = leave)
     if (!motion.presented) return
     Popup(onDismissRequest = dismiss, properties = DrawerPopupProperties) {
-        AboveKeyboard {
+        AboveKeyboard(dismiss = dismiss) {
             var sheetHeight by remember { mutableFloatStateOf(0f) }
             val drag = rememberSheetDrag(enabled = touch && dragEnabled, threshold = sheetHeight / 3f, dismiss = dismiss,
                 dismissSpec = leave, settleSpec = motionSpec(tween(Motion.response, easing = Motion.standard)))

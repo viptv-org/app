@@ -298,7 +298,7 @@ private fun SelectSheet(visible: Boolean, title: String, dismiss: () -> Unit, co
         leave = leave)
     if (!motion.presented) return
     org.viptv.app.components.InputPopup(onDismissRequest = dismiss, properties = DrawerPopupProperties) {
-        AboveKeyboard {
+        AboveKeyboard(dismiss = dismiss) {
             val height = maxHeight * .8f
             val touch = !LocalPointerHover.current
             var sheetHeight by remember { mutableFloatStateOf(0f) }

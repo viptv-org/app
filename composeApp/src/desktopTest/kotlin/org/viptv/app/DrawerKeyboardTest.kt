@@ -102,8 +102,15 @@ class DrawerKeyboardTest {
         }
     }
 
-    @Test fun backHidesTheKeyboardBeforeItClosesAnyDrawer() {
+    @Test fun backKeyHidesTheKeyboardBeforeItClosesAnyDrawer() = backHidesTheKeyboardFirst("Back key") { scene, _ -> back(scene) }
+
+    @Test fun systemBackGestureHidesTheKeyboardBeforeItClosesAnyDrawer() = backHidesTheKeyboardFirst("System back") { scene, system ->
+        system.press(); frames(scene, 30)
+    }
+
+    private fun backHidesTheKeyboardFirst(how: String, press: (ImageComposeScene, SimulatedSystemBack) -> Unit) {
         for (case in cases.filter { it.pane != null }) {
+            val system = SimulatedSystemBack()
             val keyboard = mutableIntStateOf(0)
             var hides = 0
             val controller = object : SoftwareKeyboardController {
@@ -111,7 +118,9 @@ class DrawerKeyboardTest {
                 override fun hide() { hides++; keyboard.intValue = 0 }
             }
             val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { ViptvTheme {
-                CompositionLocalProvider(LocalSoftwareKeyboardController provides controller) { Phone(keyboard.intValue) { case.content() } }
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides controller, LocalSimulatedSystemBack provides system) {
+                    Phone(keyboard.intValue) { case.content() }
+                }
             } }
             try {
                 frames(scene, 45)
@@ -121,14 +130,14 @@ class DrawerKeyboardTest {
                 assertTrue(field.config[SemanticsActions.RequestFocus].action!!.invoke(), case.name)
                 assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("kept")), case.name)
                 keyboard.intValue = KEYBOARD; frames(scene, 30)
-                back(scene)
-                assertEquals(1, hides, "${case.name}: Back hides the keyboard")
+                press(scene, system)
+                assertEquals(1, hides, "${case.name}: $how hides the keyboard")
                 assertEquals(0, keyboard.intValue, case.name)
                 pane(scene, case.pane!!)
                 assertTrue(nodes(scene).any { node -> node.config.getOrNull(SemanticsProperties.EditableText)?.text.let {
                     it == "kept" || node.config.contains(SemanticsProperties.Password) && it?.length == 4 } }, "${case.name}: text kept")
-                back(scene); frames(scene, 45)
-                assertTrue(nodes(scene).none { it.config.getOrNull(SemanticsProperties.PaneTitle) == case.pane }, "${case.name}: second Back closes the drawer")
+                press(scene, system); frames(scene, 45)
+                assertTrue(nodes(scene).none { it.config.getOrNull(SemanticsProperties.PaneTitle) == case.pane }, "${case.name}: second $how closes the drawer")
             } finally { scene.close() }
         }
     }
@@ -162,8 +171,9 @@ class DrawerKeyboardTest {
         assertTrue(drawers.size >= 4, "drawer scan found ${drawers.map { it.name }}")
         val missing = drawers.filterNot { "AboveKeyboard" in it.readText() }.map { it.name }
         assertEquals(emptyList(), missing, "drawers that ignore the keyboard; lay them out in AboveKeyboard")
-        val popupBack = drawers.filter { "Popup(" in it.readText() && "DrawerPopupProperties" !in it.readText() }.map { it.name }
-        assertEquals(emptyList(), popupBack, "popup drawers whose window takes Back first; use DrawerPopupProperties")
+        val popupBack = drawers.filter { "Popup(" in it.readText() }
+            .filterNot { "DrawerPopupProperties" in it.readText() && "AboveKeyboard(dismiss = " in it.readText() }.map { it.name }
+        assertEquals(emptyList(), popupBack, "popup drawers must use DrawerPopupProperties and AboveKeyboard(dismiss = ...) so Back keys and gestures reach them")
     }
 
     @Composable
