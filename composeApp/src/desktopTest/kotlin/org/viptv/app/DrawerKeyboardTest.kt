@@ -17,8 +17,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.JsonObject
@@ -30,7 +37,7 @@ import org.junit.Rule
 import java.io.File
 import kotlin.test.*
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class DrawerKeyboardTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
@@ -95,6 +102,37 @@ class DrawerKeyboardTest {
         }
     }
 
+    @Test fun backHidesTheKeyboardBeforeItClosesAnyDrawer() {
+        for (case in cases.filter { it.pane != null }) {
+            val keyboard = mutableIntStateOf(0)
+            var hides = 0
+            val controller = object : SoftwareKeyboardController {
+                override fun show() {}
+                override fun hide() { hides++; keyboard.intValue = 0 }
+            }
+            val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { ViptvTheme {
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides controller) { Phone(keyboard.intValue) { case.content() } }
+            } }
+            try {
+                frames(scene, 45)
+                case.open?.let { click(scene, it); frames(scene, 45) }
+                val field = nodes(scene).filter { it.config.contains(SemanticsActions.SetText) }.maxByOrNull { it.boundsInWindow.bottom }
+                    ?: fail("${case.name}: no text field")
+                assertTrue(field.config[SemanticsActions.RequestFocus].action!!.invoke(), case.name)
+                assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("kept")), case.name)
+                keyboard.intValue = KEYBOARD; frames(scene, 30)
+                back(scene)
+                assertEquals(1, hides, "${case.name}: Back hides the keyboard")
+                assertEquals(0, keyboard.intValue, case.name)
+                pane(scene, case.pane!!)
+                assertTrue(nodes(scene).any { node -> node.config.getOrNull(SemanticsProperties.EditableText)?.text.let {
+                    it == "kept" || node.config.contains(SemanticsProperties.Password) && it?.length == 4 } }, "${case.name}: text kept")
+                back(scene); frames(scene, 45)
+                assertTrue(nodes(scene).none { it.config.getOrNull(SemanticsProperties.PaneTitle) == case.pane }, "${case.name}: second Back closes the drawer")
+            } finally { scene.close() }
+        }
+    }
+
     @Test fun aDialogOpenedFromADrawerPadsForTheKeyboardOnce() {
         val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { ViptvTheme {
             Phone(KEYBOARD) {
@@ -132,6 +170,10 @@ class DrawerKeyboardTest {
             CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = keyboard)) { content() }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(keyboard.dp).background(Color(0xFF3A3A3C)))
         }
+    }
+    private fun back(scene: ImageComposeScene) {
+        scene.sendKeyEvent(KeyEvent(Key.Back, KeyEventType.KeyDown)); frames(scene, 2)
+        scene.sendKeyEvent(KeyEvent(Key.Back, KeyEventType.KeyUp)); frames(scene, 30)
     }
     private fun pane(scene: ImageComposeScene, title: String) =
         nodes(scene).singleOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == title }?.boundsInWindow ?: fail("no drawer '$title'")
