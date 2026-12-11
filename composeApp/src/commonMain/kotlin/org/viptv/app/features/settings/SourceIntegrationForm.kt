@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.aboveKeyboard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
@@ -22,13 +22,13 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolean, error: String?, dismiss: () -> Unit,
-    keyboardInsets: WindowInsets? = null, save: (JsonObject) -> Unit) {
+    save: (JsonObject) -> Unit) {
     val values = remember(schema.plugin_id) { mutableStateMapOf<String, String>() }
     var selected by remember(schema.plugin_id) { mutableStateOf(schema.initialProviders()) }
     var hideAdult by remember(schema.plugin_id) { mutableStateOf(true) }
     val valid = schema.canSave(values)
     AlertDialog(onDismissRequest = dismiss,
-        modifier = Modifier.composed { windowInsetsPadding(keyboardInsets ?: WindowInsets.ime) },
+        modifier = Modifier.aboveKeyboard(),
         title = { Text(schema.name) }, text = {
         org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             schema.savedSummary()?.let { Text(it, color = Palette.secondary) }

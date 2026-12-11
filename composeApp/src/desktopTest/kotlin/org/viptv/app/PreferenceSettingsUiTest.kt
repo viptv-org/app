@@ -1,6 +1,7 @@
 package org.viptv.app
 
 import androidx.compose.foundation.layout.WindowInsets
+import org.viptv.app.components.LocalKeyboardInsets
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -156,8 +157,9 @@ class PreferenceSettingsUiTest {
         var updated: ProfilePreferences? = null; var cancelled = 0
         val keyboardHeight = 320
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            PhonePreferenceDialog(PhonePreferenceField.AudioLanguage, original, false, { updated = it }, { cancelled++ },
-                keyboardInsets = WindowInsets(bottom = keyboardHeight))
+            CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = keyboardHeight)) {
+                PhonePreferenceDialog(PhonePreferenceField.AudioLanguage, original, false, { updated = it }, { cancelled++ })
+            }
         } }
         try {
             frames(scene)

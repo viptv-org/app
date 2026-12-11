@@ -100,7 +100,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     val rowFocus = remember { mutableMapOf<String, FocusRequester>() }
     var details by remember { mutableStateOf<SourceCandidate?>(null) }
     var detailsRow by remember { mutableStateOf<FocusRequester?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    org.viptv.app.components.AboveKeyboard {
         val phone = maxWidth < 640.dp && !television
         val touch = !television && !LocalPointerHover.current
         val leave: FiniteAnimationSpec<Float> = motionSpec(tween(Motion.leave, easing = Motion.exit))
