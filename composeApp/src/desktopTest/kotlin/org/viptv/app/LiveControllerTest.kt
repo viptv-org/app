@@ -33,7 +33,7 @@ class LiveControllerTest {
             it.connection = remote
             it.mutable.value = ApplicationState(screen = Screen.Live, selectedProfile = "1", livePage = LivePage(channels = listOf(channel("one"), channel("two")), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE), liveFavoritesAvailable = true)
         }
-        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.liveGuideBatchJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
+        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.liveGuideBatchJob?.cancel(); controller.liveSurfGuideJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
     }
 
     @Test fun surfingOntoAChannelWithNoStreamStaysInThePlayerOnTheStreamStillPlaying() = runTest {
@@ -336,6 +336,25 @@ class LiveControllerTest {
             f.controller.mutable.value = f.controller.state.value.copy(screen = Screen.Home)
             advanceTimeBy(kotlin.time.Duration.parse("1m")); runCurrent()
             assertEquals(3, batches.size, "leaving Live stops the retries")
+        } finally { f.close() }
+    }
+
+    @Test fun theSurfBannersGuideStillLoadingIsAskedAgainAndShowsWithoutUserInput() = runTest {
+        val paths = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            val id = request.url.encodedPath.split("/").dropLast(1).last(); paths += id
+            if (id == "one" && paths.count { it == "one" } == 1) pending(id) else guide(id)
+        }
+        try {
+            f.controller.updateState { it.copy(screen = Screen.Player) }
+            f.controller.loadLiveSurfGuides(listOf("one", "two")); runCurrent()
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            val shown = f.controller.state.value.liveGuides["two"]
+            advanceTimeBy(LiveGuideRetryDelays[0]); runCurrent()
+            assertEquals(listOf("one", "two", "one"), paths.toList(), "only the unavailable channel is asked again")
+            assertEquals(Availability.AVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            assertSame(shown, f.controller.state.value.liveGuides["two"], "a guide already shown is left alone")
+            advanceUntilIdle(); assertEquals(3, paths.size)
         } finally { f.close() }
     }
 

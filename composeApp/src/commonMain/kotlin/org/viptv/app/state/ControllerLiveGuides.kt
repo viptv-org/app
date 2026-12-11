@@ -64,11 +64,44 @@ private fun unavailableGuide(channel: String) = LiveGuide(channel_id = channel, 
 private fun ApplicationController.ownsLiveGuide(context: LiveContext): Boolean =
     ownsLive(context, visible = false) && liveDirectoryRequest == context.directory && mutable.value.screen in LiveGuideScreens
 
+internal class LiveGuideRetries {
+    private var window = emptySet<String>()
+    private val attempts = mutableMapOf<String, Int>()
+    fun show(channels: Collection<String>) { window = channels.toSet(); attempts.keys.retainAll(window) }
+    fun clear() { window = emptySet(); attempts.clear() }
+    internal fun due(channels: Collection<String>) = channels.filter { it in window }.groupBy { attempts[it] ?: 0 }
+    internal fun take(channels: List<String>, attempt: Int) = channels.filter { it in window && (attempts[it] ?: 0) == attempt }
+        .onEach { attempts[it] = attempt + 1 }
+}
+
+internal fun ApplicationController.showLiveGuides(guides: Collection<LiveGuide>) {
+    val fetched = TimeSource.Monotonic.markNow()
+    guides.filter { it.availability != Availability.TEMPORARILYUNAVAILABLE }.forEach { liveGuideFetchedAt[it.channel_id] = fetched }
+    updateState { next ->
+        next.copy(liveGuides = next.liveGuides + guides.filterNot {
+            it.availability == Availability.TEMPORARILYUNAVAILABLE && next.liveGuides[it.channel_id]?.availability == Availability.AVAILABLE
+        }.associateBy { it.channel_id })
+    }
+}
+
+internal fun ApplicationController.retryUnavailableGuides(retries: LiveGuideRetries, guides: Collection<LiveGuide>, parent: Job,
+    fetch: (List<String>) -> Unit) {
+    val unavailable = guides.filter { it.availability == Availability.TEMPORARILYUNAVAILABLE }.map { it.channel_id }
+    retries.due(unavailable).forEach { (attempt, group) ->
+        val wait = LiveGuideRetryDelays.getOrNull(attempt) ?: return@forEach
+        scope.launch(parent) {
+            delay(wait)
+            if (mutable.value.screen !in LiveGuideScreens) return@launch
+            val still = group.filter { it !in liveGuideInFlight && mutable.value.liveGuides[it]?.availability == Availability.TEMPORARILYUNAVAILABLE }
+            retries.take(still, attempt).takeIf { it.isNotEmpty() }?.let(fetch)
+        }
+    }
+}
+
 fun ApplicationController.loadLiveGuides(channels: List<String>) {
     val state = mutable.value
     if (state.screen !in LiveGuideScreens) return
-    liveGuideWindow = channels.toSet()
-    liveGuideRetries.keys.retainAll(liveGuideWindow)
+    liveGuideRetries.show(channels)
     val known = (state.livePage?.channels.orEmpty() + state.liveRecent).mapTo(HashSet()) { it.id }
     fetchLiveGuides(channels.distinct().filter { channel ->
         channel in known &&
@@ -96,29 +129,7 @@ private fun ApplicationController.fetchLiveGuides(wanted: List<String>) {
             liveGuideInFlight.removeAll(wanted.toSet())
         }
         if (!ownsLiveGuide(context) || generation != operation) return@launch
-        val fetched = TimeSource.Monotonic.markNow()
-        guides.filter { it.availability != Availability.TEMPORARILYUNAVAILABLE }.forEach { liveGuideFetchedAt[it.channel_id] = fetched }
-        updateState { next ->
-            next.copy(liveGuides = next.liveGuides + guides.filterNot {
-                it.availability == Availability.TEMPORARILYUNAVAILABLE && next.liveGuides[it.channel_id]?.availability == Availability.AVAILABLE
-            }.associateBy { it.channel_id })
-        }
-        retryLiveGuides(guides.filter { it.availability == Availability.TEMPORARILYUNAVAILABLE }.map { it.channel_id }, parent)
-    }
-}
-
-private fun ApplicationController.retryLiveGuides(channels: List<String>, parent: Job) {
-    channels.filter { it in liveGuideWindow }.groupBy { liveGuideRetries[it] ?: 0 }.forEach { (attempt, group) ->
-        val wait = LiveGuideRetryDelays.getOrNull(attempt) ?: return@forEach
-        scope.launch(parent) {
-            delay(wait)
-            if (mutable.value.screen !in LiveGuideScreens) return@launch
-            val due = group.filter {
-                it in liveGuideWindow && it !in liveGuideInFlight && (liveGuideRetries[it] ?: 0) == attempt &&
-                    mutable.value.liveGuides[it]?.availability == Availability.TEMPORARILYUNAVAILABLE
-            }
-            due.forEach { liveGuideRetries[it] = attempt + 1 }
-            fetchLiveGuides(due)
-        }
+        showLiveGuides(guides)
+        retryUnavailableGuides(liveGuideRetries, guides, parent, ::fetchLiveGuides)
     }
 }
