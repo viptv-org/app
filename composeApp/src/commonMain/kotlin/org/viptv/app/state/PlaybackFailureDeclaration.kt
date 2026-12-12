@@ -48,9 +48,11 @@ internal fun ApplicationController.playbackFailureRecord(origin: PlaybackFailure
 internal fun ApplicationController.declareOpenFailure(error: Exception) {
     if (error is RemoteFailure && error.sessionExpired) return
     val remote = error as? RemoteFailure
-    if (declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, remote?.code ?: error::class.simpleName, remote?.status, remote?.detail))
+    if (declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail))
         updateState { it.copy(playbackFailure = PlaybackFailureOrigin.OpenFailed.failure) }
 }
+
+internal fun Exception.failureOperation(): String? = (this as? RemoteFailure)?.code ?: this::class.simpleName
 
 internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
     val declared = declaredFailure ?: return

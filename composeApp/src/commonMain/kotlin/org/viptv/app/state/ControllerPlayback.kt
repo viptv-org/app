@@ -40,14 +40,15 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
         }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) {
-            if ((error as? RemoteFailure)?.sessionExpired != true &&
-                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error::class.simpleName, (error as? RemoteFailure)?.status)) return@run
+            val remote = error as? RemoteFailure
+            if (remote?.sessionExpired != true &&
+                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail)) return@run
             if (localCopy != null && downloadsOnline()) {
-                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error::class.simpleName)
+                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null)) return@run
             }
             if (mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen)
-                startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error::class.simpleName, status = (error as? RemoteFailure)?.status)
+                startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error.failureOperation(), status = remote?.status)
             else { declareOpenFailure(error); throw error }
         }
     }
