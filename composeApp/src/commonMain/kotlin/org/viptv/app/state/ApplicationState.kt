@@ -185,6 +185,8 @@ data class ApplicationState(
     val pendingAction: String? = null,
     val bestMatch: BestMatchSession? = null,
     val fallbackNotice: BestMatchFallback? = null,
+    val openFailure: OpenFailure? = null,
+    val failedOpens: List<String> = emptyList(),
     val audioNotice: String? = null,
     val openingStage: String? = null,
     val startup: StartupProgress? = null,

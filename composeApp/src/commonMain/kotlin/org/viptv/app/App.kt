@@ -544,7 +544,8 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
                 state.downloadedSources.mapNotNull { (source, id) -> state.downloads.firstOrNull { it.id == id }?.let { source to it } }.toMap()
             }
             val drawer = @Composable { SourcesScreen(state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error, choose, controller::backSources, state.detail, television, tablet, loadingMore = state.findingSources, selectedSource = state.playingSource?.id, torrentOnlyProviders = state.torrentOnlySources, openingStage = state.openingStage, groups = state.sourceGroups, drawerVisible = showingSources, onClosed = { sourceDrawerOpen = false }, scrolled = controller::markSourcesScrolled, errorCode = state.errorCode, openGateways = controller::openGatewaysSettings, producers = state.sourceProducers, banner = state.sourcesBanner(), failed = state.failedSources(), opening = state.openingSource != null, retry = controller::retrySources, manageAddons = controller::openAddonsSettings, configureSource = controller::configureSource,
-                forDownload = state.sourcesForDownload, blockedSources = state.downloadableSources, downloadedSources = downloaded) }
+                forDownload = state.sourcesForDownload, blockedSources = state.downloadableSources, downloadedSources = downloaded,
+                openFailure = state.openFailure) }
             // Over the Details dialog the drawer needs a window layer of its own.
             if (browser && detailsUnderDrawer) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer) else drawer()
         }
