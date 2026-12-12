@@ -41,6 +41,7 @@ import org.viptv.app.components.rememberTvLoadingShimmer
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.features.details.TvDetailsScreen
 import org.viptv.app.features.details.TvDetailExtras
+import org.viptv.app.state.OpenFailure
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.*
 import org.viptv.app.components.dismissScrim
@@ -55,7 +56,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
     checkedAddons: Int = 0, checkedProviders: Int = 0, checkAgain: () -> Unit = {}, manageAddons: () -> Unit = {},
     debridHelp: () -> Unit = {}, openingStage: String? = null, groups: SourceGroups = SourceGroups(),
     producers: List<SourceProducerOutcome> = emptyList(), banner: String? = null, failed: List<String> = emptyList(),
-    opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}) {
+    opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}, openFailure: OpenFailure? = null) {
     val motion = rememberTvDrawerMotion(back)
     org.viptv.app.components.InputPopup(onDismissRequest = motion.dismiss, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -87,9 +88,16 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
             val torrentOnly = !busy && !loadingMore && error == null && sources.isEmpty() && torrentOnlyProviders > 0
             val noSources = !busy && !loadingMore && error == null && sources.isEmpty() && torrentOnlyProviders == 0
             val stateFocus = remember { FocusRequester() }
+            val failure = openFailure?.takeIf { shown -> sources.any { it.id == shown.sourceId } }
+            val failureNext = failure?.let { nextSourceAfter(rows, it.sourceId, failed) }
+            val failureFocus = remember { FocusRequester() }
+            LaunchedEffect(failure) {
+                if (failure == null) return@LaunchedEffect
+                withTimeoutOrNull(1500) { while (!failureFocus.requestPlacedFocus()) withFrameNanos { } }
+            }
             LaunchedEffect(rows.firstOrNull()?.source?.id, error, failed) {
                 if (rows.isEmpty()) return@LaunchedEffect
-                if (navigated) return@LaunchedEffect
+                if (navigated || failure != null) return@LaunchedEffect
                 val target = rows.find { it.source.id == selectedSource }?.source ?: rows.firstOrNull { it.source.id !in failed }?.source ?: rows.firstOrNull()?.source
                 if (target == null) { filterFocus.requestFocus(); return@LaunchedEffect }
                 val index = rows.indexOfFirst { it.source.id == target.id } + if (error != null) 1 else 0
@@ -135,7 +143,11 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                 }
                 Text(listOfNotNull(sourceHeading(title, detail), summary).joinToString(" · "),
                     fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary)
-                banner?.let { Spacer(Modifier.height(18.dp * scale)); SourceFallbackBanner(it, (24 * scale).sp, Modifier.fillMaxWidth()) }
+                if (failure != null) {
+                    Spacer(Modifier.height(18.dp * scale))
+                    SourceOpenFailureCard(failure.message, failureNext?.let { next -> { if (!busy) choose(next) } }, television = true, scale = scale,
+                        requester = failureFocus)
+                } else banner?.let { Spacer(Modifier.height(18.dp * scale)); SourceFallbackBanner(it, (24 * scale).sp, Modifier.fillMaxWidth()) }
                 Spacer(Modifier.height(22.dp * scale))
                 if (noSources || torrentOnly) {
                     if (noSources) Spacer(Modifier.height(80.dp * scale))
