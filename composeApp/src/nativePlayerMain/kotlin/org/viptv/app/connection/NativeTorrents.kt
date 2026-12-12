@@ -268,6 +268,7 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
         private const val SCOPE = "local"
         private const val RENEW_MILLIS = 20_000L
         private const val STARTUP_MILLIS = 120_000L
+        private val CORE_CLIENT_FIELDS = setOf("platform", "can_play_direct", "max_width", "max_height", "video_codecs", "audio_codecs", "native_torrent")
         private var instance: Pair<TorrentRuntimeHost, NativeTorrents>? = null
         @Synchronized fun shared(host: TorrentRuntimeHost): NativeTorrents =
             instance?.takeIf { it.first === host }?.second ?: NativeTorrents(host).also { instance = host to it }
@@ -280,8 +281,8 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
                 is JsonArray -> JsonArray(value.map(::convert))
                 else -> value
             }
-            // `resume` and the audio-index fact are delivery negotiation, not torrent policy (as on the server).
-            val client = JsonObject(request.getValue("client").jsonObject - "supports_required_audio_index")
+            // Core rejects unknown client fields; the server projects the same subset before granting.
+            val client = JsonObject(request.getValue("client").jsonObject.filterKeys { it in CORE_CLIENT_FIELDS })
             return convert(JsonObject(request - "resume" + ("client" to client) + ("position" to JsonPrimitive(position)))).jsonObject
         }
 
