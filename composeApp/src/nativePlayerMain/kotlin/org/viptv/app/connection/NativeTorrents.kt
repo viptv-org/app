@@ -228,7 +228,8 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
             val state = try {
                 Json.parseToJsonElement(holder.acceptMeasuredBytes(status.toUShort(), body.encodeToByteArray(), observation)).jsonObject
             } catch (error: Exception) { throw unavailable("accept_$operation", error) }
-            state["status"]?.jsonPrimitive?.contentOrNull.takeIf { it != "ready" }?.let { throw unavailable("accept_$operation", "state_$it") }
+            val status = state["status"]?.jsonPrimitive?.contentOrNull
+            if (status != "ready") throw unavailable("accept_$operation", "state_${status ?: "missing"}")
             anchorWall = holder.trustedWallUpperUnixMillis()?.toLong() ?: throw unavailable("accept_$operation", "no_wall")
             anchorElapsed = received
         }
