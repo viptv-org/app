@@ -28,11 +28,11 @@ internal class DeclaredPlaybackFailure(val origin: PlaybackFailureOrigin, val in
 internal const val PLAYBACK_FAILURES_PATH = "/api/playback-failures"
 
 internal fun ApplicationController.declarePlaybackFailure(origin: PlaybackFailureOrigin, input: PlaybackInput?,
-    operation: String? = null, status: Int? = null): Boolean {
+    operation: String? = null, status: Int? = null, detail: String? = null): Boolean {
     if (input != null && mutable.value.playback !== input) return false
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
-    val record = playbackFailureRecord(origin, input, operation, status)
+    val record = playbackFailureRecord(origin, input, operation, status).let { if (detail != null) it.copy(detail = detail) else it }
     declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis)
     reportPlaybackFailure(record)
     return true
@@ -60,14 +60,16 @@ internal fun ApplicationController.failOpen(source: SourceCandidate, error: Exce
     val bestMatchAttempt = mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen
     updateState { it.copy(openFailure = failure, failedOpens = (it.failedOpens + source.id).distinct(),
         openingSource = null, pendingAction = null) }
-    if (bestMatchAttempt) startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error::class.simpleName, status = status)
+    if (bestMatchAttempt) startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error.failureOperation(), status = status)
     else {
         sourceChoice = SourceChoice.None
-        if (declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error::class.simpleName, status))
+        if (declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), status, (error as? RemoteFailure)?.detail))
             updateState { it.copy(playbackFailure = PlaybackFailureOrigin.OpenFailed.failure) }
     }
     return true
 }
+
+internal fun Exception.failureOperation(): String? = (this as? RemoteFailure)?.code ?: this::class.simpleName
 
 internal fun ApplicationState.openFailureDescription(): String? =
     openFailure?.takeIf { playbackFailure != null && it.sourceId == playingSource?.id }?.let { "${it.message} Choose another source." }

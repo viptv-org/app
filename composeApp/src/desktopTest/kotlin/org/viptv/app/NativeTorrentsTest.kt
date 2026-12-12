@@ -58,12 +58,16 @@ class NativeTorrentsTest {
     }
     private val request = buildJsonObject {
         put("request_id", "0b7f6c38-6d1c-4a5e-9a51-3f3c1b2a9d10"); put("stream_id", "opaque-torrent")
-        put("client", buildJsonObject {
+        val base = buildJsonObject {
             put("platform", "android"); put("can_play_direct", true); put("supports_required_audio_index", true)
             put("max_width", 1920); put("max_height", 1080)
             put("video_codecs", JsonArray(listOf(JsonPrimitive("h264")))); put("audio_codecs", JsonArray(listOf(JsonPrimitive("aac"))))
-            put("native_torrent", buildJsonObject { put("version", 2); put("network_policy", "public_discovery_verified_v2") })
-        })
+        }
+        val device = DeviceCapability(videoCodecs = listOf(VideoCodecSupport("avc", DecodeSupport.SUPPORTED, maxHeight = 1080, tenBit = false, maxLevel = 41)),
+            audioCodecs = listOf(AudioCodecSupport("eac3", DecodeSupport.SUPPORTED)))
+        put("client", JsonObject(enrichPlaybackClientFacts(base, device) + ("native_torrent" to buildJsonObject {
+            put("version", 2); put("network_policy", "public_discovery_verified_v2")
+        })))
         put("force_gateway", false); put("position", 0.0); put("resume", true)
     }
 
@@ -139,7 +143,7 @@ class NativeTorrentsTest {
         assertNull(core["resume"])
         assertEquals(42.0, core.getValue("position").jsonPrimitive.double)
         val client = core.getValue("client").jsonObject
-        assertNull(client["supportsRequiredAudioIndex"])
+        assertEquals(setOf("platform", "canPlayDirect", "maxWidth", "maxHeight", "videoCodecs", "audioCodecs", "nativeTorrent"), client.keys)
         assertEquals("public_discovery_verified_v2", client.getValue("nativeTorrent").jsonObject.getValue("networkPolicy").jsonPrimitive.content)
         assertEquals("opaque-torrent", core.getValue("streamId").jsonPrimitive.content)
     }

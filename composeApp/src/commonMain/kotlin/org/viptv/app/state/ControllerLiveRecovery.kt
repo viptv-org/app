@@ -2,6 +2,7 @@ package org.viptv.app.state
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.viptv.app.connection.NATIVE_TORRENT_FAILURE
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.engine.wire.SourceCandidate
@@ -12,16 +13,18 @@ internal const val LIVE_RECOVERY_HEALTHY_MILLIS = 30_000L
 internal data class LiveRecovery(val sourceId: String, val attempts: Int, val healthySinceMillis: Long? = null)
 
 internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, input: PlaybackInput?,
-    operation: String? = null, status: Int? = null): Boolean {
+    operation: String? = null, status: Int? = null, detail: String? = null): Boolean {
     val state = mutable.value
     val source = state.playingSource ?: return false
     val recovering = liveRecovery?.takeIf { it.sourceId == source.id }
     val isLiveChannel = livePlaybackChannel != null && (input == null || input.live)
-    if (liveGatewayFallbackDue(source, input)) {
-        liveGatewayFallback.add(source.id)
+    val liveDirect = liveGatewayFallbackDue(source, input)
+    if (liveDirect || nativeTorrentFallbackDue(input, operation)) {
+        if (liveDirect) liveGatewayFallback.add(source.id)
         startDeadlineJob?.cancel(); startDeadlineJob = null
         cancelPlaybackStall()
-        reportPlaybackFailure(playbackFailureRecord(origin, input, operation, status))
+        val record = playbackFailureRecord(origin, input, operation, status)
+        reportPlaybackFailure(if (detail != null) record.copy(detail = detail) else record)
         openSource(source, forceGateway = true, pausedAfterOpen = state.paused, choice = SourceChoice.None)
         return true
     }
@@ -70,6 +73,11 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         openSource(source, forceGateway = source.id in liveGatewayFallback, pausedAfterOpen = now.paused)
     }
     return true
+}
+
+internal fun ApplicationController.nativeTorrentFallbackDue(input: PlaybackInput?, operation: String?): Boolean {
+    if (firstFrameSeen) return false
+    return input?.localTorrent ?: (operation == NATIVE_TORRENT_FAILURE)
 }
 
 internal fun ApplicationController.liveGatewayFallbackDue(source: SourceCandidate, input: PlaybackInput?): Boolean {
