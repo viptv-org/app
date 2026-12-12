@@ -32,7 +32,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     pausedAfterOpen: Boolean = false, choice: SourceChoice = SourceChoice.None, retryFullCapacity: Boolean = false, localCopy: String? = null) {
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
-    updateState { next -> next.copy(playingSource = source, openingSource = source, playbackFailure = null) }
+    updateState { next -> next.copy(playingSource = source, openingSource = source, playbackFailure = null, openFailure = null) }
     run {
         try {
             if (retryFullCapacity) retryingFullCapacity { openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice) }
@@ -47,9 +47,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null)) return@run
             }
-            if (mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen)
-                startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error.failureOperation(), status = remote?.status)
-            else { declareOpenFailure(error); throw error }
+            if (!failOpen(source, error)) throw error
         }
     }
 }
@@ -339,7 +337,7 @@ fun ApplicationController.chooseAnotherSource() {
     val listed = state.sources.any { it.id == state.playingSource?.id }
     closePlayer()
     if (title == null) return
-    if (listed) updateState { it.copy(screen = Screen.Sources, sourceReturnScreen = it.pickerExit()) } else chooseSource(title)
+    if (listed) updateState { it.copy(screen = Screen.Sources, sourceReturnScreen = it.pickerExit(), openFailure = state.openFailure) } else chooseSource(title)
 }
 
 fun ApplicationController.closePlayer() {
@@ -357,7 +355,7 @@ fun ApplicationController.closePlayer() {
     saveLeavingProgress()
     releasePlaybackSession()
     declaredFailure = null
-    updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, error = null, playbackFailure = null, busy = false, openingSource = null, pendingAction = null) }
+    updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, error = null, playbackFailure = null, openFailure = null, busy = false, openingSource = null, pendingAction = null) }
     lastProgress=null
     afterPlayback(live)
 }

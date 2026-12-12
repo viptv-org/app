@@ -43,6 +43,7 @@ import org.viptv.app.features.downloads.fraction
 import org.viptv.app.features.downloads.percent
 import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.app.features.details.DetailsScreen
+import org.viptv.app.state.OpenFailure
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
@@ -65,14 +66,14 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     errorCode: String? = null, openGateways: (() -> Unit)? = null, producers: List<SourceProducerOutcome> = emptyList(),
     banner: String? = null, failed: List<String> = emptyList(), opening: Boolean = false, retry: () -> Unit = {}, manageAddons: () -> Unit = {},
     configureSource: (String) -> Unit = {}, forDownload: Boolean = false, blockedSources: Map<String, String?> = emptyMap(),
-    downloadedSources: Map<String, DownloadItem> = emptyMap()) {
+    downloadedSources: Map<String, DownloadItem> = emptyMap(), openFailure: OpenFailure? = null) {
     if (television) {
         TvSourcesScreen(title, sources, busy, error, choose, back,
             info = sources.associate { it.id to TvSourceInfo(quality = it.qualityLabel()) },
             detail = detail,
             loadingMore = loadingMore, selectedSource = selectedSource, torrentOnlyProviders = torrentOnlyProviders, openingStage = openingStage,
             groups = groups, producers = producers, banner = banner, failed = failed, opening = opening, retry = retry, manageAddons = manageAddons,
-            configureSource = configureSource)
+            configureSource = configureSource, openFailure = openFailure)
         return
     }
     var quality by remember { mutableStateOf<String?>(null) }
@@ -88,6 +89,8 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     }
     val pinned = visible.firstOrNull { downloadedSources[it.id]?.state == DownloadState.Completed }?.id
     val rows = remember(visible, groups, failed, pinned) { sourceListRows(visible, groups, failed, pinned) }
+    val failure = openFailure?.takeIf { shown -> sources.any { it.id == shown.sourceId } }
+    val tryAnother = failure?.let { nextSourceAfter(rows, it.sourceId, failed) }?.let { next -> { if (!busy) choose(next) } }
     val heading = if (forDownload) CHOOSE_DOWNLOAD_SOURCE else "Choose a source"
     val listState = rememberLazyListState()
     LaunchedEffect(listState) {
@@ -141,7 +144,9 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                     AccessibleIconButton(Lucide.X, "Close", back, iconSize = 18.dp, wash = null)
                 }
                 SourceSummary(summaryLine, pending, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), 13.sp)
-                banner?.let { SourceFallbackBanner(it, 13.sp, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) }
+                if (failure != null) SourceOpenFailureCard(failure.message, tryAnother, television = false,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp))
+                else banner?.let { SourceFallbackBanner(it, 13.sp, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) }
             } else Column(Modifier.padding(horizontal = if (television) 48.dp else 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -150,7 +155,8 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                     AccessibleIconButton(Lucide.X, "Close", back, iconSize = 18.dp, wash = null)
                 }
                 SourceSummary(summaryLine, pending, fontSize = if (television) 20.sp else 13.sp)
-                banner?.let { SourceFallbackBanner(it, if (television) 20.sp else 13.sp, Modifier.fillMaxWidth()) }
+                if (failure != null) SourceOpenFailureCard(failure.message, tryAnother, television = false)
+                else banner?.let { SourceFallbackBanner(it, if (television) 20.sp else 13.sp, Modifier.fillMaxWidth()) }
             }
             SourceFilters(offered, quality, provider, { quality = it }, { provider = it })
             if (busy || loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
