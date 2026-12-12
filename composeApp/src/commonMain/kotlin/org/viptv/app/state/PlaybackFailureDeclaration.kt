@@ -27,11 +27,11 @@ internal class DeclaredPlaybackFailure(val origin: PlaybackFailureOrigin, val in
 internal const val PLAYBACK_FAILURES_PATH = "/api/playback-failures"
 
 internal fun ApplicationController.declarePlaybackFailure(origin: PlaybackFailureOrigin, input: PlaybackInput?,
-    operation: String? = null, status: Int? = null): Boolean {
+    operation: String? = null, status: Int? = null, detail: String? = null): Boolean {
     if (input != null && mutable.value.playback !== input) return false
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
-    val record = playbackFailureRecord(origin, input, operation, status)
+    val record = playbackFailureRecord(origin, input, operation, status).let { if (detail != null) it.copy(detail = detail) else it }
     declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis)
     reportPlaybackFailure(record)
     return true
@@ -47,7 +47,8 @@ internal fun ApplicationController.playbackFailureRecord(origin: PlaybackFailure
 
 internal fun ApplicationController.declareOpenFailure(error: Exception) {
     if (error is RemoteFailure && error.sessionExpired) return
-    if (declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error::class.simpleName, (error as? RemoteFailure)?.status))
+    val remote = error as? RemoteFailure
+    if (declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, remote?.code ?: error::class.simpleName, remote?.status, remote?.detail))
         updateState { it.copy(playbackFailure = PlaybackFailureOrigin.OpenFailed.failure) }
 }
 

@@ -80,17 +80,17 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
             val current = worker?.takeIf { it.isAlive() } ?: run {
                 worker?.terminate()
                 worker = null
-                val fresh = try { host.connect() } catch (_: Exception) { throw unavailable() }
+                val fresh = try { host.connect() } catch (error: Exception) { throw unavailable("worker_connect", error) }
                 val opened = try {
                     fresh.call(buildJsonObject {
                         put("op", "open"); put("config", buildJsonObject { put("cache_dir", host.cacheDirectory) })
                     }, 8_000)
-                } catch (_: Exception) { null }
-                if (opened?.ok() != true) { fresh.terminate(); throw unavailable() }
+                } catch (error: Exception) { fresh.terminate(); throw unavailable("worker_open", error) }
+                if (!opened.ok()) { fresh.terminate(); throw unavailable("worker_open", opened.reason()) }
                 fresh.also { worker = it }
             }
             // A failed exchange already terminated the worker; callers see the playback failure copy.
-            try { effect(current) } catch (error: Exception) { throw error as? RemoteFailure ?: unavailable() }
+            try { effect(current) } catch (error: Exception) { throw error as? RemoteFailure ?: unavailable("worker_call", error) }
         }
     }
 
@@ -106,7 +106,7 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
         private var renewedAt = 0L
         private var firstFrameSent = false
         @Volatile private var closed = false
-        override val mediaUrl get() = url ?: throw unavailable()
+        override val mediaUrl get() = url ?: throw unavailable("media", "no_url")
         override val positionSeconds get() = position
 
         /** The grant is adopted from exact envelope bytes, measured against this device's clock. */
@@ -114,18 +114,18 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
             val sent = host.elapsedMillis()
             val (status, body) = remote.exchange("/api/playback/${id.encodeURLPathPart()}", HttpMethod.Get)
             val received = host.elapsedMillis()
-            if (status != 200) throw unavailable()
-            val ready = try { Json.parseToJsonElement(body).jsonObject } catch (_: Exception) { throw unavailable() }
-            if (ready["status"]?.jsonPrimitive?.contentOrNull != "ready") throw unavailable()
+            if (status != 200) throw unavailable("adopt", "status_$status")
+            val ready = try { Json.parseToJsonElement(body).jsonObject } catch (error: Exception) { throw unavailable("adopt", error) }
+            if (ready["status"]?.jsonPrimitive?.contentOrNull != "ready") throw unavailable("adopt", "not_ready")
             // The server applies a saved resume point before granting; the grant must match it.
-            position = ready["delivery"]?.jsonObject?.get("position")?.jsonPrimitive?.doubleOrNull ?: throw unavailable()
+            position = ready["delivery"]?.jsonObject?.get("position")?.jsonPrimitive?.doubleOrNull ?: throw unavailable("adopt", "no_position")
             bridge = try {
                 TorrentRuntimeBridge(buildJsonObject {
                     put("origin", remote.origin.trimEnd('/') + "/"); put("scope", SCOPE); put("generation", generation)
                     put("qualified", true); put("negotiated", true); put("vod", true)
                     put("request", coreRequest(request, position))
                 }.toString())
-            } catch (_: Exception) { throw unavailable() }
+            } catch (error: Exception) { throw unavailable("bridge", error) }
             accept("poll", 200, body, sent, received)
             renewedAt = received
         }
@@ -137,7 +137,7 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
                     when (bridge.privateInputKind(clock)) {
                         "magnet" -> put("magnet", value)
                         "metainfo" -> put("metainfo", value)
-                        else -> throw unavailable()
+                        else -> throw unavailable("prepare", "input_kind")
                     }
                     bridge.privateFileIndex(clock)?.let { put("file_index", it.toInt()) }
                     bridge.privateArchiveIndex(clock)?.let { put("archive_index", it.toInt()) }
@@ -147,8 +147,8 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
             }
             val authority = authorityMillis()
             val reply = runtime { it.call(buildJsonObject { put("op", "prepare"); put("source", source); put("authority_ms", authority) }) }
-            if (!reply.ok()) throw unavailable()
-            handle = reply["handle"]?.jsonPrimitive?.contentOrNull?.takeIf { Regex("[1-9][0-9]{0,18}").matches(it) } ?: throw unavailable()
+            if (!reply.ok()) throw unavailable("prepare", reply.reason())
+            handle = reply["handle"]?.jsonPrimitive?.contentOrNull?.takeIf { Regex("[1-9][0-9]{0,18}").matches(it) } ?: throw unavailable("prepare", "handle")
         }
 
         /** Observe until the loopback endpoint serves the verified selection; renew while waiting. */
@@ -159,20 +159,20 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
                 currentCoroutineContext().ensureActive()
                 if (host.elapsedMillis() - renewedAt >= RENEW_MILLIS) renew()
                 val reply = command("observe")
-                val progress = reply["progress"]?.jsonObject ?: throw unavailable()
-                val stage = progress["stage"]?.jsonPrimitive?.contentOrNull ?: throw unavailable()
+                val progress = reply["progress"]?.jsonObject ?: throw unavailable("observe", "progress")
+                val stage = progress["stage"]?.jsonPrimitive?.contentOrNull ?: throw unavailable("observe", "stage")
                 progress["error"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { throw failure(stage, it) }
                 if (host.elapsedMillis() - started >= STARTUP_MILLIS) throw failure(stage, "startup_deadline")
                 // Announce each stage transition once, never byte counters.
                 stageCopy(stage)?.takeIf { it != announced }?.let { announced = it; announce(it) }
                 val media = reply["media_url"]?.jsonPrimitive?.contentOrNull
                 if (progress["ready"]?.jsonPrimitive?.booleanOrNull == true && media != null) {
-                    val fileIndex = progress["file_index"]?.jsonPrimitive?.longOrNull ?: throw unavailable()
+                    val fileIndex = progress["file_index"]?.jsonPrimitive?.longOrNull ?: throw unavailable("resolve", "file_index")
                     val archive = progress["archive_index"]?.jsonPrimitive?.longOrNull
-                    val length = progress["length"]?.jsonPrimitive?.longOrNull ?: throw unavailable()
+                    val length = progress["length"]?.jsonPrimitive?.longOrNull ?: throw unavailable("resolve", "length")
                     withGrant { bridge, clock -> bridge.bindResolution(fileIndex.toUInt(), archive?.toUInt(), length.toULong(), clock) }
-                    val endpoint = try { Url(media) } catch (_: Exception) { throw unavailable() }
-                    if (endpoint.protocol != URLProtocol.HTTP || endpoint.host != "127.0.0.1") throw unavailable()
+                    val endpoint = try { Url(media) } catch (error: Exception) { throw unavailable("resolve", error) }
+                    if (endpoint.protocol != URLProtocol.HTTP || endpoint.host != "127.0.0.1") throw unavailable("resolve", "endpoint")
                     url = media
                     return
                 }
@@ -182,7 +182,7 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
 
         override suspend fun renew(stats: JsonObject?) {
             control.withLock {
-                if (closed) throw unavailable()
+                if (closed) throw unavailable("renew", "closed")
                 var sent = 0L
                 val (status, body) = remote.withHeartbeatStats(stats) { payload ->
                     sent = host.elapsedMillis()
@@ -217,7 +217,7 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
         }
 
         private fun accept(operation: String, status: Int, body: String, sent: Long, received: Long) {
-            val holder = bridge ?: throw unavailable()
+            val holder = bridge ?: throw unavailable("accept_$operation", "no_bridge")
             val observation = buildJsonObject {
                 put("scope", SCOPE); put("generation", generation); put("sequence", ++sequence)
                 put("operation", operation); put("receivedAtMillis", received)
@@ -227,9 +227,9 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
             }.toString()
             val state = try {
                 Json.parseToJsonElement(holder.acceptMeasuredBytes(status.toUShort(), body.encodeToByteArray(), observation)).jsonObject
-            } catch (_: Exception) { throw unavailable() }
-            if (state["status"]?.jsonPrimitive?.contentOrNull != "ready") throw unavailable()
-            anchorWall = holder.trustedWallUpperUnixMillis()?.toLong() ?: throw unavailable()
+            } catch (error: Exception) { throw unavailable("accept_$operation", error) }
+            state["status"]?.jsonPrimitive?.contentOrNull.takeIf { it != "ready" }?.let { throw unavailable("accept_$operation", "state_$it") }
+            anchorWall = holder.trustedWallUpperUnixMillis()?.toLong() ?: throw unavailable("accept_$operation", "no_wall")
             anchorElapsed = received
         }
 
@@ -243,23 +243,23 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
         }
 
         private fun <T> withGrant(read: (TorrentRuntimeBridge, String) -> T): T {
-            val holder = bridge ?: throw unavailable()
-            return try { read(holder, clock()) } catch (_: Exception) { throw expired() }
+            val holder = bridge ?: throw unavailable("grant", "no_bridge")
+            return try { read(holder, clock()) } catch (error: Exception) { throw expired(error.reason()) }
         }
 
         /** Remaining core-computed authority, at most the runtime's sixty seconds. */
         private fun authorityMillis(): Long {
             val state = withGrant { bridge, clock -> Json.parseToJsonElement(bridge.authorize(clock)).jsonObject }
-            val deadline = state["deadlineMillis"]?.jsonPrimitive?.longOrNull ?: throw expired()
-            return (deadline - host.elapsedMillis()).takeIf { it > 0 }?.coerceAtMost(60_000) ?: throw expired()
+            val deadline = state["deadlineMillis"]?.jsonPrimitive?.longOrNull ?: throw expired("no_deadline")
+            return (deadline - host.elapsedMillis()).takeIf { it > 0 }?.coerceAtMost(60_000) ?: throw expired("deadline_passed")
         }
 
         private suspend fun command(op: String, authority: Long? = null): JsonObject {
-            val current = handle ?: throw unavailable()
+            val current = handle ?: throw unavailable(op, "no_handle")
             val reply = runtime { it.call(buildJsonObject {
                 put("op", op); put("handle", current); authority?.let { value -> put("authority_ms", value) }
             }) }
-            if (!reply.ok()) throw unavailable()
+            if (!reply.ok()) throw unavailable(op, reply.reason())
             return reply
         }
     }
@@ -296,16 +296,18 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
             Json.parseToJsonElement(normalize("torrentRuntime", buildJsonObject {
                 put("operation", "failure"); put("stage", stage); put("reason", reason)
             }.toString(), "")).jsonObject.getValue("message").jsonPrimitive.content
-        } catch (_: Exception) { UNAVAILABLE })
+        } catch (_: Exception) { UNAVAILABLE }, code = NATIVE_TORRENT_FAILURE, detail = "$stage:$reason")
 
-        private fun expired() = RemoteFailure(502, try {
-            Json.parseToJsonElement(normalize("torrentRuntime", buildJsonObject {
-                put("operation", "failure"); put("stage", "buffering"); put("reason", "authority_expired")
-            }.toString(), "")).jsonObject.getValue("message").jsonPrimitive.content
-        } catch (_: Exception) { UNAVAILABLE })
+        private fun expired(reason: String) = failure("buffering", "authority_expired").let {
+            RemoteFailure(502, it.message ?: UNAVAILABLE, code = NATIVE_TORRENT_FAILURE, detail = "grant:$reason")
+        }
 
         private const val UNAVAILABLE = "This torrent could not be played on this device."
-        private fun unavailable() = RemoteFailure(502, UNAVAILABLE)
-        private fun JsonObject.ok() = this["version"]?.jsonPrimitive?.intOrNull == 2 && this["ok"]?.jsonPrimitive?.booleanOrNull == true
+        private fun unavailable(stage: String, reason: String) =
+            RemoteFailure(502, UNAVAILABLE, code = NATIVE_TORRENT_FAILURE, detail = "$stage:$reason")
+        private fun unavailable(stage: String, cause: Throwable) = unavailable(stage, cause.reason())
+        private fun Throwable.reason(): String = (this as? RemoteFailure)?.detail ?: message?.takeIf(String::isNotBlank) ?: this::class.simpleName ?: "error"
+        private fun JsonObject?.reason(): String = this?.get("error")?.jsonPrimitive?.contentOrNull ?: "not_ok"
+        private fun JsonObject?.ok() = this?.get("version")?.jsonPrimitive?.intOrNull == 2 && this["ok"]?.jsonPrimitive?.booleanOrNull == true
     }
 }
