@@ -41,8 +41,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     val restore = rememberPageRestore("live")
     if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, group = group, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary); return }
     var fullGuide by remember { mutableStateOf(false) }
-    var category by remember { mutableStateOf(AllGroups) }
-    LaunchedEffect(selectedSource) { category = AllGroups }
+    var category by rememberLiveCategory(groupChanged != null, group, selectedSource)
     var selected by remember { mutableStateOf(channels.firstOrNull()) }
     var selectedProgram by remember { mutableStateOf<LiveProgram?>(null) }
     val draft = searchChanged?.let { rememberLiveSearchDraft(search, it) }
@@ -72,7 +71,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
             }
         }
         val gutter = if (phone) 16.dp else 40.dp
-        val groups = if (groupLabels.isNotEmpty()) groupLabels else channels.mapNotNull { it.category }.distinct().associateWith { it }
+        val groups = liveCategoryChips(if (groupLabels.isNotEmpty()) groupLabels else channels.mapNotNull { it.category }.distinct().associateWith { it }, category, channels)
         val chooseGroup: (String?) -> Unit = { category = it ?: AllGroups; groupChanged?.invoke(it) }
         val reset: () -> Unit = { chooseGroup(null) }
         val chipsOnly = spread.showsChannelRows()
