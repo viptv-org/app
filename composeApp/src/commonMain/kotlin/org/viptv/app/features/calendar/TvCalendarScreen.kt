@@ -136,7 +136,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
         if (pageState == ListPageState.Empty && entries.isEmpty())
             CalendarStatus(available, manage, Modifier.fillMaxSize(), PageStateLayout.Tv, scale, pageFocus, enabled = !busy)
         else LazyColumn(Modifier.offset(96.dp * scale, contentY).width(1100.dp * scale)
-            .height((pageHeight - contentY - 48.dp * scale).coerceAtLeast(0.dp)).tvRingRoom(tvRingReach(scale), horizontal = false), state = rows,
+            .height((pageHeight - contentY).coerceAtLeast(0.dp)).tvRingRoom(tvRingReach(scale), horizontal = false), state = rows,
             contentPadding = PaddingValues(vertical = tvRingReach(scale)), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
             notice?.let { message -> item(key = "notice") { Text(message, color = Palette.secondary, fontSize = (24 * scale).sp) } }
             itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->

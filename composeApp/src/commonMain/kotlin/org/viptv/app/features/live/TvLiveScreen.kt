@@ -97,7 +97,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         }
         val limit = remember(visible) { liveGridLimit(visible.map { it.programs }) }
         val target = grid.target(visible, limit)
-        Column(Modifier.fillMaxSize().padding(start = 96.dp * scale, end = 96.dp * scale, top = 24.dp * scale, bottom = 24.dp * scale)
+        Column(Modifier.fillMaxSize().padding(start = 96.dp * scale, end = 96.dp * scale, top = 24.dp * scale)
             .focusProperties { onEnter = {
                 if (requestedFocusDirection != FocusDirection.Enter) { if (visible.isNotEmpty()) gridFocus.requestFocus() else chip.requestFocus() }
             } }.focusGroup()) {
