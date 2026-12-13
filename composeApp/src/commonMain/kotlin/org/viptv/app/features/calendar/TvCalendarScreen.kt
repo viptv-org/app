@@ -80,7 +80,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
         }
     }
     PageRestore(rows, restore, claimOnEntry = returning, stayOnNav = tabPage.enteredFromNav, target = { restore.landing(visible.size) { visible[it].id }?.plus(noticeRow) })
-    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { rows.scrollToItem(0) }) {
+    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { focusedId = null; rows.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         val pageHeight = maxHeight
         if(controls)Box(Modifier.offset(96.dp*scale,8.dp*scale).width(1728.dp*scale).then(tabPage.topControls()).focusGroup()){
