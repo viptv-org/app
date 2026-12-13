@@ -30,7 +30,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     var category by remember { mutableStateOf(AllGroups) }
     var recentOnly by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(selectedSource) { category = AllGroups; recentOnly = false }
+    val chooseSource: ((String?) -> Unit)? = sourceChanged?.let { change -> { id -> category = AllGroups; recentOnly = false; change(id) } }
     val groups = if (groupLabels.isNotEmpty()) groupLabels else categories.distinct().associateWith { it }
     val activeCategory = category.takeIf { it == AllGroups || it in groups } ?: AllGroups
     val draft = searchChanged?.let { rememberLiveSearchDraft(search, it) }
@@ -65,10 +65,10 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         add(TvGuideChip("all", "All channels", shown == "all") { chosen = "all"; recentOnly = false; reset() })
         groups.forEach { (id, label) -> add(TvGuideChip("group:$id", label, shown == "group:$id") {
             chosen = "group:$id"; recentOnly = false; category = id; groupChanged?.invoke(id) }) }
-        if (sourceChanged != null && sources.size > 1) {
-            add(TvGuideChip("source:all", AllSources, selectedSource == null) { sourceChanged(null) })
+        if (chooseSource != null && sources.size > 1) {
+            add(TvGuideChip("source:all", AllSources, selectedSource == null) { chooseSource(null) })
             sources.forEach { (id, name) ->
-                add(TvGuideChip("source:$id", name, id == selectedSource) { sourceChanged(id) })
+                add(TvGuideChip("source:$id", name, id == selectedSource) { chooseSource(id) })
             }
         }
         if (organize != null) add(TvGuideChip("organize", "Organize", false) { organize() })
@@ -90,7 +90,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     if (hasFilters) Box(Modifier.fillMaxWidth().then(tabPage.topControls()).focusGroup()) {
                         CompositionLocalProvider(LocalTvScale provides scale) {
-                            LiveFilters(emptyMap(), null, { _ -> }, false, null, {}, sources, selectedSource, sourceChanged, organize = organizeForBar, entry = chip)
+                            LiveFilters(emptyMap(), null, { _ -> }, false, null, {}, sources, selectedSource, chooseSource, organize = organizeForBar, entry = chip)
                         }
                     }
                     if (spread == LiveSpread.Loading) LiveChannelSkeletons(true, scale, false)

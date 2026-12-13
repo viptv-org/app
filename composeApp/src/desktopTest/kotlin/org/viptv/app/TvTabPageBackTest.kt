@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -96,6 +99,51 @@ class TvTabPageBackTest {
         for (page in pages) Page(page).use { it.walk() }
     }
 
+    private class LiveSource(all: List<LiveChannel>) {
+        var rows by mutableStateOf(all)
+        var source by mutableStateOf<String?>(null)
+        val choose: (String?) -> Unit = { group ->
+            rows = if (group == "sport") emptyList() else all
+            if (group == "sport") source = "m3u:1"
+        }
+    }
+
+    private fun emptyCategoryPage(live: LiveSource) = TabPage(Screen.Live, "Live", "Channel 0", { "All channels" in it }, {}) {
+        TvLiveScreen(live.rows, 30, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = live.choose,
+            searchChanged = {}, sources = mapOf("m3u:1" to "First", "m3u:2" to "Second"), selectedSource = live.source, sourceChanged = {})
+    }
+
+    @Test fun choosingAnEmptyCategoryKeepsItsChipFocusedAndSelected() {
+        val live = LiveSource(channels)
+        Page(emptyCategoryPage(live)).use { page ->
+            page.press(Key.DirectionDown)
+            page.press(Key.DirectionRight); page.press(Key.DirectionRight)
+            assertTrue("Sport" in page.focusedText(), page.focusedText())
+            page.press(Key.Enter)
+            page.frames(30)
+            assertTrue(page.shows("Choose another filter"), "the category is empty")
+            assertTrue("Sport" in page.focusedText(), "the chosen chip keeps focus, got '${page.focusedText()}'")
+            assertEquals("Sport", page.selectedChip(), "the chosen chip stays selected")
+        }
+    }
+
+    @Test fun backInAnEmptyCategoryClimbsChipThenTabAndStaysOnThePage() {
+        val live = LiveSource(channels)
+        Page(emptyCategoryPage(live)).use { page ->
+            page.press(Key.DirectionDown)
+            page.press(Key.DirectionRight); page.press(Key.DirectionRight)
+            page.press(Key.Enter)
+            page.frames(30)
+            page.press(Key.DirectionDown)
+            assertTrue(page.focusedText().isNotBlank() && "Sport" !in page.focusedText(), "Down leaves the chips, got '${page.focusedText()}'")
+            page.press(Key.Back); page.frames(30)
+            assertTrue("Sport" in page.focusedText(), "Back from the empty state focuses the selected chip, got '${page.focusedText()}'")
+            page.press(Key.Back)
+            assertTrue("Live" in page.focusedText(), "Back on the chip focuses the Live tab, got '${page.focusedText()}'")
+            assertTrue(page.shows("Choose another filter"), "Back never leaves the page")
+        }
+    }
+
     @Test fun liveBackFromADeepRowFocusesTheSelectedCategoryChip() {
         Page(pages.single { it.screen == Screen.Live }).use { live ->
             live.press(Key.DirectionDown)
@@ -135,6 +183,8 @@ class TvTabPageBackTest {
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun text(node: SemanticsNode): String = (node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
             node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
+        fun selectedChip(): String? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Selected) == true }
+            ?.let { node -> flatten(node).joinToString(" ") { text(it) }.trim() }
         fun focusedText(): String = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
             ?.let { node -> flatten(node).joinToString(" ") { text(it) }.trim() }.orEmpty()
         fun shows(label: String) = Regex("\\b$label\\b").let { word ->

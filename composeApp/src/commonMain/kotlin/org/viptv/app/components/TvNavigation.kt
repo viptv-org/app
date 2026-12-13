@@ -79,7 +79,7 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
             destinations.forEachIndexed { index, destination ->
                 var focused by remember { mutableStateOf(false) }
                 val own = navFocus[index + 1]
-                Box(Modifier.width(IntrinsicSize.Max).heightIn(min = 56.dp * scale).then(if (destination.screen == selected) Modifier.focusRequester(initial) else Modifier)
+                Box(Modifier.width(IntrinsicSize.Max).heightIn(min = 56.dp * scale).then(if (destination.screen == selected) Modifier.focusRequester(initial).onFocusChanged { tabFocus?.tabFocused = it.isFocused } else Modifier)
                     .focusRequester(own)
                     .focusProperties {
                         left = if (index == 0) navFocus[0] else navFocus[index]

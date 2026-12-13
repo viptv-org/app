@@ -24,6 +24,7 @@ import org.viptv.app.state.Screen
 @Stable
 internal class TvTabFocus {
     val tab = FocusRequester()
+    internal var tabFocused = false
     private var chosen: Screen? = null
 
     fun chose(screen: Screen) { chosen = screen }
@@ -37,7 +38,18 @@ internal val LocalTvTabFocus = staticCompositionLocalOf<TvTabFocus?> { null }
 internal class TvTabPage internal constructor(private val focus: TvTabFocus?, val enteredFromNav: Boolean,
     internal val top: FocusRequester, private val scope: CoroutineScope) {
     private var topFocused = false
+    private var pageFocused = false
     internal val active get() = focus != null
+
+    internal fun pageFocus(focused: Boolean) {
+        val dropped = pageFocused && !focused
+        pageFocused = focused
+        if (!dropped) return
+        scope.launch {
+            withFrameNanos { }
+            if (!pageFocused && focus?.tabFocused == false) top.claim()
+        }
+    }
 
     internal fun topControls(): Modifier = Modifier.onFocusChanged { topFocused = it.hasFocus }
 
@@ -64,6 +76,7 @@ internal fun Modifier.tvTabPage(page: TvTabPage, toTop: suspend () -> Unit): Mod
             if (event.key != Key.Back && event.key != Key.Escape) false
             else { if (event.type == KeyEventType.KeyDown) page.back(toTop); true }
         }
+        .onFocusChanged { page.pageFocus(it.hasFocus) }
         .focusGroup()
 
 internal suspend fun FocusRequester.claim(): Boolean {
