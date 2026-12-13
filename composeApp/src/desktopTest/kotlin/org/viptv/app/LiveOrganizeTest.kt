@@ -402,6 +402,99 @@ class LiveOrganizeTest {
         }
     }
 
+    @Test fun unknownSettingsDefaultToTheBackendDefaults() {
+        assertEquals(LiveViewSettings(mode = "raw", activeLineupId = null, combineSources = true, autoEpgHeal = true), LiveOrganizeState().settings)
+    }
+
+    private inner class SettingsBackend(val settingsAvailable: suspend () -> Unit = {}) {
+        var stored = buildJsonObject {
+            put("mode", "raw")
+            put("active_lineup_id", JsonNull)
+            put("combine_sources", true)
+            put("auto_epg_heal", false)
+        }
+        val putBodies = EngineRequests<JsonObject>()
+
+        fun fixture(scope: CoroutineScope, scheduler: TestCoroutineScheduler) = Fixture(scope, scheduler) { request ->
+            val key = "${request.method.value} ${request.url.encodedPath}"
+            when {
+                key == "GET /api/iptv/live/settings" -> { val snapshot = stored; settingsAvailable(); snapshot.toString() }
+                key == "PUT /api/iptv/live/settings" -> {
+                    val sent = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    putBodies += sent
+                    stored = JsonObject(stored + sent)
+                    stored.toString()
+                }
+                key == "GET /api/iptv/live/categories" -> """{"items":[]}"""
+                key == "GET /api/iptv/live/lineups" -> """{"presets":[],"custom_categories":[]}"""
+                key == "GET /api/iptv/live/health-check" -> """{"state":"idle"}"""
+                request.url.encodedPath.endsWith("/live/channels") -> Json.encodeToString(
+                    LivePage(
+                        channels = listOf(wireChannel("ch1", "xtream:1", "ESPN")),
+                        groups = emptyList(),
+                        connections = connections(),
+                        complete = true,
+                        availability = Availability.AVAILABLE,
+                    ),
+                )
+                request.url.encodedPath.endsWith("/favorites") -> """{"channel_ids":[]}"""
+                request.url.encodedPath.endsWith("/guide") -> """{"channel_id":"ch1","programs":[],"availability":"Unsupported"}"""
+                else -> """{}"""
+            }
+        }
+    }
+
+    @Test fun settingChangeDuringSlowOrganizeLoadLeavesOtherSettingsUntouched() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val backend = SettingsBackend(settingsAvailable = { gate.await() })
+        val f = backend.fixture(this, testScheduler)
+        try {
+            f.controller.loadLiveOrganize()
+            runCurrent()
+            assertFalse(f.controller.state.value.liveOrganize.loaded)
+
+            f.controller.updateLiveViewSettings(f.controller.state.value.liveOrganize.settings.copy(mode = "combined"))
+            runCurrent()
+            assertEquals(listOf(buildJsonObject { put("mode", "combined") }), backend.putBodies.toList())
+            assertEquals("combined", f.controller.state.value.liveOrganize.settings.mode)
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(f.controller.state.value.liveOrganize.loaded)
+            val expected = LiveViewSettings(mode = "combined", activeLineupId = null, combineSources = true, autoEpgHeal = false)
+            assertEquals(expected, f.controller.state.value.liveOrganize.settings)
+        } finally {
+            f.close()
+        }
+    }
+
+    @Test fun settingChangeAfterFailedOrganizeLoadLeavesOtherSettingsUntouched() = runTest {
+        val backend = SettingsBackend(settingsAvailable = { error("settings unavailable") })
+        val f = backend.fixture(this, testScheduler)
+        try {
+            f.controller.loadLiveOrganize()
+            advanceUntilIdle()
+            assertFalse(f.controller.state.value.liveOrganize.loaded)
+            assertNotNull(f.controller.state.value.liveOrganize.error)
+
+            val current = f.controller.state.value.liveOrganize.settings
+            f.controller.updateLiveViewSettings(current.copy(combineSources = !current.combineSources))
+            advanceUntilIdle()
+            f.controller.updateLiveViewSettings(mode = "lineup")
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(buildJsonObject { put("combine_sources", false) }, buildJsonObject { put("mode", "lineup") }),
+                backend.putBodies.toList(),
+            )
+            val expected = LiveViewSettings(mode = "lineup", activeLineupId = null, combineSources = false, autoEpgHeal = false)
+            assertEquals(expected, f.controller.state.value.liveOrganize.settings)
+            assertEquals(JsonPrimitive(false), backend.stored["auto_epg_heal"])
+        } finally {
+            f.close()
+        }
+    }
+
     @Test fun liveScreenDisplaysAllSourcesOptionOrganizeChipModeSubtitleAndChannelBadges() {
         val pickedSources = mutableListOf<String?>()
         var openedOrganize = 0

@@ -91,6 +91,7 @@ private suspend fun ApplicationController.refreshLiveAfterOrganize(clearConnecti
 }
 
 fun ApplicationController.loadLiveOrganize() = runLiveOrganize { remote ->
+    val settingsBeforeLoad = mutable.value.liveOrganize.settings
     val (settings, categories, lineups, health) = coroutineScope {
         val settingsJob = async { remote.liveViewSettings() }
         val categoriesJob = async { remote.liveCategoryRules() }
@@ -106,7 +107,7 @@ fun ApplicationController.loadLiveOrganize() = runLiveOrganize { remote ->
         updateState { next ->
             next.copy(
                 liveOrganize = next.liveOrganize.copy(
-                    settings = settings,
+                    settings = if (next.liveOrganize.settings === settingsBeforeLoad) settings else next.liveOrganize.settings,
                     categories = categories,
                     presets = lineups.presets,
                     customCategories = lineups.customCategories,
@@ -126,8 +127,17 @@ private data class LiveOrganizeSnapshot(
     val health: LiveHealthStatus,
 )
 
-fun ApplicationController.updateLiveViewSettings(settings: LiveViewSettings) = runLiveOrganize { remote ->
-    val saved = remote.updateLiveViewSettings(settings)
+fun ApplicationController.updateLiveViewSettings(settings: LiveViewSettings) {
+    val base = mutable.value.liveOrganize.settings
+    runLiveOrganize { remote -> saveLiveViewSettings(remote, settings, base) }
+}
+
+private suspend fun ApplicationController.saveLiveViewSettings(
+    remote: RemoteConnection,
+    settings: LiveViewSettings,
+    base: LiveViewSettings,
+) {
+    val saved = remote.updateLiveViewSettings(settings, base)
     if (connection === remote) {
         val label = when (saved.mode) {
             "lineup" -> "Switched to Rebuilt lineup."

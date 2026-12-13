@@ -8,8 +8,8 @@ import kotlinx.serialization.json.*
 data class LiveViewSettings(
     val mode: String = "raw",
     val activeLineupId: String? = null,
-    val combineSources: Boolean = false,
-    val autoEpgHeal: Boolean = false,
+    val combineSources: Boolean = true,
+    val autoEpgHeal: Boolean = true,
 )
 
 @Immutable
@@ -279,16 +279,19 @@ private fun decodeLiveEpgHealResult(element: JsonElement, applied: Boolean): Liv
 suspend fun RemoteConnection.liveViewSettings(): LiveViewSettings =
     decodeLiveViewSettings(call("/api/iptv/live/settings"))
 
-suspend fun RemoteConnection.updateLiveViewSettings(settings: LiveViewSettings): LiveViewSettings =
+suspend fun RemoteConnection.updateLiveViewSettings(
+    settings: LiveViewSettings,
+    base: LiveViewSettings? = null,
+): LiveViewSettings =
     decodeLiveViewSettings(
         call(
             "/api/iptv/live/settings",
             HttpMethod.Put,
             buildJsonObject {
-                put("mode", settings.mode)
-                if (settings.activeLineupId != null) put("active_lineup_id", settings.activeLineupId) else put("active_lineup_id", JsonNull)
-                put("combine_sources", settings.combineSources)
-                put("auto_epg_heal", settings.autoEpgHeal)
+                if (base?.mode != settings.mode) put("mode", settings.mode)
+                if (base == null || base.activeLineupId != settings.activeLineupId) put("active_lineup_id", settings.activeLineupId)
+                if (base?.combineSources != settings.combineSources) put("combine_sources", settings.combineSources)
+                if (base?.autoEpgHeal != settings.autoEpgHeal) put("auto_epg_heal", settings.autoEpgHeal)
             },
         ),
         fallback = settings,
