@@ -34,7 +34,7 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
         if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
         val isSingleSourceRaw = page.mode == null || page.mode == "raw"
         // With combined sources on, a Raw page that reports one provider still means "All sources" for the caller.
-        val combineRaw = isSingleSourceRaw && mutable.value.liveOrganize.settings.combineSources
+        val combineRaw = isSingleSourceRaw && context.device == null && mutable.value.liveOrganize.settings.combineSources
         val multiSourcePage = !isSingleSourceRaw || combineRaw ||
             page.channels.any { it.connection_id == "combined" || it.connection_id == "lineup" } ||
             page.channels.map { it.connection_id }.distinct().size > 1
