@@ -470,6 +470,7 @@ class LiveControllerTest {
             else -> { queries += request.url.parameters; val feed = request.url.parameters["connection_id"] ?: "m3u:1"; feedPage(feed, if (feed == "m3u:1") "one" else "three", next = "100") }
         } }
         try {
+            f.controller.mutable.value = f.controller.state.value.copy(liveOrganize = LiveOrganizeState(settings = LiveViewSettings(combineSources = false), loaded = true))
             f.controller.refreshLive(); advanceUntilIdle()
             assertEquals(listOf("m3u:1", "xtream:2"), f.controller.state.value.livePage!!.connections.map { it.id })
             assertEquals("m3u:1", f.controller.state.value.liveQuery.connection_id)
@@ -479,6 +480,19 @@ class LiveControllerTest {
             assertEquals(listOf("three"), f.controller.state.value.livePage!!.channels.map { it.id })
             assertFalse(f.controller.state.value.liveGuides.containsKey("one"))
             val before = queries.size; f.controller.selectLiveConnection("foreign-feed"); advanceUntilIdle(); assertEquals(before, queries.size)
+        } finally { f.close() }
+    }
+
+    @Test fun aSingleProviderRawPageKeepsAllSourcesBeforeLiveSettingsLoad() = runTest {
+        val f = Fixture(this, testScheduler) { request -> when {
+            request.url.encodedPath.endsWith("/favorites") -> """{"channel_ids":[]}"""
+            request.url.encodedPath.endsWith("/guide") -> guide("one", false)
+            else -> feedPage("m3u:1", "one")
+        } }
+        try {
+            assertFalse(f.controller.state.value.liveOrganize.loaded)
+            f.controller.refreshLive(); advanceUntilIdle()
+            assertNull(f.controller.state.value.liveQuery.connection_id)
         } finally { f.close() }
     }
 
