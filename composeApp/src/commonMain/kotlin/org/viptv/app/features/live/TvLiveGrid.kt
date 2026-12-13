@@ -281,9 +281,9 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                         fontSize = (15 * scale).sp, lineHeight = (19 * scale).sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center)
                 }
             }
-            Box {
+            Box(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)) {
                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                    rows.subList(top, minOf(rows.size, top + fits)).forEachIndexed { offset, channel ->
+                    rows.subList(top, minOf(rows.size, top + fits + 1)).forEachIndexed { offset, channel ->
                         val index = top + offset
                         key(channel.key()) {
                             val focusedRow = index == row
@@ -299,7 +299,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                             }
                         }
                     }
-                    if (top + fits > rows.size) {
+                    if (top + fits >= rows.size) {
                         val footer = Modifier.fillMaxWidth()
                         when {
                             busy -> ListEndFooter(loading = true, noun = "channels", modifier = footer, television = true, scale = scale)
