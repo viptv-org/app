@@ -102,14 +102,18 @@ class TvTabPageBackTest {
     private class LiveSource(all: List<LiveChannel>) {
         var rows by mutableStateOf(all)
         var source by mutableStateOf<String?>(null)
+        var group by mutableStateOf<String?>(null)
+        var favourites by mutableStateOf(false)
         val choose: (String?) -> Unit = { group ->
+            this.group = group
+            favourites = true
             rows = if (group == "sport") emptyList() else all
             if (group == "sport") source = "m3u:1"
         }
     }
 
     private fun emptyCategoryPage(live: LiveSource) = TabPage(Screen.Live, "Live", "Channel 0", { "All channels" in it }, {}) {
-        TvLiveScreen(live.rows, 30, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = live.choose,
+        TvLiveScreen(live.rows, 30, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = live.choose, group = live.group, favoritesFilter = if (live.favourites) ({}) else null,
             searchChanged = {}, sources = mapOf("m3u:1" to "First", "m3u:2" to "Second"), selectedSource = live.source, sourceChanged = {})
     }
 

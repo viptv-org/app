@@ -18,7 +18,7 @@ import org.viptv.app.components.rememberPageRestore
 @Composable
 internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveChannel) -> Unit,
     categories: List<String> = channels.mapNotNull { it.category }.distinct(), groupLabels: Map<String, String> = emptyMap(),
-    groupChanged: ((String?) -> Unit)? = null, more: (() -> Unit)? = null, busy: Boolean = false,
+    groupChanged: ((String?) -> Unit)? = null, group: String? = null, more: (() -> Unit)? = null, busy: Boolean = false,
     favoriteChanged: ((LiveChannel) -> Unit)? = null, favoritesOnly: Boolean = false, favoritesFilter: (() -> Unit)? = null,
     sources: Map<String, String> = emptyMap(), selectedSource: String? = null, sourceChanged: ((String?) -> Unit)? = null,
     spread: LiveSpread = LiveSpread.Channels, noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null,
@@ -27,8 +27,9 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}, pageError: String? = null,
     restore: PageRestoreState = rememberPageRestore("live"),
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null) {
-    var category by remember { mutableStateOf(AllGroups) }
+    var category by remember { mutableStateOf(group ?: AllGroups) }
     var recentOnly by remember { mutableStateOf(false) }
+    LaunchedEffect(group) { if (groupChanged != null && !recentOnly) category = group ?: AllGroups }
     var chosen by remember { mutableStateOf<String?>(null) }
     val chooseSource: ((String?) -> Unit)? = sourceChanged?.let { change -> { id -> category = AllGroups; recentOnly = false; change(id) } }
     val groups = if (groupLabels.isNotEmpty()) groupLabels else categories.distinct().associateWith { it }
