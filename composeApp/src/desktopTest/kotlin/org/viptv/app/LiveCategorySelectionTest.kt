@@ -25,7 +25,6 @@ import org.viptv.app.images.ConfigureImageLoading
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import java.io.File
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
@@ -66,7 +65,7 @@ class LiveCategorySelectionTest {
     }
 
     private inner class Fixture(val connections: List<IntegrationConnection> = allConnections) {
-        val queries = CopyOnWriteArrayList<Parameters>()
+        val queries = EngineRequests<Parameters>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private fun MockRequestHandleScope.json(body: String) =
             respond(ByteReadChannel(body), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
