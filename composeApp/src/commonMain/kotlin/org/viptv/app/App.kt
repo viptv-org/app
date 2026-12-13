@@ -149,7 +149,7 @@ fun App(
     val tvBanner = serverDown && television && backendBannerScreen(state.screen)
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
-    val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }
+    val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }.also { it.backChanged = entryBackChanged }
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
     var appHasFocus by remember { mutableStateOf(false) }

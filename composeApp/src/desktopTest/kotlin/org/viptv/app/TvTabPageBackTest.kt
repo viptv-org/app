@@ -144,7 +144,9 @@ class TvTabPageBackTest {
             assertTrue("Sport" in page.focusedText(), "Back from the empty state focuses the selected chip, got '${page.focusedText()}'")
             page.press(Key.Back)
             assertTrue("Live" in page.focusedText(), "Back on the chip focuses the Live tab, got '${page.focusedText()}'")
-            assertTrue(page.shows("Choose another filter"), "Back never leaves the page")
+            assertFalse(page.leftPage, "Back inside the page never leaves it")
+            page.press(Key.Back)
+            assertTrue(page.leftPage, "Back on the tab is the app's own Back")
         }
     }
 
@@ -169,7 +171,9 @@ class TvTabPageBackTest {
     inner class Page(val page: TabPage) : AutoCloseable {
         private var focusManager: FocusManager? = null
         private var frame = 0L
-        private val tabs = TvTabFocus().also { it.chose(page.screen) }
+        private var back: (() -> Unit)? = null
+        var leftPage = false
+        private val tabs = TvTabFocus { back = it }.also { it.chose(page.screen) }
         private val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(television = true) {
                 focusManager = LocalFocusManager.current
@@ -196,6 +200,7 @@ class TvTabPageBackTest {
 
         // Desktop maps no arrow key to a focus move, so an unconsumed D-pad press has to drive the focus manager.
         fun press(key: Key, frames: Int = 12) {
+            if (key == Key.Back) { back?.invoke() ?: run { leftPage = true }; frames(frames); return }
             val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             frames(frames)
@@ -223,6 +228,7 @@ class TvTabPageBackTest {
             assertTrue(shows(page.first), "$name: Back scrolls the page to its top")
             press(Key.Back)
             assertTrue(focusedText().contains(page.tab), "$name: Back on the top control focuses the ${page.tab} tab, got '${focusedText()}'")
+            assertFalse(leftPage, "$name: Back inside the page never leaves it")
             press(Key.DirectionDown)
             assertEquals(top, focusedText(), "$name: Down from the tab returns to the first control")
         }

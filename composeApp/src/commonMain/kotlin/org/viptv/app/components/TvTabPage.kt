@@ -2,6 +2,7 @@ package org.viptv.app.components
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -12,17 +13,12 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.viptv.app.state.Screen
 
 @Stable
-internal class TvTabFocus {
+internal class TvTabFocus(internal var backChanged: ((() -> Unit)?) -> Unit = {}) {
     val tab = FocusRequester()
     internal var tabFocused = false
     private var chosen: Screen? = null
@@ -39,21 +35,26 @@ internal class TvTabPage internal constructor(private val focus: TvTabFocus?, va
     internal val top: FocusRequester, private val scope: CoroutineScope) {
     private var topFocused = false
     private var pageFocused = false
+    internal var toTop: suspend () -> Unit = {}
+    private val back: () -> Unit = ::back
     internal val active get() = focus != null
 
     internal fun pageFocus(focused: Boolean) {
-        val dropped = pageFocused && !focused
+        if (focused == pageFocused) return
         pageFocused = focused
-        if (!dropped) return
+        focus?.backChanged?.invoke(if (focused) back else null)
+        if (focused) return
         scope.launch {
             withFrameNanos { }
             if (!pageFocused && focus?.tabFocused == false) top.claim()
         }
     }
 
+    internal fun release() { if (pageFocused) focus?.backChanged?.invoke(null) }
+
     internal fun topControls(): Modifier = Modifier.onFocusChanged { topFocused = it.hasFocus }
 
-    internal fun back(toTop: suspend () -> Unit) {
+    private fun back() {
         val nav = focus?.tab ?: return
         if (topFocused) { nav.requestPlacedFocus(); return }
         scope.launch {
@@ -67,17 +68,17 @@ internal class TvTabPage internal constructor(private val focus: TvTabFocus?, va
 internal fun rememberTvTabPage(screen: Screen, top: FocusRequester): TvTabPage {
     val focus = LocalTvTabFocus.current
     val scope = rememberCoroutineScope()
-    return remember(focus, top) { TvTabPage(focus, focus?.take(screen) == true, top, scope) }
+    val page = remember(focus, top) { TvTabPage(focus, focus?.take(screen) == true, top, scope) }
+    DisposableEffect(page) { onDispose { page.release() } }
+    return page
 }
 
-internal fun Modifier.tvTabPage(page: TvTabPage, toTop: suspend () -> Unit): Modifier = if (!page.active) this else
+internal fun Modifier.tvTabPage(page: TvTabPage, toTop: suspend () -> Unit): Modifier = if (!page.active) this else {
+    page.toTop = toTop
     focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Down) page.top.requestPlacedFocus() } }
-        .onKeyEvent { event ->
-            if (event.key != Key.Back && event.key != Key.Escape) false
-            else { if (event.type == KeyEventType.KeyDown) page.back(toTop); true }
-        }
         .onFocusChanged { page.pageFocus(it.hasFocus) }
         .focusGroup()
+}
 
 internal suspend fun FocusRequester.claim(): Boolean {
     repeat(30) {
