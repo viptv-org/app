@@ -28,7 +28,8 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = maxWidth / 1920.dp
         val destinations = desktopDestinations.filter { it.screen !in listOf(Screen.Discover, Screen.History) && (it.screen != Screen.Anime || LocalAnimeAvailable.current) }
-        val initial = remember { FocusRequester() }
+        val tabFocus = LocalTvTabFocus.current
+        val initial = tabFocus?.tab ?: remember { FocusRequester() }
         val onARail = destinations.any { it.screen == selected }
         Box(Modifier.fillMaxWidth().height(132.dp * scale).background(Scrim.tvTopBar))
         // Up from the page lands on the selected rail: Compose's 2D search would pick the left-most icon instead.
@@ -43,6 +44,7 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
         }.focusGroup()) {
         LaunchedEffect(selected) {
             if (selected in listOf(Screen.Movies, Screen.Series, Screen.Anime, Screen.Live, Screen.Calendar, Screen.Library, Screen.History)) initial.requestFocus()
+            tabFocus?.settle()
         }
         var menu by remember { mutableStateOf(false) }
         Box(Modifier.offset(96.dp * scale, 44.dp * scale)) {
@@ -88,7 +90,10 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
                     // The selected item still needs a visible focus state: the ring sits on whatever the remote is on.
                     .background(if (focused) Palette.raised else Color.Transparent, RoundedCornerShape(8.dp * scale))
                     .tvFocusOutline(focused, 8.dp * scale, scale, width = 3.dp)
-                    .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(8.dp * scale)) { navigate(destination.screen) }
+                    .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(8.dp * scale)) {
+                        if (destination.screen != selected) tabFocus?.chose(destination.screen)
+                        navigate(destination.screen)
+                    }
                     .padding(horizontal = 18.dp * scale), contentAlignment = Alignment.Center) {
                     Text(destination.label, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
                         color = if (selected == destination.screen || focused) Palette.text else Palette.body,

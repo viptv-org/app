@@ -149,6 +149,7 @@ fun App(
     val tvBanner = serverDown && television && backendBannerScreen(state.screen)
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
+    val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
     var appHasFocus by remember { mutableStateOf(false) }
@@ -284,7 +285,8 @@ fun App(
                       LocalBarsFadeContent provides barFades, LocalBottomBarFades provides bottomBar,
                       LocalBottomClearance provides bottomClearance, LocalAnimeAvailable provides animeAvailable,
                       LocalHeaderRemote provides remote, LocalPhoneScroll provides phoneScroll, LocalHeaderPills provides phone,
-                      LocalTvBannerFocus provides bannerFocus.takeIf { tvBanner }) { Column(Modifier.fillMaxSize()) {
+                      LocalTvBannerFocus provides bannerFocus.takeIf { tvBanner },
+                      org.viptv.app.components.LocalTvTabFocus provides tvTabFocus.takeIf { television }) { Column(Modifier.fillMaxSize()) {
                     if (browser || (television && state.screen !in listOf(Screen.Home, Screen.Details, Screen.Sources, Screen.Settings))) TopNavigation(navigationScreen, television, controller::navigate, state.currentProfile)
                     else if (!desktopChrome && !browser && !television && state.screen !in listOf(Screen.Details, Screen.Sources, Screen.History, Screen.Search, Screen.Settings)) {
                         if (phone) PhoneHeader(navigationScreen, state.currentProfile, controller::navigate)

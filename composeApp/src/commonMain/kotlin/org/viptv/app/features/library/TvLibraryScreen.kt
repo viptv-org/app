@@ -24,6 +24,9 @@ import org.viptv.app.components.PageStateLayout
 import org.viptv.app.components.SegmentedControl
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
+import org.viptv.app.components.rememberTvTabPage
+import org.viptv.app.components.tvTabPage
+import org.viptv.app.state.Screen
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.features.continuewatching.ContinueWatchingRemoval
 import org.viptv.app.features.continuewatching.ContinueWatchingState
@@ -89,6 +92,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     val shown = if (saved) visible else continueCards
     val columns = if (saved) LIBRARY_COLUMNS else CONTINUE_COLUMNS
     val grid = rememberLazyGridState()
+    val tabPage = rememberTvTabPage(Screen.Library, segmentEntry)
     val restore = rememberPageRestore(if (saved) "library" else "continue")
     val anchored = restore.landing(shown.size) { cardLookupKey(shown[it]) }
     val empty = libraryEmptyState(snapshot, query, available)
@@ -104,7 +108,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     suspend fun claim(requester: FocusRequester) {
         repeat(30) { if (runCatching { requester.requestFocus() }.getOrDefault(false)) return; withFrameNanos { } }
     }
-    PageRestore(grid, restore, claimOnEntry = true, target = {
+    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav, target = {
         if (!saved && section?.page?.loaded == false) null else restore.landing(shown.size) { cardLookupKey(shown[it]) }
     })
     if (!saved) LaunchedEffect(continueCards.isEmpty(), pageState) {
@@ -119,13 +123,13 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
         claim(restore.focus)
     }
     AutomaticPage(shown.size, barBusy, moreAction) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         CompositionLocalProvider(LocalTvScale provides scale, LocalListRemoval provides if (saved) removal else continueRemoval.offer) {
             Column(Modifier.fillMaxSize().focusGroup()
                 .padding(horizontal = 96.dp * scale).padding(top = 8.dp * scale)) {
                 SegmentedControl(MyListSegmentLabels, segmentIndex(segment), { index -> selectSegment(MyListSegment.entries[index]) },
-                    down = gridFocus, up = if (saved) selectedFilter else null, entry = segmentEntry)
+                    tabPage.topControls(), down = gridFocus, up = if (saved) selectedFilter else null, entry = segmentEntry)
                 Spacer(Modifier.height(24.dp * scale))
                 if (saved) {
                     Box(Modifier.focusGroup().focusRequester(selectedFilter)) {
