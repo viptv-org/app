@@ -1,15 +1,11 @@
 package org.viptv.app
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -27,8 +23,6 @@ import org.viptv.app.connection.*
 import org.viptv.app.features.live.LiveRoute
 import org.viptv.app.images.ConfigureImageLoading
 import org.viptv.app.state.*
-import org.viptv.app.theme.Palette
-import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.*
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -97,14 +91,13 @@ class LiveCategorySelectionTest {
         fun close() { scope.cancel(); client.close() }
     }
 
-    private fun scene(width: Int, height: Int, television: Boolean, controller: ApplicationController) =
-        ImageComposeScene(width, height, Density(1f)) {
-            ViptvTheme(television) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                ConfigureImageLoading()
-                val state by controller.state.collectAsState()
-                LiveRoute(state, controller, television)
-            } }
+    private fun scene(surface: TestSurface, controller: ApplicationController) = surface.scene(deterministicImages) {
+        surface.Themed {
+            ConfigureImageLoading()
+            val state by controller.state.collectAsState()
+            LiveRoute(state, controller, surface.television)
         }
+    }
 
     @Test fun aSourceScopedCategoryKeepsAllSourcesAndSurvivesEveryReload() {
         val f = Fixture()
@@ -132,29 +125,31 @@ class LiveCategorySelectionTest {
     }
 
     @Test fun everyLayoutKeepsTheChosenCategoryAndItsChannels() {
-        for ((width, height, television) in listOf(Triple(1920, 1080, true), Triple(390, 844, false), Triple(1280, 800, false), Triple(1440, 900, false))) {
+        for (surface in listOf(Surfaces.tv, Surfaces.phone, Surfaces.desktop1280, Surfaces.desktop1440)) {
+            val television = surface.television
+            val name = surface.name
             val f = Fixture()
-            val scene = scene(width, height, television, f.controller)
+            val scene = scene(surface, f.controller)
             try {
-                scene.renderUntil(what = "$width px: the guide") { texts(scene).any { it.contains("ESPN") } }
+                scene.renderUntil(what = "$name: the guide") { texts(scene).any { it.contains("ESPN") } }
                 if (television) {
                     assertTrue(tab(scene, "USA SPORTS").config[SemanticsActions.OnClick].action!!.invoke())
                 } else f.controller.filterLive("iptv:17::6")
-                scene.renderUntil(what = "$width px: the category's channels") {
+                scene.renderUntil(what = "$name: the category's channels") {
                     f.controller.state.value.liveQuery.group_id == "iptv:17::6" && !texts(scene).any { it.contains("CNN") }
                 }
                 f.controller.refreshLive()
-                scene.renderUntil(what = "$width px: the reload") { texts(scene).any { it.contains("ESPN") } }
+                scene.renderUntil(what = "$name: the reload") { texts(scene).any { it.contains("ESPN") } }
                 val texts = texts(scene)
-                assertFalse(texts.any { it.startsWith("No channels here yet") }, "$width px: the category is not empty: $texts")
-                assertTrue(texts.any { it.contains("FS1") }, "$width px: both channels show: $texts")
+                assertFalse(texts.any { it.startsWith("No channels here yet") }, "$name: the category is not empty: $texts")
+                assertTrue(texts.any { it.contains("FS1") }, "$name: both channels show: $texts")
                 if (television) {
-                    assertEquals(true, tab(scene, "USA SPORTS").config.getOrNull(SemanticsProperties.Selected), "$width px: the chosen chip stays lit")
-                    assertNotEquals(true, tab(scene, "All channels").config.getOrNull(SemanticsProperties.Selected), "$width px: All channels stays off")
+                    assertEquals(true, tab(scene, "USA SPORTS").config.getOrNull(SemanticsProperties.Selected), "$name: the chosen chip stays lit")
+                    assertNotEquals(true, tab(scene, "All channels").config.getOrNull(SemanticsProperties.Selected), "$name: All channels stays off")
                 } else {
-                    assertTrue(texts.any { it.contains("USA SPORTS") }, "$width px: the group filter names the category: $texts")
+                    assertTrue(texts.any { it.contains("USA SPORTS") }, "$name: the group filter names the category: $texts")
                 }
-                capture(scene, "live-category-$width")
+                capture(scene, "live-category-$name")
             } finally { scene.close(); f.close() }
         }
     }
