@@ -26,7 +26,9 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -252,7 +254,9 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         }
         return true
     }
-    BoxWithConstraints(modifier.clipToBounds()) {
+    BoxWithConstraints(modifier.clipToBounds().semantics {
+        verticalScrollAxisRange = ScrollAxisRange({ top.toFloat() }, { maxOf(0, rows.size - state.visible).toFloat() })
+    }) {
         val gap = TvGuideGap * scale
         val channelWidth = TvGuideChannelWidth * scale
         val gridWidth = maxWidth - channelWidth - gap
