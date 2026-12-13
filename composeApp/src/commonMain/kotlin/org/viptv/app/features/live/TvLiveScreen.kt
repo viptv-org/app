@@ -27,13 +27,12 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}, pageError: String? = null,
     restore: PageRestoreState = rememberPageRestore("live"),
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null) {
-    var category by remember { mutableStateOf(group ?: AllGroups) }
+    var category by rememberLiveCategory(groupChanged != null, group, selectedSource)
     var recentOnly by remember { mutableStateOf(false) }
-    LaunchedEffect(group) { if (groupChanged != null && !recentOnly) category = group ?: AllGroups }
     var chosen by remember { mutableStateOf<String?>(null) }
     val chooseSource: ((String?) -> Unit)? = sourceChanged?.let { change -> { id -> category = AllGroups; recentOnly = false; change(id) } }
-    val groups = if (groupLabels.isNotEmpty()) groupLabels else categories.distinct().associateWith { it }
-    val activeCategory = category.takeIf { it == AllGroups || it in groups } ?: AllGroups
+    val groups = liveCategoryChips(if (groupLabels.isNotEmpty()) groupLabels else categories.distinct().associateWith { it }, category, channels)
+    val activeCategory = if (groupChanged != null) category else category.takeIf { it == AllGroups || it in groups } ?: AllGroups
     val draft = searchChanged?.let { rememberLiveSearchDraft(search, it) }
     val filtered = channels.filter { (!favoritesOnly || it.favorite) && (groupChanged != null || activeCategory == AllGroups || (it.groupId ?: it.category) == activeCategory) && draft?.matches(it) != false }
     val visible = if (recentOnly) recent.mapNotNull { id -> filtered.find { it.id == id } ?: recentChannels.find { channel -> channel.id == id &&
