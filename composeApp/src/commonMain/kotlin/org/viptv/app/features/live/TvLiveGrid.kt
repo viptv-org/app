@@ -194,7 +194,11 @@ internal data class TvGuideChip(val key: String, val label: String, val selected
 internal fun TvGuideChips(chips: List<TvGuideChip>, scale: Float, entry: FocusRequester, down: FocusRequester?, up: FocusRequester?, modifier: Modifier = Modifier) {
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
     val selected = chips.indexOfFirst { it.selected }.coerceAtLeast(0)
-    androidx.compose.foundation.lazy.LazyRow(modifier, state = state, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+    var rowFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(selected, rowFocused, chips.size) {
+        if (!rowFocused && selected < chips.size && state.layoutInfo.visibleItemsInfo.none { it.index == selected }) state.scrollToItem(selected)
+    }
+    androidx.compose.foundation.lazy.LazyRow(modifier.onFocusChanged { rowFocused = it.hasFocus }, state = state, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
         items(chips.size, key = { chips[it].key }) { index ->
             val chip = chips[index]
             TvAction(Modifier.heightIn(min = 44.dp * scale).focusProperties { if (down != null) this.down = down; if (up != null) this.up = up },

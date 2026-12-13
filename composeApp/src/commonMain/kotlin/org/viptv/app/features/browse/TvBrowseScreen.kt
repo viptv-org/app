@@ -32,6 +32,9 @@ import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
+import org.viptv.app.components.rememberTvTabPage
+import org.viptv.app.components.tvTabPage
+import org.viptv.app.state.Screen
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.catalogSource
 import org.viptv.app.connection.catalogTitle
@@ -48,7 +51,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     filterChanged: (String, String) -> Unit = { _, _ -> }, multipleChanged: (String, List<String>) -> Unit = { _, _ -> },
     more: (() -> Unit)? = null, error: String? = null, applyQuery: (BrowseQuery) -> Unit = {},
     retry: (() -> Unit)? = null, pageError: String? = null,
-    failures: List<AddonFailure> = emptyList(), manageAddons: () -> Unit = {}, showType: Boolean = false) {
+    failures: List<AddonFailure> = emptyList(), manageAddons: () -> Unit = {}, showType: Boolean = false, screen: Screen = Screen.Movies) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val selected = remember(cards) { cards.distinctBy(::cardLookupKey) }
     val pageState = listPageState(selected.size, busy, error)
@@ -65,15 +68,16 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     val noticeFocus = remember { FocusRequester() }
     val stateFocus = remember { FocusRequester() }
     val grid = rememberLazyGridState()
-    PageRestore(grid, restore, claimOnEntry = true, target = { restore.landing(selected.size) { cardLookupKey(selected[it]) } })
+    val tabPage = rememberTvTabPage(screen, if (controls != null) chromeFocus else gridFocus)
+    PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav, target = { restore.landing(selected.size) { cardLookupKey(selected[it]) } })
     AutomaticPage(selected.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         CompositionLocalProvider(LocalTvScale provides scale) {
             Column(Modifier.fillMaxSize().padding(start = 96.dp * scale, top = 8.dp * scale)) {
                 if (controls != null) {
                     val catalogOpen = remember { mutableStateOf(false) }
-                    Box(Modifier.focusGroup().focusRequester(chromeFocus).focusProperties { onEnter = { chromeFocus.requestFocus() } }) {
+                    Box(Modifier.then(tabPage.topControls()).focusGroup().focusRequester(chromeFocus).focusProperties { onEnter = { chromeFocus.requestFocus() } }) {
                         BrowseFilterBar(controls, query, showType = showType, changed = filterChanged, multipleChanged = multipleChanged,
                             applyQuery = applyQuery, catalogOpen = catalogOpen,
                             down = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else gridFocus)
@@ -116,7 +120,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                                 val key = cardLookupKey(card)
                                 TvCatalogCard(card, scale, true,
                                     Modifier.tvGridItem(index)
-                                        .then(if (index == 0) Modifier.focusRequester(gridFocus) else Modifier)
+                                        .then(if (index == 0) Modifier.focusRequester(gridFocus).then(if (controls == null) tabPage.topControls() else Modifier) else Modifier)
                                         .pageAnchor(restore, key, index, target = anchored == index)
                                         .focusProperties {
                                             if (index < 7) up = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else chromeFocus

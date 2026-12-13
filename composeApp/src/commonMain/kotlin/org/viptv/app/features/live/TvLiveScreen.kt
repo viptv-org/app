@@ -8,13 +8,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.LocalTvScale
+import org.viptv.app.components.claim
+import org.viptv.app.components.rememberTvTabPage
+import org.viptv.app.components.tvTabPage
+import org.viptv.app.state.Screen
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.rememberPageRestore
 
 @Composable
 internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveChannel) -> Unit,
     categories: List<String> = channels.mapNotNull { it.category }.distinct(), groupLabels: Map<String, String> = emptyMap(),
-    groupChanged: ((String?) -> Unit)? = null, more: (() -> Unit)? = null, busy: Boolean = false,
+    groupChanged: ((String?) -> Unit)? = null, group: String? = null, more: (() -> Unit)? = null, busy: Boolean = false,
     favoriteChanged: ((LiveChannel) -> Unit)? = null, favoritesOnly: Boolean = false, favoritesFilter: (() -> Unit)? = null,
     sources: Map<String, String> = emptyMap(), selectedSource: String? = null, sourceChanged: ((String?) -> Unit)? = null,
     spread: LiveSpread = LiveSpread.Channels, noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null,
@@ -23,10 +27,11 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}, pageError: String? = null,
     restore: PageRestoreState = rememberPageRestore("live"),
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null) {
-    var category by remember { mutableStateOf(AllGroups) }
+    var category by remember { mutableStateOf(group ?: AllGroups) }
     var recentOnly by remember { mutableStateOf(false) }
+    LaunchedEffect(group) { if (groupChanged != null && !recentOnly) category = group ?: AllGroups }
     var chosen by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(selectedSource) { category = AllGroups; recentOnly = false }
+    val chooseSource: ((String?) -> Unit)? = sourceChanged?.let { change -> { id -> category = AllGroups; recentOnly = false; change(id) } }
     val groups = if (groupLabels.isNotEmpty()) groupLabels else categories.distinct().associateWith { it }
     val activeCategory = category.takeIf { it == AllGroups || it in groups } ?: AllGroups
     val draft = searchChanged?.let { rememberLiveSearchDraft(search, it) }
@@ -42,6 +47,8 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     grid.preferred = restore.lastKey ?: (playing?.id ?: recent.firstOrNull())?.let { id -> visible.find { it.id == id }?.key() }
     grid.key?.let { key -> SideEffect { restore.mark(key, visible.indexOfFirst { it.key() == key }.coerceAtLeast(0)) } }
     val gridFocus = remember { FocusRequester() }; val chip = remember { FocusRequester() }
+    val tabPage = rememberTvTabPage(Screen.Live, chip)
+    var navEntry by remember { mutableStateOf(tabPage.enteredFromNav) }
     val searchField = remember { FocusRequester() }; val previewFocus = remember { FocusRequester() }
     val empty = remember { FocusRequester() }; val integrationsFocus = remember { FocusRequester() }
     val searchable = draft != null && (spread == LiveSpread.Channels || spread == LiveSpread.Filtered)
@@ -49,11 +56,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     val minute = now ?: 0
     val hasRows = visible.isNotEmpty()
     LaunchedEffect(hasRows) {
-        if (!hasRows) return@LaunchedEffect
-        repeat(30) {
-            if (runCatching { gridFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-            withFrameNanos { }
-        }
+        if (hasRows && !navEntry) gridFocus.claim()
     }
     fun reset() { if (favoritesOnly || activeCategory != AllGroups) groupChanged?.invoke(null); category = AllGroups }
     val chips = buildList {
@@ -63,15 +66,18 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         add(TvGuideChip("all", "All channels", shown == "all") { chosen = "all"; recentOnly = false; reset() })
         groups.forEach { (id, label) -> add(TvGuideChip("group:$id", label, shown == "group:$id") {
             chosen = "group:$id"; recentOnly = false; category = id; groupChanged?.invoke(id) }) }
-        if (sourceChanged != null && sources.size > 1) {
-            add(TvGuideChip("source:all", AllSources, selectedSource == null) { sourceChanged(null) })
+        if (chooseSource != null && sources.size > 1) {
+            add(TvGuideChip("source:all", AllSources, selectedSource == null) { chooseSource(null) })
             sources.forEach { (id, name) ->
-                add(TvGuideChip("source:$id", name, id == selectedSource) { sourceChanged(id) })
+                add(TvGuideChip("source:$id", name, id == selectedSource) { chooseSource(id) })
             }
         }
         if (organize != null) add(TvGuideChip("organize", "Organize", false) { organize() })
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) navEntry = false }.tvTabPage(tabPage) {
+        grid.top = 0; grid.expanded = false
+        visible.firstOrNull()?.let { grid.key = it.key() }
+    }) {
         val scale = maxWidth / 1920.dp
         if (chipsOnly) {
             val organizeForBar = organize.takeIf { spread == LiveSpread.NoChannels }
@@ -83,9 +89,9 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
             } } }.focusGroup()) {
                 Column(Modifier.fillMaxSize().padding(start = 96.dp * scale, end = 96.dp * scale, top = if (hasFilters) 24.dp * scale else 60.dp * scale),
                     verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                    if (hasFilters) Box(Modifier.fillMaxWidth().focusGroup()) {
+                    if (hasFilters) Box(Modifier.fillMaxWidth().then(tabPage.topControls()).focusGroup()) {
                         CompositionLocalProvider(LocalTvScale provides scale) {
-                            LiveFilters(emptyMap(), null, { _ -> }, false, null, {}, sources, selectedSource, sourceChanged, organize = organizeForBar, entry = chip)
+                            LiveFilters(emptyMap(), null, { _ -> }, false, null, {}, sources, selectedSource, chooseSource, organize = organizeForBar, entry = chip)
                         }
                     }
                     if (spread == LiveSpread.Loading) LiveChannelSkeletons(true, scale, false)
@@ -107,7 +113,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
             }
             Spacer(Modifier.height(18.dp * scale))
             CompositionLocalProvider(LocalTvScale provides scale) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Row(tabPage.topControls(), horizontalArrangement = Arrangement.spacedBy(16.dp * scale), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     if (searchable) TvLiveSearchField(draft, scale, Modifier.width(420.dp * scale), requester = searchField,
                         down = gridFocus.takeIf { visible.isNotEmpty() })
                     TvGuideChips(chips, scale, chip, gridFocus.takeIf { visible.isNotEmpty() }, previewFocus.takeIf { playing != null }, Modifier.weight(1f))

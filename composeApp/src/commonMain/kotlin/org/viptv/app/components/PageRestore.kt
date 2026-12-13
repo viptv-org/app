@@ -57,27 +57,28 @@ internal fun Modifier.pageAnchor(restore: PageRestoreState, key: String, index: 
         .onFocusChanged { if (it.isFocused) restore.mark(key, index) }
 
 @Composable
-internal fun PageRestore(grid: LazyGridState, restore: PageRestoreState, claimOnEntry: Boolean = false, target: () -> Int?) {
-    RestorePage(restore, claimOnEntry, target) { index ->
+internal fun PageRestore(grid: LazyGridState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false, target: () -> Int?) {
+    RestorePage(restore, claimOnEntry, stayOnNav, target) { index ->
         if (grid.layoutInfo.visibleItemsInfo.none { it.index == index }) grid.requestScrollToItem(index)
     }
 }
 
 @Composable
-internal fun PageRestore(list: LazyListState, restore: PageRestoreState, claimOnEntry: Boolean = false, target: () -> Int?) {
-    RestorePage(restore, claimOnEntry, target) { index ->
+internal fun PageRestore(list: LazyListState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false, target: () -> Int?) {
+    RestorePage(restore, claimOnEntry, stayOnNav, target) { index ->
         if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.requestScrollToItem(index)
     }
 }
 
 // Runs once per visit: the page leaves composition on the way to Details.
 @Composable
-private fun RestorePage(restore: PageRestoreState, claimOnEntry: Boolean, target: () -> Int?, place: suspend (Int) -> Unit) {
+private fun RestorePage(restore: PageRestoreState, claimOnEntry: Boolean, stayOnNav: Boolean, target: () -> Int?, place: suspend (Int) -> Unit) {
     val latest = rememberUpdatedState(target)
     val input = LocalInputModeManager.current
     LaunchedEffect(restore) {
         val index = snapshotFlow { latest.value() }.first { it != null } ?: return@LaunchedEffect
         place(index)
+        if (stayOnNav) return@LaunchedEffect
         val claims = claimOnEntry || (restore.lastKey != null && input.inputMode == InputMode.Keyboard)
         if (!claims) return@LaunchedEffect
         input.requestInputMode(InputMode.Keyboard)

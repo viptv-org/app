@@ -134,7 +134,8 @@ internal fun LiveRoute(state: ApplicationState, controller: ApplicationControlle
                 resume = player?.resume ?: {},
                 organize = openOrganize,
                 modeSummary = modeSummary,
-                chooseSources = chooseSources)
+                chooseSources = chooseSources,
+                group = state.liveQuery.group_id)
             if (state.busy || state.liveGuideLoading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
         }
     }
