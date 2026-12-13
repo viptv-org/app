@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -23,7 +22,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.components.LocalTvTabFocus
@@ -39,7 +37,6 @@ import org.viptv.app.features.live.TvLiveScreen
 import org.viptv.app.preview.PreviewTvCalendar
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
-import org.viptv.app.theme.ViptvTheme
 import org.viptv.app.connection.DiscoveryCatalog
 import org.viptv.app.connection.DiscoveryControls
 import org.viptv.app.connection.BrowseQuery
@@ -56,6 +53,7 @@ import kotlin.test.*
 class TvTabPageBackTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
+    private val surface = Surfaces.tv
 
     private fun card(kind: String, index: Int) = Card(MediaIdentity("$kind-$index", kind, emptyList()), provider_id = "addon:1",
         title = "Title $index", badges = emptyList())
@@ -174,8 +172,8 @@ class TvTabPageBackTest {
         private var back: (() -> Unit)? = null
         var leftPage = false
         private val tabs = TvTabFocus { back = it }.also { it.chose(page.screen) }
-        private val scene = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(television = true) {
+        private val scene = surface.scene(deterministicImages) {
+            surface.Themed {
                 focusManager = LocalFocusManager.current
                 CompositionLocalProvider(LocalTvTabFocus provides tabs) {
                     Column(Modifier.fillMaxSize().background(Palette.background)) {
@@ -196,7 +194,7 @@ class TvTabPageBackTest {
         fun focusedText(): String = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
             ?.let { node -> flatten(node).joinToString(" ") { text(it) }.trim() }.orEmpty()
         fun shows(label: String) = Regex("\\b$label\\b").let { word ->
-            nodes().any { node -> word.containsMatchIn(text(node)) && node.boundsInRoot.top >= 0f && node.boundsInRoot.bottom <= 1080f } }
+            nodes().any { node -> word.containsMatchIn(text(node)) && node.boundsInRoot.top >= 0f && node.boundsInRoot.bottom <= surface.height } }
 
         // Desktop maps no arrow key to a focus move, so an unconsumed D-pad press has to drive the focus manager.
         fun press(key: Key, frames: Int = 12) {
