@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
 import org.viptv.app.theme.LocalFitToScreen
 import org.viptv.app.state.StartupProgress
+import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.LocalActivationKeys
@@ -54,6 +55,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     failure: PlaybackFailure? = null, failedSource: String? = null, startup: StartupProgress? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null, liveSurf: LiveSurf? = null,
     guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
+    liveReconnecting: Boolean = false,
     surface: @Composable (PlaybackInput, Boolean, Boolean, Modifier, (PlayerFact) -> Unit, Flow<PlayerCommand>) -> Unit =
         { input, paused, fill, modifier, observe, commands -> PlayerSurface(input, paused, fill, modifier, observe, commands) }) {
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
@@ -62,8 +64,12 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val state = remember(playbackKey, rendering != null) { TvPlayerState(input, initialFacts, scene, title) }
     val activationKeys = LocalActivationKeys.current
     val stopped = state.failed || state.undecodable || failure != null
-    val opening = startup != null && (rendering == null || state.buffering && !state.hasPresented)
-    val chromeDrawn = !stopped && !opening && !(state.buffering && !state.hasPresented) && !(state.showNext && extras.nextEpisode != null)
+    val reconnecting = liveReconnecting && !stopped
+    val isLive = state.live || rendering?.live == true || liveReconnecting || liveSurf?.playing != null ||
+        (title?.isLiveCard() == true && state.duration == null)
+    val reconnectLabel = liveReconnectingLabel(liveSurf?.view?.shown?.name ?: title?.title)
+    val opening = !reconnecting && startup != null && (rendering == null || state.buffering && !state.hasPresented)
+    val chromeDrawn = !stopped && !reconnecting && !opening && !(state.buffering && !state.hasPresented) && !(state.showNext && extras.nextEpisode != null)
     val latestChromeDrawn by rememberUpdatedState(chromeDrawn)
     val root = remember { FocusRequester() }; val timeline = remember { FocusRequester() }; val audio = remember { FocusRequester() }
     val latestClose by rememberUpdatedState(close)
@@ -72,7 +78,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         if (state.back(latestClose, latestChromeDrawn)) scope.launch {
             withFrameNanos { }
             if (state.visible && !state.showTracks && !state.showNext && !state.showEpisodes) {
-                if (!state.focusAudio && (state.duration ?: 0) > 0 && !state.live) timeline.requestFocus() else audio.requestFocus()
+                if (!state.focusAudio && (state.duration ?: 0) > 0 && !isLive) timeline.requestFocus() else audio.requestFocus()
             } else if (!state.showTracks && !state.showNext && !state.showEpisodes) root.requestFocus()
         }
         Unit
@@ -125,10 +131,10 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val toggleOsd = {
         if (state.visible) { state.visible = false; state.interaction++ } else state.reveal()
     }
-    LaunchedEffect(state.visible, state.buffering, stopped, state.showTracks, state.showNext, state.showEpisodes, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding) {
+    LaunchedEffect(state.visible, state.buffering, stopped, reconnecting, state.showTracks, state.showNext, state.showEpisodes, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding, isLive) {
         if (guiding || state.sync != null) Unit
-        else if (state.visible && !opening && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
-            if (!state.focusAudio && (state.duration ?: 0) > 0 && !state.live) timeline.focusWhenPlaced() else audio.focusWhenPlaced()
+        else if (state.visible && !opening && !reconnecting && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
+            if (!state.focusAudio && (state.duration ?: 0) > 0 && !isLive) timeline.focusWhenPlaced() else audio.focusWhenPlaced()
         }
         else if (!state.showTracks && !state.showNext && !stopped && !state.showEpisodes && !skipActive && !audioPromptActive) root.focusWhenPlaced()
     }
@@ -145,20 +151,20 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             Key.Escape -> { back(); true }
             Key.Guide -> openGuide?.let { it(); true } ?: false
             Key.Spacebar, Key.MediaPlayPause -> if (activationKeys) {
-                if (!stopped) { if (state.live) toggleOsd() else { state.reveal(); toggle() } }; true
+                if (!stopped) { if (isLive) toggleOsd() else { state.reveal(); toggle() } }; true
             } else false
-            Key.MediaFastForward -> if (activationKeys) { if (!stopped) { if (state.live) toggleOsd() else state.skip(MediaSkipMillis, previewCommand) }; true } else false
-            Key.MediaRewind -> if (activationKeys) { if (!stopped) { if (state.live) toggleOsd() else state.skip(-MediaSkipMillis, previewCommand) }; true } else false
+            Key.MediaFastForward -> if (activationKeys) { if (!stopped) { if (isLive) toggleOsd() else state.skip(MediaSkipMillis, previewCommand) }; true } else false
+            Key.MediaRewind -> if (activationKeys) { if (!stopped) { if (isLive) toggleOsd() else state.skip(-MediaSkipMillis, previewCommand) }; true } else false
             Key.DirectionLeft, Key.DirectionRight -> if (!stopped && !state.showNext && (state.timelineFocused || state.rootFocused || !state.visible)) {
                 val delta = if (event.key == Key.DirectionLeft) -1 else 1
                 when {
-                    state.live && liveSurf != null -> { liveSurf.step(delta); state.interaction++; true }
-                    state.live -> false
+                    isLive && liveSurf != null -> { liveSurf.step(delta); state.interaction++; true }
+                    isLive -> false
                     else -> { state.step(delta); true }
                 }
             } else false
             Key.DirectionCenter, Key.Enter -> if (!stopped && !state.showNext && (state.timelineFocused || state.rootFocused)) {
-                if (state.live) toggleOsd()
+                if (isLive) toggleOsd()
                 else if (state.scrub != null) state.commit(previewCommand)
                 else if (!state.visible) state.reveal()
                 else { state.reveal(); toggle() }
@@ -189,24 +195,28 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         when {
             stopped ->
                 if (fallback != null) PlayerFallbackPage(fallback, stopFallback, failureStyle)
-                else PlayerFailurePage(failureStyle, "This source stopped working",
+                else PlayerFailurePage(failureStyle, failureHeadline(isLive),
                     failure = if (state.undecodable) PlaybackFailure.Undecodable else failure,
-                    source = failedSource, positionMillis = state.position,
-                    description = extras.failureDescription ?: (if (state.undecodable || failure == PlaybackFailure.Undecodable)
-                        "This TV can’t decode this stream. Choose another source — the 4K Dolby Vision releases are not supported by this device’s decoder." else null),
+                    source = failedSource, positionMillis = state.position, live = isLive,
+                    description = extras.failureDescription ?: (if (state.undecodable || failure == PlaybackFailure.Undecodable) {
+                        if (isLive) "This TV can’t decode this stream. Try again or choose another source."
+                        else "This TV can’t decode this stream. Choose another source — the 4K Dolby Vision releases are not supported by this device’s decoder."
+                    } else null),
                     primary = retry?.let { retryAction(extras.fallbackLabel, it) },
                     choose = chooseSources?.let(::chooseSourceAction),
                     back = close)
+            reconnecting ->
+                TvLiveReconnecting(reconnectLabel, scale, cancelHint = startup != null || !state.hasPresented)
             opening ->
                 StartupProgressScreen(startup, title,
                     artWidth = 640.dp * scale, artMaxHeight = 420.dp * scale,
                     titleSize = (44 * scale).sp, statusSize = (30 * scale).sp, statusGap = 56.dp * scale, reduceMotion = reduceMotion, backdrop = true, cancelHint = true)
             state.buffering && !state.hasPresented -> TvPlayerBuffer(title, extras, scale)
-            !state.live && state.showNext && extras.nextEpisode != null -> {
+            !isLive && state.showNext && extras.nextEpisode != null -> {
                 val next = extras.nextEpisode
                 // The countdown's last tick can land in the frame that closes the panel: only an open panel plays.
                 val play = { if (state.showNext) { state.playNext(); playEpisode?.invoke(next) } }
-                val autoplay = nextEpisodeAutoplays(autoplayNext, title, state.live)
+                val autoplay = nextEpisodeAutoplays(autoplayNext, title, isLive)
                 val asking = rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey)
                 SideEffect { state.stillAsking = asking }
                 if (asking) TvStillWatching(show, next, scale, play, close)
@@ -224,7 +234,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
                 else if (!state.visible && skip != null) TvSkipPrompt(skip, state.position, scale) { state.skip(skip, previewCommand) }
             }
         }
-        if (state.hasPresented && (state.buffering || input == null && rendering != null))
+        if (!reconnecting && state.hasPresented && (state.buffering || input == null && rendering != null))
             androidx.compose.material3.CircularProgressIndicator(Modifier.align(androidx.compose.ui.Alignment.Center).size(48.dp * scale), color = Palette.text)
         if (state.showTracks) TvPlaybackTrackPicker(state.tracks, state.subtitleSize, scale,
             { choice ->

@@ -56,7 +56,9 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     }
     val surf = controller.liveSurf.takeIf { it.owns(state.sourceTitle) }
     val activeLiveChannel = surf?.view?.shown ?: surf?.playing
-        ?: state.sourceTitle?.takeIf { current.input?.live == true || isLiveChannelTitle(it) }?.let { card ->
+        ?: state.sourceTitle?.takeIf {
+            current.input?.live == true || it.isLiveCard() || isLiveChannelTitle(it) || controller.livePlaybackChannel != null
+        }?.let { card ->
             state.liveSurfChannels().firstOrNull { it.channel.card == card }
                 ?: state.liveRecent.firstOrNull { it.card == card }?.let {
                     org.viptv.app.features.live.LiveSurfChannel(it, it.number.takeIf { n -> n > 0 } ?: 1L)
@@ -83,7 +85,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, title, episodes, nextEpisode, fallback, current, preferences, devicePlayback, show, surf,
             liveChannel = activeLiveChannel,
             controlsVisibleChanged = { nonTvControlsVisible = it },
-            close = if (guideable && !guideOpen) ({ guideOpen = true }) else controller::closePlayer, guide = guide,
+            close = if (guideable && !guideOpen && !state.liveReconnecting && state.playbackFailure == null) ({ guideOpen = true }) else controller::closePlayer, guide = guide,
             openGuide = if (guideable) ({ guideOpen = true }) else null)
     }
 }
@@ -123,7 +125,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         failure = state.playbackFailure, failedSource = state.playingSource?.failureName(),
         stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show,
         desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf, guide = guide, openGuide = openGuide,
-        liveChannel = liveChannel, liveGuides = state.liveGuides, controlsVisibleChanged = controlsVisibleChanged)
+        liveChannel = liveChannel, liveGuides = state.liveGuides, controlsVisibleChanged = controlsVisibleChanged,
+        liveReconnecting = state.liveReconnecting)
 }
 
 internal fun SourceCandidate.failureName(): String =

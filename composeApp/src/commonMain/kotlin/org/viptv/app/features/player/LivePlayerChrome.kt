@@ -8,8 +8,11 @@ private val LiveChannelKinds = setOf("channel", "tv", "live")
 internal fun isLiveChannelTitle(title: Card?): Boolean =
     title?.identity?.kind?.lowercase() in LiveChannelKinds
 
-internal fun isLivePlayback(input: PlaybackInput?, title: Card?, durationMillis: Long?): Boolean =
-    input?.live == true || (isLiveChannelTitle(title) && durationMillis == null)
+internal fun isLivePlayback(input: PlaybackInput?, title: Card?, durationMillis: Long?,
+    renderingLive: Boolean = false, liveReconnecting: Boolean = false, liveChannel: Boolean = false,
+    liveSurfPlaying: Boolean = false): Boolean =
+    input?.live == true || renderingLive || liveReconnecting || liveChannel || liveSurfPlaying ||
+        (isLiveChannelTitle(title) && durationMillis == null)
 
 internal data class PlayerChromePolicy(val live: Boolean) {
     val showsSeek: Boolean get() = !live
@@ -19,5 +22,7 @@ internal data class PlayerChromePolicy(val live: Boolean) {
     val showsEpisodes: Boolean get() = !live
 }
 
-internal fun playerChromePolicy(input: PlaybackInput?, title: Card?, durationMillis: Long?): PlayerChromePolicy =
-    PlayerChromePolicy(isLivePlayback(input, title, durationMillis))
+internal fun playerChromePolicy(input: PlaybackInput?, title: Card?, durationMillis: Long?,
+    renderingLive: Boolean = false, liveReconnecting: Boolean = false, liveChannel: Boolean = false,
+    liveSurfPlaying: Boolean = false): PlayerChromePolicy =
+    PlayerChromePolicy(isLivePlayback(input, title, durationMillis, renderingLive, liveReconnecting, liveChannel, liveSurfPlaying))
