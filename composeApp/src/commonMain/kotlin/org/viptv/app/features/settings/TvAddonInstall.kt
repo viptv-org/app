@@ -150,7 +150,8 @@ internal fun TvAddonInstallConfirm(
     val initial = remember { FocusRequester() }
     val cancelFocus = remember { FocusRequester() }
     val displayName = preview?.name?.takeIf { it.isNotBlank() } ?: host
-    val canConfirm = !busy && !previewing && previewError == null
+    val previewReady = !previewing && previewError == null
+    val canConfirm = !busy && previewReady
 
     Popup(onDismissRequest = cancel, properties = PopupProperties(focusable = true)) {
         Box(
@@ -220,8 +221,8 @@ internal fun TvAddonInstallConfirm(
                 }
             }
         }
-        LaunchedEffect(canConfirm) {
-            runCatching { if (canConfirm) initial.requestFocus() else cancelFocus.requestFocus() }
+        LaunchedEffect(previewReady) {
+            runCatching { if (previewReady) initial.requestFocus() else cancelFocus.requestFocus() }
         }
     }
 }

@@ -2,7 +2,6 @@ package org.viptv.app.features.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -25,6 +24,7 @@ import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.connection.AddonTrackingStatus
 import org.viptv.app.state.MutationKind
@@ -81,9 +81,12 @@ internal fun AddonSettingsRow(
                     .then(if (rowFocusRequester != null) Modifier.focusRequester(rowFocusRequester) else Modifier)
                     .then(
                         if (bodyClick != null) {
-                            Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(enabled = !busy, role = Role.Button, onClick = bodyClick)
+                            Modifier.pointerClickable(
+                                enabled = !busy,
+                                role = Role.Button,
+                                shape = RoundedCornerShape(10.dp),
+                                onClick = bodyClick,
+                            )
                         } else Modifier
                     )
                 Row(
