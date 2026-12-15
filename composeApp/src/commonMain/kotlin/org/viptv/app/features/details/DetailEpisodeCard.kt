@@ -32,6 +32,7 @@ import org.viptv.app.components.isPlayPending
 import org.viptv.app.format.providerText
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
+import org.viptv.app.state.resumableFraction
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -91,7 +92,7 @@ private fun EpisodeArtwork(episode: Card, modifier: Modifier, comingUp: Boolean)
             .border(1.5.dp, Color.White.copy(alpha = .8f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(11.dp), tint = Palette.text)
         }
-        episode.progress?.takeIf { it.isFinite() && it > 0 && !episode.watchedEpisode() }?.let { progress ->
+        episode.resumableFraction()?.let { progress ->
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .25f))
                 .progressSemantics(progress.toFloat().coerceIn(0f, 1f))) {
                 Box(Modifier.fillMaxWidth(progress.toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Palette.accent))
