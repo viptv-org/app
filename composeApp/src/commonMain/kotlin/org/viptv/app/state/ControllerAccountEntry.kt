@@ -16,21 +16,27 @@ private fun ApplicationController.accountEntry(origin: String, username: String,
         if (!validNewPassword(password)) throw LocalFailure("Choose a longer password, within the server’s password limit.")
         if (name != null && (name.trim().isEmpty() || name.trim().encodeToByteArray().size > 80)) throw LocalFailure("Enter a shorter display name.")
         if (code != null && (code.trim().isEmpty() || code.length > 256)) throw LocalFailure("Enter your account recovery code.")
-        val remote = connection ?: browserOrigin()?.let {
-            RemoteConnection(origin, sessionStore = sessionStore).also { created -> connection = created }
-        } ?: throw LocalFailure("Create or recover accounts through your server’s web sign-in page.")
-        if (!remote.browserSession) throw LocalFailure("Create or recover accounts through your server’s web sign-in page.")
+        val browser = connection?.browserSession ?: (browserOrigin() != null)
+        if (code != null && !browser) throw LocalFailure("Recover accounts through your server’s web sign-in page.")
+        val created = connection == null
+        val remote = connection ?: (if (browser) RemoteConnection(origin, sessionStore = sessionStore) else remoteFactory(origin, sessionStore))
+            .also { connection = it }
+        if (browser && !remote.browserSession) throw LocalFailure("Create or recover accounts through your server’s web sign-in page.")
         val owner = generation
         try {
             val kit = if (code == null) remote.registerAccount(username, requireNotNull(name), password)
                 else remote.recoverAccount(username, code, password)
             if (connection === remote && generation == owner) mutable.value = ApplicationState(
-                screen = Screen.RecoveryCodes, recoveryKit = kit, busy = true)
+                screen = Screen.RecoveryCodes, recoveryKit = kit, busy = true,
+                profileSetup = name?.let { ProfileSetup(ProfileSetupPurpose.FirstProfile, it.trim()) })
         } catch (failure: RemoteFailure) {
-            throw LocalFailure(when (failure.status) {
-                409 -> "That username is unavailable. Choose another."
-                401 -> "The username and recovery code did not match."
-                429 -> "Too many attempts. Wait a moment and try again."
+            if (created && !browser && connection === remote) { connection = null; remote.close() }
+            if (!browser && code == null && failure.status == 404) runCatching { openAccountAuthorization(origin) }
+            throw LocalFailure(when {
+                failure.status == 409 -> USERNAME_TAKEN
+                failure.status == 401 -> "The username and recovery code did not match."
+                failure.status == 429 -> "Too many attempts. Wait a moment and try again."
+                failure.status == 404 && !browser -> "Create accounts through your server’s web sign-in page."
                 else -> ServerMessages.human(failure.message, ServerMessages.GENERIC)
             })
         }
@@ -45,7 +51,14 @@ fun ApplicationController.finishAccountEntry() {
         val result = try { remote.bootstrap() } catch (failure: RemoteFailure) {
             throw LocalFailure(if (failure.status == 401) "Save your recovery code, then sign in again." else ServerMessages.human(failure.message, ServerMessages.GENERIC))
         }
-        if (connection === remote && generation == owner) accept(result)
+        if (connection === remote && generation == owner) {
+            val name = mutable.value.profileSetup?.name.orEmpty()
+            accept(result)
+            val setup = mutable.value.profileSetup
+            if (result.selected == null && (setup != null || result.profiles.isEmpty()))
+                updateState { it.copy(profileSetup = (setup ?: ProfileSetup(ProfileSetupPurpose.FirstProfile)).let { next ->
+                    if (next.name.isBlank()) next.copy(name = name) else next }) }
+        }
     }
 }
 

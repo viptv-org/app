@@ -26,7 +26,7 @@ import org.viptv.engine.wire.Card
 
 @Composable
 internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extras: TvPlaybackExtras, scale: Float,
-    timeline: FocusRequester, audio: FocusRequester, paused: Boolean, toggle: () -> Unit, previewCommand: ((PlayerCommand) -> Unit)?,
+    timeline: FocusRequester, audio: FocusRequester, source: FocusRequester, paused: Boolean, toggle: () -> Unit, previewCommand: ((PlayerCommand) -> Unit)?,
     chooseSources: (() -> Unit)?, playEpisode: ((Card) -> Unit)?) {
     val live = state.live
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .72f),
@@ -47,7 +47,7 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
         val belowTimeline = if (live || dur == null || dur <= 0) audio else timeline
         val showEpisodes = !live && extras.episodes.isNotEmpty() && playEpisode != null
         val showNext = !live && extras.nextEpisode != null && playEpisode != null
-        val play = remember { FocusRequester() }; val episodes = remember { FocusRequester() }; val source = remember { FocusRequester() }; val next = remember { FocusRequester() }
+        val play = remember { FocusRequester() }; val episodes = remember { FocusRequester() }; val next = remember { FocusRequester() }
         // Compose's geometric search prefers the full-width timeline over a neighbouring pill, so the row is chained explicitly.
         val chain = listOfNotNull(play.takeIf { !live }, episodes.takeIf { showEpisodes }, audio, source.takeIf { chooseSources != null }, next.takeIf { showNext })
         fun neighbours(own: FocusRequester): Pair<FocusRequester, FocusRequester> {

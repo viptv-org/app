@@ -1,13 +1,12 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.ListRowSkeleton
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -45,6 +44,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val accountRole = state.accountRole
     val ownerWrites = accountRole == "owner" || (state.accountIdentity != null && state.manageAccount)
     val integrationWrites = if (state.localMode) ownerWrites else state.managesOwnIntegrations
+    val deviceCommands = remember(controller) { DeviceCommands(controller::renameDevice, controller::signOutDevice,
+        controller::signOutOtherDevices, controller::signOutAllDevices) }
     val profileIntegrationWrites = if (state.localMode) ownerWrites else state.managesProfileIntegrations
     val xtreamCanManage = integrationWrites
     val xtreamManageNote = xtreamReadOnly
@@ -181,8 +182,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile)
         },
         devices = if (!state.localMode) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
-            controller::refreshAccountDevices, controller::signOutDevice, controller::signOutAllDevices, compact, if (compact) back else null,
-            canSignOut = ownerWrites, retryable = state.devicesRetryable) }) else null,
+            controller::refreshAccountDevices, deviceCommands, compact, if (compact) back else null,
+            legacyManage = ownerWrites, retryable = state.devicesRetryable) }) else null,
         addDevice = ({ compact, changeConnection -> AddDeviceScreen(controller.connection.takeUnless { state.localMode }, compact,
             deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
         addonsManageable = integrationWrites, addonsProfileChangesAvailable = profileIntegrationWrites,
@@ -223,7 +224,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         }),
         tvDevices = if (!state.localMode) ({ first, sidebar, scale, back ->
             TvAccountDevices(state.accountDevices, state.busy, state.error, controller::refreshAccountDevices, scale, first, sidebar, back,
-                retryable = state.devicesRetryable)
+                retryable = state.devicesRetryable, commands = deviceCommands, legacyManage = ownerWrites)
         }) else null,
         returnToPlayer = if (returnsToPlayer) controller::navigateBack else null, tvDevicePlayback = devicePlayback,
         watchOnTvValue = watchOnTvValue(watchOnTvState.value),
@@ -242,7 +243,7 @@ private fun VodMatchesRoute(state: ApplicationState, controller: ApplicationCont
     LaunchedEffect(Unit) { controller.openVodMatches() }
     DisposableEffect(Unit) { onDispose { controller.closeVodMatches() } }
     val page = state.vodMatches
-    if (page == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LinearProgressIndicator() }
+    if (page == null) ListRowSkeleton(rows = 6, artwork = 48.dp, artworkRatio = 2f / 3f)
     else VodMatchesSettings(page, controller::updateVodMatchProvider, controller::updateVodMatchType,
         controller::searchVodMatches, controller::loadMoreVodMatches, controller::refreshVodMatches,
         controller::openVodMatchForm, controller::closeVodMatchForm, controller::changeVodMatchMetadata,
@@ -255,7 +256,7 @@ private fun TvVodMatchesRoute(state: ApplicationState, controller: ApplicationCo
     LaunchedEffect(Unit) { controller.openVodMatches() }
     DisposableEffect(Unit) { onDispose { controller.closeVodMatches() } }
     val page = state.vodMatches
-    if (page == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LinearProgressIndicator() }
+    if (page == null) ListRowSkeleton(rows = 6, artwork = 72.dp * scale, artworkRatio = 2f / 3f, gap = 12.dp * scale, scale = scale)
     else TvVodMatchesSettings(page, scale, first, sidebar, controller::updateVodMatchProvider,
         controller::updateVodMatchType, controller::searchVodMatches, controller::openVodMatchForm,
         controller::loadMoreVodMatches, controller::refreshVodMatches, controller::closeVodMatchForm,

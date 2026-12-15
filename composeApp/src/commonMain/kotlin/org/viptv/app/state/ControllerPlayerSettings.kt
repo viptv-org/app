@@ -14,7 +14,7 @@ fun ApplicationController.openPlayerAddons() = visitSettingsFromPlayer(PLAYER_AD
 
 internal fun ApplicationState.playerAddonTarget(): String? = playingSource?.provider_id?.takeIf { it.startsWith("addon:") }
 
-private fun ApplicationController.visitSettingsFromPlayer(section: String, addonTarget: String? = null) {
+internal fun ApplicationController.visitSettingsFromPlayer(section: String, addonTarget: String? = null) {
     val state = mutable.value
     if (state.screen != Screen.Player || state.playback == null) return
     backgroundPlayback = null

@@ -43,7 +43,7 @@ internal fun ProfileAvatar(profile: Profile?, size: Dp, radius: Dp) {
         "zayne" -> Res.drawable.avatar_zayne
         else -> null
     }
-    val remote = profile?.avatarUrl ?: profile?.avatar
+    val remote = profile?.servedAvatarImage()
     val image = packaged != null || waiting || artwork != null || remote != null
     Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(if (image) Color(0xFF0E0E10) else profileColor(profile)),
         contentAlignment = Alignment.Center) {

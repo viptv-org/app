@@ -28,7 +28,8 @@ class PasskeyRemoteTest {
     }
 
     private fun remote(browser: Boolean = true, handler: MockRequestHandler) =
-        RemoteConnection("https://watch.example", store, HttpClient(MockEngine(handler)) { configureTransport() }, browserMode = browser)
+        RemoteConnection("https://watch.example", store, HttpClient(MockEngine(handler)) { configureTransport() }, browserMode = browser,
+            clientDeviceId = { "browser-install-1" })
 
     @Test fun passkeySignInSendsTheBrowserAssertionToFinish() = runBlocking {
         val bodies = mutableMapOf<String, JsonObject>()
@@ -46,6 +47,8 @@ class PasskeyRemoteTest {
         assertEquals("abc", authenticator.requested.single()["challenge"]?.jsonPrimitive?.content)
         assertEquals("c1", bodies.getValue("/api/auth/passkeys/login/finish")["challenge_id"]?.jsonPrimitive?.content)
         assertEquals("cred", bodies.getValue("/api/auth/passkeys/login/finish")["credential"]?.jsonObject?.get("id")?.jsonPrimitive?.content)
+        assertNotNull(bodies.getValue("/api/auth/passkeys/login/finish")["device_name"])
+        assertEquals("browser-install-1", bodies.getValue("/api/auth/passkeys/login/finish")["client_device_id"]?.jsonPrimitive?.content)
     }
 
     @Test fun unknownPasskeyAndRejectionsReadAsSpecified() = runBlocking {

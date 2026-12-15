@@ -35,7 +35,7 @@ actual fun localConnection(databasePath: String): LocalConnection = NativeLocalC
 
 @Serializable
 private data class LocalProfileCard(val id: String, val name: String, val locked: Boolean, val avatar_id: String?,
-    val avatar_style: String? = null, val avatar_choice: Int? = null)
+    val avatar_style: String? = null, val avatar_choice: Int? = null, val setup_complete: Boolean = true)
 
 internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_core.SecretStore = platformSecrets(),
     internal val client: io.ktor.client.HttpClient = platformClient()) : LocalConnection, PreferredSourceDiscovery {
@@ -46,22 +46,30 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
 
 
     override suspend fun bootstrap(profile: String?): Bootstrap {
-        val profiles = withContext(Dispatchers.IO) { json.decodeFromString<List<LocalProfileCard>>(engine.profileCards()) }.map {
+        val cards = withContext(Dispatchers.IO) { json.decodeFromString<List<LocalProfileCard>>(engine.profileCards()) }
+        val profiles = cards.map {
             Profile(it.id, it.name, null, it.locked, it.avatar_id, avatarStyle = it.avatar_style, avatarChoice = it.avatar_choice)
         }
+        val setup = if (profile == null && withContext(Dispatchers.IO) { engine.profileSetupRequired() })
+            ProfileSetupNeed("", cards.firstOrNull { !it.setup_complete }?.id) else null
         val home = profile?.let {
             val plan=withContext(Dispatchers.IO){engine.planHome(it)}
             val id=json.parseToJsonElement(plan).jsonObject.getValue("id").jsonPrimitive.content
             pendingHomes[it]=plan
             withContext(Dispatchers.IO){json.decodeFromString<HomeSnapshot>(engine.preparedHome(id))}
         }
-        return Bootstrap(profiles, profile, home, addons(), profile?.let { enabledAddons(it) } ?: emptySet())
+        return Bootstrap(profiles, profile, home, addons(), profile?.let { enabledAddons(it) } ?: emptySet(), profileSetup = setup)
     }
 
     override suspend fun createProfile(name: String): Profile = withContext(Dispatchers.IO) {
         val id = java.util.UUID.randomUUID().toString()
-        engine.createProfile(id, name)
+        engine.createProfile(id, name, null, null)
         Profile(id, name.trim(), null)
+    }
+    override suspend fun createProfile(name: String, style: String, choice: Int): Profile = withContext(Dispatchers.IO) {
+        val id = java.util.UUID.randomUUID().toString()
+        engine.createProfile(id, name, style, choice.toUShort())
+        Profile(id, name.trim(), null, avatarStyle = style, avatarChoice = choice)
     }
     override suspend fun renameProfile(id: String, name: String, pin: String) = withContext(Dispatchers.IO) {
         try { engine.renameProfile(id, name, pin) }

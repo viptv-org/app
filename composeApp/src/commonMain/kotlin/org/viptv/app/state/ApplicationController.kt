@@ -137,6 +137,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var sourcesScrolled = false
     internal var sourcesStartPlayback = false
     internal var sourcesManualSelection = false
+    internal var playerSourcesJob: Job? = null
     internal var pairingJob: Job? = null
     internal var vodMatchesJob: Job? = null
     internal var vodMatchesRequest = 0L
@@ -148,6 +149,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var startupBuffered: Float? = null
     internal var presentedPlayback: PresentedPlayback? = null
     internal var fallbackJob: Job? = null
+    internal var playingDetailJob: Job? = null
+    internal var downloadGraceJob: Job? = null
     internal var startDeadlineJob: Job? = null
     internal var declaredFailure: DeclaredPlaybackFailure? = null
     internal var playbackFailureReporter: ((PlaybackFailureRecord) -> Unit)? = null
@@ -182,6 +185,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var discoveryMediaTypesVersion = 0L
     internal val mutationJobs = mutableMapOf<MutationTarget, Job>()
     internal val mutationRetries = mutableMapOf<MutationTarget, MutationRetry>()
+    internal val signedOutDevices = mutableSetOf<String>()
     internal var householdPinAction: (suspend () -> Unit)? = null
     internal var crashReportChecked = false
     internal var startupDatabase: String? = null
@@ -209,12 +213,13 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
         task.invokeOnCompletion { settle(current) }
     }
 
-    internal fun run(operation: suspend () -> Unit) {
+    // The operation starts on a later dispatch, so whatever the next frame must draw goes in `pending`.
+    internal fun run(pending: (ApplicationState) -> ApplicationState = { it }, operation: suspend () -> Unit) {
         detailPagingJob?.cancel(); detailPagingJob = null
         val claimed = synchronized(runGate) {
             val prior = job
             val current = ++generation
-            updateState { it.copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
+            updateState { pending(it).copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
             val started = scope.launch(start = CoroutineStart.LAZY) {
                 try { prior?.join(); operation() }
                 catch (e: CancellationException) { throw e }

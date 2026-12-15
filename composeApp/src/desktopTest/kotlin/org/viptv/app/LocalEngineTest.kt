@@ -22,7 +22,7 @@ class LocalEngineTest {
         try {
             val path = directory.resolve("local.sqlite").toString()
             val secrets=MemorySecrets()
-            LocalEngine(path, secrets).use { engine -> engine.createProfile("second", "Second") }
+            LocalEngine(path, secrets).use { engine -> engine.createProfile("second", "Second", null, null) }
             LocalEngine(path, secrets).use { engine ->
                 val profiles = Json.decodeFromString<List<ProfileConfiguration>>(engine.profiles())
                 assertEquals(setOf("default", "second"), profiles.map { it.scope.profile_id }.toSet())
@@ -57,7 +57,7 @@ class LocalEngineTest {
         try {
             storeWithoutSeededAddons(path, MemorySecrets())
             LocalEngine(path,MemorySecrets()).use { engine ->
-                engine.createProfile("second","Second")
+                engine.createProfile("second","Second", null, null)
                 engine.recordProgress("default",engine.revision("default"),card,30_000uL,100_000uL)
                 val home=Json.parseToJsonElement(engine.home("default")).jsonObject
                 assertEquals("Continue Watching",home.getValue("rows").jsonArray.single().jsonObject.getValue("title").jsonPrimitive.content)

@@ -88,6 +88,7 @@ class UiTimeoutClockScanTest {
     private val dispatcherTime = setOf(
         "ArtFailure.kt: delay(ART_RETRY_MILLIS * (attempts + 1))",
         "AutomaticEpisodes.kt: delay(150)",
+        "AccountDevicesScreen.kt: delay(30_000)",
         "CalendarScreen.kt: delay(CALENDAR_TICK_MILLIS)",
         "LibraryRoute.kt: delay(maxOf(wait, (4000L shl attempt).coerceAtMost(30_000L)).coerceIn(2_000L, 30_000L))",
         "LiveRoute.kt: delay(15_000)",

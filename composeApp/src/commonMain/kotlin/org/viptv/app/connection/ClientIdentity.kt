@@ -24,11 +24,14 @@ internal expect fun defaultClientPlatform(): ClientPlatform
 
 object ViptvClientIdentity {
     private val identity = atomic<String?>(null)
+    private val installed = atomic<ClientPlatform?>(null)
     private val origins = atomic(emptySet<String>())
 
     val value: String get() = identity.value ?: clientIdentity(defaultClientPlatform(), VIPTV_VERSION)
+    val platform: ClientPlatform get() = installed.value ?: defaultClientPlatform()
 
     fun install(platform: ClientPlatform, version: String) {
+        installed.value = platform
         identity.value = clientIdentity(platform, version)
     }
 
@@ -38,6 +41,8 @@ object ViptvClientIdentity {
     }
 
     fun headerFor(url: String): String? = originKey(url)?.takeIf { it in origins.value }?.let { value }
+
+    fun servesFromViptv(url: String): Boolean = originKey(url)?.let { it in origins.value } == true
 }
 
 internal fun clientIdentity(platform: ClientPlatform, version: String): String {

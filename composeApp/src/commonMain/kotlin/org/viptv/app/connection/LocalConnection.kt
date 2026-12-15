@@ -15,6 +15,8 @@ import org.viptv.engine.wire.HomeSnapshot
 
 interface LocalConnection : AutoCloseable {
     suspend fun createProfile(name: String): Profile
+    suspend fun createProfile(name: String, style: String, choice: Int): Profile =
+        createProfile(name).also { setProfileAvatar(it.id, style, choice, "") }
     suspend fun renameProfile(id: String, name: String, pin: String)
     suspend fun setProfileAvatar(id: String, style: String, choice: Int, pin: String)
     suspend fun deleteProfile(id: String, pin: String)

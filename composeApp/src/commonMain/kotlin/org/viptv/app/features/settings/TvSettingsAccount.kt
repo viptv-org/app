@@ -35,7 +35,7 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
             TvAccountValue("Username", "@${info.username}", scale)
             TvAccountValue("Role", if (info.role == "owner") "Owner" else "Member", scale)
             if (openDevicesOrDashboard != null) TvSettingsRow("Devices & sessions", scale = scale,
-                value = info.devices?.let { "$it devices" } ?: if (openDevices != null) "Read only" else "Manage on the web",
+                value = info.devices?.let { "$it devices" } ?: if (openDevices != null) null else "Manage on the web",
                 requester = if (devicesFirst) initial else null, left = sidebar, activate = openDevicesOrDashboard)
         } else {
             Text(if (busy) "Loading account information…" else "Account information is unavailable.",

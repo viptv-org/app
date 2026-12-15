@@ -56,7 +56,7 @@ class SourceIntegrationRecoveryTest {
             assertSame(remote, controller.connection)
             assertEquals(Screen.Settings, controller.state.value.screen)
             assertEquals(retained, controller.state.value.sourceIntegrations)
-            assertEquals("This action is not available for this profile.", controller.state.value.sourceIntegrationError)
+            assertEquals("This request could not be completed. Try again.", controller.state.value.sourceIntegrationError)
             assertNull(controller.state.value.error)
         } finally { remote.close() }
     }

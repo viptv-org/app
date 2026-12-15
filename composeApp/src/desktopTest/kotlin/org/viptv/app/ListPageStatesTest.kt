@@ -139,8 +139,8 @@ class ListPageStatesTest {
             TvLibraryScreen(emptyList(), available = true, open = {}, home = {}, snapshot = page(answered = false), busy = true)
         }
         try {
-            assertFalse(texts(library).any { it.contains(myListEmpty) }, "TV has no skeleton, and no empty state either while it loads")
-            assertEquals(0, skeleton(library))
+            assertFalse(texts(library).any { it.contains(myListEmpty) }, "no empty state while it loads")
+            assertTrue(skeleton(library) > 0, "the poster grid loads behind its skeleton")
         } finally { library.close() }
 
         val days = listOf(CalendarDay("d1", "Mon", "11", "Today", "Mon 11 Nov"))
@@ -149,7 +149,7 @@ class ListPageStatesTest {
         }
         try {
             assertFalse(texts(calendar).any { it.contains(calendarEmpty) })
-            assertEquals(0, skeleton(calendar))
+            assertTrue(skeleton(calendar) > 0, "the release rows load behind their skeleton")
         } finally { calendar.close() }
     }
 }

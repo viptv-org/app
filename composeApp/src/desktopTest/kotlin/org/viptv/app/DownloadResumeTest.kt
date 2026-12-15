@@ -236,15 +236,18 @@ class DownloadResumeTest {
         assertTrue(seen.none { it.path == "/api/resume" || it.path.endsWith("/history") })
     }
 
-    @Test fun aDownloadResumedFromDetailsReturnsToDetailsAndDetailsBackStillLeaves() = scenario {
+    @Test fun aDownloadResumedFromDetailsReturnsThroughThePickerToDetailsAndDetailsBackStillLeaves() = scenario {
         val show = Card(series, provider_id = "catalog", title = "Show", badges = emptyList())
         controller.mutable.value = controller.state.value.copy(screen = Screen.Details, detail = DetailSnapshot(show, episodes = listOf(episode)),
             detailReturnScreen = Screen.Home, navBack = listOf(BackEntry(Screen.Home)))
         controller.playTitle(episode)
+        assertEquals(Screen.Sources, controller.state.value.screen, "the downloaded copy is offered in the picker first")
         withTimeout(5_000) { controller.state.first { it.playback != null && it.screen == Screen.Player } }
         assertEquals(Screen.Home, controller.state.value.detailReturnScreen, "playing a download never makes Details its own return")
         controller.navigateBack()
-        assertEquals(Screen.Details, controller.state.value.screen, "Back from the player returns to Details")
+        assertEquals(Screen.Sources, controller.state.value.screen, "Back from the player returns to the picker")
+        controller.navigateBack()
+        assertEquals(Screen.Details, controller.state.value.screen, "Back from the picker returns to Details")
         controller.navigateBack()
         assertEquals(Screen.Home, controller.state.value.screen, "Back from Details leaves Details")
     }

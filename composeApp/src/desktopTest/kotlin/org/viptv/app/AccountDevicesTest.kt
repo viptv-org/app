@@ -87,7 +87,7 @@ class AccountDevicesTest {
                 accountDevices = kotlinx.serialization.json.Json.decodeFromString<AccountDevices>(accountFixture))
             controller.refreshAccountDevices(); controller.job?.join()
             assertNull(controller.state.value.accountDevices)
-            assertEquals("This action is not available for this profile.", controller.state.value.error)
+            assertEquals("This request could not be completed. Try again.", controller.state.value.error)
             assertFalse(controller.state.value.devicesRetryable, "A refusal is never offered a retry")
         } finally { scope.cancel(); remote.close() }
     }
@@ -107,10 +107,11 @@ class AccountDevicesTest {
         } finally { scope.cancel(); remote.close() }
     }
 
-    @Test fun signingOutOneDeviceReconcilesThatRowWithoutRefetchingTheAccount(): Unit = runBlocking {
+    @Test fun signingOutOneDeviceRemovesTheRowAndAStaleRefreshNeverBringsItBack(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var requests = 0
         val remote = RemoteConnection("https://watch.example",store,HttpClient(MockEngine { request ->
+            if (request.method == HttpMethod.Get) return@MockEngine respond(accountFixture,headers = headersOf(HttpHeaders.ContentType,"application/json"))
             requests++
             assertEquals("/api/account/devices/other-family",request.url.encodedPath)
             assertEquals(HttpMethod.Delete,request.method)

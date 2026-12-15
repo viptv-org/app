@@ -12,7 +12,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,6 +30,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.MediaMetadata
+import org.viptv.app.components.hasMediaMetadata
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.saveActionLabel
@@ -52,22 +56,41 @@ private val PhoneHeroMetaLine = 19.dp
 @Composable
 internal fun PhoneDetailHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit = {}, saved: Boolean = false,
     resumeEpisode: Card? = null, sourcePreview: DetailSourcePreview? = null, chooseSource: (Card) -> Unit = play,
-    playFromStart: ((Card) -> Unit)? = null, downloadEpisodes: List<Card> = emptyList(), downloadSeason: Long? = null) {
-    val art = (card.landscape ?: card.poster)?.takeIf { it.isNotBlank() }
-    Column(verticalArrangement = Arrangement.spacedBy((-60).dp)) {
-        Box(Modifier.fillMaxWidth().height(PhoneHeroArt)) {
-            if (art != null) {
-                BufferedArtwork(art, Modifier.fillMaxSize())
+    playFromStart: ((Card) -> Unit)? = null, downloadEpisodes: List<Card> = emptyList(), downloadSeason: Long? = null,
+    busy: Boolean = false) {
+    val landscape = card.landscape?.takeIf { it.isNotBlank() }
+    val poster = card.poster?.takeIf { it.isNotBlank() }
+    val posterOnly = landscape == null && poster != null
+    val overlapHeader = landscape != null || (poster == null && busy)
+    val hasMetadata = card.hasMediaMetadata(kindFirst = true)
+    Column(verticalArrangement = Arrangement.spacedBy(if (overlapHeader) (-60).dp else 16.dp)) {
+        when {
+            landscape != null -> Box(Modifier.fillMaxWidth().height(PhoneHeroArt)) {
+                BufferedArtwork(landscape, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Scrim.phoneDetailArt))
-            } else Box(Modifier.fillMaxSize().background(Palette.raised))
+            }
+            posterOnly -> Box(Modifier.fillMaxWidth().height(264.dp)) {
+                AsyncImage(poster, null, Modifier.fillMaxSize().blur(40.dp), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Scrim.phoneDetailArt))
+                Box(Modifier.align(Alignment.BottomCenter).padding(top = 60.dp, bottom = 12.dp)
+                    .height(192.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Palette.surface)) {
+                    BufferedArtwork(poster, Modifier.fillMaxSize())
+                }
+            }
+            busy -> Box(Modifier.fillMaxWidth().height(PhoneHeroArt).background(Palette.raised))
+            else -> Spacer(Modifier.height(60.dp))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            val titleArea = Modifier.heightIn(min = PhoneHeroHeader)
+            val titleArea = if (busy || card.logo != null) Modifier.heightIn(min = PhoneHeroHeader) else Modifier
             TitleLogo(card.logo, card.title, Modifier.fillMaxWidth().then(titleArea),
                 logoModifier = Modifier.width(240.dp).height(PhoneHeroHeader)) {
                 Text(card.title, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
             }
-            Box(Modifier.fillMaxWidth().heightIn(min = PhoneHeroMetaLine)) { MediaMetadata(card, fontSize = 13f, lineHeight = 19f, kindFirst = true) }
+            if (hasMetadata || busy) {
+                Box(Modifier.fillMaxWidth().then(if (busy) Modifier.heightIn(min = PhoneHeroMetaLine) else Modifier)) {
+                    MediaMetadata(card, fontSize = 13f, lineHeight = 19f, kindFirst = true)
+                }
+            }
             val actions = rememberDetailHeroActionModel(
                 card = card,
                 resumeEpisode = resumeEpisode,
@@ -91,7 +114,7 @@ internal fun PhoneDetailHero(card: Card, play: (Card) -> Unit, save: (Card) -> U
                 centeredWithoutRemaining = true,
             )
             HeroRestart(actions, playFromStart, fontSize = 14.sp)
-            DetailSourceSummary(actions.sourcePreview, open = { chooseSource(actions.playTarget) })
+            if (!actions.directPlay) DetailSourceSummary(actions.sourcePreview, open = { chooseSource(actions.playTarget) })
             val mutationTarget = saveTarget(card)
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
