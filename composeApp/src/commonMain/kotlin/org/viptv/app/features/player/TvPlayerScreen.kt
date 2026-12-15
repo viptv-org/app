@@ -188,7 +188,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             opening ->
                 StartupProgressScreen(startup, title,
                     artWidth = 640.dp * scale, artMaxHeight = 420.dp * scale,
-                    titleSize = (44 * scale).sp, statusSize = (30 * scale).sp, statusGap = 56.dp * scale, reduceMotion = reduceMotion, backdrop = true)
+                    titleSize = (44 * scale).sp, statusSize = (30 * scale).sp, statusGap = 56.dp * scale, reduceMotion = reduceMotion, backdrop = true, cancelHint = true)
             state.buffering && !state.hasPresented -> TvPlayerBuffer(title, extras, scale)
             state.showNext && extras.nextEpisode != null -> {
                 val next = extras.nextEpisode
