@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.rememberPageListState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -200,7 +201,7 @@ internal fun PhoneLiveScreen(
         }
     }
     val showChipRow = chips.isNotEmpty() || hasSources || organizeForBar != null
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState()
     val horizontalScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
@@ -417,7 +418,7 @@ private fun PhoneLiveChipRow(
     gutter: Dp,
 ) {
     val presentation = if (LocalPointerHover.current) SelectPresentation.Popover else SelectPresentation.Sheet
-    val rowState = rememberLazyListState()
+    val rowState = rememberPageListState()
     val selectedIndex = chips.indexOfFirst { it.selected }
     LaunchedEffect(selectedIndex, chips.size) {
         if (selectedIndex >= 0 && rowState.layoutInfo.visibleItemsInfo.none { it.index == selectedIndex }) {
