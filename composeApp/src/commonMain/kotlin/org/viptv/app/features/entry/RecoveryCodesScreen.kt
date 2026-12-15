@@ -26,8 +26,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Copy
+import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.Brand
+import org.viptv.app.components.FileSaveAction
+import org.viptv.app.components.SAVE_AS_FILE_LABEL
+import org.viptv.app.components.rememberRecoveryCodeSave
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusScroll
 import org.viptv.app.components.pointerToggleable
@@ -42,7 +46,7 @@ internal const val NEW_ACCOUNT_RECOVERY = "You need this code to get back into y
 
 @Composable
 internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String?, proceed: () -> Unit, signIn: () -> Unit,
-    television: Boolean = false) {
+    television: Boolean = false, server: String? = null) {
     var saved by remember(kit) { mutableStateOf(false) }
     if (television) { TvRecoveryCodes(kit, busy, error, saved, { saved = it }, proceed, signIn); return }
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), contentAlignment = Alignment.Center) {
@@ -65,6 +69,7 @@ internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String
                     }
                 }
             }
+            rememberRecoveryCodeSave(kit?.codes, server)?.let { saveFile -> SaveRecoveryCodeFile(saveFile) }
             if (kit?.recovered == true) Text("This code is shown only now. VIPTV does not save a copy on this device.", color = Palette.secondary)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(saved, { saved = it }, enabled = !busy)
@@ -154,5 +159,14 @@ private fun TvRecoveryCheckbox(checked: Boolean, enabled: Boolean, scale: Float,
             if (checked) Icon(Lucide.Check, null, Modifier.size(20.dp * scale), tint = if (focused) Palette.text else Palette.background)
         }
         Text("I saved my recovery code", color = ink, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+internal fun SaveRecoveryCodeFile(action: FileSaveAction) {
+    TextButton(action.save, enabled = !action.saving) {
+        Icon(Lucide.Download, null, Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(SAVE_AS_FILE_LABEL)
     }
 }

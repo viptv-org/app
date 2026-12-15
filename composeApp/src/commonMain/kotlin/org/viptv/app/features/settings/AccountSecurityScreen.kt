@@ -62,7 +62,7 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
     actions: AccountSecurityActions?, compact: Boolean = false, layout: SettingsLayout = if (compact) SettingsLayout.Phone else SettingsLayout.Desktop,
     passkeys: PasskeySettingsModel? = null, confirmations: AccountConfirmations = remember { AccountConfirmations() }) {
     LaunchedEffect(Unit) { load() }
-    LaunchedEffect(passkeys) { passkeys?.load() }
+    LaunchedEffect(passkeys) { passkeys?.load(); passkeys?.returnFromRecovery(made = true) }
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<AccountEditor?>(null) }
     var confirmingRecovery by remember { mutableStateOf(false) }
@@ -119,7 +119,8 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
             saved = { editing = null; actions.usernameSaved(it) }, cancel = { editing = null })
         null -> Unit
     }
-    if (confirmingRecovery) AlertDialog(onDismissRequest = { confirmingRecovery = false }, containerColor = Palette.surface,
+    val cancelRecovery = { confirmingRecovery = false; passkeys?.returnFromRecovery() }
+    if (confirmingRecovery) AlertDialog(onDismissRequest = cancelRecovery, containerColor = Palette.surface,
         modifier = Modifier.widthIn(max = 460.dp),
         title = { Text(newRecoveryCodeTitle) }, text = { Text(newRecoveryCodeBody) },
         confirmButton = { TextButton({
@@ -129,14 +130,14 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
                 scope.launch {
                     try { actions.recoveryCodeMade(confirmations.run("Make a new recovery code") { actions.makeRecoveryCode() }) }
                     catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: AccountConfirmationCancelled) { }
-                    catch (_: Exception) { recoveryFailure = newRecoveryCodeFailed }
+                    catch (_: AccountConfirmationCancelled) { passkeys?.returnFromRecovery() }
+                    catch (_: Exception) { recoveryFailure = newRecoveryCodeFailed; passkeys?.returnFromRecovery() }
                     finally { makingRecovery = false }
                 }
             }
         }) { Text("Make new code") } },
-        dismissButton = { TextButton({ confirmingRecovery = false }) { Text("Cancel") } })
-    passkeys?.let { PasskeyDialogs(it) }
+        dismissButton = { TextButton(cancelRecovery) { Text("Cancel") } })
+    passkeys?.let { model -> PasskeyDialogs(model, makeRecoveryCode = { recoveryFailure = null; confirmingRecovery = true }.takeUnless { stepUpBlocked }) }
     AccountConfirmationDialogs(confirmations, security?.totpEnabled == true, passkeyOnly, passkeyCount, actions)
 }
 

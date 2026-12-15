@@ -276,7 +276,8 @@ fun App(
                             offerAutofill = { controller.offerPasskeyAutofill(passkeyOrigin, authenticator) },
                             stopAutofill = { controller.stopPasskeyAutofill(authenticator) })
                     })
-                Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television)
+                Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television,
+                    server = controller.connection?.origin)
                 Screen.Profiles -> Box(Modifier.fillMaxSize()) {
                     val setup = state.profileSetup
                     if (setup != null) {

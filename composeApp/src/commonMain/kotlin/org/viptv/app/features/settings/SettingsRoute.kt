@@ -172,7 +172,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             passkeys = passkeyModel, confirmations = confirmations) }),
         accountNote = accountSecurityNote(state.accountIdentity ?: state.accountDevices?.account),
         recoveryCode = state.newRecoveryCode?.let { code -> @Composable { pageCompact: Boolean ->
-            NewRecoveryCodeScreen(code, pageCompact, controller::newRecoveryCodeSaved, controller::leaveNewRecoveryCode) } },
+            NewRecoveryCodeScreen(code, pageCompact, controller::newRecoveryCodeSaved, controller::leaveNewRecoveryCode,
+                server = controller.connection?.origin) } },
         recoveryCodeBack = controller::leaveNewRecoveryCode,
         sourceIntegrations = { first, sidebar, scale ->
             val profileName = state.profiles.find { it.id == state.selectedProfile }?.name

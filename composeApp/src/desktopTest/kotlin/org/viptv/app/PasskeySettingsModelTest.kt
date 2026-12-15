@@ -153,6 +153,35 @@ class PasskeySettingsModelTest {
         assertEquals(listOf("password-login:false", "step-up:passkey", "password-login:false"), account.calls)
     }
 
+    @Test fun makingANewRecoveryCodeLeavesTheTurnOnDialogAndReturnsToIt() {
+        val account = FakeAccount(security(recovery = false))
+        val model = model(account)
+        assertFalse(model.leaveTurnOnForRecovery(), "nothing to leave while the dialog is closed")
+        model.returnFromRecovery()
+        assertFalse(model.turningOn, "a return without a leave opens nothing")
+        account.current = security()
+        model.load()
+        model.requestSwitch()
+        assertTrue(model.leaveTurnOnForRecovery())
+        assertFalse(model.turningOn)
+        model.returnFromRecovery()
+        assertTrue(model.turningOn, "a cancelled recovery flow comes back to the dialog")
+        model.closeSwitch()
+        account.current = security(recovery = false)
+        model.load()
+        model.requestSwitch()
+        assertFalse(model.turningOn, "the switch is blocked without a recovery code")
+        account.current = security()
+        model.load()
+        model.requestSwitch()
+        assertTrue(model.leaveTurnOnForRecovery())
+        model.returnFromRecovery(made = true)
+        assertTrue(model.turningOn)
+        assertTrue(model.security!!.recoveryCodeSet)
+        model.returnFromRecovery(made = true)
+        assertEquals(emptyList(), account.calls, "the link itself writes nothing")
+    }
+
     @Test fun turningPasswordSignInBackOnNeedsANewPassword() {
         val account = FakeAccount(security(passwordLogin = false)).apply { stepUpMethod = "passkey" }
         val model = model(account)

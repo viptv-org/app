@@ -159,7 +159,7 @@ internal fun PasskeyOnlyRow(model: PasskeySettingsModel) {
 }
 
 @Composable
-internal fun PasskeyDialogs(model: PasskeySettingsModel) {
+internal fun PasskeyDialogs(model: PasskeySettingsModel, makeRecoveryCode: (() -> Unit)? = null) {
     model.naming?.let { passkey ->
         PasskeyNameDialog("Name this passkey", passkey, model, confirm = "Save", dismiss = "Skip")
     }
@@ -188,6 +188,10 @@ internal fun PasskeyDialogs(model: PasskeySettingsModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(saved, { saved = it }, enabled = !busy)
                     Text("I have my recovery code saved")
+                }
+                if (makeRecoveryCode != null) TextButton({ if (model.leaveTurnOnForRecovery()) makeRecoveryCode() }, enabled = !busy,
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)) {
+                    Text(PasskeyCopy.makeNewRecoveryCode, color = Palette.accent, fontWeight = FontWeight.SemiBold)
                 }
                 model.dialogError?.let { Text(it, color = Palette.danger) }
             } },

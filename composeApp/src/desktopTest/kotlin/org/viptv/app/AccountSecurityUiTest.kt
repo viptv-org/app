@@ -346,14 +346,35 @@ class AccountSecurityUiTest {
         }
     }
 
-    private fun ui(fake: Fake, width: Int = 390, keys: PasskeyAccount? = null, block: (Ui) -> Unit) {
+    @Test fun theTurnOnDialogLinksToANewRecoveryCodeAndComesBack() {
+        val keys = Keys(PasskeySecurity(listOf(AccountPasskey("a", "Laptop", created_at = 100)), passwordLogin = true, recoveryCodeSet = true))
+        val fake = Fake(owner, passkey = true)
+        val shown = mutableStateOf(true)
+        ui(fake, width = 1280, keys = keys, shown = shown) { ui ->
+            ui.click("Passkey-only sign-in")
+            ui.click("Make a new recovery code")
+            assertTrue(ui.has("Make a new recovery code?"), "the link opens the recovery flow in the same frame")
+            assertFalse(ui.has("Turn on passkey-only sign-in?"))
+            ui.click("Cancel")
+            assertTrue(ui.has("Turn on passkey-only sign-in?"), "cancelling returns to the dialog")
+            ui.click("Make a new recovery code"); ui.click("Make new code")
+            ui.await("the new code") { fake.madeKit != null }
+            shown.value = false; ui.frames()
+            assertFalse(ui.has("Turn on passkey-only sign-in?"), "the dialog stays closed while the code is shown")
+            shown.value = true; ui.frames()
+            assertTrue(ui.has("Turn on passkey-only sign-in?"), "back on the page the dialog opens again")
+            assertTrue(keys.calls.isEmpty(), "nothing was turned on")
+        }
+    }
+
+    private fun ui(fake: Fake, width: Int = 390, keys: PasskeyAccount? = null, shown: State<Boolean> = mutableStateOf(true), block: (Ui) -> Unit) {
         val confirmations = AccountConfirmations()
         val model = keys?.let { PasskeySettingsModel(it, Browser(), CoroutineScope(Dispatchers.Unconfined + Job()), confirmations) }
         val scene = ImageComposeScene(width, 1400, Density(1f)) {
             var identity by remember { mutableStateOf(fake.identity) }
             LaunchedEffect(fake.savedIdentity) { identity = fake.identity }
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                AccountSecurityScreen(identity, false, null, {}, fake.actions, compact = width < 640, passkeys = model, confirmations = confirmations)
+                if (shown.value) AccountSecurityScreen(identity, false, null, {}, fake.actions, compact = width < 640, passkeys = model, confirmations = confirmations)
             } }
         }
         try { val ui = Ui(scene); ui.frames(); block(ui) } finally { scene.close() }
