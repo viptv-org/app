@@ -379,15 +379,19 @@ fun App(
                             else -> Column(Modifier.padding(32.dp)) { Text(current.name, style = MaterialTheme.typography.headlineLarge) }
                         }
                         }
+                        val overlaySourcesOverBackdrop = state.screen == Screen.Sources && state.sourceReturnScreen != Screen.Details
                         if (television) {
-                            pageArea(state.screen)
+                            Box(Modifier.fillMaxSize()) {
+                                pageArea(if (overlaySourcesOverBackdrop) detailBackdrop(state.sourceReturnScreen) else state.screen)
+                                if (overlaySourcesOverBackdrop)
+                                    DetailsAndSources(state.screen, state, controller, television, tablet, browser = false)
+                            }
                         } else {
-                            val overlaySourcesOverBackdrop = state.screen == Screen.Sources && state.sourceReturnScreen != Screen.Details
                             val page = when {
-                                browser && (state.screen == Screen.Details || state.screen == Screen.Sources) ->
-                                    detailBackdrop(state.detailReturnScreen)
                                 overlaySourcesOverBackdrop ->
                                     detailBackdrop(state.sourceReturnScreen)
+                                browser && (state.screen == Screen.Details || state.screen == Screen.Sources) ->
+                                    detailBackdrop(state.detailReturnScreen)
                                 state.screen == Screen.Sources -> Screen.Details
                                 else -> state.screen
                             }
