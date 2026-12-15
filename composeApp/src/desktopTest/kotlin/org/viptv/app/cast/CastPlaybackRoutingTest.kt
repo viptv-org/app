@@ -138,6 +138,7 @@ class CastPlaybackRoutingTest {
             sourceTitle = movie, sources = listOf(stream), preferences = PreferencesSnapshot(preferences = ProfilePreferences()))
         val sender = Sender()
         controller.cast.attach(sender, defaultReceiver = defaultReceiver)
+        until("connected") { controller.cast.state.value.connected }
         if (!defaultReceiver) {
             until("hello") { sender.sent.isNotEmpty() }
             sender.events.emit(CastEvent.Facts(defaultReceiverFacts))
