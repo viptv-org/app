@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,10 +27,12 @@ import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.theme.LocalTvTextScale
 import org.viptv.app.theme.Palette
 
 internal val TvGuidePlaying = Color(0xFF9AC7FF)
-internal val LiveGuideChannelWidth = 276.dp
+private val LiveGuideChannelWidth = 276.dp
+private val LiveGuideCompactChannelWidth = 216.dp
 internal val LiveGuideRowHeight = 60.dp
 internal val LiveGuideRowGap = 6.dp
 internal val LiveGuideColumnGap = 8.dp
@@ -56,6 +59,26 @@ internal class LiveGuideType(
 
 internal val LocalLiveGuideType = staticCompositionLocalOf { LiveGuideType.Web }
 
+@Immutable
+internal class LiveGuideMetrics(growth: Float, monogramGrowth: Float) {
+    val channelWidth: Dp = LiveGuideChannelWidth * growth
+    val compactChannelWidth: Dp = LiveGuideCompactChannelWidth * growth
+    val cellPadding: Dp = 10.dp * growth
+    val numberWidth: Dp = 28.dp * growth
+    val logoWidth: Dp = 44.dp * monogramGrowth
+    val logoHeight: Dp = 32.dp * monogramGrowth
+    val star: Dp = 14.dp * growth
+}
+
+internal val liveGuideMetrics: LiveGuideMetrics
+    @Composable get() {
+        val type = LocalLiveGuideType.current
+        val textScale = LocalTvTextScale.current
+        return remember(type, textScale) {
+            LiveGuideMetrics(type.name.value / LiveGuideType.Web.name.value * textScale, type.monogram.value / LiveGuideType.Web.monogram.value * textScale)
+        }
+    }
+
 internal enum class LiveGuideMark { None, Ringed, Lit }
 
 @Composable
@@ -79,7 +102,8 @@ internal fun LiveGuideHeader(start: Int, unit: Dp, channelWidth: Dp, modifier: M
 }
 
 @Composable
-internal fun LiveGuideLogo(channel: LiveChannel, width: Dp = 44.dp, height: Dp = 32.dp, monogram: TextUnit = LocalLiveGuideType.current.monogram, fill: Color = Palette.raised) {
+internal fun LiveGuideLogo(channel: LiveChannel, width: Dp = liveGuideMetrics.logoWidth, height: Dp = liveGuideMetrics.logoHeight,
+    monogram: TextUnit = LocalLiveGuideType.current.monogram, fill: Color = Palette.raised) {
     Box(Modifier.size(width, height).clip(RoundedCornerShape(6.dp)).background(fill), contentAlignment = Alignment.Center) {
         val art = channel.card.logo ?: channel.card.landscape ?: channel.card.poster
         if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
@@ -90,13 +114,15 @@ internal fun LiveGuideLogo(channel: LiveChannel, width: Dp = 44.dp, height: Dp =
 
 @Composable
 internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, modifier: Modifier = Modifier, playing: Boolean = false,
-    numberWidth: Dp = 28.dp, width: Dp = LiveGuideChannelWidth, onClick: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+    numberWidth: Dp = liveGuideMetrics.numberWidth, width: Dp = liveGuideMetrics.channelWidth, onClick: () -> Unit,
+    trailing: @Composable RowScope.() -> Unit = {}) {
     val lit = mark == LiveGuideMark.Lit
     val type = LocalLiveGuideType.current
+    val metrics = liveGuideMetrics
     OwnFocusTreatment {
         Row(modifier.width(width).height(LiveGuideRowHeight).guideTile(mark, Palette.surface)
-            .pointerClickable(shape = TileShape, onClick = onClick).padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            .pointerClickable(shape = TileShape, onClick = onClick).padding(horizontal = metrics.cellPadding),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.cellPadding)) {
             channel.number?.let {
                 Text(it, Modifier.widthIn(min = numberWidth), fontSize = type.number, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
                     color = when { playing -> if (lit) Color(0xFF1F5FA8) else TvGuidePlaying; lit -> LitSecondary; else -> Palette.secondary })
@@ -110,7 +136,7 @@ internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, mod
                     Text(cat, fontSize = type.meta, lineHeight = type.metaLine, color = if (lit) LitSecondary else Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (channel.favorite) FavouriteStar(true, 14.dp, if (lit) Palette.background else Palette.text)
+            if (channel.favorite) FavouriteStar(true, metrics.star, if (lit) Palette.background else Palette.text)
             trailing()
         }
     }
