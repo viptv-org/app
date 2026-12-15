@@ -163,7 +163,7 @@ private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, p
         sourcePreview = sourcePreview,
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-<<<<<<< HEAD
+        val compact = maxWidth < 480.dp
         val heroHeight = maxOf(260.dp, maxWidth * (8.2f / 16f))
         val art = card.landscape ?: card.poster
         val context = coil3.compose.LocalPlatformContext.current
@@ -172,17 +172,10 @@ private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, p
             coil3.request.ImageRequest.Builder(context).data(org.viptv.app.images.sizedArtwork(art, widthPx, heightPx))
                 .priority(org.viptv.app.images.ImagePriority.Hero).build()
         }
-        Box(Modifier.fillMaxWidth().height(heroHeight)) {
-            AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Scrim.webDetailHero))
-            Column(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-=======
-        val compact = maxWidth < 480.dp
-        Box(Modifier.fillMaxWidth().heightIn(min = maxOf(260.dp, maxWidth * (8.2f / 16f)))) {
-            AsyncImage(card.landscape ?: card.poster, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
+            AsyncImage(request, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             Box(Modifier.matchParentSize().background(Scrim.webDetailHero))
             Column(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, top = 64.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
->>>>>>> origin/edge
                 TitleLogo(card.logo, card.title, logoModifier = Modifier.widthIn(max = 340.dp).fillMaxWidth().height(96.dp)) {
                     Text(card.title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                 }

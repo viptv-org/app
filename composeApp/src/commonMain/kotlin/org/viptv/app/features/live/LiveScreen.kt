@@ -40,27 +40,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
     chooseSources: ((LiveChannel) -> Unit)? = null, group: String? = null) {
     val restore = rememberPageRestore("live")
-<<<<<<< HEAD
-    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, group = group, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary); return }
-    var fullGuide by remember { mutableStateOf(false) }
-    var category by rememberLiveCategory(groupChanged != null, group, selectedSource)
-    var selected by remember { mutableStateOf(channels.firstOrNull()) }
-    var selectedProgram by remember { mutableStateOf<LiveProgram?>(null) }
-    val draft = searchChanged?.let { rememberLiveSearchDraft(search, it) }
-    val typing = draft?.typing == true
-    val visible = channels.filter { (!favoritesOnly || it.favorite) && (groupChanged != null || category == AllGroups || (it.groupId ?: it.category) == category) && draft?.matches(it) != false }
-    val entrance = rememberListEntrance(visible.isNotEmpty())
-    LaunchedEffect(category, favoritesOnly, channels) {
-        selected = visible.find { it.id == selected?.id && it.connectionId == selected?.connectionId } ?: visible.firstOrNull()
-        selectedProgram = selected?.programs?.find { it.id == selectedProgram?.id } ?: selected?.current(now)
-    }
-    LaunchedEffect(selected?.id) { selected?.let(guideRequested) }
-    val channelList = rememberPageListState()
-    val anchored = restore.anchor(visible.size) { visible[it].key() }
-    AutomaticPage(visible.size, busy, more) { channelList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-=======
     if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, group = group, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, statusNotice = statusNotice, noticeRetry = noticeRetry, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary, chooseSources = chooseSources); return }
->>>>>>> origin/edge
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp || maxHeight < 500.dp
         if (phone) {
