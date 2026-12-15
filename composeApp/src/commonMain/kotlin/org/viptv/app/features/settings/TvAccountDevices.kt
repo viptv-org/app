@@ -30,7 +30,7 @@ private val TvRowFill = Color(0xFF191919)
 @Composable
 internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: String?, load: () -> Unit,
     scale: Float, first: FocusRequester, sidebar: FocusRequester, back: () -> Unit, retryable: Boolean = true,
-    commands: DeviceCommands = DeviceCommands(), legacyManage: Boolean = false) {
+    commands: DeviceCommands = DeviceCommands()) {
     var dialog by remember { mutableStateOf<DeviceDialog?>(null) }
     var returnTo by remember { mutableStateOf<String?>(null) }
     var order by remember { mutableStateOf(emptyList<String>()) }
@@ -39,7 +39,7 @@ internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: S
     val now = rememberDeviceClock()
     val clock24 = remember { is24HourTime() }
     val groups = snapshot?.groups()
-    val permissions = snapshot?.permissions(legacyManage)
+    val permissions = snapshot?.permissions()
     val rows = listOfNotNull(groups?.current) + groups?.others.orEmpty()
     LaunchedEffect(Unit) { load() }
     LaunchedEffect(snapshot) {
