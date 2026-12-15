@@ -13,6 +13,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +82,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
+    val header = remember { CollapsingHeader() }
     var focused by remember(rows) { mutableStateOf(rows.firstOrNull()) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp && !television
@@ -113,13 +122,14 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                 if (index > 0) list.scrollToItem(index)
             }
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = gutter,
-            vertical = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale), verticalArrangement = Arrangement.spacedBy(if (phone) 20.dp else 36.dp * scale)) {
-            if (!phone && !television) Text("Calendar", fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
+        val todayAway = month != 0 || (todayDay != null && selected != todayDay.id)
+        val monthBar = phone && controls && shiftMonth != null && monthLabel != null
+        val pickers: @Composable () -> Unit = {
             if (controls) CalendarControls(type, week, false, scale, categoryChanged, weekChanged,
                 range = days.takeIf { it.isNotEmpty() }?.let { "${it.first().fullDate} – ${it.last().fullDate}" },
                 filter = active, filterChanged = filterChanged, gutter = gutter, phone = phone,
-                month = month, monthLabel = monthLabel, monthChanged = shiftMonth)
+                month = month, monthLabel = monthLabel, monthChanged = shiftMonth, todayAway = todayAway,
+                period = !monthBar, monthArrows = !sideBySideGrid)
             if (days.isNotEmpty() && !sideBySideGrid) CalendarDates(days, rows, selected, phone, scale, gutter,
                 showAll = if (monthly && !phone) ({ selected = null; focused = rows.firstOrNull() }) else null) { day ->
                 selected = day; focused = rows.firstOrNull { it.day == day }
@@ -128,6 +138,13 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                     if (index >= 0) { if (reduceMotion) list.scrollToItem(index) else list.animateScrollToItem(index) }
                 }
             }
+        }
+        Column(Modifier.fillMaxSize().then(if (phone) Modifier.nestedScroll(header) else Modifier).padding(horizontal = gutter,
+            vertical = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 36.dp * scale)) {
+            if (!phone && !television) Text("Calendar", fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
+            if (monthBar) CalendarMonthBar(month, requireNotNull(monthLabel), requireNotNull(shiftMonth), todayAway, gutter)
+            if (phone) Column(Modifier.collapsing(header), verticalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
+            else pickers()
             if (pageState == ListPageState.Failed) {
                 CalendarFailure(error ?: "", retry)
                 return@Column
@@ -171,6 +188,8 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                         choose = { day -> selected = day; focused = rows.firstOrNull { it.day == day } },
                         showAll = { selected = null; focused = rows.firstOrNull() },
                         modifier = Modifier.width(324.dp),
+                        month = month,
+                        shift = shiftMonth,
                     )
                 }
                 if (television && focused != null) Column(Modifier.width(584.dp * scale), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
@@ -201,6 +220,25 @@ private fun CalendarDayHeading(day: CalendarDay, phone: Boolean) {
         }
         Text(day.fullDate, fontSize = if (phone) 12.sp else 13.sp, color = Palette.secondary)
     }
+}
+
+@Stable
+private class CollapsingHeader : NestedScrollConnection {
+    var extent by mutableFloatStateOf(0f)
+    var offset by mutableFloatStateOf(0f)
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        val next = (offset + available.y).coerceIn(-extent, 0f)
+        val used = next - offset
+        offset = next
+        return Offset(0f, used)
+    }
+}
+
+private fun Modifier.collapsing(header: CollapsingHeader) = clipToBounds().layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    header.extent = placeable.height.toFloat()
+    val shown = (placeable.height + header.offset.roundToInt()).coerceIn(0, placeable.height)
+    layout(placeable.width, shown) { placeable.place(0, shown - placeable.height) }
 }
 
 private const val CALENDAR_TICK_MILLIS = 15_000L
