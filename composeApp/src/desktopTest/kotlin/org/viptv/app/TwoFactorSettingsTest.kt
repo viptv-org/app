@@ -24,8 +24,8 @@ class TwoFactorSettingsTest {
         var steppedUp = false
         var verifyReply: Pair<String, HttpStatusCode>? = null
         var totpStatus = HttpStatusCode.OK
-        val requests = mutableListOf<String>()
-        val stepUps = mutableListOf<JsonObject>()
+        val requests = EngineRequests<String>()
+        val stepUps = EngineRequests<JsonObject>()
     }
 
     private fun fail(code: String, status: HttpStatusCode) = respondPair("""{"error":"x","error_code":"$code"}""", status)
@@ -34,12 +34,12 @@ class TwoFactorSettingsTest {
     private fun remote(server: Server) = RemoteConnection("https://watch.example", store, HttpClient(MockEngine { request ->
         val path = request.url.encodedPath
         val text = (request.body as? TextContent)?.text
-        synchronized(server) { server.requests += "${request.method.value} $path" }
+        server.requests += "${request.method.value} $path"
         val (body, status) = when ("${request.method.value} $path") {
             "GET /api/auth/totp" -> """{"enabled":${server.enabled}}""" to server.totpStatus
             "POST /api/auth/step-up" -> {
                 val sent = Json.parseToJsonElement(requireNotNull(text)).jsonObject
-                synchronized(server) { server.stepUps += sent }
+                server.stepUps += sent
                 when {
                     sent["password"]?.jsonPrimitive?.content != "right-password" -> fail("password_incorrect", HttpStatusCode.BadRequest)
                     server.enabled && sent["code"] == null -> fail("totp_required", HttpStatusCode.BadRequest)
@@ -74,8 +74,8 @@ class TwoFactorSettingsTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val connection = remote(server)
         val confirmations = AccountConfirmations()
-        val notices = mutableListOf<String>()
-        try { block(Harness(TwoFactorState(connection, scope, confirmations) { synchronized(notices) { notices += it } }, confirmations, connection, notices)) }
+        val notices = EngineRequests<String>()
+        try { block(Harness(TwoFactorState(connection, scope, confirmations) { notices += it }, confirmations, connection, notices)) }
         finally { scope.cancel(); connection.close() }
     }
 

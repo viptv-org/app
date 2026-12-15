@@ -26,17 +26,17 @@ class TotpSignInTest {
     private val tokens = """{"access_token":"a0","refresh_token":"r0","session_id":"fam"}"""
 
     private class Server(var codeReply: Pair<String, HttpStatusCode>) {
-        val codeBodies = mutableListOf<JsonObject>()
-        val paths = mutableListOf<String>()
+        val codeBodies = EngineRequests<JsonObject>()
+        val paths = EngineRequests<String>()
     }
 
     private fun client(server: Server) = HttpClient(MockEngine { request ->
         val path = request.url.encodedPath
-        synchronized(server) { server.paths += path }
+        server.paths += path
         when (path) {
             "/api/auth/login", "/api/auth/device/login" -> respond(challenge, HttpStatusCode.Unauthorized, json)
             "/api/auth/login/totp" -> {
-                synchronized(server) { server.codeBodies += Json.parseToJsonElement((request.body as TextContent).text).jsonObject }
+                server.codeBodies += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                 respond(server.codeReply.first, server.codeReply.second, json)
             }
             "/api/bootstrap" -> respond(bootstrap, HttpStatusCode.OK, json)
@@ -187,7 +187,7 @@ class TotpSignInTest {
             controller.verifyCode("000000") { wrong.complete(it) }
             assertEquals(CODE_INCORRECT, withTimeout(5_000) { wrong.await() }?.message)
             assertEquals("member", controller.pendingCodeUsername)
-            assertEquals(1, synchronized(server) { server.codeBodies.size }, "a wrong code is sent once, never retried after a refresh")
+            assertEquals(1, server.codeBodies.size, "a wrong code is sent once, never retried after a refresh")
 
             server.codeReply = """{"csrf_token":"c"}""" to HttpStatusCode.OK
             val right = CompletableDeferred<SignInCodeFailure?>()
