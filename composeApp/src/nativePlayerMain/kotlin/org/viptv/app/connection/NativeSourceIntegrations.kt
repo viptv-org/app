@@ -6,7 +6,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
 internal suspend fun NativeLocalConnection.readSourceIntegrationSchemas(profile: String): SourceIntegrationSnapshot =
-    withContext(Dispatchers.IO) { json.decodeFromString(engine.sourceIntegrationSchemas(profile)) }
+    withContext(Dispatchers.IO) { json.decodeProviderModel(engine.sourceIntegrationSchemas(profile)) }
 
 internal suspend fun NativeLocalConnection.saveSourceIntegration(profile: String, revision: Long, plugin: String, configuration: JsonObject) {
     try { withContext(Dispatchers.IO) {
@@ -52,7 +52,7 @@ internal suspend fun NativeLocalConnection.fetchIntegrationSources(profile: Stri
             var after = 0L
             while (true) {
                 val page = withContext(Dispatchers.IO) {
-                    json.decodeFromString<IntegrationSourcePage>(engine.pollIntegrationSources(profile, requireNotNull(jobId), after.toULong()))
+                    json.decodeProviderModel<IntegrationSourcePage>(engine.pollIntegrationSources(profile, requireNotNull(jobId), after.toULong()))
                 }
                 val phaseChanged = phase != page.phase
                 phase = page.phase

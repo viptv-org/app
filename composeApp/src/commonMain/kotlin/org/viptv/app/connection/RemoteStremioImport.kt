@@ -87,7 +87,7 @@ internal class RemoteStremioImport(private val remote: RemoteConnection, private
         val (status, text) = remote.exchange("/api/profiles/${profile.encodeURLPathPart()}/library/details", HttpMethod.Get)
         if (status == 404) return null
         if (status !in 200..299) throw StremioImportFailure(status, null)
-        val value = try { Json.parseToJsonElement(text) } catch (_: Exception) { null }
+        val value = try { Json.parseToJsonElement(text).decodeProviderText() } catch (_: Exception) { null }
         return parseDetails(value) ?: throw StremioInvalidResponse("Invalid details")
     }
 
@@ -102,7 +102,7 @@ internal class RemoteStremioImport(private val remote: RemoteConnection, private
         catch (error: RemoteFailure) { throw StremioImportFailure(error.status, null) }
         // Browser fetch failures surface as kotlin.Error on Wasm, so every transport failure is classified here.
         catch (error: Throwable) { throw StremioTransportFailure(error.isTimeout()) }
-        val value = try { text.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it) } } catch (_: Exception) { null }
+        val value = try { text.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it).decodeProviderText() } } catch (_: Exception) { null }
         if (status !in 200..299) {
             val record = value as? JsonObject
             val code = record?.get("error_code")?.text()

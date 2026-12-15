@@ -28,7 +28,6 @@ import org.viptv.app.components.frameDelay
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
 import org.viptv.app.connection.*
-import org.viptv.app.format.providerText
 import org.viptv.app.state.LiveOrganizeState
 import org.viptv.app.theme.Palette
 
@@ -296,7 +295,7 @@ internal fun TvLiveOrganizeScreen(
                                         fontSize = (24 * scale).sp,
                                         fontWeight = FontWeight.Bold,
                                     )
-                                    val summary = preset.description.providerText()
+                                    val summary = preset.description.ifBlank { null }
                                     Text(
                                         listOfNotNull("${preset.channelCount} ch · ${preset.categoryCount} categories", summary).joinToString(" — "),
                                         color = ink.copy(alpha = 0.7f),

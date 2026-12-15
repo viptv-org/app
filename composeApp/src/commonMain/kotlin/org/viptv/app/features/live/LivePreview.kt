@@ -34,7 +34,6 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
-import org.viptv.app.format.providerText
 import org.viptv.app.state.liveFavoriteTarget
 
 @Composable
@@ -110,7 +109,7 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
             }
             program?.let {
                 Text("${liveTime(it.start)} – ${liveTime(it.end, period = true)}${liveRangeStatus(it, now)}", fontSize = type.panelBody, color = Palette.body)
-                it.description.providerText()?.let { description -> ClampedText(description, fontSize = type.panelBody, color = Palette.body, maxLines = 2) }
+                it.description?.ifBlank { null }?.let { description -> ClampedText(description, fontSize = type.panelBody, color = Palette.body, maxLines = 2) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(watch, Modifier.panelAction(focus, focus?.watch).heightIn(min = 40.dp), shape = RoundedCornerShape(12.dp),

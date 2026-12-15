@@ -92,7 +92,7 @@ internal suspend fun NativeLocalConnection.fetchLocalSources(profile: String, ca
                 }
                 gate.withLock {
                     val partial = withContext(Dispatchers.IO) {
-                        json.decodeFromString<List<SourceCandidate>>(engine.projectSourcesPartial(id, JsonArray(listOf(response)).toString(), false))
+                        json.decodeProviderModel<List<SourceCandidate>>(engine.projectSourcesPartial(id, JsonArray(listOf(response)).toString(), false))
                     }
                     currentCoroutineContext().ensureActive()
                     if (partial.size == found.size && body != null && reportsStreams(body)) torrentOnly += 1
@@ -107,7 +107,7 @@ internal suspend fun NativeLocalConnection.fetchLocalSources(profile: String, ca
         }
         currentCoroutineContext().ensureActive()
         val candidates = withContext(Dispatchers.IO) {
-            json.decodeFromString<List<SourceCandidate>>(engine.projectSourcesPartial(id, "[]", true))
+            json.decodeProviderModel<List<SourceCandidate>>(engine.projectSourcesPartial(id, "[]", true))
         }
         return LocalSourcesOutcome(candidates, if (candidates.isEmpty()) torrentOnly else 0, producers.values.toList())
     } finally {
@@ -140,7 +140,7 @@ internal suspend fun NativeLocalConnection.fetchLocalSubtitles(profile: String, 
             } }.map { it.await() }
         }
         return withContext(Dispatchers.IO) {
-            json.decodeFromString(engine.projectSubtitles(plan.getValue("operation").jsonPrimitive.content, JsonArray(results).toString()))
+            json.decodeProviderModel(engine.projectSubtitles(plan.getValue("operation").jsonPrimitive.content, JsonArray(results).toString()))
         }
     }
 
