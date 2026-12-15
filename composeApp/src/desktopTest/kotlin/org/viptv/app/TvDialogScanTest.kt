@@ -28,6 +28,7 @@ class TvDialogScanTest {
         "features/settings/PhonePreferenceDialog.kt" to "the phone preference sheet; TV draws its settings rows",
         "features/settings/ProfilePage.kt" to "the profile page; TV draws TvProfileDialogs",
         "features/settings/SettingsInformation.kt" to "the about pages; TV draws TvSettingsAbout",
+        "features/settings/TwoFactorSettings.kt" to "the authenticator setup and its dialogs; TV shows Account through TvAccountInfo",
         "features/settings/SourceIntegrationForm.kt" to "the source integration form; TV draws TvSourceIntegrationForm",
         "features/settings/VodMatchesSettings.kt" to "the VOD match pages; TV draws TvVodMatchesSettings",
         "features/settings/XtreamConnectionsSettings.kt" to "the Xtream pages; TV draws TvXtreamConnections",

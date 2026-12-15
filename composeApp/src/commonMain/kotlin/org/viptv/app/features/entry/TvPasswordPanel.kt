@@ -23,11 +23,11 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvPasswordPanel(origin: String, busy: Boolean, error: String?, scale: Float,
-    connect: (String, String, String) -> Unit, serverChanged: (String) -> Unit = {},
+    connect: (String, String, String) -> Unit, serverChanged: (String) -> Unit = {}, initialUsername: String = "",
     usePhone: (() -> Unit)? = null) {
     var server by remember(origin) { mutableStateOf(origin) }
     var serverError by remember { mutableStateOf<String?>(null) }
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
     // Without a configured server the panel has nothing to sign in to, so the address asks first.
@@ -99,7 +99,7 @@ internal fun TvServerAddressDialog(address: String, error: String?, scale: Float
 }
 
 @Composable
-private fun TvPasswordAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, scale: Float, enabled: Boolean = true,
+internal fun TvPasswordAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, scale: Float, enabled: Boolean = true,
     requester: FocusRequester? = null, activate: () -> Unit) {
     TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, enabled = enabled, requester = requester, activate = activate) {
         Icon(icon, null, Modifier.size(28.dp * scale), it); Spacer(Modifier.width(12.dp * scale))

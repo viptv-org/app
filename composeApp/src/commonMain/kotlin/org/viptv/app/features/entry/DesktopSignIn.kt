@@ -49,16 +49,19 @@ internal fun DesktopSignIn(
     backChanged: ((() -> Unit)?) -> Unit = {},
     retry: (() -> Unit)? = null, openRegister: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
     registerNative: ((String, String, String, String) -> Unit)? = null,
+    code: SignInCodeChallenge? = null,
     errorCode: String? = null,
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = false)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
     var step by remember { mutableStateOf(SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
+    var username by remember { mutableStateOf("") }
+    SideEffect { code?.let { username = it.username } }
     var accountEntryServer by remember { mutableStateOf(false) }
-    val back = { step = SignInStep.Choice }
-    DisposableEffect(step) {
-        backChanged(if (step == SignInStep.Choice) null else back)
+    val back = { if (code != null) code.cancel() else step = SignInStep.Choice }
+    DisposableEffect(step, code != null) {
+        backChanged(if (step == SignInStep.Choice && code == null) null else back)
         onDispose { backChanged(null) }
     }
     Box(Modifier.fillMaxSize()) {
@@ -93,8 +96,10 @@ internal fun DesktopSignIn(
                             }
                             if (local != null) SignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", last = true, activate = local)
                         }
-                        SignInStep.Password -> DesktopPasswordPanel(server, busy, shownError, back,
-                            connect, serverChanged = { server = it }, allSignInOptions = back.takeIf { passkeyOnly })
+                        SignInStep.Password -> if (code != null) SignInPanel(440.dp, verticalPadding = 24.dp) {
+                            SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Desktop)
+                        } else DesktopPasswordPanel(server, busy, shownError, back,
+                            connect, serverChanged = { server = it }, initialUsername = username, allSignInOptions = back.takeIf { passkeyOnly })
                         SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
                             NativeDevicePairing(server, pairing, busy, shownError.takeUnless { passkeyOnly }, false, step == SignInStep.Browser,
                                 { server = it }, startPairing, cancelPairing, back)

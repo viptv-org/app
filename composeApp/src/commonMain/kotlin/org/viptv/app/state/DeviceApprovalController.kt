@@ -16,6 +16,7 @@ internal class DeviceApprovalController(
     private var retiring: RemoteConnection? = null
     var username: String? = null
         private set
+    private var challenge: Pair<String, String>? = null
 
     private suspend fun remote(): RemoteConnection {
         retiring?.retire()
@@ -59,10 +60,12 @@ internal class DeviceApprovalController(
         connection?.let { retiring = it; it.close() }
         connection = null
         username = null
+        challenge = null
     }
 
-    fun signIn(username: String, password: String, onDone: (String?) -> Unit) {
+    fun signIn(username: String, password: String, onCode: () -> Unit = {}, onDone: (String?) -> Unit) {
         if (isBusy()) return
+        challenge = null
         job = scope.launch {
             try {
                 post("/api/auth/login", buildJsonObject {
@@ -74,7 +77,11 @@ internal class DeviceApprovalController(
             } catch (error: CancellationException) { throw error }
             catch (error: RemoteFailure) {
                 currentCoroutineContext().ensureActive()
-                onDone(when {
+                val required = signInChallenge(error)
+                if (required != null) {
+                    challenge = username to required.challengeToken
+                    onCode()
+                } else onDone(when {
                     error.status == 401 -> "That username and password didn't match. Try again."
                     error.code == passkeyOnlyCode -> passkeyOnlyMessage
                     else -> DeviceApprovalApi.message(error.status)
@@ -83,6 +90,35 @@ internal class DeviceApprovalController(
             catch (_: Exception) { currentCoroutineContext().ensureActive(); onDone("Could not reach your server. Try again.") }
         }
     }
+
+    fun verifyCode(code: String, onResult: (SignInCodeFailure?) -> Unit) {
+        val (name, token) = challenge ?: return
+        if (isBusy()) return
+        job = scope.launch {
+            try {
+                post("/api/auth/login/totp", buildJsonObject {
+                    put("challenge_token", token)
+                    put("code", code)
+                })
+                challenge = null
+                username = name
+                onResult(null)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                val failure = signInCodeFailure(error)
+                if (failure.ended) challenge = null
+                onResult(failure)
+            }
+        }
+    }
+
+    fun cancelCode() {
+        if (isBusy()) return
+        challenge = null
+    }
+
+    val pendingCodeUsername: String? get() = challenge?.first
 
     fun register(username: String, name: String, password: String, onResult: (Result<RecoveryKit>) -> Unit) {
         if (isBusy()) return

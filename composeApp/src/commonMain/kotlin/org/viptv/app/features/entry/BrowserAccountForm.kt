@@ -18,12 +18,12 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun BrowserAccountForm(recovering: Boolean, busy: Boolean, error: String?, back: () -> Unit,
-    register: (String, String, String) -> Unit, recover: (String, String, String) -> Unit) {
+    register: (String, String, String) -> Unit, recover: (String, String, String) -> Unit, initialUsername: String = "") {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Brand()
             Text(if (recovering) "Recover your account" else "Create your account", style = MaterialTheme.typography.headlineLarge)
-            AccountForm(recovering, busy, error, register, recover)
+            AccountForm(recovering, busy, error, register, recover, initialUsername)
             TextButton(back, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
         }
     }
@@ -31,8 +31,8 @@ internal fun BrowserAccountForm(recovering: Boolean, busy: Boolean, error: Strin
 
 @Composable
 internal fun AccountForm(recovering: Boolean, busy: Boolean, error: String?,
-    register: (String, String, String) -> Unit, recover: (String, String, String) -> Unit = { _, _, _ -> }) {
-    var username by remember(recovering) { mutableStateOf("") }
+    register: (String, String, String) -> Unit, recover: (String, String, String) -> Unit = { _, _, _ -> }, initialUsername: String = "") {
+    var username by remember(recovering) { mutableStateOf(if (recovering) initialUsername else "") }
     var name by remember(recovering) { mutableStateOf("") }
     var code by remember(recovering) { mutableStateOf("") }
     var password by remember(recovering) { mutableStateOf("") }

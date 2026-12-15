@@ -68,11 +68,20 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
     actions: AccountSecurityActions?, compact: Boolean = false, layout: SettingsLayout = if (compact) SettingsLayout.Phone else SettingsLayout.Desktop,
     passkeys: PasskeySettingsModel? = null, confirmations: AccountConfirmations = remember { AccountConfirmations() },
     allowNewAccounts: Boolean? = null, allowNewAccountsError: String? = null,
-    loadAllowNewAccounts: (() -> Unit)? = null, setAllowNewAccounts: ((Boolean) -> Unit)? = null) {
+    loadAllowNewAccounts: (() -> Unit)? = null, setAllowNewAccounts: ((Boolean) -> Unit)? = null,
+    twoFactor: TwoFactorState? = null) {
     LaunchedEffect(Unit) { load() }
     LaunchedEffect(passkeys) { passkeys?.load() }
     val shouldLoadAllowNewAccounts = loadAllowNewAccounts != null
     LaunchedEffect(shouldLoadAllowNewAccounts) { if (shouldLoadAllowNewAccounts) loadAllowNewAccounts?.invoke() }
+    LaunchedEffect(twoFactor) { twoFactor?.load() }
+    val setup = twoFactor?.setup
+    if (twoFactor != null && setup != null) {
+        TwoFactorSetupPage(twoFactor, setup, compact)
+        if (actions != null) AccountConfirmationDialogs(confirmations, twoFactor.enabled ?: (identity?.security?.totpEnabled == true),
+            identity?.security?.passwordLogin == false, identity?.security?.passkeys ?: 0, actions)
+        return
+    }
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<AccountEditor?>(null) }
     var confirmingRecovery by remember { mutableStateOf(false) }
@@ -108,6 +117,15 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
                         PasskeyOnlyRow(passkeys)
                     }
                 }
+            }
+            if (twoFactor != null && twoFactor.available) {
+                val totpOn = twoFactor.enabled ?: security?.totpEnabled
+                AccountGroup("Two-factor authentication", layout) {
+                    AccountRow("Authenticator app", totpOn?.let { if (it) "On" else "Off" }, note = twoFactorNote(totpOn), pending = twoFactor.busy,
+                        action = actions?.takeIf { totpOn != null && !twoFactor.busy }?.let { { twoFactor.open() } })
+                }
+                twoFactor.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger) }
+                if (twoFactor.loadFailed && totpOn == null) TextButton(twoFactor::load) { Text("Retry") }
             }
             AccountGroup("Recovery", layout) {
                 AccountRow("Recovery code", when (security?.recoveryCodeSet) { true -> "Saved"; false -> "Not set"; null -> null },
@@ -153,7 +171,8 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
         }) { Text("Make new code") } },
         dismissButton = { TextButton({ confirmingRecovery = false }) { Text("Cancel") } })
     passkeys?.let { PasskeyDialogs(it) }
-    AccountConfirmationDialogs(confirmations, security?.totpEnabled == true, passkeyOnly, passkeyCount, actions)
+    twoFactor?.let { TwoFactorTurnOffDialog(it) }
+    AccountConfirmationDialogs(confirmations, twoFactor?.enabled ?: (security?.totpEnabled == true), passkeyOnly, passkeyCount, actions)
 }
 
 @Composable
