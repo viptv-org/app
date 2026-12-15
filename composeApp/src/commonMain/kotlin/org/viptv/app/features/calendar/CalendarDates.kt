@@ -150,7 +150,8 @@ internal fun CalendarMonthGrid(monthLabel: String, days: List<CalendarDay>, entr
             horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (shift != null) MonthStep(Lucide.ChevronLeft, CALENDAR_PREVIOUS_MONTH, month > -CALENDAR_MONTH_LIMIT) { shift(-1) }
-                Text(monthLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Palette.text, maxLines = 1)
+                Text(monthLabel, Modifier.widthIn(min = 112.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Palette.text,
+                    textAlign = TextAlign.Center, maxLines = 1)
                 if (shift != null) MonthStep(Lucide.ChevronRight, CALENDAR_NEXT_MONTH, month < CALENDAR_MONTH_LIMIT) { shift(1) }
             }
             val allActive = selected == null

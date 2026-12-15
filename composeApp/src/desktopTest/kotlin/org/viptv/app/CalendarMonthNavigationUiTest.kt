@@ -13,6 +13,8 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.features.calendar.CalendarDay
@@ -102,7 +104,7 @@ class CalendarMonthNavigationUiTest {
                 assertTrue(disabled(described(scene, "Previous month")), "$name: < disables at -12")
                 assertFalse(disabled(described(scene, "Next month")), "$name: > stays enabled at -12")
                 samePlace(previousAt, described(scene, "Previous month").boundsInRoot, "$name: < keeps its place at -12")
-                val today = nodes(scene).first { text(it) == "Today" && it.config.getOrNull(SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Button }
+                val today = nodes(scene).first { text(it) == "Today" && it.config.getOrNull(SemanticsProperties.Role) == Role.Button }
                 click(today); frames(scene)
                 assertEquals(0, month.intValue, "$name: Today returns to the current month")
             } finally { scene.close() }

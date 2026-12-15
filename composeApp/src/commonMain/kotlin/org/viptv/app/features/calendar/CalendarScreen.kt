@@ -35,6 +35,7 @@ import org.viptv.app.connection.calendarWindow
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.Button
+import org.viptv.app.components.bleedHorizontally
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.ReleaseRowSkeleton
@@ -143,7 +144,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
             vertical = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 36.dp * scale)) {
             if (!phone && !television) Text("Calendar", fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
             if (monthBar) CalendarMonthBar(month, requireNotNull(monthLabel), requireNotNull(shiftMonth), todayAway, gutter)
-            if (phone) Column(Modifier.collapsing(header), verticalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
+            if (phone) Column(Modifier.bleedHorizontally(gutter).collapsing(header).padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
             else pickers()
             if (pageState == ListPageState.Failed) {
                 CalendarFailure(error ?: "", retry)
