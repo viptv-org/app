@@ -17,7 +17,12 @@ fun ApplicationController.restore(localDatabase: String? = null) = run {
         val restored = launchRestore(operation, connect = { remoteFactory(origin, sessionStore) },
             restore = { remote -> remote.restoreBrowser() })
         if (generation != operation) return@run
-        if (restored == null) { connection?.close(); connection = null; return@run }
+        if (restored == null) {
+            val registration = connection?.registrationEnabled != false
+            connection?.close(); connection = null
+            updateState { it.copy(registrationEnabled = registration) }
+            return@run
+        }
         accept(restored)
         resumeNavigation()
         return@run
@@ -430,7 +435,8 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         manageAccount = connection?.accountManagementEnabled == true, accountOwner = connection?.accountOwner == true,
         manageIntegrations = connection?.integrationManagementEnabled,
         accountRole = connection?.accountRole ?: "member",
-        plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences)
+        plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
+        profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
     if (switchesProfile) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
     adoptSnapshot(value)

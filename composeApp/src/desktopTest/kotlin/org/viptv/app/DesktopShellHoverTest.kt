@@ -92,6 +92,7 @@ class DesktopShellHoverTest {
         assertHoverRepaints("rail Live") { it.startsWith("Live|") }
         assertHoverRepaints("rail My List") { it.startsWith("My List|") }
         assertHoverRepaints("rail Settings") { it.startsWith("Settings|") }
+        assertHoverRepaints("rail Profile menu") { it.startsWith("Profile menu") }
     }
 
     @Test fun railRowsHoverWithTheDesignRowTokens() = shell {
@@ -107,9 +108,8 @@ class DesktopShellHoverTest {
         assertEquals(argb(0xFF212124), fillOf("Live", hovered = true), "a hovered row is surface-2")
     }
 
-    @Test fun theTitleBarSearchAndProfileAnswerHover() = shell {
+    @Test fun theTitleBarSearchAnswersHover() = shell {
         assertHoverRepaints("title-bar search") { it.contains(SEARCH_PLACEHOLDER) }
-        assertHoverRepaints("Switch profile") { it.contains("Switch profile") }
     }
 
     @Test fun theTitleBarSearchShowsTheSpecPlaceholderWithoutAShortcutHint() = shell {

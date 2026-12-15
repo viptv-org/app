@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -20,6 +22,8 @@ import com.composables.icons.lucide.Lucide
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.MediaMetadata
 import org.viptv.app.components.TitleLogo
+import org.viptv.app.components.hasMediaMetadata
+import org.viptv.app.features.home.BufferedArtwork
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.state.DetailSourcePreview
@@ -68,8 +72,20 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
             Box(Modifier.fillMaxHeight().then(if (selected == null) Modifier.fillMaxWidth()
                 else Modifier.width(if (paneWidth >= 1100.dp) 560.dp else paneWidth * .5f))) {
                 heroItem?.let { card ->
-                    AsyncImage(card.landscape ?: card.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    Box(Modifier.fillMaxSize().background(Scrim.tabletDetailPane))
+                    val landscape = card.landscape?.takeIf { it.isNotBlank() }
+                    val poster = card.poster?.takeIf { it.isNotBlank() }
+                    val posterOnly = landscape == null && poster != null
+                    val hasArtwork = landscape != null || poster != null
+                    when {
+                        landscape != null -> {
+                            AsyncImage(landscape, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            Box(Modifier.fillMaxSize().background(Scrim.tabletDetailPane))
+                        }
+                        posterOnly -> {
+                            AsyncImage(poster, null, Modifier.fillMaxSize().blur(48.dp), contentScale = ContentScale.Crop)
+                            Box(Modifier.fillMaxSize().background(Scrim.tabletPosterDetail))
+                        }
+                    }
                     val heroList = rememberDetailListState(card)
                     LaunchedEffect(card.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
                         if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
@@ -77,14 +93,22 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                             if (relatedIndex >= 0) heroList.scrollToItem(relatedIndex)
                         }
                     }
-                    LazyColumn(Modifier.fillMaxSize(), state = heroList, verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.Bottom),
-                        contentPadding = PaddingValues(top = 72.dp, bottom = 36.dp)) {
+                    val alignTop = !hasArtwork && !busy
+                    LazyColumn(Modifier.fillMaxSize(), state = heroList,
+                        verticalArrangement = Arrangement.spacedBy(24.dp, if (alignTop) Alignment.Top else Alignment.Bottom),
+                        contentPadding = PaddingValues(top = if (alignTop) 96.dp else 72.dp, bottom = 36.dp)) {
                         item {
                             Column(Modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (posterOnly) {
+                                    Box(Modifier.width(152.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
+                                        .background(Palette.surface)) {
+                                        BufferedArtwork(poster, Modifier.fillMaxSize())
+                                    }
+                                }
                                 TitleLogo(card.logo, card.title, logoModifier = Modifier.width(300.dp).height(92.dp)) {
                                     Text(card.title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                                 }
-                                MediaMetadata(card, kindFirst = true)
+                                if (card.hasMediaMetadata(kindFirst = true)) MediaMetadata(card, kindFirst = true)
                                 card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
                                 HeroStarring(card, 14.sp, 20.sp)
                                 val actions = rememberDetailHeroActionModel(
@@ -110,7 +134,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                     centeredWithoutRemaining = true,
                                 )
                                 HeroRestart(actions, playFromStart, fontSize = 15.sp)
-                                DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
+                                if (!actions.directPlay) DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     FavoriteAction(card, saved, save)
                                     org.viptv.app.features.downloads.TitleDownloadAction(card, detail!!.episodes, selected?.number,
@@ -138,7 +162,11 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                         seasons.find { group -> group.number == it }?.nextOffset?.let(loadPage)
                     } }
                     items(season.episodes, key = ::episodeKey) { episode ->
-                        DetailEpisodeCard(resume.shown(episode), true, { chooseSource(episode) }, Modifier.fillMaxWidth(), tablet = true, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
+                        val openEpisode = {
+                            if (episode.direct_play || detail?.item?.direct_play == true) play(episode.copy(direct_play = true))
+                            else chooseSource(episode)
+                        }
+                        DetailEpisodeCard(resume.shown(episode), true, { openEpisode() }, Modifier.fillMaxWidth(), tablet = true, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
                     }
                     if (pageError != null) item(key = "page-failure") {
                         DetailInlineFailure(pageError, retryPage, Modifier.padding(top = 16.dp))

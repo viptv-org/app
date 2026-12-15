@@ -224,6 +224,15 @@ class LiveControllerTest {
         } finally { f.close() }
     }
 
+    @Test fun aBareForbiddenFavoriteOffersRetryWithoutBlamingTheProfile() = runTest {
+        val f = Fixture(this, testScheduler, status = { HttpStatusCode.Forbidden }) { """{"error":"Forbidden"}""" }
+        try {
+            f.controller.toggleLiveFavorite("one"); advanceUntilIdle()
+            assertFalse(f.controller.state.value.isLiveFavorite("one"))
+            assertEquals("This request could not be completed. Try again.", f.controller.state.value.mutations.failure(liveFavoriteTarget("one")))
+        } finally { f.close() }
+    }
+
     @Test fun siblingMutationResponsesCannotUndoEachOtherWhenSnapshotsArriveOutOfOrder() = runTest {
         val first = CompletableDeferred<Unit>(); val second = CompletableDeferred<Unit>()
         val f = Fixture(this, testScheduler) { request ->

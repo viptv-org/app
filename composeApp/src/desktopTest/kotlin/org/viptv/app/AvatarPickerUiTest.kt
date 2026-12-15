@@ -87,13 +87,12 @@ class AvatarPickerUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun profileWithoutAPickOpensOnTheFirstWorld() {
+    @Test fun profileWithoutAPickOpensOnTheDefaultAvatar() {
         val scene = picker(390, 844, Profile("new", "New", null, avatarStyle = "critters", avatarUrl = "https://avatars.example/seed.png"), AvatarPickerLayout.Phone)
         try {
             frames(scene)
-            assertTrue(nodes(scene).any { text(it) == "Disney favorites · 1 / 1" })
-            assertEquals(14, tiles(scene).size)
-            assertTrue(tiles(scene).none { it.config.getOrNull(SemanticsProperties.Selected) == true })
+            assertTrue(nodes(scene).any { text(it).startsWith("Creatures · 1 / ") })
+            assertEquals(1, tiles(scene).count { it.config.getOrNull(SemanticsProperties.Selected) == true })
         } finally { scene.close() }
     }
 

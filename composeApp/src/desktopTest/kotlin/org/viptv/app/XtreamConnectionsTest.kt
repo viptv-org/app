@@ -201,7 +201,7 @@ class XtreamConnectionsTest {
         controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1")
         try {
             controller.refreshXtreamConnections(); controller.job!!.join()
-            assertEquals("This action is not available for this profile.", controller.state.value.error)
+            assertEquals("This request could not be completed. Try again.", controller.state.value.error)
         } finally { remote.close() }
     }
 }

@@ -37,7 +37,7 @@ class NativeOriginPersistenceTest {
             }
             respond(body, headers = headersOf(HttpHeaders.ContentType, if (host == "subtitles.example") "text/vtt" else "application/json"))
         }) { configureTransport() }
-        val local = NativeLocalConnection(path, secrets, client())
+        val local = NativeLocalConnection(storeWithoutSeededAddons(path, secrets), secrets, client())
         val previews: List<Card>
         init {
             for (host in listOf("first.example", "second.example")) local.engine.installAddon("default", "https://$host/manifest.json",

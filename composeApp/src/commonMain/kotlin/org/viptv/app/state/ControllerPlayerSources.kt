@@ -1,0 +1,94 @@
+package org.viptv.app.state
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.SourceGroups
+import org.viptv.app.connection.liveSources
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.SourceCandidate
+
+fun ApplicationController.chooseAnotherSource() {
+    val state = mutable.value
+    if (state.screen != Screen.Player) return
+    val title = state.sourceTitle ?: return
+    if (title.direct_play && state.playback?.live != true && playerChannel(state) == null) return
+    updateState { it.copy(playerSources = true, error = null, errorCode = null) }
+    if (state.sources.any { it.id == state.playingSource?.id } && !state.findingSources) return
+    loadPlayerSources(title)
+}
+
+fun ApplicationController.retryPlayerSources() {
+    val title = mutable.value.sourceTitle ?: return
+    if (!mutable.value.playerSources) return
+    updateState { it.copy(error = null, errorCode = null) }
+    loadPlayerSources(title)
+}
+
+fun ApplicationController.closePlayerSources() {
+    if (!mutable.value.playerSources) return
+    stopPlayerSources()
+    updateState { it.copy(playerSources = false, error = null, errorCode = null) }
+}
+
+fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
+    val state = mutable.value
+    if (!state.playerSources) { playSource(source); return }
+    stopPlayerSources()
+    updateState { it.copy(playerSources = false, error = null, errorCode = null) }
+    if (source.id == state.playingSource?.id && state.playback != null && state.playbackFailure == null) return
+    val current = state.sources.firstOrNull { it.id == source.id } ?: return
+    if (playLocalCopy(current)) return
+    if (!beginPendingSource(current)) return
+    val live = state.playback?.live == true || playerChannel(state) != null
+    val position = if (live) null else lastProgress?.positionMillis
+    if (!live && !completionSeen && lastProgress != null) saveProgress(false)
+    cancelSeekReopen()
+    cancelLiveRecovery()
+    clearBestMatchSession()
+    if (live) liveAutoFailover = false
+    openSource(current, forceGateway = false, positionMillis = position, choice = SourceChoice.Manual)
+}
+
+internal fun ApplicationController.stopPlayerSources() {
+    val running = playerSourcesJob ?: return
+    playerSourcesJob = null
+    running.cancel()
+    updateState { it.copy(findingSources = false) }
+}
+
+private fun ApplicationController.playerChannel(state: ApplicationState): String? =
+    (livePlaybackChannel ?: liveSurf.playing?.id)?.takeIf { state.playback?.live == true || state.sourceTitle?.identity?.kind in LIVE_KINDS }
+
+private val LIVE_KINDS = setOf("channel", "tv", "live")
+
+private fun ApplicationController.loadPlayerSources(title: Card) {
+    val profile = mutable.value.selectedProfile ?: return
+    val channel = playerChannel(mutable.value)
+    playerSourcesJob?.cancel()
+    if (channel == null) {
+        sourcesScrolled = false
+        sourcesDiscoveryComplete = false
+        sourcesStartPlayback = false
+        sourcesManualSelection = true
+    }
+    updateState { it.copy(sources = emptyList(), sourceProducers = emptyList(), sourceGroups = SourceGroups(), torrentOnlySources = 0, findingSources = true) }
+    lateinit var started: Job
+    started = scope.launch(start = CoroutineStart.LAZY) {
+        try {
+            if (channel != null) {
+                val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
+                if (playerSourcesJob === started) updateState { it.copy(sources = sources) }
+            } else discoverSources(title)
+        } catch (error: CancellationException) { throw error }
+        catch (error: Exception) {
+            if (playerSourcesJob === started) updateState { it.copy(error = failureMessage(error), errorCode = (error as? RemoteFailure)?.code) }
+        } finally {
+            if (playerSourcesJob === started) { playerSourcesJob = null; updateState { it.copy(findingSources = false) } }
+        }
+    }
+    playerSourcesJob = started
+    started.start()
+}

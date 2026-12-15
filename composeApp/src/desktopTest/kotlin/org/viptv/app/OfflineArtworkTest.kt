@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import org.viptv.app.connection.ViptvClientIdentity
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
@@ -71,6 +72,7 @@ class OfflineArtworkTest {
         }
         server.start()
         val origin = "http://127.0.0.1:${server.address.port}"
+        ViptvClientIdentity.registerServer(origin)
         val me = Profile("p1", "Me", null, avatarUrl = "$origin/avatar.png")
         val other = Profile("p2", "Other", null, avatarUrl = "$origin/avatar-2.png")
         val episode = FakeDownloads.episode(1, 1).copy(landscape = "$origin/still.png")

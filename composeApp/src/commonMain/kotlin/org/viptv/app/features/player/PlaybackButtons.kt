@@ -10,6 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +39,7 @@ private val SourceLabelWidth = 200.dp
 internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -> Unit, volume: Float,
     setVolume: (Float) -> Unit, speed: Double, setSpeed: (Double) -> Unit, tracks: () -> Unit, seekEnabled: Boolean = true,
     streams: (() -> Unit)? = null, streamLabel: String? = null,
+    streamsFocus: FocusRequester? = null, streamsFocusedChanged: ((Boolean) -> Unit)? = null,
     next: (() -> Unit)? = null, nextEnabled: Boolean = false,
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false,
     fill: Boolean = false, toggleFill: () -> Unit = {},
@@ -85,10 +89,15 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
         episodes?.let { action -> IconButton(onClick = action, enabled = episodesEnabled, pressedScale = Motion.control) { Icon(Lucide.List, "Episodes", Modifier.size(22.dp)) } }
     }
     val streamsAction: @Composable (Modifier) -> Unit = { modifier ->
-        streams?.let { action -> TextButton(onClick = action, modifier = modifier.widthIn(max = SourceLabelWidth), pressedScale = Motion.control) {
-            Icon(Lucide.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-            Text(streamLabel ?: "Streams", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } }
+        streams?.let { action ->
+            val shape = modifier.widthIn(max = SourceLabelWidth)
+                .then(if (streamsFocus != null) Modifier.focusRequester(streamsFocus) else Modifier)
+                .then(if (streamsFocusedChanged != null) Modifier.onFocusChanged { streamsFocusedChanged(it.isFocused) } else Modifier)
+            TextButton(onClick = action, modifier = shape, pressedScale = Motion.control) {
+                Icon(Lucide.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Text(streamLabel ?: "Streams", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
     val tracksAction: @Composable () -> Unit = {
         IconButton(onClick = tracks, pressedScale = Motion.control) { Icon(Lucide.Captions, "Audio and subtitles", Modifier.size(22.dp)) }

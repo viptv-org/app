@@ -16,8 +16,6 @@ import org.viptv.app.features.entry.TvSignIn
 import org.viptv.app.features.entry.TvSignInStep
 import org.viptv.app.features.entry.TvSplash
 import org.viptv.app.features.entry.TvPairingSession
-import org.viptv.app.features.entry.TvSignedIn
-import org.viptv.app.features.entry.TvSignedInIdentity
 import org.viptv.app.features.entry.ProfilePinScreen
 import org.viptv.app.features.history.HistoryScreen
 import org.viptv.app.features.home.HomeScreen
@@ -77,17 +75,21 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                     PhoneHeader(current, PreviewData.profile, go)
                 Row(Modifier.weight(1f)) {
                     if (current !in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit, Screen.Player)) {
-                        if (tablet && current !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(current, PreviewData.profile, go) else if (desktop) SideNavigation(current, navigate = go)
+                        if (tablet && current !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(current, PreviewData.profile, go) else if (desktop) SideNavigation(current, profile = PreviewData.profile, navigate = go)
                     }
                     Box(Modifier.weight(1f)) {
                         when (current) {
                             Screen.Connect -> if (television && tvDetailVariant == "Splash") TvSplash()
-                                else if (television && tvDetailVariant in listOf("SignedIn", "SignedInHold")) TvSignedIn(
-                                    TvSignedInIdentity("isolated-preview", "vynxc", "[name@email.com]", PreviewData.profile),
-                                    if (tvDetailVariant == "SignedInHold") null else ({ go(Screen.Profiles) }))
                                 else if (television) TvSignIn("https://your-server.example", false, null, { go(Screen.Profiles) },
-                                { _, _, _ -> }, entryBackChanged, when (tvDetailVariant) { "Pairing", "PairingUnavailable" -> TvSignInStep.Phone; else -> TvSignInStep.Welcome },
-                                if (tvDetailVariant == "Pairing") TvPairingSession("https://example.invalid/device?code=AB12CD34EF", "example.invalid/device", "AB12CD34EF", "14:52") else null)
+                                { _, _, _ -> }, entryBackChanged, when (tvDetailVariant) {
+                                    "Pairing", "PairingUnavailable" -> TvSignInStep.Phone
+                                    "Choice" -> TvSignInStep.Choice
+                                    "CreateChoice" -> TvSignInStep.CreateChoice
+                                    "CreatePhone" -> TvSignInStep.CreatePhone
+                                    "CreateRemote" -> TvSignInStep.CreateRemote
+                                    else -> TvSignInStep.Welcome
+                                },
+                                if (tvDetailVariant in listOf("Pairing", "CreatePhone")) TvPairingSession("https://example.invalid/device?code=12345678", "example.invalid/device", "12345678", "14:52") else null)
                                 else if (!browser && tvDetailVariant in listOf("PairingDevice", "PairingBrowser", "PairingDeviceLoading", "PairingBrowserLoading"))
                                     PreviewNativePairing(desktop, tvDetailVariant) { go(Screen.Profiles) }
                                 else ConnectScreen(browser, "https://your-server.example", false, null, { go(Screen.Profiles) }, { _, _, _ -> }, desktop, phone, false, entryBackChanged)

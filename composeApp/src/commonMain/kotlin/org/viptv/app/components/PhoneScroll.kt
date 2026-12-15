@@ -11,20 +11,35 @@ internal class PhoneScroll {
     var barHidden by mutableStateOf(false)
         private set
 
+    private var downDistance = 0f
     private var upDistance = 0f
+    private var hide = 0f
     private var reveal = 0f
 
-    internal fun revealAtPx(px: Float) { reveal = px }
+    internal fun thresholdsPx(hide: Float, reveal: Float) { this.hide = hide; this.reveal = reveal }
 
     internal fun onScrolled(canScrollBackward: Boolean) {
         scrolled = canScrollBackward
-        if (!canScrollBackward) { upDistance = 0f; barHidden = false }
+        if (!canScrollBackward) reset()
     }
 
-    // The actual scroll gesture direction: negative = down the page, positive = up.
-    internal fun onScrollDelta(delta: Float) {
-        if (delta < 0f) { barHidden = true; upDistance = 0f }
-        else { upDistance += delta; if (upDistance >= reveal) barHidden = false }
+    internal fun reset() {
+        downDistance = 0f
+        upDistance = 0f
+        barHidden = false
+    }
+
+    // Scroll the page actually consumed: negative = down the page, positive = up.
+    internal fun onScrollDelta(consumed: Float) {
+        if (consumed < 0f) {
+            upDistance = 0f
+            downDistance -= consumed
+            if (downDistance >= hide) barHidden = true
+        } else if (consumed > 0f) {
+            downDistance = 0f
+            upDistance += consumed
+            if (upDistance >= reveal) barHidden = false
+        }
     }
 }
 

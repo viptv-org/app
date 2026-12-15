@@ -83,12 +83,16 @@ class ParentRequiredStateTest {
 
     @Test fun everyRefusalKeepsItsOwnCopyInsteadOfOneGenericLine() = runBlocking<Unit> {
         val copy = mapOf(
+            "parent_required" to "Enter the household PIN to change this profile.",
             "parent_pin_invalid" to "Incorrect PIN. Try again.",
             "owner_required" to "Only the account owner can change household settings.",
-            "something_else" to "This action is not available for this profile.")
+            "stremio_restricted_profile" to "Switch to an unrestricted profile to import.",
+            "something_else" to "This request could not be completed. Try again.",
+            null to "This request could not be completed. Try again.")
         for ((code, message) in copy) {
+            val body = if (code == null) """{"error":"Forbidden"}""" else """{"error":"refused","error_code":"$code"}"""
             val remote = RemoteConnection("https://watch.example", store, client {
-                respond("""{"error":"refused","error_code":"$code"}""", HttpStatusCode.Forbidden, headers = json)
+                respond(body, HttpStatusCode.Forbidden, headers = json)
             }, browserMode = false)
             try {
                 val failure = runCatching { remote.profileManagement() }.exceptionOrNull()

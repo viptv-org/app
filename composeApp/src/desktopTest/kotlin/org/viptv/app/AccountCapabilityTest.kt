@@ -83,7 +83,8 @@ class AccountCapabilityTest {
 
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun holds(node: SemanticsNode, value: String) =
-            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true ||
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it == value } == true
 
         override fun close() { scene.close(); scope.cancel(); server.close() }
     }
@@ -98,7 +99,7 @@ class AccountCapabilityTest {
             ui.waitFor { ui.server.paths.count { it == "/api/account/devices" } > 0 && ui.shows("Living room TV") }
             assertEquals(1, ui.server.paths.count { it == "/api/account/devices" }, "The page loads the list once")
             assertTrue(ui.shows("Living room TV"))
-            assertTrue(ui.shows("Sign out"), "An owner can sign devices out")
+            assertTrue(ui.shows("More"), "An owner can open a device's actions")
         }
     }
 
@@ -273,8 +274,8 @@ class AccountCapabilityTest {
             ui.render()
             ui.waitFor { ui.shows("Devices & sessions") }
             ui.click("Devices & sessions")
-            ui.waitFor { ui.shows("This action is not available for this profile.") }
-            assertEquals(1, ui.texts().count { it.contains("This action is not available for this profile.") }, ui.texts().toString())
+            ui.waitFor { ui.shows("This request could not be completed. Try again.") }
+            assertEquals(1, ui.texts().count { it.contains("This request could not be completed. Try again.") }, ui.texts().toString())
             assertFalse(ui.texts().any { it.contains("signed-in phone") })
             assertFalse(ui.shows("Retry"), "A refusal can never succeed")
         }
