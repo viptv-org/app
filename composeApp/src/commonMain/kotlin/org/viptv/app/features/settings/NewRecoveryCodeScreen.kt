@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,11 +24,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import org.viptv.app.components.Button
 import org.viptv.app.components.Checkbox
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.SecureWindow
+import org.viptv.app.components.frameDelay
+import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.state.NewRecoveryCode
 import org.viptv.app.state.recoveryCodeUnsavedWarning
@@ -44,7 +44,7 @@ internal fun NewRecoveryCodeScreen(code: NewRecoveryCode, compact: Boolean, save
     SecureWindow()
     val clipboard = LocalClipboardManager.current
     var copiedAt by remember { mutableStateOf(0) }
-    LaunchedEffect(copiedAt) { if (copiedAt > 0) { delay(2_000); copiedAt = 0 } }
+    LaunchedEffect(copiedAt) { if (copiedAt > 0) { frameDelay(2_000); copiedAt = 0 } }
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { keys.requestFocus() } }
     Column(Modifier.fillMaxSize().focusRequester(keys).focusable().onPreviewKeyEvent { event ->
@@ -63,7 +63,7 @@ internal fun NewRecoveryCodeScreen(code: NewRecoveryCode, compact: Boolean, save
         OutlinedButton({ clipboard.setText(AnnotatedString(code.kit.codes.joinToString("\n"))); copiedAt++ }, Modifier.heightIn(min = 40.dp)) {
             Text(if (copiedAt > 0) "Copied" else "Copy code", fontWeight = FontWeight.Bold)
         }
-        Row(Modifier.toggleable(code.saved, role = Role.Checkbox, onValueChange = savedChanged).heightIn(min = 44.dp),
+        Row(Modifier.pointerToggleable(code.saved, role = Role.Checkbox, onValueChange = savedChanged).heightIn(min = 44.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Checkbox(code.saved, null)
             Text(recoveryCodeSavedLabel)
