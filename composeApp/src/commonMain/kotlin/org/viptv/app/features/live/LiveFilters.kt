@@ -32,7 +32,7 @@ internal fun LiveFilters(groups: Map<String, String>, group: String?, chooseGrou
     FilterBar(modifier, gutter, bleed, clear = if (group != null || favoritesOnly) ({ reset() }) else null, down = down, up = up) {
         if (groupOptions.isNotEmpty()) item(key = "group") {
             SearchableSelect("Group", groupOptions, listOfNotNull(group), { chooseGroup(it.firstOrNull()) },
-                anyLabel = AllGroups, anyTrailing = groups.size.toString(), searchPlaceholder = "Search groups", chipFocus = entry, left = left)
+                anyLabel = AllGroups, anyTrailing = groups.keys.count { it != LiveRecentGroup }.toString(), searchPlaceholder = "Search groups", chipFocus = entry, left = left)
         }
         if (hasSource) item(key = "source") {
             SearchableSelect("Source", sourceOptions, listOfNotNull(selectedSource),
