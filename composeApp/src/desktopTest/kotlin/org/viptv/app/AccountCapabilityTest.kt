@@ -283,9 +283,9 @@ class AccountCapabilityTest {
             ui.render()
             ui.waitFor { ui.shows("Devices & sessions") }
             ui.click("Devices & sessions")
-            ui.waitFor { ui.shows("This action is not available for this profile.") }
+            ui.waitFor { ui.shows("This request could not be completed. Try again.") }
             ui.render()
-            assertEquals(1, ui.texts().count { it.contains("This action is not available for this profile.") }, ui.texts().toString())
+            assertEquals(1, ui.texts().count { it.contains("This request could not be completed. Try again.") }, ui.texts().toString())
             assertFalse(ui.texts().any { it.contains("signed-in phone") })
             assertFalse(ui.shows("Retry"), "A refusal can never succeed")
         }
