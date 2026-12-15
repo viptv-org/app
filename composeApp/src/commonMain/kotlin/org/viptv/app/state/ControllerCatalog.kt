@@ -6,9 +6,12 @@ import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
+import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.SourceCandidate
+import org.viptv.app.features.home.CONTINUE_ROW
+import org.viptv.app.features.home.MY_LIST_ROW
 
 fun ApplicationController.refresh() = run {
     val pending = mutable.value.profileToOpen?.takeIf { mutable.value.screen == Screen.Home && mutable.value.home == null }
@@ -103,6 +106,15 @@ fun ApplicationController.searchFilters(filters: Set<String>) = updateState { it
 
 fun ApplicationController.retrySearch() = search(mutable.value.searchTerm, retry = true)
 
+fun ApplicationController.submitSearch() {
+    if (mutable.value.screen == Screen.Search) recordSearch(mutable.value.searchTerm)
+}
+
+fun ApplicationController.openSearchResult(card: Card) {
+    if (mutable.value.screen == Screen.Search) recordSearch(mutable.value.searchTerm)
+    open(card)
+}
+
 private const val MAX_RECENT_SEARCHES = 8
 private const val MAX_TRENDING_SEARCHES = 5
 
@@ -140,14 +152,17 @@ fun ApplicationController.clearRecentSearches() {
     }
 }
 
+private fun HomeRow.isPersonalRail(): Boolean =
+    id == CONTINUE_ROW || id == MY_LIST_ROW || provider_id == "library"
+
 fun ApplicationController.loadTrendingSearches() {
     if (mutable.value.trendingSearches.isNotEmpty()) return
     val titles = mutable.value.home?.rows.orEmpty()
-        .firstOrNull { it.cards.isNotEmpty() }
-        ?.cards.orEmpty()
-        .mapNotNull { it.title.takeIf(String::isNotBlank) }
+        .filter { it.state == RowState.READY && !it.isPersonalRail() }
+        .flatMap { row -> row.cards.asSequence().mapNotNull { it.title.takeIf(String::isNotBlank) } }
         .distinctBy { it.lowercase() }
         .take(MAX_TRENDING_SEARCHES)
+        .toList()
     if (titles.isNotEmpty()) updateState { it.copy(trendingSearches = titles) }
 }
 
@@ -173,8 +188,8 @@ fun ApplicationController.search(term: String, retry: Boolean = false) {
         try {
             when {
                 term.isBlank() -> if (session()) updateState { it.copy(results = emptyList(), searchRows = emptyList()) }
-                remote != null -> if (session()) { recordSearch(term); searchRemote(remote, term, ::session) }
-                device != null -> if (session()) { recordSearch(term); searchLocal(device, requireNotNull(profile), term, ::session) }
+                remote != null -> if (session()) searchRemote(remote, term, ::session)
+                device != null -> if (session()) searchLocal(device, requireNotNull(profile), term, ::session)
             }
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {

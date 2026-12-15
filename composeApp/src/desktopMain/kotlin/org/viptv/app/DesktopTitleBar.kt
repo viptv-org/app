@@ -75,6 +75,7 @@ internal fun DesktopTitleBar(
     remote: (() -> Unit)? = null,
     maximized: Boolean = false,
     onDoubleClick: () -> Unit = {},
+    submit: () -> Unit = {},
 ) {
     val simple = state.screen in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit)
     val barHeight = if (simple) 40.dp else 48.dp
@@ -130,6 +131,7 @@ internal fun DesktopTitleBar(
                         Modifier.weight(1f)
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) false else when (event.key) {
+                                    Key.Enter, Key.NumPadEnter -> { submit(); true }
                                     Key.Escape -> {
                                         // Esc dismisses search: clear the query, drop focus and leave the results page so the content gets focus back.
                                         query = ""; search(""); focusManager.clearFocus()
