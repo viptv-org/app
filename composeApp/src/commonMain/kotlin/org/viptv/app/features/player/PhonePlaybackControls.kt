@@ -27,11 +27,14 @@ import org.viptv.app.components.DropdownMenuItem
 import org.viptv.app.components.pressScale
 
 @Composable
-internal fun PhoneTransport(paused: Boolean, toggle: () -> Unit, skip: (Long) -> Unit, seekEnabled: Boolean = true, buffering: Boolean = false) {
+internal fun PhoneTransport(paused: Boolean, toggle: () -> Unit, skip: (Long) -> Unit, seekEnabled: Boolean = true, buffering: Boolean = false,
+    previousChannel: (() -> Unit)? = null, nextChannel: (() -> Unit)? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (seekEnabled) IconButton(enabled = true, onClick = { skip(-10000) }, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
             PlaybackSkipIcon(false, 34.dp)
-        }
+        } else previousChannel?.let { action -> IconButton(onClick = action, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
+            Icon(Lucide.ChevronDown, "Previous channel", Modifier.size(30.dp))
+        } }
         val toggleSource = remember { MutableInteractionSource() }
         Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
             if (buffering) CircularProgressIndicator(Modifier.requiredSize(84.dp).testTag(TransportBufferingTag), color = Palette.text, strokeWidth = 3.dp)
@@ -44,7 +47,9 @@ internal fun PhoneTransport(paused: Boolean, toggle: () -> Unit, skip: (Long) ->
         }
         if (seekEnabled) IconButton(enabled = true, onClick = { skip(10000) }, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
             PlaybackSkipIcon(true, 34.dp)
-        }
+        } else nextChannel?.let { action -> IconButton(onClick = action, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
+            Icon(Lucide.ChevronUp, "Next channel", Modifier.size(30.dp))
+        } }
     }
 }
 

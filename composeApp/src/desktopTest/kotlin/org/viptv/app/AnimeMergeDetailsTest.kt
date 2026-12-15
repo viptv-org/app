@@ -102,7 +102,7 @@ class AnimeMergeDetailsTest {
         Details(DetailSnapshot(series, episodes = firstPage, next_cursor = "8", seasons = seasonIndex),
             television = true).use { page ->
             page.settle("season 3 selected and paged") { page.node("Season 3") != null && page.pages.isNotEmpty() }
-            assertNotNull(page.node("Season 0"), "specials stay reachable as season 0: ${page.nodes().map(page::text)}")
+            assertNotNull(page.node("Specials"), "specials stay reachable on the TV season strip: ${page.nodes().map(page::text)}")
             assertNotNull(page.node("Season 3"), "the resumed season is selected: ${page.nodes().map(page::text)}")
             assertEquals(listOf(8L), page.pages, "season 3 pages from its canonical offset")
             page.detail = page.detail.copy(episodes = firstPage + (1L..22L).map { episode(3, it) }, next_cursor = null)

@@ -9,7 +9,7 @@ import org.viptv.engine.wire.SourceCandidate
 internal interface CastHost {
     val profileId: String?
     val senderName: String
-    suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease
+    suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease
     suspend fun channelSource(target: CastTarget): SourceCandidate?
     fun chooseSource(target: CastTarget)
     fun playHere(target: CastTarget, positionMillis: Long?)
@@ -228,7 +228,7 @@ internal class CastController(
                 mutable.update { state -> state.copy(session = state.session?.copy(target = state.session.target.copy(source = source))) }
             val client = if (defaultReceiver) castClientFacts(defaultMediaReceiverFacts)
                 else castClientFacts(facts.value ?: withTimeoutOrNull(factsWaitMillis) { facts.filterNotNull().first() })
-            val next = try { host.admit(target, source, client, positionMillis) }
+            val next = try { host.admit(target, source, client, positionMillis, defaultReceiver) }
                 catch (error: CancellationException) { throw error }
                 catch (error: Exception) { failed(target, error); return@launch }
             if (!showing(target)) { withContext(NonCancellable) { runCatching { next.release() } }; return@launch }

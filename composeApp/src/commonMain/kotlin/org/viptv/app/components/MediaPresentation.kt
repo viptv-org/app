@@ -2,6 +2,8 @@ package org.viptv.app.components
 
 import org.viptv.app.connection.airDateLabel
 import org.viptv.app.connection.seasonNumber
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.isResuming
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.NextEpisode
@@ -40,7 +42,7 @@ internal fun Card.newEpisodesBadge(): String? = badges.firstOrNull(::isNewEpisod
 
 internal fun Card.isCaughtUp(): Boolean =
     identity.kind == "series" && identity.episode != null &&
-        progress == null && subtitle == null && isWatched()
+        !isResuming() && subtitle == null && isFinished()
 
 internal fun EpisodeCoordinates.caption(): String =
     "S${seasonNumber()} E$episode"

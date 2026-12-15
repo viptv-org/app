@@ -131,9 +131,14 @@ class LiveGatewayFallbackTest {
         val observed = Observed()
         val controller = controller(server, observed)
         controller.playSource(news); runCurrent()
-        advanceTimeBy(60_000); runCurrent()
         assertEquals(listOf("open:direct", "open:gateway"), server.requests)
+        assertTrue(controller.state.value.liveReconnecting)
+        for (wait in liveRecoveryDelaysMillis) {
+            advanceTimeBy(wait + 1); runCurrent()
+        }
+        assertEquals(listOf("open:direct") + List(1 + liveRecoveryDelaysMillis.size) { "open:gateway" }, server.requests)
         assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure)
+        assertFalse(controller.state.value.liveReconnecting)
         assertEquals(1, observed.failures.zipWithNext().count { (before, after) -> before == null && after != null }, "The error appears once")
         controller.closePlayer()
     }
@@ -142,8 +147,11 @@ class LiveGatewayFallbackTest {
         val server = Server().apply { gatewayFails = true }
         val controller = controller(server)
         controller.openSource(news, forceGateway = true); runCurrent()
-        advanceTimeBy(60_000); runCurrent()
-        assertEquals(listOf("open:gateway"), server.requests)
+        assertEquals(listOf("open:gateway"), server.requests, "No immediate gateway fallback runs for a gateway open")
+        for (wait in liveRecoveryDelaysMillis) {
+            advanceTimeBy(wait + 1); runCurrent()
+        }
+        assertTrue(server.requests.all { it == "open:gateway" }, "Recovery retries keep gateway delivery: ${server.requests}")
         assertNotNull(controller.state.value.playbackFailure)
         controller.closePlayer()
     }

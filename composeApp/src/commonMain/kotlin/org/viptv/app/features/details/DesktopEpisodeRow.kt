@@ -27,13 +27,15 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.format.providerText
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.resumableFraction
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
 @Composable
 internal fun DesktopEpisodeRow(episode: Card, play: (Card) -> Unit, browser: Boolean = false, modifier: Modifier = Modifier, comingUp: Boolean = false, showAirDate: Boolean = true, download: Boolean = false) {
     val number = episode.identity.episode?.episode?.toString().orEmpty()
-    val watched = (episode.progress ?: 0.0) >= 1.0 || episode.badges.contains("Watched")
+    val watched = episode.isFinished()
     var showUpcoming by remember { mutableStateOf(false) }
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(if (browser) 10.dp else 12.dp))
         .pointerClickable(shape = RoundedCornerShape(if (browser) 10.dp else 12.dp)) { if (comingUp) showUpcoming = true else play(episode) }
@@ -52,7 +54,7 @@ internal fun DesktopEpisodeRow(episode: Card, play: (Card) -> Unit, browser: Boo
                     PendingActionSpinner(Modifier.size(30.dp), size = 30.dp, strokeWidth = 3.dp, color = Palette.text)
                 }
             }
-            episode.progress?.takeIf { it.isFinite() && it > 0.0 && it < 1.0 }?.let { progress ->
+            episode.resumableFraction()?.let { progress ->
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp).height(3.dp)
                     .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = .25f))
                     .progressSemantics(progress.toFloat().coerceIn(0f, 1f))) {

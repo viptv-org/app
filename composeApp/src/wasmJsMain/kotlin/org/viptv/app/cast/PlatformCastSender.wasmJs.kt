@@ -27,7 +27,7 @@ private class WebCastSender(appId: String) : CastSender {
         when (kind) {
             "link" -> {
                 val value = runCatching { Json.parseToJsonElement(payload).jsonObject }.getOrNull() ?: return
-                val device = CastDevice(value["device"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "TV")
+                val device = castReceiver(value["device"]?.jsonPrimitive?.contentOrNull)
                 linkState.value = when (value["state"]?.jsonPrimitive?.contentOrNull) {
                     "CONNECTED" -> CastLink.Connected(device)
                     "CONNECTING" -> CastLink.Connecting(device)

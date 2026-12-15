@@ -150,4 +150,34 @@ class TvLiveGridUiTest {
         scene.renderUntil(what = "a guide request") { asked.isNotEmpty() }
         assertEquals(listOf(listOf("cbs", "msg", "nesn", "slot")), asked)
     }
+
+    @Test fun scrollingLoadsTheNewlyVisibleRowsInOneBatch() {
+        val rows = List(40) { index ->
+            channel("c$index", "${index + 1}", "Channel $index", "News", LiveProgram("p$index", "Programme $index", 0, 180))
+        }
+        val asked = mutableListOf<List<String>>()
+        var frame = 0L
+        val scene = Surfaces.tv.scene(deterministicImages) {
+            ViptvTheme(true) { CompositionLocalProvider(LocalLiveClock provides LiveClock(1_796_869_800_000, 1_796_871_240_000)) {
+                Box(Modifier.fillMaxSize()) { TvLiveScreen(rows, 24, {}, guidesWanted = { asked += it.map(LiveChannel::id) }) }
+            } }
+        }
+        try {
+            frame = scene.renderUntil(from = frame, what = "the first guide window") { asked.isNotEmpty() }
+            val first = asked.first()
+            assertTrue(first.size > 1 && first.first() == "c0", "the visible rows load together, not only channel 0: $first")
+            frame = scene.renderUntil(from = frame, what = "the TV grid focus") {
+                nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.getOrNull(SemanticsProperties.ContentDescription) != null }
+            }
+            repeat(2) {
+                scene.sendKeyEvent(KeyEvent(Key.ChannelDown, KeyEventType.KeyDown))
+                scene.sendKeyEvent(KeyEvent(Key.ChannelDown, KeyEventType.KeyUp))
+                repeat(4) { scene.render(frame++ * 16_666_667L).close() }
+            }
+            frame = scene.renderUntil(from = frame, what = "the scrolled guide window") { asked.size > 1 }
+            val scrolled = asked.last()
+            assertTrue(scrolled.first() != "c0", "scrolling asks for the newly visible rows: $scrolled")
+            assertTrue(scrolled.size > 1, "the scrolled window loads as one batch: $scrolled")
+        } finally { scene.close() }
+    }
 }

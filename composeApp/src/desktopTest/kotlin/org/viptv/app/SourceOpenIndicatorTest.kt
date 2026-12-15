@@ -107,6 +107,24 @@ class SourceOpenIndicatorTest {
         } finally { host.close(controller) }
     }
 
+    @Test fun explicitCancelStopsAPendingOpen() = runBlocking<Unit> {
+        val host = Host()
+        val controller = host.controller(this)
+        try {
+            controller.playSource(source)
+            assertEquals(source.id, controller.state.value.pendingAction)
+            controller.cancelPendingAction()
+            val state = controller.state.value
+            assertNull(state.pendingAction)
+            assertNull(state.openingSource)
+            assertFalse(state.busy)
+            host.gate.complete(Unit)
+            delay(50)
+            assertNull(controller.state.value.playback, "the cancelled open never delivers a player")
+            assertEquals(0, host.opens.get())
+        } finally { host.close(controller) }
+    }
+
     @Test fun leavingTheSelectorCancelsAStaleOpen() = runBlocking<Unit> {
         val host = Host()
         val controller = host.controller(this)

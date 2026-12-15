@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,7 +50,7 @@ internal fun DetailSourcePreview.summaryFacts(): SourceSummaryFacts? {
 @Composable
 internal fun DetailSourceSummary(preview: DetailSourcePreview?, open: () -> Unit, modifier: Modifier = Modifier) {
     val facts = preview?.summaryFacts()
-    Row(modifier.fillMaxWidth().height(PhoneSourceSummaryHeight)
+    Row(modifier.fillMaxWidth().heightIn(min = PhoneSourceSummaryHeight)
         .pointerClickable(role = Role.Button, onClick = open).semantics { contentDescription = CHOOSE_SOURCE_LABEL }
         .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -72,7 +73,7 @@ internal fun DetailSourceSummary(preview: DetailSourcePreview?, open: () -> Unit
 
 @Composable
 internal fun SourceQualityBadge(quality: String) {
-    Box(Modifier.height(17.dp).border(1.dp, Palette.secondary.copy(alpha = .5f), RoundedCornerShape(4.dp))
+    Box(Modifier.heightIn(min = 17.dp).border(1.dp, Palette.secondary.copy(alpha = .5f), RoundedCornerShape(4.dp))
         .padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
         Text(quality, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = .02.sp, fontWeight = FontWeight.Bold,
             color = Palette.body, maxLines = 1, softWrap = false)

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Film
 import com.composables.icons.lucide.Lucide
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.viptvDisplayFamily
 
@@ -35,7 +36,7 @@ internal fun MissingArtTile(title: String, scale: Float = 1f, modifier: Modifier
         verticalArrangement = Arrangement.spacedBy(10.dp * scale, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Lucide.Film, null, Modifier.size(24.dp * scale), tint = Palette.tertiary)
-        Text(title, color = Palette.secondary, textAlign = TextAlign.Center,
+        Text(title, Modifier.allowsTruncation("media title inside missing-artwork tile"), color = Palette.secondary, textAlign = TextAlign.Center,
             fontFamily = viptvDisplayFamily(), fontWeight = FontWeight.ExtraBold,
             fontSize = (16 * scale).sp, lineHeight = (19.2f * scale).sp,
             maxLines = 2, overflow = TextOverflow.Ellipsis)

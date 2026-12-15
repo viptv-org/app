@@ -86,16 +86,18 @@ class PendingPlaybackTest {
         awaitState(what = what) { condition() }
     }
 
-    @Test fun genericRecordDeduplicatesRevertsAndReplaces() = runBlocking {
+    @Test fun genericRecordIgnoresRepeatAndReplacesDifferentIdentity() = runBlocking {
         val host = Host()
         val controller = host.controller(this)
         try {
             assertTrue(controller.beginPendingAction("a"))
             assertEquals("a", controller.state.value.pendingAction)
+            assertFalse(controller.beginPendingAction("a"), "repeating the pending identity is ignored")
+            assertEquals("a", controller.state.value.pendingAction, "the pending action stays in flight")
             assertTrue(controller.beginPendingAction("b"), "a different identity replaces the pending one")
             assertEquals("b", controller.state.value.pendingAction)
-            assertFalse(controller.beginPendingAction("b"), "starting the pending identity again reverts it")
-            assertNull(controller.state.value.pendingAction)
+            assertFalse(controller.beginPendingAction("b"), "repeating the pending identity is ignored")
+            assertEquals("b", controller.state.value.pendingAction, "the replacing action stays in flight")
         } finally { host.close(controller) }
     }
 
@@ -113,7 +115,7 @@ class PendingPlaybackTest {
         } finally { host.close(controller) }
     }
 
-    @Test fun aSecondTapOnThePendingCardCancelsWithoutARepeatRequest() = runBlocking {
+    @Test fun aSecondTapOnThePendingCardIsIgnoredAndTheFirstStartCompletes() = runBlocking {
         val host = Host(streamsHoldMillis = 600)
         val controller = host.controller(this)
         try {
@@ -121,9 +123,50 @@ class PendingPlaybackTest {
             assertEquals(cardLookupKey(episode), controller.state.value.pendingAction)
             until("the stream job") { host.streams().size == 1 }
             controller.playTitle(episode)
-            assertNull(controller.state.value.pendingAction)
+            assertEquals(cardLookupKey(episode), controller.state.value.pendingAction, "the repeat press keeps the first start pending")
+            assertTrue(controller.state.value.findingSources, "the first discovery keeps running")
             delay(100)
-            assertEquals(1, host.streams().size, "the cancelled tap made no second request")
+            assertEquals(1, host.streams().size, "the repeat press made no second request")
+            host.releaseStreams.complete(Unit)
+            until("the sources") { controller.state.value.sources.isNotEmpty() && !controller.state.value.busy }
+            controller.playSource(controller.state.value.sources.first())
+            until("the player") { controller.state.value.screen == Screen.Player }
+            assertEquals(1, host.streams().size)
+            assertEquals(1, host.playbackRequests.size)
+        } finally { host.close(controller) }
+    }
+
+    @Test fun explicitCancelStopsThePendingStart() = runBlocking {
+        val host = Host(streamsHoldMillis = 600)
+        val controller = host.controller(this)
+        try {
+            controller.playTitle(episode)
+            until("the stream job") { host.streams().size == 1 }
+            controller.cancelPendingAction()
+            assertNull(controller.state.value.pendingAction)
+            assertFalse(controller.state.value.findingSources)
+            assertFalse(controller.state.value.busy)
+            host.releaseStreams.complete(Unit)
+            delay(100)
+            assertTrue(controller.state.value.sources.isEmpty(), "a cancelled discovery never publishes sources")
+            assertEquals(1, host.streams().size)
+        } finally { host.close(controller) }
+    }
+
+    @Test fun backingOutCancelsThePendingStart() = runBlocking {
+        val host = Host(streamsHoldMillis = 600)
+        val controller = host.controller(this)
+        try {
+            controller.playTitle(episode)
+            until("the stream job") { host.streams().size == 1 }
+            controller.backSources()
+            assertNull(controller.state.value.pendingAction)
+            assertFalse(controller.state.value.findingSources)
+            assertFalse(controller.state.value.busy)
+            host.releaseStreams.complete(Unit)
+            delay(100)
+            assertTrue(controller.state.value.sources.isEmpty(), "the cancelled discovery never publishes sources")
+            assertEquals(1, host.streams().size)
         } finally { host.close(controller) }
     }
 

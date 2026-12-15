@@ -131,17 +131,13 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                 .padding(start = 64.dp * scale, end = 96.dp * scale, top = 72.dp * scale)) {
                 Text("Choose a source", fontSize = (44 * scale).sp, lineHeight = (53 * scale).sp, letterSpacing = (-0.88f * scale).sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp * scale))
-                val count = sourceSummary(offered)
-                val summary = when {
-                    opening -> "opening stream"
-                    loadingMore -> "Finding sources"
-                    busy && sources.isEmpty() -> "Finding sources"
-                    busy -> "opening stream"
+                val status = tvSourcesStatus(sources, opening, busy, loadingMore, openingStage)
+                val summary = status ?: when {
                     torrentOnly -> sourcesTorrentHeading(torrentOnlyProviders)
                     noSources -> sourcesCheckedLine(checkedAddons, checkedProviders)
-                    else -> count
+                    else -> sourceSummary(offered)
                 }
-                Text(listOfNotNull(sourceHeading(title, detail), summary).joinToString(" · "),
+                Text(listOfNotNull(sourceHeading(title, detail), summary?.replace("add-ons", "add\u2011ons")).joinToString(" · "),
                     fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary)
                 if (failure != null) {
                     Spacer(Modifier.height(18.dp * scale))
@@ -187,6 +183,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                         val source = row.source
                         TvSourceRow(source, info[source.id], scale, rowFocus.getOrPut(source.id) { FocusRequester() }, true, { if (!busy) choose(it) },
                             up = if (index == 0) filterFocus else null, focusedSource = { focusedSource = it },
+                            selected = source.id == selectedSource,
                             header = row.header, bestMatch = row.bestMatch, didntStart = row.didntStart, headerMeasured = { headerHeight.pixels = it },
                             details = { shown ->
                                 detailsRow = rowFocus[shown.id].takeIf { focusedSource == shown.id }
@@ -203,14 +200,10 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                     }
                 }
 
-                if (!noSources && !torrentOnly && (pending || loadingMore || busy || opening)) Row(Modifier.padding(top = 12.dp * scale, bottom = 40.dp * scale).semantics { liveRegion = LiveRegionMode.Polite },
+                if (!noSources && !torrentOnly && status != null) Row(Modifier.padding(top = 12.dp * scale, bottom = 40.dp * scale).semantics { liveRegion = LiveRegionMode.Polite },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp * scale)) {
                     CircularProgressIndicator(Modifier.size(20.dp * scale), color = Palette.secondary, strokeWidth = 2.dp * scale)
-                    Text(when {
-                        busy || opening -> openingStage ?: "Opening stream…"
-                        sources.isEmpty() -> "Finding sources"
-                        else -> "Still checking sources"
-                    }, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
+                    Text(status, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
                 }
             }
             details?.let { shown ->
@@ -227,6 +220,16 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
 private val TvSourcePanel = Color(0xFF161618)
 
 private val DIRECTION_KEYS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+
+internal fun tvSourcesStatus(sources: List<SourceCandidate>, opening: Boolean, busy: Boolean, loadingMore: Boolean,
+    openingStage: String?): String? = when {
+    opening -> openingStage ?: "Opening stream…"
+    busy && sources.isEmpty() -> "Finding sources"
+    busy -> openingStage ?: "Opening stream…"
+    loadingMore && sources.isEmpty() -> "Finding sources"
+    loadingMore -> "Still checking sources"
+    else -> null
+}
 
 private fun Int.counted(one: String, many: String): String = "$this ${if (this == 1) one else many}"
 

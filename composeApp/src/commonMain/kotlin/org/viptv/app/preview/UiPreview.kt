@@ -122,7 +122,7 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                             Screen.Live -> if (television) PreviewTvGuide(tvDetailVariant, watchLive)
                                 else LiveScreen(PreviewLive.channels, false, PreviewLive.start, PreviewLive.now, watchLive)
                             Screen.Library -> if (television) TvLibraryScreen(if (tvDetailVariant in listOf("Empty", "Unavailable")) emptyList() else PreviewTvLibrary.cards,
-                                tvDetailVariant != "Unavailable", { go(Screen.Details) }, { go(Screen.Home) }, PreviewTvLibrary.watched)
+                                tvDetailVariant != "Unavailable", { go(Screen.Details) }, { go(Screen.Home) }, PreviewTvLibrary.watched, history = { go(Screen.History) })
                                 else if (tvDetailVariant == "Long") LibraryScreen(PreviewData.longLibrary.cards, true, television, { go(Screen.Details) }, { go(Screen.History) }, { go(Screen.Home) },
                                     snapshot = PreviewData.longLibrary)
                                 else LibraryScreen(PreviewData.posters, true, television, { go(Screen.Details) }, { go(Screen.History) }, { go(Screen.Home) })
