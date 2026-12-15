@@ -271,7 +271,7 @@ internal val ApplicationState.animeAvailable: Boolean
     }
 
 internal fun ApplicationState.detailsPending(): Boolean =
-    detail == null && error == null && detailFailure == null && playTapTitle != null
+    (detail == null || detailShell) && error == null && detailFailure == null && playTapTitle != null
 
 internal fun ApplicationState.detailsBusy(): Boolean =
     detailsPending() || (busy && screen == Screen.Details && (detail == null || detailShell))

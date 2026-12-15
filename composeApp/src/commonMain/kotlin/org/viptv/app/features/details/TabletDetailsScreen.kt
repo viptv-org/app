@@ -22,6 +22,7 @@ import org.viptv.app.components.MediaMetadata
 import org.viptv.app.components.TitleLogo
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
+import org.viptv.app.state.DetailSourcePreview
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
 import org.viptv.app.connection.DetailFocus
@@ -35,10 +36,12 @@ import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
 import org.viptv.app.format.providerText
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, play: (Card) -> Unit, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = play, loadPage: (Long) -> Unit = {},
     continuing: List<Card> = emptyList(), paging: Boolean = true, focus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
-    manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play) {
+    manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play,
+    sourcePreview: DetailSourcePreview? = null) {
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
@@ -52,7 +55,8 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
         if (maxWidth < 800.dp) {
             DetailsScreen(detail, busy, error, back, play, save = save, saved = saved, open = open, loadPage = loadPage,
                 continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage,
-                playFromStart = playFromStart, chooseSource = chooseSource)
+                playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview,
+                manageAddons = manageAddons, failures = failures)
             return@BoxWithConstraints
         }
         AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
@@ -76,14 +80,31 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                 MediaMetadata(card, kindFirst = true)
                                 card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
                                 HeroStarring(card, 14.sp, 20.sp)
-                                val resumeCard = heroEpisode ?: card.takeIf(::resuming)
-                                Button(onClick = { play(resumeCard ?: card) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
-                                    Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp)); Text(heroPlayLabel(resumeCard), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                }
-                                HeroRestart(card, heroEpisode, playFromStart, fontSize = 15.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                                val actions = rememberDetailHeroActionModel(
+                                    card = card,
+                                    resumeEpisode = heroEpisode,
+                                    saved = saved,
+                                    canRestart = playFromStart != null,
+                                    sourcePreview = sourcePreview,
+                                )
+                                DetailHeroPlayButton(
+                                    actions = actions,
+                                    onClick = { play(actions.playTarget) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    buttonModifier = Modifier.fillMaxWidth(),
+                                    minHeight = 50.dp,
+                                    horizontalPadding = 19.dp,
+                                    barHorizontalInset = 16.dp,
+                                    barBottomPadding = 5.dp,
+                                    iconSize = 16.dp,
+                                    labelSize = 16.sp,
+                                    remainingSize = 14.sp,
+                                    fillWidth = true,
+                                    centeredWithoutRemaining = true,
+                                )
+                                HeroRestart(actions, playFromStart, fontSize = 15.sp)
+                                DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     FavoriteAction(card, saved, save)
                                     org.viptv.app.features.downloads.TitleDownloadAction(card, detail!!.episodes, selected?.number,
                                         org.viptv.app.features.downloads.TitleDownloadStyle.Tablet)

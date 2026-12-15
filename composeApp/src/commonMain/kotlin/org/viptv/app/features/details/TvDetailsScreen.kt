@@ -22,6 +22,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.TextButton
 import org.viptv.app.features.settings.TvNoticeDialog
+import org.viptv.app.state.DetailSourcePreview
 
 internal enum class TvDetailRow { Hero, Episodes, Recommendations }
 
@@ -48,6 +49,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
     pageError: String? = null,
     retryPage: (() -> Unit)? = null,
     focus: DetailFocus? = null,
+    sourcePreview: DetailSourcePreview? = null,
     failures: List<AddonFailure> = emptyList()) {
     if (detail == null && busy) { DetailLoadingLayout(true); return }
     if (detail == null) {
@@ -135,7 +137,9 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                             restart = playFromStart?.let { start -> { start(extras.resume ?: detail.item) } }, first = playFocus,
                             down = null, requestInitialFocus = requestInitialFocus && visit.firstEntry && activeRow == TvDetailRow.Hero,
                             downAction = if (detail.episodes.isEmpty()) null else ({ focusEpisodes() }),
-                            hold = { chooseSource(extras.resume ?: detail.item) })
+                            hold = { chooseSource(extras.resume ?: detail.item) },
+                            chooseSource = { chooseSource(extras.resume ?: detail.item) },
+                            sourcePreview = sourcePreview)
                         if (failures.isNotEmpty() && !busy && error == null) {
                             AddonFailureNotice(failures, null, Modifier.padding(start = 96.dp * scale, top = 16.dp * scale),
                                 television = true, scale = scale)
