@@ -56,7 +56,7 @@ class SourceRowAddonTextUiTest {
                 assertTrue(source.providerLabel() in texts, "${layout.name}: ${source.id} must show its provider")
                 source.qualityLabel()?.let { assertTrue(it in texts, "${layout.name}: ${source.id} must show the quality $it") }
                 row.tags.forEach { tag -> assertTrue(tag in texts, "${layout.name}: ${source.id} must show the $tag tag") }
-                row.size?.let { assertTrue(it in texts, "${layout.name}: ${source.id} must show its size $it") }
+                row.size?.let { size -> assertTrue(texts.any { size in it }, "${layout.name}: ${source.id} must show its size $size") }
                 assertNoGuessedLabels(texts, "${layout.name}: ${source.id}")
             }
             assertEquals(rows.flatMap { it.tags }.toSet(), texts.filter { text -> SOURCE_TAGS.any { it.label == text } }.toSet(),
@@ -143,6 +143,38 @@ class SourceRowAddonTextUiTest {
         assertEquals("2.4 GB", base.copy(presentation = SourcePresentation(size_bytes = 2_576_980_377L)).sizeLabel())
         assertEquals("2.4 GB", base.copy(detail = "Show 2024\n👤 222 💾 6.68 GB ⚙️ Site",
             presentation = SourcePresentation(size_bytes = 2_576_980_377L)).sizeLabel(), "the declared size wins")
+    }
+
+    @Test fun aSizeInTheAddOnStatsLineIsNotShownTwice() {
+        val statsOnly = SourceCandidate("stats", "addon:torrentio", "Torrentio\n1080p",
+            detail = "Show 2024 1080p\n👤 199 💾 18.4 GB ⚙️ Site", quality_height = 1080,
+            presentation = SourcePresentation(provider_name = "Torrentio"))
+        val declared = SourceCandidate("declared", "addon:torrentio", "Torrentio\n1080p",
+            detail = "Show 2024 1080p", quality_height = 1080,
+            presentation = SourcePresentation(provider_name = "Torrentio", size_bytes = 2_576_980_377L))
+        for (television in listOf(false, true)) {
+            val width = if (television) 1200 else 390
+            val scene = ImageComposeScene(width, 500, Density(1f)) {
+                ViptvTheme(television) { Box(Modifier.fillMaxSize().background(Palette.background)) {
+                    Column(Modifier.width(width.dp)) {
+                        if (television) {
+                            TvSourceRow(statsOnly, TvSourceInfo("1080p"), 1f, null, true, {})
+                            TvSourceRow(declared, TvSourceInfo("1080p"), 1f, null, true, {})
+                        } else {
+                            SourceRow(statsOnly, television = false, choose = {})
+                            SourceRow(declared, television = false, choose = {})
+                        }
+                    }
+                } }
+            }
+            try {
+                repeat(4) { scene.render(it * 16_666_667L).close() }
+                val texts = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+                    .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+                assertEquals(1, texts.sumOf { Regex("18\\.4 GB").findAll(it).count() }, "TV $television: the stats-line size is not repeated")
+                assertEquals(1, texts.sumOf { Regex("2\\.4 GB").findAll(it).count() }, "TV $television: a declared size without stats text still appears once")
+            } finally { scene.close() }
+        }
     }
 
     private fun assertNoGuessedLabels(texts: List<String>, where: String) {

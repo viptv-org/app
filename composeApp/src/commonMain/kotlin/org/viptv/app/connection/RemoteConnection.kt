@@ -3,6 +3,7 @@ package org.viptv.app.connection
 import io.ktor.client.request.*
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.sse.SSECapability
@@ -59,6 +60,16 @@ internal fun Throwable.searchStreamTimeout(): Throwable? {
         current = current.cause
     }
     return null
+}
+
+internal fun Throwable.isResponseTimeout(): Boolean {
+    var current: Throwable? = this
+    while (current != null) {
+        if (current is ConnectTimeoutException) return false
+        if (current is HttpRequestTimeoutException || current is SocketTimeoutException) return true
+        current = current.cause.takeIf { it !== current }
+    }
+    return false
 }
 
 private val nativeSessionGate = Mutex()
@@ -421,7 +432,7 @@ open class RemoteConnection(
                 timeoutMillis?.let { limit -> timeout { requestTimeoutMillis = limit; socketTimeoutMillis = limit } }
             }
         } catch (error: CancellationException) { throw error }
-        catch (error: Exception) { onBackendReachability?.invoke(false); throw error }
+        catch (error: Exception) { if (!error.isResponseTimeout()) onBackendReachability?.invoke(false); throw error }
         onBackendReachability?.invoke(!response.gatewayUnreachable())
         return response
     }
@@ -437,7 +448,7 @@ open class RemoteConnection(
         response.bodyAsText()
         response.status.isSuccess() && !response.gatewayUnreachable()
     } catch (error: CancellationException) { throw error }
-    catch (_: Exception) { false }
+    catch (error: Exception) { if (error.isResponseTimeout()) onBackendReachability?.invoke(false); false }
 
     private suspend fun requestJson(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement =
         decode(send(path, method, body, accessToken, csrf))
