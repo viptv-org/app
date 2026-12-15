@@ -83,7 +83,7 @@ class TvGuideFromPlayerUiTest {
             val full = player.video()
             player.back()
             player.frames(1)
-            assertTrue("Today" in player.texts(), "Back draws the guide in the next frame: ${player.texts()}")
+            assertTrue("Channel" in player.texts(), "Back draws the guide in the next frame: ${player.texts()}")
             player.until("the preview window") { player.video().width < full.width / 2 }
             assertTrue(player.texts().any { it.startsWith("Playing · 3625") })
             player.until("the guide's focus") { player.focusedGuide()?.startsWith("3625") == true }
@@ -101,7 +101,7 @@ class TvGuideFromPlayerUiTest {
             player.press(Key.DirectionCenter)
             player.frames(1)
             assertFalse(player.open)
-            assertFalse("Today" in player.texts(), "OK returns to full screen in the next frame")
+            assertFalse("Channel" in player.texts(), "OK returns to full screen in the next frame")
             player.until("full screen") { player.video() == full }
             assertEquals(1 to 0, player.starts to player.stops)
             assertEquals(emptyList(), player.tuned)

@@ -58,7 +58,7 @@ class TvLiveGridUiTest {
             } }
         }
         try {
-            scene.renderUntil(what = "the guide") { texts(scene).contains("Today") }
+            scene.renderUntil(what = "the guide") { texts(scene).contains("Channel") }
             scene.renderUntil(what = "the grid's focus") { nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.getOrNull(SemanticsProperties.ContentDescription) != null } }
             Run(scene, watched, asked).check() } finally { scene.close() }
     }
@@ -68,6 +68,11 @@ class TvLiveGridUiTest {
         scene.render().close()
     }
 
+    private fun Run.click(label: String) = nodes(scene).first { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label } &&
+        it.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
+        .config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
+    private fun focusedDescription(scene: ImageComposeScene) = nodes(scene).filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
+        .flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.joinToString(" ")
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun texts(scene: ImageComposeScene) = nodes(scene).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
@@ -83,7 +88,7 @@ class TvLiveGridUiTest {
         assertTrue("Live" in texts && "Sports" in texts, "a row without a guide is a Live block with its detail line")
         assertTrue("Nothing scheduled" in texts, "an empty event slot says so without the dot")
         assertTrue(texts.none { it.contains("Program information unavailable") })
-        assertTrue(texts.containsAll(listOf("Favourites", "Recent", "All channels")))
+        assertTrue(texts.containsAll(listOf("Group: All", "Favourites")), "$texts")
     }
 
     @Test fun rowsShowTheServerDisplayNameAndFallBackToTheRawTitle() = run {
@@ -97,7 +102,7 @@ class TvLiveGridUiTest {
         press(Key.DirectionDown); press(Key.DirectionDown)
         assertTrue(texts(scene).any { it.endsWith("6 min left") }, "Down lands on NESN's on-now block at the kept time: ${texts(scene)}")
         press(Key.DirectionRight)
-        assertTrue(texts(scene).any { it.endsWith("Starts in 6 min") }, "Right moves to the next block")
+        assertTrue(texts(scene).none { it.endsWith("6 min left") } && focusedDescription(scene).contains("PWHL Hockey"), "Right moves to the next block")
         press(Key.DirectionLeft); press(Key.DirectionLeft); press(Key.Enter)
         assertEquals(listOf("nesn"), watched, "Left at the current half hour reaches the channel cell, where OK tunes")
         press(Key.DirectionRight); press(Key.Enter)
@@ -105,7 +110,7 @@ class TvLiveGridUiTest {
         press(Key.DirectionRight); press(Key.Enter)
         assertEquals(2, watched.size, "OK on a later programme shows its details instead of tuning")
         press(Key.DirectionUp); press(Key.DirectionUp); press(Key.DirectionUp)
-        assertTrue("All channels" in focusedTexts(scene), "Up from the first row reaches the chips: ${focusedTexts(scene)}")
+        assertTrue("Group: All" in focusedTexts(scene), "Up from the first row reaches Group: ${focusedTexts(scene)}")
     }
 
     @Test fun theUnguidedRowIsOneFocusableLiveBlock() = run {
@@ -115,13 +120,11 @@ class TvLiveGridUiTest {
         assertEquals(listOf("msg"), watched, "OK on a Live block tunes the channel")
     }
 
-    @Test fun aFocusedBlockWithNothingOnTitlesThePanelLiveInsteadOfTheChannelName() = run {
+    @Test fun thePanelFollowsTheFocusedRow() = run {
         press(Key.DirectionDown)
-        assertEquals(2, texts(scene).count { it == "MSG Sportsnet 2" }, "the name shows in the row and the panel header only: ${texts(scene)}")
-        assertTrue(texts(scene).count { it == "Live" } >= 2 && texts(scene).count { it == "Sports" } >= 2, "the panel reads Live over the detail line: ${texts(scene)}")
+        assertTrue("3760 · MSG Sportsnet 2" in texts(scene), "the panel names the focused channel: ${texts(scene)}")
         press(Key.DirectionDown); press(Key.DirectionDown)
-        assertEquals(2, texts(scene).count { it == "FloSports 517" }, "an empty event slot doesn't repeat its name: ${texts(scene)}")
-        assertEquals(2, texts(scene).count { it == "Nothing scheduled" }, "the panel titles an empty event slot Nothing scheduled: ${texts(scene)}")
+        assertTrue("8221 · FloSports 517" in texts(scene), "the panel follows the row: ${texts(scene)}")
     }
 
     @Test fun menuFavouritesTheFocusedChannel() = run {
@@ -136,9 +139,9 @@ class TvLiveGridUiTest {
     @Test fun recentListsStoredChannelsBeyondTheLoadedPageNewestFirst() = run(recent = listOf("far", "cbs", "gone"),
         recentChannels = listOf(channel("far", "9001", "Far Away TV", "Elsewhere"))) {
         assertEquals(0, recentAsked)
-        nodes(scene).single { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "Recent" } &&
-            it.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
-            .config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
+        click("Group: All")
+        scene.renderUntil(what = "the Group list") { texts(scene).contains("Recent") }
+        click("Recent")
         scene.renderUntil(what = "the Recent rows") { texts(scene).contains("Far Away TV") && !texts(scene).contains("NESN") }
         assertEquals(1, recentAsked, "choosing Recent asks for the stored channels missing from the page")
         val shown = texts(scene)

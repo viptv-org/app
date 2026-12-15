@@ -19,6 +19,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -82,7 +83,7 @@ class TvTabPageBackTest {
             TvBrowseScreen(cards, false, {}, controls = controls, query = query, screen = Screen.Series) },
         TabPage(Screen.Anime, "Anime", "Title 0", { it.isNotBlank() && "Title" !in it }, { repeat(6) { press(Key.DirectionDown) } }) {
             TvBrowseScreen(cards, false, {}, controls = controls, query = query, screen = Screen.Anime) },
-        TabPage(Screen.Live, "Live", "Channel 0", { "All channels" in it }, { repeat(45) { press(Key.DirectionDown, frames = 2) } }) {
+        TabPage(Screen.Live, "Live", "Channel 0", { it.startsWith("Group:") }, { repeat(45) { press(Key.DirectionDown, frames = 2) } }) {
             TvLiveScreen(channels, 30, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, searchChanged = {})
         },
         TabPage(Screen.Calendar, "Calendar", "Show 0", { it.isNotBlank() && "Show" !in it }, { repeat(14) { press(Key.DirectionDown) } }) {
@@ -110,59 +111,56 @@ class TvTabPageBackTest {
         }
     }
 
-    private fun emptyCategoryPage(live: LiveSource) = TabPage(Screen.Live, "Live", "Channel 0", { "All channels" in it }, {}) {
+    private fun emptyCategoryPage(live: LiveSource) = TabPage(Screen.Live, "Live", "Channel 0", { it.startsWith("Group:") }, {}) {
         TvLiveScreen(live.rows, 30, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = live.choose, group = live.group, favoritesFilter = if (live.favourites) ({}) else null,
             searchChanged = {}, sources = mapOf("m3u:1" to "First", "m3u:2" to "Second"), selectedSource = live.source, sourceChanged = {})
     }
 
-    @Test fun choosingAnEmptyCategoryKeepsItsChipFocusedAndSelected() {
+    @Test fun choosingAnEmptyCategoryKeepsGroupFocusedAndNamed() {
         val live = LiveSource(channels)
         Page(emptyCategoryPage(live)).use { page ->
             page.press(Key.DirectionDown)
-            page.press(Key.DirectionRight); page.press(Key.DirectionRight)
-            assertTrue("Sport" in page.focusedText(), page.focusedText())
-            page.press(Key.Enter)
-            page.frames(30)
+            page.choose("Sport")
             assertTrue(page.shows("Choose another filter"), "the category is empty")
-            assertTrue("Sport" in page.focusedText(), "the chosen chip keeps focus, got '${page.focusedText()}'")
-            assertEquals("Sport", page.selectedChip(), "the chosen chip stays selected")
+            assertEquals("Group: Sport", page.focusedText(), "Group keeps focus and names the chosen category")
         }
     }
 
-    @Test fun backInAnEmptyCategoryClimbsChipThenTabAndStaysOnThePage() {
+    @Test fun backInAnEmptyCategoryClimbsGroupThenTabAndStaysOnThePage() {
         val live = LiveSource(channels)
         Page(emptyCategoryPage(live)).use { page ->
             page.press(Key.DirectionDown)
-            page.press(Key.DirectionRight); page.press(Key.DirectionRight)
-            page.press(Key.Enter)
-            page.frames(30)
+            page.choose("Sport")
             page.press(Key.DirectionDown)
-            assertTrue(page.focusedText().isNotBlank() && "Sport" !in page.focusedText(), "Down leaves the chips, got '${page.focusedText()}'")
+            assertTrue(page.focusedText().isNotBlank() && "Sport" !in page.focusedText(), "Down leaves the controls, got '${page.focusedText()}'")
             page.press(Key.Back); page.frames(30)
-            assertTrue("Sport" in page.focusedText(), "Back from the empty state focuses the selected chip, got '${page.focusedText()}'")
+            assertEquals("Group: Sport", page.focusedText(), "Back from the empty state focuses Group")
             page.press(Key.Back)
-            assertTrue("Live" in page.focusedText(), "Back on the chip focuses the Live tab, got '${page.focusedText()}'")
+            assertTrue("Live" in page.focusedText(), "Back on Group focuses the Live tab, got '${page.focusedText()}'")
             assertFalse(page.leftPage, "Back inside the page never leaves it")
             page.press(Key.Back)
             assertTrue(page.leftPage, "Back on the tab is the app's own Back")
         }
     }
 
-    @Test fun liveBackFromADeepRowFocusesTheSelectedCategoryChip() {
+    @Test fun liveBackClimbsFromADeepRowAndFromThePanelToGroup() {
         Page(pages.single { it.screen == Screen.Live }).use { live ->
             live.press(Key.DirectionDown)
-            live.press(Key.DirectionRight)
-            live.press(Key.Enter)
-            assertTrue("News" in live.focusedText(), live.focusedText())
+            live.choose("News")
+            assertEquals("Group: News", live.focusedText())
+            live.press(Key.DirectionDown)
+            assertEquals("Watch", live.focusedText(), "Down from Group lands on Watch")
+            live.press(Key.Back); live.frames(30)
+            assertEquals("Group: News", live.focusedText(), "Back on the panel focuses Group")
             live.press(Key.DirectionDown)
             live.page.dig(live)
             live.press(Key.Back)
             live.frames(30)
-            assertTrue("News" in live.focusedText(), "Back focuses the selected category chip, got '${live.focusedText()}'")
+            assertEquals("Group: News", live.focusedText(), "Back from the grid focuses Group")
             assertTrue(live.shows("Channel 0"), "Back scrolls the guide to its first row")
-            live.press(Key.DirectionDown)
+            live.press(Key.DirectionDown); live.press(Key.DirectionDown)
             live.press(Key.DirectionUp)
-            assertTrue("News" in live.focusedText(), "Up from the first row reaches the selected chip, got '${live.focusedText()}'")
+            assertEquals("Group: News", live.focusedText(), "Up from the first row reaches Group")
         }
     }
 
@@ -193,6 +191,14 @@ class TvTabPageBackTest {
             ?.let { node -> flatten(node).joinToString(" ") { text(it) }.trim() }
         fun focusedText(): String = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
             ?.let { node -> flatten(node).joinToString(" ") { text(it) }.trim() }.orEmpty()
+        fun choose(label: String) {
+            press(Key.DirectionCenter); frames(30)
+            val row = scene.semanticsOwners.drop(1).flatMap { flatten(it.rootSemanticsNode) }
+                .firstOrNull { text(it).startsWith(label) && it.config.contains(SemanticsActions.RequestFocus) }
+                ?: fail("the Group list never offered $label")
+            row.config[SemanticsActions.RequestFocus].action!!.invoke(); frames(4)
+            press(Key.DirectionCenter); frames(30)
+        }
         fun shows(label: String) = Regex("\\b$label\\b").let { word ->
             nodes().any { node -> word.containsMatchIn(text(node)) && node.boundsInRoot.top >= 0f && node.boundsInRoot.bottom <= surface.height } }
 

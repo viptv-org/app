@@ -132,7 +132,10 @@ class LiveCategorySelectionTest {
             try {
                 scene.renderUntil(what = "$name: the guide") { texts(scene).any { it.contains("ESPN") } }
                 if (television) {
-                    assertTrue(tab(scene, "USA SPORTS").config[SemanticsActions.OnClick].action!!.invoke())
+                    assertTrue(control(scene, "Group: All").config[SemanticsActions.OnClick].action!!.invoke())
+                    scene.renderUntil(what = "$name: the Group list") { texts(scene).any { it.startsWith("USA SPORTS") } }
+                    assertTrue(nodes(scene).first { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton && text(it).startsWith("USA SPORTS") }
+                        .config[SemanticsActions.OnClick].action!!.invoke())
                 } else f.controller.filterLive("iptv:17::6")
                 scene.renderUntil(what = "$name: the category's channels") {
                     f.controller.state.value.liveQuery.group_id == "iptv:17::6" && !texts(scene).any { it.contains("CNN") }
@@ -142,19 +145,14 @@ class LiveCategorySelectionTest {
                 val texts = texts(scene)
                 assertFalse(texts.any { it.startsWith("No channels here yet") }, "$name: the category is not empty: $texts")
                 assertTrue(texts.any { it.contains("FS1") }, "$name: both channels show: $texts")
-                if (television) {
-                    assertEquals(true, tab(scene, "USA SPORTS").config.getOrNull(SemanticsProperties.Selected), "$name: the chosen chip stays lit")
-                    assertNotEquals(true, tab(scene, "All channels").config.getOrNull(SemanticsProperties.Selected), "$name: All channels stays off")
-                } else {
-                    assertTrue(texts.any { it.contains("USA SPORTS") }, "$name: the group filter names the category: $texts")
-                }
+                assertTrue(texts.any { it == "Group: USA SPORTS" }, "$name: the group filter names the category: $texts")
                 capture(scene, "live-category-$name")
             } finally { scene.close(); f.close() }
         }
     }
 
-    private fun tab(scene: ImageComposeScene, label: String) =
-        nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == label }
+    private fun control(scene: ImageComposeScene, label: String) =
+        nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == label }
     private fun texts(scene: ImageComposeScene) = nodes(scene).map(::text).filter(String::isNotBlank)
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
