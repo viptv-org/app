@@ -21,6 +21,17 @@ internal fun restartTarget(card: Card, resumeEpisode: Card?): Card? =
 @Composable
 internal fun HeroRestart(card: Card, resumeEpisode: Card?, playFromStart: ((Card) -> Unit)?, modifier: Modifier = Modifier, fontSize: TextUnit = 13.sp) {
     val restart = restartTarget(card, resumeEpisode) ?: return
+    HeroRestartButton(restart, playFromStart, modifier, fontSize)
+}
+
+@Composable
+internal fun HeroRestart(actions: DetailHeroActionModel, playFromStart: ((Card) -> Unit)?, modifier: Modifier = Modifier, fontSize: TextUnit = 13.sp) {
+    val restart = actions.restartTarget ?: return
+    HeroRestartButton(restart, playFromStart, modifier, fontSize)
+}
+
+@Composable
+private fun HeroRestartButton(restart: Card, playFromStart: ((Card) -> Unit)?, modifier: Modifier, fontSize: TextUnit) {
     val start = playFromStart ?: return
     // No content padding: the label starts on the hero's content edge, in line with the Play above it.
     TextButton(onClick = { start(restart) }, modifier = modifier, contentPadding = PaddingValues(0.dp)) {

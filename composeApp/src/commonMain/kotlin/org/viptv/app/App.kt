@@ -93,6 +93,7 @@ fun App(
     val controller = providedController ?: remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
     val state by controller.state.collectAsState()
     val deviceLink by controller.deviceLink.collectAsState()
+    val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
     LaunchedEffect(controller, manageControllerLifecycle, localDatabase) { if (manageControllerLifecycle) controller.restore(localDatabase) }
     // A device sign-in link opens Add a device only once signed in with a profile chosen.
@@ -258,7 +259,15 @@ fun App(
                     registerNative = if (!television && state.registrationEnabled) controller::registerAccount else null,
                     registrationEnabled = state.registrationEnabled,
                     recover = if (browser) ({ username, code, password -> controller.recoverAccount(browserOrigin().orEmpty(), username, code, password) }) else null,
-                    retry = if (state.startupRetryable) controller::retryStartup else null)
+                    retry = if (state.startupRetryable) controller::retryStartup else null,
+                    errorCode = state.errorCode,
+                    passkeys = passkeyAuthenticator.takeIf { browser && it.available }?.let { authenticator ->
+                        val passkeyOrigin = browserOrigin().orEmpty()
+                        PasskeySignInActions(
+                            signIn = { controller.connectWithPasskey(passkeyOrigin, authenticator) },
+                            offerAutofill = { controller.offerPasskeyAutofill(passkeyOrigin, authenticator) },
+                            stopAutofill = { controller.stopPasskeyAutofill(authenticator) })
+                    })
                 Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television)
                 Screen.Profiles -> Box(Modifier.fillMaxSize()) {
                     val setup = state.profileSetup
@@ -531,7 +540,7 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
         val detailsUnderDrawer = remember(showingSources, state.sourceReturnScreen) { !showingSources || state.sourceReturnScreen == Screen.Details }
         if (detailsUnderDrawer) DetailsScreen(state.detail, state.detailsBusy(),
             // A failed first load lands in state.error, which the page must show instead of drawing blank.
-            (if (state.detail == null) state.detailFailure else null) ?: state.error.takeIf { state.detail == null || state.detailShell },
+            (if (state.detail == null || state.detailShell) state.detailFailure else null) ?: state.error.takeIf { state.detail == null || state.detailShell },
             // Under the drawer, the dialog's own Escape and dismissal close only the drawer.
             if (browser && showingSources) controller::backSources else controller::backDetails,
             controller::playTitle, television, tablet, browser, save = controller::toggleFavorite, saved = state.isSaved(state.detail?.item), open = controller::open, loadPage = controller::detailPage, playFromStart = controller::playTitleFromStart,

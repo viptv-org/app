@@ -63,7 +63,7 @@ internal fun TvSeasonSelector(seasons: List<Long?>, active: Long?, scale: Float,
                             .background(if (focused) Palette.text else if (active == season) Palette.text.copy(alpha = .16f) else Color.Transparent)
                             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(26.dp * scale)) { select(season) }
                             .padding(horizontal = 22.dp * scale), contentAlignment = Alignment.Center) {
-                            Text(season?.let { "Season $it" } ?: "Episodes",
+                            Text(seasonLabel(season),
                                 color = if (focused) Palette.background else if (active == season) Palette.text else Palette.secondary,
                                 fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp,
                                 fontWeight = if (active == season) FontWeight.Bold else FontWeight.Medium)

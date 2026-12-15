@@ -33,6 +33,7 @@ import org.viptv.app.format.providerText
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.state.resumableFraction
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -52,7 +53,7 @@ internal fun DetailEpisodeCard(episode: Card, phone: Boolean, play: (Card) -> Un
             EpisodeCaption(episode, Modifier.fillMaxWidth(), false, playing, comingUp, showAirDate, stateCaption)
         }
         episode.description.providerText()?.let {
-            Text(it, color = Palette.secondary, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(it, Modifier.allowsTruncation("episode synopsis clamped to two lines"), color = Palette.secondary, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
     if (showUpcoming) EpisodeUpcomingDialog(episode, { showUpcoming = false })

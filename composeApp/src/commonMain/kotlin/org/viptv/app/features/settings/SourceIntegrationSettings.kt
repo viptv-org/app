@@ -280,7 +280,7 @@ private fun SourceSectionHeader(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SourcePill(text: String, color: androidx.compose.ui.graphics.Color) {
+internal fun SourcePill(text: String, color: androidx.compose.ui.graphics.Color) {
     Surface(shape = RoundedCornerShape(999.dp), color = color.copy(alpha = .16f)) {
         Text(text, Modifier.padding(horizontal = 9.dp, vertical = 3.dp), fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold, color = color)

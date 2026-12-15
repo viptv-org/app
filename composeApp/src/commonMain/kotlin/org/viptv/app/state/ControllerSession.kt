@@ -237,7 +237,43 @@ private fun ApplicationController.stopReconnecting() {
     serverCheck?.cancel(); serverCheck = null
 }
 
-fun ApplicationController.connect(origin: String, username: String, password: String) {
+fun ApplicationController.connect(origin: String, username: String, password: String) =
+    establish(origin) { remote -> if (username.isBlank()) remote.bootstrap() else remote.login(username, password) }
+
+fun ApplicationController.connectWithPasskey(origin: String, authenticator: PasskeyAuthenticator) {
+    passkeyAutofill?.cancel(); passkeyAutofill = null
+    authenticator.cancelPending()
+    establish(origin, quietWhen = { it is PasskeyCancelled }) { remote -> remote.loginWithPasskey(authenticator) }
+}
+
+// The browser holds a conditional request open until a saved passkey is picked, so it runs outside the busy operation.
+fun ApplicationController.offerPasskeyAutofill(origin: String, authenticator: PasskeyAuthenticator) {
+    if (passkeyAutofill?.isActive == true || connection != null) return
+    passkeyAutofill = scope.launch {
+        if (!authenticator.conditionalAvailable()) return@launch
+        val remote = remoteFactory(origin, sessionStore)
+        try { remote.signInWithPasskey(authenticator, conditional = true) }
+        catch (error: CancellationException) { remote.close(); throw error }
+        catch (error: Exception) {
+            remote.close()
+            if (error !is PasskeyCancelled && error !is PasskeyFailed) updateState { it.copy(error = failureMessage(error), errorCode = (error as? RemoteFailure)?.code) }
+            return@launch
+        }
+        remote.close()
+        establish(origin) { fresh -> fresh.bootstrap() }
+    }
+}
+
+fun ApplicationController.stopPasskeyAutofill(authenticator: PasskeyAuthenticator) {
+    val pending = passkeyAutofill ?: return
+    passkeyAutofill = null
+    pending.cancel()
+    authenticator.cancelPending()
+}
+
+private fun ApplicationController.establish(origin: String, quietWhen: (Exception) -> Boolean = { false },
+    signIn: suspend (RemoteConnection) -> Bootstrap) {
+    passkeyAutofill?.cancel(); passkeyAutofill = null
     stopReconnecting()
     discardStremioImport()
     cancelDevicePairing()
@@ -253,10 +289,11 @@ fun ApplicationController.connect(origin: String, username: String, password: St
         val remote = remoteFactory(origin, sessionStore)
         connection = remote
         val bootstrap = try {
-            if (username.isBlank()) remote.bootstrap() else remote.login(username, password)
+            signIn(remote)
         } catch (error: Exception) {
             if (connection === remote) connection = null
             remote.close()
+            if (quietWhen(error)) return@run
             throw error
         }
         try { withNativeSessionStoreLock(sessionStore) {

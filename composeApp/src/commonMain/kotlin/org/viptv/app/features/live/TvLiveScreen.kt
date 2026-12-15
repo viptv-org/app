@@ -1,19 +1,29 @@
 package org.viptv.app.features.live
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.viptv.app.components.LocalTvScale
+import org.viptv.app.components.PageRestoreState
+import org.viptv.app.components.TvAction
 import org.viptv.app.components.claim
+import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvTabPage
 import org.viptv.app.components.tvTabPage
 import org.viptv.app.state.Screen
-import org.viptv.app.components.PageRestoreState
-import org.viptv.app.components.rememberPageRestore
+import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveChannel) -> Unit,
@@ -22,7 +32,8 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     favoriteChanged: ((LiveChannel) -> Unit)? = null, favoritesOnly: Boolean = false, favoritesFilter: (() -> Unit)? = null,
     sources: Map<String, String> = emptyMap(), selectedSource: String? = null, sourceChanged: ((String?) -> Unit)? = null,
     spread: LiveSpread = LiveSpread.Channels, noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null,
-    sourceIntegrations: (() -> Unit)? = null, search: String = "", searchChanged: ((String) -> Unit)? = null,
+    sourceIntegrations: (() -> Unit)? = null, statusNotice: String? = null, noticeRetry: (() -> Unit)? = null,
+    search: String = "", searchChanged: ((String) -> Unit)? = null,
     recent: List<String> = emptyList(), recentChannels: List<LiveChannel> = emptyList(), recentWanted: () -> Unit = {}, playing: LiveChannel? = null, video: (@Composable (Modifier) -> Unit)? = null,
     resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}, pageError: String? = null,
     restore: PageRestoreState = rememberPageRestore("live"),
@@ -94,6 +105,9 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                             LiveFilters(emptyMap(), null, { _ -> }, false, null, {}, sources, selectedSource, chooseSource, organize = organizeForBar, entry = chip)
                         }
                     }
+                    CompositionLocalProvider(LocalTvScale provides scale) {
+                        statusNotice?.let { message -> TvLiveNotice(message, noticeRetry, busy, scale) }
+                    }
                     if (spread == LiveSpread.Loading) LiveChannelSkeletons(true, scale, false)
                     else if (spread == LiveSpread.Failed) LiveLoadFailed(true, scale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
                     else LiveNoChannels(true, scale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
@@ -113,6 +127,10 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
             }
             Spacer(Modifier.height(18.dp * scale))
             CompositionLocalProvider(LocalTvScale provides scale) {
+                statusNotice?.let { message ->
+                    TvLiveNotice(message, noticeRetry, busy, scale)
+                    Spacer(Modifier.height(14.dp * scale))
+                }
                 Row(tabPage.topControls(), horizontalArrangement = Arrangement.spacedBy(16.dp * scale), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     if (searchable) TvLiveSearchField(draft, scale, Modifier.width(420.dp * scale), requester = searchField,
                         down = gridFocus.takeIf { visible.isNotEmpty() })
@@ -130,6 +148,22 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     else -> TvGuideGrid(visible, grid, minute, scale, playing?.id, gridFocus, chip, watch, resume, favoriteChanged,
                         guidesWanted, more, busy, pageError, Modifier.fillMaxSize(), chooseSources = chooseSources)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TvLiveNotice(message: String, retry: (() -> Unit)?, busy: Boolean, scale: Float, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().heightIn(min = 52.dp * scale).clip(RoundedCornerShape(12.dp * scale))
+        .background(Palette.surface).padding(horizontal = 20.dp * scale, vertical = 10.dp * scale),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+        Text(message, Modifier.weight(1f), color = Palette.secondary, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        retry?.let { action ->
+            TvAction(Modifier.heightIn(min = 48.dp * scale), scale, enabled = !busy, activate = action,
+                contentPadding = PaddingValues(horizontal = 20.dp * scale, vertical = 10.dp * scale)) { ink ->
+                Text("Retry", color = ink, fontSize = (19 * scale).sp, lineHeight = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

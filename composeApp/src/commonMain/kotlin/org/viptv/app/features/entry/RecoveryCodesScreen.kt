@@ -76,9 +76,10 @@ private fun TvRecoveryCodes(kit: RecoveryKit?, busy: Boolean, error: String?, sa
     androidx.compose.runtime.LaunchedEffect(Unit) {
         repeat(30) { if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; androidx.compose.runtime.withFrameNanos { } }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 96.dp, top = 96.dp, end = 96.dp)) {
-        val scale = maxWidth / 1920.dp * 1f
-        Column(Modifier.widthIn(max = 1100.dp * scale), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val scale = maxWidth / 1920.dp
+        Column(Modifier.padding(start = 96.dp * scale, top = 96.dp * scale, end = 96.dp * scale).widthIn(max = 1100.dp * scale),
+            verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
             Text("Save your recovery code", fontSize = (44 * scale).sp, lineHeight = (52 * scale).sp,
                 letterSpacing = (-.88f * scale).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text(if (kit?.recovered == true) "Your password is updated and your previous recovery code no longer works. Save the replacement below."

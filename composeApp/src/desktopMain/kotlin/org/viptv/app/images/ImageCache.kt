@@ -15,3 +15,5 @@ internal actual fun imageCacheDirectory(context: PlatformContext): Path? {
     }
     return "$base/viptv-experiment/images".toPath()
 }
+
+internal actual fun imageMemoryCacheBytes(): Long = DefaultImageMemoryCacheBytes

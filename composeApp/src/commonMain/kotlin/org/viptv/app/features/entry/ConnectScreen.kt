@@ -5,7 +5,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
+import org.viptv.app.connection.passkeyOnlyCode
 import org.viptv.app.components.Brand
 import org.viptv.app.components.CredentialFields
 import org.viptv.app.components.CredentialForm
@@ -19,18 +21,21 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
     pairing: org.viptv.app.connection.DevicePairingDisplay? = null, startPairing: ((String) -> Unit)? = null,
     cancelPairing: () -> Unit = {},
     register: ((String, String, String) -> Unit)? = null, recover: ((String, String, String) -> Unit)? = null, retry: (() -> Unit)? = null,
+    errorCode: String? = null, passkeys: PasskeySignInActions? = null,
     registerNative: ((String, String, String, String) -> Unit)? = null, registrationEnabled: Boolean = true) {
     SecureWindow()
+    val webPasskeys = passkeys.takeIf { browser && !television && !phone && !desktop }
+    val shownError = signInErrorFor(error, errorCode, television, webPasskeys != null)
     if (television) {
-        TvSignIn(origin, busy, error, local, connect, backChanged, remotePairing = pairing, startPairing = startPairing, cancelPairing = cancelPairing, retry = retry)
+        TvSignIn(origin, busy, shownError, local, connect, backChanged, remotePairing = pairing, startPairing = startPairing, cancelPairing = cancelPairing, retry = retry)
         return
     }
     if (phone) {
-        MobileSignIn(origin, busy, error, local, connect, pairing, startPairing, cancelPairing, backChanged, retry, registerNative = registerNative)
+        MobileSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry, registerNative = registerNative)
         return
     }
     if (desktop || !browser && !phone) {
-        DesktopSignIn(origin, busy, error, local, connect, pairing, startPairing, cancelPairing, backChanged, retry, registerNative = registerNative)
+        DesktopSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry, registerNative = registerNative)
         return
     }
     var accountMode by remember { mutableStateOf<String?>(null) }
@@ -45,6 +50,14 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
     }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passkeyWaiting by remember { mutableStateOf(false) }
+    val passkeyFocus = remember { FocusRequester() }
+    LaunchedEffect(busy) { if (!busy) passkeyWaiting = false }
+    if (webPasskeys != null) DisposableEffect(busy) {
+        if (!busy) webPasskeys.offerAutofill()
+        onDispose { webPasskeys.stopAutofill() }
+    }
+    LaunchedEffect(errorCode) { if (errorCode == passkeyOnlyCode && webPasskeys != null) runCatching { passkeyFocus.requestFocus() } }
     val valid = username.isNotBlank() && password.isNotEmpty()
     val signIn = { if (!busy && valid) { connect(origin, username, password); password = "" } }
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -54,17 +67,21 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
             Text("Welcome back", style = MaterialTheme.typography.headlineLarge)
             Text("Sign in to your VIPTV server.", color = Palette.secondary)
             CredentialForm(
-                fields = CredentialFields.signIn(username, password),
-                submitLabel = if (busy) "Signing in…" else "Sign in",
+                fields = CredentialFields.signIn(username, password, passkeyAutofill = webPasskeys != null),
+                submitLabel = if (busy && !passkeyWaiting) "Signing in…" else "Sign in",
                 valid = valid,
                 busy = busy,
-                error = error,
+                error = shownError,
                 onChange = { index, value -> if (index == 0) username = value else password = value },
                 onSubmit = signIn,
                 modifier = Modifier.fillMaxWidth(),
                 showProgress = false,
                 storePasswordOnSuccess = true,
             )
+            if (webPasskeys != null) PasskeySignInSection(passkeyWaiting, !busy, passkeyFocus) {
+                passkeyWaiting = true
+                webPasskeys.signIn()
+            }
             if (retry != null) TextButton(onClick = retry, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
             if (browser && register != null && recover != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 if (registrationEnabled) TextButton({ accountMode = "register" }, enabled = !busy) { Text("Create account") } else Spacer(Modifier)

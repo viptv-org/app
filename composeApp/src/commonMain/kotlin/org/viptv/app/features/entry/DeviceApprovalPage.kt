@@ -130,6 +130,18 @@ internal fun DeviceApprovalPage(
         }
     }
 
+    val passkeys = org.viptv.app.connection.LocalPasskeyAuthenticator.current
+    var passkeyWaiting by remember { mutableStateOf(false) }
+
+    fun signInWithPasskey() {
+        if (busy) return
+        busy = true; passkeyWaiting = true; error = null
+        controller.signInWithPasskey(passkeys) { signedIn, message ->
+            busy = false; passkeyWaiting = false
+            if (signedIn) step = DeviceApprovalStep.Code else error = message
+        }
+    }
+
     fun notYou() {
         if (busy) return
         busy = true; error = null
@@ -151,7 +163,8 @@ internal fun DeviceApprovalPage(
                 DeviceTile()
                 DeviceSubtitle("Checking your session...", compact)
             }
-            DeviceApprovalStep.SignIn -> DeviceSignInCard(busy, error, ::signIn)
+            DeviceApprovalStep.SignIn -> DeviceSignInCard(busy, error, ::signIn,
+                passkey = if (passkeys.available) ::signInWithPasskey else null, passkeyWaiting = passkeyWaiting)
             DeviceApprovalStep.Code -> {
                 DeviceTile()
                 DeviceTitle("Enter the code on your TV", compact)
@@ -321,14 +334,17 @@ internal fun DeviceConfirmCard(device: DeviceApproval, code: String) {
 }
 
 @Composable
-private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, String) -> Unit) {
+private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, String) -> Unit,
+    passkey: (() -> Unit)? = null, passkeyWaiting: Boolean = false) {
     DeviceTitle("Sign in to continue")
     DeviceSubtitle("Approve the TV with your VIPTV account.")
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    val passkeyFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(error) { if (error == org.viptv.app.connection.passkeyOnlyMessage && passkey != null) runCatching { passkeyFocus.requestFocus() } }
     CredentialForm(
         fields = CredentialFields.signIn(username, password),
-        submitLabel = if (busy) "Signing in…" else "Sign in",
+        submitLabel = if (busy && !passkeyWaiting) "Signing in…" else "Sign in",
         valid = username.isNotBlank() && password.isNotBlank(),
         busy = busy,
         error = error,
@@ -337,6 +353,7 @@ private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, Str
         modifier = Modifier.fillMaxWidth(),
         storePasswordOnSuccess = true,
     )
+    if (passkey != null) PasskeySignInSection(passkeyWaiting, !busy, passkeyFocus, passkey)
 }
 
 @Composable
