@@ -22,34 +22,41 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
     cancelPairing: () -> Unit = {},
     register: ((String, String, String) -> Unit)? = null, recover: ((String, String, String) -> Unit)? = null, retry: (() -> Unit)? = null,
     errorCode: String? = null, passkeys: PasskeySignInActions? = null,
-    registerNative: ((String, String, String, String) -> Unit)? = null, registrationEnabled: Boolean = true) {
+    registerNative: ((String, String, String, String) -> Unit)? = null, registrationEnabled: Boolean = true,
+    code: SignInCodeChallenge? = null) {
     SecureWindow()
     val webPasskeys = passkeys.takeIf { browser && !television && !phone && !desktop }
     val shownError = signInErrorFor(error, errorCode, television, webPasskeys != null)
     if (television) {
         TvSignIn(origin, busy, shownError, local, connect, backChanged, remotePairing = pairing, startPairing = startPairing,
             cancelPairing = cancelPairing, retry = retry, registerNative = registerNative, registrationEnabled = registrationEnabled,
-            errorCode = errorCode)
+            errorCode = errorCode, code = code)
         return
     }
     if (phone) {
         MobileSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry,
-            registerNative = registerNative, errorCode = errorCode)
+            registerNative = registerNative, errorCode = errorCode, code = code)
         return
     }
     if (desktop || !browser && !phone) {
         DesktopSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry,
-            registerNative = registerNative, errorCode = errorCode)
+            registerNative = registerNative, errorCode = errorCode, code = code)
         return
     }
     var accountMode by remember { mutableStateOf<String?>(null) }
+    var recoveryUsername by remember { mutableStateOf("") }
     val formOpen = browser && accountMode != null && register != null && recover != null
-    DisposableEffect(formOpen) {
-        backChanged(if (formOpen) ({ accountMode = null }) else null)
+    val codeOpen = code != null && !formOpen
+    DisposableEffect(formOpen, codeOpen) {
+        backChanged(when {
+            formOpen -> ({ accountMode = null })
+            codeOpen -> code?.cancel
+            else -> null
+        })
         onDispose { backChanged(null) }
     }
     if (formOpen) {
-        BrowserAccountForm(accountMode == "recover", busy, error, { accountMode = null }, register, recover)
+        BrowserAccountForm(accountMode == "recover", busy, error, { accountMode = null }, register, recover, recoveryUsername)
         return
     }
     var username by remember { mutableStateOf("") }
@@ -68,6 +75,12 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Brand()
             Spacer(Modifier.height(14.dp))
+            if (code != null) {
+                SignInCodeStep(SignInCodeChallenge(code.username, code.busy, code.error, code.attempt, code.verify, code.cancel,
+                    recover = if (browser && register != null && recover != null) ({ name ->
+                        recoveryUsername = name; code.cancel(); accountMode = "recover" }) else null), SignInCodeMetrics.Desktop)
+                return@Column
+            }
             Text("Welcome back", style = MaterialTheme.typography.headlineLarge)
             Text("Sign in to your VIPTV server.", color = Palette.secondary)
             CredentialForm(

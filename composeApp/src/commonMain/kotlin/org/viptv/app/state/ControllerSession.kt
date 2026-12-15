@@ -238,7 +238,7 @@ private fun ApplicationController.stopReconnecting() {
 }
 
 fun ApplicationController.connect(origin: String, username: String, password: String) =
-    establish(origin) { remote -> if (username.isBlank()) remote.bootstrap() else remote.login(username, password) }
+    establish(origin, username = username) { remote -> if (username.isBlank()) remote.bootstrap() else remote.login(username, password) }
 
 fun ApplicationController.connectWithPasskey(origin: String, authenticator: PasskeyAuthenticator) {
     passkeyAutofill?.cancel(); passkeyAutofill = null
@@ -272,9 +272,11 @@ fun ApplicationController.stopPasskeyAutofill(authenticator: PasskeyAuthenticato
     authenticator.cancelPending()
 }
 
-private fun ApplicationController.establish(origin: String, quietWhen: (Exception) -> Boolean = { false },
+private fun ApplicationController.establish(origin: String, quietWhen: (Exception) -> Boolean = { false }, username: String = "",
     signIn: suspend (RemoteConnection) -> Bootstrap) {
     passkeyAutofill?.cancel(); passkeyAutofill = null
+    signInChallenge = null
+    updateState { it.copy(signInCode = null) }
     stopReconnecting()
     discardStremioImport()
     cancelDevicePairing()
@@ -294,17 +296,65 @@ private fun ApplicationController.establish(origin: String, quietWhen: (Exceptio
         } catch (error: Exception) {
             if (connection === remote) connection = null
             remote.close()
+            if (error is SignInCodeRequired) {
+                signInChallenge = PendingSignInChallenge(origin, error.challengeToken)
+                updateState { it.copy(signInCode = SignInCodeState(username.trim())) }
+                return@run
+            }
             if (quietWhen(error)) return@run
             throw error
         }
-        try { withNativeSessionStoreLock(sessionStore) {
-            if (sessionStore.savedConnection() == SavedConnection.Local) sessionStore.clear()
-        } }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { }
-        accept(bootstrap)
+        acceptSignIn(bootstrap)
     }
 }
+
+fun ApplicationController.verifySignInCode(code: String) {
+    val pending = signInChallenge ?: return
+    if (mutable.value.busy) return
+    run {
+        updateState { it.copy(signInCode = it.signInCode?.copy(error = null)) }
+        val remote = remoteFactory(pending.origin, sessionStore)
+        connection = remote
+        val bootstrap = try { remote.completeSignIn(pending.token, code) }
+        catch (error: CancellationException) {
+            if (connection === remote) connection = null
+            remote.close()
+            throw error
+        } catch (error: Exception) {
+            if (connection === remote) connection = null
+            remote.close()
+            val failure = signInCodeFailure(error)
+            if (failure.ended) signInChallenge = null
+            updateState { state ->
+                if (failure.ended) state.copy(signInCode = null, error = failure.message)
+                else state.copy(signInCode = state.signInCode?.let { it.copy(error = failure.message, attempt = it.attempt + 1) })
+            }
+            return@run
+        }
+        signInChallenge = null
+        updateState { it.copy(signInCode = null) }
+        acceptSignIn(bootstrap)
+    }
+}
+
+fun ApplicationController.cancelSignInCode() {
+    if (signInChallenge == null && mutable.value.signInCode == null) return
+    signInChallenge = null
+    updateState { it.copy(signInCode = null, error = null) }
+}
+
+private suspend fun ApplicationController.acceptSignIn(bootstrap: Bootstrap) {
+    try { withNativeSessionStoreLock(sessionStore) {
+        if (sessionStore.savedConnection() == SavedConnection.Local) sessionStore.clear()
+    } }
+    catch (error: CancellationException) { throw error }
+    catch (_: Exception) { }
+    accept(bootstrap)
+}
+
+internal class PendingSignInChallenge(val origin: String, val token: String)
+
+data class SignInCodeState(val username: String, val error: String? = null, val attempt: Int = 0)
 
 fun ApplicationController.useLocal(path: String) = startLocal(path)
 

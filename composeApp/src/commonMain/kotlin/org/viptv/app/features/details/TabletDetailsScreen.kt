@@ -38,7 +38,6 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
-import org.viptv.app.format.providerText
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -109,7 +108,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                                     Text(card.title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                                 }
                                 if (card.hasMediaMetadata(kindFirst = true)) MediaMetadata(card, kindFirst = true)
-                                card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
+                                card.description?.ifBlank { null }?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
                                 HeroStarring(card, 14.sp, 20.sp)
                                 val actions = rememberDetailHeroActionModel(
                                     card = card,

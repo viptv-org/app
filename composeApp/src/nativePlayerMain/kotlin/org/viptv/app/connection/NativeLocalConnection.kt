@@ -46,7 +46,7 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
 
 
     override suspend fun bootstrap(profile: String?): Bootstrap {
-        val cards = withContext(Dispatchers.IO) { json.decodeFromString<List<LocalProfileCard>>(engine.profileCards()) }
+        val cards = withContext(Dispatchers.IO) { json.decodeProviderModel<List<LocalProfileCard>>(engine.profileCards()) }
         val profiles = cards.map {
             Profile(it.id, it.name, null, it.locked, it.avatar_id, avatarStyle = it.avatar_style, avatarChoice = it.avatar_choice)
         }
@@ -56,7 +56,7 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
             val plan=withContext(Dispatchers.IO){engine.planHome(it)}
             val id=json.parseToJsonElement(plan).jsonObject.getValue("id").jsonPrimitive.content
             pendingHomes[it]=plan
-            withContext(Dispatchers.IO){json.decodeFromString<HomeSnapshot>(engine.preparedHome(id))}
+            withContext(Dispatchers.IO){json.decodeProviderModel<HomeSnapshot>(engine.preparedHome(id))}
         }
         return Bootstrap(profiles, profile, home, addons(), profile?.let { enabledAddons(it) } ?: emptySet(), profileSetup = setup)
     }
@@ -103,11 +103,11 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
 
 
     override suspend fun libraryPage(profile: String, query: org.viptv.engine.wire.LibraryQuery): org.viptv.engine.wire.LibrarySnapshot = withContext(Dispatchers.IO) {
-        json.decodeFromString(engine.libraryPage(profile, json.encodeToString(query)))
+        json.decodeProviderModel(engine.libraryPage(profile, json.encodeToString(query)))
     }
     override suspend fun library(profile: String): List<Card> = fetchLocalLibrary(profile)
     override suspend fun libraryMembership(profile: String): org.viptv.engine.wire.LibraryMembershipSnapshot = withContext(Dispatchers.IO) {
-        json.decodeFromString(engine.libraryMembership(profile))
+        json.decodeProviderModel(engine.libraryMembership(profile))
     }
 
 
@@ -116,17 +116,17 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
     override suspend fun removeFavorite(profile: String, card: Card): Unit = fetchLocalRemoveFavorite(profile, card)
 
     override suspend fun addons(): List<IntegrationConnection> = withContext(Dispatchers.IO) {
-        json.decodeFromString<List<IntegrationConnection>>(engine.addons()).filter { it.plugin_id == "stremio" }
+        json.decodeProviderModel<List<IntegrationConnection>>(engine.addons()).filter { it.plugin_id == "stremio" }
     }
 
     override suspend fun enabledAddons(profile: String): Set<String> = withContext(Dispatchers.IO) {
-        json.decodeFromString<ProfileConfiguration>(engine.profile(profile)).assignments.filter { it.enabled.isNotEmpty() }.map { it.connection_id }.toSet()
+        json.decodeProviderModel<ProfileConfiguration>(engine.profile(profile)).assignments.filter { it.enabled.isNotEmpty() }.map { it.connection_id }.toSet()
     }
     override suspend fun setAddonEnabled(profile: String, id: String, enabled: Boolean) = withContext(Dispatchers.IO) { engine.setAddonEnabled(profile,id,enabled) }
     override suspend fun removeAddon(id: String) = withContext(Dispatchers.IO) { engine.removeAddon(id) }
     override val addonsReorderable: Boolean get() = true
     override suspend fun reorderAddons(orderedIds: List<String>) = withContext(Dispatchers.IO) {
-        val installed = json.decodeFromString<List<IntegrationConnection>>(engine.addons())
+        val installed = json.decodeProviderModel<List<IntegrationConnection>>(engine.addons())
         engine.reorderAddons(withAddonOrder(installed, orderedIds))
     }
 
@@ -181,19 +181,19 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
     }
 
     override suspend fun history(profile: String): List<HistoryDisplay> = withContext(Dispatchers.IO) {
-        json.decodeFromString<List<HistoryEntry>>(engine.history(profile)).map { entry ->
+        json.decodeProviderModel<List<HistoryEntry>>(engine.history(profile)).map { entry ->
             HistoryDisplay(entry,historyDayLabel(entry.updated_at_millis))
         }
     }
 
     override suspend fun profileConfiguration(profile: String): ProfileConfiguration = withContext(Dispatchers.IO) {
-        json.decodeFromString(engine.profile(profile))
+        json.decodeProviderModel(engine.profile(profile))
     }
     override suspend fun profilePreferences(profile: String): PreferencesSnapshot = withContext(Dispatchers.IO) {
-        json.decodeFromString(engine.profilePreferences(profile))
+        json.decodeProviderModel(engine.profilePreferences(profile))
     }
     override suspend fun updateProfilePreferences(profile: String, revision: Long, preferences: ProfilePreferences): PreferencesSnapshot = withContext(Dispatchers.IO) {
-        json.decodeFromString(engine.updateProfilePreferences(profile, revision.toULong(), profilePreferencesWire(preferences).toString()))
+        json.decodeProviderModel(engine.updateProfilePreferences(profile, revision.toULong(), profilePreferencesWire(preferences).toString()))
     }
     override suspend fun sourceIntegrationSchemas(profile: String): SourceIntegrationSnapshot = readSourceIntegrationSchemas(profile)
     override suspend fun configureSourceIntegration(profile: String, revision: Long, plugin: String, configuration: JsonObject) = saveSourceIntegration(profile, revision, plugin, configuration)
@@ -206,7 +206,7 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
         val requests = plan.getValue("requests").jsonArray
         val results = fetchLocalCatalogRows(requests) { addonJson(client, it) }
         return withContext(Dispatchers.IO) {
-            json.decodeFromString(engine.projectHome(plan.getValue("id").jsonPrimitive.content, results.toString()))
+            json.decodeProviderModel(engine.projectHome(plan.getValue("id").jsonPrimitive.content, results.toString()))
         }
     }
     override fun close() { playbackOrigins.clear(); pendingHomes.clear(); client.close(); engine.close() }

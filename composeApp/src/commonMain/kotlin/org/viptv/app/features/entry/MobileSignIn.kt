@@ -28,16 +28,19 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
     startPairing: ((String) -> Unit)? = null, cancelPairing: () -> Unit = {}, backChanged: ((() -> Unit)?) -> Unit = {},
     retry: (() -> Unit)? = null, openRegister: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
     registerNative: ((String, String, String, String) -> Unit)? = null,
+    code: SignInCodeChallenge? = null,
     errorCode: String? = null,
 ) {
     val shownError = signInErrorFor(error, errorCode, television = false, passkeys = false)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
     var step by remember { mutableStateOf(SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
+    var username by remember { mutableStateOf("") }
+    SideEffect { code?.let { username = it.username } }
     var accountEntryServer by remember { mutableStateOf(false) }
-    val back = { step = SignInStep.Choice }
-    DisposableEffect(step) {
-        backChanged(if (step == SignInStep.Choice) null else back)
+    val back = { if (code != null) code.cancel() else step = SignInStep.Choice }
+    DisposableEffect(step, code != null) {
+        backChanged(if (step == SignInStep.Choice && code == null) null else back)
         onDispose { backChanged(null) }
     }
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -68,7 +71,10 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 }
                 if (local != null) MobileSignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", local)
             }
-            SignInStep.Password -> MobilePasswordPanel(server, busy, shownError, connect, serverChanged = { server = it },
+            SignInStep.Password -> if (code != null) {
+                Spacer(Modifier.height(16.dp))
+                SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Phone)
+            } else MobilePasswordPanel(server, busy, shownError, connect, serverChanged = { server = it }, initialUsername = username,
                 allSignInOptions = back.takeIf { passkeyOnly })
             SignInStep.Account -> {
                 Spacer(Modifier.height(12.dp))

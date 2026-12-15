@@ -25,6 +25,6 @@ internal suspend fun NativeLocalConnection.enrichHome(profile: String, snapshot:
         } }.awaitAll()
     }
     return withContext(Dispatchers.IO) {
-        json.decodeFromString(engine.projectHomeEnrichment(plan.getValue("operation").jsonPrimitive.content, JsonArray(results).toString()))
+        json.decodeProviderModel(engine.projectHomeEnrichment(plan.getValue("operation").jsonPrimitive.content, JsonArray(results).toString()))
     }
 }

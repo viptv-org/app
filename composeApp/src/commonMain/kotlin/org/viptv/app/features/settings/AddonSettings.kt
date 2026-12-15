@@ -5,7 +5,6 @@ import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -19,56 +18,206 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import org.viptv.app.components.BackControl
+import org.viptv.app.components.Button
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
-import org.viptv.app.state.ADDON_ORDER_TARGET
-import org.viptv.app.state.ADDON_INSTALL_TARGET
-import org.viptv.app.state.MutationKind
-import org.viptv.app.state.MutationTarget
-import org.viptv.app.theme.Palette
-import org.viptv.engine.wire.IntegrationConnection
-import org.viptv.app.components.Button
-import org.viptv.app.components.BackControl
-import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.PhoneSheet
 import org.viptv.app.components.TextButton
-import org.viptv.app.components.IconButton
+import org.viptv.app.connection.AddonInstallConsent
+import org.viptv.app.connection.AddonInstallPreview
+import org.viptv.app.connection.AddonTrackingStatus
+import org.viptv.app.state.ADDON_INSTALL_TARGET
+import org.viptv.app.state.ADDON_ORDER_TARGET
+import org.viptv.app.state.MutationKind
+import org.viptv.app.state.MutationTarget
+import org.viptv.app.state.addonTrackingTarget
+import org.viptv.app.theme.Palette
+import org.viptv.engine.wire.IntegrationConnection
 
 @Composable
-internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, enabledAddonIds: Set<String>, busy: Boolean,
-    error: String?, sessionNotice: String?, install: (String) -> Unit, toggle: (String, Boolean) -> Unit,
-    remove: (String) -> Unit, back: (() -> Unit)? = null, managementAvailable: Boolean = true,
-    installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)? = null, logos: Map<String, String> = emptyMap(),
-    initialAddonId: String? = null, configurableAddons: Set<String> = emptySet(), configure: (String) -> Unit = {},
-    configureFailure: Pair<String, String>? = null, retryConfigure: () -> Unit = {},
-    profileChangesAvailable: Boolean = managementAvailable, inventoryLoaded: Boolean = true,
-    reorder: ((List<String>) -> Unit)? = null) {
+internal fun AddonSettings(
+    local: Boolean,
+    addons: List<IntegrationConnection>,
+    enabledAddonIds: Set<String>,
+    busy: Boolean,
+    error: String?,
+    sessionNotice: String?,
+    install: (String) -> Unit,
+    toggle: (String, Boolean) -> Unit,
+    remove: (String) -> Unit,
+    back: (() -> Unit)? = null,
+    managementAvailable: Boolean = true,
+    installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)? = null,
+    logos: Map<String, String> = emptyMap(),
+    initialAddonId: String? = null,
+    configurableAddons: Set<String> = emptySet(),
+    configure: (String) -> Unit = {},
+    configureFailure: Pair<String, String>? = null,
+    retryConfigure: () -> Unit = {},
+    profileChangesAvailable: Boolean = managementAvailable,
+    inventoryLoaded: Boolean = true,
+    reorder: ((List<String>) -> Unit)? = null,
+    addonTracking: Map<String, AddonTrackingStatus> = emptyMap(),
+    previewAddon: (suspend (String) -> AddonInstallPreview?)? = null,
+    installWithConsent: ((String, AddonInstallConsent?, (Boolean) -> Unit) -> Unit)? = null,
+    setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null,
+    retryTrackingConsent: ((String) -> Unit)? = null,
+    profileId: String? = null,
+    useDetailsSheet: Boolean? = null,
+) {
     val address = rememberTextFieldState()
     var installing by remember { mutableStateOf(false) }
     var submission by remember { mutableStateOf<Any?>(null) }
-    DisposableEffect(Unit) { onDispose { submission = null } }
+    var preview by remember { mutableStateOf<AddonInstallPreview?>(null) }
+    var allowTracking by remember { mutableStateOf(false) }
+    var overlapOptIn by remember { mutableStateOf(false) }
+    var previewing by remember { mutableStateOf(false) }
+    var previewError by remember { mutableStateOf<String?>(null) }
+    var previewJob by remember { mutableStateOf<Job?>(null) }
+    var detailsAddonId by remember { mutableStateOf<String?>(null) }
+    var returnFocusAddonId by remember { mutableStateOf<String?>(null) }
+    val rowRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    val scope = rememberCoroutineScope()
+
+    fun resetInstallPreview() {
+        previewJob?.cancel()
+        previewJob = null
+        previewing = false
+        preview = null
+        allowTracking = false
+        overlapOptIn = false
+        previewError = null
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            submission = null
+            previewJob?.cancel()
+        }
+    }
+
+    // Profile switch clears any in-flight install consent or open details so another profile never inherits them.
+    LaunchedEffect(profileId) {
+        resetInstallPreview()
+        detailsAddonId = null
+    }
+
+    val trimmedAddress = address.text.toString().trim()
+    LaunchedEffect(trimmedAddress) {
+        if (preview != null && preview?.address != trimmedAddress) {
+            resetInstallPreview()
+        } else if (previewError != null) {
+            previewError = null
+        }
+    }
+
+    LaunchedEffect(detailsAddonId) {
+        val targetId = returnFocusAddonId
+        if (detailsAddonId == null && targetId != null) {
+            returnFocusAddonId = null
+            withFrameNanos { }
+            runCatching { rowRequesters[targetId]?.requestFocus() }
+        }
+    }
+
     val mutations = LocalPendingMutation.current
     val installTarget = MutationTarget(MutationKind.Addon, ADDON_INSTALL_TARGET)
     val installingPending = mutations.isPending(installTarget)
-    val sheetBusy = busy || submission != null || installingPending
-    val closeInstall = { if (!busy && submission == null) { submission = null; installing = false } }
-    val submitInstall = {
-        if (!busy && submission == null && address.text.isNotBlank()) {
-            val complete = installWithCompletion
-            if (complete == null) install(address.text.toString().trim())
-            else {
-                val owner = Any()
-                submission = owner
-                complete(address.text.toString().trim()) { success ->
-                    if (submission === owner && installing) {
-                        submission = null
-                        if (success) { address.clearText(); installing = false }
+    val formBusy = busy || submission != null || installingPending || previewing
+    val closeInstall = {
+        if (!busy && submission == null && !previewing) {
+            submission = null
+            installing = false
+            resetInstallPreview()
+        }
+    }
+
+    fun dispatchInstall(url: String, consent: AddonInstallConsent?) {
+        val consentComplete = installWithConsent
+        val legacyComplete = installWithCompletion
+        if (consentComplete != null) {
+            val owner = Any()
+            submission = owner
+            consentComplete(url, consent) { success ->
+                if (submission === owner) {
+                    submission = null
+                    if (success) {
+                        address.clearText()
+                        resetInstallPreview()
+                        installing = false
                     }
                 }
             }
+        } else if (legacyComplete != null) {
+            val owner = Any()
+            submission = owner
+            legacyComplete(url) { success ->
+                if (submission === owner) {
+                    submission = null
+                    if (success) {
+                        address.clearText()
+                        resetInstallPreview()
+                        installing = false
+                    }
+                }
+            }
+        } else {
+            install(url)
         }
     }
+
+    val submitInstall: () -> Unit = submit@{
+        if (busy || submission != null || previewing || trimmedAddress.isEmpty()) return@submit
+        val activePreview = preview?.takeIf { it.address == trimmedAddress }
+        if (activePreview != null && activePreview.tracking) {
+            if (activePreview.kids || !activePreview.canInstall || !allowTracking) return@submit
+            val consent = AddonInstallConsent(
+                allowTracking = true,
+                overlapOptIn = activePreview.overlap.linked && overlapOptIn,
+                scopeFingerprint = activePreview.scopeFingerprint,
+            )
+            dispatchInstall(trimmedAddress, consent)
+            return@submit
+        }
+        val checker = previewAddon
+        if (checker == null) {
+            dispatchInstall(trimmedAddress, null)
+            return@submit
+        }
+        previewing = true
+        previewError = null
+        val requestedUrl = trimmedAddress
+        previewJob?.cancel()
+        previewJob = scope.launch {
+            val result = try {
+                checker(requestedUrl)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (address.text.toString().trim() == requestedUrl) {
+                    previewing = false
+                    previewError = error.message ?: "Could not check this add-on. Try again."
+                }
+                return@launch
+            }
+            if (address.text.toString().trim() != requestedUrl) return@launch
+            previewing = false
+            if (result != null && result.tracking) {
+                preview = result
+                allowTracking = false
+                overlapOptIn = false
+            } else {
+                dispatchInstall(requestedUrl, null)
+            }
+        }
+    }
+
     var removing by remember { mutableStateOf<IntegrationConnection?>(null) }
     var query by remember { mutableStateOf("") }
     var provides by remember { mutableStateOf<AddonProvides?>(null) }
@@ -83,13 +232,22 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
     val targetRow = remember(shown, initialAddonId) { shown.indexOfFirst { it.id == initialAddonId } }
     val targetFocus = remember(initialAddonId) { FocusRequester() }
     LaunchedEffect(targetRow) { if (targetRow >= 0) listState.scrollToItem(targetRow + 1) }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxWidth < 640.dp
+        val detailsSheet = useDetailsSheet ?: (compact || !LocalPointerHover.current)
         val pane = settingsPanePadding(compact)
-        LazyColumn(Modifier.widthIn(max = 824.dp).fillMaxSize(), state = listState, contentPadding = PaddingValues(start = pane.calculateStartPadding(LocalLayoutDirection.current),
-            top = if (compact) 0.dp else pane.calculateTopPadding(), end = pane.calculateEndPadding(LocalLayoutDirection.current),
-            bottom = pane.calculateBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyColumn(
+            Modifier.widthIn(max = 824.dp).fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = pane.calculateStartPadding(LocalLayoutDirection.current),
+                top = if (compact) 0.dp else pane.calculateTopPadding(),
+                end = pane.calculateEndPadding(LocalLayoutDirection.current),
+                bottom = pane.calculateBottomPadding(),
+            ),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
             // One item, so the row list starts at index 1 and a row's position is its own index plus one.
             item(key = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -100,17 +258,39 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                         back?.let { BackControl(it, desktop = true) }
                         SettingsPaneTitle("Add-ons")
                     }
-                    Text(if (local) "Add-ons find the movies, series and channels you watch. Installed add-ons are shared by profiles on this device; switches apply to the current profile."
+                    Text(
+                        if (local) "Add-ons find the movies, series and channels you watch. Installed add-ons are shared by profiles on this device; switches apply to the current profile."
                         else "Add-ons find the movies, series and channels you watch. Installed add-ons belong to this account; switches apply to the current profile.",
-                        fontSize = 14.sp, lineHeight = 21.sp, color = Palette.secondary)
+                        fontSize = 14.sp,
+                        lineHeight = 21.sp,
+                        color = Palette.secondary,
+                    )
                     sessionNotice?.let { Text(it, color = Palette.danger) }
                     if (compact && managementAvailable) {
-                        Button(onClick = { installing = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                            shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
-                            Icon(Lucide.Plus, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Add an add-on", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { resetInstallPreview(); installing = true },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background),
+                        ) {
+                            Icon(Lucide.Plus, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Add an add-on", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    if (!compact && managementAvailable) AddonInstallForm(address, busy || installingPending, { install(address.text.toString().trim()) })
+                    if (!compact && managementAvailable) AddonInstallForm(
+                        address = address,
+                        busy = busy || submission != null || installingPending,
+                        install = submitInstall,
+                        preview = preview?.takeIf { it.address == trimmedAddress },
+                        allowTracking = allowTracking,
+                        onAllowTrackingChange = { allowTracking = it },
+                        overlapOptIn = overlapOptIn,
+                        onOverlapOptInChange = { overlapOptIn = it },
+                        previewing = previewing,
+                        previewError = previewError,
+                    )
                     if (!inventoryLoaded && error == null) ListRowSkeleton(rows = 3, artwork = 40.dp, artworkRatio = 1f)
                     else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
                     settingsGateMessage(managementAvailable, addonManagementUnavailable, error)?.let { (text, failure) ->
@@ -134,43 +314,124 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                             Text(if (reordering) "Done" else "Reorder", color = Palette.text, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    if (reordering) Text(if (shown.size < addons.size) "Filtered add-ons swap with the next one shown; hidden add-ons keep their place."
-                        else "Add-ons higher in the list come first on Home, Discover and Search.", fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
+                    if (reordering) Text(
+                        if (shown.size < addons.size) "Filtered add-ons swap with the next one shown; hidden add-ons keep their place."
+                        else "Add-ons higher in the list come first on Home, Discover and Search.",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = Palette.secondary,
+                    )
                     MutationFailure(ADDON_ORDER_TARGET, Modifier.fillMaxWidth())
                     if (inventoryLoaded && addons.isEmpty() && !busy && error == null) Text("No add-ons installed.", color = Palette.secondary)
                     if (addons.isNotEmpty() && shown.isEmpty()) Text("No add-ons match.", color = Palette.secondary)
                 }
             }
             items(shown, key = { it.id }) { addon ->
-                AddonSettingsRow(addon, addon.id in enabledAddonIds, busy, managementAvailable,
-                    { toggle(addon.id, it) }, { removing = addon }, logos[addon.id],
+                val tracking = addonTracking[addon.id]?.takeIf { it.tracking }
+                val rowRequester = remember(addon.id) { rowRequesters.getOrPut(addon.id) { FocusRequester() } }
+                AddonSettingsRow(
+                    addon = addon,
+                    enabled = addon.id in enabledAddonIds,
+                    busy = busy,
+                    manageable = managementAvailable,
+                    toggle = { toggle(addon.id, it) },
+                    remove = { removing = addon },
+                    logo = logos[addon.id],
                     highlighted = addon.id == initialAddonId,
                     focusRequester = targetFocus.takeIf { addon.id == initialAddonId },
                     configurable = addon.id in configurableAddons,
-                    reconfigure = { configure(addon.id) }, profileChangesAvailable = profileChangesAvailable, compact = compact,
+                    reconfigure = { configure(addon.id) },
+                    profileChangesAvailable = profileChangesAvailable,
+                    compact = compact,
                     reorder = if (reordering) AddonRowReorder(
                         up = addonOrderAfterMove(addons, shown, addon.id, -1)?.let { order -> { reorder?.invoke(order) } },
-                        down = addonOrderAfterMove(addons, shown, addon.id, 1)?.let { order -> { reorder?.invoke(order) } }) else null)
+                        down = addonOrderAfterMove(addons, shown, addon.id, 1)?.let { order -> { reorder?.invoke(order) } },
+                    ) else null,
+                    tracking = tracking,
+                    onOpenDetails = if (tracking != null) ({ detailsAddonId = addon.id }) else null,
+                    rowFocusRequester = rowRequester,
+                )
             }
         }
-        PhoneSheet(visible = installing, title = "Add an add-on", dismiss = closeInstall,
-            touch = !LocalPointerHover.current, closeEnabled = !sheetBusy, closeLabel = "Close add-on form",
-            dragEnabled = !sheetBusy) {
+        PhoneSheet(
+            visible = installing,
+            title = "Add an add-on",
+            dismiss = closeInstall,
+            touch = !LocalPointerHover.current,
+            closeEnabled = !formBusy,
+            closeLabel = "Close add-on form",
+            dragEnabled = !formBusy,
+        ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                AddonInstallForm(address, sheetBusy, submitInstall, compact = true, dismiss = closeInstall)
-                if (sheetBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                AddonInstallForm(
+                    address = address,
+                    busy = busy || submission != null || installingPending,
+                    install = submitInstall,
+                    compact = true,
+                    dismiss = closeInstall,
+                    preview = preview?.takeIf { it.address == trimmedAddress },
+                    allowTracking = allowTracking,
+                    onAllowTrackingChange = { allowTracking = it },
+                    overlapOptIn = overlapOptIn,
+                    onOverlapOptInChange = { overlapOptIn = it },
+                    previewing = previewing,
+                    previewError = previewError,
+                )
+                if (formBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = Palette.danger) }
             }
         }
+        val activeDetailsAddon = detailsAddonId?.let { id -> addons.firstOrNull { it.id == id } }
+        val activeDetailsTracking = activeDetailsAddon?.let { addonTracking[it.id] }?.takeIf { it.tracking }
+        if (activeDetailsAddon != null && activeDetailsTracking != null) {
+            val trackingTarget = addonTrackingTarget(activeDetailsAddon.id)
+            val trackingPending = mutations.isPending(trackingTarget)
+            val trackingFailure = mutations.failure(trackingTarget)
+            val closeDetails = {
+                if (!trackingPending) {
+                    returnFocusAddonId = activeDetailsAddon.id
+                    detailsAddonId = null
+                }
+            }
+            AddonDetailsOverlay(
+                addon = activeDetailsAddon,
+                tracking = activeDetailsTracking,
+                sheet = detailsSheet,
+                busy = busy,
+                trackingPending = trackingPending,
+                trackingFailure = trackingFailure,
+                manageable = managementAvailable,
+                profileChangesAvailable = profileChangesAvailable && setTrackingConsent != null,
+                configurable = activeDetailsAddon.id in configurableAddons,
+                setTrackingConsent = { consented, overlap -> setTrackingConsent?.invoke(activeDetailsAddon.id, consented, overlap) },
+                retryTrackingConsent = {
+                    retryTrackingConsent?.invoke(activeDetailsAddon.id) ?: mutations.retry(trackingTarget)
+                },
+                reconfigure = {
+                    closeDetails()
+                    configure(activeDetailsAddon.id)
+                },
+                remove = {
+                    closeDetails()
+                    removing = activeDetailsAddon
+                },
+                dismiss = closeDetails,
+            )
+        }
         removing?.let { selected ->
             val pending = mutations.isPending(MutationTarget(MutationKind.Addon, selected.id))
-            AlertDialog(onDismissRequest = { if (!busy && !pending) removing = null }, title = { Text("Remove ${selected.name}?") },
+            AlertDialog(
+                onDismissRequest = { if (!busy && !pending) removing = null },
+                title = { Text("Remove ${selected.name}?") },
                 text = { Text(if (local) "This removes the add-on from every profile on this device." else "This removes the add-on from this account and its profiles.") },
-                confirmButton = { TextButton(onClick = { if (!pending) { remove(selected.id); removing = null } }, enabled = !busy && !pending) {
-                    if (pending) { MutationSpinner(16.dp, color = Palette.danger); Spacer(Modifier.width(8.dp)); Text("Removing…", color = Palette.danger) }
-                    else Text("Remove", color = Palette.danger)
-                } },
-                dismissButton = { TextButton(onClick = { removing = null }, enabled = !busy) { Text("Cancel") } })
+                confirmButton = {
+                    TextButton(onClick = { if (!pending) { remove(selected.id); removing = null } }, enabled = !busy && !pending) {
+                        if (pending) { MutationSpinner(16.dp, color = Palette.danger); Spacer(Modifier.width(8.dp)); Text("Removing\u2026", color = Palette.danger) }
+                        else Text("Remove", color = Palette.danger)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { removing = null }, enabled = !busy) { Text("Cancel") } },
+            )
         }
     }
 }

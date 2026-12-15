@@ -78,7 +78,6 @@ import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberListEntrance
-import org.viptv.app.format.providerText
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.state.liveFavoriteTarget
@@ -1081,7 +1080,7 @@ private fun PhoneProgrammeDetailSheet(
                     maxLines = 1,
                 )
             }
-            program.description.providerText()?.let { description ->
+            program.description?.ifBlank { null }?.let { description ->
                 Text(description, fontSize = 14.sp, lineHeight = 20.sp, color = Palette.body)
             }
             Row(

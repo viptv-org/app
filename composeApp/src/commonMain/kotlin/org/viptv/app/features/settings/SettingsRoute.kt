@@ -70,6 +70,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         passkeyStepUp = passkeyAuthenticator.takeIf { it.available }?.let { authenticator ->
             suspend { org.viptv.app.connection.RemotePasskeyAccount(connection).stepUpWithPasskey(authenticator) } },
         openPasskeys = { controller.showSettingsPage(SettingsPage(passkeysSection)) }) } }
+    val twoFactor = remote?.let { connection -> rememberTwoFactorState(connection, confirmations) { notice ->
+        controller.showNotice(notice); controller.refreshAccountAccess() } }
     val accountRole = state.accountRole
     val ownerWrites = accountRole == "owner" || (state.accountIdentity != null && state.manageAccount)
     val integrationWrites = if (state.localMode) ownerWrites else state.managesOwnIntegrations
@@ -179,7 +181,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             allowNewAccounts = state.serverRegistrationEnabled.takeIf { state.isServerOwner },
             allowNewAccountsError = state.mutations.failure(ALLOW_NEW_ACCOUNTS_TARGET).takeIf { state.isServerOwner },
             loadAllowNewAccounts = if (state.isServerOwner) controller::refreshAdminServerSettings else null,
-            setAllowNewAccounts = if (state.isServerOwner) controller::setAllowNewAccounts else null) }),
+            setAllowNewAccounts = if (state.isServerOwner) controller::setAllowNewAccounts else null,
+            twoFactor = twoFactor) }),
         accountNote = accountSecurityNote(state.accountIdentity ?: state.accountDevices?.account),
         recoveryCode = state.newRecoveryCode?.let { code -> @Composable { pageCompact: Boolean ->
             NewRecoveryCodeScreen(code, pageCompact, controller::newRecoveryCodeSaved, controller::leaveNewRecoveryCode,
@@ -235,6 +238,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         reorderAddons = if (state.addonsReorderable) controller::reorderAddons else null,
         addonsLoaded = state.addonsLoaded,
         addonLogos = state.addonLogos,
+        addonTracking = state.addonTracking,
+        previewAddon = if (!state.localMode) controller::previewAddon else null,
+        installWithConsent = controller::installAddon,
+        setTrackingConsent = if (!state.localMode) controller::setAddonTrackingConsent else null,
+        retryTrackingConsent = { addonId -> controller.retryMutation(addonTrackingTarget(addonId)) },
         stremioImport = if (stremioImportAvailable(state, television, desktop)) ({ compact, back, manageAddons ->
             StremioImportRoute(state, controller, compact, if (compact) back else null, manageAddons) }) else null,
         serverAddress = controller.connection?.accountDashboardUrl,

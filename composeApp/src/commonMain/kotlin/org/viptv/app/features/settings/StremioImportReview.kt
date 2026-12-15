@@ -63,6 +63,7 @@ internal fun stremioResourceText(resources: List<String>) = buildList {
     if ("catalog" in resources) add("Catalogs")
     if ("stream" in resources) add("Streams")
     if ("subtitles" in resources) add("Subtitles")
+    if ("player" in resources || "library" in resources) add("Watch activity")
 }.joinToString(" · ")
 
 @Composable
@@ -136,6 +137,7 @@ internal fun StremioAddonRow(addon: StremioAddon, selected: Boolean, failed: Boo
     ReviewCard(if (failed) Lucide.CircleAlert else Lucide.Puzzle, selected, !disabled && addon.status != "unavailable",
         "Use add-on ${addon.name}$suffix", dimmed = addon.status == "unavailable", alert = failed, modifier = modifier, change = toggle) {
         Text(addon.name + suffix, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        if (addon.tracking) AddonTrackingBadgeLabel("Not sharing watch activity", active = false)
         if (failed) Text("Couldn't be checked", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Palette.danger)
         Text(when (addon.status) {
             "existing" -> "Already configured in your account"
@@ -143,6 +145,8 @@ internal fun StremioAddonRow(addon: StremioAddon, selected: Boolean, failed: Boo
             else -> "Unavailable — not added"
         }, fontSize = 13.sp)
         Text(stremioResourceText(addon.resources), fontSize = 13.sp, color = Palette.secondary)
+        if (addon.tracking) Text("Can receive watch activity. Imported with sharing off until you allow it per profile in Settings \u203a Add-ons.",
+            fontSize = 13.sp, color = Palette.secondary)
         if (ordinal != null) Text("Shares its name with another add-on; numbered in your Stremio order.", fontSize = 13.sp, color = Palette.secondary)
         if (addon.status == "unavailable") Text(stremioReasonText(addon.reason), fontSize = 13.sp, color = Palette.secondary)
         if (failed) Text(stremioAddonFailureText(failure), fontSize = 13.sp, color = Palette.danger)

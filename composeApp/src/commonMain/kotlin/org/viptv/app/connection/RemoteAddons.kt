@@ -6,7 +6,8 @@ import org.viptv.engine.wire.*
 
 private val addonCodec = Json { ignoreUnknownKeys = true }
 data class RemoteAddons(val addons: List<IntegrationConnection>, val enabled: Set<String>, val profileConfiguration: ProfileConfiguration? = null,
-    val logos: Map<String, String> = emptyMap(), val configurable: Set<String> = emptySet(), val reorderable: Boolean = false)
+    val logos: Map<String, String> = emptyMap(), val configurable: Set<String> = emptySet(), val reorderable: Boolean = false,
+    val tracking: Map<String, AddonTrackingStatus> = emptyMap())
 private data class RemoteConfiguration(val profile: ProfileConfiguration, val connections: List<IntegrationConnection>)
 
 private suspend fun RemoteConnection.addonConfiguration(profile: String): RemoteConfiguration {
@@ -23,6 +24,7 @@ suspend fun RemoteConnection.addons(profile: String): RemoteAddons {
     val inventory = mutableListOf<IntegrationConnection>()
     val logos = mutableMapOf<String, String>()
     val configurable = mutableSetOf<String>()
+    val tracking = mutableMapOf<String, AddonTrackingStatus>()
     var cursor: String? = null
     var prioritized = false
     val visited = mutableSetOf<String>()
@@ -35,6 +37,7 @@ suspend fun RemoteConnection.addons(profile: String): RemoteAddons {
             (row["logo"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("/api/addons/$numeric/logo") }?.let { logos[id] = it }
             if (row["configurable"]?.jsonPrimitive?.booleanOrNull == true) configurable += id
             if (row["priority"] is JsonPrimitive) prioritized = true
+            parseAddonTrackingStatus(row)?.let { tracking[id] = it }
             inventory += config.connections.find { it.id == id } ?: IntegrationConnection(id, "stremio",
                 config.profile.scope.account_id, null, row.getValue("name").jsonPrimitive.content,
                 row.getValue("enabled").jsonPrimitive.boolean, config.profile.scope.revision, emptyList())
@@ -43,7 +46,7 @@ suspend fun RemoteConnection.addons(profile: String): RemoteAddons {
         if (cursor != null && !visited.add(cursor)) throw RemoteFailure(502, "The server repeated an add-on page.")
     } while (cursor != null)
     val enabled = config.profile.assignments.filter { it.enabled.isNotEmpty() }.map { it.connection_id }.toSet()
-    return RemoteAddons(inventory.distinctBy { it.id }, enabled, config.profile, logos, configurable, reorderable = prioritized)
+    return RemoteAddons(inventory.distinctBy { it.id }, enabled, config.profile, logos, configurable, reorderable = prioritized, tracking = tracking)
 }
 
 suspend fun RemoteConnection.reorderAddons(orderedIds: List<String>) {
@@ -51,8 +54,16 @@ suspend fun RemoteConnection.reorderAddons(orderedIds: List<String>) {
     call("/api/addons/order", HttpMethod.Put, buildJsonObject { put("addon_ids", JsonArray(numeric.map(::JsonPrimitive))) })
 }
 
-suspend fun RemoteConnection.installAddon(profile: String, address: String) {
-    val row = call("/api/addons", HttpMethod.Post, buildJsonObject { put("manifest_url", address) }).jsonObject
+suspend fun RemoteConnection.installAddon(profile: String, address: String, consent: AddonInstallConsent? = null) {
+    val body = buildJsonObject {
+        put("manifest_url", address)
+        if (consent != null) {
+            if (consent.allowTracking) put("allow_tracking", true)
+            if (consent.overlapOptIn) put("overlap_opt_in", true)
+            consent.scopeFingerprint?.takeIf { it.isNotBlank() }?.let { put("scope_fingerprint", it) }
+        }
+    }
+    val row = call("/api/addons", HttpMethod.Post, body).jsonObject
     setAddonEnabled(profile, "addon:${row.getValue("id").jsonPrimitive.content}", true)
 }
 
