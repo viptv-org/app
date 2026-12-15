@@ -41,8 +41,13 @@ internal suspend fun RemoteConnection.completeProfile(id: String, name: String, 
     })
 }
 
-internal fun profileSetupNeed(identity: JsonObject): ProfileSetupNeed? {
-    if (identity["profile_setup_required"]?.jsonPrimitive?.booleanOrNull != true) return null
+internal fun profileSetupNeed(identity: JsonObject, resolvedProfiles: List<Profile> = emptyList(),
+    management: ProfileManagement? = null): ProfileSetupNeed? {
+    val required = identity["profile_setup_required"]?.jsonPrimitive?.booleanOrNull
+    val selected = identity["profile_id"]?.jsonPrimitive?.contentOrNull
+    val canCreate = management?.capabilities?.create?.availability?.let { it == "Available" } != false
+    val emptyAccount = required == null && selected == null && resolvedProfiles.isEmpty() && canCreate
+    if (required != true && !emptyAccount) return null
     val incomplete = identity["profiles"]?.jsonArray.orEmpty().map { it.jsonObject }
         .firstOrNull { it["setup_complete"]?.jsonPrimitive?.booleanOrNull == false }
     val account = (identity["account"] as? JsonObject) ?: (identity["user"] as? JsonObject)

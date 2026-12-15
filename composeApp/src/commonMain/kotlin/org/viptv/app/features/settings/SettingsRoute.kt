@@ -1,13 +1,12 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.ListRowSkeleton
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -243,7 +242,7 @@ private fun VodMatchesRoute(state: ApplicationState, controller: ApplicationCont
     LaunchedEffect(Unit) { controller.openVodMatches() }
     DisposableEffect(Unit) { onDispose { controller.closeVodMatches() } }
     val page = state.vodMatches
-    if (page == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LinearProgressIndicator() }
+    if (page == null) ListRowSkeleton(rows = 6, artwork = 48.dp, artworkRatio = 2f / 3f)
     else VodMatchesSettings(page, controller::updateVodMatchProvider, controller::updateVodMatchType,
         controller::searchVodMatches, controller::loadMoreVodMatches, controller::refreshVodMatches,
         controller::openVodMatchForm, controller::closeVodMatchForm, controller::changeVodMatchMetadata,
@@ -256,7 +255,7 @@ private fun TvVodMatchesRoute(state: ApplicationState, controller: ApplicationCo
     LaunchedEffect(Unit) { controller.openVodMatches() }
     DisposableEffect(Unit) { onDispose { controller.closeVodMatches() } }
     val page = state.vodMatches
-    if (page == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LinearProgressIndicator() }
+    if (page == null) ListRowSkeleton(rows = 6, artwork = 72.dp * scale, artworkRatio = 2f / 3f, gap = 12.dp * scale, scale = scale)
     else TvVodMatchesSettings(page, scale, first, sidebar, controller::updateVodMatchProvider,
         controller::updateVodMatchType, controller::searchVodMatches, controller::openVodMatchForm,
         controller::loadMoreVodMatches, controller::refreshVodMatches, controller::closeVodMatchForm,

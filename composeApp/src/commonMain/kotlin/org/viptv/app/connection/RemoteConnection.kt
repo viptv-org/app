@@ -295,14 +295,15 @@ open class RemoteConnection(
                     avatarUrl = serverPath(p["avatar_url"]?.jsonPrimitive?.contentOrNull, origin))
             }
             val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
-            Bootstrap(management?.cards() ?: profiles, identity["profile_id"]?.jsonPrimitive?.contentOrNull,
+            val resolvedProfiles = management?.cards() ?: profiles
+            Bootstrap(resolvedProfiles, identity["profile_id"]?.jsonPrimitive?.contentOrNull,
                 value["home"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<HomeSnapshot>(it) }, profileManagement = management, plugins = value["integrations"]?.let { codec.decodeFromJsonElement(it) } ?: emptyList(),
                 library = value["library"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<CatalogPage>(it).cards },
                 preferences = value["preferences"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 libraryMembership = value["library_membership"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 libraryImport = value["library_import"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 continuation = value["continuation"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
-                revisions = parseRevisions(value["revisions"]), profileSetup = profileSetupNeed(identity))
+                revisions = parseRevisions(value["revisions"]), profileSetup = profileSetupNeed(identity, resolvedProfiles, management))
         }
     }
 
@@ -335,9 +336,13 @@ open class RemoteConnection(
         require(limit in 1..128)
         val parameters = mutableListOf<String>()
         if (offset != 0 || limit != 24) parameters += "offset=$offset&limit=$limit"
-        if (provider == "simkl" || provider == "stremio") parameters += "provider_id=$provider"
+        if (provider == "simkl" || provider == "stremio" || provider == "iptv") parameters += "provider_id=$provider"
         else provider?.removePrefix("addon:")?.takeIf { provider.startsWith("addon:") }?.toLongOrNull()?.takeIf { it > 0 }?.let {
             parameters += "provider_id=stremio&addon_id=$it"
+        } ?: provider?.removePrefix("iptv:")?.takeIf { provider.startsWith("iptv:") }?.let { raw ->
+            raw.toLongOrNull()?.takeIf { it > 0 && it.toString() == raw }?.let {
+                parameters += "provider_id=iptv"
+            }
         }
         expected?.metadata_origin?.let { origin ->
             parameters += "metadata_origin=${Json.encodeToString(origin).encodeURLParameter()}"
@@ -532,9 +537,10 @@ open class RemoteConnection(
         "parent_required" -> "Enter the household PIN to change this profile."
         "parent_pin_invalid" -> "Incorrect PIN. Try again."
         "owner_required" -> "Only the account owner can change household settings."
+        "stremio_restricted_profile" -> "Switch to an unrestricted profile to import."
         passkeyOnlyCode -> passkeyOnlyMessage
         stepUpRequiredCode -> "Confirm it's you to continue."
-        else -> "This action is not available for this profile."
+        else -> ServerMessages.REQUEST_REFUSED
     }
 
     private fun errorCode(body: String?): String? = body?.let {

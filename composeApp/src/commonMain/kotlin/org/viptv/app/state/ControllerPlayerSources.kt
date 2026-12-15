@@ -14,6 +14,7 @@ fun ApplicationController.chooseAnotherSource() {
     val state = mutable.value
     if (state.screen != Screen.Player) return
     val title = state.sourceTitle ?: return
+    if (title.direct_play && state.playback?.live != true && playerChannel(state) == null) return
     updateState { it.copy(playerSources = true, error = null, errorCode = null) }
     if (state.sources.any { it.id == state.playingSource?.id } && !state.findingSources) return
     loadPlayerSources(title)

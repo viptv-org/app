@@ -238,13 +238,15 @@ fun App(
             val bottomBar = bottomBarShown(contentScreen, compact, browser, desktopChrome)
             val keyboard = keyboardShown()
             val phoneScroll = remember { PhoneScroll() }
-            val barShown = bottomBar && !keyboard && !phoneScroll.barHidden
+            val barShown = bottomBar && !keyboard
             val density = LocalDensity.current
-            SideEffect { phoneScroll.revealAtPx(with(density) { PhoneBarReveal.toPx() }) }
-            val navClearance by animateDpAsState(
-                if (bottomBar && !keyboard && !phoneScroll.barHidden) bottomBarClearance() else 0.dp,
+            SideEffect { with(density) { phoneScroll.thresholdsPx(PhoneBarHide.toPx(), PhoneBarReveal.toPx()) } }
+            LaunchedEffect(state.screen, phoneScroll) { phoneScroll.reset() }
+            val navClearance = if (bottomBar && !keyboard) bottomBarClearance() else 0.dp
+            val castMiniDrop = animateDpAsState(
+                if (phoneScroll.barHidden) navClearance else 0.dp,
                 animationSpec = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
-                label = "bottom clearance",
+                label = "cast mini drop",
             )
             val castMiniOverlay = castMini != null && !browser && !tablet
             val bottomClearance = navClearance + if (castMiniOverlay) org.viptv.app.cast.CastMiniHeight else 0.dp
@@ -262,7 +264,7 @@ fun App(
                 Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer, state.busy, state.error, localDatabase?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
                     register = if (browser) ({ username, name, password -> controller.registerAccount(browserOrigin().orEmpty(), username, name, password) }) else null,
-                    registerNative = if (!television && state.registrationEnabled) controller::registerAccount else null,
+                    registerNative = if (state.registrationEnabled) controller::registerAccount else null,
                     registrationEnabled = state.registrationEnabled,
                     recover = if (browser) ({ username, code, password -> controller.recoverAccount(browserOrigin().orEmpty(), username, code, password) }) else null,
                     retry = if (state.startupRetryable) controller::retryStartup else null,
@@ -283,7 +285,8 @@ fun App(
                             { controller.pickProfileSetupAvatar(it.style, it.choice) }, { controller.finishProfileSetup() },
                             { controller.finishProfileSetup(skip = true) }, controller::backProfileSetup) }
                         ProfileSetupScreen(setup, state.mutations.isPending(target), state.mutations.failure(target) ?: state.error,
-                            if (television) AvatarPickerLayout.Television else if (compact) AvatarPickerLayout.Phone else AvatarPickerLayout.Desktop, actions)
+                            if (television) AvatarPickerLayout.Television else if (compact) AvatarPickerLayout.Phone else AvatarPickerLayout.Desktop, actions,
+                            backChanged = entryBackChanged)
                         return@Box
                     }
                     ProfilesScreen(state.pickerProfiles, state.busy, state.error, state.localMode || state.profileManagement?.canManage == true, state.managingProfiles, compact, desktopChrome,
@@ -444,7 +447,8 @@ fun App(
                     }
                     if (browser && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast)
                   } }
-                  if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = navClearance)) {
+                  if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = navClearance)
+                      .offset { androidx.compose.ui.unit.IntOffset(0, castMiniDrop.value.roundToPx()) }) {
                       org.viptv.app.cast.CastMiniController(castMini, controller.cast)
                   }
                   if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
@@ -514,7 +518,7 @@ fun App(
                     onUpdateDevice = watchOnTvState::update,
                 )
             }
-            if (state.findingSources && state.screen != Screen.Sources && state.screen != Screen.Player && state.playback == null) {
+            if (state.findingSources && state.screen != Screen.Sources && state.screen != Screen.Player && state.playback == null && state.sourceTitle?.direct_play != true) {
                 state.sourceTitle?.let { card -> org.viptv.app.features.sources.SourceReuseNotice(card, controller::showMatchingSources) }
             }
             if (state.pendingCrashReport != null && showsCrashNotice(state.screen)) {

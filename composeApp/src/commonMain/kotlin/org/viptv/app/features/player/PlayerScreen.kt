@@ -150,6 +150,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var speed by remember { mutableStateOf(1.0) }
     var controlError by remember(playbackKey) { mutableStateOf<String?>(null) }
     val playerFocus = remember { FocusRequester() }
+    val streamsFocus = remember { FocusRequester() }
+    var streamsFocused by remember { mutableStateOf(false) }
+    var restoringStreams by remember { mutableStateOf(false) }
     var playerHasFocus by remember { mutableStateOf(false) }
     var controlsFocused by remember { mutableStateOf(false) }
     var hadControlsFocus by remember { mutableStateOf(false) }
@@ -274,7 +277,26 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     LaunchedEffect(paused) { if (paused) visible = true }
     var sourcesWereOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(sourcesOpen) { if (sourcesOpen || sourcesWereOpen) { sourcesWereOpen = sourcesOpen; visible = true; interaction++ } }
+    LaunchedEffect(sourcesOpen) {
+        if (sourcesOpen) {
+            sourcesWereOpen = true
+            visible = true
+            interaction++
+        } else if (sourcesWereOpen) {
+            sourcesWereOpen = false
+            visible = true
+            interaction++
+            restoringStreams = true
+            repeat(FocusRestoreFrames) {
+                withFrameNanos { }
+                if (!latestSourcesOpen && streamsFocus.requestPlacedFocus()) {
+                    restoringStreams = false
+                    return@LaunchedEffect
+                }
+            }
+            restoringStreams = false
+        }
+    }
     fun revealControls() { interaction++; visible = true }
     fun send(command: PlayerCommand) { commands.tryEmit(command); interaction++; visible = true; controlError = null }
     fun setPlayerVolume(value: Float) {
@@ -390,43 +412,51 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     DisposableEffect(Unit) { onDispose { controlsVisibleChanged(false) } }
     val latestModalOverlayOpen by rememberUpdatedState(modalOverlayOpen)
     LaunchedEffect(desktopShortcuts, controlsFocused, keyboardFocusVisible, modalOverlayOpen) {
-        if (desktopShortcuts && controlsFocused && !keyboardFocusVisible && !modalOverlayOpen) {
+        if (desktopShortcuts && controlsFocused && !keyboardFocusVisible && !modalOverlayOpen && !streamsFocused && !restoringStreams) {
             playerFocus.requestPlacedFocus()
         }
     }
     LaunchedEffect(desktopShortcuts, playbackKey) {
-        if (desktopShortcuts && !latestModalOverlayOpen) {
+        if (desktopShortcuts && !latestModalOverlayOpen && !restoringStreams) {
             withFrameNanos { }
-            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+            if (!latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         }
     }
     var wasModalOpen by remember { mutableStateOf(false) }
+    var modalWasSourcePicker by remember { mutableStateOf(false) }
     LaunchedEffect(desktopShortcuts, modalOverlayOpen) {
         if (!desktopShortcuts) {
             wasModalOpen = false
+            modalWasSourcePicker = false
             return@LaunchedEffect
         }
-        if (modalOverlayOpen) wasModalOpen = true
-        else if (wasModalOpen) {
+        if (modalOverlayOpen) {
+            wasModalOpen = true
+            modalWasSourcePicker = latestSourcesOpen
+        } else if (wasModalOpen) {
             wasModalOpen = false
-            withFrameNanos { }
-            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+            val skipPlayerFocus = modalWasSourcePicker
+            modalWasSourcePicker = false
+            if (!skipPlayerFocus) {
+                withFrameNanos { }
+                if (!latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
+            }
         }
     }
     LaunchedEffect(desktopShortcuts, controlsShown) {
-        if (desktopShortcuts && !controlsShown && hadControlsFocus && !latestModalOverlayOpen) {
+        if (desktopShortcuts && !controlsShown && hadControlsFocus && !latestModalOverlayOpen && !restoringStreams) {
             hadControlsFocus = false
             withFrameNanos { }
-            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+            if (!latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         }
     }
     var seenFullscreen by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(desktopShortcuts, fullscreen) {
         val previous = seenFullscreen
         seenFullscreen = fullscreen
-        if (desktopShortcuts && previous != null && previous != fullscreen && !latestModalOverlayOpen && (playerHasFocus || fullscreen)) {
+        if (desktopShortcuts && previous != null && previous != fullscreen && !latestModalOverlayOpen && !restoringStreams && (playerHasFocus || fullscreen)) {
             withFrameNanos { }
-            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+            if (!latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         }
     }
     val handleDesktopShortcut: (KeyEvent) -> Boolean = { event ->
@@ -491,7 +521,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     val latestFallbackShortcut by rememberUpdatedState<(KeyEvent) -> Boolean>({ event ->
         val handled = handleDesktopShortcut(event)
-        if (handled && !latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+        if (handled && !latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         handled
     })
     DisposableEffect(playerKeys, desktopShortcuts) {
@@ -691,11 +721,13 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                     next = if (episodeTitle && next != null) playNext else null,
                                     nextEnabled = nextEnabled, episodesFocus = episodesFocus, nextFocus = nextFocus,
                                     fill = fill, toggleFill = toggleFill,
-                                    live = isLive, streams = if (isLive) chooseSources else null)
+                                    live = isLive, streams = if (isLive) chooseSources else null,
+                                    streamsFocus = streamsFocus, streamsFocusedChanged = { streamsFocused = it })
                             }
                             else PlaybackButtons(paused, { interaction++; toggle() }, { seek(position + it) }, volume,
                                 ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, { showTracks = true }, seekEnabled = chrome.showsSeek,
                                 streams = chooseSources, streamLabel = tvExtras.sourceLabel,
+                                streamsFocus = streamsFocus, streamsFocusedChanged = { streamsFocused = it },
                                 next = if (seriesEpisode && next != null) playNext else null, nextEnabled = nextEnabled,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                 fill = fill, toggleFill = toggleFill,
@@ -793,6 +825,8 @@ private class PlayerPointerTracker {
         return topBounds?.contains(root) == true || bottomBounds?.contains(root) == true
     }
 }
+
+private const val FocusRestoreFrames = 30
 
 private enum class PhonePlaybackPanel { Episodes, Next }
 

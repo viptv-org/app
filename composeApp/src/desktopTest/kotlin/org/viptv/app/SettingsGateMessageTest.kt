@@ -19,7 +19,7 @@ class SettingsGateMessageTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private var frameTime = 0L
 
-    private val failure = "This action is not available for this profile."
+    private val failure = "This request could not be completed. Try again."
     private val connections = listOf(XtreamConnection(1, "Living room", XtreamScopes(), true, XtreamRefresh("succeeded", null)))
     private val management = ProfileManagement(
         listOf(ServerProfile("1", "Viewer")),

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -24,7 +25,7 @@ internal val LocalBarsFadeContent = staticCompositionLocalOf { false }
 
 internal val LocalBottomBarFades = staticCompositionLocalOf { false }
 
-internal val LocalBottomClearance = staticCompositionLocalOf { 0.dp }
+internal val LocalBottomClearance = compositionLocalOf { 0.dp }
 
 internal val ScrollEdgeFadeHeight = 28.dp
 
@@ -62,4 +63,13 @@ internal fun Modifier.scrollEdgeFade(edge: ScrollEdge, fade: Dp = ScrollEdgeFade
     translate(top = if (edge == ScrollEdge.Top) 0f else size.height - cover) {
         drawRect(scrim(edge, color, gradient, cover), size = Size(size.width, cover))
     }
+}
+
+// Draws past the bottom of its node, so a pinned header fades the content under it without changing its own height.
+internal fun Modifier.scrollEdgeFadeBelow(fade: Dp = ScrollEdgeFadeHeight, color: Color = Palette.background,
+    shown: () -> Boolean): Modifier = drawWithContent {
+    drawContent()
+    if (!shown()) return@drawWithContent
+    val height = fade.toPx()
+    translate(top = size.height) { drawRect(scrim(ScrollEdge.Top, color, height, height), size = Size(size.width, height)) }
 }

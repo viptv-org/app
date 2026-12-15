@@ -94,9 +94,12 @@ private enum class AvatarFocus { Chips, Grid, Pager }
 
 @Composable
 internal fun ColumnScope.AvatarChooser(selected: AvatarPick?, layout: AvatarPickerLayout, metrics: AvatarPickerMetrics, enabled: Boolean,
-    pick: (AvatarPick) -> Unit, escape: () -> Unit, focusOnOpen: Boolean, extra: @Composable () -> Unit = {}) {
+    pick: (AvatarPick) -> Unit, escape: () -> Unit, focusOnOpen: Boolean,
+    downOut: (() -> Unit)? = null, onReturnFromBelow: ((() -> Unit) -> Unit)? = null,
+    extra: @Composable () -> Unit = {}) {
     when (val state = rememberAvatarCatalog()) {
-        is AvatarCatalogState.Ready -> AvatarCatalogPage(state.catalog, selected, layout, metrics, enabled, pick, escape, focusOnOpen, extra)
+        is AvatarCatalogState.Ready -> AvatarCatalogPage(state.catalog, selected, layout, metrics, enabled, pick, escape, focusOnOpen,
+            downOut, onReturnFromBelow, extra)
         else -> Text(if (state == AvatarCatalogState.Loading) "Loading avatars…" else "Avatars are unavailable on this device.",
             Modifier.padding(top = metrics.gap), color = Palette.secondary, fontSize = metrics.body)
     }
@@ -104,7 +107,8 @@ internal fun ColumnScope.AvatarChooser(selected: AvatarPick?, layout: AvatarPick
 
 @Composable
 private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: AvatarPick?, layout: AvatarPickerLayout, metrics: AvatarPickerMetrics,
-    enabled: Boolean, pick: (AvatarPick) -> Unit, escape: () -> Unit, focusOnOpen: Boolean, extra: @Composable () -> Unit) {
+    enabled: Boolean, pick: (AvatarPick) -> Unit, escape: () -> Unit, focusOnOpen: Boolean,
+    downOut: (() -> Unit)?, onReturnFromBelow: ((() -> Unit) -> Unit)?, extra: @Composable () -> Unit) {
     val marked = selected?.takeIf { catalog.avatarPath(it.style, it.choice) != null }
         ?: DEFAULT_AVATAR.takeIf { catalog.avatarPath(it.style, it.choice) != null }
     val opening = marked ?: AvatarPick(catalog.worlds.first().style, 1)
@@ -116,6 +120,8 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
     var active by remember { mutableStateOf((opening.choice - 1) % layout.pageSize) }
     var pagerNext by remember { mutableStateOf(true) }
     var focusTo by remember { mutableStateOf(if (focusOnOpen) AvatarFocus.Grid else null) }
+    var focusSerial by remember { mutableIntStateOf(0) }
+    val requestFocusTarget: (AvatarFocus) -> Unit = { target -> focusTo = target; focusSerial++ }
     val choices = paging.choices(page).toList()
     val tile = active.coerceIn(0, (choices.size - 1).coerceAtLeast(0))
     val chips = remember(catalog) { List(catalog.worlds.size) { FocusRequester() } }
@@ -124,10 +130,20 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
     val next = remember { FocusRequester() }
     val chipList = rememberLazyListState()
     val wraps = layout == AvatarPickerLayout.Desktop
+    val density = LocalDensity.current
+    val chipScrollInsetPx = with(density) { (metrics.chip * 1.1f).roundToPx() }
 
-    LaunchedEffect(focusTo, style, page, tile, pagerNext) {
+    SideEffect {
+        onReturnFromBelow?.invoke { requestFocusTarget(if (paging.pages > 1) AvatarFocus.Pager else AvatarFocus.Grid) }
+    }
+
+    LaunchedEffect(worldIndex, wraps) {
+        if (!wraps) chipList.scrollToItem(worldIndex, -chipScrollInsetPx)
+    }
+
+    LaunchedEffect(focusTo, focusSerial, style, page, tile, pagerNext) {
         val target = when (focusTo ?: return@LaunchedEffect) {
-            AvatarFocus.Chips -> { if (!wraps) chipList.scrollToItem(worldIndex); chips[worldIndex] }
+            AvatarFocus.Chips -> { if (!wraps) chipList.scrollToItem(worldIndex, -chipScrollInsetPx); chips[worldIndex] }
             AvatarFocus.Grid -> tiles[tile]
             AvatarFocus.Pager -> if (pagerNext) next else previous
         }
@@ -151,25 +167,24 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
         page = if (forward) paging.next(page) else paging.previous(page)
         active = 0
         pagerNext = forward
-        if (layout == AvatarPickerLayout.Television) focusTo = AvatarFocus.Grid
+        if (layout == AvatarPickerLayout.Television) requestFocusTarget(AvatarFocus.Grid)
     }
     val escapeKeys = Modifier.onPreviewKeyEvent { event ->
         if (event.type == KeyEventType.KeyDown && (event.key == Key.Escape || event.key == Key.Back)) { escape(); true } else false
     }
 
     Text("${catalog.total} avatars. Pick a world, then pick your character.", Modifier.padding(top = metrics.gap / 2),
-        color = Palette.secondary, fontSize = metrics.body)
+        color = Palette.secondary, fontSize = metrics.body, lineHeight = metrics.body * 1.3f)
     extra()
     WorldChips(catalog.worlds, worldIndex, wraps, metrics, chipList, chips, escapeKeys, select = showWorld,
         key = { event ->
             when (event.key) {
-                Key.DirectionLeft -> { if (worldIndex > 0) { showWorld(worldIndex - 1); focusTo = AvatarFocus.Chips }; true }
-                Key.DirectionRight -> { if (worldIndex < catalog.worlds.lastIndex) { showWorld(worldIndex + 1); focusTo = AvatarFocus.Chips }; true }
-                Key.DirectionDown -> { focusTo = AvatarFocus.Grid; true }
+                Key.DirectionLeft -> { if (worldIndex > 0) { showWorld(worldIndex - 1); requestFocusTarget(AvatarFocus.Chips) }; true }
+                Key.DirectionRight -> { if (worldIndex < catalog.worlds.lastIndex) { showWorld(worldIndex + 1); requestFocusTarget(AvatarFocus.Chips) }; true }
+                Key.DirectionDown -> { requestFocusTarget(AvatarFocus.Grid); true }
                 else -> false
             }
         })
-    val density = LocalDensity.current
     BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()
         .pointerInput(paging.pages) {
             var travel = 0f
@@ -191,10 +206,13 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
                                 .onFocusChanged { if (it.isFocused) active = index }.then(escapeKeys)
                                 .onPreviewKeyEvent { event ->
                                     event.type == KeyEventType.KeyDown && gridKey(event, index, choices.size, layout.columns, paging.pages > 1,
-                                        move = { active = it; focusTo = AvatarFocus.Grid },
-                                        turn = { forward -> turn(forward, index / layout.columns); focusTo = AvatarFocus.Grid },
-                                        up = { focusTo = AvatarFocus.Chips },
-                                        down = { pagerNext = true; focusTo = AvatarFocus.Pager })
+                                        move = { active = it; requestFocusTarget(AvatarFocus.Grid) },
+                                        turn = { forward -> turn(forward, index / layout.columns); requestFocusTarget(AvatarFocus.Grid) },
+                                        up = { requestFocusTarget(AvatarFocus.Chips) },
+                                        down = {
+                                            if (paging.pages > 1) { pagerNext = true; requestFocusTarget(AvatarFocus.Pager) }
+                                            else downOut?.invoke()
+                                        })
                                 }) { pick(avatar) }
                     }
                 }
@@ -204,15 +222,16 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
     Row(Modifier.fillMaxWidth().padding(top = metrics.gap), verticalAlignment = Alignment.CenterVertically) {
         val pagerKeys = Modifier.then(escapeKeys).onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-                Key.DirectionLeft, Key.DirectionRight -> { pagerNext = event.key == Key.DirectionRight; focusTo = AvatarFocus.Pager; true }
-                Key.DirectionUp -> { focusTo = AvatarFocus.Grid; true }
+                Key.DirectionLeft, Key.DirectionRight -> { pagerNext = event.key == Key.DirectionRight; requestFocusTarget(AvatarFocus.Pager); true }
+                Key.DirectionUp -> { requestFocusTarget(AvatarFocus.Grid); true }
+                Key.DirectionDown -> { downOut?.let { it(); true } ?: false }
                 else -> false
             }
         }
         PickerButton("Previous", layout, metrics, enabled = paging.pages > 1,
             modifier = Modifier.focusRequester(previous).focusProperties { canFocus = !pagerNext }.then(pagerKeys)) { turnByButton(false) }
         Text("${world.name} · ${page + 1} / ${paging.pages}", Modifier.weight(1f), color = Palette.secondary,
-            fontSize = metrics.body, textAlign = TextAlign.Center)
+            fontSize = metrics.body, lineHeight = metrics.body * 1.3f, textAlign = TextAlign.Center)
         PickerButton("Next", layout, metrics, enabled = paging.pages > 1,
             modifier = Modifier.focusRequester(next).focusProperties { canFocus = pagerNext }.then(pagerKeys)) { turnByButton(true) }
     }
@@ -243,7 +262,6 @@ private fun WorldChips(worlds: List<AvatarWorld>, selected: Int, wraps: Boolean,
             .onPreviewKeyEvent { event -> event.type == KeyEventType.KeyDown && key(event) }) { select(index) }
     }
     if (!wraps) {
-        LaunchedEffect(selected) { list.animateScrollToItem(selected) }
         LazyRow(padding.fillMaxWidth().edgeFade(list, metrics.chip), list, horizontalArrangement = Arrangement.spacedBy(metrics.gap / 2)) {
             itemsIndexed(worlds, key = { _, world -> world.style }) { index, world -> chip(index, world) }
         }
@@ -268,13 +286,15 @@ private fun Modifier.edgeFade(list: LazyListState, width: Dp): Modifier = graphi
 private fun WorldChip(name: String, selected: Boolean, metrics: AvatarPickerMetrics, modifier: Modifier, select: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
-    Box(modifier.height(metrics.chip).onFocusChanged { focused = it.isFocused }
-        .tvCardFocusOutline(focused, metrics.chip / 2, metrics.scale)
+    Box(modifier.heightIn(min = metrics.chip).onFocusChanged { focused = it.isFocused }
         .clip(shape).background(if (selected) Palette.text else Palette.raised)
-        .pointerSelectable(selected, role = Role.Tab, onClick = select, shape = shape).padding(horizontal = metrics.chip / 2.4f),
+        .then(if (focused && selected) Modifier.border(3.dp * metrics.scale, Palette.accent, shape) else Modifier)
+        .tvCardFocusOutline(focused && !selected, metrics.chip / 2, metrics.scale)
+        .pointerSelectable(selected, role = Role.Tab, onClick = select, shape = shape)
+        .padding(horizontal = metrics.chip / 2.4f, vertical = 6.dp * metrics.scale),
         contentAlignment = Alignment.Center) {
-        Text(name, color = if (selected) Palette.background else Palette.text, fontSize = metrics.body, fontWeight = FontWeight.SemiBold,
-            maxLines = 1)
+        Text(name, color = if (selected) Palette.background else Palette.text, fontSize = metrics.body, lineHeight = metrics.body * 1.25f,
+            fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -302,9 +322,10 @@ private fun AvatarTile(uri: String?, label: String, marked: Boolean, enabled: Bo
 @Composable
 internal fun PickerButton(label: String, layout: AvatarPickerLayout, metrics: AvatarPickerMetrics, enabled: Boolean,
     modifier: Modifier = Modifier, primary: Boolean = false, activate: () -> Unit) {
-    if (layout == AvatarPickerLayout.Television) TvAction(modifier.height(64.dp * metrics.scale).widthIn(min = 180.dp * metrics.scale),
-        metrics.scale, primary = primary, enabled = enabled, activate = activate, contentPadding = PaddingValues(horizontal = 28.dp * metrics.scale)) {
-        Text(label, color = it, fontSize = metrics.body, fontWeight = FontWeight.Bold)
+    if (layout == AvatarPickerLayout.Television) TvAction(modifier.heightIn(min = 64.dp * metrics.scale).widthIn(min = 180.dp * metrics.scale),
+        metrics.scale, primary = primary, enabled = enabled, activate = activate,
+        contentPadding = PaddingValues(horizontal = 28.dp * metrics.scale, vertical = 12.dp * metrics.scale)) {
+        Text(label, color = it, fontSize = metrics.body, lineHeight = metrics.body * 1.25f, fontWeight = FontWeight.Bold)
     } else if (primary) org.viptv.app.components.Button(activate, modifier.heightIn(min = 44.dp), enabled = enabled) {
         Text(label, fontSize = metrics.body, fontWeight = FontWeight.Bold)
     } else TextButton(activate, modifier.heightIn(min = 44.dp), enabled = enabled) { Text(label, fontSize = metrics.body) }

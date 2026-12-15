@@ -32,7 +32,9 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.EpisodeSeason
 import org.viptv.engine.wire.MediaIdentity
+import java.awt.image.BufferedImage
 import java.io.File
+import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.test.*
 
@@ -76,15 +78,32 @@ class DetailsPinnedHeaderUiTest {
     }
 
     @Test fun scrolledDetailsContentDoesNotShowThroughTheHeader() {
-        val scene = detailsScene()
+        val artwork = File.createTempFile("viptv-pinned-header-art-", ".png")
         try {
-            frames(scene)
-            assertEquals(raised, pixel(scene, 340, 20), "at the top the hero artwork sits behind the transparent header")
-            scrollBy(scene, 260f)
-            frames(scene)
-            assertEquals(background, pixel(scene, 340, 20),
-                "once scrolled the header is opaque: content must not read through the title or back control")
-        } finally { scene.close() }
+            val image = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)
+            for (y in 0 until image.height) for (x in 0 until image.width) image.setRGB(x, y, 0xFFE0E0E0.toInt())
+            ImageIO.write(image, "png", artwork)
+            val withArtwork = detail.copy(item = series.copy(landscape = artwork.toURI().toString()))
+            val scene = detailsScene(withArtwork)
+            try {
+                frames(scene)
+                assertTrue(distance(background, pixel(scene, 340, 20)) > 20,
+                    "at the top the hero artwork sits behind the transparent header")
+                scrollBy(scene, 260f)
+                frames(scene)
+                assertEquals(background, pixel(scene, 340, 20),
+                    "once scrolled the header is opaque: content must not read through the title or back control")
+            } finally { scene.close() }
+
+            val sparseScene = detailsScene(detail)
+            try {
+                frames(sparseScene)
+                scrollBy(sparseScene, 80f)
+                frames(sparseScene)
+                assertEquals(background, pixel(sparseScene, 340, 20),
+                    "once scrolled on a no-artwork details page the header turns opaque before content reaches it")
+            } finally { sparseScene.close() }
+        } finally { artwork.delete() }
     }
 
     @Test fun capturesDetailsAndASettingsSubpageForThePr() {
@@ -108,11 +127,11 @@ class DetailsPinnedHeaderUiTest {
         } finally { scene.close() }
     }
 
-    private fun detailsScene(): ImageComposeScene {
+    private fun detailsScene(snapshot: DetailSnapshot = detail): ImageComposeScene {
         frame = 0
         return ImageComposeScene(390, 844, Density(1f)) { ViptvTheme(false) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
-                DetailsScreen(detail, busy = false, error = null, back = {}, sources = {})
+                DetailsScreen(snapshot, busy = false, error = null, back = {}, sources = {})
             }
         } }
     }

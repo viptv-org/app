@@ -26,6 +26,7 @@ class AccountSetupFlowTest {
         var registerBody = """{"access_token":"a0","refresh_token":"r0","session_id":"fam","recovery_code":"fixture-recovery","profiles":[],"profile_id":null}"""
         var profiles = "[]"
         var setupRequired = true
+        var omitSetupFlag = false
         var selected: String? = null
     }
 
@@ -36,7 +37,10 @@ class AccountSetupFlowTest {
             (request.body as? TextContent)?.let { server.bodies["${request.method.value} $path"] = Json.parseToJsonElement(it.text).jsonObject }
             val (body, status) = when {
                 path == "/api/auth/device/register" -> server.registerBody to server.registerStatus
-                path == "/api/bootstrap" -> """{"identity":{"profile_setup_required":${server.setupRequired && server.selected == null},
+                path == "/api/auth/device/login" -> """{"access_token":"a0","refresh_token":"r0","session_id":"fam"}""" to HttpStatusCode.OK
+                path == "/api/auth/device/code" -> """{"device_code":"dev-secret","user_code":"12345678","verification_uri":"https://watch.example/device","verification_uri_complete":"https://watch.example/device?code=12345678","expires_in":600,"interval":1}""" to HttpStatusCode.OK
+                path == "/api/auth/device/token" -> """{"access_token":"a0","refresh_token":"r0","session_id":"fam"}""" to HttpStatusCode.OK
+                path == "/api/bootstrap" -> """{"identity":{${if (server.omitSetupFlag) "" else "\"profile_setup_required\":${server.setupRequired && server.selected == null},"}
                     "account":{"name":"Member"},"profiles":${server.profiles},"profile_id":${server.selected?.let { "\"$it\"" }}},"home":null}""" to HttpStatusCode.OK
                 path == "/api/profiles" && request.method == HttpMethod.Post -> {
                     server.profiles = """[{"id":"p1","name":"Ann","avatar_style":"critters","avatar_choice":1,"setup_complete":true}]"""
@@ -128,5 +132,47 @@ class AccountSetupFlowTest {
             ParentAccess(false, false, false))
         val served = management.servedFrom("https://watch.example").profiles.map { it.avatar_url }
         assertEquals(listOf("https://watch.example/api/avatars/1/critters-1.png", "https://watch.example/api/avatars/1/clay-4.png"), served)
+    }
+
+    @Test fun pairedTvSigningInToEmptyAccountTriggersProfileSetup() = runBlocking {
+        for (omitFlag in listOf(false, true)) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val server = Server().apply { omitSetupFlag = omitFlag }
+            val controller = controller(scope, server)
+            try {
+                controller.startDevicePairing("https://watch.example")
+                withTimeout(5_000) { while (controller.state.value.screen != Screen.Profiles) delay(25) }
+                val setup = assertNotNull(controller.state.value.profileSetup, "omitFlag=$omitFlag should enter profile setup")
+                assertEquals(ProfileSetupPurpose.FirstProfile, setup.purpose)
+                assertEquals("Member", setup.name)
+            } finally { controller.cancelDevicePairing(); scope.cancel(); controller.connection?.close() }
+        }
+    }
+
+    @Test fun addProfileCompletesThroughSetupStepsAndReturnsToWhosWatching() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val server = Server().apply {
+            profiles = """[{"id":"p0","name":"Owner","avatar_style":"critters","avatar_choice":1,"setup_complete":true}]"""
+            setupRequired = false
+        }
+        val controller = controller(scope, server)
+        try {
+            controller.connect("https://watch.example", "owner", "a long test password"); controller.job!!.join()
+            assertEquals(Screen.Profiles, controller.state.value.screen)
+            assertNull(controller.state.value.profileSetup)
+            controller.beginAddProfile()
+            val setup = assertNotNull(controller.state.value.profileSetup)
+            assertEquals(ProfileSetupPurpose.AddProfile, setup.purpose)
+            assertTrue(setup.canGoBack)
+            controller.nameProfileSetup("Kid")
+            controller.pickProfileSetupAvatar("clay", 4)
+            controller.finishProfileSetup(); controller.job!!.join()
+            val created = server.bodies.getValue("POST /api/profiles")
+            assertEquals("Kid", created["name"]?.jsonPrimitive?.content)
+            assertEquals("clay", created["avatar_style"]?.jsonPrimitive?.content)
+            assertEquals(4, created["avatar_choice"]?.jsonPrimitive?.int)
+            assertEquals(Screen.Profiles, controller.state.value.screen)
+            assertNull(controller.state.value.profileSetup)
+        } finally { scope.cancel(); controller.connection?.close() }
     }
 }

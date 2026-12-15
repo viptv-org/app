@@ -75,7 +75,7 @@ class SearchPhoneNavTest {
             val results = app.nodes().filter { app.text(it).startsWith("Result ") }
             assertTrue(results.isNotEmpty(), "${width}dp: Search shows results: ${app.texts()}")
             val lowest = results.maxOf { it.boundsInRoot.bottom }
-            assertTrue(lowest >= bar, "${width}dp: the last row fills the former bar region once the bar is gone (${lowest.roundToInt()} vs bar ${bar.roundToInt()})")
+            assertTrue(lowest <= bar + 1f, "${width}dp: the list keeps the bar's clearance while the bar hides, so its end never shifts (${lowest.roundToInt()} vs bar ${bar.roundToInt()})")
 
             app.scrollBy(-48f); app.frames(80)
             assertFalse(app.barHidden(), "${width}dp: a 48 dp scroll up brings the bar back (Home tab top=${app.homeTabTop().roundToInt()}, page bottom=${app.height})")

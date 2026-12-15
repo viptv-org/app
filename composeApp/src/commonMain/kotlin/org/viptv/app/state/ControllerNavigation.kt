@@ -16,6 +16,8 @@ private fun ApplicationController.restoreScreen(entry: BackEntry) {
 
 private fun ApplicationController.transition(screen: Screen, record: Boolean, browse: BrowseQuery?, restore: BackEntry?) {
     val previousScreen = mutable.value.screen
+    val playerSourceVisit = screen == Screen.Settings && mutable.value.playerSources && mutable.value.settingsReturnsToPlayer &&
+        previousScreen == Screen.Player
     val navigation = ++navigationGeneration
     offlineLanding = false
     pageRequestJob?.let { pending ->
@@ -39,12 +41,12 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         if (mutable.value.playTapTitle != null || mutable.value.detailFailure != null || mutable.value.detailShell)
             updateState { it.copy(playTapTitle = null, detailFailure = null, detail = if (it.detailShell) null else it.detail, detailShell = false) }
     }
-    if (screen != Screen.Sources && mutable.value.findingSources) {
+    if (screen != Screen.Sources && !playerSourceVisit && mutable.value.findingSources) {
         generation++
         job?.cancel()
         updateState { it.copy(findingSources = false, busy = false) }
     }
-    if (screen != Screen.Sources && screen != Screen.Player && mutable.value.openingSource != null) {
+    if (screen != Screen.Sources && screen != Screen.Player && !playerSourceVisit && mutable.value.openingSource != null) {
         cancelLiveRecovery()
         generation++
         job?.cancel()
@@ -90,14 +92,15 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     if (offlineStart) return
     // Restrictions dropped the catalog, so a restored screen reads it again instead of drawing its old entry.
     val skip = restore != null && screen in restoredListScreens && !mutable.value.catalogDropped
-    if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) run {
-        loadBrowse(browse ?: mutable.value.browseQuery.takeIf { restore != null }
+    if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) {
+        val query = browse ?: mutable.value.browseQuery.takeIf { restore != null }
             ?: BrowseQuery(when (screen) {
                 Screen.Series -> "series"
                 Screen.Anime -> "anime"
                 Screen.Movies -> "movie"
                 else -> mutable.value.defaultDiscoverType()
-            }))
+            })
+        run(pending = { if (browse != null && browse != it.browseQuery) it.awaitingBrowse() else it.awaitingBrowseTab(screen, query.type) }) { loadBrowse(query) }
     }
     if (screen == Screen.Home && mutable.value.policyRefreshNeeded) refresh()
     else if (screen == Screen.Home) freshen()
@@ -233,9 +236,12 @@ fun ApplicationController.openSettingsSection(section: String, addonTarget: Stri
 }
 
 fun ApplicationController.configureSource(providerId: String) {
-    sourceSettingsSection(providerId)?.let {
-        openSettingsSection(it, addonTarget = providerId.takeIf { it.startsWith("addon:") })
-    }
+    val section = sourceSettingsSection(providerId) ?: return
+    val target = providerId.takeIf { it.startsWith("addon:") }
+    val state = mutable.value
+    if (state.screen == Screen.Player && state.playerSources && state.playback != null)
+        visitSettingsFromPlayer(section, addonTarget = target)
+    else openSettingsSection(section, addonTarget = target)
 }
 
 private fun ApplicationController.backWithinSettings(): Boolean {
