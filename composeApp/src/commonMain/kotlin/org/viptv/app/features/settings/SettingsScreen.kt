@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.connection.Profile
 import org.viptv.app.state.SettingsPage
+import org.viptv.app.state.newRecoveryCodeSection
 import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.BackControl
@@ -37,6 +38,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     tvAccount: TvAccountInfo? = null, accountRequested: (() -> Unit)? = null, accountDashboard: (() -> Unit)? = null,
     householdPin: (@Composable () -> Unit)? = null,
     password: (@Composable (() -> Unit) -> Unit)? = null, accountAccessRequested: (() -> Unit)? = null,
+    accountNote: String? = null, recoveryCode: (@Composable (Boolean) -> Unit)? = null, recoveryCodeBack: (() -> Unit)? = null,
     gatewaysRequested: (() -> Unit)? = null,
     deleteAccount: (@Composable (() -> Unit) -> Unit)? = null,
     passkeys: (@Composable (Boolean) -> Unit)? = null,
@@ -108,8 +110,8 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
         val rows = availableRows(parental != null, stremioImport != null, preferences != null || sectionPreferences != null,
             account != null, devices != null, addDevice != null, information = true,
             householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
-            deleteAccount = deleteAccount != null, linkedServices = linkedServices != null, password = password != null,
-            passkeys = passkeys != null, gateways = gateways != null, vodMatches = vodMatches != null,
+            deleteAccount = deleteAccount != null, linkedServices = linkedServices != null,
+            gateways = gateways != null, vodMatches = vodMatches != null,
             watchOnTv = watchOnTv, downloads = downloads != null)
         val root = initialSection.takeIf { returnToPlayer != null }
         val shown = current.laidOut(compact, root)
@@ -123,17 +125,18 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                 else -> show(SettingsPage())
             }
         }
+        val sidebarSection = when (section) { null -> SettingsRow.Addons.key; "Password", passkeysSection, newRecoveryCodeSection -> SettingsRow.Account.key; else -> section }
         val backLabel = if (returnToPlayer != null && section == root) "Back to player" else null
         val paneStyle = if (!compact && !webAccount) layout.paneStyle() else null
         CompositionLocalProvider(LocalSettingsPaneStyle provides paneStyle) {
         Row(Modifier.fillMaxSize().then(if (webAccount) Modifier.padding(horizontal = pageGutter(television = false, tablet = false, browser = browser, maxWidth), vertical = 32.dp) else Modifier)) {
             if (webAccount) {
-                AccountSettingsSidebar(section ?: SettingsRow.Addons.key, profile, settingsSections(rows), local, profiles, { open(it) }, { leaving = true }); Spacer(Modifier.width(48.dp))
-            } else if (!compact) SettingsSidebar(section ?: SettingsRow.Addons.key, profile, layout, settingsSections(rows), local, profiles, { open(it) }, { leaving = true })
+                AccountSettingsSidebar(sidebarSection, profile, settingsSections(rows), local, profiles, { open(it) }, { leaving = true }); Spacer(Modifier.width(48.dp))
+            } else if (!compact) SettingsSidebar(sidebarSection, profile, layout, settingsSections(rows), local, profiles, { open(it) }, { leaving = true })
             Box(Modifier.weight(1f, fill = !webAccount).then(if (webAccount) Modifier.widthIn(max = 760.dp) else Modifier)) {
                 when {
                     compact && section == null -> PhoneSettings(profile, addons.size, local, sessionNotice, profiles,
-                        { open("Add-ons") }, { leaving = true }, back = leaveSettings, account = account?.let { { open("Account") } }, devices = devices?.let { { open("Devices") } }, stremioImport = stremioImport?.let { { open(stremioImportSection) } }, preferences = if (preferences != null || sectionPreferences != null) ({ open(it) }) else null, parental = parental?.let { { open("Parental controls") } }, information = { open(it) }, addDevice = addDevice?.let { { open(addDeviceSection) } }, householdPin = householdPin?.let { { open("Household PIN") } }, sourceIntegrations = if (sourceIntegrations != null) ({ open("Source integrations") }) else null, gateways = if (gateways != null) ({ open("Gateways") }) else null, password = password?.let { { open("Password") } }, deleteAccount = deleteAccount?.let { { open("Delete account") } }, passkeys = passkeys?.let { { open(passkeysSection) } }, profilePage = profilePage?.let { { open("Profile") } }, linkedServices = linkedServices?.let { { open("Linked services") } }, vodMatches = vodMatches?.let { { open("VOD matches") } }, downloads = downloads?.let { { open(downloadsSection) } }, watchOnTv = watchOnTv, watchOnTvValue = watchOnTvValue, openWatchOnTv = if (watchOnTvSettings != null) ({ open("Watch on TV") }) else null, listState = listState)
+                        { open("Add-ons") }, { leaving = true }, back = leaveSettings, account = account?.let { { open("Account") } }, devices = devices?.let { { open("Devices") } }, stremioImport = stremioImport?.let { { open(stremioImportSection) } }, preferences = if (preferences != null || sectionPreferences != null) ({ open(it) }) else null, parental = parental?.let { { open("Parental controls") } }, information = { open(it) }, addDevice = addDevice?.let { { open(addDeviceSection) } }, householdPin = householdPin?.let { { open("Household PIN") } }, sourceIntegrations = if (sourceIntegrations != null) ({ open("Source integrations") }) else null, gateways = if (gateways != null) ({ open("Gateways") }) else null, deleteAccount = deleteAccount?.let { { open("Delete account") } }, profilePage = profilePage?.let { { open("Profile") } }, linkedServices = linkedServices?.let { { open("Linked services") } }, vodMatches = vodMatches?.let { { open("VOD matches") } }, downloads = downloads?.let { { open(downloadsSection) } }, watchOnTv = watchOnTv, watchOnTvValue = watchOnTvValue, openWatchOnTv = if (watchOnTvSettings != null) ({ open("Watch on TV") }) else null, listState = listState, accountNote = accountNote)
                     (section ?: "Add-ons") == "Add-ons" -> AddonSettings(local, addons, enabledAddonIds, busy, error,
                         sessionNotice, install, toggle, remove, if (compact) back else null,
                         managementAvailable = addonsManageable,
@@ -150,11 +153,12 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                     section == "Profile" && profilePage != null -> SettingsDetailContent(compact, back, title = "Profile") { profilePage(layout) }
                     section == "Linked services" && linkedServices != null -> SettingsDetailContent(compact, back, title = "Linked services") { linkedServices(compact) }
                     section == "Parental controls" && parental != null -> SettingsDetailContent(compact, parentalBack ?: back, title = if (parentalBack == null) "Parental controls" else null, content = parental)
-                    section == "Account" && account != null -> SettingsDetailContent(compact, back, title = "Account", content = account)
-                    section == "Password" && password != null -> SettingsDetailContent(compact, back, title = "Change password") {
-                        password(if (compact) back else ({ open("Account") }))
+                    section == "Account" && account != null -> SettingsDetailContent(compact, back, title = accountSecurityTitle, content = account)
+                    section == newRecoveryCodeSection && recoveryCode != null -> SettingsDetailContent(compact, recoveryCodeBack ?: back, title = saveRecoveryCodeTitle) { recoveryCode(compact) }
+                    section == "Password" && password != null -> SettingsDetailContent(compact, { open("Account") }, title = "Change password") {
+                        password { open("Account") }
                     }
-                    section == passkeysSection && passkeys != null -> SettingsDetailContent(compact, back, title = passkeysSection) { passkeys(compact) }
+                    section == passkeysSection && passkeys != null -> SettingsDetailContent(compact, { open("Account") }, title = passkeysSection) { passkeys(compact) }
                     section == "Household PIN" && householdPin != null -> SettingsDetailContent(compact, back, title = "Household PIN", content = householdPin)
                     section == "Delete account" && deleteAccount != null -> SettingsDetailContent(compact, back, title = "Delete account") {
                         val cancel: () -> Unit = if (compact) back else ({ open("Account") })

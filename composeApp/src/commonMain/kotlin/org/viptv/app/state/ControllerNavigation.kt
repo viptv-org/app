@@ -81,7 +81,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
             liveSetupReturnFocus = restored.liveSetupReturnFocus && screen in listOf(Screen.Settings, Screen.Live),
             settingsReturnsToPlayer = playerVisit,
             settingsPage = if (screen == Screen.Settings && previousScreen == Screen.Settings) restored.settingsPage else null,
-            passwordChangeNotice = if (screen == Screen.Settings) restored.passwordChangeNotice else null)
+            newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings })
     }
     recoverBackEntryLoads(screen, browse, navigation, restore)
     rememberNavigation()
@@ -225,6 +225,7 @@ private fun ApplicationState.settingsLevelOpen() =
     screen == Screen.Settings && (parentTitles != null || settingsPage?.parent() != null)
 
 fun ApplicationController.showSettingsPage(page: SettingsPage) {
+    if (holdsUnsavedRecoveryCode(page)) return
     if (mutable.value.screen == Screen.Settings && mutable.value.settingsPage != page)
         updateState { it.copy(settingsPage = page, settingsAddonTarget = it.settingsAddonTarget.takeIf { page.section == "Add-ons" }) }
 }
@@ -247,6 +248,9 @@ fun ApplicationController.configureSource(providerId: String) {
 
 private fun ApplicationController.backWithinSettings(): Boolean {
     val state = mutable.value
+    if (state.screen == Screen.Settings && state.newRecoveryCode != null && state.settingsPage?.section == newRecoveryCodeSection) {
+        leaveNewRecoveryCode(); return true
+    }
     if (!state.settingsLevelOpen()) return false
     if (state.parentTitles != null) { closeParentTitles(); return true }
     val parent = state.settingsPage?.parent() ?: return false

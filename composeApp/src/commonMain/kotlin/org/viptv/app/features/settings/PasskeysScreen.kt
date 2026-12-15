@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -30,21 +31,21 @@ import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pageBottomClearance
+import org.viptv.app.components.pointerToggleable
+import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.connection.AccountPasskey
-import org.viptv.app.connection.LocalPasskeyAuthenticator
-import org.viptv.app.connection.PasskeyAccount
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.connection.historyDayLabel
 import org.viptv.app.connection.validPasskeyName
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun PasskeysScreen(api: PasskeyAccount, compact: Boolean = false) {
-    val authenticator = LocalPasskeyAuthenticator.current
-    val scope = rememberCoroutineScope()
-    val model = remember(api, authenticator) { PasskeySettingsModel(api, authenticator, scope) }
+internal fun PasskeysPage(model: PasskeySettingsModel, identity: AccountIdentity?, actions: AccountSecurityActions?,
+    confirmations: AccountConfirmations, compact: Boolean = false) {
     LaunchedEffect(model) { model.load() }
     PasskeysContent(model, compact)
+    if (actions != null) AccountConfirmationDialogs(confirmations, identity?.security?.totpEnabled == true, model.passkeyOnly,
+        model.security?.passkeys?.size ?: 0, actions)
 }
 
 @Composable
@@ -54,7 +55,6 @@ internal fun PasskeysContent(model: PasskeySettingsModel, compact: Boolean, nowM
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (!compact) SettingsPaneTitle("Passkeys")
         Text(PasskeyCopy.lead, fontSize = 14.sp, lineHeight = 20.sp, color = Palette.secondary)
-        model.notice?.let { Text(it, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         val security = model.security
         when {
             model.unsupported -> Text("This server doesn't support passkeys yet.", color = Palette.secondary)
@@ -85,8 +85,6 @@ internal fun PasskeysContent(model: PasskeySettingsModel, compact: Boolean, nowM
                         if (model.atLimit) Text(PasskeyCopy.limit(security.maxPasskeys), color = Palette.secondary, fontSize = 13.sp)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                PasskeyOnlyRow(model)
             }
         }
     }
@@ -141,25 +139,27 @@ private fun PasskeyRow(passkey: AccountPasskey, model: PasskeySettingsModel, com
 }
 
 @Composable
-private fun PasskeyOnlyRow(model: PasskeySettingsModel) {
+internal fun PasskeyOnlyRow(model: PasskeySettingsModel) {
     val on = model.passkeyOnly
     val blocked = model.switchBlockedReason()
     val note = blocked ?: if (on) PasskeyCopy.onlyOnNote else PasskeyCopy.onlyOffNote
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.text.copy(alpha = .05f))
-        .padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) { stateDescription = if (on) "On" else "Off" },
+    val enabled = blocked == null && model.pending == null
+    Row(Modifier.fillMaxWidth().pointerToggleable(on, enabled = enabled, role = Role.Switch, onValueChange = { model.requestSwitch() })
+        .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp)
+        .semantics(mergeDescendants = true) { stateDescription = if (on) "On" else "Off" },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Passkey-only sign-in", fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(note, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
+            Text("Passkey-only sign-in", fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text(note, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = Palette.secondary)
         }
         if (model.pending == "passkey-only") CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        Switch(on, { model.requestSwitch() }, enabled = blocked == null && model.pending == null,
+        Switch(on, null, enabled = enabled,
             colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Palette.background))
     }
 }
 
 @Composable
-private fun PasskeyDialogs(model: PasskeySettingsModel) {
+internal fun PasskeyDialogs(model: PasskeySettingsModel) {
     model.naming?.let { passkey ->
         PasskeyNameDialog("Name this passkey", passkey, model, confirm = "Save", dismiss = "Skip")
     }
@@ -221,7 +221,6 @@ private fun PasskeyDialogs(model: PasskeySettingsModel) {
             confirmButton = { TextButton({ model.turnOnPassword(password) }, enabled = valid && !busy) {
                 Text(if (busy) "Turning on…" else "Turn on password sign-in") } })
     }
-    model.stepUp?.let { request -> StepUpDialog(model, request) }
 }
 
 @Composable
@@ -242,35 +241,3 @@ private fun PasskeyNameDialog(title: String, passkey: AccountPasskey, model: Pas
         dismissButton = { TextButton(model::closeNaming, enabled = !busy) { Text(dismiss) } },
         confirmButton = { TextButton({ model.rename(passkey, name) }, enabled = rule == null && !busy) { Text(if (busy) "Saving…" else confirm) } })
 }
-
-@Composable
-private fun StepUpDialog(model: PasskeySettingsModel, request: StepUpRequest) {
-    var password by remember { mutableStateOf("") }
-    LaunchedEffect(model.stepUpError) { if (model.stepUpError == PasskeyCopy.wrongPassword) password = "" }
-    val passkeyOnly = request.passkeyOnly
-    val usePasskey = model.canCreate && (model.security?.passkeys?.isNotEmpty() == true)
-    val pending = model.stepUpPending
-    AlertDialog(onDismissRequest = model::cancelStepUp, containerColor = Palette.surface,
-        title = { Text("Confirm it's you") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (passkeyOnly) PasskeyCopy.stepUpPasskeyBody else PasskeyCopy.stepUpPasswordBody)
-            if (!passkeyOnly) AppTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = pending == null, label = "Password",
-                visualTransformation = PasswordVisualTransformation(), autocomplete = "current-password",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), isError = model.stepUpError == PasskeyCopy.wrongPassword,
-                onEscape = model::cancelStepUp)
-            model.stepUpError?.let { Text(it, color = Palette.danger) }
-            if (!passkeyOnly && usePasskey) TextButton(model::confirmWithPasskey, enabled = pending == null) {
-                Text(if (pending == "passkey") passkeyWaitingText else "Use a passkey instead")
-            }
-        } },
-        dismissButton = { TextButton(model::cancelStepUp, enabled = pending == null) { Text("Cancel") } },
-        confirmButton = {
-            if (passkeyOnly) TextButton(model::confirmWithPasskey, enabled = pending == null && usePasskey) {
-                Text(if (pending == "passkey") passkeyWaitingText else "Use a passkey")
-            } else TextButton({ model.confirmWithPassword(password) }, enabled = pending == null && password.isNotEmpty()) {
-                Text(if (pending == "password") "Checking…" else "Continue")
-            }
-        })
-}
-
-private const val passkeyWaitingText = "Waiting for passkey…"

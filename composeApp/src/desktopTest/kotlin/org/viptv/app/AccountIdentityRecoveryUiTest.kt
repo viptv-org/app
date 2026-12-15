@@ -6,7 +6,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.*
-import org.viptv.app.features.settings.AccountIdentityScreen
+import org.viptv.app.features.settings.AccountSecurityScreen
 import org.viptv.app.theme.ViptvTheme
 import java.io.File
 import org.junit.Rule
@@ -21,7 +21,7 @@ class AccountIdentityRecoveryUiTest {
         var busy by mutableStateOf(false); var error by mutableStateOf<String?>(null)
         var identity by mutableStateOf<AccountIdentity?>(null); var loads = 0
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            AccountIdentityScreen(identity, busy, error, { loads++; busy = true; error = null })
+            AccountSecurityScreen(identity, busy, error, { loads++; busy = true; error = null }, null)
         } }
         try {
             frames(scene); assertEquals(1, loads)
@@ -32,8 +32,8 @@ class AccountIdentityRecoveryUiTest {
             assertEquals(2, loads)
             assertTrue(action(scene, "Retry account").config.contains(SemanticsProperties.Disabled))
             identity = AccountIdentity("fixture", "viewer", "Viewer Name", "member"); busy = false; frames(scene, 60)
-            assertTrue(nodes(scene).any { text(it) == "Name Viewer Name" })
-            assertTrue(nodes(scene).any { text(it) == "Username @viewer" })
+            assertTrue(nodes(scene).any { text(it) == "Display name Viewer Name" })
+            assertTrue(nodes(scene).any { text(it) == "Username You sign in with this. @viewer" })
             assertTrue(nodes(scene).any { text(it) == "Role Member" })
             assertFalse(nodes(scene).any { text(it) == "Retry account" })
             identity = identity?.copy(role = "owner"); frames(scene)

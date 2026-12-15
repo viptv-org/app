@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 @Serializable
-data class AccountIdentity(val id: String, val username: String, val name: String, val role: String)
+data class AccountIdentity(val id: String, val username: String, val name: String, val role: String,
+    @kotlinx.serialization.Transient val security: AccountSecurity? = null)
 @Serializable
 data class AccountDevice(val id: String, val name: String, val kind: String, val created_at: Long,
     val current: Boolean, val can_sign_out: Boolean, val origin: String? = null, val client: String? = null,

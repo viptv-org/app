@@ -32,7 +32,6 @@ internal const val passkeyNotFoundCode = "passkey_not_found"
 
 interface PasskeyAccount {
     suspend fun security(): PasskeySecurity?
-    suspend fun stepUpWithPassword(password: String)
     suspend fun stepUpWithPasskey(authenticator: PasskeyAuthenticator)
     suspend fun register(authenticator: PasskeyAuthenticator, name: String): AccountPasskey
     suspend fun rename(id: String, name: String): AccountPasskey
@@ -54,10 +53,6 @@ internal class RemotePasskeyAccount(private val remote: RemoteConnection) : Pass
             recoveryCodeSet = summary.boolean("recovery_code_set") ?: false,
             maxPasskeys = list["max_passkeys"]?.jsonPrimitive?.intOrNull ?: 20,
         )
-    }
-
-    override suspend fun stepUpWithPassword(password: String) {
-        remote.call("/api/auth/step-up", HttpMethod.Post, buildJsonObject { put("password", password) })
     }
 
     override suspend fun stepUpWithPasskey(authenticator: PasskeyAuthenticator) {

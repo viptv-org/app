@@ -69,7 +69,7 @@ class SettingsPageTitleTest {
             initialSection = "Playback", sectionPreferences = { _, _ -> Text("content") }) },
         "Subtitles & audio" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
             initialSection = "Subtitles & audio", sectionPreferences = { _, _ -> Text("content") }) },
-        "Account" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
+        "Account & security" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
             initialSection = "Account", account = { Text("content") }) },
         "Change password" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
             initialSection = "Password", password = { _ -> Text("content") }) },
@@ -115,7 +115,7 @@ class SettingsPageTitleTest {
             PhoneSettings(null, 0, true, null, profiles = {}, addons = {}, leave = {}, back = {},
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
                 information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
-                password = {}, deleteAccount = {}, profilePage = {},
+                deleteAccount = {}, profilePage = {},
                 linkedServices = {}, gateways = {}, vodMatches = {}, watchOnTv = true, openWatchOnTv = {})
         }
         try {

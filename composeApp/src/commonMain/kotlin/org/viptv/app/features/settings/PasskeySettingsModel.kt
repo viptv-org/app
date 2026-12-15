@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
 
 internal object PasskeyCopy {
+    const val rowNote = "Sign in with your face, fingerprint or screen lock."
     const val lead = "A passkey signs you in with your face, fingerprint or screen lock instead of a password. You can add one on each device you use."
     const val empty = "No passkeys yet."
     const val addElsewhere = "Add passkeys from VIPTV in a browser."
@@ -18,7 +19,6 @@ internal object PasskeyCopy {
     const val renameFailed = "Could not rename the passkey. Try again."
     const val removeFailed = "Could not remove the passkey. Try again."
     const val lastPasskey = "Turn off passkey-only sign-in to remove your last passkey."
-    const val confirmOnWeb = "Confirm with a passkey on the web to change this."
     const val removeBody = "You won't be able to sign in with this passkey any more. Remove it from your password manager or device too."
     const val onlyOffNote = "Turn off password sign-in. You'll sign in with a passkey, or your recovery code if you lose them."
     const val onlyOnNote = "Only passkeys and your recovery code can sign in."
@@ -30,21 +30,15 @@ internal object PasskeyCopy {
     const val passwordBackBody = "Choose a new password. You'll be able to sign in with it or with a passkey."
     const val passwordBackFailed = "Could not turn on password sign-in. Try again."
     const val passwordOn = "Password sign-in is on."
-    const val stepUpPasswordBody = "Enter your password to continue."
-    const val stepUpPasskeyBody = "Use one of your passkeys to continue."
-    const val wrongPassword = "That password is not correct."
-    const val tooManyAttempts = "Too many attempts. Wait a minute and try again."
-    const val passkeyDidNotWork = "That passkey didn't work. Try again or use another."
-    const val stepUpFailed = "Could not confirm it's you. Try again."
     fun limit(max: Int) = "You have $max passkeys, the most an account can have. Remove one to add another."
 }
-
-internal class StepUpRequest(val passkeyOnly: Boolean, val retry: suspend () -> Unit, val failed: (Throwable) -> Unit)
 
 internal class PasskeySettingsModel(
     private val api: PasskeyAccount,
     private val authenticator: PasskeyAuthenticator,
     private val scope: CoroutineScope,
+    private val confirmations: AccountConfirmations,
+    private val announce: (String) -> Unit = {},
 ) {
     var security by mutableStateOf<PasskeySecurity?>(null); private set
     var loading by mutableStateOf(false); private set
@@ -59,9 +53,6 @@ internal class PasskeySettingsModel(
     var turningOn by mutableStateOf(false); private set
     var turningOff by mutableStateOf(false); private set
     var dialogError by mutableStateOf<String?>(null); private set
-    var stepUp by mutableStateOf<StepUpRequest?>(null); private set
-    var stepUpError by mutableStateOf<String?>(null); private set
-    var stepUpPending by mutableStateOf<String?>(null); private set
 
     val canCreate: Boolean get() = authenticator.available
     val passkeyOnly: Boolean get() = security?.passwordLogin == false
@@ -70,14 +61,14 @@ internal class PasskeySettingsModel(
 
     fun removeBlockedReason(passkey: AccountPasskey): String? = when {
         passkeyOnly && passkeys.size <= 1 && passkeys.any { it.id == passkey.id } -> PasskeyCopy.lastPasskey
-        passkeyOnly && !canCreate -> PasskeyCopy.confirmOnWeb
+        passkeyOnly && !canCreate -> passkeyStepUpElsewhere
         else -> null
     }
 
     fun switchBlockedReason(): String? {
         val current = security ?: return null
         return when {
-            !canCreate -> PasskeyCopy.confirmOnWeb
+            !canCreate -> passkeyStepUpElsewhere
             current.passwordLogin && current.passkeys.isEmpty() -> PasskeyCopy.addPasskeyFirst
             current.passwordLogin && !current.recoveryCodeSet -> PasskeyCopy.makeRecoveryFirst
             else -> null
@@ -112,7 +103,7 @@ internal class PasskeySettingsModel(
         }) {
             val created = api.register(authenticator, name)
             update { it.copy(passkeys = (listOf(created) + it.passkeys.filterNot { key -> key.id == created.id })) }
-            notice = PasskeyCopy.added
+            tell(PasskeyCopy.added)
             naming = created
         }
     }
@@ -144,7 +135,7 @@ internal class PasskeySettingsModel(
             api.remove(passkey.id)
             update { it.copy(passkeys = it.passkeys.filterNot { key -> key.id == passkey.id }) }
             removing = null
-            notice = PasskeyCopy.removed
+            tell(PasskeyCopy.removed)
         }
     }
 
@@ -169,7 +160,7 @@ internal class PasskeySettingsModel(
             api.setPasswordLogin(enabled = false)
             update { it.copy(passwordLogin = false) }
             turningOn = false
-            notice = PasskeyCopy.onlyOn
+            tell(PasskeyCopy.onlyOn)
         }
     }
 
@@ -180,65 +171,8 @@ internal class PasskeySettingsModel(
             api.setPasswordLogin(enabled = true, password = password)
             update { it.copy(passwordLogin = true) }
             turningOff = false
-            notice = PasskeyCopy.passwordOn
+            tell(PasskeyCopy.passwordOn)
         }
-    }
-
-    fun cancelStepUp() {
-        if (stepUpPending != null) return
-        stepUp = null; stepUpError = null
-        pending = null
-    }
-
-    fun confirmWithPassword(password: String) {
-        val request = stepUp ?: return
-        if (stepUpPending != null || password.isEmpty()) return
-        stepUpPending = "password"; stepUpError = null
-        scope.launch {
-            try {
-                api.stepUpWithPassword(password)
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) {
-                stepUpPending = null
-                stepUpError = when {
-                    failure is RemoteFailure && failure.code == passwordIncorrectCode -> PasskeyCopy.wrongPassword
-                    failure is RemoteFailure && failure.status == 429 -> PasskeyCopy.tooManyAttempts
-                    else -> PasskeyCopy.stepUpFailed
-                }
-                return@launch
-            }
-            finishStepUp(request)
-        }
-    }
-
-    fun confirmWithPasskey() {
-        val request = stepUp ?: return
-        if (stepUpPending != null || !canCreate) return
-        stepUpPending = "passkey"; stepUpError = null
-        scope.launch {
-            try {
-                api.stepUpWithPasskey(authenticator)
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) {
-                stepUpPending = null
-                stepUpError = when {
-                    failure is PasskeyCancelled -> null
-                    failure is RemoteFailure && failure.status == 429 -> PasskeyCopy.tooManyAttempts
-                    failure is RemoteFailure || failure is PasskeyFailed -> PasskeyCopy.passkeyDidNotWork
-                    else -> PasskeyCopy.stepUpFailed
-                }
-                return@launch
-            }
-            finishStepUp(request)
-        }
-    }
-
-    private suspend fun finishStepUp(request: StepUpRequest) {
-        stepUp = null; stepUpPending = null; stepUpError = null
-        try { request.retry() }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { request.failed(failure) }
-        finally { pending = null }
     }
 
     private fun update(change: (PasskeySecurity) -> PasskeySecurity) { security = security?.let(change) }
@@ -248,16 +182,15 @@ internal class PasskeySettingsModel(
         pending = key; notice = null; error = null
         scope.launch {
             try {
-                action()
-                pending = null
-            } catch (cancelled: CancellationException) { pending = null; throw cancelled }
-            catch (failure: Exception) {
-                if (stepUpNeeded && failure is RemoteFailure && failure.code == stepUpRequiredCode) {
-                    if (passkeyOnlyStepUp && !canCreate) { pending = null; failed(failure); return@launch }
-                    stepUpError = null
-                    stepUp = StepUpRequest(passkeyOnlyStepUp || passkeyOnly, action, failed)
-                } else { pending = null; failed(failure) }
-            }
+                if (!stepUpNeeded) action()
+                else if (passkeyOnlyStepUp && !canCreate) action()
+                else confirmations.run(null, passkeyOnlyStepUp, action)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: AccountConfirmationCancelled) { }
+            catch (failure: Exception) { failed(failure) }
+            finally { pending = null }
         }
     }
+
+    private fun tell(text: String) { notice = text; announce(text) }
 }

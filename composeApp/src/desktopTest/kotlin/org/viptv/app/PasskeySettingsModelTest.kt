@@ -4,8 +4,11 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import org.viptv.app.connection.*
+import org.viptv.app.features.settings.AccountConfirmation
+import org.viptv.app.features.settings.AccountConfirmations
 import org.viptv.app.features.settings.PasskeyCopy
 import org.viptv.app.features.settings.PasskeySettingsModel
+import org.viptv.app.features.settings.passkeyStepUpElsewhere
 import kotlin.test.*
 
 class PasskeySettingsModelTest {
@@ -18,21 +21,14 @@ class PasskeySettingsModelTest {
 
     private class FakeAccount(var current: PasskeySecurity?) : PasskeyAccount {
         val calls = mutableListOf<String>()
-        var stepUpUntilUsed = false
         var stepUpMethod: String? = null
         var failNext: Exception? = null
-        var passwordWrong = false
         private fun requireStepUp(passkeyOnly: Boolean = false) {
             if (stepUpMethod == null || (passkeyOnly && stepUpMethod != "passkey"))
                 throw RemoteFailure(403, "Confirm it's you to continue.", stepUpRequiredCode)
         }
         private fun failIfSet() { failNext?.let { failNext = null; throw it } }
         override suspend fun security() = current
-        override suspend fun stepUpWithPassword(password: String) {
-            calls += "step-up:password"
-            if (passwordWrong) throw RemoteFailure(400, "That password is not correct.", passwordIncorrectCode)
-            stepUpMethod = "password"
-        }
         override suspend fun stepUpWithPasskey(authenticator: PasskeyAuthenticator) {
             calls += "step-up:passkey"; authenticator.get(buildJsonObject {}); stepUpMethod = "passkey"
         }
@@ -57,8 +53,17 @@ class PasskeySettingsModelTest {
     private fun security(passkeys: List<AccountPasskey> = listOf(phone, laptop), passwordLogin: Boolean = true, recovery: Boolean = true) =
         PasskeySecurity(passkeys, passwordLogin, recovery)
 
+    private val confirmations = AccountConfirmations()
+    private val announced = mutableListOf<String>()
+
     private fun model(account: FakeAccount, authenticator: PasskeyAuthenticator = FakeAuthenticator()) =
-        PasskeySettingsModel(account, authenticator, CoroutineScope(Dispatchers.Unconfined + Job())).also { it.load() }
+        PasskeySettingsModel(account, authenticator, CoroutineScope(Dispatchers.Unconfined + Job()), confirmations, announced::add)
+            .also { it.load() }
+
+    private fun stepUp(account: FakeAccount, method: String) {
+        account.calls += "step-up:$method"; account.stepUpMethod = method
+        confirmations.finish(true)
+    }
 
     @Test fun listsPasskeysAndRenamesWithoutStepUp() {
         val account = FakeAccount(security())
@@ -90,26 +95,25 @@ class PasskeySettingsModelTest {
         val model = model(account)
         model.openRemove(laptop)
         model.remove(laptop)
-        val request = assertNotNull(model.stepUp)
-        assertFalse(request.passkeyOnly)
-        model.confirmWithPassword("correct horse")
-        assertNull(model.stepUp)
+        assertEquals(AccountConfirmation.StepUp(passkeyOnly = false), confirmations.showing)
+        assertEquals("remove:a", model.pending)
+        stepUp(account, "password")
+        assertNull(confirmations.showing)
         assertEquals(listOf("remove:a", "step-up:password", "remove:a"), account.calls)
         assertEquals(listOf("b"), model.security!!.passkeys.map { it.id })
         assertEquals(PasskeyCopy.removed, model.notice)
+        assertEquals(listOf(PasskeyCopy.removed), announced)
         assertNull(model.pending)
     }
 
-    @Test fun wrongStepUpPasswordKeepsDialogAndSendsNothing() {
-        val account = FakeAccount(security()).apply { passwordWrong = true }
+    @Test fun cancellingTheStepUpSendsNothingAndShowsNothing() {
+        val account = FakeAccount(security())
         val model = model(account)
         model.remove(laptop)
-        model.confirmWithPassword("nope")
-        assertNotNull(model.stepUp)
-        assertEquals(PasskeyCopy.wrongPassword, model.stepUpError)
-        model.cancelStepUp()
-        assertNull(model.stepUp); assertNull(model.pending)
-        assertEquals(listOf("remove:a", "step-up:password"), account.calls)
+        confirmations.finish(false)
+        assertNull(confirmations.showing); assertNull(model.pending)
+        assertNull(model.dialogError); assertNull(model.error)
+        assertEquals(listOf("remove:a"), account.calls)
     }
 
     @Test fun lastPasskeyCannotBeRemovedWhilePasskeyOnly() {
@@ -131,7 +135,7 @@ class PasskeySettingsModelTest {
     @Test fun passkeyOnlySwitchNeedsAPasskeyAndARecoveryCode() {
         assertEquals(PasskeyCopy.addPasskeyFirst, model(FakeAccount(security(emptyList()))).switchBlockedReason())
         assertEquals(PasskeyCopy.makeRecoveryFirst, model(FakeAccount(security(recovery = false))).switchBlockedReason())
-        assertEquals(PasskeyCopy.confirmOnWeb, model(FakeAccount(security()), FakeAuthenticator(available = false)).switchBlockedReason())
+        assertEquals(passkeyStepUpElsewhere, model(FakeAccount(security()), FakeAuthenticator(available = false)).switchBlockedReason())
         assertNull(model(FakeAccount(security())).switchBlockedReason())
     }
 
@@ -141,8 +145,8 @@ class PasskeySettingsModelTest {
         model.requestSwitch()
         assertTrue(model.turningOn)
         model.turnOnPasskeyOnly()
-        assertTrue(assertNotNull(model.stepUp).passkeyOnly)
-        model.confirmWithPasskey()
+        assertEquals(AccountConfirmation.StepUp(passkeyOnly = true), confirmations.showing)
+        stepUp(account, "passkey")
         assertTrue(model.passkeyOnly)
         assertFalse(model.turningOn)
         assertEquals(PasskeyCopy.onlyOn, model.notice)
@@ -180,25 +184,12 @@ class PasskeySettingsModelTest {
         assertNull(model.naming)
     }
 
-    @Test fun passkeyStepUpFailureKeepsDialogWithMessage() {
-        val authenticator = FakeAuthenticator()
-        val account = FakeAccount(security())
-        val model = model(account, authenticator)
-        model.remove(laptop)
-        authenticator.failure = PasskeyCancelled()
-        model.confirmWithPasskey()
-        assertNotNull(model.stepUp); assertNull(model.stepUpError)
-        authenticator.failure = PasskeyFailed()
-        model.confirmWithPasskey()
-        assertEquals(PasskeyCopy.passkeyDidNotWork, model.stepUpError)
-    }
-
     @Test fun platformsWithoutWebAuthnCannotAddAndPasskeyOnlyRemovalSaysUseTheWeb() {
         val model = model(FakeAccount(security(passwordLogin = false)), FakeAuthenticator(available = false))
         assertFalse(model.canCreate)
         model.add()
         assertNull(model.pending)
-        assertEquals(PasskeyCopy.confirmOnWeb, model.removeBlockedReason(laptop))
+        assertEquals(passkeyStepUpElsewhere, model.removeBlockedReason(laptop))
     }
 
     @Test fun serverWithoutPasskeyRoutesIsUnsupported() {
