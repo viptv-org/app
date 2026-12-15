@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -28,6 +27,7 @@ import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.theme.LocalTvTextScale
 import org.viptv.app.theme.Palette
 
 internal val TvGuidePlaying = Color(0xFF9AC7FF)
@@ -73,10 +73,10 @@ internal class LiveGuideMetrics(growth: Float, monogramGrowth: Float) {
 internal val liveGuideMetrics: LiveGuideMetrics
     @Composable get() {
         val type = LocalLiveGuideType.current
-        val density = LocalDensity.current
-        val growth = with(density) { type.name.toDp() / LiveGuideType.Web.name.value.dp }
-        val monogramGrowth = with(density) { type.monogram.toDp() / LiveGuideType.Web.monogram.value.dp }
-        return remember(growth, monogramGrowth) { LiveGuideMetrics(growth, monogramGrowth) }
+        val textScale = LocalTvTextScale.current
+        return remember(type, textScale) {
+            LiveGuideMetrics(type.name.value / LiveGuideType.Web.name.value * textScale, type.monogram.value / LiveGuideType.Web.monogram.value * textScale)
+        }
     }
 
 internal enum class LiveGuideMark { None, Ringed, Lit }

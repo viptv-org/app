@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertNotNull
@@ -28,7 +27,7 @@ class TvLiveChannelColumnTest {
         guide().use { page ->
             page.capture("tv-live-1920")
             for (name in PreviewTvLive.referenceNames) {
-                val node = assertNotNull(page.nodes().firstOrNull { page.text(it) == name && it.boundsInRoot.bottom <= 1080f }, "'$name' is drawn in the 1080p guide")
+                val node = assertNotNull(page.nodes().firstOrNull { page.text(it) == name && it.boundsInRoot.bottom <= Surfaces.tv.height }, "'$name' is drawn in the 1080p guide")
                 val layout = assertNotNull(page.layoutOf(node))
                 assertTrue(!layout.truncated(), "'$name' is truncated in the ${node.size.width}px channel column")
                 val monogram = assertNotNull(liveChannelMonogram(name))
@@ -48,12 +47,12 @@ class TvLiveChannelColumnTest {
             page.frames(30)
             page.capture("tv-live-1920-full-guide")
             val numbers = PreviewTvLive.channels.mapNotNull { it.number }.toSet()
-            val rows = page.nodes().filter { page.text(it) in numbers && it.boundsInRoot.bottom <= 1080f && it.boundsInRoot.height > 0f }.map(page::text).toSet()
+            val rows = page.nodes().filter { page.text(it) in numbers && it.boundsInRoot.bottom <= Surfaces.tv.height && it.boundsInRoot.height > 0f }.map(page::text).toSet()
             assertTrue(rows.size >= 8, "the full guide shows ${rows.size} whole rows at 1080p: $rows")
         }
     }
 
-    private fun guide() = Page(ImageComposeScene(1920, 1080, Density(1f)) {
+    private fun guide() = Page(Surfaces.tv.scene(deterministicImages) {
         UiPreview(television = true, screen = Screen.Live, tvDetailVariant = "Guide")
     })
 
