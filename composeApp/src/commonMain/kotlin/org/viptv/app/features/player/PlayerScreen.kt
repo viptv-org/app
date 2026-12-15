@@ -267,10 +267,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     val latestPlayNext by rememberUpdatedState(playNext)
     val offersNext = seriesEpisode && nextEnabled
-    DisposableEffect(offersNext) {
-        val offer = { latestPlayNext() }
-        if (offersNext) PictureInPictureWindow.offerNext(offer)
-        onDispose { PictureInPictureWindow.withdrawNext(offer) }
+    val upNextOpen = offersNext && upNextDue
+    val nextOffer = remember { { latestPlayNext() } }
+    DisposableEffect(offersNext, upNextOpen) {
+        if (offersNext) PictureInPictureWindow.offerNext(nextOffer, upNextOpen)
+        onDispose { PictureInPictureWindow.withdrawNext(nextOffer) }
     }
     LaunchedEffect(showEnded) {
         if (showEnded) { showTracks = false; locked = false; sync = null }
