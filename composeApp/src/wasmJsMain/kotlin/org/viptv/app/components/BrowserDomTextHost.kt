@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.viewinterop.HtmlElementView
@@ -31,7 +33,7 @@ private var domTextReady = false
 private fun ensureDomText() {
     if (domTextReady) return
     domTextReady = true
-    installDomTextStyle(Palette.background.css())
+    installDomTextStyle()
     listOf("400", "500", "600", "700").forEach { weight ->
         registerDomFont("Onest", Res.getUri("font/onest_$weight.ttf"), weight)
     }
@@ -57,9 +59,7 @@ private fun HTMLInputElement.show(spec: DomTextSpec, fontPx: Float, formId: Stri
     placeholder = spec.placeholder.orEmpty()
     disabled = !spec.enabled
     style.opacity = if (spec.enabled) "1" else "0.5"
-    style.color = spec.textColor.css()
-    style.setProperty("caret-color", spec.textColor.css())
-    style.setProperty("--viptv-text", spec.textColor.css())
+    paintDomInput(this, spec.textColor.css(), spec.fill.takeOrElse { Color.Transparent }.compositeOver(Palette.background).css())
     style.fontSize = "${fontPx}px"
     // Never reset the native caret or composition when mirroring its own input event.
     if (value != spec.value) value = spec.value

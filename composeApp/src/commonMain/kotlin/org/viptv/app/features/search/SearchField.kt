@@ -32,7 +32,7 @@ internal fun SearchField(term: String, query: (String) -> Unit, modifier: Modifi
     val focus = remember { FocusRequester() }
     if (autoFocus) LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
     AppBasicTextField(term, query, modifier = modifier.fillMaxWidth().height(44.dp).then(if (autoFocus) Modifier.focusRequester(focus) else Modifier), label = label,
-        textStyle = TextStyle(color = Palette.text, fontSize = 16.sp), cursorBrush = SolidColor(Palette.accent),
+        textStyle = TextStyle(color = Palette.text, fontSize = 16.sp), cursorBrush = SolidColor(Palette.accent), fill = Palette.raised,
         decorationBox = { input ->
             Row(Modifier.fillMaxSize().background(Palette.raised, RoundedCornerShape(12.dp)).padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

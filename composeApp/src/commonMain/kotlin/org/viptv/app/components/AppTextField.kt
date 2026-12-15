@@ -111,7 +111,7 @@ internal fun AppTextField(
     val spec = DomTextSpec(value, onValueChange, label ?: placeholder.orEmpty(), placeholder, enabled,
         visualTransformation is PasswordVisualTransformation, autocomplete, keyboardOptions.keyboardType,
         keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textColor, textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interaction,
-        name, enterKeyHint(keyboardOptions.imeAction))
+        name, enterKeyHint(keyboardOptions.imeAction), if (focused) colors.focusedContainerColor else colors.unfocusedContainerColor)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         label?.let { Text(it, color = labelColor, fontSize = 12.sp) }
         host.Field(spec, Modifier.fillMaxWidth().height(webFieldHeight)
@@ -142,6 +142,7 @@ internal fun AppBasicTextField(
     autocomplete: String = "off",
     onEscape: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
+    fill: Color = Color.Unspecified,
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit = { it() },
 ) {
     val host = LocalDomTextHost.current
@@ -153,6 +154,6 @@ internal fun AppBasicTextField(
     }
     val spec = DomTextSpec(value, onValueChange, label, null, enabled, visualTransformation is PasswordVisualTransformation,
         autocomplete, keyboardOptions.keyboardType, keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textStyle.color.takeOrElse { Color.White },
-        textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interactionSource)
+        textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interactionSource, fill = fill)
     host.Field(spec, modifier) { input -> decorationBox { input(Modifier) } }
 }

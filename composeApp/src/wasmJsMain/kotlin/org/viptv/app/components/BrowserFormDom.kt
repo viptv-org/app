@@ -4,7 +4,7 @@ package org.viptv.app.components
 import org.w3c.dom.HTMLFormElement
 import org.w3c.dom.HTMLInputElement
 
-@JsFun("""(background) => {
+@JsFun("""() => {
     if (document.getElementById('viptv-dom-text-style')) return;
     const style = document.createElement('style');
     style.id = 'viptv-dom-text-style';
@@ -13,13 +13,21 @@ import org.w3c.dom.HTMLInputElement
         '.viptv-dom-text::placeholder { color: #8E8C88; opacity: 1; }',
         '.viptv-dom-text:-webkit-autofill, .viptv-dom-text:-webkit-autofill:hover, .viptv-dom-text:-webkit-autofill:focus {' +
             ' -webkit-text-fill-color: var(--viptv-text); caret-color: var(--viptv-text);' +
-            ' -webkit-box-shadow: 0 0 0 1000px ' + background + ' inset; box-shadow: 0 0 0 1000px ' + background + ' inset;' +
+            ' -webkit-box-shadow: 0 0 0 1000px var(--viptv-fill) inset; box-shadow: 0 0 0 1000px var(--viptv-fill) inset;' +
             ' transition: background-color 86400s step-end 0s; }',
-        '.viptv-dom-text:autofill { -webkit-text-fill-color: var(--viptv-text); box-shadow: 0 0 0 1000px ' + background + ' inset; filter: none; }',
+        '.viptv-dom-text:autofill { -webkit-text-fill-color: var(--viptv-text); box-shadow: 0 0 0 1000px var(--viptv-fill) inset; filter: none; }',
     ].join('\n');
     document.head.appendChild(style);
 }""")
-internal external fun installDomTextStyle(background: String)
+internal external fun installDomTextStyle()
+
+@JsFun("""(input, text, fill) => {
+    input.style.color = text;
+    input.style.setProperty('caret-color', text);
+    input.style.setProperty('--viptv-text', text);
+    input.style.setProperty('--viptv-fill', fill);
+}""")
+internal external fun paintDomInput(input: HTMLInputElement, text: String, fill: String)
 
 @JsFun("""(family, url, weight) => {
     try {

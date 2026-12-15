@@ -1,5 +1,8 @@
 package org.viptv.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -22,10 +25,11 @@ class BrowserSignInSubmitTest {
     private val origin = "https://watch.example"
     private val logins = mutableListOf<Triple<String, String, String>>()
     private lateinit var scene: ImageComposeScene
+    private var error by mutableStateOf<String?>(null)
 
     @BeforeTest fun open() {
         scene = ImageComposeScene(1280, 800, Density(1f)) { ViptvTheme {
-            ConnectScreen(browser = true, origin = origin, busy = false, error = null, local = null,
+            ConnectScreen(browser = true, origin = origin, busy = false, error = error, local = null,
                 connect = { server, username, password -> logins += Triple(server, username, password) },
                 register = { _, _, _ -> }, recover = { _, _, _ -> })
         } }
@@ -45,6 +49,11 @@ class BrowserSignInSubmitTest {
         assertTrue(field(label).config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)))
         frames(4)
     }
+    private fun signInButton() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.single { node ->
+        node.config.contains(SemanticsActions.OnClick) &&
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Sign in" }
+    }
+    private fun signInEnabled() = !signInButton().config.contains(SemanticsProperties.Disabled)
     private fun enter() {
         scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyUp))
         frames()
@@ -61,6 +70,21 @@ class BrowserSignInSubmitTest {
         type("Password", "secret")
         enter()
         assertEquals(listOf(Triple(origin, "visitor", "secret")), logins, "Enter in Password signs in with what was typed")
+    }
+
+    @Test fun afterAFailedSignInTheViewerCanRetryOnceThePasswordIsReEntered() {
+        frames()
+        type("Username", "visitor")
+        type("Password", "wrong")
+        enter()
+        error = "That username and password didn't match an account on this server."
+        frames()
+        assertFalse(signInEnabled(), "the attempted password is cleared, so Sign in waits for it to be re-entered")
+        type("Password", "secret")
+        assertTrue(signInEnabled(), "Sign in is enabled after an error once both fields are filled")
+        assertTrue(signInButton().config[SemanticsActions.OnClick].action!!.invoke())
+        frames()
+        assertEquals(listOf(Triple(origin, "visitor", "wrong"), Triple(origin, "visitor", "secret")), logins, "the retry posts a second login")
     }
 
     @Test fun enterInThePasswordDoesNotSignInWithoutAUsername() {

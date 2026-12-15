@@ -25,6 +25,7 @@ internal class DomTextSpec(
     val interactionSource: MutableInteractionSource?,
     val name: String? = null,
     val enterKeyHint: String? = null,
+    val fill: Color = Color.Unspecified,
 )
 
 internal fun enterKeyHint(action: ImeAction): String? = when (action) {

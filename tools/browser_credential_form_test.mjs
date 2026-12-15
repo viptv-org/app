@@ -30,23 +30,29 @@ const page = `<!doctype html><html><head><meta charset="utf-8"></head><body styl
 <pre id="result">pending</pre>
 <script>
 const installDomTextStyle = ${jsFun('installDomTextStyle')};
+const paintDomInput = ${jsFun('paintDomInput')};
 const createCredentialForm = ${jsFun('createCredentialForm')};
 const bindFormInput = ${jsFun('bindFormInput')};
 const requestFormSubmit = ${jsFun('requestFormSubmit')};
 const out = {};
 try {
-    installDomTextStyle('rgba(11,11,12,1)');
-    installDomTextStyle('rgba(11,11,12,1)');
+    installDomTextStyle();
+    installDomTextStyle();
     out.styleCount = document.querySelectorAll('#viptv-dom-text-style').length;
     const form = createCredentialForm('viptv-credential-form-test');
-    const inputs = [['username', 'username', 'text', 'next'], ['password', 'current-password', 'password', 'go']].map(([name, autocomplete, type, hint]) => {
+    const fills = ['rgba(11,11,12,1)', 'rgba(26,26,27,1)'];
+    const slots = [];
+    const inputs = [['username', 'username', 'text', 'next'], ['password', 'current-password', 'password', 'go']].map(([name, autocomplete, type, hint], index) => {
         const slot = document.createElement('div');
+        slot.style.background = fills[index];
+        slots.push(slot);
         document.body.appendChild(slot);
         const input = document.createElement('input');
         input.className = 'viptv-dom-text';
         input.type = type;
         input.setAttribute('autocomplete', autocomplete);
         bindFormInput(input, form.id, name, hint);
+        paintDomInput(input, 'rgba(244,242,238,1)', fills[index]);
         slot.appendChild(input);
         return input;
     });
@@ -71,6 +77,17 @@ try {
     out.fontFamily = style.fontFamily;
     const rules = Array.from(document.getElementById('viptv-dom-text-style').sheet.cssRules).map(rule => rule.cssText);
     out.autofillRule = rules.find(rule => rule.includes(':-webkit-autofill')) || null;
+    const autofill = Array.from(document.getElementById('viptv-dom-text-style').sheet.cssRules).find(rule => rule.selectorText && rule.selectorText.includes(':-webkit-autofill'));
+    out.insets = inputs.map((input, index) => {
+        const probe = document.createElement('div');
+        probe.style.setProperty('--viptv-fill', getComputedStyle(input).getPropertyValue('--viptv-fill'));
+        probe.style.boxShadow = autofill.style.getPropertyValue('box-shadow');
+        slots[index].appendChild(probe);
+        const inset = getComputedStyle(probe).boxShadow;
+        probe.remove();
+        return { inset, fill: getComputedStyle(slots[index]).backgroundColor };
+    });
+    out.textFill = getComputedStyle(inputs[0]).getPropertyValue('--viptv-text');
     bindFormInput(inputs[0], null, null, null);
     out.unbound = [inputs[0].form, inputs[0].getAttribute('name'), inputs[0].getAttribute('enterkeyhint')];
     form.remove();
@@ -111,6 +128,9 @@ try {
     assert.ok(out.autofillRule, 'autofill rule parsed');
     assert.match(out.autofillRule, /-webkit-text-fill-color: var\(--viptv-text\)/);
     assert.match(out.autofillRule, /inset/);
+    for (const { inset, fill } of out.insets) assert.ok(inset.startsWith(fill) && inset.endsWith('inset'), `autofill inset ${inset} must equal the field fill ${fill}`);
+    assert.notEqual(out.insets[0].fill, out.insets[1].fill);
+    assert.equal(out.textFill.trim(), 'rgba(244,242,238,1)');
     assert.deepEqual(out.unbound, [null, null, null]);
     assert.equal(out.submitsAfterRemove, 1, 'a removed form never submits');
     console.log('PASS credential form semantics');
