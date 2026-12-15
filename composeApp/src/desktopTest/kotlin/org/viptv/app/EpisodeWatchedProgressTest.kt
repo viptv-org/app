@@ -246,11 +246,20 @@ class EpisodeWatchedProgressTest {
         assertEquals(1_336_000L, write.position)
     }
 
-    @Test fun leavingPastNinetyPercentWithoutSegmentsCountsAsWatched() = scenario {
+    @Test fun leavingAtFinishedThresholdWithoutSegmentsCountsAsWatched() = scenario {
+        play(16)
+        at(1_360_000)
+        controller.closePlayer()
+        assertTrue(settled().single().ended)
+    }
+
+    @Test fun leavingBelowFinishedThresholdWithoutSegmentsStaysInProgress() = scenario {
         play(16)
         at(1_336_000)
         controller.closePlayer()
-        assertTrue(settled().single().ended)
+        val write = settled().single()
+        assertFalse(write.ended)
+        assertEquals(1_336_000L, write.position)
     }
 
     @Test fun leavingMidwayWithoutSegmentsStaysInProgress() = scenario {

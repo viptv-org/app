@@ -144,7 +144,7 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                     highlighted = addon.id == initialAddonId,
                     focusRequester = targetFocus.takeIf { addon.id == initialAddonId },
                     configurable = addon.id in configurableAddons,
-                    reconfigure = { configure(addon.id) }, profileChangesAvailable = profileChangesAvailable,
+                    reconfigure = { configure(addon.id) }, profileChangesAvailable = profileChangesAvailable, compact = compact,
                     reorder = if (reordering) AddonRowReorder(
                         up = addonOrderAfterMove(addons, shown, addon.id, -1)?.let { order -> { reorder?.invoke(order) } },
                         down = addonOrderAfterMove(addons, shown, addon.id, 1)?.let { order -> { reorder?.invoke(order) } }) else null)

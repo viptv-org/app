@@ -9,10 +9,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.DetailFocus
 import org.viptv.app.connection.LocalFailure
+import org.viptv.app.connection.epochMillis
+import org.viptv.app.connection.seasonNumber
+import org.viptv.app.state.TitleContinuation
+import org.viptv.app.state.continuesMovieCard
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.isResuming
+import org.viptv.app.state.resumableFraction
+import org.viptv.app.state.resumableProgress
+import org.viptv.app.state.resolveTitleContinuation
 import org.viptv.app.state.sourceTarget
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
-import org.viptv.app.connection.seasonNumber
 
 val LocalDetailSeasonPicked = staticCompositionLocalOf<(title: Card, season: Long?) -> Unit> { { _, _ -> } }
 
@@ -20,8 +28,8 @@ internal data class DetailResume(val season: Long?, val episode: Long, val progr
     fun matches(card: Card): Boolean = card.identity.episode?.let { it.seasonNumber() == season.seasonNumber() && it.episode == episode } == true
 
     fun mark(card: Card): Card {
-        val value = progress?.takeIf { it.isFinite() && it > 0.0 && it < 1.0 } ?: return card
-        return if (matches(card) && (card.progress ?: 0.0) <= 0.0) card.copy(progress = value) else card
+        val value = progress.resumableProgress() ?: return card
+        return if (matches(card) && !card.isFinished() && card.resumableFraction() == null) card.copy(progress = value) else card
     }
 }
 
@@ -30,12 +38,17 @@ internal fun DetailResume?.shown(card: Card): Card = this?.mark(card) ?: card
 internal fun DetailResume?.indexIn(episodes: List<Card>?): Int? =
     this?.let { target -> episodes?.indexOfFirst(target::matches)?.takeIf { it >= 0 } }
 
-internal fun detailResume(detail: DetailSnapshot?, continuing: List<Card>): DetailResume? {
-    val item = detail?.item ?: return null
+internal fun detailResume(detail: DetailSnapshot?, continuing: List<Card>, nowMillis: Long = epochMillis()): DetailResume? {
+    val loaded = detail ?: return null
+    val item = loaded.item
     if (item.identity.kind != "series" || item.identity.episode != null) return null
-    val card = continuing.firstOrNull { continues(it, item) } ?: seriesResumeEpisode(detail) ?: return null
+    val card = when (val continuation = resolveTitleContinuation(loaded, continuing, nowMillis)) {
+        is TitleContinuation.Resume -> continuation.card
+        is TitleContinuation.NextEpisode -> continuation.card
+        TitleContinuation.Play, TitleContinuation.Finished -> return null
+    }
     val coordinates = card.identity.episode ?: return null
-    return DetailResume(coordinates.seasonNumber(), coordinates.episode, card.progress, card)
+    return DetailResume(coordinates.seasonNumber(), coordinates.episode, card.resumableFraction(), card)
 }
 
 internal fun DetailResume?.heroEpisode(detail: DetailSnapshot): Card? {
@@ -44,41 +57,22 @@ internal fun DetailResume?.heroEpisode(detail: DetailSnapshot): Card? {
     return try { sourceTarget(resume.card, detail) } catch (_: LocalFailure) { null }
 }
 
-internal fun resuming(card: Card?): Boolean = card?.progress?.let { it > 0.0 && it < 1.0 } == true
+internal fun resuming(card: Card?): Boolean = card?.isResuming() == true
 
-private val imdbIdPattern = Regex("^tt\\d{1,16}$")
-
-private fun Card.imdbId(): String? =
-    identity.id.takeIf(imdbIdPattern::matches)
-        ?: identity.ids.firstOrNull { it.namespace == "imdb" && imdbIdPattern.matches(it.value) }?.value
-
-internal fun continuesMovie(card: Card, item: Card): Boolean {
-    if (card.identity.episode != null || item.identity.episode != null) return false
-    if (card.identity.kind != item.identity.kind || card.identity.kind == "series") return false
-    if (card.metadata_origin != null && item.metadata_origin != null && card.metadata_origin != item.metadata_origin) return false
-    if (card.identity.id == item.identity.id) return true
-    val cardImdb = card.imdbId()
-    val itemImdb = item.imdbId()
-    return cardImdb != null && cardImdb == itemImdb
-}
+internal fun continuesMovie(card: Card, item: Card): Boolean = continuesMovieCard(card, item)
 
 internal fun detailItem(detail: DetailSnapshot, continuing: List<Card>): Card {
     val item = detail.item
     if (item.identity.kind == "series" || item.identity.episode != null) return item
-    val continued = continuing.firstOrNull { continuesMovie(it, item) } ?: return item
-    val progress = continued.progress?.takeIf { it.isFinite() && it > 0.0 && it < 1.0 } ?: return item
-    return if (item.progress == progress) item else item.copy(progress = progress)
+    return when (val continuation = resolveTitleContinuation(detail, continuing)) {
+        is TitleContinuation.Resume -> continuation.card
+        TitleContinuation.Finished -> if (item.progress != null) item.copy(progress = null) else item
+        TitleContinuation.Play, is TitleContinuation.NextEpisode -> item
+    }
 }
 
 internal fun heroPlayLabel(card: Card?): String =
     (if (resuming(card)) "Resume" else "Play") + card?.identity?.episode?.let { " S${it.seasonNumber()} E${it.episode}" }.orEmpty()
-
-private fun continues(card: Card, item: Card): Boolean {
-    val coordinates = card.identity.episode ?: return false
-    val parent = card.parent_identity ?: return false
-    return card.identity.kind == "series" && coordinates.episode > 0L && parent.episode == null &&
-        parent.kind == item.identity.kind && parent.id == item.identity.id
-}
 
 @Stable
 internal class SeasonChoice(settled: Boolean = false, number: Long? = null, landed: Boolean = false) {

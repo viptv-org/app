@@ -22,6 +22,7 @@ internal fun ApplicationController.beginPendingPlayback(card: Card): Boolean = b
 internal fun ApplicationController.beginPendingSource(source: SourceCandidate): Boolean = beginPendingAction(source.id)
 
 internal fun ApplicationController.cancelPendingAction() {
+    cancelLiveRecovery()
     sourceDetailJob?.cancel(); sourceDetailJob = null
     generation++
     job?.cancel()

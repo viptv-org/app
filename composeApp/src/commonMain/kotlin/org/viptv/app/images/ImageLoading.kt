@@ -13,6 +13,10 @@ import okio.Path
 
 internal expect fun imageCacheDirectory(context: PlatformContext): Path?
 
+internal expect fun imageMemoryCacheBytes(): Long
+
+internal const val DefaultImageMemoryCacheBytes = 64L * 1024 * 1024
+
 // setSafe refuses once Coil has built its default loader; replacing that default is the only way in.
 @OptIn(DelicateCoilApi::class)
 @Composable
@@ -32,7 +36,7 @@ private fun buildImageLoader(context: PlatformContext, diagnostics: ((String) ->
         .eventListenerFactory(object : EventListener.Factory {
             override fun create(request: ImageRequest): EventListener = diagnostics?.let { ImageDiagnostics(it) } ?: EventListener.NONE
         })
-        .memoryCache { MemoryCache.Builder().maxSizeBytes(64L * 1024 * 1024).build() }
+        .memoryCache { MemoryCache.Builder().maxSizeBytes(imageMemoryCacheBytes()).build() }
         .diskCache {
             imageCacheDirectory(context)?.let { directory ->
                 DiskCache.Builder().directory(directory).maxSizeBytes(256L * 1024 * 1024).build()

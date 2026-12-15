@@ -18,9 +18,13 @@ import org.viptv.engine.wire.LibrarySnapshot
 
 internal fun LibraryQuery.reset(): LibraryQuery = defaultLibraryQuery().copy(source = source, limit = limit)
 
+internal fun LibrarySnapshot.hasFilterChips(query: LibraryQuery): Boolean =
+    sources.size >= 2 || controls.any { it.id != "source" } || query.values() != query.reset().values()
+
 @Composable
 internal fun LibraryFilterBar(snapshot: LibrarySnapshot, query: LibraryQuery, change: (LibraryQuery) -> Unit,
-    modifier: Modifier = Modifier, gutter: Dp = 0.dp, down: FocusRequester? = null) {
+    modifier: Modifier = Modifier, gutter: Dp = 0.dp, down: FocusRequester? = null, up: FocusRequester? = null,
+    entry: FocusRequester? = null) {
     val values = query.values()
     val defaults = remember(query.source, query.limit) { query.reset().values() }
     val controls = remember(snapshot.controls) {
@@ -29,7 +33,7 @@ internal fun LibraryFilterBar(snapshot: LibrarySnapshot, query: LibraryQuery, ch
     val lists = remember(snapshot.sources) {
         snapshot.sources.map { SelectOption(it.id, it.label, enabled = it.availability == Availability.AVAILABLE) }
     }
-    FilterBar(modifier, gutter, clear = if (values != defaults) ({ change(query.reset()) }) else null, down = down) {
+    FilterBar(modifier, gutter, clear = if (values != defaults) ({ change(query.reset()) }) else null, down = down, up = up, entry = entry) {
         if (lists.size >= 2) {
             item(key = "list") {
                 SearchableSelect("List", lists, listOf(query.source), { id -> id.firstOrNull()?.let { change(query.forList(it)) } },

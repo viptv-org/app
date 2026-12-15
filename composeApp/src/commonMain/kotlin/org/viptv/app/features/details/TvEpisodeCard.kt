@@ -26,6 +26,7 @@ import org.viptv.app.components.retryAfterFailure
 import org.viptv.app.format.providerText
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
+import org.viptv.app.state.resumableFraction
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.pointerClickable
@@ -70,8 +71,8 @@ internal fun TvEpisodeCard(card: Card, scale: Float, play: (Card) -> Unit, onFoc
                     Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(30.dp * scale), tint = Palette.text)
                 }
             }
-            if (card.progress != null && !card.watchedEpisode()) LinearProgressIndicator(progress = { card.progress.toFloat() },
-                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 3.dp * scale, vertical = 3.dp * scale).height(5.dp * scale), color = Palette.text, trackColor = Palette.text.copy(alpha = 0.3f))
+            card.resumableFraction()?.let { progress -> LinearProgressIndicator(progress = { progress.toFloat() },
+                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 3.dp * scale, vertical = 3.dp * scale).height(5.dp * scale), color = Palette.text, trackColor = Palette.text.copy(alpha = 0.3f)) }
         }
         Spacer(Modifier.height(14.dp * scale))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {

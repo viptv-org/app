@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
@@ -30,7 +31,7 @@ internal fun LiveProgramCell(program: LiveProgram, modifier: Modifier, focus: ()
         .then(if (selected && !focused) Modifier.border(1.5.dp, Palette.accent, shape) else Modifier)
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) focus() }.pointerClickable(onClick = activate, shape = shape)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.Center) {
-            Text(program.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            Text(program.title, Modifier.allowsTruncation("EPG programme title clamped to time slot"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
             Text(liveTime(program.start), fontSize = 10.sp, lineHeight = 14.sp, color = if (focused) Palette.background.copy(alpha = 0.72f) else Palette.secondary)
         }

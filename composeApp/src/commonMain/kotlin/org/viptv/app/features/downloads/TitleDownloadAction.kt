@@ -30,15 +30,13 @@ import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.features.details.episodeUpcoming
 import org.viptv.app.features.details.lastReleasedOrder
-import org.viptv.app.features.details.watchedEpisode
+import org.viptv.app.state.isFinished
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
 internal enum class TitleDownloadStyle { Phone, Tablet, Desktop }
 
 internal val NEXT_EPISODE_COUNTS = listOf(3, 5, 10)
-
-private const val WATCHED_FRACTION = 0.95
 
 internal class SeriesDownloadPlan(episodes: List<Card>, index: Map<String, DownloadItem>, nowMillis: Long) {
     private val released: List<Card> = lastReleasedOrder(episodes, nowMillis).let { last ->
@@ -51,7 +49,7 @@ internal class SeriesDownloadPlan(episodes: List<Card>, index: Map<String, Downl
 
     private val regular = released.filter { (it.identity.episode?.seasonNumber() ?: 0L) > 0L }
 
-    private val unwatched: List<Card> = regular.drop(regular.indexOfLast { it.watchedEpisode() || (it.progress ?: 0.0) >= WATCHED_FRACTION } + 1)
+    private val unwatched: List<Card> = regular.drop(regular.indexOfLast { it.isFinished() } + 1)
 
     fun next(count: Int): List<Card> = unwatched.take(count).filter { it in wanted }
 

@@ -399,6 +399,48 @@ class TvSearchEdgeUiTest {
         }
     }
 
+    @Test fun filterChipsOfferEveryScopeAndTakeDPadFocus() = ui {
+        var filters by mutableStateOf(emptySet<String>())
+        Fixture(screenWidth) {
+            SearchScreen("whisper", emptyList(), emptyList(), false, null, true, {}, {},
+                television = true, editQuery = {}, searchRows = rows, filters = filters,
+                filterChanged = { filters = it })
+        }.use { screen ->
+            screen.settle()
+            val scopes = listOf("All", "Movies", "Series", "Anime", "Channels")
+            val chips = scopes.associateWith { scope ->
+                screen.nodes().single { titles(it) == scope && it.config.contains(SemanticsActions.OnClick) }
+            }
+            assertEquals(true, chips.getValue("All").config.getOrNull(SemanticsProperties.Selected))
+            assertEquals(false, chips.getValue("Movies").config.getOrNull(SemanticsProperties.Selected))
+            val movies = chips.getValue("Movies")
+            assertTrue(movies.config[SemanticsActions.RequestFocus].action!!.invoke(), "the D-pad reaches Movies")
+            screen.settle()
+            assertEquals("Movies", titles(screen.focused()))
+            assertTrue(screen.focused().config[SemanticsActions.OnClick].action!!.invoke())
+            screen.settle()
+            assertEquals(setOf("Movies"), filters)
+            val updated = screen.nodes()
+            assertEquals(true, updated.single { titles(it) == "Movies" && it.config.contains(SemanticsActions.OnClick) }
+                .config.getOrNull(SemanticsProperties.Selected))
+            assertEquals(false, updated.single { titles(it) == "All" && it.config.contains(SemanticsActions.OnClick) }
+                .config.getOrNull(SemanticsProperties.Selected))
+        }
+    }
+
+    @Test fun resultsActionSubmitsTheQueryOnce() = ui {
+        var submitted = 0
+        Fixture(screenWidth) {
+            SearchScreen("whisper", emptyList(), emptyList(), false, null, true, {}, {},
+                television = true, editQuery = {}, searchRows = rows, submit = { submitted++ })
+        }.use { screen ->
+            screen.settle()
+            val results = screen.nodes().first { it.config.contains(SemanticsActions.OnClick) && titles(it) == "Results" }
+            assertTrue(results.config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(1, submitted)
+        }
+    }
+
     private fun assertFocusedCardFullyOnScreen(screen: Fixture, name: String) {
         val focused = screen.focused()
         assertTrue(name in titles(focused), "focus is on $name, was ${titles(focused)}")
