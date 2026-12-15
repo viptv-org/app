@@ -70,7 +70,7 @@ class MemberHouseholdPinTest {
         Host(role = "member", manageOwnAccount = true).use { ui ->
             ui.render()
             ui.click("Household PIN")
-            ui.waitFor({ ui.controller.state.value.parentSettings != null }, "the household status loads")
+            ui.waitFor("the household status loads") { ui.controller.state.value.parentSettings != null }
             assertTrue(ui.shows("Change PIN"), "a member sets its own PIN: ${ui.texts()}")
             assertTrue(ui.shows("Remove PIN"))
             assertFalse(ui.shows("Only the account owner can change household settings."))
@@ -81,7 +81,7 @@ class MemberHouseholdPinTest {
         Host(role = "member", manageOwnAccount = false, lockedKids = true).use { ui ->
             ui.render()
             ui.click("Household PIN")
-            ui.waitFor({ ui.controller.state.value.parentSettings != null }, "the household status loads")
+            ui.waitFor("the household status loads") { ui.controller.state.value.parentSettings != null }
             assertTrue(ui.shows("Unlock parental controls"), "the PIN prompt stays reachable: ${ui.texts()}")
             for (action in listOf("Change PIN", "Set PIN", "Remove PIN"))
                 assertFalse(ui.shows(action), "a locked kids profile cannot write: $action")
