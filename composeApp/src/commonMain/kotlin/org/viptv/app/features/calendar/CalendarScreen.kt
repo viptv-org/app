@@ -8,6 +8,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -19,6 +22,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,16 +105,36 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
         val anchored = restore.anchor(visible.size) { visible[it].id }
         val gutter = pageGutter(television, tablet = false, browser, maxWidth)
         val pageState = listPageState(entries.size, busy, error)
+        var agendaTail by remember(days) { mutableIntStateOf(0) }
+        var pinnedDay by remember(days) { mutableStateOf<String?>(null) }
+        val currentLines by rememberUpdatedState(lines)
+        header.dragged = { pinnedDay = null }
+        val showDay: suspend (String, Boolean) -> Unit = { dayId, animate ->
+            val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == dayId }
+            if (index >= 0) {
+                pinnedDay = null
+                if (animate && !reduceMotion) list.animateScrollToItem(index) else list.scrollToItem(index)
+                pinnedDay = dayId
+            }
+        }
+        if (phone) LaunchedEffect(list, days) {
+            snapshotFlow {
+                val index = pinnedDay?.let { day -> currentLines.indexOfFirst { it is CalendarLine.Day && it.day.id == day } } ?: -1
+                val offset = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset ?: 0
+                if (index >= 0 && offset > 0 && !list.canScrollForward) index to offset else null
+            }.filterNotNull().collect { (index, short) ->
+                agendaTail += short
+                withTimeoutOrNull(1_000) { snapshotFlow { list.canScrollForward }.first { it } }
+                list.scrollToItem(index)
+            }
+        }
         val shiftMonth: ((Int) -> Unit)? = if (!monthly) null else monthChanged?.let { onMonth ->
             { change ->
                 if (change == 0 && month == 0) {
                     todayDay?.id?.let { todayId ->
                         selected = todayId
                         focused = rows.firstOrNull { it.day == todayId }
-                        if (phone) scope.launch {
-                            val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == todayId }
-                            if (index >= 0) { if (reduceMotion) list.scrollToItem(index) else list.animateScrollToItem(index) }
-                        }
+                        if (phone) scope.launch { showDay(todayId, true) }
                     }
                 } else {
                     onMonth(change)
@@ -119,8 +143,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
         }
         if (phone && monthly && todayDay != null && restore.lastKey == null) {
             LaunchedEffect(days, rows.isNotEmpty()) {
-                val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == todayDay.id }
-                if (index > 0) list.scrollToItem(index)
+                showDay(todayDay.id, false)
             }
         }
         val todayAway = month != 0 || (todayDay != null && selected != todayDay.id)
@@ -134,10 +157,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
             if (days.isNotEmpty() && !sideBySideGrid) CalendarDates(days, rows, selected, phone, scale, gutter,
                 showAll = if (monthly && !phone) ({ selected = null; focused = rows.firstOrNull() }) else null) { day ->
                 selected = day; focused = rows.firstOrNull { it.day == day }
-                if (phone) scope.launch {
-                    val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == day }
-                    if (index >= 0) { if (reduceMotion) list.scrollToItem(index) else list.animateScrollToItem(index) }
-                }
+                if (phone) scope.launch { showDay(day, true) }
             }
         }
         Column(Modifier.fillMaxSize().then(if (phone) Modifier.nestedScroll(header) else Modifier).padding(horizontal = gutter,
@@ -167,7 +187,9 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                             is CalendarLine.Entry -> CalendarReleaseRow(line.entry, phone, scale, watch, { focused = line.entry },
                                 { restore.mark(line.entry.id, index); choose(line.entry) }, Modifier.listItemEntrance(index, entrance.animate), now.millis)
                         }
-                    } else {
+                    }
+                    if (agendaMode && phone) item(key = "agenda-tail") { Spacer(Modifier.height(with(LocalDensity.current) { agendaTail.toDp() })) }
+                    if (!agendaMode) {
                         if (sideBySideGrid) {
                             days.firstOrNull { it.id == selected }?.let { activeDay ->
                                 item(key = "selected-day:${activeDay.id}") { CalendarDayHeading(activeDay, phone = false) }
@@ -227,7 +249,9 @@ private fun CalendarDayHeading(day: CalendarDay, phone: Boolean) {
 private class CollapsingHeader : NestedScrollConnection {
     var extent by mutableFloatStateOf(0f)
     var offset by mutableFloatStateOf(0f)
+    var dragged: () -> Unit = {}
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput) dragged()
         val next = (offset + available.y).coerceIn(-extent, 0f)
         val used = next - offset
         offset = next

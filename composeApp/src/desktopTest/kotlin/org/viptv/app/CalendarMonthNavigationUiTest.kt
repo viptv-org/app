@@ -63,6 +63,14 @@ class CalendarMonthNavigationUiTest {
             assertTrue(next.boundsInRoot.right <= today.boundsInRoot.left, "Today follows the month arrows")
             assertTrue(nodes(scene).none { text(it) == "Previous month" || text(it) == "Next month" }, "the arrows carry no visible text")
 
+            assertTrue(headingGap(scene, "Today") <= OldHeadingGap, "Today follows the day strip: gap ${headingGap(scene, "Today")}")
+            click(nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it).startsWith("Sat 31") })
+            frames(scene, 60)
+            capture(scene, "phone-390-month-end")
+            assertTrue(headingGap(scene, "Sat 31") <= OldHeadingGap, "the month's last day still lands under the strip: gap ${headingGap(scene, "Sat 31")}")
+            click(nodes(scene).single { text(it) == "Today" && it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.top < 80f }); frames(scene, 60)
+            assertTrue(headingGap(scene, "Today") <= OldHeadingGap, "Today returns under the strip: gap ${headingGap(scene, "Today")}")
+
             val bar = previous.boundsInRoot
             val listTop = list(scene).boundsInRoot.top
             val type = nodes(scene).single { text(it) == "Type: All" }
@@ -79,6 +87,16 @@ class CalendarMonthNavigationUiTest {
             drag(scene, from = Offset(195f, 300f), to = Offset(195f, 700f))
             frames(scene, 80)
             near(listTop, list(scene).boundsInRoot.top, "scrolling back brings the filters and dates back")
+        } finally { scene.close() }
+    }
+
+    @Test fun phoneOpensWithTodayUnderTheDayStripWhenFewReleasesFollowIt() {
+        val month = mutableIntStateOf(0)
+        val scene = scene(390, 844, month, entries.filter { it.day <= days[14].id })
+        try {
+            frames(scene, 60)
+            capture(scene, "phone-390-today-last")
+            assertTrue(headingGap(scene, "Today") <= OldHeadingGap, "Today follows the day strip: gap ${headingGap(scene, "Today")}")
         } finally { scene.close() }
     }
 
@@ -132,16 +150,24 @@ class CalendarMonthNavigationUiTest {
         } finally { scene.close() }
     }
 
-    private fun scene(width: Int, height: Int, month: androidx.compose.runtime.MutableIntState) =
+    private fun scene(width: Int, height: Int, month: androidx.compose.runtime.MutableIntState, shown: List<CalendarEntry> = entries) =
         ImageComposeScene(width, height, Density(1f)) {
             ViptvTheme(false) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                    CalendarScreen(days, entries, false, {}, {}, controls = true, month = month.intValue,
+                    CalendarScreen(days, shown, false, {}, {}, controls = true, month = month.intValue,
                         monthLabel = if (month.intValue == 0) "October 2026" else "Month ${month.intValue}",
                         monthChanged = { month.intValue = if (it == 0) 0 else (month.intValue + it).coerceIn(-12, 12) })
                 }
             }
         }
+
+    private val OldHeadingGap = 35f
+    private fun headingGap(s: ImageComposeScene, label: String): Float {
+        val strip = nodes(s).filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }.maxOf { it.boundsInRoot.bottom }
+        val heading = nodes(s).filter { text(it) == label && !it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.top >= strip }
+            .minByOrNull { it.boundsInRoot.top } ?: fail("no $label heading under the day strip")
+        return heading.boundsInRoot.top - strip
+    }
 
     private var clock = 0L
     private fun frames(s: ImageComposeScene, count: Int = 20) = repeat(count) { s.render(clock++ * 16_666_667L).close() }
