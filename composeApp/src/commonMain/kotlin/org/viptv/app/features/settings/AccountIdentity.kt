@@ -18,8 +18,13 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun AccountIdentityScreen(identity: AccountIdentity?, busy: Boolean, error: String?, load: () -> Unit,
-    notice: String? = null, compact: Boolean = false) {
+    notice: String? = null, compact: Boolean = false, twoFactor: TwoFactorState? = null) {
     LaunchedEffect(Unit) { load() }
+    LaunchedEffect(twoFactor) { twoFactor?.load() }
+    twoFactor?.setup?.let { view ->
+        TwoFactorSetupPage(twoFactor, view, compact)
+        return
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         if (!compact) SettingsPaneTitle("Account")
         if (identity != null) {
@@ -30,6 +35,7 @@ internal fun AccountIdentityScreen(identity: AccountIdentity?, busy: Boolean, er
             }
         } else Text(if (busy) "Loading your account…" else "Could not load your account.", color = Palette.secondary)
         notice?.let { Text(it, color = Palette.secondary) }
+        if (identity != null) twoFactor?.let { TwoFactorGroup(it) }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = Palette.danger) }
         if (identity == null || error != null) TextButton(load, enabled = !busy) { Text("Retry account") }

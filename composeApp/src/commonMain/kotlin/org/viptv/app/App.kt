@@ -256,7 +256,9 @@ fun App(
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
                     register = if (browser) ({ username, name, password -> controller.registerAccount(browserOrigin().orEmpty(), username, name, password) }) else null,
                     recover = if (browser) ({ username, code, password -> controller.recoverAccount(browserOrigin().orEmpty(), username, code, password) }) else null,
-                    retry = if (state.startupRetryable) controller::retryStartup else null)
+                    retry = if (state.startupRetryable) controller::retryStartup else null,
+                    code = state.signInCode?.let { code -> org.viptv.app.features.entry.SignInCodeChallenge(code.username, state.busy,
+                        code.error, code.attempt, controller::verifySignInCode, controller::cancelSignInCode) })
                 Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television)
                 Screen.Profiles -> Box(Modifier.fillMaxSize()) {
                     ProfilesScreen(state.pickerProfiles, state.busy, state.error, state.localMode || state.profileManagement?.canManage == true, state.managingProfiles, compact, desktopChrome,

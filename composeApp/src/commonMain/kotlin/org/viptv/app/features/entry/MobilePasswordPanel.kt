@@ -24,9 +24,10 @@ import org.viptv.app.components.TextButton
 @Composable
 internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
     connect: (String, String, String) -> Unit, serverChanged: (String) -> Unit = {},
-    forgot: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } }) {
+    forgot: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
+    initialUsername: String = "") {
     var server by remember { mutableStateOf(origin) }
-    var email by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
     var editServer by remember { mutableStateOf(origin.isBlank()) }

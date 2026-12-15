@@ -53,6 +53,7 @@ data class ApplicationState(
     val devicesRetryable: Boolean = true,
     val accountIdentity: AccountIdentity? = null,
     val passwordChangeNotice: String? = null,
+    val signInCode: SignInCodeState? = null,
     val manageAccount: Boolean = false,
     val manageIntegrations: Boolean? = null,
     val accountOwner: Boolean = false,

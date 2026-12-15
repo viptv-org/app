@@ -24,6 +24,8 @@ import com.composables.icons.lucide.ScanQrCode
 import org.viptv.app.connection.DeviceApproval
 import org.viptv.app.connection.DeviceApprovalApi
 import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.browserOrigin
+import org.viptv.app.connection.openAccountAuthorization
 import org.viptv.app.connection.ParentAuthorizationRequired
 import org.viptv.app.features.settings.ParentPinDialog
 import org.viptv.app.state.DeviceApprovalController
@@ -32,7 +34,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
 
-private enum class DeviceApprovalStep { Restore, SignIn, Code, Confirm, Done, Denied }
+private enum class DeviceApprovalStep { Restore, SignIn, TwoFactor, Code, Confirm, Done, Denied }
 
 @Composable
 internal fun DeviceApprovalPage(
@@ -48,6 +50,8 @@ internal fun DeviceApprovalPage(
     var parentAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var parentError by remember { mutableStateOf<String?>(null) }
     var device by remember { mutableStateOf<DeviceApproval?>(null) }
+    var codeAttempt by remember { mutableStateOf(0) }
+    var lastUsername by remember { mutableStateOf("") }
 
     LaunchedEffect(controller) {
         controller.reset()
@@ -89,11 +93,31 @@ internal fun DeviceApprovalPage(
 
     fun signIn(username: String, password: String) {
         if (busy) return
-        busy = true; error = null
-        controller.signIn(username, password) { message ->
+        busy = true; error = null; lastUsername = username
+        controller.signIn(username, password, onCode = { busy = false; codeAttempt = 0; step = DeviceApprovalStep.TwoFactor }) { message ->
             busy = false
             if (message == null) step = DeviceApprovalStep.Code else error = message
         }
+    }
+
+    fun verifySignInCode(value: String) {
+        if (busy) return
+        busy = true; error = null
+        controller.verifyCode(value) { failure ->
+            busy = false
+            when {
+                failure == null -> step = DeviceApprovalStep.Code
+                failure.ended -> { error = failure.message; step = DeviceApprovalStep.SignIn }
+                else -> { error = failure.message; codeAttempt++ }
+            }
+        }
+    }
+
+    fun cancelSignInCode() {
+        if (busy) return
+        controller.cancelCode()
+        error = null
+        step = DeviceApprovalStep.SignIn
     }
 
     fun notYou() {
@@ -117,7 +141,10 @@ internal fun DeviceApprovalPage(
                 DeviceTile()
                 DeviceSubtitle("Checking your session...", compact)
             }
-            DeviceApprovalStep.SignIn -> DeviceSignInCard(busy, error, ::signIn)
+            DeviceApprovalStep.SignIn -> DeviceSignInCard(busy, error, ::signIn, lastUsername)
+            DeviceApprovalStep.TwoFactor -> SignInCodeStep(SignInCodeChallenge(controller.pendingCodeUsername ?: lastUsername, busy, error,
+                codeAttempt, ::verifySignInCode, ::cancelSignInCode, recover = { browserOrigin()?.let { runCatching { openAccountAuthorization(it) } } }),
+                SignInCodeMetrics.Desktop)
             DeviceApprovalStep.Code -> {
                 DeviceTile()
                 DeviceTitle("Enter the code on your TV", compact)
@@ -276,10 +303,10 @@ internal fun DeviceConfirmCard(device: DeviceApproval, code: String) {
 }
 
 @Composable
-private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, String) -> Unit) {
+private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, String) -> Unit, initialUsername: String = "") {
     DeviceTitle("Sign in to continue")
     DeviceSubtitle("Approve the TV with your VIPTV account.")
-    var username by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
     CredentialForm(
         fields = CredentialFields.signIn(username, password),

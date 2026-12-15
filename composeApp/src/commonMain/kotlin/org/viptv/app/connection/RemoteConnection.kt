@@ -138,8 +138,19 @@ open class RemoteConnection(
                 buildJsonObject { put("username", username.trim()); put("password", password); put("device_name", deviceDisplayName()) })
         } catch (failure: RemoteFailure) {
             if (failure.status != 401) throw failure
+            signInChallenge(failure)?.let { throw it }
             throw RemoteFailure(401, "The username or password is not correct.", failure.code, failure.body)
         }
+        return finishSignIn(result)
+    }
+
+    internal suspend fun completeSignIn(challengeToken: String, code: String): Bootstrap {
+        ensureOpen()
+        return finishSignIn(requestJson("/api/auth/login/totp", HttpMethod.Post,
+            buildJsonObject { put("challenge_token", challengeToken); put("code", code) }))
+    }
+
+    private suspend fun finishSignIn(result: JsonElement): Bootstrap {
         if (!browser) authSession { installDeviceTokens(result.jsonObject) }
         csrf = result.jsonObject["csrf_token"]?.jsonPrimitive?.contentOrNull
         return bootstrap()
@@ -329,7 +340,7 @@ open class RemoteConnection(
     internal suspend fun accountCall(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonObject {
         check(accountManagementEnabled && path.startsWith("/api/auth/"))
         val value = call(path, method, body).jsonObject
-        if (path in setOf("/api/auth/status", "/api/auth/me", "/api/auth/login", "/api/auth/refresh"))
+        if (path in setOf("/api/auth/status", "/api/auth/me", "/api/auth/login", "/api/auth/login/totp", "/api/auth/refresh"))
             csrf = value["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
         return value
     }
@@ -397,7 +408,7 @@ open class RemoteConnection(
         ensureOpen()
         val version = refreshVersion
         var response = send(path, method, body, accessToken, csrf, timeoutMillis)
-        if (response.status == HttpStatusCode.Unauthorized && path !in setOf("/api/auth/login", "/api/auth/device/login", "/api/auth/logout")) {
+        if (response.status == HttpStatusCode.Unauthorized && path !in setOf("/api/auth/login", "/api/auth/device/login", "/api/auth/login/totp", "/api/auth/logout")) {
             response.bodyAsText()
             refreshAfterUnauthorized(version)
             currentCoroutineContext().ensureActive()

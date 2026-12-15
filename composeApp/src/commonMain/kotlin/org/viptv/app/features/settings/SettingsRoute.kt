@@ -138,7 +138,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 controller::deleteAccount, compact = compact)
         } },
         account = if (state.localMode) null else ({ AccountIdentityScreen(state.accountIdentity ?: state.accountDevices?.account,
-            state.busy, state.error, controller::refreshAccounts, notice = state.passwordChangeNotice, compact = compact) }),
+            state.busy, state.error, controller::refreshAccounts, notice = state.passwordChangeNotice, compact = compact,
+            twoFactor = remote?.let { rememberTwoFactorState(it) }) }),
         sourceIntegrations = { first, sidebar, scale ->
             val profileName = state.profiles.find { it.id == state.selectedProfile }?.name
             val origin = controller.connection?.accountDashboardUrl?.trimEnd('/')

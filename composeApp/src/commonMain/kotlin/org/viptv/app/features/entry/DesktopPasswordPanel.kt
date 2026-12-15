@@ -30,9 +30,10 @@ internal fun DesktopPasswordPanel(
     connect: (String, String, String) -> Unit,
     serverChanged: (String) -> Unit = {},
     forgot: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
+    initialUsername: String = "",
 ) {
     var server by remember { mutableStateOf(initialOrigin) }
-    var username by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var changeServer by remember { mutableStateOf(initialOrigin.isBlank()) }

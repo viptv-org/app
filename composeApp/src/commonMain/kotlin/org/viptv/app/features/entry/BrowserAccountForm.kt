@@ -17,8 +17,8 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun BrowserAccountForm(recovering: Boolean, busy: Boolean, error: String?, back: () -> Unit,
-    register: (String, String, String) -> Unit, recover: (String, String, String) -> Unit) {
-    var username by remember(recovering) { mutableStateOf("") }
+    register: (String, String, String) -> Unit, recover: (String, String, String) -> Unit, initialUsername: String = "") {
+    var username by remember(recovering) { mutableStateOf(if (recovering) initialUsername else "") }
     var name by remember(recovering) { mutableStateOf("") }
     var code by remember(recovering) { mutableStateOf("") }
     var password by remember(recovering) { mutableStateOf("") }
