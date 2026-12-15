@@ -145,16 +145,17 @@ fun ApplicationController.backSources() {
     if (!awaitingTitle) cancelSourceDetail()
     updateState { state ->
         state.copy(screen = state.sourceReturnScreen, busy = false, findingSources = false, openingSource = null, sourcesStartOver = false,
-            sourcesForDownload = false,
+            sourcesForDownload = false, sourcesForCast = false,
             pendingAction = null, error = state.error.takeIf { awaitingTitle }, detailRetryable = if (awaitingTitle) state.detailRetryable else true)
     }
     rememberNavigation()
 }
 
 fun ApplicationController.navigateBack() {
+    val state = mutable.value
+    if (state.screen == Screen.Sources && state.sourcesForCast) { backSources(); return }
     if (cast.state.value.expanded) { cast.collapse(); return }
     if (backWithinSettings()) return
-    val state = mutable.value
     if (state.inPlayerSettings()) { returnToPlayer(); return }
     when (state.backStep()) {
         BackStep.Root -> Unit
@@ -170,6 +171,7 @@ fun ApplicationController.navigateBack() {
 }
 
 fun ApplicationController.navigateSystemBack() {
+    if (mutable.value.screen == Screen.Sources && mutable.value.sourcesForCast) { backSources(); return }
     if (cast.state.value.expanded) { cast.collapse(); return }
     if (mutable.value.screen == Screen.Home) {
         navigate(Screen.Profiles, record = false)

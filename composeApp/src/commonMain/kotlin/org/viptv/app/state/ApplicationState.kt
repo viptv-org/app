@@ -177,6 +177,7 @@ data class ApplicationState(
     val sourceGroups: org.viptv.app.connection.SourceGroups = org.viptv.app.connection.SourceGroups(),
     val torrentOnlySources: Int = 0,
     val sourcesForDownload: Boolean = false,
+    val sourcesForCast: Boolean = false,
     val downloadableSources: Map<String, String?> = emptyMap(),
     val downloadedSources: Map<String, String> = emptyMap(),
     val findingSources: Boolean = false,

@@ -3,6 +3,7 @@ package org.viptv.app.state
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.Availability
+import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.LiveGuide
 import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.LiveQuery
@@ -159,7 +160,7 @@ fun ApplicationController.playLive(channel: String) = run {
     sourceMemory.rememberChannel(profile, channel)
     cancelDetailSourcePreview()
     sourcesDiscoveryComplete = false
-    updateState { next -> next.copy(sourceReturnScreen = Screen.Live, detail = null, sourceTitle = card, sources = emptyList(), sourceProducers = emptyList(), sourceGroups = org.viptv.app.connection.SourceGroups(), findingSources = true, liveGuideLoading = false, sourcesForDownload = false) }
+    updateState { next -> next.copy(sourceReturnScreen = Screen.Live, detail = null, sourceTitle = card, sources = emptyList(), sourceProducers = emptyList(), sourceGroups = org.viptv.app.connection.SourceGroups(), findingSources = true, liveGuideLoading = false, sourcesForDownload = false, sourcesForCast = false) }
     try {
         val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
         if (generation != operation) return@run
@@ -169,21 +170,37 @@ fun ApplicationController.playLive(channel: String) = run {
     } finally { if (generation == operation) updateState { next -> next.copy(findingSources = false) } }
 }
 
-fun ApplicationController.chooseLiveSources(channel: String) = run {
+fun ApplicationController.chooseLiveSources(channel: String) = chooseLiveSources(channel, forCast = false)
+
+internal fun ApplicationController.chooseLiveSources(channel: String, forCast: Boolean, fallbackCard: Card? = null) = run {
     cancelLiveRecovery()
     livePlaybackChannel = channel
     liveFailoverTried.clear()
     liveGatewayFallback.clear()
     liveAutoFailover = false
-    startLiveSurf(channel)
+    if (!forCast) startLiveSurf(channel)
     val operation = generation
     liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
-    val card = mutable.value.liveChannel(channel)?.card ?: throw LocalFailure("Choose an available channel first.")
+    val card = mutable.value.liveChannel(channel)?.card ?: fallbackCard ?: throw LocalFailure("Choose an available channel first.")
     val profile = requireNotNull(mutable.value.selectedProfile)
     sourceMemory.rememberChannel(profile, channel)
     cancelDetailSourcePreview()
     sourcesDiscoveryComplete = false
-    updateState { next -> next.copy(screen = Screen.Sources, sourceReturnScreen = Screen.Live, detail = null, sourceTitle = card, sources = emptyList(), sourceProducers = emptyList(), sourceGroups = org.viptv.app.connection.SourceGroups(), findingSources = true, liveGuideLoading = false, sourcesForDownload = false) }
+    updateState { next ->
+        next.copy(
+            screen = Screen.Sources,
+            sourceReturnScreen = if (forCast) next.screen.castReturn(next) else Screen.Live,
+            detail = if (forCast) next.detail else null,
+            sourceTitle = card,
+            sources = emptyList(),
+            sourceProducers = emptyList(),
+            sourceGroups = org.viptv.app.connection.SourceGroups(),
+            findingSources = true,
+            liveGuideLoading = false,
+            sourcesForDownload = false,
+            sourcesForCast = forCast,
+        )
+    }
     try {
         val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
         if (generation == operation) updateState { next -> next.copy(sources = sources) }
