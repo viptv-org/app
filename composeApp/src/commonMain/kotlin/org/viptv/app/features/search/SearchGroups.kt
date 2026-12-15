@@ -7,6 +7,38 @@ import org.viptv.app.connection.SearchResultRow
 internal data class SearchGroup(val id: String, val label: String, val cards: List<Card>, val message: String? = null, val failed: Boolean = false)
 internal val searchFilterOptions = listOf("All", "Movies", "Series", "Anime", "Channels")
 
+private val catalogTitleQualifiers = setOf(
+    "popular", "trending", "top", "new", "latest", "featured", "all", "fresh", "hot", "best", "discover",
+)
+
+private fun searchRowKind(id: String): String? {
+    val parts = id.split(':')
+    if (parts.size >= 4 && parts[0] == "addon" && parts[1].toLongOrNull() != null) return parts[2]
+    val start = if (parts.firstOrNull() == "local") 1 else 0
+    if (parts.getOrNull(start) == "search" && parts.size >= start + 4 && parts.last().toIntOrNull() != null)
+        return parts[parts.size - 2]
+    return null
+}
+
+private fun searchKindLabel(kind: String): String? = when (kind.lowercase()) {
+    "movie", "movies" -> "Movies"
+    "series" -> "Series"
+    "anime" -> "Anime"
+    "channel", "channels", "tv" -> "Channels"
+    else -> null
+}
+
+private fun catalogTitleLabel(title: String): String? {
+    val words = title.substringBefore(" · ").trim().split(Regex("\\s+")).filter(String::isNotBlank)
+    if (words.size < 2) return null
+    val label = searchKindLabel(words.last()) ?: return null
+    val qualifier = words.dropLast(1).joinToString(" ").lowercase()
+    return label.takeIf { qualifier in catalogTitleQualifiers }
+}
+
+internal fun searchRowLabel(row: SearchResultRow): String =
+    searchRowKind(row.id)?.let(::searchKindLabel) ?: catalogTitleLabel(row.title) ?: row.title
+
 private const val providerFailed = "This search provider could not respond. Try again."
 private const val noMatchingTitles = "No matching titles"
 private const val noChannelsMatch = "No channels match your search."
@@ -45,7 +77,7 @@ internal fun searchResultGroups(rows: List<SearchResultRow>, filters: Set<String
         failed -> "Some search results are unavailable. Try again."
         else -> null
     }
-    SearchGroup(row.id, row.title, cards, message, failed)
+    SearchGroup(row.id, searchRowLabel(row), cards, message, failed)
 }.filter { it.cards.isNotEmpty() || it.message != null }.let { groups ->
     val (returned, silent) = groups.partition { it.cards.isNotEmpty() }
     if (returned.isEmpty()) emptyList() else returned + silent

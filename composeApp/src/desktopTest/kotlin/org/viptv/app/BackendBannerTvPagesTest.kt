@@ -135,7 +135,7 @@ class BackendBannerTvPagesTest {
     @Test fun theSourceSheetKeepsTheRemoteUntilBackAndTheBannerIsThereAfterwards() {
         TvApp(Screen.Sources).use { app ->
             app.frames()
-            app.focus("Selected source")
+            app.focus("Torrentio")
             app.showBanner()
             assertEquals(Screen.Sources, app.state.screen)
             app.press(Key.DirectionUp)
