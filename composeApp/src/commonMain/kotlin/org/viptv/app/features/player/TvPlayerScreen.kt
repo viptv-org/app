@@ -54,6 +54,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     failure: PlaybackFailure? = null, failedSource: String? = null, startup: StartupProgress? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null, liveSurf: LiveSurf? = null,
     guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
+    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {},
     surface: @Composable (PlaybackInput, Boolean, Boolean, Modifier, (PlayerFact) -> Unit, Flow<PlayerCommand>) -> Unit =
         { input, paused, fill, modifier, observe, commands -> PlayerSurface(input, paused, fill, modifier, observe, commands) }) {
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
@@ -68,8 +69,11 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val root = remember { FocusRequester() }; val timeline = remember { FocusRequester() }; val audio = remember { FocusRequester() }
     val latestClose by rememberUpdatedState(close)
     val scope = rememberCoroutineScope()
+    val latestSourcesOpen by rememberUpdatedState(sourcesOpen)
+    val latestCloseSources by rememberUpdatedState(closeSources)
     val back = {
-        if (state.back(latestClose, latestChromeDrawn)) scope.launch {
+        if (latestSourcesOpen) latestCloseSources()
+        else if (state.back(latestClose, latestChromeDrawn)) scope.launch {
             withFrameNanos { }
             if (state.visible && !state.showTracks && !state.showNext && !state.showEpisodes) {
                 val live = state.live || (title?.identity?.kind in listOf("channel", "tv") && state.duration == null)
@@ -113,8 +117,13 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     var window by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var overlay by remember { mutableStateOf<LayoutCoordinates?>(null) }
     LaunchedEffect(guiding) { if (guiding) { state.visible = false; liveSurf?.hideBanner() } else window = null }
-    LaunchedEffect(state.visible, paused, state.interaction, state.buffering, state.showTracks, state.showNext, state.showEpisodes, stopped, state.scrub) {
-        if (state.visible && !paused && !state.buffering && !state.showTracks && !state.showNext && !state.showEpisodes && !stopped && state.scrub == null && input != null) { frameDelay(controlsAutoHideMillis); state.visible = false }
+    var sourcesWereOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(sourcesOpen) {
+        if (sourcesOpen) { sourcesWereOpen = true; state.visible = true }
+        else if (sourcesWereOpen) { sourcesWereOpen = false; state.reveal() }
+    }
+    LaunchedEffect(state.visible, paused, state.interaction, state.buffering, state.showTracks, state.showNext, state.showEpisodes, stopped, state.scrub, sourcesOpen) {
+        if (state.visible && !sourcesOpen && !paused && !state.buffering && !state.showTracks && !state.showNext && !state.showEpisodes && !stopped && state.scrub == null && input != null) { frameDelay(controlsAutoHideMillis); state.visible = false }
     }
     LaunchedEffect(rendering, state.position, extras.skips, extras.skipIntros, extras.skipCredits, paused) {
         val nextOffered = extras.nextEpisode != null && playEpisode != null
@@ -123,8 +132,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val skippedNotice = state.autoSkip.notice
     LaunchedEffect(skippedNotice) { if (skippedNotice != null) { frameDelay(skippedNoticeMillis); state.autoSkip.notice = null } }
     LaunchedEffect(state.visible) { if (state.visible) state.autoSkip.notice = null }
-    LaunchedEffect(state.visible, state.buffering, stopped, state.showTracks, state.showNext, state.showEpisodes, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding) {
-        if (guiding || state.sync != null) Unit
+    LaunchedEffect(state.visible, state.buffering, stopped, state.showTracks, state.showNext, state.showEpisodes, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding, sourcesOpen) {
+        if (guiding || state.sync != null || sourcesOpen) Unit
         else if (state.visible && !opening && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
             val live = state.live || (title?.identity?.kind in listOf("channel", "tv") && state.duration == null)
             if (!state.focusAudio && (state.duration ?: 0) > 0 && !live) timeline.focusWhenPlaced() else audio.focusWhenPlaced()
@@ -241,6 +250,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             if (bounds == null) drawRect(Palette.background)
             else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }
         }) { guide { window = it } }
+        if (sourcesOpen) sourcePicker()
     }
     }
 }

@@ -66,14 +66,14 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     errorCode: String? = null, openGateways: (() -> Unit)? = null, producers: List<SourceProducerOutcome> = emptyList(),
     banner: String? = null, failed: List<String> = emptyList(), opening: Boolean = false, retry: () -> Unit = {}, manageAddons: () -> Unit = {},
     configureSource: (String) -> Unit = {}, forDownload: Boolean = false, blockedSources: Map<String, String?> = emptyMap(),
-    downloadedSources: Map<String, DownloadItem> = emptyMap(), openFailure: OpenFailure? = null) {
+    downloadedSources: Map<String, DownloadItem> = emptyMap(), openFailure: OpenFailure? = null, playingSource: String? = null) {
     if (television) {
         TvSourcesScreen(title, sources, busy, error, choose, back,
             info = sources.associate { it.id to TvSourceInfo(quality = it.qualityLabel()) },
             detail = detail,
             loadingMore = loadingMore, selectedSource = selectedSource, torrentOnlyProviders = torrentOnlyProviders, openingStage = openingStage,
             groups = groups, producers = producers, banner = banner, failed = failed, opening = opening, retry = retry, manageAddons = manageAddons,
-            configureSource = configureSource, openFailure = openFailure)
+            configureSource = configureSource, openFailure = openFailure, playingSource = playingSource)
         return
     }
     var quality by remember { mutableStateOf<String?>(null) }
@@ -205,7 +205,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                             details = shown
                         }, requester = rowFocus.getOrPut(source.id) { FocusRequester() },
                         menu = if (forDownload) null else source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id },
-                        download = download)
+                        download = download, playing = source.id == playingSource)
                 }
             }
         }

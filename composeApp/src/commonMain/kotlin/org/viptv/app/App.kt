@@ -380,14 +380,17 @@ fun App(
                         }
                         }
                         if (television) {
-                            pageArea(state.screen)
+                            if (liveUnderSources(state)) {
+                                pageArea(Screen.Live)
+                                DetailsAndSources(state.screen, state, controller, television, tablet, browser = false)
+                            } else pageArea(state.screen)
                         } else {
                             val overlaySourcesOverBackdrop = state.screen == Screen.Sources && state.sourceReturnScreen != Screen.Details
                             val page = when {
-                                browser && (state.screen == Screen.Details || state.screen == Screen.Sources) ->
-                                    detailBackdrop(state.detailReturnScreen)
                                 overlaySourcesOverBackdrop ->
                                     detailBackdrop(state.sourceReturnScreen)
+                                browser && (state.screen == Screen.Details || state.screen == Screen.Sources) ->
+                                    detailBackdrop(state.detailReturnScreen)
                                 state.screen == Screen.Sources -> Screen.Details
                                 else -> state.screen
                             }
@@ -496,6 +499,8 @@ internal fun offlineBannerScreen(screen: Screen): Boolean = backendBannerScreen(
 
 internal fun startupUnreachable(state: ApplicationState, browser: Boolean): Boolean =
     !browser && state.screen == Screen.Connect && state.startupRetryable && state.error != null
+
+internal fun liveUnderSources(state: ApplicationState): Boolean = state.screen == Screen.Sources && state.sourceReturnScreen == Screen.Live
 
 // Details, Sources and Player are not pages, so a backdrop without a real page behind it falls back to Home.
 private fun detailBackdrop(detailReturnScreen: Screen): Screen =

@@ -86,7 +86,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     liveChannel: org.viptv.app.features.live.LiveSurfChannel? = null,
     liveGuides: Map<String, org.viptv.engine.wire.LiveGuide> = emptyMap(),
     liveNowMillis: Long? = null,
-    controlsVisibleChanged: (Boolean) -> Unit = {}) {
+    controlsVisibleChanged: (Boolean) -> Unit = {},
+    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
@@ -96,7 +97,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             slateProvider = slateProvider, configureSource = configureSource,
             failure = failure, failedSource = failedSource, startup = startup,
             stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
-            guide = guide, openGuide = openGuide)
+            guide = guide, openGuide = openGuide, sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker)
         return
     }
     val commands = remember(playbackKey) { MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16) }
@@ -179,8 +180,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val latestStopped by rememberUpdatedState(stopped)
     fun closePanel() { restorePanel = if (phone) phonePanel else null; phonePanel = null; visible = true; interaction++ }
     fun dismissPanel() { if (phonePanel == PhonePlaybackPanel.Next) upNext.dismiss(ended); closePanel() }
+    val latestSourcesOpen by rememberUpdatedState(sourcesOpen)
+    val latestCloseSources by rememberUpdatedState(closeSources)
     val phoneBack = {
-        when { sync != null -> sync = null
+        when { latestSourcesOpen -> latestCloseSources()
+            sync != null -> sync = null
             showTracks -> { showTracks = false; visible = true }
             phonePanel != null -> dismissPanel()
             locked -> { locked = false; visible = true }
@@ -188,7 +192,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     val latestPhoneBack by rememberUpdatedState(phoneBack)
     val keyboardBack = {
-        when { sync != null -> sync = null
+        when { latestSourcesOpen -> latestCloseSources()
+            sync != null -> sync = null
             showTracks -> { showTracks = false; visible = true }
             phonePanel != null -> dismissPanel()
             fullscreen && toggleFullscreen != null -> { toggleFullscreen(); interaction++; visible = true }
@@ -220,6 +225,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         }
     }
     LaunchedEffect(paused) { if (paused) visible = true }
+    var sourcesWereOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(sourcesOpen) { if (sourcesOpen || sourcesWereOpen) { sourcesWereOpen = sourcesOpen; visible = true; interaction++ } }
     fun revealControls() { interaction++; visible = true }
     fun send(command: PlayerCommand) { commands.tryEmit(command); interaction++; visible = true; controlError = null }
     fun setPlayerVolume(value: Float) {
@@ -307,7 +314,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val playerKeys = LocalDesktopPlayerKeyHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val controlsShown = visible && !locked && phonePanel == null && sync == null && startup == null && !(phone && showTracks || stopped)
-    val modalOverlayOpen = menuOpen || showTracks || phonePanel != null || sync != null || stopped || startup != null
+    val modalOverlayOpen = sourcesOpen || menuOpen || showTracks || phonePanel != null || sync != null || stopped || startup != null
     val isLive = input?.live == true || title?.identity?.kind in listOf("channel", "tv") && duration == null
     val displayedLiveChannel = liveSurf?.view?.shown ?: liveChannel
     val displayedLivePrograms = displayedLiveChannel?.let { liveGuides[it.id]?.programs }.orEmpty()
@@ -380,6 +387,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 if (menuOpen) false
                 else {
                     when {
+                        sourcesOpen -> closeSources()
                         sync != null -> sync = null
                         showTracks -> { showTracks = false; visible = true }
                         phonePanel != null -> dismissPanel()
@@ -439,7 +447,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     val controlsHovered = controlsShown && (topHovered || bottomHovered || pointerOverControls)
     val hasPlayback = input != null || playbackActive
-    val shouldAutoHide = visible && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
+    val shouldAutoHide = visible && !sourcesOpen && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
         !stopped && startup == null && hasPlayback &&
         (!pointerHover || !controlsHovered && !menuOpen && !pointerPressed)
     LaunchedEffect(shouldAutoHide, pointerHover, interaction) {
@@ -450,7 +458,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             visible = false
         }
     }
-    val hideCursor = pointerHover && !visible && !paused && !locked && !stopped &&
+    val hideCursor = pointerHover && !sourcesOpen && !visible && !paused && !locked && !stopped &&
         phonePanel == null && !showTracks && sync == null && startup == null
     val surfaceCursor = when {
         hideCursor -> hiddenPointerIcon() ?: PointerIcon.Default
@@ -515,7 +523,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     }
                 } else Modifier)
                 .onPreviewKeyEvent { event ->
-                if (desktopShortcuts) {
+                if (sourcesOpen) {
+                    if (event.key != Key.Escape) false else { if (event.type == KeyEventType.KeyUp) closeSources(); true }
+                } else if (desktopShortcuts) {
                     if (handleDesktopShortcut(event)) true
                     else if (event.type != KeyEventType.KeyDown) false
                     else if (sync == null && !visible && !locked && !menuOpen && !showTracks && phonePanel == null && !stopped &&
@@ -697,6 +707,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     if (skippedNotice != null) PlayerSkippedNotice(skippedNotice, controlInsets, promptBottom) { undoSkip(skippedNotice) }
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
+                if (sourcesOpen) sourcePicker()
             }
         }
     }

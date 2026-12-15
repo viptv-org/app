@@ -81,7 +81,7 @@ internal fun savedLine(bytes: Long?): String = listOfNotNull("On this device", b
 internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (SourceCandidate) -> Unit, enabled: Boolean = true, selected: Boolean = false,
     header: String? = null, bestMatch: Boolean = false, didntStart: Boolean = false, focusChanged: (Boolean) -> Unit = {}, headerMeasured: (Int) -> Unit = {},
     details: ((SourceCandidate) -> Unit)? = null, requester: FocusRequester? = null,
-    menu: SourceRowMenuActions? = null, download: SourceRowDownload? = null) {
+    menu: SourceRowMenuActions? = null, download: SourceRowDownload? = null, playing: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val pointer = LocalPointerHover.current
@@ -117,6 +117,8 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
                         color = if (inverted) Palette.text else Palette.background, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     if (didntStart) Text(DIDNT_START_LABEL, color = if (inverted) Palette.background else Palette.danger, fontSize = 11.sp, lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    if (playing) Text(PLAYING_MARKER, color = if (inverted) Palette.background else Palette.accent, fontSize = 11.sp, lineHeight = 14.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
                 when (download) {
                     is SourceRowDownload.Saved -> Text(savedLine(download.bytes), color = if (inverted) Palette.background else Palette.accent,
@@ -136,7 +138,7 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
             }
             if (source.isPlayPending()) PendingActionSpinner(Modifier.size(22.dp), size = 22.dp, strokeWidth = 2.dp, color = foreground)
             else if (selected) Box(Modifier.size(22.dp).clip(CircleShape).background(Palette.background), contentAlignment = Alignment.Center) {
-                Icon(Lucide.Check, "Selected source", Modifier.size(14.dp), tint = Palette.text)
+                Icon(Lucide.Check, if (playing) PLAYING_MARKER else "Selected source", Modifier.size(14.dp), tint = Palette.text)
             }
             if (menu != null && pointer && enabled) {
                 val more = remember { MutableInteractionSource() }

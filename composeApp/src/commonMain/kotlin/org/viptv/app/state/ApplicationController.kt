@@ -137,6 +137,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var sourcesScrolled = false
     internal var sourcesStartPlayback = false
     internal var sourcesManualSelection = false
+    internal var playerSourcesJob: Job? = null
     internal var pairingJob: Job? = null
     internal var vodMatchesJob: Job? = null
     internal var vodMatchesRequest = 0L

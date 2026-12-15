@@ -156,7 +156,7 @@ fun ApplicationController.navigateBack() {
     when (state.backStep()) {
         BackStep.Root -> Unit
         BackStep.Sources -> backSources()
-        BackStep.Player -> closePlayer()
+        BackStep.Player -> if (state.playerSources) closePlayerSources() else closePlayer()
         BackStep.Details -> backDetails()
         BackStep.Profiles -> navigate(Screen.Profiles, record = false)
         BackStep.ManageProfiles -> stopManagingProfiles()

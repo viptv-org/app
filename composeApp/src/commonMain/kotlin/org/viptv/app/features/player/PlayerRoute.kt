@@ -123,7 +123,11 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         failure = state.playbackFailure, failedSource = state.playingSource?.failureName(),
         stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show,
         desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf, guide = guide, openGuide = openGuide,
-        liveChannel = liveChannel, liveGuides = state.liveGuides, controlsVisibleChanged = controlsVisibleChanged)
+        liveChannel = liveChannel, liveGuides = state.liveGuides, controlsVisibleChanged = controlsVisibleChanged,
+        sourcesOpen = state.playerSources, closeSources = controller::closePlayerSources,
+        sourcePicker = { org.viptv.app.features.sources.PlayerSourcePicker(state, television, tablet = phone, browser = browser,
+            choose = controller::pickPlayerSource, close = controller::closePlayerSources, retry = controller::retryPlayerSources,
+            manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) })
 }
 
 internal fun SourceCandidate.failureName(): String =

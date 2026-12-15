@@ -511,7 +511,7 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
         playTapTitle = playTap, detailFailure = null, detailRetryable = true, openFailure = null, failedOpens = emptyList()) }
 }
 
-private suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
+internal suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
     val startPlayback = sourcesStartPlayback
     var pickerHidden = reuse != null || startPlayback || automaticBestMatch(sourcesManualSelection)
     val memoryRevision = sourceMemory.revision

@@ -73,7 +73,7 @@ private fun tvQualityColumnWidth(scale: Float): Dp {
 internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Float, requester: FocusRequester?,
     enabled: Boolean, choose: (SourceCandidate) -> Unit, up: FocusRequester? = null, focusedSource: (String) -> Unit = {},
     header: String? = null, bestMatch: Boolean = false, didntStart: Boolean = false, headerMeasured: (Int) -> Unit = {},
-    details: ((SourceCandidate) -> Unit)? = null, menu: SourceRowMenuActions? = null) {
+    details: ((SourceCandidate) -> Unit)? = null, menu: SourceRowMenuActions? = null, playing: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val ink = tvRowInk(focused)
@@ -100,6 +100,8 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
                         if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(ink.badgeFill(ink.highlight), RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
                             color = ink.highlight, fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (didntStart) Text(DIDNT_START_LABEL, color = ink.danger,
+                            fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        if (playing) Text(PLAYING_MARKER, color = if (ink.focused) ink.text else ink.highlight,
                             fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                     SourceTextWindow(source.addonText(), active = focused,

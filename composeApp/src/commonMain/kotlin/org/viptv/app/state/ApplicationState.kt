@@ -180,6 +180,7 @@ data class ApplicationState(
     val downloadableSources: Map<String, String?> = emptyMap(),
     val downloadedSources: Map<String, String> = emptyMap(),
     val findingSources: Boolean = false,
+    val playerSources: Boolean = false,
     val playingSource: SourceCandidate? = null,
     val openingSource: SourceCandidate? = null,
     val pendingAction: String? = null,
