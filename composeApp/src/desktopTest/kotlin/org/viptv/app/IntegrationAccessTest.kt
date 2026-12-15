@@ -20,7 +20,8 @@ class IntegrationAccessTest {
         assertFalse(state("member", integrations = false).managesOwnIntegrations)
         assertTrue(state("owner", account = true).managesOwnIntegrations)
         assertFalse(state("owner", account = true, integrations = false).managesOwnIntegrations)
-        assertFalse(state("device", account = true, integrations = true).managesOwnIntegrations)
+        assertTrue(state("device", account = true, integrations = true).managesOwnIntegrations, "a paired session follows the server's flag")
+        assertFalse(state("device", account = true).managesOwnIntegrations, "a missing flag never promotes a paired session")
     }
 
     @Test fun profileActivationRetainsItsOwnScopedAuthorityWithoutAccountManagement() {
