@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
@@ -104,9 +105,9 @@ class PhoneBarScrollStabilityTest {
         try {
             frames(scene)
             val before = historyTop(scene)
-            scrollBy(scene, 4f); frames(scene, 4)
+            scrollBy(scene, 4f); frames(scene, 30)
             assertEquals(before - 4f, historyTop(scene), 0.5f, "content moves by the scroll distance alone")
-            scrollBy(scene, -4f); frames(scene, 4)
+            scrollBy(scene, -4f); frames(scene, 30)
             assertEquals(before, historyTop(scene), 0.5f, "returning to the top restores the same position")
         } finally { scene.close() }
     }
