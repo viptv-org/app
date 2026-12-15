@@ -7,50 +7,229 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
+import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationFailure
-import org.viptv.app.state.AddonConfigureRequest
-import org.viptv.app.state.ADDON_ORDER_TARGET
+import org.viptv.app.connection.AddonTrackingState
+import org.viptv.app.connection.AddonTrackingStatus
 import org.viptv.app.state.ADDON_CONFIGURE_FAILURE
+import org.viptv.app.state.ADDON_ORDER_TARGET
+import org.viptv.app.state.ADDON_TRACKING_FAILURE
+import org.viptv.app.state.AddonConfigureRequest
+import org.viptv.app.state.addonTrackingTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
 
+internal fun tvTrackingActionLabel(tracking: AddonTrackingStatus, pending: Boolean): String? {
+    if (!tracking.tracking || tracking.kids) return null
+    if (pending) return "Saving\u2026"
+    return when (tracking.state) {
+        AddonTrackingState.Active -> "Turn off watch activity"
+        AddonTrackingState.NotSharing -> "Allow watch activity"
+        AddonTrackingState.NeedsReconsent -> "Allow again"
+        AddonTrackingState.NativeOverlapPaused -> "Allow watch activity anyway"
+        AddonTrackingState.KidsBlocked, AddonTrackingState.ProfileDisabled, null -> null
+    }
+}
+
 // OK on a TV add-on row toggles the switch, so its other actions live on a hold.
 @Composable
-internal fun TvAddonManageDialog(addon: IntegrationConnection, enabled: Boolean, configurable: Boolean, busy: Boolean,
-    scale: Float, toggle: (Boolean) -> Unit, reconfigure: () -> Unit, remove: () -> Unit, dismiss: () -> Unit,
-    reorderable: Boolean = false, moveUp: (() -> Unit)? = null, moveDown: (() -> Unit)? = null) {
-    val stops = rememberTvDialogStops(3 + (if (reorderable) 2 else 0) + (if (configurable) 1 else 0))
+internal fun TvAddonManageDialog(
+    addon: IntegrationConnection,
+    enabled: Boolean,
+    configurable: Boolean,
+    busy: Boolean,
+    scale: Float,
+    toggle: (Boolean) -> Unit,
+    reconfigure: () -> Unit,
+    remove: () -> Unit,
+    dismiss: () -> Unit,
+    reorderable: Boolean = false,
+    moveUp: (() -> Unit)? = null,
+    moveDown: (() -> Unit)? = null,
+    tracking: AddonTrackingStatus? = null,
+    manageable: Boolean = true,
+    profileChanges: Boolean = true,
+    setTrackingConsent: ((Boolean?, Boolean?) -> Unit)? = null,
+    retryTrackingConsent: (() -> Unit)? = null,
+) {
+    val mutations = LocalPendingMutation.current
+    val trackingTarget = addonTrackingTarget(addon.id)
+    val trackingPending = mutations.isPending(trackingTarget)
+    val trackingFailure = mutations.failure(trackingTarget)
+    val activeTracking = tracking?.takeIf { it.tracking }
+    val trackingActionLabel = activeTracking
+        ?.takeIf { profileChanges && setTrackingConsent != null }
+        ?.let { tvTrackingActionLabel(it, trackingPending) }
+    val hasTrackingAction = trackingActionLabel != null
+    val hasRetryAction = activeTracking != null && trackingFailure != null && profileChanges &&
+        (retryTrackingConsent != null || setTrackingConsent != null)
+    val showToggle = profileChanges
+    val showConfigure = manageable && configurable
+    val showRemove = manageable
+
+    val stopCount = (if (showToggle) 1 else 0) +
+        (if (hasTrackingAction) 1 else 0) +
+        (if (hasRetryAction) 1 else 0) +
+        (if (reorderable) 2 else 0) +
+        (if (showConfigure) 1 else 0) +
+        (if (showRemove) 1 else 0) +
+        1
+    val stops = rememberTvDialogStops(stopCount)
+    var cursor = 0
+    val toggleStop = if (showToggle) stops[cursor++] else null
+    val trackingStop = if (hasTrackingAction) stops[cursor++] else null
+    val retryStop = if (hasRetryAction) stops[cursor++] else null
+    val upStop = if (reorderable) stops[cursor++] else null
+    val downStop = if (reorderable) stops[cursor++] else null
+    val configureStop = if (showConfigure) stops[cursor++] else null
+    val removeStop = if (showRemove) stops[cursor++] else null
+    val dismissStop = stops[cursor]
     val first = stops.first()
-    val upStop = stops.getOrNull(1).takeIf { reorderable }
-    val downStop = stops.getOrNull(2).takeIf { reorderable }
-    val configureStop = stops[stops.size - 3].takeIf { configurable }
-    val removeStop = stops[stops.size - 2]
-    val dismissStop = stops.last()
+
     LaunchedEffect(moveUp == null, moveDown == null) {
         if (moveUp == null && upStop?.focused == true) downStop?.focus()
         if (moveDown == null && downStop?.focused == true) upStop?.focus()
     }
-    TvDialogPanel(scale, "Manage ${addon.name}", stops, first, dismiss, actions = {
-        TvDialogAction(scale, if (enabled) "Disable" else "Enable", first, enabled = !busy) { toggle(!enabled) }
-        if (reorderable) {
-            TvDialogAction(scale, "Move up", upStop, enabled = moveUp != null) { moveUp?.invoke() }
-            TvDialogAction(scale, "Move down", downStop, enabled = moveDown != null) { moveDown?.invoke() }
+
+    TvDialogPanel(scale, "Manage ${addon.name}", stops, first, { if (!trackingPending) dismiss() }, actions = {
+        if (toggleStop != null) {
+            TvDialogAction(scale, if (enabled) "Disable" else "Enable", toggleStop, enabled = !busy && !trackingPending) { toggle(!enabled) }
         }
-        if (configureStop != null) TvDialogAction(scale, "Reconfigure", configureStop, enabled = !busy) { reconfigure() }
-        TvDialogAction(scale, "Remove add-on", removeStop, danger = true, enabled = !busy) { remove() }
-        TvDialogAction(scale, "Cancel", dismissStop, enabled = true) { dismiss() }
+        if (trackingStop != null && trackingActionLabel != null && activeTracking != null) {
+            TvDialogAction(scale, trackingActionLabel, trackingStop, enabled = !busy && !trackingPending) {
+                when (activeTracking.state) {
+                    AddonTrackingState.Active -> {
+                        if (activeTracking.overlap.linked) setTrackingConsent?.invoke(null, false)
+                        else setTrackingConsent?.invoke(false, null)
+                    }
+                    AddonTrackingState.NotSharing -> setTrackingConsent?.invoke(true, null)
+                    AddonTrackingState.NeedsReconsent -> setTrackingConsent?.invoke(true, if (activeTracking.overlap.linked) true else null)
+                    AddonTrackingState.NativeOverlapPaused -> setTrackingConsent?.invoke(true, true)
+                    else -> Unit
+                }
+            }
+        }
+        if (retryStop != null) {
+            TvDialogAction(scale, "Try again", retryStop, enabled = !busy && !trackingPending) {
+                retryTrackingConsent?.invoke() ?: mutations.retry(trackingTarget)
+            }
+        }
+        if (reorderable) {
+            TvDialogAction(scale, "Move up", upStop, enabled = moveUp != null && !trackingPending) { moveUp?.invoke() }
+            TvDialogAction(scale, "Move down", downStop, enabled = moveDown != null && !trackingPending) { moveDown?.invoke() }
+        }
+        if (configureStop != null) TvDialogAction(scale, "Reconfigure", configureStop, enabled = !busy && !trackingPending) { reconfigure() }
+        if (removeStop != null) TvDialogAction(scale, "Remove add-on", removeStop, danger = true, enabled = !busy && !trackingPending) { remove() }
+        TvDialogAction(scale, "Cancel", dismissStop, enabled = !trackingPending) { dismiss() }
     }) {
-        Text(addon.providesSummary().ifBlank { "This add-on is installed for this account." },
-            color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
+        Text(
+            addon.providesSummary().ifBlank { "This add-on is installed for this account." },
+            color = Palette.secondary,
+            fontSize = (26 * scale).sp,
+            lineHeight = (38 * scale).sp,
+        )
+        if (activeTracking != null) {
+            Spacer(Modifier.height((20 * scale).dp))
+            Text(
+                WATCH_ACTIVITY_HEADING,
+                Modifier.semantics { heading() },
+                color = Palette.text,
+                fontSize = (26 * scale).sp,
+                lineHeight = (32 * scale).sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height((10 * scale).dp))
+            AddonTrackingBadge(activeTracking, television = true, scale = scale)
+            Spacer(Modifier.height((12 * scale).dp))
+            when {
+                activeTracking.kids || activeTracking.state == AddonTrackingState.KidsBlocked -> {
+                    Text(
+                        WATCH_ACTIVITY_KIDS_NOTE,
+                        color = Palette.secondary,
+                        fontSize = (22 * scale).sp,
+                        lineHeight = (32 * scale).sp,
+                    )
+                }
+                activeTracking.state == AddonTrackingState.NeedsReconsent -> {
+                    Text(
+                        if (activeTracking.newlyAddedTracking) WATCH_ACTIVITY_UPGRADE_NEW else WATCH_ACTIVITY_UPGRADE_EXPANDED,
+                        color = Palette.secondary,
+                        fontSize = (22 * scale).sp,
+                        lineHeight = (32 * scale).sp,
+                    )
+                    if (activeTracking.overlap.linked) {
+                        Spacer(Modifier.height((10 * scale).dp))
+                        TvOverlapWarningCopy(activeTracking.providerLabel, scale)
+                    }
+                }
+                activeTracking.overlap.linked && !activeTracking.overlap.optIn -> {
+                    TvOverlapWarningCopy(activeTracking.providerLabel, scale)
+                }
+                activeTracking.overlap.linked && activeTracking.overlap.optIn -> {
+                    Text(
+                        watchActivityOverlapActiveReminder(activeTracking.providerLabel),
+                        color = Palette.secondary,
+                        fontSize = (22 * scale).sp,
+                        lineHeight = (32 * scale).sp,
+                    )
+                }
+                else -> {
+                    Text(
+                        watchActivityDetailsNote(addon.name),
+                        color = Palette.secondary,
+                        fontSize = (22 * scale).sp,
+                        lineHeight = (32 * scale).sp,
+                    )
+                }
+            }
+            if (trackingFailure != null) {
+                Spacer(Modifier.height((12 * scale).dp))
+                Text(
+                    ADDON_TRACKING_FAILURE,
+                    Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                    color = Palette.danger,
+                    fontSize = (22 * scale).sp,
+                    lineHeight = (30 * scale).sp,
+                )
+            }
+        }
         MutationFailure(ADDON_ORDER_TARGET, Modifier.padding(top = (16 * scale).dp), scale = scale * 1.7f, retry = false)
+    }
+}
+
+@Composable
+internal fun TvOverlapWarningCopy(provider: String, scale: Float) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape((14 * scale).dp))
+            .padding((18 * scale).dp),
+        verticalArrangement = Arrangement.spacedBy((8 * scale).dp),
+    ) {
+        Text(
+            watchActivityOverlapTitle(provider),
+            color = Palette.text,
+            fontSize = (22 * scale).sp,
+            lineHeight = (30 * scale).sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            watchActivityOverlapBody(provider),
+            color = Palette.secondary,
+            fontSize = (20 * scale).sp,
+            lineHeight = (28 * scale).sp,
+        )
     }
 }
 
@@ -62,7 +241,7 @@ internal fun TvAddonRemoveDialog(addon: IntegrationConnection, local: Boolean, b
     val removeStop = stops.last()
     TvDialogPanel(scale, "Remove ${addon.name}?", stops, dismissStop, dismiss, actions = {
         TvDialogAction(scale, "Cancel", dismissStop, enabled = !busy) { dismiss() }
-        TvDialogAction(scale, if (pending) "Removing…" else "Remove", removeStop, danger = true, enabled = !pending) { confirm() }
+        TvDialogAction(scale, if (pending) "Removing\u2026" else "Remove", removeStop, danger = true, enabled = !pending) { confirm() }
     }) {
         Text(if (local) "Its catalogs leave this device." else "This removes the add-on from this account and its profiles.",
             color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
@@ -80,10 +259,10 @@ internal fun TvAddonConfigureDialog(request: AddonConfigureRequest, scale: Float
         TvDialogAction(scale, "Close", closeStop) { dismiss() }
     }) {
         if (link == null) {
-            Text(request.failure ?: "Getting the configure link…", color = if (request.failure != null) Palette.danger else Palette.secondary,
+            Text(request.failure ?: "Getting the configure link\u2026", color = if (request.failure != null) Palette.danger else Palette.secondary,
                 fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
         } else {
-            Text("Scan this code with a phone or computer camera to change ${request.name}’s settings.",
+            Text("Scan this code with a phone or computer camera to change ${request.name}\u2019s settings.",
                 color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
             Spacer(Modifier.height((28 * scale).dp))
             Box(Modifier.size((400 * scale).dp).background(Color.White, RoundedCornerShape((20 * scale).dp)), contentAlignment = Alignment.Center) {

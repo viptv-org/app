@@ -234,6 +234,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         reorderAddons = if (state.addonsReorderable) controller::reorderAddons else null,
         addonsLoaded = state.addonsLoaded,
         addonLogos = state.addonLogos,
+        addonTracking = state.addonTracking,
+        previewAddon = if (!state.localMode) controller::previewAddon else null,
+        installWithConsent = controller::installAddon,
+        setTrackingConsent = if (!state.localMode) controller::setAddonTrackingConsent else null,
+        retryTrackingConsent = { addonId -> controller.retryMutation(addonTrackingTarget(addonId)) },
         stremioImport = if (stremioImportAvailable(state, television, desktop)) ({ compact, back, manageAddons ->
             StremioImportRoute(state, controller, compact, if (compact) back else null, manageAddons) }) else null,
         serverAddress = controller.connection?.accountDashboardUrl,

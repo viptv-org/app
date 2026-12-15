@@ -155,6 +155,9 @@ internal fun StremioImportScreen(session: StremioImportSession?, profileName: St
                 }
                 add("addon-notes") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (addons.addons.any { it.tracking }) {
+                            ImportNote("Watch-activity add-ons are imported with sharing off for every profile. You can allow them per profile in Settings \u203a Add-ons.")
+                        }
                         ImportNote("Selected new add-ons are account-wide, not limited to this profile. Their private configuration is encrypted and is never shown here. Nothing is added until final confirmation.")
                         ImportNote("Continuing without add-ons only limits this import; add-ons already in your account are never removed.")
                     }
@@ -184,7 +187,14 @@ internal fun StremioImportScreen(session: StremioImportSession?, profileName: St
                 val current = minOf(query.page, pages - 1)
                 add("heading") { StageHeading(heading, "Review items") }
                 add("summary") { StremioSummary(state.chosenCounts.orEmpty(), stremioPreviewLabels) }
-                add("addons-to-add") { Text("New add-ons to register for your account: ${review.addonsToAdd}", fontSize = 14.sp) }
+                add("addons-to-add") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("New add-ons to register for your account: ${review.addonsToAdd}", fontSize = 14.sp)
+                        if (review.addonsTracking > 0) {
+                            ImportNote("Watch-activity add-ons start off for every profile until you allow them in Settings \u203a Add-ons.")
+                        }
+                    }
+                }
                 add("review-note") {
                     ImportNote("Newer or equal VIPTV activity and manual corrections are preserved. Verified watched marks are added without inventing episode watch dates or changing active resumes. Completion-only entries do not populate Continue Watching. Likes/loves are not imported.")
                 }
@@ -222,6 +232,9 @@ internal fun StremioImportScreen(session: StremioImportSession?, profileName: St
                             chosen.forEach { Text("• ${it.name}" + if (it.status == "existing") " (already configured)" else "", fontSize = 14.sp) }
                         } else ImportNote("No add-ons chosen. Add-ons already in your account stay as they are.")
                         if (review.addonsToAdd > 0) Text("Selected new add-ons are added to your account only when you confirm.", fontSize = 14.sp)
+                        if (review.addonsTracking > 0 || chosen.any { it.tracking }) {
+                            ImportNote("Imported watch-activity add-ons stay off for every profile until you allow them in Settings \u203a Add-ons.")
+                        }
                         if (state.selectionLocked) ImportNote("This selection is locked while its result is being confirmed. Retrying uses the same items.")
                     }
                 }
