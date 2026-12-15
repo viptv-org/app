@@ -273,6 +273,23 @@ class LiveControllerTest {
         } finally { f.close() }
     }
 
+    @Test fun aBatchedGuideArrivingBeforeTheSelectionDebounceSkipsThePerChannelRequest() = runTest {
+        val paths = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            paths += request.url.encodedPath
+            if (request.url.encodedPath.endsWith("/guides")) """{"guides":[${guide("one")}]}""" else guide("one")
+        }
+        try {
+            f.controller.showLiveGuide("one")
+            f.controller.loadLiveGuides(listOf("one"))
+            runCurrent()
+            assertEquals(listOf("/api/profiles/1/live/guides"), paths.toList(), "the batch answers the selected channel")
+            assertEquals(Availability.AVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            advanceTimeBy(kotlin.time.Duration.parse("251ms")); advanceUntilIdle()
+            assertEquals(listOf("/api/profiles/1/live/guides"), paths.toList(), "the selection debounce does not follow up with a per-channel request")
+        } finally { f.close() }
+    }
+
     @Test fun visibleRowsLoadTheirGuidesInOneBatchAndFreshGuidesAreNotAskedAgain() = runTest {
         val bodies = EngineRequests<String>()
         val f = Fixture(this, testScheduler) { request ->

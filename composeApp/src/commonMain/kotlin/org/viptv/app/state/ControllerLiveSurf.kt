@@ -62,6 +62,7 @@ internal fun ApplicationController.tuneLive(target: LiveSurfChannel) {
     if (mutable.value.screen != Screen.Player) return
     val profile = mutable.value.selectedProfile ?: return
     if (mutable.value.sourceTitle == target.channel.card && mutable.value.playback != null) return
+    cancelLiveRecovery()
     sourceMemory.rememberChannel(profile, target.id)
     run {
         val sources = try { local?.liveSources(profile, target.id) ?: requireNotNull(connection).liveSources(profile, target.id) }

@@ -109,13 +109,16 @@ class LiveRecoveryTest {
         val first = play(controller)
         fail(controller, first, PlaybackErrorDetail("ERROR_CODE_IO_BAD_HTTP_STATUS", 404, "cause=InvalidResponseCodeException"))
         assertNull(controller.state.value.playbackFailure, "A live failure waits on the last frame instead of the failure page")
+        assertTrue(controller.state.value.liveReconnecting)
         assertSame(first, controller.state.value.playback)
         assertEquals(listOf("open:1"), server.requests)
         advanceTimeBy(liveRecoveryDelaysMillis.first() + 1); runCurrent()
         assertEquals(listOf("open:1", "close:lease-1", "open:2"), server.requests, "The old session closes before the new one opens")
+        assertTrue(controller.state.value.liveReconnecting, "Reconnecting stays up until the recovered stream presents a frame")
         val second = present(controller)
         assertNotSame(first, second)
         assertNull(controller.state.value.playbackFailure)
+        assertFalse(controller.state.value.liveReconnecting)
         val record = server.failures.single()
         assertEquals("renderer", record.getValue("cause").jsonPrimitive.content)
         assertEquals("ERROR_CODE_IO_BAD_HTTP_STATUS", record.getValue("operation").jsonPrimitive.content)
@@ -182,17 +185,91 @@ class LiveRecoveryTest {
         controller.closePlayer()
     }
 
+    @Test fun aFailedFirstOpenEntersRecoveryBackoffAndSucceedsOnRetry() = runTest {
+        val server = Server().apply { openStatus = HttpStatusCode.BadGateway }
+        val controller = controller(server)
+        controller.livePlaybackChannel = "news"
+        controller.playSource(news); runCurrent()
+        assertEquals(Screen.Player, controller.state.value.screen)
+        assertTrue(controller.state.value.liveReconnecting)
+        assertNull(controller.state.value.playbackFailure)
+        assertEquals(1, controller.liveRecovery?.attempts)
+        assertEquals(0, server.opens)
+        advanceTimeBy(liveRecoveryDelaysMillis[0] + 1); runCurrent()
+        assertTrue(controller.state.value.liveReconnecting)
+        assertEquals(2, controller.liveRecovery?.attempts)
+        server.openStatus = HttpStatusCode.OK
+        advanceTimeBy(liveRecoveryDelaysMillis[1] + 1); runCurrent()
+        assertEquals(1, server.opens)
+        assertTrue(controller.state.value.liveReconnecting)
+        present(controller)
+        assertNull(controller.liveRecovery)
+        assertFalse(controller.state.value.liveReconnecting)
+        assertNull(controller.state.value.playbackFailure)
+        controller.closePlayer()
+    }
+
+    @Test fun permanentOpenFailuresSkipLiveRecoveryBackoff() = runTest {
+        for (status in listOf(HttpStatusCode.Forbidden, HttpStatusCode.NotFound, HttpStatusCode.NotAcceptable)) {
+            val server = Server().apply { openStatus = status }
+            val controller = controller(server)
+            controller.livePlaybackChannel = "news"
+            controller.playSource(news); runCurrent()
+            assertNull(controller.liveRecovery, "status $status must not enter backoff")
+            assertFalse(controller.state.value.liveReconnecting, "status $status must not show reconnecting")
+            assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure, "status $status fails immediately")
+            advanceTimeBy(60_000); runCurrent()
+            assertEquals(0, server.opens)
+            controller.closePlayer()
+        }
+    }
+
     @Test fun healthyPlaybackEarnsAFreshSetOfRetries() = runTest {
         val server = Server()
         val controller = controller(server)
         fail(controller, play(controller))
+        assertTrue(controller.state.value.liveReconnecting)
         advanceTimeBy(liveRecoveryDelaysMillis[0] + 1); runCurrent()
-        val input = present(controller)
-        assertNotNull(controller.liveRecovery)
-        advanceTimeBy(LIVE_RECOVERY_HEALTHY_MILLIS)
-        controller.observePlaybackFor(input, PlayerFact.Progress(42_000, null)); runCurrent()
+        present(controller)
         assertNull(controller.liveRecovery)
+        assertFalse(controller.state.value.liveReconnecting)
         controller.closePlayer()
+    }
+
+    @Test fun aFlakyChannelDroppingEvery20SecondsResetsItsRetryBudgetOnEachFrame() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        var input = play(controller)
+        repeat(liveRecoveryDelaysMillis.size + 3) { drop ->
+            advanceTimeBy(20_000); runCurrent()
+            fail(controller, input)
+            assertEquals(1, controller.liveRecovery?.attempts, "drop #$drop starts from a fresh budget")
+            assertTrue(controller.state.value.liveReconnecting)
+            assertNull(controller.state.value.playbackFailure)
+            advanceTimeBy(liveRecoveryDelaysMillis[0] + 1); runCurrent()
+            input = present(controller)
+            assertNull(controller.liveRecovery)
+            assertFalse(controller.state.value.liveReconnecting)
+        }
+        assertEquals(1 + liveRecoveryDelaysMillis.size + 3, server.opens)
+        assertNull(controller.state.value.playbackFailure)
+        controller.closePlayer()
+    }
+
+    @Test fun navigatingBackDuringFirstOpenRecoveryAbortsAndDoesNotLeakRetries() = runTest {
+        val server = Server().apply { openStatus = HttpStatusCode.BadGateway }
+        val controller = controller(server)
+        controller.livePlaybackChannel = "news"
+        controller.playSource(news); runCurrent()
+        assertEquals(Screen.Player, controller.state.value.screen)
+        assertTrue(controller.state.value.liveReconnecting)
+        controller.navigateBack(); runCurrent()
+        assertEquals(Screen.Sources, controller.state.value.screen)
+        assertNull(controller.liveRecovery)
+        assertFalse(controller.state.value.liveReconnecting)
+        server.openStatus = HttpStatusCode.OK
+        advanceTimeBy(120_000); runCurrent()
+        assertEquals(0, server.opens, "No retry runs after Back")
     }
 
     @Test fun aChannelSwitchClosesTheOldSessionFirst() = runTest {

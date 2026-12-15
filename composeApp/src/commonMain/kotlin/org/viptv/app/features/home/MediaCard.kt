@@ -52,6 +52,7 @@ import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ArtFailure
 import org.viptv.app.components.ArtWatchedBadge
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.HoverFill
 import org.viptv.app.components.pointerHovered
@@ -65,6 +66,8 @@ import org.viptv.app.components.caughtUpNextCaption
 import org.viptv.app.components.LocalNextEpisodes
 import org.viptv.app.components.Motion
 import org.viptv.app.components.MutationFailure
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.resumableFraction
 import org.viptv.app.state.saveTarget
 import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.components.PendingActionSpinner
@@ -75,7 +78,6 @@ import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.isKeyboardFocusVisible
 import org.viptv.app.components.observeKeyboardFocusVisibility
 import org.viptv.app.components.newEpisodesDescription
-import org.viptv.app.components.isWatched
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.holdMenu
 import org.viptv.app.components.secondaryClickMenu
@@ -147,7 +149,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                 val spoken = newEpisodesDescription(chip)
                 ClampedText(chip, Modifier.padding(horizontal = 6.dp, vertical = 3.dp).semantics { contentDescription = spoken }, color = Palette.background, fontSize = (10 * labelScale.coerceAtLeast(1f)).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             } }
-            if (card.isWatched()) {
+            if (card.isFinished()) {
                 if (watchedBadgeSize != null) WatchedBadge(watchedBadgeSize, Modifier.align(Alignment.TopEnd))
                 else ArtWatchedBadge(Modifier.matchParentSize())
             }
@@ -165,7 +167,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                     Icon(Lucide.Ellipsis, "More actions", Modifier.size(20.dp), tint = Palette.text)
                 }
             }
-            card.progress?.let { progress ->
+            card.resumableFraction()?.let { progress ->
                 val p = progress.toFloat().coerceIn(0f, 1f)
                 Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).height(4.dp).drawBehind {
                     val bar = size.height
@@ -187,9 +189,9 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
             val title = remember(card.title, searchQuery) {
                 searchQuery?.takeIf { it.isNotBlank() }?.let { searchMatchHighlight(card.title, it) } ?: AnnotatedString(card.title)
             }
-            Text(title, Modifier.fillMaxWidth().then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            Text(title, Modifier.fillMaxWidth().allowsTruncation("media title under fixed-width card").then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp, fontWeight = FontWeight.Medium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
-            (card.subtitle ?: caughtUp)?.let { Text(it, fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.allowsTruncation("media subtitle under fixed-width card"), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             nextCaption?.let { Text(it, fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
             MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 6.dp), scale = labelScale.coerceAtLeast(1f), retry = !television)

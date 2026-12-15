@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.LocalReducedMotion
 
 private const val TEXT_WINDOW_LINES = 2
@@ -52,7 +53,7 @@ internal fun SourceTextWindow(text: String?, active: Boolean, style: TextStyle, 
         if (text.isNullOrEmpty()) return@Box
         if (scrolling) Text(text, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
             .offset { IntOffset(0, -sourceTextScroll(elapsed.value, maxScroll, linePx).toInt()) }, style = style, maxLines = Int.MAX_VALUE)
-        else Text(text, Modifier.fillMaxWidth(), style = style, maxLines = TEXT_WINDOW_LINES, overflow = TextOverflow.Ellipsis)
+        else Text(text, Modifier.fillMaxWidth().allowsTruncation("source release text scrolls on focus"), style = style, maxLines = TEXT_WINDOW_LINES, overflow = TextOverflow.Ellipsis)
     }
 }
 
