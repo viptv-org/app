@@ -15,11 +15,11 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.WATCHED_BADGE
-import org.viptv.app.components.isWatched
+import org.viptv.app.state.isFinished
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
-internal fun Card.watchedEpisode(): Boolean = isWatched()
+internal fun Card.watchedEpisode(): Boolean = isFinished()
 
 internal fun Card.episodeArtLabel(): String? =
     badges.firstOrNull { !it.equals("Simkl", true) && !it.equals(WATCHED_BADGE, true) }
