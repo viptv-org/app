@@ -1,5 +1,6 @@
 package org.viptv.app.features.sources
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
@@ -104,7 +105,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     val failure = openFailure?.takeIf { shown -> sources.any { it.id == shown.sourceId } }
     val tryAnother = failure?.let { nextSourceAfter(rows, it.sourceId, failed) }?.let { next -> { if (!busy) choose(next) } }
     val heading = if (forDownload) CHOOSE_DOWNLOAD_SOURCE else "Choose a source"
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState()
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) scrolled()

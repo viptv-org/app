@@ -1,5 +1,6 @@
 package org.viptv.app.features.browse
 
+import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import org.viptv.app.connection.cardLookupKey
 import androidx.compose.animation.AnimatedVisibility
@@ -88,7 +89,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
             failures = failures, manageAddons = manageAddons, showType = screen == Screen.Discover, screen = screen)
         return
     }
-    val grid = rememberLazyGridState()
+    val grid = rememberPageGridState()
     val entrance = rememberListEntrance(cards.isNotEmpty())
     val restore = rememberPageRestore("browse")
     val anchored = restore.anchor(cards.size) { cardLookupKey(cards[it]) }

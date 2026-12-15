@@ -26,7 +26,7 @@ internal fun SoftArtwork(url: String?, modifier: Modifier, radius: Dp, opacity: 
             // Apply opacity to the composed quarter-size dissolve, not each bitmap, which brightens overlapping images.
             compositingStrategy = CompositingStrategy.Auto
         }
-        if (preBlurred != null) BufferedArtwork(preBlurred, base)
-        else BufferedArtwork(url, base.blur(radius / 4))
+        if (preBlurred != null) BufferedArtwork(preBlurred, base, priority = org.viptv.app.images.ImagePriority.Visible)
+        else BufferedArtwork(url, base.blur(radius / 4), priority = org.viptv.app.images.ImagePriority.Visible)
     }
 }

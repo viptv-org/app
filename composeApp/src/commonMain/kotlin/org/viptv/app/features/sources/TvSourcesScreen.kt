@@ -1,5 +1,6 @@
 package org.viptv.app.features.sources
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -71,7 +72,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
             var detailsRow by remember { mutableStateOf<FocusRequester?>(null) }
             var navigated by remember { mutableStateOf(false) }
             val headerHeight = remember { SourceHeaderHeight() }
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val listState = rememberPageListState()
             val emptyScroll = rememberScrollState()
             val filterFocus = remember { FocusRequester() }
             var quality by remember { mutableStateOf<String?>(null) }

@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -26,7 +27,7 @@ internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, n
     householdPin: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null, password: (() -> Unit)? = null, deleteAccount: (() -> Unit)? = null,
     passkeys: (() -> Unit)? = null, profilePage: (() -> Unit)? = null, linkedServices: (() -> Unit)? = null, gateways: (() -> Unit)? = null,
     vodMatches: (() -> Unit)? = null, downloads: (() -> Unit)? = null, watchOnTv: Boolean = false, watchOnTvValue: String = "Off", openWatchOnTv: (() -> Unit)? = null,
-    listState: LazyListState = rememberLazyListState()) {
+    listState: LazyListState = rememberPageListState()) {
     val available = availableRows(parental != null, stremioImport != null, preferences != null, account != null,
         devices != null, addDevice != null, information = information != null,
         householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,

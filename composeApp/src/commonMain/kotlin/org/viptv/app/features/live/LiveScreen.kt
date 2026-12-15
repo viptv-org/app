@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -92,7 +93,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
             selected = visible.find { it.id == selected?.id && it.connectionId == selected?.connectionId } ?: visible.firstOrNull()
             selectedProgram = selected?.programs?.find { it.id == selectedProgram?.id } ?: selected?.current(now)
         }
-        val channelList = rememberLazyListState()
+        val channelList = rememberPageListState()
         val anchored = restore.anchor(visible.size) { visible[it].key() }
         AutomaticPage(visible.size, busy, more) { channelList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
         val firstVisible by remember { derivedStateOf { channelList.firstVisibleItemIndex } }

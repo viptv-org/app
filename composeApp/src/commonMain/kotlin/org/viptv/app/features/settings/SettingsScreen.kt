@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.rememberPageListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -89,7 +90,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     val section = current.section
     val show: (SettingsPage) -> Unit = pageChanged ?: { localPage = it }
     var leaving by remember { mutableStateOf(initialLeave) }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = rememberPageListState()
     var addonsRequestedOnce by remember { mutableStateOf(false) }
     LaunchedEffect(section) { accountAccessRequested?.invoke() }
     LaunchedEffect(Unit) { addonsRequested?.invoke(); addonsRequestedOnce = true }

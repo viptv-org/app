@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.rememberPageListState
 import androidx.compose.ui.text.style.TextOverflow
 
 import org.viptv.app.components.LiveRed
@@ -47,7 +48,7 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
     restore: PageRestoreState = rememberPageRestore("live"), pageError: String? = null,
     guidesWanted: (List<LiveChannel>) -> Unit = {}, chooseSources: ((LiveChannel) -> Unit)? = null,
     selectedChannelKey: String? = null, selectedProgramId: String? = null) {
-    val rows = rememberLazyListState()
+    val rows = rememberPageListState()
     val entrance = rememberListEntrance(channels.isNotEmpty())
     AutomaticPage(channels.size, busy, more) { rows.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     val anchored = restore.landing(channels.size) { channels[it].key() }

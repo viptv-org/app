@@ -15,19 +15,21 @@ import androidx.compose.ui.layout.ContentScale
 import coil3.compose.*
 import coil3.request.ImageRequest
 import org.viptv.app.components.motionSpec
+import org.viptv.app.images.ImagePriority
+import org.viptv.app.images.priority
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 
 internal data class LoadedArtwork(val url: String, val painter: Painter)
 
 @Composable
-internal fun BufferedArtwork(url: String?, modifier: Modifier, alignment: Alignment = Alignment.Center, onReady: (String?) -> Unit = {}, onError: (String, Throwable?) -> Unit = { _, _ -> }) {
+internal fun BufferedArtwork(url: String?, modifier: Modifier, alignment: Alignment = Alignment.Center, priority: ImagePriority = ImagePriority.Hero, onReady: (String?) -> Unit = {}, onError: (String, Throwable?) -> Unit = { _, _ -> }) {
     if (!org.viptv.app.components.LocalTvFocusAnchoring.current) {
-        LegacyBufferedArtwork(url, modifier, alignment, onReady, onError)
+        LegacyBufferedArtwork(url, modifier, alignment, priority, onReady, onError)
         return
     }
     val size = rememberConstraintsSizeResolver()
-    val incoming = rememberAsyncImagePainter(ImageRequest.Builder(LocalPlatformContext.current).data(url).size(size).build(), contentScale = ContentScale.Crop)
+    val incoming = rememberAsyncImagePainter(ImageRequest.Builder(LocalPlatformContext.current).data(url).size(size).priority(priority).build(), contentScale = ContentScale.Crop)
     val status by incoming.state.collectAsState()
     LaunchedEffect(url, status) {
         val error = status as? AsyncImagePainter.State.Error
@@ -71,9 +73,9 @@ internal fun ArtworkDissolve(ready: LoadedArtwork?, modifier: Modifier, alignmen
 }
 
 @Composable
-private fun LegacyBufferedArtwork(url: String?, modifier: Modifier, alignment: Alignment = Alignment.Center, onReady: (String?) -> Unit = {}, onError: (String, Throwable?) -> Unit = { _, _ -> }) {
+private fun LegacyBufferedArtwork(url: String?, modifier: Modifier, alignment: Alignment, priority: ImagePriority, onReady: (String?) -> Unit = {}, onError: (String, Throwable?) -> Unit = { _, _ -> }) {
     val size = rememberConstraintsSizeResolver()
-    val incoming = rememberAsyncImagePainter(ImageRequest.Builder(LocalPlatformContext.current).data(url).size(size).build(), contentScale = ContentScale.Crop)
+    val incoming = rememberAsyncImagePainter(ImageRequest.Builder(LocalPlatformContext.current).data(url).size(size).priority(priority).build(), contentScale = ContentScale.Crop)
     val status by incoming.state.collectAsState()
     var shown by remember { mutableStateOf<LoadedArtwork?>(null) }
     var outgoing by remember { mutableStateOf<LoadedArtwork?>(null) }
