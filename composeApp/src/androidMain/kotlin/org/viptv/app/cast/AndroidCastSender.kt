@@ -196,7 +196,7 @@ internal class AndroidCastSender(private val context: Context, private var appId
 
     private fun session(): CastSession? = cast?.sessionManager?.currentCastSession
 
-    private fun device(session: CastSession) = CastDevice(session.castDevice?.friendlyName ?: "TV")
+    private fun device(session: CastSession) = castReceiver(session.castDevice?.friendlyName)
 
     private fun connecting(session: CastSession) { linkState.value = CastLink.Connecting(device(session)) }
 

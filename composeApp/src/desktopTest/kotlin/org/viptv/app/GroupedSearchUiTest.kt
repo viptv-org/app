@@ -346,6 +346,31 @@ class GroupedSearchUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun catalogSearchRowsDrawMoviesAndSeriesHeadings() {
+        val movie = Card(MediaIdentity("sev-movie", "movie", emptyList()), provider_id = "addon:1", title = "Movie result", badges = emptyList())
+        val series = Card(MediaIdentity("sev-series", "series", emptyList()), provider_id = "addon:1", title = "Series result", badges = emptyList())
+        val rows = listOf(
+            SearchResultRow("addon:1:movie:popular", "Popular Movies", "stremio", addon_id = 1, cards = listOf(movie)),
+            SearchResultRow("addon:1:series:popular", "Popular Series", "stremio", addon_id = 1, cards = listOf(series)),
+        )
+        val scene = ImageComposeScene(390, 844, Density(1f)) {
+            ViptvTheme {
+                Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                    SearchScreen("sev", emptyList(), emptyList(), false, null, false, {}, {},
+                        editQuery = {}, searchRows = rows)
+                }
+            }
+        }
+        try {
+            frames(scene, 0)
+            val texts = nodes(scene).map(::text)
+            assertTrue(texts.any { it == "Movies" }, "Movies heading is drawn: $texts")
+            assertTrue(texts.any { it == "Series" }, "Series heading is drawn: $texts")
+            assertFalse(texts.any { it == "Popular Movies" })
+            assertFalse(texts.any { it == "Popular Series" })
+        } finally { scene.close() }
+    }
+
     private fun frames(scene: ImageComposeScene, start: Int) = repeat(20) {
         scene.render((start + it) * 16_666_667L).close()
     }

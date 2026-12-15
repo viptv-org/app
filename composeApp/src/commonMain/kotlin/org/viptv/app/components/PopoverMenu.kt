@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -26,6 +27,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
@@ -78,9 +80,17 @@ internal fun PopoverMenu(
         popupPositionProvider = remember(density, beside) { PopoverMenuPosition(density, beside) },
         properties = PopupProperties(focusable = expanded)) {
         CompositionLocalProvider(LocalMenuMetrics provides metrics) {
+        val menuFocus = LocalFocusManager.current
         Column(modifier.width(width?.times(scale) ?: metrics.width)
             .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && (event.key == Key.Escape || event.key == Key.Back)) { onDismissRequest(); true } else false
+                if (!expanded || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.Back, Key.Escape -> { onDismissRequest(); true }
+                    Key.DirectionDown -> if (television) { menuFocus.moveFocus(FocusDirection.Down); true } else false
+                    Key.DirectionUp -> if (television) { menuFocus.moveFocus(FocusDirection.Up); true } else false
+                    Key.DirectionLeft, Key.DirectionRight -> television
+                    else -> false
+                }
             }
             .graphicsLayer {
                 alpha = motion.progress

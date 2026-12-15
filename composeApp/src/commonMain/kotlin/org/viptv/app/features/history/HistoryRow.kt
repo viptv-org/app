@@ -30,6 +30,7 @@ import org.viptv.app.features.settings.rememberTvDialogStop
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.artworkBesideText
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -51,7 +52,7 @@ internal fun HistoryRow(display: HistoryDisplay, phone: Boolean, open: (Card) ->
                 color = Palette.accent, trackColor = Palette.raised)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(card.title, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+            Text(card.title, Modifier.allowsTruncation("media title in watch history row"), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis)
             Text(display.watchStateLine(), fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -189,7 +189,7 @@ internal actual fun CredentialForm(
             form.onsubmit = { event ->
                 event.preventDefault()
                 if (storePasswordOnSuccess) {
-                    val username = nodes.inputs.firstOrNull { it.getAttribute("autocomplete") == autocompleteUsername }?.value
+                    val username = nodes.inputs.firstOrNull { it.getAttribute("autocomplete")?.split(' ')?.firstOrNull() == autocompleteUsername }?.value
                     val password = nodes.inputs.firstOrNull { it.getAttribute("autocomplete") == autocompleteCurrentPassword }?.value
                     if (username != null && password != null) pendingStore = username to password
                 }

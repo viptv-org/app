@@ -28,6 +28,8 @@ private val ADDON_SIZE = Regex("""💾\s*([0-9][0-9.,]*\s*(?:[KMGT]i?B))""", Reg
 internal fun SourceCandidate.sizeLabel(): String? = presentation?.size_bytes?.let(::sizeFromBytes)
     ?: ADDON_SIZE.find(detail.orEmpty())?.groupValues?.get(1)?.replace(',', '.')?.trim()?.takeIf(String::isNotEmpty)
 
+internal fun SourceCandidate.rowSizeLabel(): String? = sizeLabel()?.takeUnless { ADDON_SIZE.containsMatchIn(detail.orEmpty()) }
+
 internal fun sizeFromBytes(bytes: Long): String =
     if (bytes >= 1_073_741_824) "${(bytes / 107_374_182L) / 10.0} GB" else "${bytes / 1_048_576} MB"
 

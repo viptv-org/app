@@ -44,7 +44,6 @@ import org.viptv.app.components.TvMediaBadge
 import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.components.caughtUpNextCaption
 import org.viptv.app.components.WatchedBadge
-import org.viptv.app.components.isWatched
 import org.viptv.app.components.isCaughtUp
 import org.viptv.app.components.isCapabilityBadge
 import org.viptv.app.components.isNewEpisodesBadge
@@ -53,11 +52,14 @@ import org.viptv.app.components.newEpisodesDescription
 import org.viptv.app.components.metadataParts
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.resumableFraction
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.NextEpisode
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -123,7 +125,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (states.watched) WatchedBadge(34.dp * scale, Modifier.align(Alignment.TopEnd), description = null)
-            card.progress?.let {
+            card.resumableFraction()?.let {
                 TvWatchProgress(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(start = 3.dp * scale, end = 3.dp * scale, bottom = 3.dp * scale).height(5.dp * scale), scale)
             }
@@ -169,7 +171,7 @@ private data class TvCardStates(
         fun of(card: Card, nextEpisode: NextEpisode?, includeRating: Boolean): TvCardStates {
             val badges = card.badges.filter { !it.equals("Simkl", true) }
             val lower = badges.map { it.lowercase() }
-            val watched = card.isWatched()
+            val watched = card.isFinished()
             val live = card.identity.kind.equals("channel", true) || card.identity.kind.equals("tv", true) ||
                 "live" in lower
             val newEpisode = card.newEpisodesBadge()
@@ -218,7 +220,7 @@ private fun cardDescription(card: Card, states: TvCardStates): String = buildStr
     if (states.watched) append(", ").append(WATCHED_BADGE)
     states.metaLabel?.let { append(", ").append(it) }
     states.certification?.let { append(", rated ").append(it) }
-    card.progress?.takeIf { it.isFinite() }?.let { append(", ").append(((it.toFloat().coerceIn(0f, 1f)) * 100).toInt()).append("% watched") }
+    card.resumableFraction()?.let { append(", ").append(((it.toFloat().coerceIn(0f, 1f)) * 100).toInt()).append("% watched") }
 }
 
 @Composable
@@ -261,7 +263,7 @@ private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>
     Column(Modifier.drawWithContent { if (!portrait || focus.value) drawContent() }
         .padding(top = 14.dp * scale), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
         if (portrait || card.logo == null) {
-            Text(card.title, Modifier.fillMaxWidth(),
+            Text(card.title, Modifier.fillMaxWidth().allowsTruncation("media title under fixed-width TV card"),
                 fontSize = (24 * scale).sp, lineHeight = (29 * scale).sp, color = if (portrait || focused) Palette.text else Palette.body,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
