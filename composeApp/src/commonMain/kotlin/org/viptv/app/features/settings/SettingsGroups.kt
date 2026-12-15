@@ -10,8 +10,9 @@ import com.composables.icons.lucide.*
 internal enum class SettingsGroup(val label: String) {
     Profile("Profile"),
     Playback("Playback"),
+    Account("Account"),
     ThisDevice("This device"),
-    Account("Account");
+    AboutHelp("About & Help");
 
     val rows: List<SettingsRow> get() = SettingsRow.entries.filter { it.group == this }
 }
@@ -25,12 +26,6 @@ internal enum class SettingsRow(val group: SettingsGroup, val key: String, val l
     Playback(SettingsGroup.Playback, "Playback", "Playback", Lucide.CirclePlay),
     SubtitlesAudio(SettingsGroup.Playback, "Subtitles & audio", "Subtitles & audio", Lucide.Captions),
 
-    Display(SettingsGroup.ThisDevice, "Display", "Display", Lucide.Monitor),
-    Downloads(SettingsGroup.ThisDevice, downloadsSection, downloadsSection, Lucide.Download),
-    WatchOnTv(SettingsGroup.ThisDevice, "Watch on TV", "Watch on TV", org.viptv.app.features.remote.RemoteGlyph),
-    About(SettingsGroup.ThisDevice, "About", "About", Lucide.Info),
-    Help(SettingsGroup.ThisDevice, "Help", "Help", Lucide.Info),
-
     Account(SettingsGroup.Account, "Account", "Account", Lucide.UserRound),
     Password(SettingsGroup.Account, "Password", "Password", Lucide.KeyRound),
     HouseholdPin(SettingsGroup.Account, "Household PIN", "Household PIN", Lucide.Lock),
@@ -41,7 +36,14 @@ internal enum class SettingsRow(val group: SettingsGroup, val key: String, val l
     VodMatches(SettingsGroup.Account, "VOD matches", "VOD matches", Lucide.Merge),
     Gateways(SettingsGroup.Account, "Gateways", "Playback gateways", Lucide.Network),
     SignOut(SettingsGroup.Account, "Sign out", "Sign out", Lucide.LogOut),
-    DeleteAccount(SettingsGroup.Account, "Delete account", "Delete account", Lucide.Trash2);
+    DeleteAccount(SettingsGroup.Account, "Delete account", "Delete account", Lucide.Trash2),
+
+    Display(SettingsGroup.ThisDevice, "Display", "Display", Lucide.Monitor),
+    Downloads(SettingsGroup.ThisDevice, downloadsSection, downloadsSection, Lucide.Download),
+    WatchOnTv(SettingsGroup.ThisDevice, "Watch on TV", "Watch on TV", org.viptv.app.features.remote.RemoteGlyph),
+
+    About(SettingsGroup.AboutHelp, "About", "About", Lucide.Info),
+    Help(SettingsGroup.AboutHelp, "Help", "Help", Lucide.Info);
 
     val dangerous: Boolean get() = this == SignOut || this == DeleteAccount
 }
