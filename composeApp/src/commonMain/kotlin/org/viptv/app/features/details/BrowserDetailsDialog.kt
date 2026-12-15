@@ -144,6 +144,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean,
     resumeEpisode: Card?, playFromStart: ((Card) -> Unit)?, chooseSource: (Card) -> Unit, sourcePreview: DetailSourcePreview?) {
@@ -180,8 +181,14 @@ private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, p
                     centeredWithoutRemaining = true,
                 )
                 HeroRestart(actions, playFromStart, fontSize = 15.sp)
-                DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
-                FavoriteAction(card, saved, save)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FavoriteAction(card, saved, save)
+                    DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
+                }
             }
         }
     }
