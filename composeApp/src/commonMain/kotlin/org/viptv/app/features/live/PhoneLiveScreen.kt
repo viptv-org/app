@@ -34,7 +34,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -500,8 +502,15 @@ private fun PhoneLiveGrid(
 ) {
     val density = LocalDensity.current
     val bottomClearance = LocalBottomClearance.current
+    val measurer = rememberTextMeasurer()
+    val todayStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+    val logoWidth = remember(measurer, density) {
+        val todayWidth = with(density) { measurer.measure("Today", todayStyle, softWrap = false).size.width.toDp() }
+        maxOf(PhoneGuideLogoWidth, todayWidth + 16.dp)
+    }
+    val rowHeight = maxOf(PhoneGuideRowHeight, with(density) { 16.sp.toDp() + 14.sp.toDp() } + 8.dp)
     BoxWithConstraints(modifier.clipToBounds()) {
-        val timelineViewportWidth = (maxWidth - PhoneGuideLogoWidth - PhoneGuideGap).coerceAtLeast(120.dp)
+        val timelineViewportWidth = (maxWidth - logoWidth - PhoneGuideGap).coerceAtLeast(120.dp)
         val viewportMinutes = ceil(timelineViewportWidth.value / PhoneGuideMinuteWidth.value).toInt()
         val minimumSpan = ((viewportMinutes + LiveGridStep - 1) / LiveGridStep * LiveGridStep).coerceAtLeast(LiveGridSpan)
         val gridLimit = maxOf(contentLimit, minimumSpan)
@@ -528,6 +537,7 @@ private fun PhoneLiveGrid(
                 gridLimit = gridLimit,
                 now = now,
                 nowInRange = nowInRange,
+                logoWidth = logoWidth,
                 rulerHeight = rulerHeight,
                 timelineTotalWidth = timelineTotalWidth,
                 horizontalScroll = horizontalScroll,
@@ -551,12 +561,13 @@ private fun PhoneLiveGrid(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .height(PhoneGuideRowHeight)
+                                .height(rowHeight)
                                 .listItemEntrance(index, animateEntrance),
                         ) {
                             PhoneGuideLogoCell(
                                 channel = channel,
                                 playing = channel.id == playingId,
+                                width = logoWidth,
                                 modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index),
                                 onClick = { onPlay(channel, index) },
                             )
@@ -604,7 +615,7 @@ private fun PhoneLiveGrid(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .padding(start = PhoneGuideLogoWidth + PhoneGuideGap)
+                                .padding(start = logoWidth + PhoneGuideGap)
                                 .clipToBounds(),
                         ) {
                             Box(
@@ -636,26 +647,39 @@ private fun PhoneGuideRuler(
     gridLimit: Int,
     now: Int?,
     nowInRange: Boolean,
+    logoWidth: Dp,
     rulerHeight: Dp,
     timelineTotalWidth: Dp,
     horizontalScroll: ScrollState,
 ) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val tickStyle = TextStyle(fontSize = 11.sp, lineHeight = 14.sp)
+    val nowStyle = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+    val nowLabel = if (nowInRange && now != null) liveTime(now) else null
+    val nowTagWidth = remember(measurer, density, nowLabel) {
+        val measured = nowLabel?.let {
+            with(density) { measurer.measure(it, nowStyle, softWrap = false).size.width.toDp() }
+        } ?: 0.dp
+        maxOf(PhoneGuideNowTagWidth, measured + 12.dp)
+    }
     Row(
         Modifier.fillMaxWidth().height(rulerHeight).background(Palette.background),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.width(PhoneGuideLogoWidth).fillMaxHeight(),
+            Modifier.width(logoWidth).fillMaxHeight(),
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(
                 "Today",
-                Modifier.padding(start = 10.dp),
+                Modifier.padding(start = 8.dp),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = Palette.text,
                 maxLines = 1,
+                softWrap = false,
             )
         }
         Spacer(Modifier.width(PhoneGuideGap))
@@ -668,16 +692,20 @@ private fun PhoneGuideRuler(
                 .horizontalScroll(horizontalScroll),
         ) {
             Box(Modifier.width(timelineTotalWidth).fillMaxHeight()) {
-                val nowX = if (nowInRange && now != null) PhoneGuideMinuteWidth * (now - origin) else null
+                val nowX = if (nowLabel != null && now != null) PhoneGuideMinuteWidth * (now - origin) else null
                 val tagX = nowX?.let {
-                    (it - PhoneGuideNowTagWidth / 2).coerceIn(0.dp, (timelineTotalWidth - PhoneGuideNowTagWidth).coerceAtLeast(0.dp))
+                    (it - nowTagWidth / 2).coerceIn(0.dp, (timelineTotalWidth - nowTagWidth).coerceAtLeast(0.dp))
                 }
                 for (minute in origin until origin + gridLimit step LiveGridStep) {
                     val tickX = PhoneGuideMinuteWidth * (minute - origin)
-                    val overlapsTag = tagX != null && tickX < tagX + PhoneGuideNowTagWidth + 4.dp && tickX + 44.dp > tagX
+                    val tickLabel = liveTime(minute)
+                    val tickWidth = with(density) { measurer.measure(tickLabel, tickStyle, softWrap = false).size.width.toDp() }
+                    val tickLeft = tickX + 6.dp
+                    val tickRight = tickLeft + tickWidth
+                    val overlapsTag = tagX != null && tickLeft < tagX + nowTagWidth + 4.dp && tickRight + 4.dp > tagX
                     if (!overlapsTag) {
                         Text(
-                            liveTime(minute),
+                            tickLabel,
                             Modifier.offset(x = tickX).padding(start = 6.dp).align(Alignment.CenterStart),
                             fontSize = 11.sp,
                             lineHeight = 14.sp,
@@ -687,18 +715,18 @@ private fun PhoneGuideRuler(
                         )
                     }
                 }
-                if (nowInRange && now != null && tagX != null) {
+                if (nowLabel != null && tagX != null) {
                     Box(
                         Modifier
                             .offset(x = tagX)
-                            .width(PhoneGuideNowTagWidth)
+                            .width(nowTagWidth)
                             .align(Alignment.CenterStart)
                             .background(LiveRed, RoundedCornerShape(4.dp))
                             .padding(vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            liveTime(now),
+                            nowLabel,
                             fontSize = 11.sp,
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.Bold,
@@ -715,13 +743,13 @@ private fun PhoneGuideRuler(
 }
 
 @Composable
-private fun PhoneGuideLogoCell(channel: LiveChannel, playing: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PhoneGuideLogoCell(channel: LiveChannel, playing: Boolean, width: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     val art = channel.card.logo ?: channel.card.landscape ?: channel.card.poster
     val description = listOfNotNull(channel.number, channel.name).joinToString(" ")
     Column(
         modifier
-            .width(PhoneGuideLogoWidth)
+            .width(width)
             .fillMaxHeight()
             .clip(shape)
             .background(Palette.surface)
