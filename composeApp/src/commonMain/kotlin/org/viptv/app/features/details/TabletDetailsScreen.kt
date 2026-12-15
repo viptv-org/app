@@ -42,7 +42,7 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
-    val resume = remember(detail, continuing) { detailResume(detail, continuing) }
+    val resume = remember(detail, continuing, airDateNow) { detailResume(detail, continuing, airDateNow) }
     val heroItem = remember(detail, continuing) { detail?.let { detailItem(it, continuing) } }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)

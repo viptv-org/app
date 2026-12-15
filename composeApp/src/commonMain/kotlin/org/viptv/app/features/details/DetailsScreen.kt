@@ -17,6 +17,8 @@ import org.viptv.app.connection.DetailFocus
 import org.viptv.engine.wire.AddonFailure
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.state.DetailSourcePreview
+import org.viptv.app.state.TitleContinuation
+import org.viptv.app.state.resolveSeriesEpisodesContinuation
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.Button
@@ -59,7 +61,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
-    val resume = remember(detail, continuing) { detailResume(detail, continuing) }
+    val resume = remember(detail, continuing, airDateNow) { detailResume(detail, continuing, airDateNow) }
     val heroItem = remember(detail, continuing) { detail?.let { detailItem(it, continuing) } }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)
@@ -164,11 +166,12 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
 }
 
 
-internal fun seriesResumeEpisode(detail: DetailSnapshot): Card? {
+internal fun seriesResumeEpisode(detail: DetailSnapshot, nowMillis: Long = epochMillis()): Card? {
     if (detail.item.identity.kind != "series") return null
-    return detail.episodes.firstOrNull {
-        val coordinates = it.identity.episode
-        coordinates != null && coordinates.seasonNumber() > 0L && coordinates.episode > 0L && resuming(it)
+    return when (val continuation = resolveSeriesEpisodesContinuation(detail.episodes, nowMillis)) {
+        is TitleContinuation.Resume -> continuation.card
+        is TitleContinuation.NextEpisode -> continuation.card
+        TitleContinuation.Play, TitleContinuation.Finished -> null
     }
 }
 
@@ -179,10 +182,10 @@ internal fun remainingMinutesLabel(card: Card): String? {
     return if (remaining > 0) "${remaining}m left" else "Almost done"
 }
 
-internal fun detailExtras(detail: DetailSnapshot?, continuing: List<Card>): TvDetailExtras {
+internal fun detailExtras(detail: DetailSnapshot?, continuing: List<Card>, nowMillis: Long = epochMillis()): TvDetailExtras {
     if (detail == null) return TvDetailExtras()
     val item = detailItem(detail, continuing)
-    val resume = detailResume(detail, continuing).heroEpisode(detail) ?: item.takeIf(::resuming)
+    val resume = detailResume(detail, continuing, nowMillis).heroEpisode(detail) ?: item.takeIf(::resuming)
     return TvDetailExtras(resume = resume, resumeLabel = resume?.let(::heroPlayLabel),
         remaining = resume?.takeIf(::resuming)?.let(::remainingMinutesLabel), recommendations = detail.recommendations)
 }

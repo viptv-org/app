@@ -269,18 +269,21 @@ private suspend fun ApplicationController.readDetail(card: Card, navigation: Lon
 }
 
 internal fun org.viptv.engine.wire.DetailSnapshot.withOpenedProgress(card: Card): org.viptv.engine.wire.DetailSnapshot {
-    val progress = card.progress?.takeIf { it > 0.0 && it < 1.0 } ?: return this
+    val progress = card.resumableFraction() ?: return this
     val coordinates = card.identity.episode
     if (coordinates == null && card.identity.kind != "series") {
         val item = this.item
-        if (item.identity.kind == card.identity.kind && item.identity.id == card.identity.id && (item.progress ?: 0.0) <= 0.0)
+        if (item.identity.kind == card.identity.kind && item.identity.id == card.identity.id &&
+            !item.isFinished() && item.resumableFraction() == null)
             return copy(item = item.copy(progress = progress))
         return this
     }
     if (coordinates == null) return this
     val marked = episodes.map { existing ->
-        val same = existing.identity.episode?.let { it.season == coordinates.season && it.episode == coordinates.episode } == true
-        if (same && (existing.progress ?: 0.0) <= 0.0) existing.copy(progress = progress) else existing
+        val same = existing.identity.episode?.let {
+            it.seasonNumber() == coordinates.seasonNumber() && it.episode == coordinates.episode
+        } == true
+        if (same && !existing.isFinished() && existing.resumableFraction() == null) existing.copy(progress = progress) else existing
     }
     return if (marked == episodes) this else copy(episodes = marked)
 }
@@ -652,10 +655,14 @@ internal fun sourceTarget(card: Card, detail: org.viptv.engine.wire.DetailSnapsh
         card.copy(provider_id = detail.item.provider_id, metadata_origin = detail.item.metadata_origin,
             parent_identity = detail.item.identity)
     } else card
-    detail.item.identity.kind == "series" -> detail.episodes.firstOrNull {
-        val coordinates = it.identity.episode
-        coordinates != null && coordinates.seasonNumber() > 0L && coordinates.episode > 0L
-    } ?: throw LocalFailure("Choose an episode from this title’s details.")
+    detail.item.identity.kind == "series" -> when (val next = resolveSeriesEpisodesContinuation(detail.episodes)) {
+        is TitleContinuation.Resume -> next.card
+        is TitleContinuation.NextEpisode -> next.card
+        TitleContinuation.Play, TitleContinuation.Finished -> detail.episodes.firstOrNull {
+            val coordinates = it.identity.episode
+            coordinates != null && coordinates.seasonNumber() > 0L && coordinates.episode > 0L
+        } ?: throw LocalFailure("Choose an episode from this title’s details.")
+    }
     else -> detail.item
     }
 }
