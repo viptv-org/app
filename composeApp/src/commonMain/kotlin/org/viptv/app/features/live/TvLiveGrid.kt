@@ -166,7 +166,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         verticalScrollAxisRange = ScrollAxisRange({ top.toFloat() }, { maxOf(0, rows.size - state.visible).toFloat() })
     }) {
         val gap = LiveGuideColumnGap
-        val channelWidth = LiveGuideChannelWidth
+        val channelWidth = liveGuideMetrics.channelWidth
         val unit = (maxWidth - channelWidth - gap) / LiveGridSpan
         val header = maxOf(LiveGuideHeaderHeight, with(LocalDensity.current) { LocalLiveGuideType.current.rulerLine.toDp() })
         val fits = ((maxHeight - header + LiveGuideRowGap) / (LiveGuideRowHeight + LiveGuideRowGap)).toInt().coerceAtLeast(1)
@@ -270,10 +270,11 @@ private fun tvGuideNumberWidth(rows: List<LiveChannel>): Dp {
     val density = LocalDensity.current
     val numbers = rows.mapNotNull { it.number }.distinct()
     val size = LocalLiveGuideType.current.number
-    return remember(measurer, density, numbers, size) {
+    val floor = liveGuideMetrics.numberWidth
+    return remember(measurer, density, numbers, size, floor) {
         val style = androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = FontWeight.Medium)
         val widest = numbers.maxOfOrNull { measurer.measure(it, style, softWrap = false).size.width } ?: 0
-        maxOf(28.dp, with(density) { widest.toDp() } + 1.dp)
+        maxOf(floor, with(density) { widest.toDp() } + 1.dp)
     }
 }
 

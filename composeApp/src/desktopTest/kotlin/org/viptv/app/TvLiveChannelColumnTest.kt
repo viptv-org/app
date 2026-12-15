@@ -34,7 +34,7 @@ class TvLiveChannelColumnTest {
                 val monogram = assertNotNull(liveChannelMonogram(name))
                 page.nodes().filter { page.text(it) == monogram }.forEach { tile ->
                     val drawn = assertNotNull(page.layoutOf(tile))
-                    assertTrue(!drawn.truncated() && drawn.size.width >= drawn.multiParagraph.width - 0.5f, "the '$monogram' logo initials are cut")
+                    assertTrue(!drawn.truncated() && drawn.size.width >= drawn.multiParagraph.intrinsics.maxIntrinsicWidth - 0.5f && tile.boundsInRoot.width >= tile.size.width - 0.5f, "the '$monogram' logo initials are cut")
                 }
             }
         }
