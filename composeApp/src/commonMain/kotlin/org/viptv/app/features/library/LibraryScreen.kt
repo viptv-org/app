@@ -72,7 +72,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
     if (television) {
         TvLibraryScreen(cards, available, open, home, snapshot = snapshot, query = query, changeQuery = changeQuery, more = more,
             busy = busy, error = error, remove = remove, retry = retry, pageError = pageError, segment = segment,
-            selectSegment = selectSegment, continueWatching = continueWatching)
+            selectSegment = selectSegment, continueWatching = continueWatching, history = history)
         return
     }
     key(segment) {

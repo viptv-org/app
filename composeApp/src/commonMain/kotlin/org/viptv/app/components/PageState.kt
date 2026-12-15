@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -40,10 +41,11 @@ internal fun pageStateLayout(television: Boolean, compact: Boolean): PageStateLa
 @Composable
 internal fun PageState(icon: ImageVector, title: String, message: String, actions: List<PageStateAction>,
     modifier: Modifier = Modifier, layout: PageStateLayout = PageStateLayout.Phone, tile: Boolean = true,
-    scale: Float = 1f, focus: FocusRequester? = null, enabled: Boolean = true) {
+    scale: Float = 1f, focus: FocusRequester? = null, enabled: Boolean = true, requestFocus: Boolean = true,
+    up: FocusRequester? = null) {
     val television = layout == PageStateLayout.Tv
     // The block takes the remote on its primary action; a state with no action leaves the remote where it was.
-    if (television && actions.isNotEmpty()) TvRequestedFocus(focus, title, enabled)
+    if (television && actions.isNotEmpty() && requestFocus) TvRequestedFocus(focus, title, enabled)
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = when (layout) { PageStateLayout.Tv -> 980.dp * scale; PageStateLayout.Wide -> 620.dp; PageStateLayout.Phone -> 440.dp })
             .testTag(PAGE_STATE_TAG)
@@ -67,10 +69,10 @@ internal fun PageState(icon: ImageVector, title: String, message: String, action
                 val block = Modifier.padding(top = when (layout) { PageStateLayout.Tv -> 18.dp * scale; PageStateLayout.Wide -> 6.dp; PageStateLayout.Phone -> 0.dp })
                 if (television || layout == PageStateLayout.Wide) Row(block, horizontalArrangement = Arrangement.spacedBy(gap)) {
                     actions.forEachIndexed { index, action ->
-                        PageStateActionButton(action, layout, scale, if (index == 0) focus else null, enabled)
+                        PageStateActionButton(action, layout, scale, if (index == 0) focus else null, enabled, up)
                     }
                 } else Column(block, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
-                    actions.forEach { PageStateActionButton(it, layout, scale, null, enabled) }
+                    actions.forEach { PageStateActionButton(it, layout, scale, null, enabled, up = null) }
                 }
             }
         }
@@ -79,10 +81,11 @@ internal fun PageState(icon: ImageVector, title: String, message: String, action
 
 @Composable
 private fun PageStateActionButton(action: PageStateAction, layout: PageStateLayout, scale: Float,
-    requester: FocusRequester?, enabled: Boolean) {
+    requester: FocusRequester?, enabled: Boolean, up: FocusRequester?) {
     if (layout == PageStateLayout.Tv) {
         val primary = action.primary
-        TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = (if (primary) 300 else 260).dp * scale), scale,
+        TvAction(Modifier.heightIn(min = 72.dp * scale).widthIn(min = (if (primary) 300 else 260).dp * scale)
+            .then(if (up != null) Modifier.focusProperties { this.up = up } else Modifier), scale,
             requester = requester, enabled = enabled, activate = action.activate,
             contentPadding = PaddingValues(horizontal = 24.dp * scale)) { ink ->
             action.icon?.let { Icon(it, null, Modifier.size(28.dp * scale), tint = ink) }

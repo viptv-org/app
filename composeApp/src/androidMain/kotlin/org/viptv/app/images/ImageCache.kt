@@ -6,3 +6,5 @@ import okio.Path.Companion.toPath
 
 internal actual fun imageCacheDirectory(context: PlatformContext): Path? =
     context.cacheDir.resolve("images").absolutePath.toPath()
+
+internal actual fun imageMemoryCacheBytes(): Long = DefaultImageMemoryCacheBytes

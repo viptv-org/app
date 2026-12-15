@@ -132,14 +132,13 @@ class PlayerFailurePageTest {
     }
 
     @Test fun aDecodeFailureKeepsItsDeviceSentenceOnEveryPlatform() {
-        for ((name, labels) in failurePages(PlaybackFailure.Undecodable, 0L)) {
+        val pages = failurePages(PlaybackFailure.Undecodable, 0L)
+        for ((name, labels) in pages) {
             assertTrue("This source stopped working" in labels, "$name: the page headline")
-            assertTrue(labels.any { it.startsWith("This ") && it.contains("can’t decode this stream") && it.contains("Choose another source") },
-                "$name keeps a device-decode sentence; saw $labels")
+            assertTrue(decode in labels, "$name keeps the shared device-decode sentence; saw $labels")
             assertFalse(labels.any { it.contains("didn’t respond") }, "$name must not blame the source for the device; saw $labels")
+            assertFalse(labels.any { it.contains("Dolby Vision") }, "$name must not blame ordinary decode failures on Dolby Vision; saw $labels")
         }
-        assertTrue(failurePages(PlaybackFailure.Undecodable, 0L).getValue("television")
-            .any { it.contains("4K Dolby Vision releases are not supported") }, "TV keeps its decode guidance")
     }
 
     private fun failurePages(cause: PlaybackFailure, position: Long): Map<String, List<String>> {
@@ -186,6 +185,40 @@ class PlayerFailurePageTest {
                     assertEquals(1, stopped)
                 }
             }
+        }
+    }
+
+    @Test fun liveChannelFailureUsesLiveCopyWithoutAContinueClock() {
+        val liveTitle = Card(MediaIdentity("bbc-news", "channel", emptyList()), provider_id = "xtream:1", title = "BBC News", badges = emptyList())
+        val expectedDescription = "$source didn’t respond. Try again or choose another source."
+        val layouts = listOf(
+            "phone" to pageLabels(844, 390) {
+                PlayerScreen(null, true, {}, {}, {}, liveTitle, phone = true,
+                    preview = PlayerFact.Progress(842_000, null), tvExtras = TvPlaybackExtras(fallbackLabel = "Backup HD"),
+                    retry = {}, chooseSources = {}, failure = PlaybackFailure.Failed, failedSource = source)
+            },
+            "desktop" to pageLabels(1440, 900) {
+                PlayerScreen(null, true, {}, {}, {}, liveTitle, phone = false,
+                    preview = PlayerFact.Progress(842_000, null), tvExtras = TvPlaybackExtras(fallbackLabel = "Backup HD"),
+                    retry = {}, chooseSources = {}, failure = PlaybackFailure.Failed, failedSource = source)
+            },
+            "web" to pageLabels(1440, 900) {
+                PlayerScreen(null, true, {}, {}, {}, liveTitle, canvasColor = androidx.compose.ui.graphics.Color.Transparent,
+                    preview = PlayerFact.Progress(842_000, null), tvExtras = TvPlaybackExtras(fallbackLabel = "Backup HD"),
+                    retry = {}, chooseSources = {}, failure = PlaybackFailure.Failed, failedSource = source)
+            },
+            "television" to pageLabels(1920, 1080, television = true) {
+                TvPlayerScreen(null, false, {}, {}, {}, liveTitle,
+                    TvPlaybackExtras(fallbackLabel = "Backup HD"), {}, null, {}, {},
+                    initialFacts = listOf(PlayerFact.Progress(842_000, null)),
+                    failure = PlaybackFailure.Failed, failedSource = source)
+            },
+        )
+        for ((name, labels) in layouts) {
+            assertTrue("Can’t play this channel" in labels, "$name: live headline; saw $labels")
+            assertTrue(expectedDescription in labels, "$name: live description; saw $labels")
+            assertFalse(labels.any { it.contains("to continue from") }, "$name must never show a resume clock for live: $labels")
+            assertFalse("This source stopped working" in labels, "$name uses live headline: $labels")
         }
     }
 

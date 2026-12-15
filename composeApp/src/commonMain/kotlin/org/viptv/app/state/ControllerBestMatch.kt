@@ -100,8 +100,12 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     val reason = cause.reason
     val session = mutable.value.bestMatch
     val playing = session?.playingId
+    val failedId = playing ?: mutable.value.playingSource?.id
     if (session == null || playing == null || firstFrameSeen || session.exhausted) {
-        updateState { it.copy(playbackFailure = cause, paused = it.paused || input != null) }
+        updateState { state ->
+            val failed = if (failedId != null) (state.failedOpens + failedId).distinct() else state.failedOpens
+            state.copy(playbackFailure = cause, failedOpens = failed, paused = state.paused || input != null)
+        }
         return
     }
     val after = session.failed(playing, dolbyVision)
@@ -112,6 +116,7 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     if (next == null || after.attempts >= BEST_MATCH_ATTEMPT_LIMIT) { exhaustFallback(after); return }
     val notice = BestMatchFallback(reason, next)
     updateState { it.copy(bestMatch = after.copy(attempts = after.attempts + 1, playingId = next.id),
+        failedOpens = (it.failedOpens + playing).distinct(),
         fallbackNotice = notice, playbackFailure = cause, paused = it.paused || input != null) }
     fallbackJob?.cancel()
     fallbackJob = scope.launch {
@@ -176,7 +181,8 @@ private fun ApplicationController.exhaustFallback(session: BestMatchSession) {
     fallbackJob?.cancel(); fallbackJob = null
     playbackSegmentsJob?.cancel()
     releaseRemotePlayback()
-    updateState { it.copy(bestMatch = session.copy(exhausted = true), fallbackNotice = null, audioNotice = null,
+    updateState { it.copy(bestMatch = session.copy(exhausted = true), failedOpens = (it.failedOpens + session.failed).distinct(),
+        fallbackNotice = null, audioNotice = null,
         playback = null, playbackSegments = PlaybackSegments(), playingSource = null, openingSource = null, paused = false,
         presentation = null, screen = Screen.Sources, error = null, playbackFailure = null) }
     lastProgress = null
@@ -192,7 +198,8 @@ private fun ApplicationController.expandRememberedSources(session: BestMatchSess
     val context = requireNotNull(session.reuseContext).copy(excludePreferred = true)
     val operation = generation
     val memoryRevision = sourceMemory.revision
-    updateState { it.copy(bestMatch = session.copy(expanded = true), findingSources = true, openingSource = null) }
+    updateState { it.copy(bestMatch = session.copy(expanded = true), failedOpens = (it.failedOpens + session.failed).distinct(),
+        findingSources = true, openingSource = null) }
     fallbackJob?.cancel()
     fallbackJob = scope.launch {
         try {

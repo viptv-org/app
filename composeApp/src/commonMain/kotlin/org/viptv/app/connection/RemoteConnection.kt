@@ -3,6 +3,7 @@ package org.viptv.app.connection
 import io.ktor.client.request.*
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.sse.SSECapability
@@ -59,6 +60,16 @@ internal fun Throwable.searchStreamTimeout(): Throwable? {
         current = current.cause
     }
     return null
+}
+
+internal fun Throwable.isResponseTimeout(): Boolean {
+    var current: Throwable? = this
+    while (current != null) {
+        if (current is ConnectTimeoutException) return false
+        if (current is HttpRequestTimeoutException || current is SocketTimeoutException) return true
+        current = current.cause.takeIf { it !== current }
+    }
+    return false
 }
 
 private val nativeSessionGate = Mutex()
@@ -148,6 +159,29 @@ open class RemoteConnection(
         }
         if (!browser) authSession { installDeviceTokens(result.jsonObject) }
         csrf = result.jsonObject["csrf_token"]?.jsonPrimitive?.contentOrNull
+        return bootstrap()
+    }
+
+    internal suspend fun signInWithPasskey(authenticator: PasskeyAuthenticator, conditional: Boolean = false) {
+        check(browser) { "Sign in with a passkey in a browser" }
+        ensureOpen()
+        val start = requestJson("/api/auth/passkeys/login/start", HttpMethod.Post, buildJsonObject {}).jsonObject
+        val credential = authenticator.get(start.getValue("publicKey").jsonObject, conditional)
+        val result = try {
+            requestJson("/api/auth/passkeys/login/finish", HttpMethod.Post, buildJsonObject {
+                put("challenge_id", start.getValue("challenge_id"))
+                put("credential", credential)
+                putDeviceIdentity(clientDeviceId())
+            }).jsonObject
+        } catch (failure: RemoteFailure) {
+            throw RemoteFailure(failure.status, if (failure.code == passkeyNotFoundCode) passkeyUnknownMessage else passkeySignInFailedMessage,
+                failure.code, failure.body)
+        }
+        csrf = result["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
+    }
+
+    suspend fun loginWithPasskey(authenticator: PasskeyAuthenticator, conditional: Boolean = false): Bootstrap {
+        signInWithPasskey(authenticator, conditional)
         return bootstrap()
     }
 
@@ -430,7 +464,7 @@ open class RemoteConnection(
                 timeoutMillis?.let { limit -> timeout { requestTimeoutMillis = limit; socketTimeoutMillis = limit } }
             }
         } catch (error: CancellationException) { throw error }
-        catch (error: Exception) { onBackendReachability?.invoke(false); throw error }
+        catch (error: Exception) { if (!error.isResponseTimeout()) onBackendReachability?.invoke(false); throw error }
         onBackendReachability?.invoke(!response.gatewayUnreachable())
         return response
     }
@@ -446,7 +480,7 @@ open class RemoteConnection(
         response.bodyAsText()
         response.status.isSuccess() && !response.gatewayUnreachable()
     } catch (error: CancellationException) { throw error }
-    catch (_: Exception) { false }
+    catch (error: Exception) { if (error.isResponseTimeout()) onBackendReachability?.invoke(false); false }
 
     private suspend fun requestJson(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement =
         decode(send(path, method, body, accessToken, csrf))
@@ -486,6 +520,8 @@ open class RemoteConnection(
         "parent_required" -> "Enter the household PIN to change this profile."
         "parent_pin_invalid" -> "Incorrect PIN. Try again."
         "owner_required" -> "Only the account owner can change household settings."
+        passkeyOnlyCode -> passkeyOnlyMessage
+        stepUpRequiredCode -> "Confirm it's you to continue."
         else -> "This action is not available for this profile."
     }
 

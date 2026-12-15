@@ -134,6 +134,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             state.parentSettingsNotice, state.parentSettingsSaved, controller::refreshParentControls,
             controller::unlockParentControls, controller::changeParentPin, compact = compact, canManage = ownerWrites) }),
         password = passwordPage,
+        passkeys = remote?.let { connection -> { pageCompact ->
+            PasskeysScreen(remember(connection) { org.viptv.app.connection.RemotePasskeyAccount(connection) }, pageCompact) } },
         deleteAccount = controller.connection.takeUnless { state.localMode }?.let { _ -> { cancel: () -> Unit ->
             DeleteAccountScreen(state.accountIdentity, state.parentSettings?.parent?.pin_configured,
                 state.busy, state.error, controller::refreshAccountDeletion, cancel,

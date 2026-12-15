@@ -93,6 +93,7 @@ class TvAccountDevicesFocusTest {
             assertFocused(scene, "Rename")
             ok(scene)
             assertTrue(nodes(scene).any { text(it).contains("Rename device") })
+            assertTrue(nodes(scene).none { text(it).contains("signed-in phone") }, "no manage-elsewhere hint")
             capture(scene)
         } finally { scene.close() }
     }
