@@ -262,7 +262,7 @@ fun App(
                 Screen.Connect -> ConnectScreen(browser, browserOrigin() ?: defaultServer, state.busy, state.error, localDatabase?.let { { controller.useLocal(it) } }, controller::connect, desktopChrome, compact && !television && !browser && !desktopChrome, television, entryBackChanged,
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
                     register = if (browser) ({ username, name, password -> controller.registerAccount(browserOrigin().orEmpty(), username, name, password) }) else null,
-                    registerNative = if (!television && state.registrationEnabled) controller::registerAccount else null,
+                    registerNative = if (state.registrationEnabled) controller::registerAccount else null,
                     registrationEnabled = state.registrationEnabled,
                     recover = if (browser) ({ username, code, password -> controller.recoverAccount(browserOrigin().orEmpty(), username, code, password) }) else null,
                     retry = if (state.startupRetryable) controller::retryStartup else null,
@@ -283,7 +283,8 @@ fun App(
                             { controller.pickProfileSetupAvatar(it.style, it.choice) }, { controller.finishProfileSetup() },
                             { controller.finishProfileSetup(skip = true) }, controller::backProfileSetup) }
                         ProfileSetupScreen(setup, state.mutations.isPending(target), state.mutations.failure(target) ?: state.error,
-                            if (television) AvatarPickerLayout.Television else if (compact) AvatarPickerLayout.Phone else AvatarPickerLayout.Desktop, actions)
+                            if (television) AvatarPickerLayout.Television else if (compact) AvatarPickerLayout.Phone else AvatarPickerLayout.Desktop, actions,
+                            backChanged = entryBackChanged)
                         return@Box
                     }
                     ProfilesScreen(state.pickerProfiles, state.busy, state.error, state.localMode || state.profileManagement?.canManage == true, state.managingProfiles, compact, desktopChrome,

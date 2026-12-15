@@ -27,7 +27,8 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
     val webPasskeys = passkeys.takeIf { browser && !television && !phone && !desktop }
     val shownError = signInErrorFor(error, errorCode, television, webPasskeys != null)
     if (television) {
-        TvSignIn(origin, busy, shownError, local, connect, backChanged, remotePairing = pairing, startPairing = startPairing, cancelPairing = cancelPairing, retry = retry)
+        TvSignIn(origin, busy, shownError, local, connect, backChanged, remotePairing = pairing, startPairing = startPairing,
+            cancelPairing = cancelPairing, retry = retry, registerNative = registerNative, registrationEnabled = registrationEnabled)
         return
     }
     if (phone) {

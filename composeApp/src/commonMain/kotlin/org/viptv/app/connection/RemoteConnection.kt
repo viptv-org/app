@@ -285,14 +285,15 @@ open class RemoteConnection(
                     avatarUrl = serverPath(p["avatar_url"]?.jsonPrimitive?.contentOrNull, origin))
             }
             val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
-            Bootstrap(management?.cards() ?: profiles, identity["profile_id"]?.jsonPrimitive?.contentOrNull,
+            val resolvedProfiles = management?.cards() ?: profiles
+            Bootstrap(resolvedProfiles, identity["profile_id"]?.jsonPrimitive?.contentOrNull,
                 value["home"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<HomeSnapshot>(it) }, profileManagement = management, plugins = value["integrations"]?.let { codec.decodeFromJsonElement(it) } ?: emptyList(),
                 library = value["library"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<CatalogPage>(it).cards },
                 preferences = value["preferences"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 libraryMembership = value["library_membership"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 libraryImport = value["library_import"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 continuation = value["continuation"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
-                revisions = parseRevisions(value["revisions"]), profileSetup = profileSetupNeed(identity))
+                revisions = parseRevisions(value["revisions"]), profileSetup = profileSetupNeed(identity, resolvedProfiles, management))
         }
     }
 

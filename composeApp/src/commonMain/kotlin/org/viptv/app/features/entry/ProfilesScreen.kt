@@ -34,7 +34,7 @@ fun ProfilesScreen(
     var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     val unavailable = if (offline) profiles.mapNotNullTo(HashSet()) { it.id.takeIf { id -> id != current } } else emptySet()
-    val note = if (offline) OFFLINE_PROFILES else ASK_OWNER_FOR_PROFILES.takeIf { askOwner && !local && !managing }
+    val note = if (offline) OFFLINE_PROFILES else ASK_OWNER_FOR_PROFILES.takeIf { askOwner && !managing }
     var nudge by remember { mutableIntStateOf(0) }
     var emphasised by remember { mutableStateOf(false) }
     LaunchedEffect(nudge) { if (nudge > 0) { frameDelay(NOTE_EMPHASIS_MILLIS); emphasised = false } }
@@ -43,8 +43,9 @@ fun ProfilesScreen(
     val choose: (String) -> Unit = { id -> if (id in unavailable) { emphasised = true; nudge++ } else select(id) }
     val manageable = local && !offline
     val managed = managing && !offline
-    val openAdd = addProfile.takeUnless { television } ?: { adding = true }
-    if (television) TvProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = { adding = true }, unavailable = unavailable, note = note, noteColor = noteColor)
+    val canCreate = manageable && !askOwner
+    val openAdd = addProfile ?: { adding = true }
+    if (television) TvProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor, canCreate = canCreate)
     else if (compact) MobileProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, back = back, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor)
     else if (desktop) DesktopProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor)
     else WideProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor)
