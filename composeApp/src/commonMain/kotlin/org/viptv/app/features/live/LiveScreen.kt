@@ -39,7 +39,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
     chooseSources: ((LiveChannel) -> Unit)? = null, group: String? = null) {
     val restore = rememberPageRestore("live")
-    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, group = group, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary, chooseSources = chooseSources); return }
+    if (television) { TvLiveScreen(channels, now, watch, groupLabels = groupLabels, groupChanged = groupChanged, group = group, more = more, busy = busy, favoriteChanged = favoriteChanged, favoritesOnly = favoritesOnly, favoritesFilter = favoritesFilter, sources = sources, selectedSource = selectedSource, sourceChanged = sourceChanged, spread = spread, noChannelsReason = noChannelsReason, noChannelsRetry = noChannelsRetry, sourceIntegrations = sourceIntegrations, statusNotice = statusNotice, noticeRetry = noticeRetry, search = search, searchChanged = searchChanged, recent = recent, recentChannels = recentChannels, recentWanted = recentWanted, playing = playing, guidesWanted = guidesWanted, pageError = pageError, restore = restore, video = video, resume = resume, organize = organize, modeSummary = modeSummary, chooseSources = chooseSources); return }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp || maxHeight < 500.dp
         if (phone) {
@@ -92,20 +92,21 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
             selected = visible.find { it.id == selected?.id && it.connectionId == selected?.connectionId } ?: visible.firstOrNull()
             selectedProgram = selected?.programs?.find { it.id == selectedProgram?.id } ?: selected?.current(now)
         }
-        LaunchedEffect(selected?.id) { selected?.let(guideRequested) }
         val channelList = rememberLazyListState()
         val anchored = restore.anchor(visible.size) { visible[it].key() }
         AutomaticPage(visible.size, busy, more) { channelList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
         val firstVisible by remember { derivedStateOf { channelList.firstVisibleItemIndex } }
         val visibleCount by remember { derivedStateOf { channelList.layoutInfo.visibleItemsInfo.size.coerceAtLeast(12) } }
-        LaunchedEffect(start, visible, firstVisible, visibleCount) {
-            if (start != null || visible.isEmpty()) return@LaunchedEffect
+        val scrolling by remember { derivedStateOf { channelList.isScrollInProgress } }
+        val visibleKeys = remember(visible) { visible.map(LiveChannel::key) }
+        val currentVisible by rememberUpdatedState(visible)
+        LaunchedEffect(start, visibleKeys, firstVisible, visibleCount, scrolling) {
+            if (start != null || scrolling || visibleKeys.isEmpty()) return@LaunchedEffect
             val from = (firstVisible - 3).coerceAtLeast(0)
-            val to = (firstVisible + visibleCount + 24).coerceAtMost(visible.size)
+            val to = (firstVisible + visibleCount + 24).coerceAtMost(currentVisible.size)
             if (to > from) {
-                val slice = visible.subList(from, to)
-                if (slice.any { it.programs.isNotEmpty() }) frameDelay(50)
-                guidesWanted(slice)
+                frameDelay(60)
+                guidesWanted(currentVisible.subList(from, to))
             }
         }
         val gutter = 40.dp
@@ -171,7 +172,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 LiveFilteredEmpty(false, 1f, false, favoritesOnly, busy, sources[selectedSource]) { chooseGroup(null) }
             } else if (start != null) {
                 Box(Modifier.weight(1f)) { LiveGuide(visible, start, now,
-                    { channel, program -> selected = channel; selectedProgram = program; guideRequested(channel) }, watch, more = more, busy = busy, restore = restore, pageError = pageError,
+                    { channel, program -> selected = channel; selectedProgram = program }, watch, more = more, busy = busy, restore = restore, pageError = pageError,
                     guidesWanted = guidesWanted, chooseSources = chooseSources,
                     selectedChannelKey = selected?.key(), selectedProgramId = (selectedProgram ?: selected?.current(now))?.id) }
             } else {

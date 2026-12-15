@@ -120,6 +120,9 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
         try {
             if (!force) delay(250)
             if (!ownsLive(context) || generation != operation || liveGuideRequest != request) return@launch
+            val ready = mutable.value.liveGuides[channel]
+            if (!force && ready != null && ready.availability != Availability.TEMPORARILYUNAVAILABLE &&
+                liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 5.minutes } == true) return@launch
             updateState { next -> next.copy(liveGuideLoading = true) }
             val fetched = try { context.device?.liveGuide(context.profile, channel) ?: requireNotNull(context.remote).liveGuide(context.profile, channel) }
             catch (error: CancellationException) { throw error }
