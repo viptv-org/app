@@ -72,7 +72,8 @@ private fun tvQualityColumnWidth(scale: Float): Dp {
 internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Float, requester: FocusRequester?,
     enabled: Boolean, choose: (SourceCandidate) -> Unit, up: FocusRequester? = null, focusedSource: (String) -> Unit = {},
     selected: Boolean = false, header: String? = null, bestMatch: Boolean = false, didntStart: Boolean = false, headerMeasured: (Int) -> Unit = {},
-    details: ((SourceCandidate) -> Unit)? = null, menu: SourceRowMenuActions? = null, playing: Boolean = false) {
+    details: ((SourceCandidate) -> Unit)? = null, menu: SourceRowMenuActions? = null, playing: Boolean = false,
+    download: SourceRowDownload? = null) {
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val ink = tvRowInk(focused)
@@ -98,11 +99,16 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
                         source.cacheStatus()?.let { SourceCacheChip(it, ink, (16 * scale).sp, (14 * scale).dp, (9 * scale).dp, (4 * scale).dp, (6 * scale).dp, (5 * scale).dp) }
                         if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(ink.badgeFill(ink.highlight), RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
                             color = ink.highlight, fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        if (download is SourceRowDownload.Saved) Text(DOWNLOADED_BADGE,
+                            Modifier.background(if (ink.focused) ink.text else ink.highlight, RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
+                            color = ink.fill, fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (didntStart) Text(DIDNT_START_LABEL, color = ink.danger,
                             fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (playing) Text(PLAYING_MARKER, color = if (ink.focused) ink.text else ink.highlight,
                             fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
+                    if (download is SourceRowDownload.Saved) Text(savedLine(download.bytes), color = if (ink.focused) ink.text else ink.highlight,
+                        fontSize = (TvDetailSize.value * scale).sp, lineHeight = (TvDetailLine.value * scale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     SourceTextWindow(source.addonText(), active = focused,
                         style = LocalTextStyle.current.merge(TextStyle(fontSize = (TvDetailSize.value * scale).sp, lineHeight = (TvDetailLine.value * scale).sp,
                             color = ink.muted)))
