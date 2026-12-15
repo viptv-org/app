@@ -184,9 +184,9 @@ class DetailsHeroUnifiedTest {
             }
         }
 
-        suspend fun settle() {
+        suspend fun settle(what: String = "an idle details page", condition: () -> Boolean = { !scene.hasInvalidations() }) {
             repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
-            frame = scene.awaitRender(from = frame, what = "an idle details page") { !scene.hasInvalidations() }
+            frame = scene.awaitRender(from = frame, what = what, condition = condition)
         }
 
         fun press(key: Key) {
@@ -282,7 +282,7 @@ class DetailsHeroUnifiedTest {
         val pendingKey = cardLookupKey(resumedEpisode)
         for (layout in layouts) {
             Page(layout, resumingDetail, pendingAction = pendingKey).use { page ->
-                page.settle()
+                page.settle("${layout.name}: the pending indicator") { PENDING_PLAYBACK_LABEL in page.allDescriptions() }
                 assertTrue(PENDING_PLAYBACK_LABEL in page.allDescriptions(),
                     "${layout.name}: pending play shows $PENDING_PLAYBACK_LABEL: ${page.allDescriptions()}")
             }
