@@ -30,11 +30,12 @@ class TvLiveFilterFocusTest {
 
     private fun channel() = LiveChannel(
         Card(MediaIdentity("one", "live", emptyList()), provider_id = "m3u:1", title = "Fixture news", badges = emptyList()),
-        id = "one", connectionId = "m3u:1", programs = listOf(LiveProgram("p1", "Morning news", 0, 180)))
+        id = "one", connectionId = "m3u:1", programs = listOf(LiveProgram("p1", "Morning news", 0, 60), LiveProgram("p2", "Late film", 60, 180)))
 
-    private fun screen(search: ((String) -> Unit)? = null, playing: Boolean = false, resumed: () -> Unit = {}): @Composable () -> Unit = {
+    private fun screen(search: ((String) -> Unit)? = null, playing: Boolean = false, resumed: () -> Unit = {},
+        watched: (LiveChannel) -> Unit = {}): @Composable () -> Unit = {
         val channel = channel()
-        TvLiveScreen(listOf(channel), 30, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, favoritesFilter = {},
+        TvLiveScreen(listOf(channel), 30, watched, groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, favoritesFilter = {},
             searchChanged = search, playing = channel.takeIf { playing }, resume = resumed)
     }
 
@@ -51,6 +52,21 @@ class TvLiveFilterFocusTest {
             assertEquals("Group: All", page.focusedControl(), "Up from the panel reaches Group")
             page.press(Key.DirectionDown); page.press(Key.DirectionDown)
             assertEquals("Fixture news, Morning news", page.focusedGrid(), "Down from the panel enters the guide")
+        }
+    }
+
+    @Test fun okOnALaterProgrammeSelectsItAndFocusesWatchSoTheNextOkPlays() {
+        val watched = mutableListOf<String>()
+        Page(screen(watched = { watched += it.id })).use { page ->
+            page.focusGuide()
+            page.press(Key.DirectionRight)
+            assertEquals("Fixture news, Late film", page.focusedGrid(), "Right reaches the later programme")
+            page.press(Key.Enter)
+            assertEquals("Watch", page.focusedControl(), "OK on a later programme moves focus to Watch")
+            assertTrue(page.nodes().count { page.text(it).contains("Late film") } >= 2, "the panel shows the chosen programme beside its guide block")
+            assertEquals(emptyList(), watched, "the first OK selects without playing")
+            page.press(Key.Enter)
+            assertEquals(listOf("one"), watched, "the next OK plays that channel")
         }
     }
 

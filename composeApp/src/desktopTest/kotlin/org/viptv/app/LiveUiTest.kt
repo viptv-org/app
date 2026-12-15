@@ -245,7 +245,7 @@ class LiveUiTest {
         }
     }
 
-    @Test fun tvDownFromTheNavigationEntersTheEmptyStateOnTheSourceChipWhenThereIsNoRetry() {
+    @Test fun tvDownFromTheNavigationEntersTheEmptyStateOnGroupWhenThereIsNoRetry() {
         val controller = liveController(livePage("m3u:1" to "Playlist", "xtream:2" to "Other feed"))
         val focusManager = mutableListOf<androidx.compose.ui.focus.FocusManager>()
         var frame = 0L
@@ -269,7 +269,8 @@ class LiveUiTest {
             repeat(20) { scene.render(frame++ * 16_666_667L).close() }
             if (!consumed) focusManager.last().moveFocus(FocusDirection.Down)
             repeat(20) { scene.render(frame++ * 16_666_667L).close() }
-            assertTrue(focusedText(scene)?.startsWith("Source:") == true, "Down from the navigation lands on the Source chip when there is no retry")
+            assertTrue(focusedText(scene)?.startsWith("Group:") == true, "Down from the navigation lands on Group when there is no retry: ${focusedText(scene)}")
+            assertTrue(nodes(scene).any { text(it).startsWith("Source:") }, "the Source chip stays beside Group")
         } finally { scene.close() }
     }
 
@@ -355,7 +356,7 @@ class LiveUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun noChannelsWhileTheRequestIsOpenDrawsSixSkeletonsAndOnlyTheSourceChip() {
+    @Test fun noChannelsWhileTheRequestIsOpenDrawsSixSkeletonsAndNoFavouritesChip() {
         for (television in listOf(false, true)) {
             for (second in listOf(false, true)) {
                 val page = livePage(*if (second) arrayOf("m3u:1" to "Playlist", "xtream:2" to "Other feed") else arrayOf("m3u:1" to "Playlist"))
@@ -368,9 +369,11 @@ class LiveUiTest {
                     val layout = "${if (television) "TV" else "desktop"}, ${if (second) "two" else "one"} connection(s)"
                     assertFalse(texts.any { it.startsWith("No channels") }, "$layout: the page never says No channels while the request is open")
                     assertEquals(second, nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it).startsWith("Source:") },
-                        "$layout: the Source chip is the only chip, and only with a second connection")
+                        "$layout: the Source chip only with a second connection")
+                    assertEquals(television, nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it).startsWith("Group:") },
+                        "$layout: TV keeps its Group control above the empty state")
                     assertFalse(nodes(scene).any { text(it) == "Favourites" }, "$layout: no favourites chip without channels")
-                    assertEquals(6, skeletonRows(scene, if (television) 1700 else 70, if (television) 1080 else 800),
+                    assertEquals(6, skeletonRows(scene, if (television) 120 else 70, if (television) 1080 else 800, if (television) 110 else 0),
                         "$layout: six skeleton rows in the page's row shape")
                     if (second) capture(scene, "${if (television) "tv" else "desktop"}-live-no-channels-loading")
                 } finally { scene.close() }
@@ -526,12 +529,12 @@ class LiveUiTest {
         }.size }
     }
 
-    private fun skeletonRows(scene: ImageComposeScene, x: Int, height: Int): Int =
+    private fun skeletonRows(scene: ImageComposeScene, x: Int, height: Int, from: Int = 0): Int =
         scene.render(1_000_000_000L).use { image ->
             Bitmap.makeFromImage(image).use { bitmap ->
                 val background = Palette.background.toArgb()
                 var runs = 0; var length = 0
-                for (y in 0 until height) {
+                for (y in from until height) {
                     val colour = bitmap.getColor(x, y)
                     if (colour != background) length++ else { if (length >= 20) runs++; length = 0 }
                 }

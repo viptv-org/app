@@ -108,9 +108,10 @@ class TvLiveGridUiTest {
         press(Key.DirectionRight); press(Key.Enter)
         assertEquals(listOf("nesn", "nesn"), watched, "OK on the on-now block tunes")
         press(Key.DirectionRight); press(Key.Enter)
-        assertEquals(2, watched.size, "OK on a later programme shows its details instead of tuning")
-        press(Key.DirectionUp); press(Key.DirectionUp); press(Key.DirectionUp)
-        assertTrue("Group: All" in focusedTexts(scene), "Up from the first row reaches Group: ${focusedTexts(scene)}")
+        assertEquals(2, watched.size, "OK on a later programme selects it instead of tuning")
+        assertTrue("Watch" in focusedTexts(scene), "OK on a later programme moves focus to Watch: ${focusedTexts(scene)}")
+        press(Key.Enter)
+        assertEquals(listOf("nesn", "nesn", "nesn"), watched, "the next OK tunes that channel")
     }
 
     @Test fun theUnguidedRowIsOneFocusableLiveBlock() = run {

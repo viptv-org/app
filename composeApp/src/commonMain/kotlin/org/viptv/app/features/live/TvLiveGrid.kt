@@ -81,7 +81,7 @@ internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume
 
 @Composable
 internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: Int, playing: String?, requester: FocusRequester,
-    up: FocusRequester?, watch: (LiveChannel) -> Unit, resume: () -> Unit, favourite: ((LiveChannel) -> Unit)?,
+    up: FocusRequester?, watch: (LiveChannel) -> Unit, resume: () -> Unit, later: (LiveChannel) -> Unit, favourite: ((LiveChannel) -> Unit)?,
     guidesWanted: (List<LiveChannel>) -> Unit, more: (() -> Unit)?, busy: Boolean, pageError: String? = null, modifier: Modifier = Modifier) {
     val limit = remember(rows) { liveGridLimit(rows.map { it.programs }) }
     val row = state.row(rows)
@@ -93,7 +93,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
     LaunchedEffect(top, rows.size, busy) { if (!busy && pageError == null && more != null && top + 2 * state.visible >= rows.size) more() }
     fun activate(channel: LiveChannel, block: LiveGridBlock?) {
         when {
-            block != null && !liveGridOnNow(block, now) -> Unit
+            block != null && !liveGridOnNow(block, now) -> later(channel)
             channel.id == playing -> resume()
             else -> watch(channel)
         }

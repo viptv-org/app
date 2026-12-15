@@ -61,6 +61,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     val previewFocus = remember { FocusRequester() }
     val empty = remember { FocusRequester() }; val integrationsFocus = remember { FocusRequester() }
     var fullGuide by remember { mutableStateOf(false) }
+    var watchWanted by remember { mutableStateOf(0) }
     val searchable = draft != null && (spread == LiveSpread.Channels || spread == LiveSpread.Filtered)
     val chipsOnly = spread.showsChannelRows()
     val minute = now ?: 0
@@ -78,7 +79,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
             else -> { recentOnly = false; category = id; groupChanged?.invoke(id) }
         }
     }
-    val favourites = favoritesFilter?.let { filter -> { recentOnly = false; filter() } }
+    val favourites = favoritesFilter?.takeUnless { spread.showsChannelRows() }?.let { filter -> { recentOnly = false; filter() } }
     BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) navEntry = false }.tvTabPage(tabPage) {
         if (grid.focused) {
             grid.top = 0; fullGuide = false
@@ -86,40 +87,28 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         }
     }) {
         val scale = maxWidth / 1920.dp
-        if (chipsOnly) {
-            val organizeForBar = organize.takeIf { spread == LiveSpread.NoChannels }
-            val hasFilters = (sourceChanged != null && sources.size > 1) || organizeForBar != null
-            Box(Modifier.fillMaxSize().focusProperties { onEnter = { when {
-                noChannelsRetry != null -> empty.requestFocus()
-                hasFilters -> chip.requestFocus()
-                sourceIntegrations != null -> integrationsFocus.requestFocus()
-            } } }.focusGroup()) {
-                Column(Modifier.fillMaxSize().padding(start = 96.dp * scale, end = 96.dp * scale, top = if (hasFilters) 24.dp * scale else 60.dp * scale),
-                    verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                    if (hasFilters) Box(Modifier.fillMaxWidth().then(tabPage.topControls()).focusGroup()) {
-                        CompositionLocalProvider(LocalTvScale provides scale) {
-                            LiveFilters(emptyMap(), null, { _ -> }, false, null, {}, sources, selectedSource, chooseSource, organize = organizeForBar, entry = chip)
-                        }
-                    }
-                    if (spread == LiveSpread.Loading) LiveChannelSkeletons(true, scale, false)
-                    else if (spread == LiveSpread.Failed) LiveLoadFailed(true, scale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
-                    else LiveNoChannels(true, scale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
-                }
-            }
-            return@BoxWithConstraints
-        }
         val limit = remember(visible) { liveGridLimit(visible.map { it.programs }) }
         val target = grid.target(visible, limit)
         val selected = target?.channel
         LaunchedEffect(selected?.key()) { selected?.let(guideRequested) }
         val panel = !fullGuide && selected != null
-        val down = if (panel) watchFocus else gridFocus.takeIf { hasRows }
+        val down = when {
+            panel -> watchFocus
+            hasRows -> gridFocus
+            chipsOnly && noChannelsRetry != null -> empty
+            chipsOnly && sourceIntegrations != null -> integrationsFocus
+            else -> null
+        }
         val outer = LocalDensity.current
         // The page is laid out on the web's 1920-wide grid; one dp here is one reference pixel.
         CompositionLocalProvider(LocalDensity provides Density(outer.density * scale, outer.fontScale), LocalTvScale provides LiveTvControlScale) {
             Column(Modifier.fillMaxSize().padding(start = 96.dp, end = 96.dp, top = 24.dp)
                 .focusProperties { onEnter = {
-                    if (requestedFocusDirection != FocusDirection.Enter) { if (hasRows) gridFocus.requestFocus() else chip.requestFocus() }
+                    if (requestedFocusDirection != FocusDirection.Enter) when {
+                        hasRows -> gridFocus.requestFocus()
+                        chipsOnly && noChannelsRetry != null -> empty.requestFocus()
+                        else -> chip.requestFocus()
+                    }
                 } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(tabPage.topControls().focusGroup(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     if (searchable) TvLiveSearchField(draft, .55f, Modifier.width(460.dp), requester = searchField, down = chip)
@@ -145,17 +134,20 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     .focusProperties { up = chip; if (hasRows) this.down = gridFocus }) { Text("Show preview") }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     when {
+                        spread == LiveSpread.Failed -> LiveLoadFailed(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
+                        spread == LiveSpread.NoChannels -> LiveNoChannels(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
                         visible.isEmpty() && (draft?.typing == true || spread == LiveSpread.Loading) -> LiveChannelSkeletons(false, 1f, false)
                         visible.isEmpty() && search.isNotBlank() && draft != null -> LiveSearchEmpty(false, 1f, false, Modifier.fillMaxSize(), draft::clear)
                         visible.isEmpty() -> LiveFilteredEmpty(false, 1f, false, favoritesOnly, busy, sources[selectedSource]) {
                             recentOnly = false; reset()
                         }
-                        else -> TvGuideGrid(visible, grid, minute, playing?.id, gridFocus, chip, watch, resume, favoriteChanged,
+                        else -> TvGuideGrid(visible, grid, minute, playing?.id, gridFocus, chip, watch, resume, { fullGuide = false; watchWanted++ }, favoriteChanged,
                             guidesWanted, more, busy, pageError, Modifier.fillMaxSize())
                     }
                 }
             }
         }
         LaunchedEffect(fullGuide) { if (fullGuide && hasRows) gridFocus.claim() }
+        LaunchedEffect(watchWanted) { if (watchWanted > 0) watchFocus.claim() }
     }
 }

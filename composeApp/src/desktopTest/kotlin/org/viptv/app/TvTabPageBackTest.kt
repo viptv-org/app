@@ -35,6 +35,8 @@ import org.viptv.app.features.library.TvLibraryScreen
 import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.live.TvLiveScreen
+import org.viptv.app.features.live.LiveSpread
+import org.viptv.app.features.live.LiveTryAgain
 import org.viptv.app.preview.PreviewTvCalendar
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
@@ -143,6 +145,28 @@ class TvTabPageBackTest {
         }
     }
 
+    @Test fun noChannelsUsesTheGroupControlsAndBackClimbsRetryGroupThenTab() {
+        val page = TabPage(Screen.Live, "Live", LiveTryAgain, { it.startsWith("Group:") }, {}) {
+            TvLiveScreen(emptyList(), 30, {}, groupChanged = {}, favoritesFilter = {}, spread = LiveSpread.NoChannels,
+                noChannelsReason = "The provider refused the stream.", noChannelsRetry = {}, sourceIntegrations = {})
+        }
+        Page(page).use { live ->
+            live.press(Key.DirectionDown)
+            assertEquals("Group: All", live.focusedText(), "Down from the Live tab lands on Group above the empty state")
+            assertFalse(live.texts().contains("Favourites"), "no Favourites without channels")
+            live.press(Key.DirectionDown)
+            assertEquals(LiveTryAgain, live.focusedText(), "Down from Group reaches Try again")
+            live.press(Key.DirectionUp)
+            assertEquals("Group: All", live.focusedText(), "Up from Try again returns to Group")
+            live.press(Key.DirectionDown)
+            live.press(Key.Back); live.frames(30)
+            assertEquals("Group: All", live.focusedText(), "Back from Try again focuses Group")
+            live.press(Key.Back)
+            assertTrue("Live" in live.focusedText(), "Back on Group focuses the Live tab, got '${live.focusedText()}'")
+            assertFalse(live.leftPage, "Back inside the page never leaves it")
+        }
+    }
+
     @Test fun liveBackClimbsFromADeepRowAndFromThePanelToGroup() {
         Page(pages.single { it.screen == Screen.Live }).use { live ->
             live.press(Key.DirectionDown)
@@ -187,6 +211,7 @@ class TvTabPageBackTest {
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun text(node: SemanticsNode): String = (node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
             node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()).joinToString(" ")
+        fun texts(): List<String> = nodes().map(::text)
         fun selectedChip(): String? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Selected) == true }
             ?.let { node -> flatten(node).joinToString(" ") { text(it) }.trim() }
         fun focusedText(): String = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
