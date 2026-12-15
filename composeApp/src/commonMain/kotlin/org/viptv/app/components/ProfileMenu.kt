@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.Users
@@ -26,6 +27,8 @@ import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 
 private class ProfileMenuAction(val label: String, val icon: ImageVector, val destination: Screen)
+
+private val downloadsAction = ProfileMenuAction("Downloads", Lucide.Download, Screen.Downloads)
 
 private val profileMenuActions = listOf(
     ProfileMenuAction("Switch profile", Lucide.Users, Screen.Profiles),
@@ -38,20 +41,23 @@ internal fun ProfileMenuButton(
     navigate: (Screen) -> Unit,
     shape: Shape,
     modifier: Modifier = Modifier,
+    current: Screen? = null,
+    beside: Boolean = false,
     trigger: @Composable (open: Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val actions = if (LocalDownloadsShown.current) listOf(downloadsAction) + profileMenuActions else profileMenuActions
     Box {
         Box(modifier.clip(shape).semantics { contentDescription = "Profile menu" }.pointerClickable(role = Role.Button, shape = shape) { open = true }, contentAlignment = Alignment.Center) {
             Box(Modifier.clearAndSetSemantics {}) { trigger(open) }
         }
-        PopoverMenu(open, { open = false }, wash = profile?.let(::profileColor), paneTitle = "Profile menu") {
+        PopoverMenu(open, { open = false }, wash = profile?.let(::profileColor), paneTitle = "Profile menu", beside = beside) {
             if (profile != null) {
                 ProfileMenuHeader(profile)
                 PopoverMenuDivider()
             }
-            profileMenuActions.forEach { action ->
-                PopoverMenuItem(action.label, action.icon) { open = false; navigate(action.destination) }
+            actions.forEach { action ->
+                PopoverMenuItem(action.label, action.icon) { open = false; if (action.destination != current) navigate(action.destination) }
             }
         }
     }

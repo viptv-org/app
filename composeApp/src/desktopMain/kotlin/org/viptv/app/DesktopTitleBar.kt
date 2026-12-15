@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.Font
-import org.viptv.app.features.entry.ProfileAvatar
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.features.search.SEARCH_PLACEHOLDER
 import org.viptv.app.resources.Res
@@ -161,12 +160,6 @@ internal fun DesktopTitleBar(
             if (!simple) {
                 if (!mini && cast != null) ChromeButton(ChromeIcon.Remote, "Watch on TV", Palette.text, cast)
                 if (!mini && remote != null) ChromeButton(ChromeIcon.Remote, "TV remote", Palette.text, remote)
-                state.profiles.find { it.id == state.selectedProfile }?.let { profile ->
-                    TitleBarHit("Switch profile", { navigate(Screen.Profiles) },
-                        Modifier.padding(start = 4.dp, end = 8.dp), radius = 7.dp) {
-                        ProfileAvatar(profile, 28.dp, 7.dp)
-                    }
-                }
             }
             if (!mac) DesktopWindowButtons(false, minimize, maximize, close, barHeight = barHeight, maximized = maximized)
             else Spacer(Modifier.width(12.dp))
