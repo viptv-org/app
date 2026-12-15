@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.frameDelay
@@ -169,7 +168,7 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val gap = LiveGuideColumnGap
         val channelWidth = LiveGuideChannelWidth
         val unit = (maxWidth - channelWidth - gap) / LiveGridSpan
-        val header = maxOf(LiveGuideHeaderHeight, with(LocalDensity.current) { 16.sp.toDp() })
+        val header = maxOf(LiveGuideHeaderHeight, with(LocalDensity.current) { LocalLiveGuideType.current.rulerLine.toDp() })
         val fits = ((maxHeight - header + LiveGuideRowGap) / (LiveGuideRowHeight + LiveGuideRowGap)).toInt().coerceAtLeast(1)
         SideEffect { state.visible = fits }
         val window = state.focus.window
