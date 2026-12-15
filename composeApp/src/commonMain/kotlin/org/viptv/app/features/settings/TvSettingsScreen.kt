@@ -33,7 +33,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     change: ((TvSettingsPreferences, String) -> Unit)? = null, addonInfo: Map<String, TvAddonInfo> = emptyMap(), account: TvAccountInfo? = null,
     initialLeave: Boolean = false, placeholderQr: Boolean = false, sourceIntegrations: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null, gateways: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null, actualPreferencesOnly: Boolean = false,
     parental: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    accountRequested: (() -> Unit)? = null, accountDashboard: (() -> Unit)? = null,
+    accountRequested: (() -> Unit)? = null, adminSettingsRequested: (() -> Unit)? = null, accountDashboard: (() -> Unit)? = null,
     gatewaysRequested: (() -> Unit)? = null,
     dashboardAddress: String? = null, preferencesError: String? = null, retryPreferences: (() -> Unit)? = null,
     installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)? = null,
@@ -74,6 +74,8 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
             ?: dashboardAddress?.let { { browserFallback = true } }
     }
     LaunchedEffect(section, local) { if (section == TvSettingsSection.Account && !local) accountRequested?.invoke() }
+    val shouldLoadAdminSettings = section == TvSettingsSection.Account && !local && adminSettingsRequested != null
+    LaunchedEffect(shouldLoadAdminSettings) { if (shouldLoadAdminSettings) adminSettingsRequested?.invoke() }
     LaunchedEffect(section) { devicesPage = false }
     LaunchedEffect(section) { if (section == TvSettingsSection.Gateways) gatewaysRequested?.invoke() }
     val sidebar = remember { FocusRequester() }; val first = remember { FocusRequester() }
@@ -173,7 +175,8 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     TvSettingsSection.Account -> if (devicesPage && tvDevices != null) tvDevices(first, sidebar, scale) { devicesPage = false }
                         else TvSettingsAccount(local, account, scale, first, sidebar, { leaving = true }, openAccount,
                             openDevices = if (tvDevices != null && !local) ({ devicesPage = true }) else null,
-                            busy = busy, error = error.takeIf { accountRequested != null }, retry = accountRequested)
+                            busy = busy, error = error.takeIf { accountRequested != null },
+                            retry = accountRequested?.let { reload -> { reload(); adminSettingsRequested?.invoke() } })
                     TvSettingsSection.Display -> {
                         val display = LocalTvDisplayState.current ?: rememberTvDisplayState()
                         TvDisplaySettings(display.value, scale, first, sidebar,

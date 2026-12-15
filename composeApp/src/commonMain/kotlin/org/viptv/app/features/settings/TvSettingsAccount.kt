@@ -13,10 +13,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.TvAction
 import org.viptv.app.connection.AccountSecurity
+import org.viptv.app.state.allowNewAccountsOffNote
+import org.viptv.app.state.allowNewAccountsOnNote
 import org.viptv.app.theme.Palette
 
 internal data class TvAccountInfo(val name: String, val username: String, val role: String, val devices: Int? = null,
-    val security: AccountSecurity? = null)
+    val security: AccountSecurity? = null, val allowNewAccounts: Boolean? = null)
 
 internal const val tvAccountSecurityNote = "Change these from VIPTV on your phone or computer, or in a browser."
 
@@ -46,6 +48,12 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
                 security.passkeys?.let { TvAccountValue("Passkeys", if (it == 0) "None" else "$it", scale) }
                 security.recoveryCodeSet?.let { TvAccountValue("Recovery code", if (it) "Saved" else "Not set", scale) }
             }
+            if (info.role == "owner") {
+                info.allowNewAccounts?.let { enabled ->
+                    TvAccountValue("Allow new accounts", onOff(enabled), scale,
+                        note = if (enabled) allowNewAccountsOnNote else allowNewAccountsOffNote)
+                }
+            }
             Text(tvAccountSecurityNote, Modifier.padding(horizontal = 28.dp * scale, vertical = 8.dp * scale),
                 fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary)
             if (openDevicesOrDashboard != null) TvSettingsRow("Devices & sessions", scale = scale,
@@ -73,11 +81,16 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
 }
 
 @Composable
-private fun TvAccountValue(label: String, value: String, scale: Float) {
-    Row(Modifier.fillMaxWidth().height(96.dp * scale).padding(horizontal = 28.dp * scale).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Palette.text, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
-            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+private fun TvAccountValue(label: String, value: String, scale: Float, note: String? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).padding(horizontal = 28.dp * scale, vertical = 12.dp * scale)
+        .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
+            Text(label, color = Palette.text, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
+                fontWeight = FontWeight.SemiBold)
+            note?.let { Text(it, color = Palette.secondary, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                fontWeight = FontWeight.Medium) }
+        }
         Text(value, color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Medium)
     }
 }

@@ -25,7 +25,8 @@ import org.viptv.app.components.TextButton
 internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
     connect: (String, String, String) -> Unit, serverChanged: (String) -> Unit = {},
     forgot: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
-    initialUsername: String = "") {
+    initialUsername: String = "",
+    allSignInOptions: (() -> Unit)? = null) {
     var server by remember { mutableStateOf(origin) }
     var email by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
@@ -48,6 +49,7 @@ internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
             { visible = !visible }, iconSize = 20.dp, tint = Palette.secondary, wash = null)
     }
     error?.let { Text(it, Modifier.padding(top = 12.dp), color = Palette.danger, fontSize = 13.sp) }
+    if (allSignInOptions != null) PasskeyOnlyAllOptionsButton(enabled = !busy, compact = true, onClick = allSignInOptions)
     Spacer(Modifier.height(16.dp))
     Button(onClick = {
         val selected = remoteOriginOrNull(server)

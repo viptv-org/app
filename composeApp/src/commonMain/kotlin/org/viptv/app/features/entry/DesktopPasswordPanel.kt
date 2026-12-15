@@ -31,6 +31,7 @@ internal fun DesktopPasswordPanel(
     serverChanged: (String) -> Unit = {},
     forgot: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
     initialUsername: String = "",
+    allSignInOptions: (() -> Unit)? = null,
 ) {
     var server by remember { mutableStateOf(initialOrigin) }
     var username by remember { mutableStateOf(initialUsername) }
@@ -56,6 +57,7 @@ internal fun DesktopPasswordPanel(
                 { showPassword = !showPassword }, iconSize = 18.dp, tint = Palette.secondary, wash = null)
         }
         error?.let { Text(it, Modifier.padding(top = 9.dp), color = Palette.danger, fontSize = 12.sp) }
+        if (allSignInOptions != null) PasskeyOnlyAllOptionsButton(enabled = !busy, compact = false, onClick = allSignInOptions)
         Spacer(Modifier.height(12.dp))
         Button(onClick = {
             val selected = remoteOriginOrNull(server)

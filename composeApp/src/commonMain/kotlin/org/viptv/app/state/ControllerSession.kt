@@ -256,7 +256,8 @@ fun ApplicationController.offerPasskeyAutofill(origin: String, authenticator: Pa
         catch (error: CancellationException) { remote.close(); throw error }
         catch (error: Exception) {
             remote.close()
-            if (error !is PasskeyCancelled && error !is PasskeyFailed) updateState { it.copy(error = failureMessage(error), errorCode = (error as? RemoteFailure)?.code) }
+            if (error !is PasskeyCancelled && error !is PasskeyFailed && (error as? RemoteFailure)?.passkeyUnsupported != true)
+                updateState { it.copy(error = failureMessage(error), errorCode = (error as? RemoteFailure)?.code) }
             return@launch
         }
         remote.close()

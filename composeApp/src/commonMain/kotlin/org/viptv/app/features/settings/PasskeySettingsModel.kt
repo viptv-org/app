@@ -98,6 +98,7 @@ internal class PasskeySettingsModel(
                 failure is PasskeyCancelled -> null
                 failure is PasskeyAlreadyOnDevice || (failure as? RemoteFailure)?.code == passkeyAlreadyRegisteredCode -> PasskeyCopy.alreadyOnDevice
                 (failure as? RemoteFailure)?.code == passkeyLimitReachedCode -> PasskeyCopy.limit(security?.maxPasskeys ?: 20)
+                (failure as? RemoteFailure)?.passkeyUnsupported == true -> passkeyUnsupportedMessage
                 else -> PasskeyCopy.addFailed
             }
         }) {
@@ -116,7 +117,9 @@ internal class PasskeySettingsModel(
         val trimmed = name.trim()
         if (trimmed == passkey.name) { naming = null; renaming = null; return }
         dialogError = null
-        launchAction("rename:${passkey.id}", stepUpNeeded = false, failed = { dialogError = PasskeyCopy.renameFailed }) {
+        launchAction("rename:${passkey.id}", stepUpNeeded = false, failed = { failure ->
+            dialogError = if ((failure as? RemoteFailure)?.passkeyUnsupported == true) passkeyUnsupportedMessage else PasskeyCopy.renameFailed
+        }) {
             val renamed = api.rename(passkey.id, trimmed)
             update { it.copy(passkeys = it.passkeys.map { key -> if (key.id == renamed.id) renamed else key }) }
             naming = null; renaming = null
@@ -130,7 +133,11 @@ internal class PasskeySettingsModel(
         if (pending != null) return
         dialogError = null
         launchAction("remove:${passkey.id}", passkeyOnlyStepUp = passkeyOnly, failed = { failure ->
-            dialogError = if ((failure as? RemoteFailure)?.code == lastPasskeyRequiredCode) PasskeyCopy.lastPasskey else PasskeyCopy.removeFailed
+            dialogError = when {
+                (failure as? RemoteFailure)?.code == lastPasskeyRequiredCode -> PasskeyCopy.lastPasskey
+                (failure as? RemoteFailure)?.passkeyUnsupported == true -> passkeyUnsupportedMessage
+                else -> PasskeyCopy.removeFailed
+            }
         }) {
             api.remove(passkey.id)
             update { it.copy(passkeys = it.passkeys.filterNot { key -> key.id == passkey.id }) }
@@ -151,9 +158,10 @@ internal class PasskeySettingsModel(
         if (pending != null) return
         dialogError = null
         launchAction("passkey-only", passkeyOnlyStepUp = true, failed = { failure ->
-            dialogError = when ((failure as? RemoteFailure)?.code) {
-                passkeyRequiredCode -> PasskeyCopy.addPasskeyFirst
-                recoveryCodeRequiredCode -> PasskeyCopy.makeRecoveryFirst
+            dialogError = when {
+                (failure as? RemoteFailure)?.code == passkeyRequiredCode -> PasskeyCopy.addPasskeyFirst
+                (failure as? RemoteFailure)?.code == recoveryCodeRequiredCode -> PasskeyCopy.makeRecoveryFirst
+                (failure as? RemoteFailure)?.passkeyUnsupported == true -> passkeyUnsupportedMessage
                 else -> PasskeyCopy.turnOnFailed
             }
         }) {
@@ -167,7 +175,9 @@ internal class PasskeySettingsModel(
     fun turnOnPassword(password: String) {
         if (pending != null || password.length !in 12..256) return
         dialogError = null
-        launchAction("passkey-only", passkeyOnlyStepUp = true, failed = { dialogError = PasskeyCopy.passwordBackFailed }) {
+        launchAction("passkey-only", passkeyOnlyStepUp = true, failed = { failure ->
+            dialogError = if ((failure as? RemoteFailure)?.passkeyUnsupported == true) passkeyUnsupportedMessage else PasskeyCopy.passwordBackFailed
+        }) {
             api.setPasswordLogin(enabled = true, password = password)
             update { it.copy(passwordLogin = true) }
             turningOff = false

@@ -103,7 +103,6 @@ open class RemoteConnection(
     internal var integrationManagementEnabled: Boolean? = null
         private set
     private var ownAccountManagement: Boolean? = null
-    internal val ownAccountManagementEnabled: Boolean get() = ownAccountManagement ?: accountManagementEnabled
     internal val ownAccountManagementReported: Boolean? get() = ownAccountManagement
     internal var accountAccessEpoch = 0L
         private set
@@ -178,7 +177,12 @@ open class RemoteConnection(
     internal suspend fun signInWithPasskey(authenticator: PasskeyAuthenticator, conditional: Boolean = false) {
         check(browser) { "Sign in with a passkey in a browser" }
         ensureOpen()
-        val start = requestJson("/api/auth/passkeys/login/start", HttpMethod.Post, buildJsonObject {}).jsonObject
+        val start = try {
+            requestJson("/api/auth/passkeys/login/start", HttpMethod.Post, buildJsonObject {}).jsonObject
+        } catch (failure: RemoteFailure) {
+            if (failure.passkeyUnsupported) throw RemoteFailure(failure.status, passkeyUnsupportedMessage, failure.code, failure.body)
+            throw failure
+        }
         val credential = authenticator.get(start.getValue("publicKey").jsonObject, conditional)
         val result = try {
             requestJson("/api/auth/passkeys/login/finish", HttpMethod.Post, buildJsonObject {
@@ -187,8 +191,12 @@ open class RemoteConnection(
                 putDeviceIdentity(clientDeviceId())
             }).jsonObject
         } catch (failure: RemoteFailure) {
-            throw RemoteFailure(failure.status, if (failure.code == passkeyNotFoundCode) passkeyUnknownMessage else passkeySignInFailedMessage,
-                failure.code, failure.body)
+            val message = when {
+                failure.code == passkeyNotFoundCode -> passkeyUnknownMessage
+                failure.passkeyUnsupported -> passkeyUnsupportedMessage
+                else -> passkeySignInFailedMessage
+            }
+            throw RemoteFailure(failure.status, message, failure.code, failure.body)
         }
         csrf = result["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
     }
@@ -556,7 +564,10 @@ open class RemoteConnection(
     }
 
     private fun errorCode(body: String?): String? = body?.let {
-        try { codec.parseToJsonElement(it).jsonObject["error_code"]?.jsonPrimitive?.contentOrNull }
+        try {
+            val fields = codec.parseToJsonElement(it).jsonObject
+            (fields["error_code"] ?: fields["code"])?.jsonPrimitive?.contentOrNull
+        }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
     }

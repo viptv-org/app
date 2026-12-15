@@ -7,6 +7,7 @@ data class AccountSecurity(val passwordLogin: Boolean = true, val totpEnabled: B
     val recoveryCodeSet: Boolean? = null, val recoveryGeneratedAt: Long? = null)
 
 internal const val parentRequiredCode = "parent_required"
+internal const val ownerRequiredCode = "owner_required"
 internal const val usernameTakenCode = "username_taken"
 internal const val usernameChangeLimitedCode = "username_change_limited"
 internal const val totpIncorrectCode = "totp_incorrect"
@@ -16,7 +17,9 @@ internal fun accountSecurity(value: JsonElement?): AccountSecurity? {
     val fields = value as? JsonObject ?: return null
     fun primitive(name: String) = fields[name] as? JsonPrimitive
     return AccountSecurity(
-        passwordLogin = primitive("password_login")?.booleanOrNull ?: true,
+        passwordLogin = primitive("password_login")?.booleanOrNull
+            ?: primitive("password_login_disabled")?.booleanOrNull?.not()
+            ?: true,
         totpEnabled = primitive("totp_enabled")?.booleanOrNull,
         passkeys = primitive("passkeys")?.intOrNull,
         recoveryCodeSet = primitive("recovery_code_set")?.booleanOrNull,
@@ -71,3 +74,25 @@ internal suspend fun RemoteConnection.stepUp(password: String, code: String?) {
 
 internal suspend fun RemoteConnection.newRecoveryCode(): RecoveryKit =
     recoveryKit(credentialCall("/api/auth/recovery-codes", buildJsonObject { }), recovered = false)
+
+data class AdminServerSettings(val registrationEnabled: Boolean)
+
+internal suspend fun RemoteConnection.adminSettings(): AdminServerSettings? {
+    val value = try { call("/api/auth/admin/settings").jsonObject }
+    catch (failure: RemoteFailure) {
+        if (failure.status == 404 || failure.status == 403) return null
+        throw failure
+    }
+    val enabled = value["registration_enabled"]?.jsonPrimitive?.booleanOrNull
+        ?: throw RemoteFailure(502, "The server did not provide server settings.")
+    return AdminServerSettings(registrationEnabled = enabled)
+}
+
+internal suspend fun RemoteConnection.updateAdminSettings(registrationEnabled: Boolean): AdminServerSettings {
+    val value = credentialCall("/api/auth/admin/settings", buildJsonObject {
+        put("registration_enabled", registrationEnabled)
+    }, HttpMethod.Patch)
+    val enabled = value["registration_enabled"]?.jsonPrimitive?.booleanOrNull
+        ?: throw RemoteFailure(502, "The server did not provide server settings.")
+    return AdminServerSettings(registrationEnabled = enabled)
+}
