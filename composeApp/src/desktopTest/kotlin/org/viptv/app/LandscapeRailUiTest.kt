@@ -77,10 +77,10 @@ class LandscapeRailUiTest {
         try {
             frames(scene)
             assertEquals(phoneDestinations.map { it.label }.toSet(), names(scene), "every phone destination has a rail entry")
-            for (name in phoneDestinations.map { it.label } + listOf("Settings", "Switch profile")) {
+            for (name in phoneDestinations.map { it.label } + listOf("Settings", "Profile menu")) {
                 assertTrue(onScreen(scene, 390) { named(it, name) }.isNotEmpty(), "$name is drawn inside the window")
             }
-            assertEquals(emptyList(), offScreen(scene, 390) { named(it, "Settings") || named(it, "Switch profile") }, "the bottom entries never clip")
+            assertEquals(emptyList(), offScreen(scene, 390) { named(it, "Settings") || named(it, "Profile menu") }, "the bottom entries never clip")
         } finally { scene.close() }
     }
 
@@ -123,7 +123,7 @@ class LandscapeRailUiTest {
         try {
             frames(scene)
             for (pill in listOf("All", "Movies", "Series", "Anime", "Genres")) assertEquals(1, nodes(scene).count { text(it) == pill }, "$pill is drawn once")
-            assertEquals(1, nodes(scene).count { description(it) == "Profile menu" }, "the header keeps the profile entry")
+            assertEquals(1, nodes(scene).count { description(it) == "Profile menu" && it.boundsInRoot.left > 92f }, "the header keeps the profile entry")
         } finally { scene.close() }
     }
 
@@ -161,7 +161,7 @@ class LandscapeRailUiTest {
             }
             assertEquals(phoneDestinations.map { it.label }.toSet(), shell.entryNames(), "the rail carries every destination")
             assertTrue(shell.nodes().any { description(it) == "Settings" }, "Settings is reachable")
-            assertTrue(shell.nodes().any { description(it) == "Switch profile" }, "the profile entry is reachable")
+            assertTrue(shell.nodes().any { description(it) == "Profile menu" && it.boundsInRoot.left < 92f }, "the rail's profile entry is reachable")
             assertFalse(shell.nodes().any { it.config.getOrNull(SemanticsProperties.Role) == Role.Button && description(it) == "Search" },
                 "a landscape phone draws the rail and its icon Search entry, not the bottom bar's round button")
             capture(shell.scene, "app-landscape-844x390")
@@ -176,7 +176,7 @@ class LandscapeRailUiTest {
             val search = shell.nodes().filter { description(it) == "Search" && it.config.contains(SemanticsActions.OnClick) }.maxByOrNull { it.boundsInRoot.top }
             assertNotNull(search, "the portrait bar keeps the search button")
             assertTrue(search.boundsInRoot.top > 700f, "the search button sits in the bottom bar: ${search.boundsInRoot}")
-            assertTrue(shell.nodes().none { description(it) == "Switch profile" }, "a portrait phone draws the bar, not the rail")
+            assertTrue(shell.nodes().none { description(it) == "Settings" }, "a portrait phone draws the bar, not the rail")
             capture(shell.scene, "app-portrait-390x844")
         }
     }

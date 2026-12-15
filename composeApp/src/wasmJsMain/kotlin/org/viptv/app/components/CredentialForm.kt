@@ -25,6 +25,7 @@ private class CredentialFormNodes {
     var submit: HTMLButtonElement? = null
     var secondary: HTMLButtonElement? = null
     var errorRow: HTMLDivElement? = null
+    var focused: Int? = null
 }
 
 private const val inputHeight = 56
@@ -97,6 +98,7 @@ internal actual fun CredentialForm(
     secondaryLabel: String?,
     onSecondary: (() -> Unit)?,
     storePasswordOnSuccess: Boolean,
+    focusField: Int?,
 ) {
     val latestOnChange by rememberUpdatedState(onChange)
     val latestOnSubmit by rememberUpdatedState(onSubmit)
@@ -190,7 +192,8 @@ internal actual fun CredentialForm(
                 event.preventDefault()
                 if (storePasswordOnSuccess) {
                     val username = nodes.inputs.firstOrNull { it.getAttribute("autocomplete")?.split(' ')?.firstOrNull() == autocompleteUsername }?.value
-                    val password = nodes.inputs.firstOrNull { it.getAttribute("autocomplete") == autocompleteCurrentPassword }?.value
+                    val password = (nodes.inputs.firstOrNull { it.getAttribute("autocomplete") == autocompleteCurrentPassword }
+                        ?: nodes.inputs.firstOrNull { it.getAttribute("autocomplete") == autocompleteNewPassword })?.value
                     if (username != null && password != null) pendingStore = username to password
                 }
                 latestOnSubmit()
@@ -216,6 +219,10 @@ internal actual fun CredentialForm(
             }
             nodes.secondary?.let { button -> button.disabled = busy }
             nodes.errorRow?.let { row -> row.textContent = error ?: "" }
+            if (focusField != nodes.focused) {
+                nodes.focused = focusField
+                focusField?.let { nodes.inputs.getOrNull(it) }?.focus()
+            }
             if (error != null) pendingStore = null
         },
         onRelease = { form ->

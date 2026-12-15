@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import org.viptv.app.connection.ViptvClientIdentity
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.*
@@ -46,7 +47,10 @@ class AvatarCatalogTest {
     }
 
     @Test fun noPickShowsTheServerSeedOrTheLocalDefault() {
-        assertNull(Profile("1", "Ann", null, avatarStyle = "critters", avatarUrl = "https://avatars.example/seed.png").avatarPick())
+        ViptvClientIdentity.registerServer("https://watch.example")
+        assertNull(Profile("1", "Ann", null, avatarStyle = "critters", avatarUrl = "https://watch.example/api/avatars/1/critters-1.png").avatarPick())
+        assertEquals(AvatarPick("critters", 1), Profile("1", "Ann", null, avatarStyle = "critters", avatarUrl = "https://avatars.example/seed.png").avatarPick())
+        assertEquals(AvatarPick("critters", 1), Profile("1", "Ann", null, avatarUrl = "https://avatars.example/seed.png").avatarPick())
         assertEquals(AvatarPick("critters", 1), Profile("1", "Ann", null, avatarStyle = "critters").avatarPick())
         assertNull(Profile("1", "Ann", null, avatarId = "zayne", avatarStyle = "critters").avatarPick())
         assertNull(Profile("1", "Ann", null).avatarPick())

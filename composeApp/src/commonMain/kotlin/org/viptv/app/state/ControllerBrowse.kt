@@ -20,19 +20,19 @@ fun ApplicationController.browseFilter(id: String, value: String) {
         else -> prior.firstPage().copy(extras = if (value.isBlank()) prior.extras - id else prior.extras + (id to value),
             values = prior.values.filterNot { it.id == id })
     }
-    if (query != prior) run { loadBrowse(query) }
+    if (query != prior) run(pending = { it.awaitingBrowse() }) { loadBrowse(query) }
 }
 
 fun ApplicationController.browseSelections(id: String, values: List<String>) {
     val prior = mutable.value.browseQuery
     if (prior.selections(id) == values) return
     val query = prior.withSelections(id, values)
-    run { loadBrowse(query) }
+    run(pending = { it.awaitingBrowse() }) { loadBrowse(query) }
 }
 
 fun ApplicationController.applyBrowse(query: BrowseQuery) {
     if (query == mutable.value.browseQuery) return
-    run { loadBrowse(query.firstPage()) }
+    run(pending = { it.awaitingBrowse() }) { loadBrowse(query.firstPage()) }
 }
 
 fun ApplicationController.retryBrowse() = run { loadBrowse(mutable.value.browseQuery) }
@@ -95,6 +95,6 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     }
     updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
         browseCards = ((if (append) next.browseCards else emptyList()) + read.cards).distinctBy(::cardLookupKey),
-        browseNext = read.next_cursor,
+        browseNext = read.next_cursor, browseFor = if (append) next.browseFor else next.screen,
         browseFailures = if (append) next.browseFailures else read.failures) }
 }

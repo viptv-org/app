@@ -38,8 +38,11 @@ internal object PageCatalog {
 
     val pages: List<CatalogPage> = listOf(
         preview("signin", Screen.Connect, "Welcome"),
+        preview("signin-choice", Screen.Connect, "Choice", tvOnly),
+        preview("create-account-choice", Screen.Connect, "CreateChoice", tvOnly),
+        preview("create-account-phone", Screen.Connect, "CreatePhone", tvOnly),
+        preview("create-account-remote", Screen.Connect, "CreateRemote", tvOnly),
         preview("pairing", Screen.Connect, "Pairing", tvOnly),
-        preview("signed-in", Screen.Connect, "SignedIn", tvOnly),
         preview("splash", Screen.Connect, "Splash", tvOnly),
         CatalogPage("recovery-codes", Screen.RecoveryCodes, everywhere) { surface ->
             surface.Themed {
