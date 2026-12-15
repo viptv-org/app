@@ -267,7 +267,7 @@ internal fun PhoneLiveScreen(
                 }
             }
             when {
-                visible.isEmpty() && (spread == LiveSpread.Loading || typing) ->
+                visible.isEmpty() && (spread.awaitsChannels(busy) || typing) ->
                     Box(Modifier.weight(1f).padding(horizontal = gutter)) { LiveChannelSkeletons(false, 1f, compact = true) }
                 visible.isEmpty() && spread == LiveSpread.NoChannels ->
                     Box(Modifier.weight(1f).padding(horizontal = gutter)) {

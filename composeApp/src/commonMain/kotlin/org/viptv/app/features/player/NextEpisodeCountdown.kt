@@ -55,11 +55,11 @@ internal class NextEpisodeCountdown(private val totalMillis: Long = NextEpisodeC
 }
 
 @Composable
-internal fun rememberNextEpisodeCountdown(autoplay: Boolean, ended: Boolean, expire: () -> Unit): NextEpisodeCountdown {
-    val countdown = remember { NextEpisodeCountdown() }
+internal fun rememberNextEpisodeCountdown(autoplay: Boolean, ended: Boolean, opening: Any? = Unit, expire: () -> Unit): NextEpisodeCountdown {
+    val countdown = remember(opening) { NextEpisodeCountdown() }
     val latestExpire by rememberUpdatedState(expire)
-    var reachedEnd by remember { mutableStateOf(false) }
-    LaunchedEffect(ended) { if (ended) reachedEnd = true else if (reachedEnd) countdown.cancel() }
+    var reachedEnd by remember(opening) { mutableStateOf(false) }
+    LaunchedEffect(countdown, ended) { if (ended) reachedEnd = true else if (reachedEnd) countdown.cancel() }
     LaunchedEffect(countdown, autoplay) { if (autoplay) countdown.run { latestExpire() } else countdown.cancel() }
     return countdown
 }

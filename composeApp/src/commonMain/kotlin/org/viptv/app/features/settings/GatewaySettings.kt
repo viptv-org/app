@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -68,6 +69,7 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
         }
         val operationMessage = gatewayCodeMessage(errorCode) ?: error
         operationMessage?.let { Text(it, color = Palette.danger) }
+        if (snapshot == null && busy && loadError == null) ListRowSkeleton(rows = 2)
         if (loadError == null) settingsGateMessage(canManage, readOnlyNote, null)?.let { Text(it.text, color = Palette.secondary) }
         if (canManage) Button({ registering = true }, enabled = secretStorageConfigured && !busy) { Text("Register gateway") }
         snapshot?.items.orEmpty().forEach { gateway ->

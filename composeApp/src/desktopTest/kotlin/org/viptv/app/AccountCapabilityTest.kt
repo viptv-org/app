@@ -87,7 +87,8 @@ class AccountCapabilityTest {
 
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun holds(node: SemanticsNode, value: String) =
-            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true ||
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it == value } == true
 
         override fun close() { scene.close(); scope.cancel(); server.close() }
     }
@@ -105,7 +106,7 @@ class AccountCapabilityTest {
             ui.render(24)
             assertEquals(1, ui.server.paths.count { it == "/api/account/devices" }, "The page loads the list once")
             assertTrue(ui.shows("Living room TV"))
-            assertTrue(ui.shows("Sign out"), "An owner can sign devices out")
+            assertTrue(ui.shows("More"), "An owner can open a device's actions")
         }
     }
 
@@ -283,9 +284,9 @@ class AccountCapabilityTest {
             ui.render()
             ui.waitFor { ui.shows("Devices & sessions") }
             ui.click("Devices & sessions")
-            ui.waitFor { ui.shows("This action is not available for this profile.") }
+            ui.waitFor { ui.shows("This request could not be completed. Try again.") }
             ui.render()
-            assertEquals(1, ui.texts().count { it.contains("This action is not available for this profile.") }, ui.texts().toString())
+            assertEquals(1, ui.texts().count { it.contains("This request could not be completed. Try again.") }, ui.texts().toString())
             assertFalse(ui.texts().any { it.contains("signed-in phone") })
             assertFalse(ui.shows("Retry"), "A refusal can never succeed")
         }
@@ -338,7 +339,16 @@ class AccountCapabilityTest {
         } finally { remote.close() }
     }
 
-    @Test fun aMemberDeviceSignOutReachesTheServerWhichDecides(): Unit = runBlocking {
+    @Test fun aPairedTelevisionSessionCannotDispatchADeviceSignOut(): Unit = runBlocking {
+        Server("""{"manage_account":false}""", "owner", "device", browser = false).use { server ->
+            server.remote.accountIdentity()
+            assertFalse(server.remote.accountManagementEnabled)
+            assertFailsWith<IllegalStateException> { server.remote.signOutAllDevices() }
+            Unit
+        }
+    }
+
+    @Test fun aMemberDeviceSignOutReachesTheServer(): Unit = runBlocking {
         Server("""{"manage_account":false,"manage_own_account":true}""", "member", "member", browser = false).use { server ->
             server.remote.accountIdentity()
             assertFalse(server.remote.accountManagementEnabled)
@@ -354,7 +364,7 @@ class AccountCapabilityTest {
             ui.waitFor { ui.controller.state.value.manageOwnAccount == true }
             ui.click("Devices & sessions")
             ui.waitFor { ui.shows("Living room TV") }
-            assertTrue(ui.shows("Sign out"), "a member signs its own devices out")
+            assertTrue(ui.shows("More"), "a member opens its own devices' actions")
             assertTrue(ui.shows("Sign out of all devices"))
         }
     }

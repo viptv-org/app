@@ -1,5 +1,6 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
@@ -95,7 +96,8 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 }
             }
             Spacer(Modifier.height(32.dp * scale))
-            if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+            if (pageState == ListPageState.Loading) ListRowSkeleton(artwork = 232.dp * scale, artworkRatio = 232f / 124f, gap = 12.dp * scale, scale = scale)
+            else if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
             if (pageState == ListPageState.Failed) TvHistoryFailure(error.orEmpty(), retry, scale, requester = if (!attached) first else null)
             if (localMode) Text("Progress corrections need a server.", color = Palette.secondary, fontSize = (24 * scale).sp)
             if (pageState == ListPageState.Empty) {

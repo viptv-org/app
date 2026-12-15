@@ -1,8 +1,9 @@
 package org.viptv.app.connection
 
-internal actual fun deviceDisplayName(): String {
-    val platform = System.getProperty("os.name").let {
-        when { it.startsWith("Windows") -> "Windows"; it.startsWith("Mac") -> "macOS"; else -> "Linux" }
+internal actual fun deviceDisplayName(): String = System.getProperty("os.name").orEmpty().let {
+    when {
+        it.startsWith("Windows") -> "Windows computer"
+        it.startsWith("Mac") -> "Mac"
+        else -> "Linux computer"
     }
-    return "VIPTV for $platform"
 }

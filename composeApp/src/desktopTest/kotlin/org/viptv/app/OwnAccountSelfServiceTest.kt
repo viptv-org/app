@@ -81,11 +81,11 @@ class OwnAccountSelfServiceTest {
         val remote = RemoteConnection("https://watch.example", NoSavedSession, client, browserMode = false)
         try {
             remote.accountIdentity()
-            assertEquals(true, remote.ownAccountManagementEnabled)
+            assertEquals(true, remote.ownAccountManagementReported)
             assertTrue(remote.accountAccess().managesOwnAccount)
             capabilities = """{"manage_account":false}"""
             remote.accountIdentity()
-            assertNull(remote.ownAccountManagementEnabled, "an older server leaves the capability unknown")
+            assertNull(remote.ownAccountManagementReported, "an older server leaves the capability unknown")
             assertFalse(remote.accountAccess().managesOwnAccount)
         } finally { remote.close() }
     }

@@ -61,21 +61,28 @@ import org.viptv.app.format.providerText
 internal fun DesktopDetailHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean,
     playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play, sourcePreview: DetailSourcePreview? = null,
     resumeEpisode: Card? = null, downloadEpisodes: List<Card> = emptyList(), downloadSeason: Long? = null) {
-    val art = card.landscape ?: card.poster
+    val landscape = card.landscape?.takeIf { it.isNotBlank() }
+    val poster = card.poster?.takeIf { it.isNotBlank() }
+    val backdrop = landscape ?: poster
+    val posterOnly = landscape == null && poster != null
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 880.dp
         val artWidth = ((maxWidth - 80.dp - 48.dp) * 0.50f).coerceIn(280.dp, 682.dp)
-        art?.let { url ->
+        backdrop?.let { url ->
             AsyncImage(url, null, Modifier.matchParentSize().blur(60.dp), contentScale = ContentScale.Crop)
         }
         Box(Modifier.matchParentSize().background(Scrim.desktopDetail))
         if (stacked) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                art?.let { url ->
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                when {
+                    landscape != null -> Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
                         .background(Palette.surface)) {
-                        BufferedArtwork(url, Modifier.fillMaxSize())
+                        BufferedArtwork(landscape, Modifier.fillMaxSize())
+                    }
+                    posterOnly -> Box(Modifier.width(160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp))
+                        .background(Palette.surface)) {
+                        BufferedArtwork(poster, Modifier.fillMaxSize())
                     }
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -99,10 +106,14 @@ internal fun DesktopDetailHero(card: Card, play: (Card) -> Unit, save: (Card) ->
                     HeroStarring(card, 14.sp, 20.sp)
                     DesktopHeroActions(card, resumeEpisode, play, save, saved, playFromStart, chooseSource, sourcePreview, downloadEpisodes, downloadSeason)
                 }
-                art?.let { url ->
-                    Box(Modifier.width(artWidth).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                when {
+                    landscape != null -> Box(Modifier.width(artWidth).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
                         .background(Palette.surface)) {
-                        BufferedArtwork(url, Modifier.fillMaxSize())
+                        BufferedArtwork(landscape, Modifier.fillMaxSize())
+                    }
+                    posterOnly -> Box(Modifier.width(200.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp))
+                        .background(Palette.surface)) {
+                        BufferedArtwork(poster, Modifier.fillMaxSize())
                     }
                 }
             }
@@ -122,13 +133,15 @@ private fun DesktopTitleArt(card: Card) {
 @Composable
 private fun DesktopMetaLine(card: Card) {
     val parts = card.heroMetadataParts()
+    val badges = card.presentationBadges()
+    if (parts.isEmpty() && badges.isEmpty()) return
     FlowRow(Modifier.wrapContentWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         parts.forEachIndexed { index, part ->
             if (index > 0) Text("·", color = Palette.tertiary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(part, color = Palette.body, fontSize = 14.sp, fontWeight = FontWeight.Medium, softWrap = false)
         }
-        card.presentationBadges().forEach { DesktopMetaChip(it) }
+        badges.forEach { DesktopMetaChip(it) }
     }
 }
 
@@ -197,7 +210,7 @@ private fun DesktopHeroActions(card: Card, resumeEpisode: Card?, play: (Card) ->
             DesktopHeroRestart(actions, playFromStart)
         }
         MutationFailure(mutationTarget)
-        DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
+        if (!actions.directPlay) DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
     }
 }
 

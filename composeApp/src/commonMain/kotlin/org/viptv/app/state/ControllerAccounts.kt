@@ -32,9 +32,9 @@ private suspend fun ApplicationController.loadAccountIdentity(request: Long = ++
     if (connection === remote && accountIdentityRequest == request && remote.accountAccessEpoch == accessEpoch &&
         mutable.value.selectedProfile == profile) updateState { next -> next.copy(accountIdentity = identity,
         manageAccount = remote.accountManagementEnabled, manageIntegrations = remote.integrationManagementEnabled,
-        manageOwnAccount = remote.ownAccountManagementEnabled, accountOwner = remote.accountOwner, accountRole = remote.accountRole,
+        manageOwnAccount = remote.ownAccountManagementReported, accountOwner = remote.accountOwner, accountRole = remote.accountRole,
         accountAccess = AccountAccess(remote.accountRole, remote.accountManagementEnabled, remote.integrationManagementEnabled,
-            remote.ownAccountManagementEnabled)) }
+            remote.ownAccountManagementReported)) }
 }
 
 fun ApplicationController.refreshAccounts() = run { loadAccountIdentity() }

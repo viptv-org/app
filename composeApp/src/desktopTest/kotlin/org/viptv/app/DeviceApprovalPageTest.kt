@@ -48,8 +48,10 @@ class DeviceApprovalPageTest {
     private fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
         respond(ByteReadChannel(body), status, headersOf(HttpHeaders.ContentType, "application/json"))
 
-    private fun engine(onApprove: () -> Unit = {}, onDeny: () -> Unit = {}, authenticated: Boolean = true): MockEngine = MockEngine { request ->
+    private fun engine(onApprove: () -> Unit = {}, onDeny: () -> Unit = {}, authenticated: Boolean = true,
+        onRegister: (String) -> Unit = {}): MockEngine = MockEngine { request ->
         when (request.url.encodedPath) {
+            "/api/auth/register" -> { onRegister((request.body as io.ktor.http.content.TextContent).text); json("""{"csrf_token":"c1","recovery_codes":["kx7q-29fm"]}""") }
             "/api/auth/status" -> json("""{"authenticated":$authenticated}""")
             "/api/auth/me" -> json("""{"account":{"username":"approver"}}""")
             "/api/auth/device/lookup" -> json(pending)
@@ -60,16 +62,17 @@ class DeviceApprovalPageTest {
     }
 
     @Composable
-    private fun Fixture(onApprove: () -> Unit = {}, onDeny: () -> Unit = {}, authenticated: Boolean = true, openApp: ((String) -> Unit)? = null) {
+    private fun Fixture(onApprove: () -> Unit = {}, onDeny: () -> Unit = {}, authenticated: Boolean = true, openApp: ((String) -> Unit)? = null,
+        create: Boolean = false, onRegister: (String) -> Unit = {}) {
         val scope = rememberCoroutineScope()
         val controller = remember {
             DeviceApprovalController(scope, connectionFactory = {
                 RemoteConnection("https://watch.example", store,
-                    HttpClient(engine(onApprove, onDeny, authenticated)) { configureTransport() }, browserMode = true)
+                    HttpClient(engine(onApprove, onDeny, authenticated, onRegister)) { configureTransport() }, browserMode = true)
             })
         }
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-            DeviceApprovalPage(compact = true, controller = controller, initialCode = "00428701", openApp = openApp)
+            DeviceApprovalPage(compact = true, controller = controller, initialCode = "00428701", openApp = openApp, create = create)
         } }
     }
 
@@ -118,6 +121,37 @@ class DeviceApprovalPageTest {
         } finally { scene.close() }
     }
 
+    @Test fun createLinkRegistersShowsTheRecoveryCodeThenApprovesTheTv() {
+        var approved = 0
+        var registered: String? = null
+        val scene = ImageComposeScene(390, 844, Density(1f)) {
+            Fixture(onApprove = { approved++ }, authenticated = false, create = true, onRegister = { registered = it })
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the create form") { probe.has("Create your account") }
+            assertFalse(probe.has("Sign in to continue"))
+            listOf("member", "Member", "a long test password", "a long test password").forEachIndexed { index, value -> probe.type(index, value) }
+            probe.click("Create account")
+            probe.await("the recovery code") { probe.has("kx7q-29fm") }
+            assertTrue(registered.orEmpty().contains("\"username\":\"member\""), registered)
+            assertEquals(0, approved)
+            probe.toggle()
+            probe.click("Continue")
+            probe.await("the done step") { probe.has("Device signed in") }
+            assertEquals(1, approved)
+        } finally { scene.close() }
+    }
+
+    @Test fun withoutTheCreateFlagThePageStaysTheApprovalPage() {
+        val scene = ImageComposeScene(390, 844, Density(1f)) { Fixture(authenticated = false) }
+        val probe = Probe(scene)
+        try {
+            probe.await("sign in") { probe.has("Sign in to continue") }
+            assertFalse(probe.has("Create your account"))
+        } finally { scene.close() }
+    }
+
     private class Probe(private val scene: ImageComposeScene) {
         private var frame = 0L
         fun frames(count: Int = 6) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
@@ -137,6 +171,16 @@ class DeviceApprovalPageTest {
                 node.config.contains(SemanticsActions.OnClick) && subtree(node).contains(value)
             } ?: fail("no clickable \"$value\" — ${texts()}")
             assertTrue(target.config[SemanticsActions.OnClick].action!!.invoke())
+            frames()
+        }
+        fun type(index: Int, value: String) {
+            val field = nodes().filter { it.config.contains(SemanticsActions.SetText) }[index]
+            field.config[SemanticsActions.SetText].action!!.invoke(androidx.compose.ui.text.AnnotatedString(value))
+            frames()
+        }
+        fun toggle() {
+            val box = nodes().first { it.config.contains(SemanticsProperties.ToggleableState) && it.config.contains(SemanticsActions.OnClick) }
+            assertTrue(box.config[SemanticsActions.OnClick].action!!.invoke())
             frames()
         }
         fun await(what: String, condition: () -> Boolean) {

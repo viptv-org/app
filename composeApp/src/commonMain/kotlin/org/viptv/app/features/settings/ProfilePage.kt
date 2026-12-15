@@ -234,7 +234,10 @@ internal fun ProfileDialogsContent(dialogs: ProfileDialogs, values: ProfilePageV
             if (values.householdGated) {
                 dialogs.avatar = false
                 dialogs.requireHouseholdPin("Change this profile’s avatar") { actions.avatar(pick, pin, it) }
-            } else actions.avatar(pick, pin, "")
+            } else {
+                dialogs.avatar = false
+                actions.avatar(pick, pin, "")
+            }
         })
     if (dialogs.lock) ProfileLockDialog(values.profile.locked, values.pinRequired, busy, error,
         dismiss = { if (!busy) dialogs.lock = false }, save = { old, next -> actions.lock(old, next) },
