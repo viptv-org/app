@@ -17,6 +17,8 @@ internal fun ApplicationController.ownsLive(context: LiveContext, visible: Boole
         liveFavoriteScope == context.favorites && mutable.value.sourceIntegrations.revision == context.configuration && !mutable.value.policyRefreshNeeded &&
         (!visible || liveDirectoryRequest == context.directory && mutable.value.screen in LiveGuideScreens)
 
+internal const val LIVE_TIMEOUT_MESSAGE = "Your server is taking longer than usual to load Live TV. Try again."
+
 private fun LivePage.sourceScoped(group: String): Boolean = connections.any { group.startsWith("${it.id}::") }
 
 internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Boolean = false) {
@@ -33,7 +35,8 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
     var favoritesLoaded = append
     while (true) {
         if (!offsets.add(wanted.offset)) throw LocalFailure("Could not continue loading channels. Refresh Live TV.")
-        val page = context.device?.liveChannels(context.profile, wanted) ?: requireNotNull(context.remote).liveChannels(context.profile, wanted)
+        val page = try { context.device?.liveChannels(context.profile, wanted) ?: requireNotNull(context.remote).liveChannels(context.profile, wanted) }
+            catch (error: Exception) { if (error.isResponseTimeout()) throw LocalFailure(LIVE_TIMEOUT_MESSAGE) else throw error }
         if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
         val isSingleSourceRaw = page.mode == null || page.mode == "raw"
         // With combined sources on, a Raw page that reports one provider still means "All sources" for the caller.
