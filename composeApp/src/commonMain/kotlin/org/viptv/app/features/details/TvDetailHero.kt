@@ -29,6 +29,7 @@ import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.TvRetryAction
 import org.viptv.app.components.saveActionName
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TitleLogo
 import org.viptv.app.components.tvHold
@@ -86,7 +87,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
         TvDetailMetadata(card, scale)
         Spacer(Modifier.height(20.dp * scale))
         Box(Modifier.width(800.dp * scale).heightIn(min = 113.dp * scale)) {
-            card.description.providerText()?.let { Text(it,
+            card.description.providerText()?.let { Text(it, Modifier.allowsTruncation("TV title synopsis clamped to three lines"),
                 fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, color = Palette.body,
                 maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }

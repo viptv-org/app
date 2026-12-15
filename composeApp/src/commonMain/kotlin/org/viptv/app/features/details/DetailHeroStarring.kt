@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -22,6 +23,6 @@ internal fun Card.heroStarring(): String? = metadata?.cast.orEmpty()
 @Composable
 internal fun HeroStarring(card: Card, fontSize: TextUnit, lineHeight: TextUnit, modifier: Modifier = Modifier) {
     val names = card.heroStarring() ?: return
-    Text("Starring $names", modifier, color = Palette.secondary, fontSize = fontSize, lineHeight = lineHeight,
+    Text("Starring $names", modifier.allowsTruncation("single-line cast summary"), color = Palette.secondary, fontSize = fontSize, lineHeight = lineHeight,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

@@ -113,7 +113,7 @@ internal fun tvFailureStyle(scale: Float) = PlayerFailureStyle(PlayerFailureLayo
     titleHeight = 55.2.dp * scale, textSize = (28 * scale).sp, textLine = (40.6f * scale).sp,
     gap = 18.dp * scale, actionTop = 18.dp * scale, actionGap = 16.dp * scale, actionHeight = 72.dp * scale,
     actionWidth = 380.dp * scale, backWidth = 200.dp * scale, actionText = (26 * scale).sp, actionLine = (37.7f * scale).sp,
-    actionIcon = 28.dp * scale, actionIconGap = 12.dp * scale, actionPadding = 0.dp,
+    actionIcon = 28.dp * scale, actionIconGap = 12.dp * scale, actionPadding = 28.dp * scale,
     actionShadow = 50.dp * scale, actionLift = 18.dp * scale, maxWidth = 1400.dp * scale, corner = 12.dp * scale)
 
 @Composable
@@ -177,7 +177,7 @@ private fun FailureActions(style: PlayerFailureStyle, primary: PlayerFailureActi
 @Composable
 private fun FailureAction(style: PlayerFailureStyle, kind: FailureActionKind, action: PlayerFailureAction, requester: FocusRequester?) {
     val width = if (kind == FailureActionKind.Back) style.backWidth else style.actionWidth
-    val size = Modifier.height(style.actionHeight).then(width?.let { Modifier.width(it) } ?: Modifier)
+    val size = Modifier.heightIn(min = style.actionHeight).then(width?.let { Modifier.widthIn(min = it) } ?: Modifier)
     val ink: @Composable (Color) -> Unit = { color ->
         action.icon?.let { Icon(it, null, Modifier.size(style.actionIcon), tint = color); Spacer(Modifier.width(style.actionIconGap)) }
         Text(action.label, color = color, fontSize = style.actionText, lineHeight = style.actionLine,
@@ -187,9 +187,10 @@ private fun FailureAction(style: PlayerFailureStyle, kind: FailureActionKind, ac
         val modifier = size.then(style.actionShadow?.let { radius ->
             Modifier.dropShadow(RoundedCornerShape(style.corner), Shadow(radius = radius,
                 color = Color.Black.copy(alpha = .45f), offset = DpOffset(0.dp, style.actionLift))) } ?: Modifier)
+        val padding = PaddingValues(horizontal = style.actionPadding)
         if (kind == FailureActionKind.Primary) TvAction(modifier, style.scale, primary = true, requester = requester,
-            activate = action.activate) { color -> ink(color) }
-        else TvGlassAction(modifier, style.scale, requester = requester, activate = action.activate,
+            contentPadding = padding, activate = action.activate) { color -> ink(color) }
+        else TvGlassAction(modifier, style.scale, requester = requester, contentPadding = padding, activate = action.activate,
             background = Color.White.copy(alpha = .16f)) { color -> ink(color) }
     } else {
         val shape = RoundedCornerShape(style.corner)
