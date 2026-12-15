@@ -39,7 +39,8 @@ data class Profile(val id: String, val name: String, val avatar: String?, val lo
     val avatarStyle: String? = null, val avatarChoice: Int? = null, val avatarUrl: String? = null)
 data class Bootstrap(val profiles: List<Profile>, val selected: String?, val home: HomeSnapshot?, val addons: List<org.viptv.engine.wire.IntegrationConnection> = emptyList(), val enabledAddonIds: Set<String> = emptySet(), val profileManagement: ProfileManagement? = null, val plugins: List<org.viptv.engine.wire.PluginDescriptor> = emptyList(), val library: List<Card>? = null, val preferences: PreferencesSnapshot? = null, val libraryMembership: org.viptv.engine.wire.LibraryMembershipSnapshot? = null, val libraryImport: org.viptv.engine.wire.LibraryImportStatus? = null,
     val continuation: org.viptv.engine.wire.ContinuationPage? = null,
-    val revisions: org.viptv.app.state.Revisions? = null)
+    val revisions: org.viptv.app.state.Revisions? = null, val profileSetup: ProfileSetupNeed? = null)
+data class ProfileSetupNeed(val name: String, val profileId: String? = null)
 class RemoteFailure(val status: Int, message: String, val code: String? = null, val body: String? = null,
     val sessionExpired: Boolean = false, val detail: String? = null) : Exception(message)
 internal val RemoteFailure.metadataNotFound: Boolean get() = status == 404 && code == "metadata_not_found"
@@ -146,8 +147,16 @@ open class RemoteConnection(
     }
 
     internal suspend fun registerAccount(username: String, name: String, password: String): RecoveryKit {
-        check(browser) { "Create accounts in a browser" }
         ensureOpen()
+        if (!browser) {
+            val response = requestJson("/api/auth/device/register", HttpMethod.Post, buildJsonObject {
+                put("username", username.trim()); put("display_name", name.trim()); put("password", password)
+                put("device_name", deviceDisplayName()); put("client_device_id", newClientDeviceId())
+            }).jsonObject
+            val kit = recoveryKit(response, recovered = false)
+            authSession { installDeviceTokens(response) }
+            return kit
+        }
         val response = requestJson("/api/auth/register", HttpMethod.Post, buildJsonObject {
             put("username", username.trim()); put("name", name.trim()); put("password", password)
         }).jsonObject
@@ -199,12 +208,15 @@ open class RemoteConnection(
     suspend fun restoreBrowser(): Bootstrap? {
         if (!browser) return null
         val status = requestJson("/api/auth/status").jsonObject
+        registrationEnabled = status["registration_enabled"]?.jsonPrimitive?.booleanOrNull != false
         if (status["authenticated"]?.jsonPrimitive?.booleanOrNull != true) return null
         csrf = status["csrf_token"]?.jsonPrimitive?.contentOrNull
         try { refreshBrowser() } catch (error: CancellationException) { throw error } catch (_: Exception) { }
         return bootstrap()
     }
 
+    internal var registrationEnabled = true
+        private set
     internal var preferredSourceDiscoverySupported = false
     internal var castAppId: String? = null
     internal var sourceReuseSupported = false
@@ -237,9 +249,9 @@ open class RemoteConnection(
                 Profile(p.getValue("id").jsonPrimitive.content, p.getValue("name").jsonPrimitive.content, p["avatar"]?.jsonPrimitive?.contentOrNull,
                     p["locked"]?.jsonPrimitive?.booleanOrNull ?: false, p["avatar_id"]?.jsonPrimitive?.contentOrNull,
                     avatarStyle = p["avatar_style"]?.jsonPrimitive?.contentOrNull, avatarChoice = p["avatar_choice"]?.jsonPrimitive?.intOrNull,
-                    avatarUrl = p["avatar_url"]?.jsonPrimitive?.contentOrNull)
+                    avatarUrl = serverPath(p["avatar_url"]?.jsonPrimitive?.contentOrNull, origin))
             }
-            val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it) }
+            val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
             Bootstrap(management?.cards() ?: profiles, identity["profile_id"]?.jsonPrimitive?.contentOrNull,
                 value["home"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<HomeSnapshot>(it) }, profileManagement = management, plugins = value["integrations"]?.let { codec.decodeFromJsonElement(it) } ?: emptyList(),
                 library = value["library"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<CatalogPage>(it).cards },
@@ -247,7 +259,7 @@ open class RemoteConnection(
                 libraryMembership = value["library_membership"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 libraryImport = value["library_import"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 continuation = value["continuation"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
-                revisions = parseRevisions(value["revisions"]))
+                revisions = parseRevisions(value["revisions"]), profileSetup = profileSetupNeed(identity))
         }
     }
 

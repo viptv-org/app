@@ -18,18 +18,19 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
     television: Boolean = false, backChanged: ((() -> Unit)?) -> Unit = {},
     pairing: org.viptv.app.connection.DevicePairingDisplay? = null, startPairing: ((String) -> Unit)? = null,
     cancelPairing: () -> Unit = {},
-    register: ((String, String, String) -> Unit)? = null, recover: ((String, String, String) -> Unit)? = null, retry: (() -> Unit)? = null) {
+    register: ((String, String, String) -> Unit)? = null, recover: ((String, String, String) -> Unit)? = null, retry: (() -> Unit)? = null,
+    registerNative: ((String, String, String, String) -> Unit)? = null, registrationEnabled: Boolean = true) {
     SecureWindow()
     if (television) {
         TvSignIn(origin, busy, error, local, connect, backChanged, remotePairing = pairing, startPairing = startPairing, cancelPairing = cancelPairing, retry = retry)
         return
     }
     if (phone) {
-        MobileSignIn(origin, busy, error, local, connect, pairing, startPairing, cancelPairing, backChanged, retry)
+        MobileSignIn(origin, busy, error, local, connect, pairing, startPairing, cancelPairing, backChanged, retry, registerNative = registerNative)
         return
     }
     if (desktop || !browser && !phone) {
-        DesktopSignIn(origin, busy, error, local, connect, pairing, startPairing, cancelPairing, backChanged, retry)
+        DesktopSignIn(origin, busy, error, local, connect, pairing, startPairing, cancelPairing, backChanged, retry, registerNative = registerNative)
         return
     }
     var accountMode by remember { mutableStateOf<String?>(null) }
@@ -66,7 +67,7 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
             )
             if (retry != null) TextButton(onClick = retry, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Try again") }
             if (browser && register != null && recover != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton({ accountMode = "register" }, enabled = !busy) { Text("Create account") }
+                if (registrationEnabled) TextButton({ accountMode = "register" }, enabled = !busy) { Text("Create account") } else Spacer(Modifier)
                 TextButton({ accountMode = "recover" }, enabled = !busy) { Text("Use recovery code") }
             }
             if (local != null) TextButton(onClick = local, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Use this device without an account") }

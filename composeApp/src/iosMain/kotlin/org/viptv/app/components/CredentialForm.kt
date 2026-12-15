@@ -10,6 +10,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -36,8 +37,10 @@ internal actual fun CredentialForm(
     secondaryLabel: String?,
     onSecondary: (() -> Unit)?,
     storePasswordOnSuccess: Boolean,
+    focusField: Int?,
 ) {
     val focus = remember(fields.size) { List(fields.size) { FocusRequester() } }
+    LaunchedEffect(focusField) { focusField?.let { focus.getOrNull(it) }?.let { runCatching { it.requestFocus() } } }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         fields.forEachIndexed { index, field ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
