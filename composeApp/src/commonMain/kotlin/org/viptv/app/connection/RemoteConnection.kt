@@ -477,7 +477,8 @@ open class RemoteConnection(
         "parent_required" -> "Enter the household PIN to change this profile."
         "parent_pin_invalid" -> "Incorrect PIN. Try again."
         "owner_required" -> "Only the account owner can change household settings."
-        else -> "This action is not available for this profile."
+        "stremio_restricted_profile" -> "Switch to an unrestricted profile to import."
+        else -> ServerMessages.REQUEST_REFUSED
     }
 
     private fun errorCode(body: String?): String? = body?.let {
