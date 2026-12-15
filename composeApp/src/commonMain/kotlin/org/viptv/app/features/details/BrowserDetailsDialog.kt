@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -29,7 +31,9 @@ import com.composables.icons.lucide.X
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.MediaMetadata
 import org.viptv.app.components.TitleLogo
+import org.viptv.app.components.hasMediaMetadata
 import org.viptv.app.components.requestFocusWhenPlaced
+import org.viptv.app.features.home.BufferedArtwork
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.state.DetailSourcePreview
@@ -68,9 +72,11 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
     val selected = seasonChoice.selected(seasons, resume)
     AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
     val list = rememberDetailListState(detail?.item)
+    val hasInfo = heroItem != null && (heroItem.hasMediaMetadata(kindFirst = false) ||
+        heroItem.description.providerText() != null || heroItem.heroStarring() != null)
     val landing = if (detail != null && focus?.related != true) (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected) else null
     LandOnResume(seasonChoice, list, landing?.let { episode ->
-        (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 2 +
+        (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 1 + (if (hasInfo) 1 else 0) +
             (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) + 1 + episode }, selected)
     LaunchedEffect(detail?.item?.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
         if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
@@ -107,13 +113,13 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                             item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
                         }
                         heroItem?.let { card ->
-                            item(key = "hero") { BrowserDetailHero(card, gutter, play, save, saved, heroEpisode, playFromStart, chooseSource, sourcePreview) }
+                            item(key = "hero") { BrowserDetailHero(card, gutter, play, save, saved, heroEpisode, playFromStart, chooseSource, sourcePreview, busy = busy) }
                             when {
                                 !busy && error != null -> item(key = "failure") { DetailInlineFailure(error, null, Modifier.padding(gutter)) }
                                 busy -> item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
                                 else -> {
-                                    item(key = "information") { Column(Modifier.padding(horizontal = gutter, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        MediaMetadata(card)
+                                    if (hasInfo) item(key = "information") { Column(Modifier.padding(horizontal = gutter, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        if (card.hasMediaMetadata(kindFirst = false)) MediaMetadata(card)
                                         card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
                                         HeroStarring(card, 14.sp, 20.sp)
                                     } }
@@ -130,8 +136,12 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                                         } }
                                         items(season.episodes, key = ::episodeKey) { episode ->
                                             val shown = resume.shown(episode)
-                                            if (compact) DetailEpisodeCard(shown, true, { chooseSource(episode) }, Modifier.padding(horizontal = gutter, vertical = 12.dp), comingUp = episodeUpcoming(episode, latestReleased, airDateNow))
-                                            else DesktopEpisodeRow(shown, { chooseSource(episode) }, browser = true, modifier = Modifier.padding(horizontal = 32.dp), comingUp = episodeUpcoming(episode, latestReleased, airDateNow))
+                                            val openEpisode = {
+                                                if (episode.direct_play || detail?.item?.direct_play == true) play(episode.copy(direct_play = true))
+                                                else chooseSource(episode)
+                                            }
+                                            if (compact) DetailEpisodeCard(shown, true, { openEpisode() }, Modifier.padding(horizontal = gutter, vertical = 12.dp), comingUp = episodeUpcoming(episode, latestReleased, airDateNow))
+                                            else DesktopEpisodeRow(shown, { openEpisode() }, browser = true, modifier = Modifier.padding(horizontal = 32.dp), comingUp = episodeUpcoming(episode, latestReleased, airDateNow))
                                         }
                                     }
                                     if (pageError != null) item(key = "page-failure") {
@@ -157,7 +167,8 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean,
-    resumeEpisode: Card?, playFromStart: ((Card) -> Unit)?, chooseSource: (Card) -> Unit, sourcePreview: DetailSourcePreview?) {
+    resumeEpisode: Card?, playFromStart: ((Card) -> Unit)?, chooseSource: (Card) -> Unit, sourcePreview: DetailSourcePreview?,
+    busy: Boolean = false) {
     val actions = rememberDetailHeroActionModel(
         card = card,
         resumeEpisode = resumeEpisode,
@@ -165,12 +176,13 @@ private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, p
         canRestart = playFromStart != null,
         sourcePreview = sourcePreview,
     )
+    val landscape = card.landscape?.takeIf { it.isNotBlank() }
+    val poster = card.poster?.takeIf { it.isNotBlank() }
+    val posterOnly = landscape == null && poster != null
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = maxWidth < 480.dp
-        Box(Modifier.fillMaxWidth().heightIn(min = maxOf(260.dp, maxWidth * (8.2f / 16f)))) {
-            AsyncImage(card.landscape ?: card.poster, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.matchParentSize().background(Scrim.webDetailHero))
-            Column(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, top = 64.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val heroContent: @Composable (Modifier) -> Unit = { contentModifier ->
+            Column(contentModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TitleLogo(card.logo, card.title, logoModifier = Modifier.widthIn(max = 340.dp).fillMaxWidth().height(96.dp)) {
                     Text(card.title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                 }
@@ -197,8 +209,42 @@ private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, p
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     FavoriteAction(card, saved, save)
-                    DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
+                    if (!actions.directPlay) DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
                 }
+            }
+        }
+        when {
+            landscape != null -> Box(Modifier.fillMaxWidth().heightIn(min = maxOf(260.dp, maxWidth * (8.2f / 16f)))) {
+                AsyncImage(landscape, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(Scrim.webDetailHero))
+                heroContent(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, top = 64.dp, bottom = 24.dp))
+            }
+            posterOnly -> Box(Modifier.fillMaxWidth()) {
+                AsyncImage(poster, null, Modifier.matchParentSize().blur(48.dp), contentScale = ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(Scrim.webPosterDetail))
+                if (compact) {
+                    Column(Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 64.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Box(Modifier.width(128.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp))
+                            .background(Palette.surface)) {
+                            BufferedArtwork(poster, Modifier.fillMaxSize())
+                        }
+                        heroContent(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 64.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalAlignment = Alignment.Bottom) {
+                        heroContent(Modifier.weight(1f))
+                        Box(Modifier.width(148.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp))
+                            .background(Palette.surface)) {
+                            BufferedArtwork(poster, Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            else -> Box(Modifier.fillMaxWidth().then(if (busy) Modifier.heightIn(min = 200.dp) else Modifier)) {
+                heroContent(Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 56.dp, bottom = 20.dp))
             }
         }
     }

@@ -115,7 +115,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
             skips = current.segments, skipIntros = preferences?.skip_intros != false, skipCredits = preferences?.skipCredits != false,
             nextEpisode = nextEpisode.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label,
             failureDescription = state.openFailureDescription()),
-        chooseSources = controller::chooseAnotherSource, playEpisode = controller::playEpisode,
+        chooseSources = if (state.sourceTitle?.direct_play == true && !isLive) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
         retry = retry, backChanged = backChanged,
         playbackKey = current.key,
         trackChosen = controller::rememberTrackChoice, openSettings = controller::openPlayerSettings,
