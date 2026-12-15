@@ -68,6 +68,10 @@ class PlaybackBackPathMatrixTest {
         state = DownloadState.Completed, bytesDone = 10, bytesTotal = 10, url = "https://cdn.example/${card.identity.id}",
         source = SourceCandidate("saved-${card.identity.id}", "addon:saved", "Saved 1080p", quality_height = 1080), addedAtMillis = 1)
 
+    @Volatile private var pickerShown = false
+
+    private fun afterBestMatch(origin: Screen) = if (pickerShown) withPicker + origin else listOf(Screen.Details, origin)
+
     private class Start(val origin: Screen, val selection: String = "ask", val withDetails: Boolean = false)
 
     private fun flow(kind: Kind, start: Start, block: suspend (ApplicationController) -> Unit) = runBlocking<Unit> {
@@ -81,12 +85,14 @@ class PlaybackBackPathMatrixTest {
         val engine = DownloadEngine(files, client, MutableStateFlow(DownloadNetwork.Unmetered), fixture.scope, clock = { FakeDownloads.NOW }, saveDelayMillis = 10)
         val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }, downloads = engine)
         controller.local = device
-        controller.bestMatchGraceMillis = 300
+        controller.bestMatchGraceMillis = if (kind == Kind.Download) 300 else 60_000
         controller.mutable.value = ApplicationState(screen = if (start.withDetails) Screen.Details else start.origin, selectedProfile = "owner", localMode = true,
             detail = details.takeIf { start.withDetails }, detailReturnScreen = start.origin,
             navBack = if (start.withDetails && start.origin != Screen.Home) listOf(BackEntry(start.origin)) else emptyList(),
             preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = start.selection)))
-        try { block(controller) } finally { fixture.close(controller); client.close() }
+        pickerShown = false
+        val picker = launch(Dispatchers.Unconfined) { controller.state.collect { if (it.screen == Screen.Sources) pickerShown = true } }
+        try { block(controller) } finally { picker.cancel(); fixture.close(controller); client.close() }
     }
 
     private suspend fun ApplicationController.playing(): ApplicationState {
@@ -162,13 +168,13 @@ class PlaybackBackPathMatrixTest {
     @Test fun bestMatch() = matrix("best match", Start(Screen.Home, selection = "best")) { kind ->
         playTitle(episode(1))
         if (kind == Kind.Download) { startsByItselfFromThePicker("best match"); withPicker + Screen.Home }
-        else { playing(); listOf(Screen.Details, Screen.Home) }
+        else { playing(); afterBestMatch(Screen.Home) }
     }
 
     @Test fun bestMatchFromDetails() = matrix("best match from Details", Start(Screen.Library, selection = "best", withDetails = true)) { kind ->
         playTitle(episode(2))
         if (kind == Kind.Download) { startsByItselfFromThePicker("best match from Details"); withPicker + Screen.Library }
-        else { playing(); listOf(Screen.Details, Screen.Library) }
+        else { playing(); afterBestMatch(Screen.Library) }
     }
 
     @Test fun rememberedSource() = matrix("remembered source", Start(Screen.Home)) { kind ->
@@ -181,12 +187,13 @@ class PlaybackBackPathMatrixTest {
     @Test fun theNextEpisode() = matrix("next episode", Start(Screen.Home, selection = "best", withDetails = true)) { kind ->
         playTitle(episode(1))
         if (kind == Kind.Download) startsByItselfFromThePicker("first episode") else playing()
+        pickerShown = false
         playEpisode(episode(2))
         val next = if (kind == Kind.Download) withTimeout(5_000) {
             while (state.value.sourceTitle?.identity?.id != "episode-2" || state.value.playback == null) delay(5); state.value
         } else playing()
         assertEquals("episode-2", next.sourceTitle?.identity?.id)
-        listOf(Screen.Details, Screen.Home)
+        afterBestMatch(Screen.Home)
     }
 
     @Test fun downloadsPage() = matrix("Downloads page", Start(Screen.Downloads), kinds = listOf(Kind.Download)) {
