@@ -23,6 +23,9 @@ import org.viptv.app.connection.*
 import org.viptv.app.features.live.LiveRoute
 import org.viptv.app.images.ConfigureImageLoading
 import org.viptv.app.state.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import org.viptv.engine.wire.*
 import java.io.File
 import kotlin.test.*
@@ -150,6 +153,65 @@ class LiveCategorySelectionTest {
             } finally { scene.close(); f.close() }
         }
     }
+
+    @Test fun everyLayoutKeepsTheChosenGroupAndItsChipAcrossBackFromThePlayer() {
+        for (surface in listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.web, Surfaces.tv)) {
+            val f = Fixture()
+            val scene = surface.scene(deterministicImages) {
+                surface.Themed {
+                    ConfigureImageLoading()
+                    val state by f.controller.state.collectAsState()
+                    if (state.screen == Screen.Live) LiveRoute(state, f.controller, surface.television)
+                    else Box(Modifier.fillMaxSize())
+                }
+            }
+            try {
+                scene.renderUntil(what = "${surface.name}: the guide") { texts(scene).any { it.contains("ESPN") } }
+                if (surface.television) {
+                    assertTrue(control(scene, "Group: All").config[SemanticsActions.OnClick].action!!.invoke())
+                    scene.renderUntil(what = "${surface.name}: the Group list") { texts(scene).any { it.startsWith("USA SPORTS") } }
+                    assertTrue(nodes(scene).first { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton && text(it).startsWith("USA SPORTS") }
+                        .config[SemanticsActions.OnClick].action!!.invoke())
+                } else f.controller.filterLive("iptv:17::6")
+                scene.renderUntil(what = "${surface.name}: the category's channels") {
+                    f.controller.state.value.liveQuery.group_id == "iptv:17::6" && !texts(scene).any { it.contains("CNN") }
+                }
+                scene.renderUntil(what = "${surface.name}: the selected group chip") { groupChipSelected(surface, scene) }
+                assertGroupChip(surface, scene, selected = true)
+
+                f.controller.mutable.value = f.controller.state.value.copy(screen = Screen.Player, playerReturn = Screen.Live)
+                scene.renderUntil(what = "${surface.name}: the player") { f.controller.state.value.screen == Screen.Player }
+                f.controller.navigateBack()
+                scene.renderUntil(what = "${surface.name}: Back on Live") {
+                    f.controller.state.value.screen == Screen.Live && texts(scene).any { it.contains("ESPN") }
+                }
+                assertEquals("iptv:17::6", f.controller.state.value.liveQuery.group_id, "${surface.name}: Back keeps the chosen group")
+                assertFalse(texts(scene).any { it.contains("CNN") }, "${surface.name}: Back keeps the filtered list: ${texts(scene)}")
+                assertTrue(texts(scene).any { it.contains("FS1") }, "${surface.name}: both group channels stay: ${texts(scene)}")
+                scene.renderUntil(what = "${surface.name}: the group chip after Back") { groupChipSelected(surface, scene) }
+                assertGroupChip(surface, scene, selected = true)
+            } finally { scene.close(); f.close() }
+        }
+    }
+
+    private fun groupChipSelected(surface: TestSurface, scene: ImageComposeScene): Boolean =
+        if (!surface.television && surface.compact) {
+            nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == "USA SPORTS" }
+                ?.config?.getOrNull(SemanticsProperties.Selected) == true
+        } else nodes(scene).any { text(it) == "Group: USA SPORTS" }
+
+    private fun assertGroupChip(surface: TestSurface, scene: ImageComposeScene, selected: Boolean) {
+        when {
+            !surface.television && surface.compact -> {
+                val chip = nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == "USA SPORTS" }
+                assertEquals(selected, chip.config.getOrNull(SemanticsProperties.Selected), "${surface.name}: the group chip stays selected")
+            }
+            else -> assertTrue(nodes(scene).any { text(it) == "Group: USA SPORTS" }, "${surface.name}: the group filter names the category")
+        }
+    }
+
+    private fun tab(scene: ImageComposeScene, label: String) =
+        nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == label }
 
     private fun control(scene: ImageComposeScene, label: String) =
         nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == label }

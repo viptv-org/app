@@ -242,13 +242,18 @@ private suspend fun RemoteConnection.awaitReadyPlayback(id: String, first: JsonO
     var response = first
     while (true) {
         when (response.getValue("status").jsonPrimitive.content) {
-            "ready" -> return response
+            "ready" -> return response.withCastAdmission(first)
             "starting" -> {}
             else -> throw RemoteFailure(502, "This source could not play through the server gateway.")
         }
         delay(250)
         response = call("/api/playback/${id.encodeURLPathPart()}").jsonObject
     }
+}
+
+private fun JsonObject.withCastAdmission(admitted: JsonObject): JsonObject {
+    val missing = listOf("cast_token", "cast_artwork").filter { this[it] == null && admitted[it] != null }
+    return if (missing.isEmpty()) this else JsonObject(this + missing.associateWith { admitted.getValue(it) })
 }
 
 private suspend fun RemoteConnection.playbackLease(playbackId: String, profile: String, admission: PlaybackAdmission, response: JsonObject, stage: (String) -> Unit): RemotePlaybackLease {

@@ -8,7 +8,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import org.viptv.engine.wire.DetailSnapshot
 
-data class DetailFocus(val season: Long? = null, val episode: Long? = null)
+data class DetailFocus(val season: Long? = null, val episode: Long? = null, val related: Boolean = false)
 
 data class DetailRead(val detail: DetailSnapshot, val focus: DetailFocus? = null)
 

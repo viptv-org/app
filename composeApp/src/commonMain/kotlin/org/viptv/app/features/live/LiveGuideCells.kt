@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import org.viptv.app.components.FavouriteStar
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.pointerClickable
@@ -100,7 +101,7 @@ internal fun LiveGuideProgrammeBlock(program: LiveProgram, mark: LiveGuideMark, 
             .padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (clipped) Text("‹", fontSize = 12.sp, lineHeight = 16.sp, color = if (lit) LitSecondary else Palette.tertiary)
-                Text(program.title, Modifier.weight(1f, false), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold,
+                Text(program.title, Modifier.weight(1f, false).allowsTruncation("EPG programme title clamped to time slot"), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold,
                     color = if (lit) Palette.background else Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 program.flag?.let { LiveGuideFlag(it, lit) }
             }

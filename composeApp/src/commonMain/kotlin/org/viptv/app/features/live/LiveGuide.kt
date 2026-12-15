@@ -54,15 +54,16 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
     PageRestore(rows, restore, claimOnEntry = false, target = { restore.landing(channels.size) { channels[it].key() } })
     val firstVisible by remember { derivedStateOf { rows.firstVisibleItemIndex } }
     val visibleCount by remember { derivedStateOf { rows.layoutInfo.visibleItemsInfo.size.coerceAtLeast(16) } }
-    LaunchedEffect(channels, firstVisible, visibleCount) {
-        if (channels.isEmpty()) return@LaunchedEffect
+    val scrolling by remember { derivedStateOf { rows.isScrollInProgress } }
+    val channelKeys = remember(channels) { channels.map(LiveChannel::key) }
+    val currentChannels by rememberUpdatedState(channels)
+    LaunchedEffect(channelKeys, firstVisible, visibleCount, scrolling) {
+        if (scrolling || channelKeys.isEmpty()) return@LaunchedEffect
         val from = (firstVisible - 4).coerceAtLeast(0)
-        val to = (firstVisible + visibleCount + 40).coerceAtMost(channels.size)
+        val to = (firstVisible + visibleCount + 40).coerceAtMost(currentChannels.size)
         if (to > from) {
-            val slice = channels.subList(from, to)
-            // Fetch immediately on first appearance (zero artificial delay); debounce rapid scrolls gently.
-            if (slice.any { it.programs.isNotEmpty() }) frameDelay(50)
-            guidesWanted(slice)
+            frameDelay(60)
+            guidesWanted(currentChannels.subList(from, to))
         }
     }
     val span = LiveGuideSpan

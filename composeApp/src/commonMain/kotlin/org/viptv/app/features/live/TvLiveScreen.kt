@@ -1,11 +1,15 @@
 package org.viptv.app.features.live
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -15,6 +19,9 @@ import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.LocalTvTabFocus
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TextButton
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import org.viptv.app.components.TvAction
 import org.viptv.app.components.claim
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.rememberTvTabPage
@@ -32,12 +39,12 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     favoriteChanged: ((LiveChannel) -> Unit)? = null, favoritesOnly: Boolean = false, favoritesFilter: (() -> Unit)? = null,
     sources: Map<String, String> = emptyMap(), selectedSource: String? = null, sourceChanged: ((String?) -> Unit)? = null,
     spread: LiveSpread = LiveSpread.Channels, noChannelsReason: String? = null, noChannelsRetry: (() -> Unit)? = null,
-    sourceIntegrations: (() -> Unit)? = null, search: String = "", searchChanged: ((String) -> Unit)? = null,
+    sourceIntegrations: (() -> Unit)? = null, statusNotice: String? = null, noticeRetry: (() -> Unit)? = null,
+    search: String = "", searchChanged: ((String) -> Unit)? = null,
     recent: List<String> = emptyList(), recentChannels: List<LiveChannel> = emptyList(), recentWanted: () -> Unit = {}, playing: LiveChannel? = null, video: (@Composable (Modifier) -> Unit)? = null,
     resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}, pageError: String? = null,
     restore: PageRestoreState = rememberPageRestore("live"),
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
-    statusNotice: String? = null, noticeRetry: (() -> Unit)? = null, guideRequested: (LiveChannel) -> Unit = {},
     chooseSources: ((LiveChannel) -> Unit)? = null) {
     var category by rememberLiveCategory(groupChanged != null, group, selectedSource)
     var recentOnly by remember { mutableStateOf(false) }
@@ -90,7 +97,6 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         val limit = remember(visible) { liveGridLimit(visible.map { it.programs }) }
         val target = grid.target(visible, limit)
         val selected = target?.channel
-        LaunchedEffect(selected?.key()) { selected?.let(guideRequested) }
         val panel = !fullGuide && selected != null
         val down = when {
             panel -> watchFocus
@@ -116,12 +122,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                         sources, selectedSource, chooseSource, organize = organize, bleed = false, entry = chip,
                         down = down, up = tab, left = searchField.takeIf { searchable })
                 }
-                statusNotice?.let { message ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(message, Modifier.weight(1f), color = Palette.secondary, fontSize = 15.sp)
-                        noticeRetry?.let { retry -> TextButton(retry, enabled = !busy) { Text("Retry") } }
-                    }
-                }
+                statusNotice?.let { message -> TvLiveNotice(message, noticeRetry, busy, LiveTvControlScale) }
                 if (panel && selected != null) {
                     val programme = (target.block as? LiveGridProgramme)?.program ?: selected.current(now)
                     val tune: () -> Unit = { if (selected.id == playing?.id) resume() else watch(selected) }
@@ -149,5 +150,21 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         }
         LaunchedEffect(fullGuide) { if (fullGuide && hasRows) gridFocus.claim() }
         LaunchedEffect(watchWanted) { if (watchWanted > 0) watchFocus.claim() }
+    }
+}
+
+@Composable
+internal fun TvLiveNotice(message: String, retry: (() -> Unit)?, busy: Boolean, scale: Float, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().heightIn(min = 52.dp * scale).clip(RoundedCornerShape(12.dp * scale))
+        .background(Palette.surface).padding(horizontal = 20.dp * scale, vertical = 10.dp * scale),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+        Text(message, Modifier.weight(1f), color = Palette.secondary, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        retry?.let { action ->
+            TvAction(Modifier.heightIn(min = 48.dp * scale), scale, enabled = !busy, activate = action,
+                contentPadding = PaddingValues(horizontal = 20.dp * scale, vertical = 10.dp * scale)) { ink ->
+                Text("Retry", color = ink, fontSize = (19 * scale).sp, lineHeight = (24 * scale).sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }

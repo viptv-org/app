@@ -447,7 +447,7 @@ class MonthlyCalendarTest {
                     }
                 }
 
-                val nextChip = nodes(scene).single { text(it) == "Next month" && it.config.contains(SemanticsActions.OnClick) }
+                val nextChip = nodes(scene).single { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Next month") == true && it.config.contains(SemanticsActions.OnClick) }
                 assertTrue(nextChip.config[SemanticsActions.OnClick].action!!.invoke())
                 until("November calendar loaded") { controller.state.value.calendarMonth == 1 && controller.state.value.calendarEntries.size == 2 && !controller.state.value.busy }
                 frames(25)
