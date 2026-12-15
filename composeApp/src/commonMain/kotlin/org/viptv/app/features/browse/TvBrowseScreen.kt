@@ -1,5 +1,6 @@
 package org.viptv.app.features.browse
 
+import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import org.viptv.app.components.tvGridItem
 import org.viptv.app.connection.cardLookupKey
@@ -67,7 +68,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     val gridFocus = remember { FocusRequester() }
     val noticeFocus = remember { FocusRequester() }
     val stateFocus = remember { FocusRequester() }
-    val grid = rememberLazyGridState()
+    val grid = rememberPageGridState()
     val tabPage = rememberTvTabPage(screen, if (controls != null) chromeFocus else gridFocus)
     PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav, target = { restore.landing(selected.size) { cardLookupKey(selected[it]) } })
     AutomaticPage(selected.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }

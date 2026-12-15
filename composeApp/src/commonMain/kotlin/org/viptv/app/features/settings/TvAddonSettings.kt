@@ -2,6 +2,7 @@
 
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import androidx.compose.foundation.background
@@ -66,7 +67,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     var wasSearching by remember { mutableStateOf(false) }
     val counts = remember(addons) { addonProvidesCounts(addons) }
     val shown = AddonFilter(query, provides).filtered(addons)
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState()
     val targetRow = remember(shown, initialAddonId) { shown.indexOfFirst { it.id == initialAddonId } }
     val targetFocus = remember(initialAddonId) { FocusRequester() }
     LaunchedEffect(targetRow) { if (targetRow >= 0) listState.scrollToItem(targetRow) }

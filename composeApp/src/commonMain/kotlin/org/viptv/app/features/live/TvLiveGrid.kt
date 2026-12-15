@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.frameDelay
 import androidx.compose.ui.platform.LocalDensity
 
@@ -192,7 +193,7 @@ internal data class TvGuideChip(val key: String, val label: String, val selected
 
 @Composable
 internal fun TvGuideChips(chips: List<TvGuideChip>, scale: Float, entry: FocusRequester, down: FocusRequester?, up: FocusRequester?, modifier: Modifier = Modifier) {
-    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val state = rememberPageListState()
     val selected = chips.indexOfFirst { it.selected }.coerceAtLeast(0)
     var rowFocused by remember { mutableStateOf(false) }
     LaunchedEffect(selected, rowFocused, chips.size) {

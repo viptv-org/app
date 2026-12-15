@@ -62,7 +62,7 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
     val visible = group?.episodes.orEmpty()
     val focusIndex = detailFocus.episodeIn(activeSeason, visible)
     var lastFocused by rememberSaveable(parent.provider_id, parent.identity.id, activeSeason) { mutableStateOf<String?>(null) }
-    val episodeRows = key(parent.identity, activeSeason) { rememberLazyListState() }
+    val episodeRows = key(parent.identity, activeSeason) { rememberPageListState() }
     var landed by remember(parent.identity) { mutableStateOf(false) }
     val landingIndex = visible.indexOfFirst { episodeKey(it) == lastFocused }.takeIf { it >= 0 } ?: resume.indexIn(visible) ?: focusIndex
     LaunchedEffect(episodeRows, landingIndex) {

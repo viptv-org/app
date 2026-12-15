@@ -368,7 +368,7 @@ private fun SelectPanel(options: List<SelectOption>, selected: List<String>, mul
     var active by remember { mutableIntStateOf(rows.indexOfFirst { if (it == null) selected.isEmpty() else it.id in selected }.coerceAtLeast(0)) }
     // Bumped by the arrow keys only: hovering a row must not scroll the list under the mouse.
     var keyboardMoves by remember { mutableIntStateOf(0) }
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = (active - 3).coerceAtLeast(0))
+    val list = rememberPageListState(initialFirstVisibleItemIndex = (active - 3).coerceAtLeast(0))
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     val rowPx = with(LocalDensity.current) { metrics.rowHeight.toPx() }
@@ -459,7 +459,7 @@ private fun SelectTvPanel(options: List<SelectOption>, selected: List<String>, m
     val folded = remember(options) { options.map { foldForSearch(it.label) } }
     val searchable = options.size + (if (anyLabel != null) 1 else 0) > SearchRowLimit
     val rows = remember(options, folded, query, anyLabel) { choiceRows(options, folded, query, anyLabel) }
-    val list = rememberLazyListState()
+    val list = rememberPageListState()
     // Keyed by option so a requester survives a search that renumbers the rows.
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val search = remember { FocusRequester() }

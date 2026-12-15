@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import org.viptv.app.images.priority
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -146,8 +147,16 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
 private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean,
     resumeEpisode: Card?, playFromStart: ((Card) -> Unit)?) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(maxOf(260.dp, maxWidth * (8.2f / 16f)))) {
-            AsyncImage(card.landscape ?: card.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        val heroHeight = maxOf(260.dp, maxWidth * (8.2f / 16f))
+        val art = card.landscape ?: card.poster
+        val context = coil3.compose.LocalPlatformContext.current
+        val (widthPx, heightPx) = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.roundToPx() to heroHeight.roundToPx() }
+        val request = remember(context, art, widthPx, heightPx) {
+            coil3.request.ImageRequest.Builder(context).data(org.viptv.app.images.sizedArtwork(art, widthPx, heightPx))
+                .priority(org.viptv.app.images.ImagePriority.Hero).build()
+        }
+        Box(Modifier.fillMaxWidth().height(heroHeight)) {
+            AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Scrim.webDetailHero))
             Column(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 TitleLogo(card.logo, card.title, logoModifier = Modifier.widthIn(max = 340.dp).fillMaxWidth().height(96.dp)) {

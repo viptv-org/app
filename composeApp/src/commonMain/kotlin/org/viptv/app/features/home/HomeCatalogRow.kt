@@ -1,5 +1,6 @@
 package org.viptv.app.features.home
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.features.continuewatching.continueWatchingActivation
@@ -46,7 +47,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
     hover: (Card, Boolean) -> Unit = { _, _ -> }, entrance: ListEntrance,
     more: ((String) -> Unit)? = null, appending: Boolean = false, appendError: String? = null) {
     if (row.state == RowState.EMPTY || row.state == RowState.FAILED) return
-    val list = rememberLazyListState()
+    val list = rememberPageListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
     val portrait = row.id != "continue"

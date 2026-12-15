@@ -1,5 +1,6 @@
 package org.viptv.app.features.calendar
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -71,7 +72,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
     var selected by rememberSaveable(days, monthly) {
         mutableStateOf(todayDay?.id ?: if (monthly) null else days.firstOrNull()?.id)
     }
-    val list = rememberLazyListState()
+    val list = rememberPageListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
     var focused by remember(rows) { mutableStateOf(rows.firstOrNull()) }

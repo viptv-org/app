@@ -1,5 +1,6 @@
 package org.viptv.app.features.search
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import androidx.compose.foundation.layout.*
@@ -66,7 +67,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
         var fieldFocused by remember { mutableStateOf(false) }
         var inputShown by remember { mutableStateOf(false) }
         var resultsRequested by remember { mutableStateOf(false) }
-        val rows = rememberLazyListState()
+        val rows = rememberPageListState()
         val sectionScroll = org.viptv.app.components.rememberTvSectionScroll(rows)
         val unique = results.distinctBy(::searchCardKey)
         val titles = unique.filter { it.identity.kind !in listOf("channel", "tv") }

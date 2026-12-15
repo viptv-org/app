@@ -13,6 +13,8 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import org.viptv.app.images.ImagePriority
+import org.viptv.app.images.priority
 import org.viptv.engine.wire.Card
 
 internal sealed interface LandscapeArt {
@@ -37,7 +39,8 @@ internal fun PosterInLandscape(
     Box(modifier.fillMaxSize().clipToBounds()) {
         val context = LocalPlatformContext.current
         val softFill = remember(context, poster) {
-            ImageRequest.Builder(context).data(poster).size(SoftFillWidth, SoftFillWidth * 3 / 2).build()
+            ImageRequest.Builder(context).data(poster).size(SoftFillWidth, SoftFillWidth * 3 / 2)
+                .priority(ImagePriority.Prefetch).build()
         }
         AsyncImage(softFill, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         Box(Modifier.matchParentSize().background(SoftFillScrim))

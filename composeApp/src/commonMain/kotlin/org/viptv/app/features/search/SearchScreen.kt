@@ -1,5 +1,7 @@
 package org.viptv.app.features.search
 
+import org.viptv.app.components.rememberPageListState
+import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.responseSpec
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -125,7 +127,7 @@ private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGr
     phone: Boolean, gutter: Dp, term: String, searchRows: List<SearchResultRow>, retry: (() -> Unit)?, open: (Card) -> Unit) {
     if (phone && searchRows.isEmpty()) Text("Top results", Modifier.padding(horizontal = gutter), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     if (answered || groups.size > 1) {
-        val column = rememberLazyListState()
+        val column = rememberPageListState()
         val anchorGroup = remember(restore.lastKey, groups) {
             groups.indexOfFirst { group -> group.cards.any { searchCardKey(it) == restore.lastKey } }
         }
@@ -136,7 +138,7 @@ private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGr
                     val anchoredRow = remember(group.cards, restore.lastKey) {
                         group.cards.indexOfFirst { searchCardKey(it) == restore.lastKey }
                     }
-                    val row = rememberLazyListState()
+                    val row = rememberPageListState()
                     PageRestore(row, restore, target = { anchoredRow.takeIf { it >= 0 } })
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text(group.label, Modifier.padding(horizontal = gutter), style = MaterialTheme.typography.titleMedium)
@@ -159,7 +161,7 @@ private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGr
             footer?.let { render -> item(key = "footer") { render(Modifier.fillMaxWidth().padding(horizontal = gutter)) } }
         }
     } else {
-        val grid = rememberLazyGridState()
+        val grid = rememberPageGridState()
         val anchored = restore.anchor(visible.size) { searchCardKey(visible[it]) }
         PageRestore(grid, restore, target = { restore.anchor(visible.size) { searchCardKey(visible[it]) } })
         LazyVerticalGrid(if (phone) GridCells.Fixed(3) else GridCells.Adaptive(172.dp), modifier = Modifier.weight(1f), state = grid, horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 20.dp), contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp)) {

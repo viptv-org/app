@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -124,7 +125,7 @@ private fun WorldChips(worlds: List<AvatarWorld>, selected: String, layout: Avat
     select: (String) -> Unit) {
     val padding = Modifier.padding(vertical = metrics.gap)
     if (layout != AvatarPickerLayout.Desktop) {
-        val list = rememberLazyListState()
+        val list = rememberPageListState()
         val index = worlds.indexOfFirst { it.style == selected }.coerceAtLeast(0)
         LaunchedEffect(index) { list.animateScrollToItem(index) }
         LazyRow(padding.fillMaxWidth(), list, horizontalArrangement = Arrangement.spacedBy(metrics.gap / 2)) {

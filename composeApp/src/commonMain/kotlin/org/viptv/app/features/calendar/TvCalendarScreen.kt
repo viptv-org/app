@@ -1,5 +1,6 @@
 package org.viptv.app.features.calendar
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -65,7 +66,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
     val date = remember { FocusRequester() }; val preview = remember { FocusRequester() }; val typeChip = remember { FocusRequester() }
     val rowFocus = remember(activeDay) { mutableMapOf<String, FocusRequester>() }
     val selectedRow = focused?.let { rowFocus.getOrPut(it.id) { FocusRequester() } }
-    val rows = rememberLazyListState()
+    val rows = rememberPageListState()
     val returning = remember { restore.lastKey != null }
     val tabPage = rememberTvTabPage(Screen.Calendar, if (controls) typeChip else date)
     val noticeRow = if (notice != null) 1 else 0

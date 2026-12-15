@@ -127,7 +127,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                 TvWatchProgress(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(start = 3.dp * scale, end = 3.dp * scale, bottom = 3.dp * scale).height(5.dp * scale), scale)
             }
-            if (!portrait && card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo), card.title,
+            if (!portrait && card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible), card.title,
                 Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale),
                 contentScale = ContentScale.Fit, alignment = Alignment.BottomStart)
             CardFocusRing(focus, showFocus, scale, Modifier.matchParentSize())

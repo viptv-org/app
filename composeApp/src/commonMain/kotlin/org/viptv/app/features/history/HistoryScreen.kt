@@ -1,5 +1,6 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.layout.*
@@ -90,7 +91,7 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
     val entrance = rememberListEntrance(history.isNotEmpty())
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp
-        val list = rememberLazyListState()
+        val list = rememberPageListState()
         val pageState = listPageState(history.size, busy, error)
         val heading = 1 + (if (busy) 1 else 0) + (if (pageState == ListPageState.Failed) 1 else 0) + (if (localMode) 1 else 0) + (if (pageState == ListPageState.Empty) 1 else 0)
         val anchored = remember(lines, restore.lastKey) {
