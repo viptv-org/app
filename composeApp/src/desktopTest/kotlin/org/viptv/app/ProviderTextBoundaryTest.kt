@@ -102,7 +102,7 @@ class ProviderTextBoundaryTest {
         .filter { it.isDirectory }.flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
 
     private val rawParsesOutsideCatalog = mapOf(
-        "RemoteConnection.kt" to 2, "RemoteSearch.kt" to 1, "RemoteRevisions.kt" to 1, "TitleResolution.kt" to 1,
+        "RemoteConnection.kt" to 2, "AccountTotp.kt" to 1, "RemoteSearch.kt" to 1, "RemoteRevisions.kt" to 1, "TitleResolution.kt" to 1,
         "RemoteDevicePairing.kt" to 2, "NativeTorrents.kt" to 6, "NativeLocalConnection.kt" to 3, "NativeLocalSources.kt" to 5,
         "NativeLocalDetails.kt" to 1, "NativeLocalBrowse.kt" to 1, "NativeMergedSources.kt" to 1, "NativeSourceIntegrations.kt" to 1,
         "NativeHomeEnrichment.kt" to 1,
