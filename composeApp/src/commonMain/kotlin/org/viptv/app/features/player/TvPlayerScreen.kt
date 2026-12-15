@@ -58,6 +58,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     liveReconnecting: Boolean = false,
     replay: (() -> Unit)? = null, backToDetails: (() -> Unit)? = null, moreLikeThis: (() -> Unit)? = null,
     nextEpisodeLoading: Boolean = false,
+    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {},
     surface: @Composable (PlaybackInput, Boolean, Boolean, Modifier, (PlayerFact) -> Unit, Flow<PlayerCommand>) -> Unit =
         { input, paused, fill, modifier, observe, commands -> PlayerSurface(input, paused, fill, modifier, observe, commands) }) {
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
@@ -82,6 +83,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val latestShowEnded by rememberUpdatedState(showEnded)
     val latestReplay by rememberUpdatedState(replay)
     val scope = rememberCoroutineScope()
+    val latestSourcesOpen by rememberUpdatedState(sourcesOpen)
+    val latestCloseSources by rememberUpdatedState(closeSources)
     fun replayPlayback() {
         state.ended = false
         state.upNext.status(false)
@@ -91,7 +94,9 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         if (callback != null) callback() else if (paused) toggle()
     }
     val back = {
-        if (latestShowEnded) {
+        if (latestSourcesOpen) {
+            latestCloseSources()
+        } else if (latestShowEnded) {
             latestBackToDetails()
         } else if (state.back(latestClose, latestChromeDrawn)) scope.launch {
             withFrameNanos { }
@@ -139,8 +144,13 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     var window by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var overlay by remember { mutableStateOf<LayoutCoordinates?>(null) }
     LaunchedEffect(guiding) { if (guiding) { state.visible = false; liveSurf?.hideBanner() } else window = null }
-    LaunchedEffect(state.visible, paused, state.interaction, state.buffering, state.showTracks, state.showNext, state.showEpisodes, stopped, state.scrub) {
-        if (state.visible && !paused && !state.buffering && !state.showTracks && !state.showNext && !state.showEpisodes && !stopped && state.scrub == null && input != null) { frameDelay(controlsAutoHideMillis); state.visible = false }
+    var sourcesWereOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(sourcesOpen) {
+        if (sourcesOpen) { sourcesWereOpen = true; state.visible = true }
+        else if (sourcesWereOpen) { sourcesWereOpen = false; state.reveal() }
+    }
+    LaunchedEffect(state.visible, paused, state.interaction, state.buffering, state.showTracks, state.showNext, state.showEpisodes, stopped, state.scrub, sourcesOpen) {
+        if (state.visible && !sourcesOpen && !paused && !state.buffering && !state.showTracks && !state.showNext && !state.showEpisodes && !stopped && state.scrub == null && input != null) { frameDelay(controlsAutoHideMillis); state.visible = false }
     }
     LaunchedEffect(rendering, state.position, extras.skips, extras.skipIntros, extras.skipCredits, paused) {
         val nextOffered = extras.nextEpisode != null && playEpisode != null
@@ -152,8 +162,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val toggleOsd = {
         if (state.visible) { state.visible = false; state.interaction++ } else state.reveal()
     }
-    LaunchedEffect(state.visible, state.buffering, stopped, reconnecting, state.showTracks, state.showNext, state.showEpisodes, showEnded, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding, isLive) {
-        if (guiding || state.sync != null || showEnded) Unit
+    LaunchedEffect(state.visible, state.buffering, stopped, reconnecting, state.showTracks, state.showNext, state.showEpisodes, showEnded, state.duration, state.focusAudio, skipActive, audioPromptActive, state.sync, opening, guiding, isLive, sourcesOpen) {
+        if (guiding || state.sync != null || showEnded || sourcesOpen) Unit
         else if (state.visible && !opening && !reconnecting && (!state.buffering || state.hasPresented) && !stopped && !state.showTracks && !state.showNext && !state.showEpisodes && !audioPromptActive) {
             if (!state.focusAudio && (state.duration ?: 0) > 0 && !isLive) timeline.focusWhenPlaced() else audio.focusWhenPlaced()
         }
@@ -284,6 +294,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             if (bounds == null) drawRect(Palette.background)
             else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }
         }) { guide { window = it } }
+        if (sourcesOpen) sourcePicker()
     }
     }
 }
