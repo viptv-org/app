@@ -238,13 +238,15 @@ fun App(
             val bottomBar = bottomBarShown(contentScreen, compact, browser, desktopChrome)
             val keyboard = keyboardShown()
             val phoneScroll = remember { PhoneScroll() }
-            val barShown = bottomBar && !keyboard && !phoneScroll.barHidden
+            val barShown = bottomBar && !keyboard
             val density = LocalDensity.current
-            SideEffect { phoneScroll.revealAtPx(with(density) { PhoneBarReveal.toPx() }) }
-            val navClearance by animateDpAsState(
-                if (bottomBar && !keyboard && !phoneScroll.barHidden) bottomBarClearance() else 0.dp,
+            SideEffect { with(density) { phoneScroll.thresholdsPx(PhoneBarHide.toPx(), PhoneBarReveal.toPx()) } }
+            LaunchedEffect(state.screen, phoneScroll) { phoneScroll.reset() }
+            val navClearance = if (bottomBar && !keyboard) bottomBarClearance() else 0.dp
+            val castMiniDrop = animateDpAsState(
+                if (phoneScroll.barHidden) navClearance else 0.dp,
                 animationSpec = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
-                label = "bottom clearance",
+                label = "cast mini drop",
             )
             val castMiniOverlay = castMini != null && !browser && !tablet
             val bottomClearance = navClearance + if (castMiniOverlay) org.viptv.app.cast.CastMiniHeight else 0.dp
@@ -444,7 +446,8 @@ fun App(
                     }
                     if (browser && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast)
                   } }
-                  if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = navClearance)) {
+                  if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = navClearance)
+                      .offset { androidx.compose.ui.unit.IntOffset(0, castMiniDrop.value.roundToPx()) }) {
                       org.viptv.app.cast.CastMiniController(castMini, controller.cast)
                   }
                   if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
