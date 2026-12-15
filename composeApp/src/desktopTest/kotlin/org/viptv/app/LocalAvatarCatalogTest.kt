@@ -23,7 +23,7 @@ class LocalAvatarCatalogTest {
         val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets,
             HttpClient(MockEngine { error("Profile operations must not request a provider") }) { configureTransport() })
         try {
-            local.engine.createProfile("kid", "Kid")
+            local.engine.createProfile("kid", "Kid", null, null)
             suspend fun profile(id: String) = local.bootstrap().profiles.single { it.id == id }
             assertEquals("critters", profile("kid").avatarStyle)
             assertNull(profile("kid").avatarChoice)

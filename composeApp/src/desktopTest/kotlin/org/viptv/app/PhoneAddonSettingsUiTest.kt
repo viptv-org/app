@@ -199,7 +199,7 @@ class PhoneAddonSettingsUiTest {
             var frame = scene.renderUntil { nodes(scene).any { text(it) == error } }
             assertFalse(nodes(scene).any { text(it) == "No add-ons installed." })
             error = null
-            frame = scene.renderUntil(from = frame) { nodes(scene).any { it.config.contains(SemanticsProperties.ProgressBarRangeInfo) } }
+            frame = scene.renderUntil(from = frame) { nodes(scene).any { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Loading") } }
             assertFalse(nodes(scene).any { text(it) == "No add-ons installed." })
             loaded = true
             scene.renderUntil(from = frame) { nodes(scene).any { text(it) == "No add-ons installed." } }

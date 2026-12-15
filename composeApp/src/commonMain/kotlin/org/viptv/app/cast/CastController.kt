@@ -16,6 +16,7 @@ internal interface CastHost {
     fun started(target: CastTarget)
     fun refusal(error: Exception): String?
     fun connected() {}
+    fun ended() {}
 }
 
 internal val defaultReceiverFacts: JsonObject = buildJsonObject {
@@ -181,6 +182,7 @@ internal class CastController(
         if (ending) sender.end()
         mutable.update { it.copy(session = null, expanded = false) }
         releaseLease()
+        host.ended()
     }
 
     fun playHere() {
@@ -212,6 +214,7 @@ internal class CastController(
         cancelWork()
         sender.leave()
         mutable.update { it.copy(session = null, expanded = false) }
+        host.ended()
     }
 
     fun dismissNotice() { noticeJob?.cancel(); mutable.update { it.copy(notice = null) } }
@@ -370,6 +373,7 @@ internal class CastController(
                 cancelWork()
                 mutable.update { it.copy(session = null, expanded = false) }
                 releaseLease()
+                host.ended()
             }
             is CastEvent.Lost -> disconnected(event.otherSender)
             is CastEvent.LeaseLost -> {
@@ -389,6 +393,7 @@ internal class CastController(
                 cancelWork()
                 mutable.update { it.copy(session = null, expanded = false) }
                 releaseLease()
+                host.ended()
             }
             is CastEvent.ChannelStep -> if (mutable.value.session?.target?.live == true) stepChannel(event.step)
                 else seekBy(event.step * 10_000L)
@@ -407,6 +412,7 @@ internal class CastController(
             if (mutable.value.session?.phase != CastPhase.Disconnected) return@launch
             mutable.update { it.copy(session = null, expanded = false) }
             releaseLease()
+            host.ended()
         }
     }
 

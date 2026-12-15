@@ -115,7 +115,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
             skips = current.segments, skipIntros = preferences?.skip_intros != false, skipCredits = preferences?.skipCredits != false,
             nextEpisode = nextEpisode.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label,
             failureDescription = state.openFailureDescription()),
-        chooseSources = controller::chooseAnotherSource, playEpisode = controller::playEpisode,
+        chooseSources = if (state.sourceTitle?.direct_play == true && !isLive) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
         retry = retry, backChanged = backChanged,
         playbackKey = current.key,
         trackChosen = controller::rememberTrackChoice, openSettings = controller::openPlayerSettings,
@@ -137,7 +137,11 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         replay = controller::replayPlayback,
         backToDetails = { controller.openDetailsFromPlayer(focusRelated = false) },
         moreLikeThis = if (hasRelated) ({ controller.openDetailsFromPlayer(focusRelated = true) }) else null,
-        nextEpisodeLoading = state.nextEpisodeLoading)
+        nextEpisodeLoading = state.nextEpisodeLoading,
+        sourcesOpen = state.playerSources, closeSources = controller::closePlayerSources,
+        sourcePicker = { PlayerSourcePicker(state, television, tablet = phone, browser = browser,
+            choose = controller::pickPlayerSource, close = controller::closePlayerSources, retry = controller::retryPlayerSources,
+            manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) })
 }
 
 internal fun SourceCandidate.failureName(): String {

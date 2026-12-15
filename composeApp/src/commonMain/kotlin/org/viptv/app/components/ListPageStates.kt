@@ -58,21 +58,39 @@ internal fun PosterSkeleton(phone: Boolean, modifier: Modifier = Modifier, colum
 
 // The calendar's release rows: a time, a poster and two lines of copy.
 @Composable
-internal fun ReleaseRowSkeleton(phone: Boolean, modifier: Modifier = Modifier, rows: Int = 4) {
+internal fun ReleaseRowSkeleton(phone: Boolean, modifier: Modifier = Modifier, rows: Int = 4, scale: Float = 1f) {
     Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading },
-        verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp)) {
+        verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp * scale)) {
         repeat(rows) {
-            Row(Modifier.fillMaxWidth().height(if (phone) 100.dp else 86.dp)
-                .clip(RoundedCornerShape(if (phone) 16.dp else 18.dp)).background(Palette.surface)
+            Row(Modifier.fillMaxWidth().height(if (phone) 100.dp else 86.dp * scale)
+                .clip(RoundedCornerShape(if (phone) 16.dp else 18.dp * scale)).background(Palette.surface)
                 .then(if (LocalReducedMotion.current) Modifier else rememberTvLoadingShimmer(1f))
-                .padding(horizontal = if (phone) 12.dp else 28.dp, vertical = if (phone) 10.dp else 12.dp),
+                .padding(horizontal = if (phone) 12.dp else 28.dp * scale, vertical = if (phone) 10.dp else 12.dp * scale),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 28.dp)) {
-                ListSkeletonTile(Modifier.width(if (phone) 62.dp else 90.dp).height(12.dp), radius = 6.dp, raised = true, shimmer = false)
-                ListSkeletonTile(Modifier.height(if (phone) 54.dp else 60.dp).aspectRatio(2f / 3f), radius = 6.dp, raised = true, shimmer = false)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (phone) 6.dp else 10.dp)) {
-                    ListSkeletonTile(Modifier.fillMaxWidth(0.55f).height(if (phone) 14.dp else 18.dp), radius = 4.dp, raised = true, shimmer = false)
-                    ListSkeletonTile(Modifier.fillMaxWidth(0.35f).height(if (phone) 11.dp else 14.dp), radius = 4.dp, raised = true, shimmer = false)
+                horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 28.dp * scale)) {
+                ListSkeletonTile(Modifier.width(if (phone) 62.dp else 90.dp * scale).height(12.dp * scale), radius = 6.dp * scale, raised = true, shimmer = false)
+                ListSkeletonTile(Modifier.height(if (phone) 54.dp else 60.dp * scale).aspectRatio(2f / 3f), radius = 6.dp * scale, raised = true, shimmer = false)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (phone) 6.dp else 10.dp * scale)) {
+                    ListSkeletonTile(Modifier.fillMaxWidth(0.55f).height(if (phone) 14.dp else 18.dp * scale), radius = 4.dp * scale, raised = true, shimmer = false)
+                    ListSkeletonTile(Modifier.fillMaxWidth(0.35f).height(if (phone) 11.dp else 14.dp * scale), radius = 4.dp * scale, raised = true, shimmer = false)
+                }
+            }
+        }
+    }
+}
+
+// Rows of artwork beside a title and a detail line, or the two lines alone when the rows carry no artwork.
+@Composable
+internal fun ListRowSkeleton(modifier: Modifier = Modifier, rows: Int = 4, artwork: Dp? = null, artworkRatio: Float = 16f / 9f,
+    gap: Dp = 8.dp, scale: Float = 1f) {
+    Column(modifier.fillMaxWidth().semantics { contentDescription = ListsLoading }, verticalArrangement = Arrangement.spacedBy(gap)) {
+        repeat(rows) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp * scale), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
+                artwork?.let { ListSkeletonTile(Modifier.width(it).aspectRatio(artworkRatio)) }
+                Column(Modifier.weight(1f).heightIn(min = 56.dp * scale), verticalArrangement = Arrangement.spacedBy(10.dp * scale, Alignment.CenterVertically)) {
+                    ListSkeletonTile(Modifier.fillMaxWidth(0.55f).height(16.dp * scale), radius = 4.dp * scale)
+                    ListSkeletonTile(Modifier.fillMaxWidth(0.35f).height(12.dp * scale), radius = 4.dp * scale)
                 }
             }
         }

@@ -137,7 +137,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                     when {
                         spread == LiveSpread.Failed -> LiveLoadFailed(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
                         spread == LiveSpread.NoChannels -> LiveNoChannels(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
-                        visible.isEmpty() && (draft?.typing == true || spread == LiveSpread.Loading) -> LiveChannelSkeletons(false, 1f, false)
+                        visible.isEmpty() && (draft?.typing == true || spread.awaitsChannels(busy)) -> LiveChannelSkeletons(false, 1f, false)
                         visible.isEmpty() && search.isNotBlank() && draft != null -> LiveSearchEmpty(true, LiveTvControlScale, false, Modifier.fillMaxSize(), draft::clear)
                         visible.isEmpty() -> LiveFilteredEmpty(true, LiveTvControlScale, false, favoritesOnly, busy, sources[selectedSource]) {
                             recentOnly = false; reset()

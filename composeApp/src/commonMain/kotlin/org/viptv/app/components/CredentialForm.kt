@@ -17,4 +17,5 @@ internal expect fun CredentialForm(
     secondaryLabel: String? = null,
     onSecondary: (() -> Unit)? = null,
     storePasswordOnSuccess: Boolean = false,
+    focusField: Int? = null,
 )

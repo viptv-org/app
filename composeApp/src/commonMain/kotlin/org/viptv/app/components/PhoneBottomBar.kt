@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 
+internal val PhoneBarHide = 24.dp
 internal val PhoneBarReveal = 48.dp
 
 // The bar and its bottom fade are one element: the same translation and alpha carry both, so the
