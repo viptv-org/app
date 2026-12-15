@@ -7,7 +7,7 @@ import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.titleNeedsSearch
 
 internal fun ApplicationController.runPage(operation: suspend () -> Unit) {
-    run(operation)
+    run(operation = operation)
     val request = job
     pageRequestJob = request
     request?.invokeOnCompletion { if (pageRequestJob === request) pageRequestJob = null }

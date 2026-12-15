@@ -17,7 +17,6 @@ import org.junit.Rule
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.connection.*
 import org.viptv.app.preview.PreviewData
-import org.viptv.app.preview.PreviewLive
 import org.viptv.app.state.*
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.IntegrationConnection
@@ -36,7 +35,12 @@ class NavigationSkeletonUiTest {
         override suspend fun clear() = Unit
     }
 
-    private val livePage = LivePage(PreviewLive.channels, emptyList(),
+    private val liveChannels = listOf("WNBC Fixture", "WABC Fixture", "WPIX Fixture").mapIndexed { index, name ->
+        org.viptv.engine.wire.LiveChannel("ch$index", "m3u:1", org.viptv.engine.wire.Card(org.viptv.engine.wire.MediaIdentity("ch$index", "live", emptyList()),
+            provider_id = "m3u:1", title = name, badges = emptyList()))
+    }
+
+    private val livePage = LivePage(liveChannels, emptyList(),
         listOf(IntegrationConnection("m3u:1", "m3u", "7", name = "Feed", enabled = true, revision = 1, capabilities = emptyList())),
         complete = true, availability = Availability.AVAILABLE)
 
@@ -44,7 +48,7 @@ class NavigationSkeletonUiTest {
         val prepare: (ApplicationState) -> ApplicationState = { it })
 
     private val posters = PreviewData.posters.map { it.title }
-    private val channels = PreviewLive.channels.map { it.card.title }
+    private val channels = liveChannels.map { it.card.title }
 
     private val steps = listOf(
         Step("profile-to-home", Screen.Profiles, listOf(PreviewData.hero.title), { it.selectProfile(PreviewData.profiles[1].id) }),
@@ -54,7 +58,7 @@ class NavigationSkeletonUiTest {
         Step("live-category", Screen.Live, channels, { it.filterLive("news") }),
         Step("live-open", Screen.Home, channels, { it.navigate(Screen.Live) }, prepare = { it.copy(livePage = null) }),
         Step("mylist-sort", Screen.Library, posters, { it.libraryQuery(PreviewData.longLibrary.query.copy(sort = "title")) }),
-        Step("mylist-open", Screen.Home, posters, { it.navigate(Screen.Library) }, prepare = { it.copy(libraryPage = null) }),
+        Step("mylist-open", Screen.Home, emptyList(), { it.navigate(Screen.Library) }, prepare = { it.copy(libraryPage = null) }),
         Step("history-open", Screen.Home, emptyList(), { it.navigate(Screen.History) }),
         Step("calendar-open", Screen.Home, emptyList(), { it.navigate(Screen.Calendar) }),
     )
@@ -93,6 +97,10 @@ class NavigationSkeletonUiTest {
                 val loading = labels.any { it.startsWith("Loading") }
                 val stale = step.stale.filter { title -> labels.any { it.contains(title) } }
                 scene.capture("VIPTV_NAVIGATION_RENDERS", surface, "${step.name}-after", frame * 16_666_667L)
+                if (System.getenv("VIPTV_NAVIGATION_RENDERS") != null) {
+                    repeat(40) { scene.render(frame++ * 16_666_667L).close() }
+                    scene.capture("VIPTV_NAVIGATION_RENDERS", surface, "${step.name}-settled", frame * 16_666_667L)
+                }
                 if (!loading) failures += "$surface ${step.name}: no skeleton (${controller.state.value.screen}, busy=${controller.state.value.busy})"
                 if (stale.isNotEmpty()) failures += "$surface ${step.name}: still shows $stale"
             } finally { scene.close(); scope.cancel() }

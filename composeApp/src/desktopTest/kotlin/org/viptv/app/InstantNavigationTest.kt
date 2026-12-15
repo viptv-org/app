@@ -10,7 +10,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import org.viptv.app.connection.*
 import org.viptv.app.preview.PreviewData
-import org.viptv.app.preview.PreviewLive
 import org.viptv.app.state.*
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.IntegrationConnection
@@ -24,7 +23,12 @@ class InstantNavigationTest {
         override suspend fun clear() = Unit
     }
 
-    private val livePage = LivePage(PreviewLive.channels, emptyList(),
+    private val liveChannels = listOf("WNBC Fixture", "WABC Fixture", "WPIX Fixture").mapIndexed { index, name ->
+        org.viptv.engine.wire.LiveChannel("ch$index", "m3u:1", org.viptv.engine.wire.Card(org.viptv.engine.wire.MediaIdentity("ch$index", "live", emptyList()),
+            provider_id = "m3u:1", title = name, badges = emptyList()))
+    }
+
+    private val livePage = LivePage(liveChannels, emptyList(),
         listOf(IntegrationConnection("m3u:1", "m3u", "7", name = "Feed", enabled = true, revision = 1, capabilities = emptyList())),
         complete = true, availability = Availability.AVAILABLE)
 
