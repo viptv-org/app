@@ -22,6 +22,11 @@ class AutoplayNextSettingTest {
         override fun write(value: String) { raw = value }
     }
 
+    @Test fun theDescriptionNamesTheSharedCountdownLength() {
+        assertEquals(3, org.viptv.app.features.player.NextEpisodeCountdownSeconds)
+        assertEquals("Plays the next episode after a 3-second countdown. Applies to this device.", autoplayNextDescription)
+    }
+
     @Test fun onByDefaultAndAChangePersistsForTheNextReader() {
         val store = MemoryStore()
         assertTrue(DevicePlaybackState(store).value.autoplayNext, "On by default")

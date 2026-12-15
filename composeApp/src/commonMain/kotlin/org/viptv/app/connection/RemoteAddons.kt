@@ -5,7 +5,7 @@ import kotlinx.serialization.json.*
 import org.viptv.engine.wire.*
 
 private val addonCodec = Json { ignoreUnknownKeys = true }
-data class RemoteAddons(val addons: List<IntegrationConnection>, val enabled: Set<String>, val browsing: BrowsingConfiguration? = null,
+data class RemoteAddons(val addons: List<IntegrationConnection>, val enabled: Set<String>, val profileConfiguration: ProfileConfiguration? = null,
     val logos: Map<String, String> = emptyMap(), val configurable: Set<String> = emptySet())
 private data class RemoteConfiguration(val profile: ProfileConfiguration, val connections: List<IntegrationConnection>)
 
@@ -15,10 +15,8 @@ private suspend fun RemoteConnection.addonConfiguration(profile: String): Remote
         addonCodec.decodeFromJsonElement(response.getValue("connections")))
 }
 
-suspend fun RemoteConnection.browsingConfiguration(profile: String): BrowsingConfiguration {
-    val config = addonConfiguration(profile)
-    return BrowsingConfiguration(config.profile, config.connections)
-}
+suspend fun RemoteConnection.profileConfiguration(profile: String): ProfileConfiguration =
+    addonConfiguration(profile).profile
 
 suspend fun RemoteConnection.addons(profile: String): RemoteAddons {
     val config = addonConfiguration(profile)
@@ -43,7 +41,7 @@ suspend fun RemoteConnection.addons(profile: String): RemoteAddons {
         if (cursor != null && !visited.add(cursor)) throw RemoteFailure(502, "The server repeated an add-on page.")
     } while (cursor != null)
     val enabled = config.profile.assignments.filter { it.enabled.isNotEmpty() }.map { it.connection_id }.toSet()
-    return RemoteAddons(inventory.distinctBy { it.id }, enabled, BrowsingConfiguration(config.profile, config.connections), logos, configurable)
+    return RemoteAddons(inventory.distinctBy { it.id }, enabled, config.profile, logos, configurable)
 }
 
 suspend fun RemoteConnection.installAddon(profile: String, address: String) {

@@ -41,7 +41,10 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     fill: Boolean = false, toggleFill: () -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
     menuOpenChanged: (Boolean) -> Unit = {},
-    toggleMute: (() -> Unit)? = null) {
+    toggleMute: (() -> Unit)? = null,
+    live: Boolean = false,
+    previousChannel: (() -> Unit)? = null,
+    nextChannel: (() -> Unit)? = null) {
     var speeds by remember { mutableStateOf(false) }
     DisposableEffect(speeds) {
         menuOpenChanged(speeds)
@@ -54,10 +57,16 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
         }
     }
     val skipBack: @Composable () -> Unit = {
-        IconButton(onClick = { skip(-10000) }, enabled = seekEnabled, pressedScale = Motion.control) { PlaybackSkipIcon(false, 22.dp) }
+        if (!live) IconButton(onClick = { skip(-10000) }, enabled = seekEnabled, pressedScale = Motion.control) { PlaybackSkipIcon(false, 22.dp) }
     }
     val skipForward: @Composable () -> Unit = {
-        IconButton(onClick = { skip(10000) }, enabled = seekEnabled, pressedScale = Motion.control) { PlaybackSkipIcon(true, 22.dp) }
+        if (!live) IconButton(onClick = { skip(10000) }, enabled = seekEnabled, pressedScale = Motion.control) { PlaybackSkipIcon(true, 22.dp) }
+    }
+    val previousChannelAction: @Composable () -> Unit = {
+        previousChannel?.let { IconButton(onClick = it, pressedScale = Motion.control) { Icon(Lucide.ChevronDown, "Previous channel", Modifier.size(22.dp)) } }
+    }
+    val nextChannelAction: @Composable () -> Unit = {
+        nextChannel?.let { IconButton(onClick = it, pressedScale = Motion.control) { Icon(Lucide.ChevronUp, "Next channel", Modifier.size(22.dp)) } }
     }
     val nextAction: @Composable () -> Unit = {
         next?.let { IconButton(onClick = it, enabled = nextEnabled, pressedScale = Motion.control) { Icon(Lucide.SkipForward, "Next episode", Modifier.size(22.dp)) } }
@@ -85,7 +94,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
         IconButton(onClick = tracks, pressedScale = Motion.control) { Icon(Lucide.Captions, "Audio and subtitles", Modifier.size(22.dp)) }
     }
     val speedAction: @Composable () -> Unit = {
-        Box {
+        if (!live) Box {
             TextButton(onClick = { speeds = true }, pressedScale = Motion.control) { Text(playbackSpeed(speed)) }
             DropdownMenu(speeds, onDismissRequest = { speeds = false }, modifier = Modifier.reportsUserInput()) {
                 listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).forEach { choice ->
@@ -100,7 +109,8 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < CompactButtonsBelow) Column {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                skipBack(); playPause(); skipForward(); nextAction(); muteAction()
+                if (live) { previousChannelAction(); playPause(); nextChannelAction(); muteAction() }
+                else { skipBack(); playPause(); skipForward(); nextAction(); muteAction() }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 episodesIcon()
@@ -108,7 +118,8 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
                 tracksAction(); speedAction(); PlaybackFitFill(fill, toggleFill)
             }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            skipBack(); playPause(); skipForward(); nextAction()
+            if (live) { previousChannelAction(); playPause(); nextChannelAction() }
+            else { skipBack(); playPause(); skipForward(); nextAction() }
             Spacer(Modifier.weight(1f))
             episodesAction(); streamsAction(Modifier); tracksAction(); muteAction()
             PlaybackSlider(volume, setVolume, Modifier.width(90.dp), accent = Palette.text, label = "Volume")

@@ -179,12 +179,14 @@ private suspend fun RemoteConnection.playbackAdmission(source: SourceCandidate, 
     val negotiatedFacts = if (requiredAudioIndexSupported) resolvedFacts
         else JsonObject(resolvedFacts - "supports_required_audio_index")
     val canPlayDirect = resolvedFacts["can_play_direct"]?.jsonPrimitive?.booleanOrNull == true
-    val native = torrents?.takeIf { canPlayDirect && source.delivery != "direct" && it.negotiate(this) }
+    val gateway = forceGateway || !canPlayDirect
+    directAdmissions[source.id] = !gateway
+    val native = torrents?.takeIf { !gateway && source.delivery != "direct" && it.negotiate(this) }
     val request = buildJsonObject {
         put("request_id", requestId); put("stream_id", source.id)
-        if (preferredSourceDiscoverySupported && !canPlayDirect) reuseAudioLanguages[source.id]?.let { put("audio_language", it) }
+        if (preferredSourceDiscoverySupported && gateway) reuseAudioLanguages[source.id]?.let { put("audio_language", it) }
         put("client", if (native == null) negotiatedFacts else JsonObject(negotiatedFacts + ("native_torrent" to native.capability)))
-        put("force_gateway", !canPlayDirect)
+        put("force_gateway", gateway)
         put("position", (positionMillis ?: 0).coerceAtLeast(0) / 1000.0); put("resume", positionMillis == null)
     }
     return PlaybackAdmission(request, native, canPlayDirect)

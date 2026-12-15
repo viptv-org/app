@@ -16,7 +16,7 @@ internal val ApplicationState.managesOwnIntegrations: Boolean
 internal val ApplicationState.managesProfileIntegrations: Boolean
     get() {
         if (integrationParentBlocked || selectedProfile == null) return false
-        val scope = browsingConfiguration?.profile?.scope ?: return false
+        val scope = profileConfiguration?.scope ?: return false
         if (scope.profile_id != selectedProfile || accountIdentity?.id?.let { it != scope.account_id } == true) return false
         if (managesOwnIntegrations) return true
         val management = profileManagement ?: parentSettings ?: return false

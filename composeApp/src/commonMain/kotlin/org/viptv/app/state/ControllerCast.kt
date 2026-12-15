@@ -54,7 +54,7 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
     override fun chooseSource(target: CastTarget) {
         app.cast.collapse()
         val channel = target.channelId
-        if (channel != null && app.mutable.value.livePage?.channels?.any { it.id == channel } == true) app.playLive(channel)
+        if (channel != null && app.mutable.value.liveChannel(channel) != null) app.playLive(channel)
         else app.chooseSource(target.card)
     }
 
@@ -139,7 +139,7 @@ internal fun ApplicationController.liveCastChannels(): List<CastTarget> =
     mutable.value.livePage?.channels.orEmpty().map { liveCastTarget(it.id, it.card) }
 
 internal fun ApplicationController.castChannel(channel: String) {
-    val card = mutable.value.livePage?.channels?.firstOrNull { it.id == channel }?.card ?: return
+    val card = mutable.value.liveChannel(channel)?.card ?: return
     cast.pickChannel(liveCastTarget(channel, card))
 }
 

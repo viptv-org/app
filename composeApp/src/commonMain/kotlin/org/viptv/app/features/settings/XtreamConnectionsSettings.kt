@@ -178,13 +178,13 @@ internal fun XtreamConnectionsSettings(connections: List<XtreamConnection>?, def
     }
 }
 
-private fun xtreamFormTitle(mode: XtreamFormMode): String = when (mode) {
+internal fun xtreamFormTitle(mode: XtreamFormMode): String = when (mode) {
     XtreamFormMode.Create -> "Add an Xtream connection"
     XtreamFormMode.Edit -> "Edit connection"
     XtreamFormMode.Password -> "Replace password"
 }
 
-private fun xtreamFormAction(mode: XtreamFormMode): String = when (mode) {
+internal fun xtreamFormAction(mode: XtreamFormMode): String = when (mode) {
     XtreamFormMode.Create -> "Add connection"
     XtreamFormMode.Edit -> "Save connection"
     XtreamFormMode.Password -> "Replace password"
@@ -206,11 +206,11 @@ internal class XtreamDraft(val mode: XtreamFormMode, connection: XtreamConnectio
 }
 
 @Composable
-private fun rememberXtreamDraft(mode: XtreamFormMode, connection: XtreamConnection?): XtreamDraft =
+internal fun rememberXtreamDraft(mode: XtreamFormMode, connection: XtreamConnection?): XtreamDraft =
     remember(mode, connection) { XtreamDraft(mode, connection) }
 
 @Composable
-private fun XtreamFormFields(mode: XtreamFormMode, draft: XtreamDraft, busy: Boolean, error: String?, onEscape: (() -> Unit)? = null) {
+internal fun XtreamFormFields(mode: XtreamFormMode, draft: XtreamDraft, busy: Boolean, error: String?, onEscape: (() -> Unit)? = null) {
     if (mode != XtreamFormMode.Password) AppTextField(draft.name, { draft.name = it.take(XtreamMaximumName) },
         Modifier.fillMaxWidth(), label = "Connection name", enabled = !busy, onEscape = onEscape)
     if (mode == XtreamFormMode.Create) {
@@ -231,6 +231,14 @@ private fun XtreamFormFields(mode: XtreamFormMode, draft: XtreamDraft, busy: Boo
                 Checkbox(draft.scopes.flag(key), { on -> draft.scopes = draft.scopes.with(key, on) }, enabled = !busy)
                 Spacer(Modifier.width(8.dp))
                 Text(label, fontSize = 15.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(draft.scopes.filterAdult, { on -> draft.scopes = draft.scopes.copy(filterAdult = on) }, enabled = !busy)
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text("Hide adult / XXX content", fontSize = 15.sp)
+                Text("Hides adult channels and titles from this connection.", fontSize = 12.sp, color = Palette.secondary)
             }
         }
     } else Text("The server address and username stay as they are. Saved credentials are never shown.",

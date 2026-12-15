@@ -193,10 +193,8 @@ class DynamicCatalogTypesTest {
         controller.mutable.value = ApplicationState(
             screen = Screen.Discover,
             selectedProfile = "12",
-            browsingConfiguration = BrowsingConfiguration(
-                ProfileConfiguration(Scope("server", "1", "12", 1), ExecutionMode.SERVER, "Parent", browsing_plugin = "stremio", assignments = emptyList()),
-                emptyList(),
-            ),
+            profileConfiguration = ProfileConfiguration(Scope("server", "1", "12", 1), ExecutionMode.SERVER,
+                "Parent", browsing_plugin = "stremio", assignments = emptyList()),
         )
         try {
             controller.browseFilter("type", "anime")

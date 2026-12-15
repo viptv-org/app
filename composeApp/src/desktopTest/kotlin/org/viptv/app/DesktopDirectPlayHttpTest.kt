@@ -43,7 +43,7 @@ class DesktopDirectPlayHttpTest {
             }
     }
 
-    @Test fun desktopHttpSourceAlwaysRequestsDirectPlaybackEvenWithReusedAudioAndForceGateway() = runBlocking {
+    @Test fun desktopHttpSourceRequestsDirectPlaybackEvenWithReusedAudioAndForceGatewayReachesTheRequest() = runBlocking {
         val calls = EngineRequests<String>()
         val admissions = EngineRequests<JsonObject>()
         val client = HttpClient(MockEngine { request ->
@@ -89,7 +89,7 @@ class DesktopDirectPlayHttpTest {
             remote.rankSources("1", listOf(source), RankingContext(reuse = SourceReuseContext(title = SourceReuseMemory("vsources:1", listOf("en"), "vSources", "vidlink"))))
 
             val torrents = TrackingTorrents()
-            val lease = remote.openPlayback(source, "1", forceGateway = true, torrents = torrents)
+            val lease = remote.openPlayback(source, "1", torrents = torrents)
             assertFalse(lease.gateway)
             assertFalse(lease.reopensForSeek)
             assertFalse(lease.input.localTorrent)
@@ -97,7 +97,7 @@ class DesktopDirectPlayHttpTest {
             assertEquals(1, lease.input.requiredAudioIndex)
             assertEquals(0, torrents.negotiated)
 
-            val admission = admissions.single()
+            val admission = admissions[0]
             assertEquals(false, admission["force_gateway"]?.jsonPrimitive?.boolean)
             assertNull(admission["audio_language"])
             val facts = admission.getValue("client").jsonObject
@@ -111,6 +111,14 @@ class DesktopDirectPlayHttpTest {
             lease.firstFrame()
             assertFalse(calls.any { it.endsWith("/first-frame") })
             lease.close()
+
+            val forced = remote.openPlayback(source, "1", forceGateway = true, torrents = torrents)
+            assertTrue(forced.gateway)
+            assertEquals(true, admissions[1]["force_gateway"]?.jsonPrimitive?.boolean)
+            assertEquals("en", admissions[1]["audio_language"]?.jsonPrimitive?.content)
+            assertEquals(true, admissions[1].getValue("client").jsonObject["can_play_direct"]?.jsonPrimitive?.boolean)
+            assertEquals(0, torrents.negotiated)
+            forced.close()
         } finally {
             remote.close()
         }

@@ -201,28 +201,23 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                 catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(latestObserve)) }
             }
         }
-        LaunchedEffect(candidates, opened, subtitleTouched, state.audio, input.preferences) {
+        val embeddedSubtitles = state.subtitles.filterNot { it.id in providerIds.values }
+        val embeddedSubtitleKey = embeddedSubtitles.map { listOf(it.id, it.language, it.name, it.forced, it.default) }
+        LaunchedEffect(candidates, opened, subtitleTouched, state.audio, embeddedSubtitleKey, input.preferences) {
             if (!opened || subtitleTouched) return@LaunchedEffect
-            val desired = input.preferences.preferred_subtitle_language
             val selected = state.subtitles.firstOrNull { it.selected }
-            if (!mpvSubtitlesOn(state.audio, input.preferences)) {
-                val signs = dubSignsSubtitle(state.subtitles.filterNot { it.id in providerIds.values }, input.preferences.subtitleMode,
-                    input.preferences.preferred_audio_language, desired, state.audio.firstOrNull { it.selected }?.language)
-                when {
-                    signs != null -> if (selected?.id != signs) selectSubtitle(null, signs)
-                    selected != null -> selectSubtitle(null, null)
-                }
-                return@LaunchedEffect
-            }
-            val candidate = preferredProviderSubtitle(input, candidates)
-            val selectedMatches = selected != null && !signsOnlySubtitle(selected.name, selected.forced) &&
-                sameLanguage(selected.language, desired)
-            val full = fullDialogueSubtitle(state.subtitles.filterNot { it.id in providerIds.values }, desired)
-            when {
-                selectedMatches -> Unit
-                full != null -> if (selected?.id != full) selectSubtitle(null, full)
-                candidate != null -> selectSubtitle(candidate, null)
-                selected == null -> session.property("sid", "auto")
+            when (val decision = desktopAutoSubtitleDecision(
+                preferences = input.preferences,
+                audio = state.audio,
+                embeddedSubtitles = embeddedSubtitles,
+                selectedSubtitle = selected,
+                providerCandidates = candidates,
+            )) {
+                DesktopAutoSubtitle.Keep -> Unit
+                DesktopAutoSubtitle.Off -> selectSubtitle(null, null)
+                DesktopAutoSubtitle.Auto -> session.property("sid", "auto")
+                is DesktopAutoSubtitle.Embedded -> selectSubtitle(null, decision.id)
+                is DesktopAutoSubtitle.Provider -> selectSubtitle(decision.candidate, null)
             }
         }
         LaunchedEffect(state, candidates) {

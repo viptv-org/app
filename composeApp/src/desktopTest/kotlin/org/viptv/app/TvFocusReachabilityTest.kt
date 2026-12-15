@@ -1,6 +1,5 @@
 package org.viptv.app
 
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -9,11 +8,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import org.viptv.app.guardrails.TestTimeout
-import org.viptv.app.preview.UiPreview
-import org.viptv.app.state.Screen
-import org.viptv.app.theme.ViptvTheme
 import org.junit.Rule
 import kotlin.test.*
 import kotlinx.coroutines.CoroutineScope
@@ -88,10 +83,9 @@ class TvFocusReachabilityTest {
         return identityMap(scene).entries.firstOrNull { it.value.id == node.id }?.key
     }
 
-    private suspend fun inspect(name: String, screen: Screen, variant: String): Report {
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(true) { UiPreviewScreen(screen, variant) }
-        }
+    private suspend fun inspect(page: CatalogPage): Report {
+        val name = page.name
+        val scene = Surfaces.tv.scene(deterministicImages) { page.content(Surfaces.tv) }
         var frame = 0L
         fun render(times: Int = 1) = repeat(times) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, times) }
         try {
@@ -118,46 +112,12 @@ class TvFocusReachabilityTest {
         } finally { scene.close() }
     }
 
-    private fun screens(): List<Triple<String, Screen, String>> = listOf(
-        Triple("home", Screen.Home, "Home"),
-        Triple("home-loading", Screen.Home, "Loading"),
-        Triple("browse-movies", Screen.Movies, "Movies"),
-        Triple("browse-series", Screen.Series, "Series"),
-        Triple("browse-empty", Screen.Movies, "Empty"),
-        Triple("search", Screen.Search, "Search"),
-        Triple("library", Screen.Library, "Library"),
-        Triple("library-empty", Screen.Library, "Empty"),
-        Triple("history", Screen.History, "History"),
-        Triple("calendar", Screen.Calendar, "Calendar"),
-        Triple("live", Screen.Live, "Live"),
-        Triple("title-movie", Screen.Details, "Movie"),
-        Triple("title-series", Screen.Details, "Series"),
-        Triple("sources", Screen.Sources, "Sources"),
-        Triple("sources-empty", Screen.Sources, "Empty"),
-        Triple("settings-playback", Screen.Settings, "Playback"),
-        Triple("settings-subs", Screen.Settings, "Subs"),
-        Triple("settings-addons", Screen.Settings, "Addons"),
-        Triple("settings-sources", Screen.Settings, "Sources"),
-        Triple("settings-parental", Screen.Settings, "Parental"),
-        Triple("settings-account", Screen.Settings, "Account"),
-        Triple("settings-signout", Screen.Settings, "SignOut"),
-        Triple("profiles", Screen.Profiles, "Profiles"),
-        Triple("profiles-locked", Screen.Profiles, "Locked"),
-        Triple("pin", Screen.ProfilePin, "Pin"),
-        Triple("profile-edit", Screen.ProfileEdit, "ProfileEdit"),
-        Triple("player", Screen.Player, "Player"),
-        Triple("signin", Screen.Connect, "Welcome"),
-        Triple("signed-in", Screen.Connect, "SignedIn"),
-        Triple("splash", Screen.Connect, "Splash"),
-        Triple("pairing", Screen.Connect, "Pairing"),
-    )
-
     @Test fun everyTvScreenHasFocusAndSurvivesNavigation() = onEdt {
         val full = System.getenv("VIPTV_FOCUS_AUDIT") == "1"
         val filter = System.getenv("VIPTV_FOCUS_SCREENS")?.split(",")?.filter { it.isNotBlank() }?.toSet()
         val reports = mutableListOf<Report>()
-        for ((name, screen, variant) in screens().filter { filter == null || it.first in filter }) {
-            val report = inspect(name, screen, variant)
+        for (page in PageCatalog.on(Surfaces.tv).filter { filter == null || it.name in filter }) {
+            val report = inspect(page)
             reports += report
             println("FOCUS ${report.name}: initial=${report.initialFocus} targets=${report.targets.size} " +
                 "placed=${"%.1f".format(report.coverage * 100)}%")
@@ -174,9 +134,4 @@ class TvFocusReachabilityTest {
         assertTrue(clickableNotFocusable.isEmpty(), "Clickable-but-unfocusable controls: " +
             clickableNotFocusable.joinToString { "${it.name}(${it.unrequestable.size})" })
     }
-}
-
-@Composable
-private fun UiPreviewScreen(screen: Screen, variant: String) {
-    UiPreview(television = true, screen = screen, tvDetailVariant = variant)
 }

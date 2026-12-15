@@ -87,5 +87,5 @@ private fun linkedServicesNote(status: SimklLinkStatus?, busy: Boolean): String 
     status == null -> if (busy) "Loading…" else "Could not load linked services."
     !status.configured -> "Simkl is not configured on this server."
     status.linked -> "Linked to this profile"
-    else -> "Link metadata and tracking for this profile"
+    else -> "Link watch tracking and library sync for this profile"
 }

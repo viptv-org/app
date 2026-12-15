@@ -41,7 +41,6 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     profilePage: (@Composable (FocusRequester, FocusRequester, Float, (TvSettingsSection) -> Unit) -> Unit)? = null,
     profileTitles: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
     tvDevices: (@Composable (FocusRequester, FocusRequester, Float, () -> Unit) -> Unit)? = null,
-    xtream: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
     vodMatches: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
     addonsManageable: Boolean = true,
     addonsProfileChangesAvailable: Boolean = addonsManageable,
@@ -124,8 +123,8 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
             else if (section == TvSettingsSection.Profile && profileTitles != null) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
                 profileTitles(first, sidebar, scale)
             }
-            else if (section == TvSettingsSection.Xtream && xtream != null) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
-                xtream(first, sidebar, scale)
+            else if (section == TvSettingsSection.Sources && sourceIntegrations != null) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
+                sourceIntegrations(first, sidebar, scale)
             }
             else if (section == TvSettingsSection.Gateways && gateways != null) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
                 gateways(first, sidebar, scale)
@@ -153,7 +152,6 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                         Spacer(Modifier.height(24.dp * scale))
                         Text("Unavailable on this connection.", color = Palette.secondary, fontSize = (22 * scale).sp)
                     }
-                    TvSettingsSection.Xtream -> { } // handled above: the connections list scrolls itself
                     TvSettingsSection.Gateways -> if (gateways == null) {
                         Text("Playback gateways", fontSize = (40 * scale).sp)
                         Spacer(Modifier.height(24.dp * scale))

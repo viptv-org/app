@@ -10,6 +10,7 @@ import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.engine.wire.SourceCandidate
 
 internal enum class PlaybackFailureOrigin(val wire: String, val failure: PlaybackFailure, val renderer: Boolean) {
     Renderer("renderer", PlaybackFailure.Failed, true),
@@ -27,11 +28,11 @@ internal class DeclaredPlaybackFailure(val origin: PlaybackFailureOrigin, val in
 internal const val PLAYBACK_FAILURES_PATH = "/api/playback-failures"
 
 internal fun ApplicationController.declarePlaybackFailure(origin: PlaybackFailureOrigin, input: PlaybackInput?,
-    operation: String? = null, status: Int? = null): Boolean {
+    operation: String? = null, status: Int? = null, detail: String? = null): Boolean {
     if (input != null && mutable.value.playback !== input) return false
     startDeadlineJob?.cancel(); startDeadlineJob = null
     cancelPlaybackStall()
-    val record = playbackFailureRecord(origin, input, operation, status)
+    val record = playbackFailureRecord(origin, input, operation, status).let { if (detail != null) it.copy(detail = detail) else it }
     declaredFailure = DeclaredPlaybackFailure(origin, input, record.positionMillis)
     reportPlaybackFailure(record)
     return true
@@ -45,11 +46,33 @@ internal fun ApplicationController.playbackFailureRecord(origin: PlaybackFailure
         input?.id?.takeIf { remotePlayback?.input?.id == it }, rendered?.detail)
 }
 
-internal fun ApplicationController.declareOpenFailure(error: Exception) {
-    if (error is RemoteFailure && error.sessionExpired) return
-    if (declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error::class.simpleName, (error as? RemoteFailure)?.status))
-        updateState { it.copy(playbackFailure = PlaybackFailureOrigin.OpenFailed.failure) }
+@androidx.compose.runtime.Immutable
+data class OpenFailure(val sourceId: String, val message: String)
+
+internal const val OPEN_FAILURE_HEADLINE = "Couldn’t open this source"
+internal const val OPEN_FAILURE_FALLBACK = "The server could not open this source."
+internal const val TRY_ANOTHER_SOURCE = "Try another source"
+
+internal fun ApplicationController.failOpen(source: SourceCandidate, error: Exception): Boolean {
+    if (error is RemoteFailure && error.sessionExpired) return false
+    val failure = OpenFailure(source.id, failureMessage(error) ?: OPEN_FAILURE_FALLBACK)
+    val status = (error as? RemoteFailure)?.status
+    val bestMatchAttempt = mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen
+    updateState { it.copy(openFailure = failure, failedOpens = (it.failedOpens + source.id).distinct(),
+        openingSource = null, pendingAction = null) }
+    if (bestMatchAttempt) startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error.failureOperation(), status = status)
+    else {
+        sourceChoice = SourceChoice.None
+        if (declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), status, (error as? RemoteFailure)?.detail))
+            updateState { it.copy(playbackFailure = PlaybackFailureOrigin.OpenFailed.failure) }
+    }
+    return true
 }
+
+internal fun Exception.failureOperation(): String? = (this as? RemoteFailure)?.code ?: this::class.simpleName
+
+internal fun ApplicationState.openFailureDescription(): String? =
+    openFailure?.takeIf { playbackFailure != null && it.sourceId == playingSource?.id }?.let { "${it.message} Choose another source." }
 
 internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
     val declared = declaredFailure ?: return

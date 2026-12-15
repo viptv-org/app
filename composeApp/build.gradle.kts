@@ -174,7 +174,8 @@ val buildDesktopMpv by tasks.registering(Exec::class) {
         inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE)
     }
     outputs.dir(layout.buildDirectory.dir("mpvResources"))
-    outputs.cacheIf { mpvFingerprint.get().isNotEmpty() }
+    val fingerprint = mpvFingerprint
+    outputs.cacheIf { fingerprint.get().isNotEmpty() }
 }
 tasks.matching { it.name == "desktopProcessResources" }.configureEach { dependsOn(buildDesktopMpv) }
 

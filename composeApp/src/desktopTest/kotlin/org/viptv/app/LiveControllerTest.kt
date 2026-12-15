@@ -6,7 +6,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
@@ -18,14 +18,14 @@ class LiveControllerTest {
     private fun guide(id: String, available: Boolean = true) = Json.encodeToString(LiveGuide(channel_id = id,
         programs = if (available) listOf(LiveProgram(id = "program", title = "Program", start_millis = 1000, end_millis = 2000)) else emptyList(),
         availability = if (available) Availability.AVAILABLE else Availability.UNSUPPORTED, reason = if (available) null else "No XMLTV guide configured for this channel"))
-    private inner class Fixture(scope: CoroutineScope, scheduler: TestCoroutineScheduler, reply: suspend (HttpRequestData) -> String) {
+    private inner class Fixture(scope: CoroutineScope, scheduler: TestCoroutineScheduler, status: (HttpRequestData) -> HttpStatusCode = { HttpStatusCode.OK }, reply: suspend (HttpRequestData) -> String) {
         val store = object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
         }
         val client = HttpClient(MockEngine) {
-            engine { dispatcher = StandardTestDispatcher(scheduler); addHandler { request -> respond(reply(request), headers = headersOf(HttpHeaders.ContentType, "application/json")) } }
+            engine { dispatcher = StandardTestDispatcher(scheduler); addHandler { request -> respond(reply(request), status(request), headers = headersOf(HttpHeaders.ContentType, "application/json")) } }
             configureTransport()
         }
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
@@ -33,7 +33,149 @@ class LiveControllerTest {
             it.connection = remote
             it.mutable.value = ApplicationState(screen = Screen.Live, selectedProfile = "1", livePage = LivePage(channels = listOf(channel("one"), channel("two")), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE), liveFavoritesAvailable = true)
         }
-        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
+        fun close() { controller.job?.cancel(); controller.liveGuideJob?.cancel(); controller.liveGuideBatchJob?.cancel(); controller.liveSurfGuideJob?.cancel(); controller.cancelLiveFavoriteMutations(); remote.close() }
+    }
+
+    @Test fun surfingOntoAChannelWithNoStreamStaysInThePlayerOnTheStreamStillPlaying() = runTest {
+        val asked = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request -> asked += request.url.encodedPath; """{"streams":[]}""" }
+        try {
+            val ring = f.controller.state.value.liveSurfChannels()
+            f.controller.updateState { it.copy(screen = Screen.Player, sourceTitle = ring.first().channel.card) }
+            f.controller.liveSurf.start(ring, "one")
+            f.controller.liveSurf.step(1)
+            advanceTimeBy(org.viptv.app.features.live.SurfSettleMillis); advanceUntilIdle()
+            assertEquals(listOf("/api/profiles/1/live/two/sources"), asked)
+            val state = f.controller.state.value
+            assertEquals(Screen.Player, state.screen)
+            assertEquals(ring.first().channel.card, state.sourceTitle)
+            assertNull(state.error)
+            assertEquals("two", f.controller.liveSurf.view.unplayable)
+            assertTrue(f.controller.liveSurf.owns(state.sourceTitle))
+        } finally { f.controller.liveSurf.stop(); f.close() }
+    }
+
+    @Test fun theGuideOverThePlayerFiltersSearchesPagesAndTunesChannelsLoadedAfterPlaybackStarted() = runTest {
+        val sources = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            val path = request.url.encodedPath
+            val query = request.url.parameters
+            when {
+                path.endsWith("/sources") -> { sources += path; """{"streams":[]}""" }
+                path.endsWith("/favorites") -> """{"channel_ids":["two"]}"""
+                path.endsWith("/live/guides") -> """{"guides":[]}"""
+                path.endsWith("/guide") -> guide(path.split("/").dropLast(1).last())
+                query["search"] == "five" -> page("five")
+                query["group_id"] == "sport" && query["offset"] == "2" -> page("five")
+                query["group_id"] == "sport" -> page("three", "four", next = "2")
+                else -> page("one", "two")
+            }
+        }
+        try {
+            val ring = f.controller.state.value.liveSurfChannels()
+            f.controller.updateState { it.copy(screen = Screen.Player, sourceTitle = ring.first().channel.card) }
+            f.controller.liveSurf.start(ring, "one")
+            fun shown() = f.controller.state.value.livePage!!.channels.map { it.id }
+
+            f.controller.filterLive("sport"); advanceUntilIdle()
+            assertEquals(listOf("three", "four"), shown(), "a group chip loads its channels")
+            f.controller.moreLive(); advanceUntilIdle()
+            assertEquals(listOf("three", "four", "five"), shown(), "load more appends the next page")
+            f.controller.filterLiveFavorites(); advanceUntilIdle()
+            assertTrue(f.controller.state.value.liveFavoritesOnly)
+            assertEquals(listOf("one", "two"), shown(), "Favourites reloads the directory without the group")
+            assertTrue(f.controller.state.value.isLiveFavorite("two"))
+            f.controller.filterLive(null); advanceUntilIdle()
+            assertEquals(listOf("one", "two"), shown(), "All channels reloads the whole directory")
+            f.controller.searchLive("five"); advanceUntilIdle()
+            assertEquals(listOf("five"), shown(), "a search narrows the guide")
+            assertNull(f.controller.state.value.error)
+
+            assertTrue(f.controller.chooseLiveChannel("five"))
+            advanceUntilIdle()
+            assertEquals("five", f.controller.liveSurf.playing?.id)
+            assertEquals(listOf("/api/profiles/1/live/five/sources"), sources.toList(), "choosing a channel loaded after playback started tunes it")
+            assertTrue(f.controller.liveSurf.owns(f.controller.state.value.sourceTitle), "the player keeps its surf while the new channel tunes")
+            assertEquals(listOf("five"), f.controller.liveSurf.around("five"), "surfing continues within the list the channel was chosen from")
+        } finally { f.controller.liveSurf.stop(); f.close() }
+    }
+
+    @Test fun recentResolvesStoredChannelsFromDirectoryPagesNotYetLoaded() = runTest {
+        val offsets = EngineRequests<String>()
+        val tuned = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            val path = request.url.encodedPath
+            when {
+                path.endsWith("/sources") -> { tuned += path.split("/").dropLast(1).last(); """{"streams":[]}""" }
+                path.endsWith("/guides") || path.endsWith("/guide") -> """{"guides":[]}"""
+                else -> { val offset = request.url.parameters["offset"] ?: "0"; offsets += offset
+                    assertEquals("m3u:1", request.url.parameters["connection_id"]); assertNull(request.url.parameters["group_id"])
+                    when (offset) { "2" -> page("three", "four", next = "4"); "4" -> page("five"); else -> page("one", "two", next = "2") } }
+            }
+        }
+        try {
+            f.controller.updateState { it.copy(liveQuery = LiveQuery(connection_id = "m3u:1", offset = 0), livePage = it.livePage!!.copy(next_cursor = "2", complete = false)) }
+            listOf("gone", "one", "five").forEach { f.controller.sourceMemory.rememberChannel("1", it) }
+
+            f.controller.loadLiveRecent(); advanceUntilIdle()
+            assertEquals(listOf("five"), f.controller.state.value.liveRecent.map { it.id }, "a recent channel beyond the loaded page resolves from the directory")
+            assertEquals(listOf("2", "4"), offsets.toList(), "the search continues after the loaded page to the directory's end")
+            assertEquals(listOf("one", "two"), f.controller.state.value.livePage!!.channels.map { it.id }, "the guide's pages stay as they were")
+
+            f.controller.loadLiveRecent(); advanceUntilIdle()
+            assertEquals(listOf("2", "4"), offsets.toList(), "a channel the whole directory lacks is not searched for again")
+
+            f.controller.updateState { it.copy(screen = Screen.Player) }
+            assertTrue(f.controller.chooseLiveChannel("five"))
+            advanceUntilIdle()
+            assertEquals(listOf("five"), tuned.toList(), "a resolved recent channel tunes from the guide over the player")
+            assertEquals(listOf("five", "one"), f.controller.liveSurf.around("five"), "surfing from it walks the Recent list")
+        } finally { f.controller.liveSurf.stop(); f.close() }
+    }
+
+    @Test fun surfingAndNumberEntryReachChannelsOnDirectoryPagesNotYetLoaded() = runTest {
+        val offsets = EngineRequests<String>()
+        val limits = EngineRequests<String>()
+        val tuned = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            val path = request.url.encodedPath
+            when {
+                path.endsWith("/sources") -> { tuned += path.split("/").dropLast(1).last(); """{"streams":[]}""" }
+                path.endsWith("/guides") || path.endsWith("/guide") -> """{"guides":[]}"""
+                else -> { val offset = request.url.parameters["offset"] ?: "0"; offsets += offset; limits += request.url.parameters["limit"].orEmpty()
+                    when (offset) { "2" -> page("three", "four", next = "4"); "4" -> page("five"); else -> page("one", "two", next = "2") } }
+            }
+        }
+        try {
+            f.controller.updateState { it.copy(screen = Screen.Player, livePage = it.livePage!!.copy(next_cursor = "2", complete = false)) }
+            fun settle() { advanceTimeBy(org.viptv.app.features.live.SurfSettleMillis); advanceUntilIdle() }
+
+            f.controller.startLiveSurf("two")
+            f.controller.liveSurf.step(1); settle()
+            assertEquals("three", f.controller.liveSurf.playing?.id, "Channel Up past the loaded page moves on to the next page")
+            assertEquals(listOf("2"), offsets.toList())
+            assertEquals(listOf("200"), limits.toList(), "on-demand pages ask for 200 channels")
+
+            f.controller.liveSurf.digit(5)
+            advanceTimeBy(org.viptv.app.features.live.NumberEntryMillis); advanceUntilIdle()
+            assertEquals("five", f.controller.liveSurf.playing?.id, "an exact number on an unloaded page tunes")
+            assertNull(f.controller.liveSurf.view.entry)
+
+            f.controller.liveSurf.step(1); settle()
+            assertEquals("one", f.controller.liveSurf.playing?.id, "Channel Up wraps only after the last page")
+
+            f.controller.startLiveSurf("one")
+            f.controller.liveSurf.step(-1); settle()
+            assertEquals("five", f.controller.liveSurf.playing?.id, "Channel Down from the first channel wraps to the last channel of the whole directory")
+            assertEquals(listOf("three", "five", "one", "five"), tuned.toList())
+            assertEquals(listOf(listOf("one", "two")), listOf(f.controller.state.value.livePage!!.channels.map { it.id }), "surfing leaves the guide's pages alone")
+        } finally { f.controller.liveSurf.stop(); f.close() }
+    }
+
+    @Test fun surfNumbersAreTheProvidersNumberElseTheListPosition() {
+        val state = ApplicationState(livePage = LivePage(channels = listOf(channel("one").copy(number = 3625), channel("two")), groups = emptyList(),
+            connections = emptyList(), complete = true, availability = Availability.AVAILABLE))
+        assertEquals(listOf(3625L, 2L), state.liveSurfChannels().map { it.number })
     }
 
     @Test fun favoriteToggleIsDeduplicatedUsesProfileRoutesAndDoesNotEnterVodLibrary() = runTest {
@@ -122,6 +264,137 @@ class LiveControllerTest {
         } finally { f.close() }
     }
 
+    @Test fun visibleRowsLoadTheirGuidesInOneBatchAndFreshGuidesAreNotAskedAgain() = runTest {
+        val bodies = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            assertEquals("/api/profiles/1/live/guides", request.url.encodedPath); assertEquals(HttpMethod.Post, request.method)
+            bodies += (request.body as io.ktor.http.content.TextContent).text
+            """{"guides":[${guide("one")},${guide("two")}]}"""
+        }
+        try {
+            f.controller.loadLiveGuides(listOf("one", "two", "missing")); advanceUntilIdle()
+            assertEquals(1, bodies.size)
+            val sent = Json.parseToJsonElement(bodies.single()).jsonObject
+            assertEquals(listOf("one", "two"), sent.getValue("channel_ids").jsonArray.map { it.jsonPrimitive.content })
+            assertTrue(sent.getValue("to").jsonPrimitive.long > sent.getValue("from").jsonPrimitive.long)
+            assertEquals(setOf("one", "two"), f.controller.state.value.liveGuides.keys)
+            f.controller.loadLiveGuides(listOf("one", "two")); advanceUntilIdle()
+            assertEquals(1, bodies.size, "a guide fetched in the last minute is not asked again")
+        } finally { f.close() }
+    }
+
+    private fun pending(id: String) = """{"channel_id":"$id","programs":[],"availability":"TemporarilyUnavailable","reason":"Guide still loading"}"""
+    private fun asked(body: String) = Json.parseToJsonElement(body).jsonObject.getValue("channel_ids").jsonArray.map { it.jsonPrimitive.content }
+
+    @Test fun aGuideStillLoadingIsAskedAgainOnItsOwnAndShowsWithoutUserInput() = runTest {
+        val batches = EngineRequests<List<String>>()
+        val f = Fixture(this, testScheduler) { request ->
+            val ids = asked((request.body as io.ktor.http.content.TextContent).text); batches += ids
+            """{"guides":[${ids.joinToString(",") { if (it == "one" && batches.size == 1) pending(it) else guide(it) }}]}"""
+        }
+        try {
+            f.controller.loadLiveGuides(listOf("one", "two")); runCurrent()
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            val shown = f.controller.state.value.liveGuides["two"]
+            advanceTimeBy(LiveGuideRetryDelays[0] - kotlin.time.Duration.parse("1ms")); runCurrent()
+            assertEquals(1, batches.size, "the retry waits for its delay")
+            advanceTimeBy(kotlin.time.Duration.parse("1ms")); runCurrent()
+            assertEquals(listOf(listOf("one", "two"), listOf("one")), batches.toList(), "only the unavailable channel is asked again")
+            assertEquals(Availability.AVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            assertSame(shown, f.controller.state.value.liveGuides["two"], "a guide already shown is left alone")
+            advanceUntilIdle(); assertEquals(2, batches.size)
+        } finally { f.close() }
+    }
+
+    @Test fun aGuideThatStaysUnavailableIsRetriedTwiceThenLeftAlone() = runTest {
+        val batches = EngineRequests<List<String>>()
+        val f = Fixture(this, testScheduler) { request ->
+            val ids = asked((request.body as io.ktor.http.content.TextContent).text); batches += ids
+            """{"guides":[${ids.joinToString(",", transform = ::pending)}]}"""
+        }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); runCurrent()
+            advanceTimeBy(LiveGuideRetryDelays[0]); runCurrent(); assertEquals(2, batches.size)
+            advanceTimeBy(LiveGuideRetryDelays[1]); runCurrent(); assertEquals(3, batches.size)
+            advanceTimeBy(kotlin.time.Duration.parse("10m")); advanceUntilIdle()
+            assertEquals(3, batches.size, "at most two retries per channel while it stays in view")
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+        } finally { f.close() }
+    }
+
+    @Test fun guideRetriesStopWhenTheChannelScrollsAwayOrLiveIsLeft() = runTest {
+        val batches = EngineRequests<List<String>>()
+        val f = Fixture(this, testScheduler) { request ->
+            val ids = asked((request.body as io.ktor.http.content.TextContent).text); batches += ids
+            """{"guides":[${ids.joinToString(",", transform = ::pending)}]}"""
+        }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); runCurrent()
+            f.controller.loadLiveGuides(listOf("two")); runCurrent()
+            advanceTimeBy(LiveGuideRetryDelays[0]); runCurrent()
+            assertEquals(listOf(listOf("one"), listOf("two"), listOf("two")), batches.toList(), "a channel no longer in view is not retried")
+            f.controller.mutable.value = f.controller.state.value.copy(screen = Screen.Home)
+            advanceTimeBy(kotlin.time.Duration.parse("1m")); runCurrent()
+            assertEquals(3, batches.size, "leaving Live stops the retries")
+        } finally { f.close() }
+    }
+
+    @Test fun aGuideBatchThatFailsShowsUnavailableButSchedulesNoRetry() = runTest {
+        val batches = EngineRequests<String>()
+        val f = Fixture(this, testScheduler, status = { HttpStatusCode.InternalServerError }) { request -> batches += request.url.encodedPath; """{"error":"down"}""" }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); runCurrent()
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            advanceTimeBy(kotlin.time.Duration.parse("1m")); runCurrent()
+            assertEquals(1, batches.size, "only a guide the server reports as still loading is retried")
+        } finally { f.close() }
+    }
+
+    @Test fun theSurfBannersGuideStillLoadingIsAskedAgainAndShowsWithoutUserInput() = runTest {
+        val paths = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            val id = request.url.encodedPath.split("/").dropLast(1).last(); paths += id
+            if (id == "one" && paths.count { it == "one" } == 1) pending(id) else guide(id)
+        }
+        try {
+            f.controller.updateState { it.copy(screen = Screen.Player) }
+            f.controller.loadLiveSurfGuides(listOf("one", "two")); runCurrent()
+            assertEquals(Availability.TEMPORARILYUNAVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            val shown = f.controller.state.value.liveGuides["two"]
+            advanceTimeBy(LiveGuideRetryDelays[0]); runCurrent()
+            assertEquals(listOf("one", "two", "one"), paths.toList(), "only the unavailable channel is asked again")
+            assertEquals(Availability.AVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            assertSame(shown, f.controller.state.value.liveGuides["two"], "a guide already shown is left alone")
+            advanceUntilIdle(); assertEquals(3, paths.size)
+        } finally { f.close() }
+    }
+
+    @Test fun withoutTheBatchedRouteGuidesLoadPerChannelAndTheRouteIsNotRetried() = runTest {
+        val paths = EngineRequests<String>()
+        val f = Fixture(this, testScheduler, status = { if (it.url.encodedPath.endsWith("/live/guides")) HttpStatusCode.NotFound else HttpStatusCode.OK }) { request ->
+            paths += request.url.encodedPath
+            if (request.url.encodedPath.endsWith("/live/guides")) """{"error":"not found"}""" else guide(request.url.encodedPath.split("/").dropLast(1).last())
+        }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); advanceUntilIdle()
+            assertEquals(listOf("/api/profiles/1/live/guides", "/api/profiles/1/live/one/guide"), paths.toList())
+            f.controller.loadLiveGuides(listOf("two")); advanceUntilIdle()
+            assertEquals("/api/profiles/1/live/two/guide", paths.last()); assertEquals(3, paths.size)
+            assertEquals(setOf("one", "two"), f.controller.state.value.liveGuides.keys)
+        } finally { f.close() }
+    }
+
+    @Test fun aGuideBatchThatArrivesAfterLeavingLiveIsDropped() = runTest {
+        val finish = CompletableDeferred<Unit>()
+        val f = Fixture(this, testScheduler) { finish.await(); guide("one") }
+        try {
+            f.controller.loadLiveGuides(listOf("one")); runCurrent()
+            f.controller.mutable.value = f.controller.state.value.copy(screen = Screen.Home)
+            finish.complete(Unit); advanceUntilIdle()
+            assertTrue(f.controller.state.value.liveGuides.isEmpty())
+        } finally { finish.complete(Unit); f.close() }
+    }
+
     @Test fun guideResponseIsFencedByCurrentChannelProfileAndVisibleLiveRoute() = runTest {
         val finish = CompletableDeferred<Unit>()
         val f = Fixture(this, testScheduler) { finish.await(); guide("one") }
@@ -197,6 +470,7 @@ class LiveControllerTest {
             else -> { queries += request.url.parameters; val feed = request.url.parameters["connection_id"] ?: "m3u:1"; feedPage(feed, if (feed == "m3u:1") "one" else "three", next = "100") }
         } }
         try {
+            f.controller.mutable.value = f.controller.state.value.copy(liveOrganize = LiveOrganizeState(settings = LiveViewSettings(combineSources = false), loaded = true))
             f.controller.refreshLive(); advanceUntilIdle()
             assertEquals(listOf("m3u:1", "xtream:2"), f.controller.state.value.livePage!!.connections.map { it.id })
             assertEquals("m3u:1", f.controller.state.value.liveQuery.connection_id)
@@ -206,6 +480,19 @@ class LiveControllerTest {
             assertEquals(listOf("three"), f.controller.state.value.livePage!!.channels.map { it.id })
             assertFalse(f.controller.state.value.liveGuides.containsKey("one"))
             val before = queries.size; f.controller.selectLiveConnection("foreign-feed"); advanceUntilIdle(); assertEquals(before, queries.size)
+        } finally { f.close() }
+    }
+
+    @Test fun aSingleProviderRawPageKeepsAllSourcesBeforeLiveSettingsLoad() = runTest {
+        val f = Fixture(this, testScheduler) { request -> when {
+            request.url.encodedPath.endsWith("/favorites") -> """{"channel_ids":[]}"""
+            request.url.encodedPath.endsWith("/guide") -> guide("one", false)
+            else -> feedPage("m3u:1", "one")
+        } }
+        try {
+            assertFalse(f.controller.state.value.liveOrganize.loaded)
+            f.controller.refreshLive(); advanceUntilIdle()
+            assertNull(f.controller.state.value.liveQuery.connection_id)
         } finally { f.close() }
     }
 

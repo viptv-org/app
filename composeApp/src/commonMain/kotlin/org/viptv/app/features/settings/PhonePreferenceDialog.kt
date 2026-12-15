@@ -10,7 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
+import org.viptv.app.components.aboveKeyboard
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,7 +30,7 @@ internal fun phonePreferenceTag(value: String): Boolean = value.isEmpty() || val
 
 @Composable
 internal fun PhonePreferenceDialog(field: PhonePreferenceField, value: ProfilePreferences, busy: Boolean,
-    update: (ProfilePreferences) -> Unit, close: () -> Unit, keyboardInsets: WindowInsets? = null) {
+    update: (ProfilePreferences) -> Unit, close: () -> Unit) {
     val title = when (field) {
         PhonePreferenceField.Source -> "Default source"; PhonePreferenceField.Quality -> "Preferred quality"
         PhonePreferenceField.Hdr -> "HDR and Dolby Vision"; PhonePreferenceField.SubtitleMode -> "Subtitles"
@@ -72,7 +72,7 @@ internal fun PhonePreferenceDialog(field: PhonePreferenceField, value: ProfilePr
         (entry.length == 7 || field == PhonePreferenceField.BackgroundColour && entry.length == 9) && entry.drop(1).all { it.isDigit() && it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }
     // Material's text slot shrinks and scrolls while its title and actions stay fixed, so apply IME padding inside this dialog's layout.
     AlertDialog(onDismissRequest = { if (!busy) close() },
-        modifier = Modifier.reportsUserInput().composed { windowInsetsPadding(keyboardInsets ?: WindowInsets.ime) }, title = { Text(title) },
+        modifier = Modifier.reportsUserInput().aboveKeyboard(), title = { Text(title) },
         text = { org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             choices.forEach { (key, label) -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pointerSelectable(current.equals(key, true),
                 enabled = !busy, role = Role.RadioButton, onClick = { apply(key) }), verticalAlignment = Alignment.CenterVertically) {

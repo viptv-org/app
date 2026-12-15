@@ -11,7 +11,7 @@ class IntegrationAccessTest {
             "Parent", browsing_plugin = "stremio", assignments = emptyList())
         return ApplicationState(selectedProfile = "1", accountRole = role, manageAccount = account,
             manageIntegrations = integrations, profileManagement = parentFixture(),
-            browsingConfiguration = BrowsingConfiguration(configuration, emptyList()))
+            profileConfiguration = configuration)
     }
 
     @Test fun ownIntegrationAuthorityIsSeparateFromGlobalAdministrationAndLegacyFallbackIsOwnerOnly() {

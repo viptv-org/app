@@ -26,12 +26,13 @@ class SearchGroupsTest {
         assertEquals(listOf("First add-on", "Second add-on", "Slow add-on"), searchResultGroups(rows, setOf("Movies")).map { it.label })
     }
 
-    @Test fun nativeAddonKeepsMixedKindsInOneRowAndSimklKeepsItsCategories() {
+    @Test fun nativeAddonKeepsMixedKindsInOneRowAndProvidersGroupTogether() {
         val addon = IntegrationConnection("addon:1", "stremio", "account", name = "My add-on", enabled = true, revision = 1, capabilities = emptyList())
         val groups = searchGroups(listOf(card("addon:1"), card("addon:1", "series"), card("simkl"),
             card("simkl", "series").copy(category = "anime")), listOf(addon))
-        assertEquals(listOf("My add-on", "Movies", "Anime"), groups.map { it.label })
+        assertEquals(listOf("My add-on", "Search results"), groups.map { it.label })
         assertEquals(listOf("movie", "series"), groups.first().cards.map { it.identity.kind })
+        assertEquals(2, groups.last().cards.size, "one provider's results stay in one group")
     }
 
     @Test fun rowsWithNothingToShowAreDroppedSoOneEmptyStateRemains() {

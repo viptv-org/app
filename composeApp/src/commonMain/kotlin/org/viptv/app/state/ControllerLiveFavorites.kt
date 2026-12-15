@@ -23,7 +23,7 @@ fun ApplicationController.refreshLiveFavorites() = run { loadLiveFavorites() }
 
 fun ApplicationController.toggleLiveFavorite(channel: String) {
     val before = mutable.value
-    if (before.screen != Screen.Live || !before.liveFavoritesAvailable || before.livePage?.channels?.none { it.id == channel } != false) return
+    if (before.screen != Screen.Live || !before.liveFavoritesAvailable || before.liveChannel(channel) == null) return
     val context = liveContext()
     val saved = !before.isLiveFavorite(channel)
     mutate(liveFavoriteTarget(channel),

@@ -32,7 +32,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     pausedAfterOpen: Boolean = false, choice: SourceChoice = SourceChoice.None, retryFullCapacity: Boolean = false, localCopy: String? = null) {
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
-    updateState { next -> next.copy(playingSource = source, openingSource = source, playbackFailure = null) }
+    updateState { next -> next.copy(playingSource = source, openingSource = source, playbackFailure = null, openFailure = null) }
     run {
         try {
             if (retryFullCapacity) retryingFullCapacity { openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice) }
@@ -40,15 +40,14 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
         }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) {
-            if ((error as? RemoteFailure)?.sessionExpired != true &&
-                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error::class.simpleName, (error as? RemoteFailure)?.status)) return@run
+            val remote = error as? RemoteFailure
+            if (remote?.sessionExpired != true &&
+                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail)) return@run
             if (localCopy != null && downloadsOnline()) {
-                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error::class.simpleName)
+                declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null)) return@run
             }
-            if (mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen)
-                startFailed(PlaybackFailureOrigin.OpenFailed, null, operation = error::class.simpleName, status = (error as? RemoteFailure)?.status)
-            else { declareOpenFailure(error); throw error }
+            if (!failOpen(source, error)) throw error
         }
     }
 }
@@ -126,6 +125,11 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     completionSeen=false
     progressSavedAt=freshness.time.markNow()
     sourcePreviewSession?.adopted = false
+    if (opened.live && liveSurf.playing == null) {
+        livePlaybackChannel?.let { channelId ->
+            startLiveSurf(channelId)
+        }
+    }
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
     updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
     armStartDeadline(input, source)
@@ -241,6 +245,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         presentedPlayback = mutable.value.presentedPlayback()
         updateState { next -> next.copy(presentation = fact, openingSource = null) }
         firstFrameSeen = true
+        liveFailoverTried.clear()
         mutable.value.selectedProfile?.let { profile ->
             rememberStartedSource(profile, mutable.value.sourceTitle, mutable.value.playingSource)
             rememberProviderAffinity(profile)
@@ -332,7 +337,7 @@ fun ApplicationController.chooseAnotherSource() {
     val listed = state.sources.any { it.id == state.playingSource?.id }
     closePlayer()
     if (title == null) return
-    if (listed) updateState { it.copy(screen = Screen.Sources, sourceReturnScreen = it.pickerExit()) } else chooseSource(title)
+    if (listed) updateState { it.copy(screen = Screen.Sources, sourceReturnScreen = it.pickerExit(), openFailure = state.openFailure) } else chooseSource(title)
 }
 
 fun ApplicationController.closePlayer() {
@@ -346,10 +351,11 @@ fun ApplicationController.closePlayer() {
     clearBestMatchSession()
     playerIdle.closed()
     val live = mutable.value.playback?.live == true
+    liveSurf.stop()
     saveLeavingProgress()
     releasePlaybackSession()
     declaredFailure = null
-    updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, error = null, playbackFailure = null, busy = false, openingSource = null, pendingAction = null) }
+    updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, error = null, playbackFailure = null, openFailure = null, busy = false, openingSource = null, pendingAction = null) }
     lastProgress=null
     afterPlayback(live)
 }

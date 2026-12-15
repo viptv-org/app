@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.features.player.NextEpisodeCountdownSeconds
 import org.viptv.app.player.languageCode
 import org.viptv.app.player.languageName
 import org.viptv.app.player.languageTag
@@ -44,7 +45,8 @@ internal fun subtitleModeValue(label: String): String = when {
 internal val tvPlaceholderPlaybackRows = listOf("Match frame rate")
 
 internal const val autoplayNextRow = "Autoplay next episode"
-internal const val autoplayNextDescription = "Plays the next episode after a 10-second countdown. Applies to this device."
+internal const val autoplayNextDescription =
+    "Plays the next episode after a $NextEpisodeCountdownSeconds-second countdown. Applies to this device."
 internal const val stillWatchingRow = "Ask if I’m still watching"
 internal const val stillWatchingDescription = "Stops autoplay after this many episodes or 90 minutes without input."
 internal const val nextEpisodeButtonRow = "Next episode button"

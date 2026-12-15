@@ -1,5 +1,7 @@
 package org.viptv.app.features.live
 
+import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,21 +33,27 @@ import org.viptv.app.format.providerText
 import org.viptv.app.state.liveFavoriteTarget
 
 @Composable
-internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?, phone: Boolean, television: Boolean,
-    scale: Float, watch: () -> Unit, favourite: (() -> Unit)?, guide: (() -> Unit)? = null) {
-    val art = program?.artwork ?: channel.card.landscape ?: channel.card.poster
+internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?, phone: Boolean, watch: () -> Unit, favourite: (() -> Unit)?, guide: (() -> Unit)? = null, chooseSources: (() -> Unit)? = null) {
+    val programArt = program?.artwork
+    val logoArt = channel.card.logo ?: channel.card.landscape ?: channel.card.poster
+    val art = programArt ?: logoArt
     val mutations = LocalPendingMutation.current
     val favoriteTarget = liveFavoriteTarget(channel.id)
     val favoritePending = mutations.isPending(favoriteTarget)
     if (phone) {
         Box(Modifier.fillMaxWidth().heightIn(min = 196.dp).pointerClickable(onClick = watch).clip(RoundedCornerShape(12.dp)).background(Palette.surface)) {
-            if (art != null) AsyncImage(art, channel.card.title, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            if (programArt != null) AsyncImage(programArt, channel.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            else if (logoArt != null) AsyncImage(logoArt, channel.name, Modifier.align(Alignment.TopEnd).padding(16.dp).size(112.dp, 64.dp), contentScale = ContentScale.Fit)
             Box(Modifier.matchParentSize().background(Scrim.phoneLivePreview))
             Column(Modifier.fillMaxWidth().heightIn(min = 196.dp)
                 .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             if (program == null || liveFraming(program, now) == LiveFraming.OnAir) LiveBadge() else Spacer(Modifier.height(19.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(listOfNotNull(channel.number, channel.card.title).joinToString(" · "), fontSize = 12.sp, color = Palette.secondary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), Modifier.weight(1f, fill = false),
+                        fontSize = 12.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    LiveChannelMetaBadges(channel)
+                }
                 (program?.title ?: channel.card.subtitle)?.let {
                     Text(it, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
@@ -59,23 +67,51 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
             }
         }
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val imageWidth = (maxWidth * 0.4f).coerceAtMost(480.dp)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp * scale), verticalAlignment = Alignment.CenterVertically) {
-        if (!television && art != null) AsyncImage(art, channel.card.title, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-            Text(listOfNotNull(channel.number, channel.card.title).joinToString(" · "), fontSize = (if (television) 24 * scale else 14f).sp, color = Palette.secondary)
+    val imageWidth = (maxWidth * 0.28f).coerceIn(200.dp, 320.dp)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (programArt != null) {
+            AsyncImage(programArt, channel.name, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        } else {
+            Box(
+                Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).background(Palette.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (logoArt != null) {
+                    AsyncImage(logoArt, channel.name, Modifier.fillMaxSize().padding(24.dp), contentScale = ContentScale.Fit)
+                } else {
+                    Text(
+                        liveChannelMonogram(channel.card.title) ?: "TV",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Palette.secondary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), Modifier.weight(1f, fill = false),
+                    fontSize = 14.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                LiveChannelMetaBadges(channel)
+            }
             (program?.title ?: channel.card.subtitle)?.let {
-                Text(it, fontSize = (if (television) 54 * scale else 28f).sp,
-                    lineHeight = (if (television) 62 * scale else 34f).sp, fontWeight = FontWeight.Bold)
+                Text(it, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             program?.let {
-                Text("${liveTime(it.start)} – ${liveTime(it.end, period = true)}${liveRangeStatus(it, now)}", fontSize = (if (television) 24 * scale else 14f).sp, color = Palette.body)
-                it.description.providerText()?.let { description -> ClampedText(description, fontSize = (if (television) 26 * scale else 14f).sp, color = Palette.body, maxLines = 2) }
+                Text("${liveTime(it.start)} – ${liveTime(it.end, period = true)}${liveRangeStatus(it, now)}", fontSize = 14.sp, color = Palette.body)
+                it.description.providerText()?.let { description -> ClampedText(description, fontSize = 14.sp, color = Palette.body, maxLines = 2) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-                Button(watch, Modifier.heightIn(min = 40.dp * if (television) scale * 1.5f else 1f), shape = RoundedCornerShape(12.dp),
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(watch, Modifier.heightIn(min = 40.dp), shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
                     Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Watch")
+                }
+                if (chooseSources != null && (channel.sourceCount ?: 0L) > 1L) {
+                    Button(chooseSources, shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) {
+                        Icon(Lucide.Layers, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Sources (${channel.sourceCount})")
+                    }
                 }
                 favourite?.let { save -> Button(save, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) {
                     if (favoritePending) MutationSpinner(16.dp, color = Palette.text)
@@ -89,8 +125,6 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
             }
             MutationFailure(favoriteTarget)
         }
-        if (television && art != null) AsyncImage(art, channel.card.title, Modifier.width(640.dp * scale).aspectRatio(16f / 9)
-            .clip(RoundedCornerShape(16.dp * scale)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
     }
     }
 }

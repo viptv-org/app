@@ -19,7 +19,7 @@ class AddonRefreshOwnershipTest {
             override suspend fun commitAddonInstallation(profile: String, manifestUrl: String) = Unit
             override suspend fun addons(): List<IntegrationConnection> { entered.complete(Unit); release.await(); return listOf(addon) }
             override suspend fun enabledAddons(profile: String) = setOf(addon.id)
-            override suspend fun browsingConfiguration(profile: String): BrowsingConfiguration? = null
+            override suspend fun profileConfiguration(profile: String): ProfileConfiguration? = null
             override suspend fun refreshHome(profile: String) = home
             override suspend fun sourceIntegrationSchemas(profile: String) = schemas
         }
@@ -53,7 +53,7 @@ class AddonRefreshOwnershipTest {
                 override suspend fun commitAddonInstallation(profile: String, manifestUrl: String) = Unit
                 override suspend fun addons(): List<IntegrationConnection> { read("inventory"); return listOf(addon) }
                 override suspend fun enabledAddons(profile: String) = setOf(addon.id)
-                override suspend fun browsingConfiguration(profile: String): BrowsingConfiguration? = null
+                override suspend fun profileConfiguration(profile: String): ProfileConfiguration? = null
                 override suspend fun refreshHome(profile: String): HomeSnapshot { read("home"); return home }
                 override suspend fun sourceIntegrationSchemas(profile: String): SourceIntegrationSnapshot { read("schemas"); return schemas }
             }

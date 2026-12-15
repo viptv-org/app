@@ -46,20 +46,27 @@ class LiveUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private fun channel() = LiveChannel(Card(MediaIdentity("one", "live", emptyList()), provider_id = "m3u:1", title = "Fixture news", badges = emptyList()), id = "one", connectionId = "m3u:1")
-    @Test fun tvFavoriteAndCategoryAreRealActionsWithinTheExistingLayout() {
-        var saved = 0; var filtered = 0
+    @Test fun tvChipsApplyAGroupFavouritesAndAllChannelsAtOnce() {
+        val groups = mutableListOf<String?>(); var favorites = 0
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                LiveScreen(listOf(channel()), true, null, null, {}, favoriteChanged = { saved++ }, favoritesFilter = { filtered++ })
+                LiveScreen(listOf(channel()), true, null, null, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"),
+                    groupChanged = { groups += it }, favoritesFilter = { favorites++ })
             } }
         }
         try {
             frames(scene)
-            val favorite = clickable(scene, "Favourite channel")
-            assertTrue(favorite.boundsInRoot.bottom < 460f, "Favorite stays beside the preview, above guide rows")
-            assertTrue(favorite.config[SemanticsActions.OnClick].action!!.invoke()); assertEquals(1, saved)
-            assertTrue(clickable(scene, "Favourites").config[SemanticsActions.OnClick].action!!.invoke()); assertEquals(1, filtered)
-            capture(scene, "tv-live-favorites")
+            fun tab(label: String) = nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == label }
+            assertEquals(true, tab("All channels").config.getOrNull(SemanticsProperties.Selected), "All channels starts selected")
+            assertTrue(tab("Sport").config[SemanticsActions.OnClick].action!!.invoke()); frames(scene)
+            assertEquals(listOf<String?>("sport"), groups, "a group chip applies at once")
+            assertEquals(true, tab("Sport").config.getOrNull(SemanticsProperties.Selected), "the picked chip lights in the next frame")
+            assertTrue(tab("All channels").config[SemanticsActions.OnClick].action!!.invoke()); frames(scene)
+            assertEquals(listOf<String?>("sport", null), groups, "All channels drops the group")
+            assertTrue(tab("Favourites").config[SemanticsActions.OnClick].action!!.invoke()); frames(scene)
+            assertEquals(1, favorites, "Favourites applies the favourites filter")
+            assertEquals(true, tab("Favourites").config.getOrNull(SemanticsProperties.Selected), "Favourites lights before the reload returns")
+            capture(scene, "tv-live-chips")
         } finally { scene.close() }
     }
 
@@ -110,7 +117,8 @@ class LiveUiTest {
                 val texts = nodes(scene).map(::text)
                 assertTrue(texts.contains(line), "${width}px ${if (television) "TV" else "app"} shows the filtered-empty line")
                 assertTrue(texts.contains("All channels"), "${width}px keeps the All channels recovery")
-                assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == "Group: All" }, "${width}px keeps the chips")
+                assertTrue(nodes(scene).any { if (television) it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == "News"
+                    else it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == "Group: All" }, "${width}px keeps the chips")
                 assertFalse(texts.contains("Manage add-ons"), "${width}px retires Manage add-ons from Live")
                 assertFalse(texts.contains("No channels are available for this profile."), "${width}px retires the profile-empty line")
                 capture(scene, "${if (television) "tv" else if (width == 390) "phone" else "desktop"}-live-empty-category")
@@ -119,7 +127,7 @@ class LiveUiTest {
     }
 
     @Test fun groupAndFavouritesAreChipsThatApplyAtOnceAndClear() {
-        for (tv in listOf(false, true)) {
+        for (tv in listOf(false)) {
             val groups = mutableListOf<String?>()
             var favorites = 0
             val channels = listOf(channel(), LiveChannel(Card(MediaIdentity("two", "live", emptyList()), provider_id = "m3u:1",
@@ -158,9 +166,16 @@ class LiveUiTest {
             }
             try {
                 frames(scene)
-                val favorites = nodes(scene).single { text(it) == "Favourites" && it.config.contains(SemanticsProperties.ToggleableState) }
-                assertEquals(ToggleableState.On, favorites.config[SemanticsProperties.ToggleableState], "${width}px ${if (television) "TV" else "app"}: Favourites renders on")
-                assertTrue(clickable(scene, "Clear").config[SemanticsActions.OnClick].action!!.invoke())
+                if (television) {
+                    val favorites = nodes(scene).single { text(it) == "Favourites" && it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+                    assertEquals(true, favorites.config.getOrNull(SemanticsProperties.Selected), "${width}px TV: Favourites renders on")
+                    assertTrue(nodes(scene).single { text(it) == "All channels" && it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+                        .config[SemanticsActions.OnClick].action!!.invoke())
+                } else {
+                    val favorites = nodes(scene).single { text(it) == "Favourites" && it.config.contains(SemanticsProperties.ToggleableState) }
+                    assertEquals(ToggleableState.On, favorites.config[SemanticsProperties.ToggleableState], "${width}px app: Favourites renders on")
+                    assertTrue(clickable(scene, "Clear").config[SemanticsActions.OnClick].action!!.invoke())
+                }
                 assertEquals(1, resets, "${width}px: Clear resets the filter")
                 capture(scene, "${if (television) "tv" else if (width == 390) "phone" else "desktop"}-live-favourites")
             } finally { scene.close() }
@@ -497,7 +512,7 @@ class LiveUiTest {
             controller.mutable.value = controller.state.value.copy(livePage = livePage("m3u:1" to "Playlist").copy(channels = listOf(liveChannel())))
             frames(scene)
             val texts = nodes(scene).map(::text)
-            assertTrue(texts.contains("Fixture news"), "the channel list replaces the empty state")
+            assertTrue(texts.any { it.contains("Fixture news") }, "the channel list replaces the empty state: $texts")
             assertFalse(texts.contains(LiveNoChannelsHeadline))
         } finally { scene.close() }
     }
@@ -629,7 +644,7 @@ class LiveUiTest {
                 frames(scene)
                 val labels = nodes(scene).map(::text)
                 assertTrue(labels.any { it == "No channels match your search." }, "$width px: copy.md's search line; texts=$labels")
-                assertTrue(labels.any { it.startsWith("Group:") }, "$width px: the filter row stays visible")
+                assertTrue(labels.any { if (television) it == "All channels" else it.startsWith("Group:") }, "$width px: the filter row stays visible")
                 assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.TestTag) == PAGE_STATE_TAG },
                     "$width px: the empty search is the shared page state block")
                 assertTrue(clickable(scene, "Clear search").config[SemanticsActions.OnClick].action!!.invoke())

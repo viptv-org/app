@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.AboveKeyboard
 import org.viptv.app.components.SheetHandle
 import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.pageBottomClearance
@@ -90,7 +91,7 @@ internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, 
 
 @Composable
 internal fun DownloadSheetFrame(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    AboveKeyboard {
         val sheet = maxWidth < 640.dp
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .62f))
             .dismissScrim(remember { MutableInteractionSource() }, dismiss))

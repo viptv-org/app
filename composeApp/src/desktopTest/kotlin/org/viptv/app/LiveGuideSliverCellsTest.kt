@@ -68,9 +68,8 @@ class LiveGuideSliverCellsTest {
     }
 
     @Test fun theMinimumProgramWidthGrowsWithTheTimeline() {
-        assertEquals(7, liveGuideMinimumMinutes(television = true, scale = 1f, minuteWidth = 11.7.dp, gap = 8.dp))
-        assertEquals(10, liveGuideMinimumMinutes(television = false, scale = 1f, minuteWidth = 6.dp, gap = 4.dp))
-        assertEquals(3, liveGuideMinimumMinutes(television = false, scale = 1f, minuteWidth = 20.dp, gap = 4.dp))
+        assertEquals(10, liveGuideMinimumMinutes(minuteWidth = 6.dp, gap = 4.dp))
+        assertEquals(3, liveGuideMinimumMinutes(minuteWidth = 20.dp, gap = 4.dp))
     }
 
     private val sliverGuide = listOf(
@@ -82,18 +81,6 @@ class LiveGuideSliverCellsTest {
     private fun channel(programs: List<LiveProgram>) = LiveChannel(
         Card(MediaIdentity("one", "live", emptyList()), provider_id = "m3u:1", title = "Fixture news", badges = emptyList()),
         id = "one", connectionId = "m3u:1", programs = programs)
-
-    @Test fun tvGuideFocusOnlyRestsOnVisiblePrograms() {
-        Page { LiveScreen(listOf(channel(sliverGuide)), television = true, start = 0, now = 30, watch = {}) }.use { page ->
-            page.focus("Started earlier")
-            val cells = page.cells(setOf("Started earlier", "Afternoon"))
-            assertEquals(2, cells.size, "only the programs wide enough to read are cells")
-            assertTrue(cells.all { it.boundsInRoot.width >= 100f }, "cells stay wide: " + cells.map { it.boundsInRoot.width })
-            page.press(Key.DirectionRight)
-            assertEquals("Afternoon", page.text(assertNotNull(page.focused())))
-            assertTrue(page.nodes().none { page.text(it).startsWith("Filler") }, "sliver programs are merged away, not rendered")
-        }
-    }
 
     @Test fun desktopGuideShowsNoSliverCells() {
         Page(1200, 800, television = false) {

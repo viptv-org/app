@@ -99,7 +99,7 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     }
     if (screen == Screen.Home && mutable.value.policyRefreshNeeded) refresh()
     else if (screen == Screen.Home) freshen()
-    if (screen != Screen.Live) liveGuideJob?.cancel()
+    if (screen != Screen.Live) { liveGuideJob?.cancel(); liveGuideBatchJob?.cancel() }
     if (!skip && screen == Screen.Live) run { loadLive(LiveQuery(offset = 0)) }
     if (screen == Screen.Settings && connection?.browserSession != true) refreshAddons()
     if (!skip && screen == Screen.Library) run { loadLibraryPage() }

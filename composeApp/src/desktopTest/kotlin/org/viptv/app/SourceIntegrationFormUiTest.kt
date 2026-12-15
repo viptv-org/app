@@ -1,6 +1,8 @@
 package org.viptv.app
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.CompositionLocalProvider
+import org.viptv.app.components.LocalKeyboardInsets
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
@@ -26,7 +28,9 @@ class SourceIntegrationFormUiTest {
             provider_choices = (1..20).map { SourceProviderChoice("provider-$it", "Provider $it") })
         var saved: JsonObject? = null
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            SourceIntegrationForm(schema, false, null, {}, keyboardInsets = WindowInsets(bottom = 320), save = { saved = it })
+            CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = 320)) {
+                SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
+            }
         } }
         try {
             frames(scene)

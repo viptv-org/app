@@ -51,7 +51,6 @@ internal fun CalendarEntry.actionLabel(): String? {
             episodeCard != null && episodeOnly -> "Find E$episode"
             else -> null
         }
-        card.metadata_origin?.provider_id != "simkl" -> null
         card.identity.kind == "movie" -> "Find sources"
         card.identity.kind == "series" && numbered -> "Find S$season E$episode"
         else -> null

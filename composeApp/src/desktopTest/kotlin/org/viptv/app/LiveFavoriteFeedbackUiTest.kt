@@ -83,8 +83,8 @@ class LiveFavoriteFeedbackUiTest {
 
     @Test fun thePreviewButtonSaysSavingThenCarriesTheFailureBesideIt() {
         for (width in listOf(1280, 1440)) {
-            val preview = @Composable { favorite: Boolean -> LivePreview(channel(favorite), LiveProgram("p1", "Evening News", 0, 30), 15, phone = false, television = false,
-                scale = 1f, watch = {}, favourite = {}, guide = {}) }
+            val preview = @Composable { favorite: Boolean -> LivePreview(channel(favorite), LiveProgram("p1", "Evening News", 0, 30), 15, phone = false,
+                watch = {}, favourite = {}, guide = {}) }
             val idle = pixels(width, 420, feedback()) { preview(false) }
             val pending = pixels(width, 420, feedback(pending = true)) { preview(true) }
             assertFalse(idle.contentEquals(pending), "${width}px: the preview button answers the press")
@@ -105,25 +105,6 @@ class LiveFavoriteFeedbackUiTest {
         }
     }
 
-    @Test fun theTvActionSpinsWhileSavingAndRetriesOnTheSameButtonOnceItFails() {
-        val pending = scene(1920, 1080, feedback(pending = true), television = true) { TvLivePreview(channel(true), LiveProgram("p1", "Evening News", 0, 30), 15, 1f, favorite = {}, watch = {}) }
-        try {
-            frames(pending)
-            assertTrue(nodes(pending).any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null }, "the TV action spins while the write runs")
-            capture(pending, "tv-1920-favourite-pending")
-        } finally { pending.close() }
-
-        val failed = scene(1920, 1080, feedback(failure = "Could not save this change. Try again."), television = true) { TvLivePreview(channel(false), LiveProgram("p1", "Evening News", 0, 30), 15, 1f, favorite = {}, watch = {}) }
-        try {
-            frames(failed)
-            assertTrue(nodes(failed).map(::text).contains("Could not save this change. Try again."))
-            val action = nodes(failed).first { text(it) == "Retry" }
-            assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke(), "the failed action retries the same write")
-            assertEquals(1, retried)
-            capture(failed, "tv-1920-favourite-failed")
-        } finally { failed.close() }
-    }
-
     @Test fun everyLayoutNamesTheFavouriteControlTheSameWay() {
         assertEquals("Favourite channel", favouriteActionLabel(false), "copy.md §Live")
         assertEquals("Remove favourite channel", favouriteActionLabel(true), "copy.md §Live")
@@ -136,16 +117,11 @@ class LiveFavoriteFeedbackUiTest {
                 assertTrue(nodes(row).any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true },
                     "phone row: the star is named $label")
             } finally { row.close() }
-            val preview = scene(1280, 420, feedback()) { LivePreview(channel(saved), program, 15, phone = false, television = false, scale = 1f, watch = {}, favourite = {}, guide = {}) }
+            val preview = scene(1280, 420, feedback()) { LivePreview(channel(saved), program, 15, phone = false, watch = {}, favourite = {}, guide = {}) }
             try {
                 frames(preview)
                 assertTrue(nodes(preview).map(::text).contains(label), "the preview button reads $label")
             } finally { preview.close() }
-            val tv = scene(1920, 1080, feedback(), television = true) { TvLivePreview(channel(saved), program, 15, 1f, favorite = {}, watch = {}) }
-            try {
-                frames(tv)
-                assertTrue(nodes(tv).map(::text).contains(label), "the TV action reads $label")
-            } finally { tv.close() }
         }
     }
 

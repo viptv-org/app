@@ -134,7 +134,7 @@ class SourceOpenIndicatorTest {
             assertEquals(source, controller.state.value.openingSource)
             assertTrue(controller.state.value.busy)
             host.gate.complete(Unit)
-            until("the error") { controller.state.value.error != null }
+            until("the failure") { controller.state.value.openFailure != null }
             val state = controller.state.value
             assertNull(state.openingSource, "a failure clears the opening state")
             assertFalse(state.busy, "and re-enables the source rows")

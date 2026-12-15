@@ -65,7 +65,7 @@ internal fun ApplicationState.sourcesBanner(): String? =
         else failedSourcesNotice(it.failed.size)
     }
 
-internal fun ApplicationState.failedSources(): List<String> = bestMatch?.failed.orEmpty()
+internal fun ApplicationState.failedSources(): List<String> = (bestMatch?.failed.orEmpty() + failedOpens).distinct()
 
 // No original language reaches the client yet, so only a named preference can prove a track is missing.
 internal fun missingAudioNotice(preferred: String?, tracks: PlaybackTracks): String? {

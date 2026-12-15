@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
@@ -265,9 +266,11 @@ class PlaybackLeaseTest {
             livePage = LivePage(channels = listOf(channel), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE), preferences = PreferencesSnapshot())
         try {
             controller.playLive("channel-1"); runCurrent()
+            assertEquals(listOf("channel-1"), controller.sourceMemory.recentChannels("profile"), "a tuned channel joins the profile's Recent")
             val input = assertNotNull(controller.state.value.playback)
             assertTrue(input.live)
             assertEquals("lease-1", input.id)
+            controller.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
             controller.observePlaybackFor(input, PlayerFact.Status("Playing"))
             assertEquals(listOf("stream-1"), opens)
             granted = "stream-2"

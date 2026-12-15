@@ -2,7 +2,7 @@ package org.viptv.app.features.calendar
 
 // copy.md §Empty states — the Calendar.
 internal const val CALENDAR_EMPTY_WEEK = "Nothing is scheduled in these dates."
-internal const val CALENDAR_UNAVAILABLE = "The calendar needs series in My List or a Simkl connection."
+internal const val CALENDAR_UNAVAILABLE = "The calendar needs series in My List."
 internal const val CALENDAR_EMPTY_DAY_YOUR_SHOWS = "None of your shows air this day."
 internal const val CALENDAR_EMPTY_DAY_ALL = "No releases for this day."
 internal const val CALENDAR_FAILED_TITLE = "Couldn’t load the calendar"

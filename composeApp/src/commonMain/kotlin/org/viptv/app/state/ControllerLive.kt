@@ -4,21 +4,25 @@ import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.LiveGuide
+import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.LiveQuery
 import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.minutes
 
 internal data class LiveContext(val profile: String, val remote: RemoteConnection?, val device: LocalConnection?, val directory: Long, val favorites: Long, val configuration: Long)
 internal fun ApplicationController.liveContext(): LiveContext = LiveContext(requireNotNull(mutable.value.selectedProfile), connection, local, liveDirectoryRequest, liveFavoriteScope, mutable.value.sourceIntegrations.revision)
+internal val LiveGuideScreens = setOf(Screen.Live, Screen.Player)
 internal fun ApplicationController.ownsLive(context: LiveContext, visible: Boolean = true): Boolean =
     mutable.value.selectedProfile == context.profile && connection === context.remote && local === context.device &&
         liveFavoriteScope == context.favorites && mutable.value.sourceIntegrations.revision == context.configuration && !mutable.value.policyRefreshNeeded &&
-        (!visible || liveDirectoryRequest == context.directory && mutable.value.screen == Screen.Live)
+        (!visible || liveDirectoryRequest == context.directory && mutable.value.screen in LiveGuideScreens)
+
+private fun LivePage.sourceScoped(group: String): Boolean = connections.any { group.startsWith("${it.id}::") }
 
 internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Boolean = false) {
     val operation = generation
     if (!append) {
-        liveDirectoryRequest++; liveGuideRequest++; liveGuideJob?.cancel(); liveGuideFetchedAt.clear()
+        liveDirectoryRequest++; liveGuideRequest++; liveGuideJob?.cancel(); liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear(); liveGuideRetries.clear()
         updateState { next -> next.copy(liveGuideLoading = false, liveGuideChannel = null, liveGuides = emptyMap(), livePageError = null) }
     }
     val context = liveContext()
@@ -31,8 +35,19 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
         if (!offsets.add(wanted.offset)) throw LocalFailure("Could not continue loading channels. Refresh Live TV.")
         val page = context.device?.liveChannels(context.profile, wanted) ?: requireNotNull(context.remote).liveChannels(context.profile, wanted)
         if (!ownsLive(context) || generation != operation) throw CancellationException("Live TV selection changed")
-        val selected = wanted.connection_id ?: page.channels.firstOrNull()?.connection_id ?: page.connections.firstOrNull()?.id
-        if (selected != null && page.channels.any { it.connection_id != selected })
+        val isSingleSourceRaw = page.mode == null || page.mode == "raw"
+        // With combined sources on, a Raw page that reports one provider still means "All sources" for the caller.
+        val combineRaw = isSingleSourceRaw && context.device == null && mutable.value.liveOrganize.settings.combineSources
+        val multiSourcePage = !isSingleSourceRaw || combineRaw ||
+            page.channels.any { it.connection_id == "combined" || it.connection_id == "lineup" } ||
+            page.channels.map { it.connection_id }.distinct().size > 1 ||
+            (page.groups.map { it.id } + listOfNotNull(wanted.group_id)).any { page.sourceScoped(it) }
+        val selected = when {
+            wanted.connection_id != null -> wanted.connection_id
+            multiSourcePage -> null
+            else -> page.channels.firstOrNull()?.connection_id
+        }
+        if (isSingleSourceRaw && wanted.connection_id != null && page.channels.any { it.connection_id != wanted.connection_id })
             throw LocalFailure("The server returned channels from a different TV source. Refresh Live TV.")
         wanted = wanted.copy(connection_id = selected)
         channels = (channels + page.channels).distinctBy { it.id }
@@ -53,8 +68,8 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
     selected?.let { showLiveGuide(it) }
 }
 
-fun ApplicationController.selectLiveConnection(id: String) {
-    if (mutable.value.livePage?.connections?.none { it.id == id && it.enabled } != false) return
+fun ApplicationController.selectLiveConnection(id: String?) {
+    if (id != null && mutable.value.livePage?.connections?.none { it.id == id && it.enabled } != false) return
     run { loadLive(mutable.value.liveQuery.copy(connection_id = id, group_id = null, offset = 0)) }
 }
 
@@ -85,18 +100,18 @@ fun ApplicationController.moreLive() = run {
         updateState { it.copy(livePageError = failureMessage(e) ?: "Could not load more.") }
     }
 }
-fun ApplicationController.refreshLive() = run { loadLive(mutable.value.liveQuery.copy(offset = 0)) }
+fun ApplicationController.refreshLive() = run { resetLiveRecent(); loadLive(mutable.value.liveQuery.copy(offset = 0)) }
 fun ApplicationController.retryLiveGuide() { mutable.value.liveGuideChannel?.let { showLiveGuide(it, true) } }
 
 fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false) {
-    if (mutable.value.screen != Screen.Live || mutable.value.livePage?.channels?.none { it.id == channel } != false) return
+    if (mutable.value.screen !in LiveGuideScreens || mutable.value.liveChannel(channel) == null) return
     liveGuideJob?.cancel()
     val request = ++liveGuideRequest
     val context = liveContext()
     val operation = generation
     updateState { next -> next.copy(liveGuideChannel = channel, liveGuideLoading = false) }
     val cached = mutable.value.liveGuides[channel]
-    val fresh = liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 1.minutes } == true
+    val fresh = liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 5.minutes } == true
     if (!force && fresh && cached?.availability != Availability.TEMPORARILYUNAVAILABLE && cached != null) return
     liveGuideJob = scope.launch {
         try {
@@ -114,7 +129,7 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
             val guide = if (fetched.channel_id != channel) LiveGuide(channel_id = channel, programs = emptyList(), availability = Availability.TEMPORARILYUNAVAILABLE, reason = "Could not load the program guide.")
                 else if (fetched.availability == Availability.AVAILABLE && fetched.programs.isEmpty() && fetched.reason == null)
                     fetched.copy(reason = "Guide data isn’t available for this source yet. You can still watch this channel.") else fetched
-            if (ownsLive(context) && generation == operation && liveGuideRequest == request && mutable.value.livePage?.channels?.any { it.id == channel } == true) {
+            if (ownsLive(context) && generation == operation && liveGuideRequest == request && mutable.value.liveChannel(channel) != null) {
                 liveGuideFetchedAt[channel] = TimeSource.Monotonic.markNow()
                 updateState { next -> next.copy(liveGuides = next.liveGuides + (channel to guide)) }
             }
@@ -126,22 +141,51 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
 
 fun ApplicationController.playLive(channel: String) = run {
     livePlaybackChannel = channel
+    liveFailoverTried.clear()
+    liveGatewayFallback.clear()
+    liveAutoFailover = true
+    startLiveSurf(channel)
     val operation = generation
-    liveGuideJob?.cancel()
-    val card = mutable.value.livePage?.channels?.find { it.id == channel }?.card ?: throw LocalFailure("Choose an available channel first.")
+    liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
+    val card = mutable.value.liveChannel(channel)?.card ?: throw LocalFailure("Choose an available channel first.")
     val profile = requireNotNull(mutable.value.selectedProfile)
+    sourceMemory.rememberChannel(profile, channel)
+    cancelDetailSourcePreview()
+    sourcesDiscoveryComplete = false
+    updateState { next -> next.copy(sourceReturnScreen = Screen.Live, detail = null, sourceTitle = card, sources = emptyList(), sourceProducers = emptyList(), sourceGroups = org.viptv.app.connection.SourceGroups(), findingSources = true, liveGuideLoading = false, sourcesForDownload = false) }
+    try {
+        val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
+        if (generation != operation) return@run
+        updateState { next -> next.copy(sources = sources, findingSources = false) }
+        val best = sources.firstOrNull() ?: throw LocalFailure("No playable streams found for this channel.")
+        playSource(best, forceGateway = false, choice = SourceChoice.None)
+    } finally { if (generation == operation) updateState { next -> next.copy(findingSources = false) } }
+}
+
+fun ApplicationController.chooseLiveSources(channel: String) = run {
+    livePlaybackChannel = channel
+    liveFailoverTried.clear()
+    liveGatewayFallback.clear()
+    liveAutoFailover = false
+    startLiveSurf(channel)
+    val operation = generation
+    liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
+    val card = mutable.value.liveChannel(channel)?.card ?: throw LocalFailure("Choose an available channel first.")
+    val profile = requireNotNull(mutable.value.selectedProfile)
+    sourceMemory.rememberChannel(profile, channel)
     cancelDetailSourcePreview()
     sourcesDiscoveryComplete = false
     updateState { next -> next.copy(screen = Screen.Sources, sourceReturnScreen = Screen.Live, detail = null, sourceTitle = card, sources = emptyList(), sourceProducers = emptyList(), sourceGroups = org.viptv.app.connection.SourceGroups(), findingSources = true, liveGuideLoading = false, sourcesForDownload = false) }
     try {
         val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
-        updateState { next -> next.copy(sources = sources) }
-        if (sources.size == 1) playSource(sources.first())
+        if (generation == operation) updateState { next -> next.copy(sources = sources) }
     } finally { if (generation == operation) updateState { next -> next.copy(findingSources = false) } }
 }
 
 internal fun ApplicationController.resetLiveRequests() {
     liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++
-    liveGuideJob?.cancel(); liveGuideJob = null; liveGuideFetchedAt.clear()
+    liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear(); liveGuideRetries.clear()
+    liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurfGuideRetries.clear(); liveSurf.reset(); liveSurfQuery = null; liveSurfNext = null
+    resetLiveRecent()
     cancelLiveFavoriteMutations()
 }

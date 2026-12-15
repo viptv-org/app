@@ -52,7 +52,7 @@ class UiThreadConfinementTest {
         assertTrue(root.isDirectory, "run from composeApp: ${File(".").absolutePath}")
         val rule = "@get:Rule val uiThread = " + "UiThreadRule()"
         val unconfined = root.walkTopDown().filter { it.extension == "kt" }
-            .filter { file -> file.readText().let { "ImageComposeScene(" in it && rule !in it } }
+            .filter { file -> file.readText().let { "ImageComposeScene(" in it && rule !in it && "requireUiThread" + "()" !in it } }
             .map { it.path }.sorted().toList()
         assertEquals(emptyList(), unconfined, "ImageComposeScene tests need $rule (app#27)")
     }

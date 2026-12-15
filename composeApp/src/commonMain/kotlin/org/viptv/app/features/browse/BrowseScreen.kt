@@ -85,7 +85,7 @@ fun BrowseScreen(screen: Screen, home: HomeSnapshot?, television: Boolean, open:
         TvBrowseScreen(cards, busy || (loadedCards == null && home == null), open, controls = controls, query = query,
             filterChanged = filterChanged, multipleChanged = multipleChanged, applyQuery = applyQuery,
             more = more, error = error, retry = { applyQuery(query) }, pageError = pageError,
-            failures = failures, manageAddons = manageAddons, showType = screen == Screen.Discover)
+            failures = failures, manageAddons = manageAddons, showType = screen == Screen.Discover, screen = screen)
         return
     }
     val grid = rememberLazyGridState()

@@ -159,7 +159,7 @@ private fun TvXtreamRow(connection: XtreamConnection, defaultLive: Boolean, scal
 }
 
 @Composable
-private fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defaultLive: Boolean, busy: Boolean,
+internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defaultLive: Boolean, busy: Boolean,
     error: String?, canManage: Boolean, manageNote: String, scale: Float, close: () -> Unit,
     create: (String, String, String, String, XtreamScopes) -> Unit, update: (Long, String, XtreamScopes) -> Unit,
     replacePassword: (Long, String) -> Unit, sync: (Long) -> Unit, setDefault: (Long) -> Unit, remove: (Long) -> Unit) {
@@ -242,6 +242,8 @@ private fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defau
                                         TvXtreamScopeRow(label, scopes.flag(key), editable, scale, null,
                                             activate = { scopes = scopes.with(key, !scopes.flag(key)) })
                                     }
+                                    TvXtreamScopeRow("Hide adult / XXX content", scopes.filterAdult, editable, scale, null,
+                                        activate = { scopes = scopes.copy(filterAdult = !scopes.filterAdult) })
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                                     TvAction(Modifier.heightIn(min = 72.dp * scale).width(280.dp * scale), scale, primary = true,

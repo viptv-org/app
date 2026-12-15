@@ -259,12 +259,12 @@ data class LibraryProvenance(
 
 @Serializable
 data class LibraryQuery(
-    val source: String,
-    val offset: Long,
-    val limit: Long,
-    val sort: String,
-    val show: String,
-    val type: String,
+    val source: String = "favorites",
+    val offset: Long = 0,
+    val limit: Long = 100,
+    val sort: String = "date_added",
+    val show: String = "all",
+    val type: String = "all",
     val status: String? = null,
     val genre: String? = null,
     val rated: String? = null,
@@ -322,12 +322,22 @@ data class LiveChannel(
     val group_id: String? = null,
     val group_name: String? = null,
     val group_ids: List<String> = emptyList(),
+    val number: Long = 0,
+    val display_name: String? = null,
+    val source_count: Long? = null,
+    val health: String? = null,
+    val quality_label: String? = null,
+    val epg_source: String? = null,
 )
 
 @Serializable
 data class LiveGroup(
     val id: String,
     val label: String,
+    val hidden: Boolean? = null,
+    val is_adult: Boolean? = null,
+    val connection_id: String? = null,
+    val channel_count: Long? = null,
 )
 
 @Serializable
@@ -347,6 +357,10 @@ data class LivePage(
     val complete: Boolean,
     val availability: Availability,
     val reason: String? = null,
+    val mode: String? = null,
+    val lineup_id: String? = null,
+    val hidden_group_count: Long? = null,
+    val adult_filtered: Boolean? = null,
 )
 
 @Serializable
@@ -356,6 +370,7 @@ data class LiveProgram(
     val description: String? = null,
     val start_millis: Long,
     val end_millis: Long,
+    val new: Boolean = false,
 )
 
 @Serializable
@@ -363,7 +378,7 @@ data class LiveQuery(
     val connection_id: String? = null,
     val group_id: String? = null,
     val search: String? = null,
-    val offset: Long,
+    val offset: Long = 0,
     val limit: Long? = null,
     val page_size: Long? = null,
 )
@@ -461,7 +476,7 @@ data class ProfileConfiguration(
     val avatar_id: String? = null,
     val avatar_style: String? = null,
     val avatar_choice: Int? = null,
-    val browsing_plugin: String,
+    val browsing_plugin: String = "stremio",
     val assignments: List<ProfileAssignment>,
 )
 
@@ -542,6 +557,13 @@ data class SourceCandidate(
     val dv_base_layer: String? = null,
     val binge_group: String? = null,
     val source_fingerprint: String? = null,
+    val debrid_cached: Boolean? = null,
+    val container: String? = null,
+    val not_web_ready: Boolean? = null,
+    val audio_codecs: List<String> = emptyList(),
+    val video_ten_bit: Boolean = false,
+    val size_bytes: Long? = null,
+    val clean_https: Boolean? = null,
 )
 
 @Serializable

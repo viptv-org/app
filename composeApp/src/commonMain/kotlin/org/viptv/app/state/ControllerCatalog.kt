@@ -508,7 +508,7 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
         sources = seed?.rows.orEmpty(), sourceProducers = seed?.producers.orEmpty(), sourceGroups = seed?.groups ?: SourceGroups(),
         torrentOnlySources = seed?.torrentOnly ?: 0, findingSources = seed?.settled != true, navForward = emptyList(),
         sourcesForDownload = forDownload, downloadableSources = emptyMap(), downloadedSources = emptyMap(),
-        playTapTitle = playTap, detailFailure = null, detailRetryable = true) }
+        playTapTitle = playTap, detailFailure = null, detailRetryable = true, openFailure = null, failedOpens = emptyList()) }
 }
 
 private suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {

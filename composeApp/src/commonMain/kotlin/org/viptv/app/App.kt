@@ -149,6 +149,7 @@ fun App(
     val tvBanner = serverDown && television && backendBannerScreen(state.screen)
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
+    val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }.also { it.backChanged = entryBackChanged }
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
     var appHasFocus by remember { mutableStateOf(false) }
@@ -284,7 +285,8 @@ fun App(
                       LocalBarsFadeContent provides barFades, LocalBottomBarFades provides bottomBar,
                       LocalBottomClearance provides bottomClearance, LocalAnimeAvailable provides animeAvailable,
                       LocalHeaderRemote provides remote, LocalPhoneScroll provides phoneScroll, LocalHeaderPills provides phone,
-                      LocalTvBannerFocus provides bannerFocus.takeIf { tvBanner }) { Column(Modifier.fillMaxSize()) {
+                      LocalTvBannerFocus provides bannerFocus.takeIf { tvBanner },
+                      org.viptv.app.components.LocalTvTabFocus provides tvTabFocus.takeIf { television }) { Column(Modifier.fillMaxSize()) {
                     if (browser || (television && state.screen !in listOf(Screen.Home, Screen.Details, Screen.Sources, Screen.Settings))) TopNavigation(navigationScreen, television, controller::navigate, state.currentProfile)
                     else if (!desktopChrome && !browser && !television && state.screen !in listOf(Screen.Details, Screen.Sources, Screen.History, Screen.Search, Screen.Settings)) {
                         if (phone) PhoneHeader(navigationScreen, state.currentProfile, controller::navigate)
@@ -294,7 +296,11 @@ fun App(
                     Row(Modifier.weight(1f)) {
                         if (tablet && state.screen !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(navigationScreen, state.currentProfile, controller::navigate)
                         else if (desktopChrome && (!compact || desktopMenuOpen)) SideNavigation(
-                            if (state.screen == Screen.Details || state.screen == Screen.Sources) navHighlightPage(state.detailReturnScreen) else navigationScreen,
+                            when (state.screen) {
+                                Screen.Details -> navHighlightPage(state.detailReturnScreen)
+                                Screen.Sources -> navHighlightPage(if (state.sourceReturnScreen == Screen.Details) state.detailReturnScreen else state.sourceReturnScreen)
+                                else -> navigationScreen
+                            },
                             openAddons = controller::openAddonsSettings,
                             navigate = controller::navigate)
                         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -376,11 +382,13 @@ fun App(
                         if (television) {
                             pageArea(state.screen)
                         } else {
+                            val overlaySourcesOverBackdrop = state.screen == Screen.Sources && state.sourceReturnScreen != Screen.Details
                             val page = when {
                                 browser && (state.screen == Screen.Details || state.screen == Screen.Sources) ->
                                     detailBackdrop(state.detailReturnScreen)
-                                state.screen == Screen.Sources ->
-                                    if (state.sourceReturnScreen == Screen.Details) Screen.Details else Screen.Sources
+                                overlaySourcesOverBackdrop ->
+                                    detailBackdrop(state.sourceReturnScreen)
+                                state.screen == Screen.Sources -> Screen.Details
                                 else -> state.screen
                             }
                             val enter: FiniteAnimationSpec<Float> = motionSpec(tween<Float>(Motion.arrive, easing = Motion.standard))
@@ -392,8 +400,8 @@ fun App(
                                 },
                                 label = "page area",
                             ) { current -> pageArea(current) }
-                            if (browser && (state.screen == Screen.Details || state.screen == Screen.Sources))
-                                DetailsAndSources(state.screen, state, controller, television, tablet, browser = true)
+                            if ((browser && (state.screen == Screen.Details || state.screen == Screen.Sources)) || overlaySourcesOverBackdrop)
+                                DetailsAndSources(state.screen, state, controller, television, tablet, browser = browser)
                         }
                         }
                         if (tablet && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast)
@@ -501,8 +509,8 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
         var sourceDrawerOpen by remember { mutableStateOf(false) }
         if (showingSources) sourceDrawerOpen = true
         val drawerShown = if (television) showingSources else showingSources || sourceDrawerOpen
-        val detailsUnderDrawer = remember(showingSources) { !showingSources || state.sourceReturnScreen == Screen.Details }
-        if (!browser || detailsUnderDrawer) DetailsScreen(state.detail, state.detailsBusy(),
+        val detailsUnderDrawer = remember(showingSources, state.sourceReturnScreen) { !showingSources || state.sourceReturnScreen == Screen.Details }
+        if (detailsUnderDrawer) DetailsScreen(state.detail, state.detailsBusy(),
             // A failed first load lands in state.error, which the page must show instead of drawing blank.
             (if (state.detail == null) state.detailFailure else null) ?: state.error.takeIf { state.detail == null || state.detailShell },
             // Under the drawer, the dialog's own Escape and dismissal close only the drawer.
@@ -538,7 +546,8 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
                 state.downloadedSources.mapNotNull { (source, id) -> state.downloads.firstOrNull { it.id == id }?.let { source to it } }.toMap()
             }
             val drawer = @Composable { SourcesScreen(state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error, choose, controller::backSources, state.detail, television, tablet, loadingMore = state.findingSources, selectedSource = state.playingSource?.id, torrentOnlyProviders = state.torrentOnlySources, openingStage = state.openingStage, groups = state.sourceGroups, drawerVisible = showingSources, onClosed = { sourceDrawerOpen = false }, scrolled = controller::markSourcesScrolled, errorCode = state.errorCode, openGateways = controller::openGatewaysSettings, producers = state.sourceProducers, banner = state.sourcesBanner(), failed = state.failedSources(), opening = state.openingSource != null, retry = controller::retrySources, manageAddons = controller::openAddonsSettings, configureSource = controller::configureSource,
-                forDownload = state.sourcesForDownload, blockedSources = state.downloadableSources, downloadedSources = downloaded) }
+                forDownload = state.sourcesForDownload, blockedSources = state.downloadableSources, downloadedSources = downloaded,
+                openFailure = state.openFailure) }
             // Over the Details dialog the drawer needs a window layer of its own.
             if (browser && detailsUnderDrawer) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer) else drawer()
         }

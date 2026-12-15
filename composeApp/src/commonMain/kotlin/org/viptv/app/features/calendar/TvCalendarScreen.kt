@@ -28,6 +28,9 @@ import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
+import org.viptv.app.components.rememberTvTabPage
+import org.viptv.app.components.tvTabPage
+import org.viptv.app.state.Screen
 import org.viptv.app.components.listPageState
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
@@ -64,6 +67,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
     val selectedRow = focused?.let { rowFocus.getOrPut(it.id) { FocusRequester() } }
     val rows = rememberLazyListState()
     val returning = remember { restore.lastKey != null }
+    val tabPage = rememberTvTabPage(Screen.Calendar, if (controls) typeChip else date)
     val noticeRow = if (notice != null) 1 else 0
     val anchored = restore.landing(visible.size) { visible[it].id }
     val shiftMonth: ((Int) -> Unit)? = if (!monthly) null else monthChanged?.let { onMonth ->
@@ -75,11 +79,11 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             }
         }
     }
-    PageRestore(rows, restore, claimOnEntry = returning, target = { restore.landing(visible.size) { visible[it].id }?.plus(noticeRow) })
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    PageRestore(rows, restore, claimOnEntry = returning, stayOnNav = tabPage.enteredFromNav, target = { restore.landing(visible.size) { visible[it].id }?.plus(noticeRow) })
+    BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { focusedId = null; rows.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
         val pageHeight = maxHeight
-        if(controls)Box(Modifier.offset(96.dp*scale,8.dp*scale).width(1728.dp*scale).focusGroup()){
+        if(controls)Box(Modifier.offset(96.dp*scale,8.dp*scale).width(1728.dp*scale).then(tabPage.topControls()).focusGroup()){
             CompositionLocalProvider(LocalTvScale provides scale) {
                 CalendarControls(type,week,true,scale,categoryChanged,weekChanged,
                     range = days.takeIf{it.isNotEmpty()}?.let{"${it.first().fullDate} – ${it.last().fullDate}"},
@@ -106,6 +110,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
         }
         val railModifier = Modifier.offset(96.dp * scale, railY)
             .then(if (monthly) Modifier.width(1728.dp * scale).horizontalScroll(dayScroll) else Modifier)
+            .then(if (controls) Modifier else tabPage.topControls())
             .focusProperties { onEnter = { date.requestFocus() } }.focusGroup()
         Row(railModifier, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
             days.forEach { day ->
@@ -136,7 +141,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
         if (pageState == ListPageState.Empty && entries.isEmpty())
             CalendarStatus(available, manage, Modifier.fillMaxSize(), PageStateLayout.Tv, scale, pageFocus, enabled = !busy)
         else LazyColumn(Modifier.offset(96.dp * scale, contentY).width(1100.dp * scale)
-            .height((pageHeight - contentY - 48.dp * scale).coerceAtLeast(0.dp)).tvRingRoom(tvRingReach(scale), horizontal = false), state = rows,
+            .height((pageHeight - contentY).coerceAtLeast(0.dp)).tvRingRoom(tvRingReach(scale), horizontal = false), state = rows,
             contentPadding = PaddingValues(vertical = tvRingReach(scale)), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
             notice?.let { message -> item(key = "notice") { Text(message, color = Palette.secondary, fontSize = (24 * scale).sp) } }
             itemsIndexed(visible, key = { _, entry -> entry.id }) { index, entry ->
@@ -157,7 +162,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
             }
         }
         focused?.let { entry ->
-            val releaseAction=if(watchRelease!=null)entry.actionLabel()?.let{TvCalendarAction(it,entry.card,if(entry.library)null else "Data from Simkl")}else null
+            val releaseAction=if(watchRelease!=null)entry.actionLabel()?.let{TvCalendarAction(it,entry.card,null)}else null
             TvCalendarPreview(entry, actions[entry.id] ?: releaseAction, scale, preview, selectedRow, date, { choose(entry) },
                 if(releaseAction!=null&&watchRelease!=null){{ _: Card -> watchRelease(entry) }}else watch,contentY)
         }

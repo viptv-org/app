@@ -34,6 +34,7 @@ internal data class SourceMemoryRecord(
     val lastManual: Map<String, RememberedSource> = emptyMap(),
     val affinity: Map<String, String> = emptyMap(),
     val offsets: Map<String, RememberedOffsets> = emptyMap(),
+    val recentChannels: Map<String, List<String>> = emptyMap(),
 )
 
 internal interface SourceMemoryStore {
@@ -123,6 +124,7 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
                 record.offsets.isNotEmpty() -> record.copy(offsets = record.offsets - record.offsets.keys.first())
                 record.lastManual.isNotEmpty() -> record.copy(lastManual = record.lastManual - record.lastManual.keys.first())
                 record.crossTitle.isNotEmpty() -> record.copy(crossTitle = record.crossTitle - record.crossTitle.keys.first())
+                record.recentChannels.isNotEmpty() -> record.copy(recentChannels = record.recentChannels - record.recentChannels.keys.first())
                 else -> break
             }
             encoded = encodeSourceMemory(record)
@@ -153,6 +155,15 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
 
     // One provider per profile: the last start that reached a presented frame, manual or automatic.
     fun affinity(profile: String): String? = record.affinity[profile]
+
+    fun recentChannels(profile: String): List<String> = record.recentChannels[profile].orEmpty()
+
+    fun rememberChannel(profile: String, channel: String) {
+        val recent = (listOf(channel) + recentChannels(profile).filterNot { it == channel }).take(LiveRecentLimit)
+        if (recent == recentChannels(profile)) return
+        record = record.copy(recentChannels = record.recentChannels + (profile to recent))
+        persist()
+    }
 
     fun rememberAffinity(profile: String, providerId: String) {
         val provider = providerId.trim().takeIf { it.isNotEmpty() && it.length <= MAX_AFFINITY_LENGTH && it.none(Char::isISOControl) }

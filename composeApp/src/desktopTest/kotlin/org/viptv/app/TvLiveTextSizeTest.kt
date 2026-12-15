@@ -50,43 +50,17 @@ class TvLiveTextSizeTest {
         }
     }
 
-    @Test fun thePreviewKeepsItsControlsClearOfItsTextAtEveryDisplayTextSize() {
+    @Test fun thePanelChipsAndGuideStackWithoutOverlapAtEveryDisplayTextSize() {
         for (scale in listOf(1f, 1.15f, 1.3f)) {
             Page(screen(scale)).use { page ->
-                val action = assertNotNull(page.control("Favourite channel"), "the favourite action is drawn at ${scale}x")
-                val tile = assertNotNull(page.control("OK to watch"), "the watch tile is drawn at ${scale}x")
-                val summary = page.nodes().filter { it.boundsInRoot.left < 900f && it.config.getOrNull(SemanticsProperties.Text) != null }
-                    .filter { !action.boundsInRoot.contains(it.boundsInRoot.center) }
-                    .filter { it.boundsInRoot.top < tile.boundsInRoot.bottom }
-                assertTrue(summary.isNotEmpty(), "the preview draws its summary")
-                for (node in summary) {
-                    assertFalse(node.boundsInRoot.overlaps(action.boundsInRoot),
-                        "${scale}x: '${page.text(node)}' runs through the Favourite channel action: ${node.boundsInRoot} vs ${action.boundsInRoot}")
-                }
-                // The gap is 12 dp at Default and follows the display text size with it.
-                val lowest = summary.maxOf { it.boundsInRoot.bottom }
-                assertTrue(action.boundsInRoot.top - lowest >= 12f * scale - 1f,
-                    "${scale}x: the action starts ${action.boundsInRoot.top - lowest} px under the summary, not the ${12f * scale} px gap")
-                for (node in page.nodes().filter { it.config.getOrNull(SemanticsProperties.Text) != null }) {
-                    assertFalse(node.boundsInRoot.overlaps(tile.boundsInRoot) && !tile.boundsInRoot.contains(node.boundsInRoot.center),
-                        "${scale}x: '${page.text(node)}' runs under the watch tile")
-                }
-            }
-        }
-    }
-
-    @Test fun theChipsAndGuideStayBelowThePreviewAtEveryDisplayTextSize() {
-        for (scale in listOf(1f, 1.15f, 1.3f)) {
-            Page(screen(scale)).use { page ->
-                val action = assertNotNull(page.control("Favourite channel"))
                 val chip = assertNotNull(page.control("Favourites"), "the chip row is drawn at ${scale}x")
-                assertTrue(chip.boundsInRoot.top >= action.boundsInRoot.bottom,
-                    "${scale}x: the chip row (${chip.boundsInRoot}) starts above the action's bottom (${action.boundsInRoot})")
-                val guide = page.nodes().filter { it.boundsInRoot.top > chip.boundsInRoot.bottom && it.config.getOrNull(SemanticsActions.OnClick) != null }
-                    .minByOrNull { it.boundsInRoot.top }
-                assertNotNull(guide, "the guide is drawn below the chips at ${scale}x")
-                assertTrue(guide.boundsInRoot.top >= chip.boundsInRoot.bottom,
-                    "${scale}x: the guide (${guide.boundsInRoot}) overlaps the chip row (${chip.boundsInRoot})")
+                val panel = page.nodes().filter { it.config.getOrNull(SemanticsProperties.Text) != null && it.boundsInRoot.bottom <= chip.boundsInRoot.top + 1f }
+                assertTrue(panel.any { page.text(it).startsWith("Premier League") }, "the panel names the focused programme at ${scale}x")
+                val crossing = page.nodes().filter { it.config.getOrNull(SemanticsProperties.Text) != null }
+                    .filter { it.boundsInRoot.top < chip.boundsInRoot.top && it.boundsInRoot.bottom > chip.boundsInRoot.top + 1f && it.boundsInRoot.left < chip.boundsInRoot.left - 1f }
+                assertTrue(crossing.isEmpty(), "${scale}x: panel text runs into the chips: ${crossing.map(page::text)}")
+                val ruler = page.nodes().first { page.text(it) == "Today" }
+                assertTrue(ruler.boundsInRoot.top >= chip.boundsInRoot.bottom, "${scale}x: the guide (${ruler.boundsInRoot}) overlaps the chip row (${chip.boundsInRoot})")
             }
         }
     }

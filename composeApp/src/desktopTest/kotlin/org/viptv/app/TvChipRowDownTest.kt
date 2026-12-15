@@ -130,7 +130,7 @@ class TvChipRowDownTest {
             Scenario("Live", {
                 LiveScreen(listOf(liveChannel()), television = true, start = null, now = 0, watch = {},
                     groupLabels = mapOf("news" to "News", "sport" to "Sport"), groupChanged = {}, favoritesFilter = {})
-            }, listOf("Group: All", "Favourites"), "Fixture news"),
+            }, listOf("Favourites", "Recent", "All channels", "News", "Sport"), "Fixture news"),
             Scenario("Browse", {
                 TvBrowseScreen(browseCards, false, {}, controls = browseControls, query = browseQuery,
                     filterChanged = { _, _ -> }, multipleChanged = { _, _ -> }, applyQuery = {})

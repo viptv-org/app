@@ -21,9 +21,14 @@ internal fun SourceIntegrationSchema.initialProviders(): Set<String> {
 internal fun SourceIntegrationSchema.canSave(values: Map<String, String>) =
     credential_fields.all { !it.required || keepsSaved(it) || !values[it.id].isNullOrBlank() }
 
-internal fun SourceIntegrationSchema.configuration(values: Map<String, String>, providers: Set<String>): JsonObject = buildJsonObject {
+internal fun SourceIntegrationSchema.supportsAdultFilter(): Boolean =
+    plugin_id.contains("m3u", true) || plugin_id.contains("playlist", true)
+
+internal fun SourceIntegrationSchema.configuration(values: Map<String, String>, providers: Set<String>,
+    hideAdult: Boolean = true): JsonObject = buildJsonObject {
     credential_fields.forEach { field -> values[field.id]?.trim()?.takeIf(String::isNotEmpty)?.let { put(field.id, it) } }
     if (provider_choices.isNotEmpty()) put("providers", JsonArray(provider_choices.filter { it.id in providers }.map { JsonPrimitive(it.id) }))
+    if (supportsAdultFilter()) put("filter_adult", hideAdult)
 }
 
 internal fun SourceIntegrationSchema.savedSummary(): String? {

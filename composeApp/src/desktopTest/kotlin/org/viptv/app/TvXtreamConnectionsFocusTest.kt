@@ -22,8 +22,8 @@ import org.viptv.app.connection.XtreamRefresh
 import org.viptv.app.connection.XtreamScopes
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.settings.TvSettingsPreferences
-import org.viptv.app.features.settings.TvXtreamConnections
-import org.viptv.app.features.settings.xtreamConnectionsSection
+import org.viptv.app.connection.SourceIntegrationSnapshot
+import org.viptv.app.features.settings.TvSourceIntegrations
 import org.viptv.app.theme.ViptvTheme
 import org.junit.Rule
 import kotlin.test.*
@@ -46,12 +46,11 @@ class TvXtreamConnectionsFocusTest {
         ViptvTheme(true) {
             focusManager = LocalFocusManager.current
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {}, null,
-                television = true, initialSection = "Playback", tvPreferences = TvSettingsPreferences(), changeTvPreferences = { _, _ -> },
-                tvXtreamConnections = { first, sidebar, scale ->
-                    TvXtreamConnections(connections, 1L, false, null, null, canManage = true, manageNote = "", scale = scale,
-                        first = first, sidebar = sidebar, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
-                        replacePassword = { _, _ -> }, sync = { synced += it }, setDefault = { defaulted += it },
-                        remove = { removed += it })
+                television = true, initialSection = "Source integrations", tvPreferences = TvSettingsPreferences(), changeTvPreferences = { _, _ -> },
+                sourceIntegrations = { first, sidebar, scale ->
+                    TvSourceIntegrations(SourceIntegrationSnapshot(), false, null, {}, { _, _ -> }, {}, scale, first, sidebar,
+                        null, true, connections, 1L, null, true, "", { _, _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> },
+                        { synced += it }, {}, { defaulted += it }, { removed += it })
                 })
         }
     }
@@ -60,8 +59,8 @@ class TvXtreamConnectionsFocusTest {
         val scene = scene()
         try {
             frames(scene)
-            val rail = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && text(it) == xtreamConnectionsSection }
-            click(scene, xtreamConnectionsSection)
+            val rail = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && text(it) == "Source integrations" }
+            click(scene, "Source integrations")
             frames(scene)
             assertFocused(scene, "Living room")
 
@@ -70,9 +69,9 @@ class TvXtreamConnectionsFocusTest {
             press(scene, Key.DirectionUp)
             assertFocused(scene, "Living room")
             press(scene, Key.DirectionLeft)
-            assertTrue(focusedLabels(scene).any { it == xtreamConnectionsSection },
+            assertTrue(focusedLabels(scene).any { it == "Source integrations" },
                 "Left returns to the rail row that opened the page, was ${focusedLabels(scene)}")
-            assertEquals(xtreamConnectionsSection, text(rail))
+            assertEquals("Source integrations", text(rail))
             press(scene, Key.DirectionRight)
             assertFocused(scene, "Living room")
 
@@ -100,7 +99,7 @@ class TvXtreamConnectionsFocusTest {
         val scene = scene()
         try {
             frames(scene)
-            click(scene, xtreamConnectionsSection); frames(scene)
+            click(scene, "Source integrations"); frames(scene)
             assertFocused(scene, "Living room")
             press(scene, Key.Enter)
             assertFocused(scene, "Sync now")
@@ -119,6 +118,7 @@ class TvXtreamConnectionsFocusTest {
             press(scene, Key.DirectionDown)
             assertFocused(scene, "Series")
             press(scene, Key.DirectionDown)
+            press(scene, Key.DirectionDown)
             val actions = focusedLabels(scene)
             assertTrue(actions.any { it == "Save" || it == "Cancel" }, "Down from the scopes reaches the form actions, was $actions")
         } finally { scene.close() }
@@ -128,7 +128,7 @@ class TvXtreamConnectionsFocusTest {
         val scene = scene()
         try {
             frames(scene)
-            click(scene, xtreamConnectionsSection); frames(scene)
+            click(scene, "Source integrations"); frames(scene)
             press(scene, Key.DirectionDown)
             press(scene, Key.Enter)
             assertFocused(scene, "Sync now")
