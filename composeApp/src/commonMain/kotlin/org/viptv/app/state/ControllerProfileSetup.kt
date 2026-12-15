@@ -69,9 +69,10 @@ fun ApplicationController.finishProfileSetup(skip: Boolean = false, householdPin
     unlockHousehold(connection, householdPin)
     val device = local
     val id = if (device != null) {
-        val id = setup.profileId?.also { device.renameProfile(it, setup.name, "") } ?: device.createProfile(setup.name).id
-        device.setProfileAvatar(id, style, choice, "")
-        id
+        setup.profileId?.also {
+            device.renameProfile(it, setup.name, "")
+            device.setProfileAvatar(it, style, choice, "")
+        } ?: device.createProfile(setup.name, style, choice).id
     } else {
         val remote = requireNotNull(connection)
         setup.profileId?.also { remote.completeProfile(it, setup.name, style, choice) } ?: remote.createProfile(setup.name, style, choice)

@@ -22,7 +22,7 @@ class LocalEngineTest {
         try {
             val path = directory.resolve("local.sqlite").toString()
             val secrets=MemorySecrets()
-            LocalEngine(path, secrets).use { engine -> engine.createProfile("second", "Second") }
+            LocalEngine(path, secrets).use { engine -> engine.createProfile("second", "Second", null, null) }
             LocalEngine(path, secrets).use { engine ->
                 val profiles = Json.decodeFromString<List<ProfileConfiguration>>(engine.profiles())
                 assertEquals(setOf("default", "second"), profiles.map { it.scope.profile_id }.toSet())
@@ -37,7 +37,7 @@ class LocalEngineTest {
     fun nativeBridgeCallsKotlinSecretStoreAndProjectsCatalog() {
         val directory = Files.createTempDirectory("viptv-addon-test")
         try {
-            LocalEngine(directory.resolve("local.sqlite").toString(), MemorySecrets()).use { engine ->
+            MemorySecrets().let { secrets -> LocalEngine(storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets), secrets) }.use { engine ->
                 engine.installAddon("default", "https://example.com/manifest.json", """{"id":"test","name":"Movies","version":"1","resources":["catalog","meta"],"catalogs":[{"id":"top","type":"movie","name":"Popular"}]}""")
                 val plan = Json.parseToJsonElement(engine.planHome("default")).jsonObject
                 val request = plan.getValue("requests").jsonArray.single().jsonObject
@@ -55,9 +55,10 @@ class LocalEngineTest {
         val path=directory.resolve("local.sqlite").toString()
         val card="""{"identity":{"id":"fixture-film","kind":"movie","ids":[],"episode":null,"edition":null},"provider_id":"addon:fixture","title":"Film","subtitle":null,"description":null,"poster":null,"landscape":null,"logo":null,"progress":null,"badges":[]}"""
         try {
+            storeWithoutSeededAddons(path, MemorySecrets())
             LocalEngine(path,MemorySecrets()).use { engine ->
-                engine.createProfile("second","Second")
-                engine.recordProgress("default",0uL,card,30_000uL,100_000uL)
+                engine.createProfile("second","Second", null, null)
+                engine.recordProgress("default",engine.revision("default"),card,30_000uL,100_000uL)
                 val home=Json.parseToJsonElement(engine.home("default")).jsonObject
                 assertEquals("Continue Watching",home.getValue("rows").jsonArray.single().jsonObject.getValue("title").jsonPrimitive.content)
                 assertEquals("2m left",home.getValue("rows").jsonArray.single().jsonObject.getValue("cards").jsonArray.single().jsonObject.getValue("subtitle").jsonPrimitive.content)
@@ -65,9 +66,12 @@ class LocalEngineTest {
             }
             LocalEngine(path,MemorySecrets()).use { engine ->
                 assertEquals(1,Json.parseToJsonElement(engine.history("default")).jsonArray.size)
-                engine.recordProgress("default",0uL,card,97_000uL,100_000uL)
+                engine.recordProgress("default",engine.revision("default"),card,97_000uL,100_000uL)
                 assertEquals(0,Json.parseToJsonElement(engine.home("default")).jsonObject.getValue("rows").jsonArray.size)
             }
         } finally { directory.toFile().deleteRecursively() }
     }
+
+    private fun LocalEngine.revision(profile: String): ULong =
+        Json.decodeFromString<ProfileConfiguration>(profile(profile)).scope.revision.toULong()
 }
