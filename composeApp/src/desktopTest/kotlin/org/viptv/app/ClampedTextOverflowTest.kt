@@ -23,7 +23,8 @@ import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LiveChannelRow
 import org.viptv.app.features.live.LivePreview
 import org.viptv.app.features.live.LiveProgram
-import org.viptv.app.features.live.TvGuideChannelCell
+import org.viptv.app.features.live.LiveGuideChannelCell
+import org.viptv.app.features.live.LiveGuideMark
 import org.viptv.app.features.remote.TvRemoteOverlay
 import org.viptv.app.features.remote.VizioRemoteEngine
 import org.viptv.app.features.settings.VizioTv
@@ -72,7 +73,7 @@ class ClampedTextOverflowTest {
             }
         },
         SurfaceCase("tv guide channel cell") { text ->
-            tvScene(380, 72) { TvGuideChannelCell(LiveChannel(channel(text), number = "3625"), 1f, 380.dp, 62.dp, false, false, false) {} }
+            tvScene(276, 60) { LiveGuideChannelCell(LiveChannel(channel(text), number = "3625"), LiveGuideMark.None, onClick = {}) }
         },
         SurfaceCase("calendar subtitle") { text ->
             phoneScene(390, 140) { CalendarRow(entry(text), phone = true, television = false, scale = 1f, focus = {}, open = {}) }
