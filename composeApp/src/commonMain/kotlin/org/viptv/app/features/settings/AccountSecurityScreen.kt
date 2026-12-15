@@ -119,7 +119,7 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
             saved = { editing = null; actions.usernameSaved(it) }, cancel = { editing = null })
         null -> Unit
     }
-    val cancelRecovery = { confirmingRecovery = false; passkeys?.returnFromRecovery() }
+    val cancelRecovery: () -> Unit = { confirmingRecovery = false; passkeys?.returnFromRecovery() }
     if (confirmingRecovery) AlertDialog(onDismissRequest = cancelRecovery, containerColor = Palette.surface,
         modifier = Modifier.widthIn(max = 460.dp),
         title = { Text(newRecoveryCodeTitle) }, text = { Text(newRecoveryCodeBody) },
