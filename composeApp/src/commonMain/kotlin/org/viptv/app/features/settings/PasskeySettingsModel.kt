@@ -25,6 +25,7 @@ internal object PasskeyCopy {
     const val addPasskeyFirst = "Add a passkey first."
     const val makeRecoveryFirst = "Make a recovery code first."
     const val turnOnBody = "Your password will be deleted and password sign-in will stop on every device. If you lose all of your passkeys, only your recovery code can get you back in."
+    const val makeNewRecoveryCode = "Make a new recovery code"
     const val turnOnFailed = "Could not turn on passkey-only sign-in. Try again."
     const val onlyOn = "Passkey-only sign-in is on."
     const val passwordBackBody = "Choose a new password. You'll be able to sign in with it or with a passkey."
@@ -153,6 +154,22 @@ internal class PasskeySettingsModel(
     }
 
     fun closeSwitch() { if (pending == null) { turningOn = false; turningOff = false; dialogError = null } }
+
+    private var reopenTurnOnAfterRecovery = false
+
+    fun leaveTurnOnForRecovery(): Boolean {
+        if (pending != null || !turningOn) return false
+        turningOn = false; dialogError = null
+        reopenTurnOnAfterRecovery = true
+        return true
+    }
+
+    fun returnFromRecovery(made: Boolean = false) {
+        if (!reopenTurnOnAfterRecovery) return
+        reopenTurnOnAfterRecovery = false
+        if (made) update { it.copy(recoveryCodeSet = true) }
+        if (!passkeyOnly && switchBlockedReason() == null) turningOn = true
+    }
 
     fun turnOnPasskeyOnly() {
         if (pending != null) return

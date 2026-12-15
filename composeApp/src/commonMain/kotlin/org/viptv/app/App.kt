@@ -278,7 +278,8 @@ fun App(
                     },
                     code = state.signInCode?.let { code -> org.viptv.app.features.entry.SignInCodeChallenge(code.username, state.busy,
                         code.error, code.attempt, controller::verifySignInCode, controller::cancelSignInCode) })
-                Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television)
+                Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television,
+                    server = controller.connection?.origin)
                 Screen.Profiles -> Box(Modifier.fillMaxSize()) {
                     val setup = state.profileSetup
                     if (setup != null) {

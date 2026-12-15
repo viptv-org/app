@@ -134,6 +134,7 @@ class DeviceApprovalPageTest {
             listOf("member", "Member", "a long test password", "a long test password").forEachIndexed { index, value -> probe.type(index, value) }
             probe.click("Create account")
             probe.await("the recovery code") { probe.has("kx7q-29fm") }
+            assertTrue(probe.has("Save as file"), probe.texts().toString())
             assertTrue(registered.orEmpty().contains("\"username\":\"member\""), registered)
             assertEquals(0, approved)
             probe.toggle()

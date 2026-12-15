@@ -27,7 +27,9 @@ import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
 import org.viptv.app.components.Checkbox
 import org.viptv.app.components.OutlinedButton
+import org.viptv.app.components.SAVE_AS_FILE_LABEL
 import org.viptv.app.components.SecureWindow
+import org.viptv.app.components.rememberRecoveryCodeSave
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.pageBottomClearance
@@ -40,7 +42,8 @@ internal const val saveRecoveryCodeBody = "This is the only time it's shown. Wit
 internal const val recoveryCodeSavedLabel = "I saved this code"
 
 @Composable
-internal fun NewRecoveryCodeScreen(code: NewRecoveryCode, compact: Boolean, savedChanged: (Boolean) -> Unit, done: () -> Unit) {
+internal fun NewRecoveryCodeScreen(code: NewRecoveryCode, compact: Boolean, savedChanged: (Boolean) -> Unit, done: () -> Unit,
+    server: String? = null) {
     SecureWindow()
     val clipboard = LocalClipboardManager.current
     var copiedAt by remember { mutableStateOf(0) }
@@ -60,8 +63,14 @@ internal fun NewRecoveryCodeScreen(code: NewRecoveryCode, compact: Boolean, save
                 }
             }
         }
-        OutlinedButton({ clipboard.setText(AnnotatedString(code.kit.codes.joinToString("\n"))); copiedAt++ }, Modifier.heightIn(min = 40.dp)) {
-            Text(if (copiedAt > 0) "Copied" else "Copy code", fontWeight = FontWeight.Bold)
+        val saveFile = rememberRecoveryCodeSave(code.kit.codes, server)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton({ clipboard.setText(AnnotatedString(code.kit.codes.joinToString("\n"))); copiedAt++ }, Modifier.heightIn(min = 40.dp)) {
+                Text(if (copiedAt > 0) "Copied" else "Copy code", fontWeight = FontWeight.Bold)
+            }
+            if (saveFile != null) OutlinedButton(saveFile.save, Modifier.heightIn(min = 40.dp), enabled = !saveFile.saving) {
+                Text(SAVE_AS_FILE_LABEL, fontWeight = FontWeight.Bold)
+            }
         }
         Row(Modifier.pointerToggleable(code.saved, role = Role.Checkbox, onValueChange = savedChanged).heightIn(min = 44.dp),
             verticalAlignment = Alignment.CenterVertically) {
