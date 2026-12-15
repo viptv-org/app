@@ -97,7 +97,7 @@ fun ApplicationController.playEpisode(card: Card) {
         state.sourceTitle?.let { validNextEpisode(it, card) } == true
     if (successor) saveLeavingProgress(acceptedNext = true)
     if (state.screen == Screen.Player) updateState { it.withoutPickerReturn() }
-    if (download != null) { playDownload(download); return }
+    if (download != null) { if (state.screen == Screen.Player || serverOffline()) playDownload(download) else playTitle(card); return }
     if (successor && asksForSource(card, state)) { closePlayer(); chooseSource(card); return }
     if (startPreparedNextEpisode(card)) return
     val reuseEnabled = state.preferences.rememberedSourceReuseEnabled()
@@ -105,7 +105,8 @@ fun ApplicationController.playEpisode(card: Card) {
     if (successor) updateState { it.copy(screen = Screen.Player) }
     // A successor inherits the series' remembered source; otherwise the plain player pick keeps its ask or best-match flow.
     val remembered = reuseEnabled && state.selectedProfile?.let { sourceMemory.choice(it, card) } != null
-    if (successor && !remembered) chooseSource(card, startPlayback = true)
+    if (card.direct_play) playTitle(card)
+    else if (successor && !remembered) chooseSource(card, startPlayback = true)
     else if (state.screen == Screen.Player) playTitle(card)
     else chooseSource(card)
 }

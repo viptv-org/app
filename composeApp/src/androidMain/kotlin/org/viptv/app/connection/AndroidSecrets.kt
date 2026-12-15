@@ -14,7 +14,8 @@ import uniffi.viptv_core.SecretStore
 private const val KEY_ALIAS = "viptv-experiment-addons"
 
 object AndroidSecrets {
-    private lateinit var context: Context
+    internal lateinit var context: Context
+        private set
     fun attach(context: Context) { this.context = context.applicationContext }
 
     private fun secretKey(): SecretKey {

@@ -114,7 +114,7 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
         MenuItem(if (previous) RESUME_PREVIOUS_LABEL else if (card.isResuming()) "Resume" else "Play",
             if (previous) Lucide.History else Lucide.Play, onDismiss, onPlay, scale = scale, requester = first, metrics = metrics)
         val titled = card.offersTitleActions()
-        actions?.chooseSource?.takeIf { titled }?.let { choose ->
+        actions?.chooseSource?.takeIf { titled && !card.direct_play }?.let { choose ->
             MenuItem(CHOOSE_SOURCE_LABEL, Lucide.Server, onDismiss, action = { choose(card) }, scale = scale, metrics = metrics)
         }
         actions?.markWatched?.takeIf { titled }?.let { mark ->

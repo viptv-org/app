@@ -1,6 +1,7 @@
 package org.viptv.app.features.calendar
 
 import org.viptv.app.components.rememberPageListState
+import org.viptv.app.components.ReleaseRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -151,7 +152,8 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
                     if (index == 0) date else null, preview, { focusedId = entry.id }, { restore.mark(entry.id, index); choose(entry) },
                     modifier = Modifier.pageAnchor(restore, entry.id, index, target = anchored == index), nowMillis = nowMillis)
             }
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
+            if (pageState == ListPageState.Loading) item(key = "loading") { ReleaseRowSkeleton(false, scale = scale) }
+            else if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
             error?.let { message ->
                 item {
                     if (pageState == ListPageState.Failed) TvCalendarFailure(message, retry, scale)

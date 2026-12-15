@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -78,7 +79,8 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false, next: (() -> Unit)? = null,
     nextEnabled: Boolean = false, episodesFocus: FocusRequester? = null, nextFocus: FocusRequester? = null,
     fill: Boolean = false, toggleFill: () -> Unit = {},
-    live: Boolean = false, streams: (() -> Unit)? = null) {
+    live: Boolean = false, streams: (() -> Unit)? = null,
+    streamsFocus: FocusRequester? = null, streamsFocusedChanged: ((Boolean) -> Unit)? = null) {
     var speeds by remember { mutableStateOf(false) }
     val episodeAction: @Composable () -> Unit = {
         if (episodes != null) TextButton(episodes, enabled = episodesEnabled, pressedScale = Motion.control,
@@ -92,8 +94,13 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
         }
     }
     val streamsAction: @Composable () -> Unit = {
-        if (streams != null) TextButton(onClick = streams, pressedScale = Motion.control) {
-            Icon(Lucide.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Streams")
+        if (streams != null) {
+            val modifier = Modifier
+                .then(if (streamsFocus != null) Modifier.focusRequester(streamsFocus) else Modifier)
+                .then(if (streamsFocusedChanged != null) Modifier.onFocusChanged { streamsFocusedChanged(it.isFocused) } else Modifier)
+            TextButton(onClick = streams, modifier = modifier, pressedScale = Motion.control) {
+                Icon(Lucide.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Streams")
+            }
         }
     }
     val speedAction: @Composable () -> Unit = {

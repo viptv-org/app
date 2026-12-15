@@ -143,6 +143,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
             if (detail != null) {
                 item(key = "hero") {
                     Column {
+                        val directPlay = detail.item.direct_play || extras.resume?.direct_play == true
                         TvDetailHero(detail.item, extras, scale,
                             play = { sources(extras.resume ?: detail.item) },
                             save = { save(detail.item) }, saved = saved,
@@ -150,8 +151,8 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                             restart = playFromStart?.let { start -> { start(extras.resume ?: detail.item) } }, first = playFocus,
                             down = null, requestInitialFocus = requestInitialFocus && visit.firstEntry && activeRow == TvDetailRow.Hero,
                             downAction = if (detail.episodes.isEmpty()) null else ({ focusEpisodes() }),
-                            hold = { chooseSource(extras.resume ?: detail.item) },
-                            chooseSource = { chooseSource(extras.resume ?: detail.item) },
+                            hold = if (directPlay) null else ({ chooseSource(extras.resume ?: detail.item) }),
+                            chooseSource = if (directPlay) null else ({ chooseSource(extras.resume ?: detail.item) }),
                             sourcePreview = sourcePreview)
                         if (failures.isNotEmpty() && !busy && error == null) {
                             AddonFailureNotice(failures, null, Modifier.padding(start = 96.dp * scale, top = 16.dp * scale),
@@ -166,7 +167,11 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                     busy -> item(key = "skeleton") { TvDetailBelowSkeleton(scale) }
                     else -> {
                         if (detail.episodes.isNotEmpty()) item(key = "episodes") {
-                            TvEpisodeShelf(detail.item, detail.episodes, scale, chooseSource,
+                            val openEpisode: (Card) -> Unit = { episode ->
+                                if (episode.direct_play || detail.item.direct_play) sources(episode.copy(direct_play = true))
+                                else chooseSource(episode)
+                            }
+                            TvEpisodeShelf(detail.item, detail.episodes, scale, openEpisode,
                                 focused = { episodeMode = true; focusRow(TvDetailRow.Episodes) }, expanded = episodeMode,
                                 resume = resume,
                                 returnToHero = ::returnHero, seasonIndex = detail.seasons, nextCursor = detail.next_cursor,

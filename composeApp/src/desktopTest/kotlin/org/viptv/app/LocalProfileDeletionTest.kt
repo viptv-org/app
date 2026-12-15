@@ -25,7 +25,7 @@ class LocalProfileDeletionTest {
         val controller = ApplicationController(this)
         controller.local = local
         try {
-            local.engine.createProfile("other", "Other")
+            local.engine.createProfile("other", "Other", null, null)
             assertTrue(local.liveFavorites("default").isEmpty())
             assertTrue(local.liveFavorites("other").isEmpty())
             assertFails { local.setLiveFavorite("default", "foreign-channel", true) }

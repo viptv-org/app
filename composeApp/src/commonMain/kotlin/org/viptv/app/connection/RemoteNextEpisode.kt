@@ -8,10 +8,15 @@ import org.viptv.engine.wire.ContinuationStatus
 import org.viptv.engine.wire.NextEpisodeResult
 
 internal fun Card.metadataOriginFields(): JsonObject = buildJsonObject {
-    if (provider_id == "simkl" || provider_id == "stremio") put("metadata_provider_id", provider_id)
+    if (provider_id == "simkl" || provider_id == "stremio" || provider_id == "iptv") put("metadata_provider_id", provider_id)
     else provider_id.takeIf { it.startsWith("addon:") }?.removePrefix("addon:")
         ?.toLongOrNull()?.takeIf { it > 0 }?.let {
             put("metadata_provider_id", "stremio"); put("metadata_addon_id", it)
+        } ?: provider_id.takeIf { it.startsWith("iptv:") }?.removePrefix("iptv:")
+        ?.let { raw ->
+            raw.toLongOrNull()?.takeIf { it > 0 && it.toString() == raw }?.let {
+                put("metadata_provider_id", "iptv")
+            }
         }
     metadata_origin?.let {
         put("metadata_origin", Json.encodeToJsonElement(it))

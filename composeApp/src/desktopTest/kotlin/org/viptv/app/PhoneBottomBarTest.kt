@@ -45,7 +45,7 @@ class PhoneBottomBarTest {
 
     @Test fun theBarHidesOnScrollDownAndShowsOnASmallScrollUp() {
         val scroll = PhoneScroll()
-        scroll.revealAtPx(48f)
+        scroll.thresholdsPx(24f, 48f)
         assertFalse(scroll.barHidden)
         scroll.onScrollDelta(-400f)
         assertTrue(scroll.barHidden, "scrolling down hides the bar")
@@ -61,7 +61,7 @@ class PhoneBottomBarTest {
 
     @Test fun scrollingAPhoneGridDrivesTheBar() {
         val scroll = PhoneScroll()
-        scroll.revealAtPx(48f)
+        scroll.thresholdsPx(24f, 48f)
         val scene = animePage(scroll, colored = true)
         try {
             frames(scene)
@@ -75,11 +75,11 @@ class PhoneBottomBarTest {
 
     @Test fun noOpaqueBandCoversTheBarRegionWhileHidden() {
         val scroll = PhoneScroll()
-        scroll.revealAtPx(48f)
+        scroll.thresholdsPx(24f, 48f)
         val scene = animePage(scroll, colored = true)
         try {
             frames(scene)
-            scrollTo(scene, 4000f); frames(scene, 40)
+            scrollTo(scene, 2000f); frames(scene, 40)
             assertTrue(scroll.barHidden, "the bar hides after scrolling down")
             val colour = pixel(scene, 195, 800)
             assertTrue(isLight(colour), "content reaches the bar region once hidden: #${colour.toUInt().toString(16)}")
@@ -88,7 +88,7 @@ class PhoneBottomBarTest {
 
     @Test fun capturesTheBarForThePr() {
         val scroll = PhoneScroll()
-        scroll.revealAtPx(48f)
+        scroll.thresholdsPx(24f, 48f)
         val scene = animePage(scroll, colored = false)
         try {
             frames(scene); capture(scene, "bar-visible-top")
@@ -101,7 +101,7 @@ class PhoneBottomBarTest {
         frame = 0
         return ImageComposeScene(390, 844, Density(1f)) {
             ViptvTheme(false) {
-                val clearance = if (scroll.barHidden) 0.dp else 80.dp
+                val clearance = 80.dp
                 CompositionLocalProvider(LocalPhoneScroll provides scroll,
                     LocalBottomBarFades provides true, LocalBottomClearance provides clearance) {
                     Box(Modifier.fillMaxSize()) {

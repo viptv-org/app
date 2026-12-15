@@ -14,8 +14,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -38,7 +36,7 @@ internal fun TabletNavigation(selected: Screen, profile: Profile?, navigate: (Sc
             if (!short) Box(Modifier.padding(bottom = 12.dp)) { BrandMark(40.dp) }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (short) 4.dp else 24.dp)) {
-                phoneDestinations.withDownloads(LocalDownloadsShown.current, Screen.Library).forEach { entry ->
+                phoneDestinations.forEach { entry ->
                     val railFill = animateColorAsState(
                         if (selected == entry.screen) Color.White.copy(alpha = .16f) else Color.Transparent,
                         responseSpec(), label = "Tablet rail fill").value
@@ -56,11 +54,11 @@ internal fun TabletNavigation(selected: Screen, profile: Profile?, navigate: (Sc
             }
             if (short) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RailSettings(navigate)
-                RailProfile(profile, navigate, 44.dp, 32.dp, 8.dp)
+                RailProfile(profile, selected, navigate, 44.dp, 32.dp, 8.dp)
             } else Column(Modifier.padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 RailSettings(navigate)
-                RailProfile(profile, navigate, 44.dp, 36.dp, 9.dp)
+                RailProfile(profile, selected, navigate, 44.dp, 36.dp, 9.dp)
             }
         }
     }
@@ -74,7 +72,8 @@ private fun RailSettings(navigate: (Screen) -> Unit) {
 }
 
 @Composable
-private fun RailProfile(profile: Profile?, navigate: (Screen) -> Unit, target: Dp, avatar: Dp, radius: Dp) {
-    Box(Modifier.size(target).semantics { contentDescription = "Switch profile" }.pointerClickable { navigate(Screen.Profiles) },
-        contentAlignment = Alignment.Center) { ProfileAvatar(profile, avatar, radius) }
+private fun RailProfile(profile: Profile?, selected: Screen, navigate: (Screen) -> Unit, target: Dp, avatar: Dp, radius: Dp) {
+    ProfileMenuButton(profile, navigate, RoundedCornerShape(radius + 4.dp), Modifier.size(target), current = selected, beside = true) {
+        ProfileAvatar(profile, avatar, radius)
+    }
 }

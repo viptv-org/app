@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
+import org.viptv.app.components.ServerMessages
 import uniffi.viptv_core.TorrentRuntimeBridge
 import uniffi.viptv_core.normalize
 
@@ -51,7 +52,7 @@ internal class NativeTorrents(private val host: TorrentRuntimeHost) : LocalTorre
         catch (_: Exception) { return false }
         // Authentication refusal follows ordinary recovery, never a legacy start.
         if (status == 401) throw RemoteFailure(401, "Sign in to continue.")
-        if (status == 403) throw RemoteFailure(403, "This action is not available for this profile.")
+        if (status == 403) throw RemoteFailure(403, ServerMessages.REQUEST_REFUSED)
         if (status != 200 || body.length > 4096) return false
         return try {
             Json.parseToJsonElement(normalize("torrentRuntimeProtocol", body, "")).jsonObject["nativeTorrentVersions"]
