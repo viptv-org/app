@@ -183,6 +183,7 @@ data class ApplicationState(
     val sourcesForCast: Boolean = false,
     val downloadableSources: Map<String, String?> = emptyMap(),
     val downloadedSources: Map<String, String> = emptyMap(),
+    val pickerDownload: String? = null,
     val findingSources: Boolean = false,
     val playerSources: Boolean = false,
     val playingSource: SourceCandidate? = null,

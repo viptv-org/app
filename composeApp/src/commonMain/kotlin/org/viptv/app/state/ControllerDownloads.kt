@@ -115,7 +115,44 @@ private fun downloadedSourcesFor(engine: DownloadEngine, state: ApplicationState
     val title = state.sourceTitle ?: return emptyMap()
     val profile = state.selectedProfile ?: return emptyMap()
     if (state.sources.isEmpty()) return emptyMap()
-    return downloadedSourceIds(listOfNotNull(engine.record(downloadId(profile, title))), state.sources)
+    val records = listOfNotNull(engine.record(downloadId(profile, title)), state.pickerDownload?.let(engine::record)).distinctBy { it.id }
+    val local = records.filter { it.state == DownloadState.Completed }.mapNotNull { record ->
+        state.sources.firstOrNull { it.id == record.localSource().id }?.let { it.id to record.id }
+    }
+    return downloadedSourceIds(records, state.sources) + local
+}
+
+internal fun ApplicationController.offerDownload(id: String, startOver: Boolean) {
+    val record = downloadEngine?.record(id)?.takeIf { it.state == DownloadState.Completed } ?: return
+    sourcesManualSelection = true
+    updateState { it.copy(screen = Screen.Sources, pendingAction = null, pickerDownload = id, sources = withPickerDownload(it.sources, id)) }
+    if (downloadGraceJob?.isActive == true) return
+    downloadGraceJob = scope.launch {
+        delay(bestMatchGraceMillis)
+        val now = mutable.value
+        if (now.screen != Screen.Sources || now.pickerDownload != record.id || now.sourcesForDownload || now.openingSource != null || sourcesScrolled) return@launch
+        downloadGraceJob = null
+        playDownload(id, startOver)
+    }
+}
+
+internal fun ApplicationController.withPickerDownload(rows: List<SourceCandidate>, id: String?): List<SourceCandidate> {
+    val record = id?.let { downloadEngine?.record(it) }?.takeIf { it.state == DownloadState.Completed } ?: return rows
+    val row = record.localSource()
+    return if (rows.any { it.id == row.id } || downloadedSourceIds(listOf(record), rows).isNotEmpty()) rows else listOf(row) + rows
+}
+
+internal fun ApplicationController.pickerDownloadFor(card: Card, current: String?): String? {
+    val record = current?.let { downloadEngine?.record(it) } ?: return null
+    val same = cardLookupKey(record.card) == cardLookupKey(card) || record.card.identity.episode?.let { episode ->
+        card.identity.episode?.let { it.season == episode.season && it.episode == episode.episode } == true &&
+            record.card.parent_identity?.let { parent -> card.parent_identity?.let { sameLookupIdentity(it, parent) } } == true
+    } ?: sameLookupIdentity(record.card.identity, card.identity)
+    return current.takeIf { same }
+}
+
+internal fun ApplicationController.cancelDownloadGrace() {
+    downloadGraceJob?.cancel(); downloadGraceJob = null
 }
 
 internal fun ApplicationController.completedDownloadFor(card: Card): String? {
@@ -162,10 +199,9 @@ internal fun ApplicationController.playDownload(id: String, startOver: Boolean) 
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
         error = null, playbackFailure = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin()) }
     openSource(source, forceGateway = false, positionMillis = if (startOver) 0L else null, localCopy = id)
-    if (keptDetail == null) loadLocalPlaybackDetail(record.card)
 }
 
-private fun DownloadRecord.localSource(): SourceCandidate = source ?: SourceCandidate(id, "download", card.title)
+internal fun DownloadRecord.localSource(): SourceCandidate = source ?: SourceCandidate(id, "download", card.title)
 
 internal fun ApplicationController.serverOffline(state: ApplicationState = mutable.value): Boolean {
     val engine = downloadEngine ?: return false
@@ -229,24 +265,6 @@ internal suspend fun ApplicationController.downloadSubtitleContent(input: Playba
     downloadEngine?.subtitleBytes(id, subtitleId)?.let { return it }
     val remote = connection?.takeIf { downloadsOnline() } ?: return ByteArray(0)
     return remote.subtitleContent(subtitleId).encodeToByteArray().also { content -> storeDownloadSubtitle(input, card, subtitleId, content) }
-}
-
-private fun ApplicationController.loadLocalPlaybackDetail(card: Card) {
-    val profile = mutable.value.selectedProfile ?: return
-    val remote = connection?.takeIf { downloadsOnline() }
-    val device = local
-    if (remote == null && device == null) return
-    val parent = card.parent_identity ?: return
-    scope.launch {
-        val detail = try { withTimeoutOrNull(12_000) { device?.detail(profile, card) ?: requireNotNull(remote).detail(card) } }
-            catch (error: CancellationException) { throw error }
-            catch (_: Exception) { null } ?: return@launch
-        val state = mutable.value
-        if (state.selectedProfile != profile || state.screen != Screen.Player || state.sourceTitle?.let(::cardLookupKey) != cardLookupKey(card) ||
-            !sameLookupIdentity(detail.item.identity, parent)) return@launch
-        updateState { it.copy(detail = detail.withCardPresentation(card).withOpenedProgress(card), detailShell = false) }
-        loadPlaybackSeason()
-    }
 }
 
 internal fun ApplicationController.downloadedNextEpisode(profile: String, card: Card): Card? =

@@ -89,15 +89,17 @@ class PlayerBackStackTest {
         c.playEpisode(episode(4))
         val other = c.playing()
         assertEquals("episode-4", other.sourceTitle?.identity?.id)
-        c.back(Screen.Home, "Back returns to where playback started")
+        c.back(Screen.Details, "the playing episode's Details come first")
+        c.back(Screen.Home, "then where playback started")
     }
 
-    @Test fun playbackStartedFromAnyPageReturnsToThatPage() {
+    @Test fun playbackStartedFromAnyPageReturnsThroughDetailsToThatPage() {
         for (origin in listOf(Screen.Home, Screen.ContinueWatching, Screen.Library, Screen.Search, Screen.Calendar, Screen.Downloads, Screen.Details))
             flow("best", origin = origin) { c ->
                 c.playTitle(episode(1))
                 c.playing()
-                c.back(origin, "Back from playback started on $origin")
+                c.back(Screen.Details, "Back from playback started on $origin")
+                c.back(if (origin == Screen.Details) Screen.Home else origin, "Details returns to where playback started on $origin")
                 assertBackNeverStalls(c)
             }
     }
