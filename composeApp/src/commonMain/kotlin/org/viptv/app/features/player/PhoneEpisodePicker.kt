@@ -1,5 +1,6 @@
 package org.viptv.app.features.player
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -49,7 +50,7 @@ internal fun nextEpisodeAfter(current: Card?, episodes: List<Card>): Card? {
 internal fun PhoneEpisodePicker(current: Card?, episodes: List<Card>, choose: (Card) -> Unit, close: () -> Unit,
     insets: WindowInsets) {
     val index = episodes.indexOfFirst { current != null && cardLookupKey(it) == cardLookupKey(current) }.coerceAtLeast(0)
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = index)
+    val list = rememberPageListState(initialFirstVisibleItemIndex = index)
     val initial = remember { FocusRequester() }
     val latestEpisodes by rememberUpdatedState(episodes)
     val latestChoose by rememberUpdatedState(choose)

@@ -481,6 +481,7 @@ fun App(
                         failed = state.failedSources(), opening = state.openingSource != null,
                         retry = controller::retrySources, manageAddons = controller::openAddonsSettings,
                         configureSource = controller::configureSource, openFailure = state.openFailure,
+                        downloadedSources = emptyMap(),
                     )
                 }
                 if (browser) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer) else drawer()
@@ -603,9 +604,7 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
                 if (forDownload) downloads?.sourcePicked(source)
                 controller.playSource(source)
             }
-            val downloaded = remember(state.downloadedSources, state.downloads) {
-                state.downloadedSources.mapNotNull { (source, id) -> state.downloads.firstOrNull { it.id == id }?.let { source to it } }.toMap()
-            }
+            val downloaded = remember(state.downloadedSources, state.downloads) { state.downloadedSourceItems() }
             val drawer = @Composable { SourcesScreen(state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error, choose, controller::backSources, state.detail, television, tablet, loadingMore = state.findingSources, selectedSource = state.playingSource?.id, torrentOnlyProviders = state.torrentOnlySources, openingStage = state.openingStage, groups = state.sourceGroups, drawerVisible = showingSources, onClosed = { sourceDrawerOpen = false }, scrolled = controller::markSourcesScrolled, errorCode = state.errorCode, openGateways = controller::openGatewaysSettings, producers = state.sourceProducers, banner = state.sourcesBanner(), failed = state.failedSources(), opening = state.openingSource != null, retry = controller::retrySources, manageAddons = controller::openAddonsSettings, configureSource = controller::configureSource,
                 forDownload = state.sourcesForDownload, blockedSources = state.downloadableSources, downloadedSources = downloaded,
                 openFailure = state.openFailure) }

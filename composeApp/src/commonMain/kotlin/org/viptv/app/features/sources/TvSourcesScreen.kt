@@ -1,5 +1,6 @@
 package org.viptv.app.features.sources
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -39,6 +40,7 @@ import org.viptv.app.components.scrollEdgeFade
 import org.viptv.app.components.TvAction
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
+import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.components.rememberTvDrawerMotion
 import org.viptv.app.components.rememberTvLoadingShimmer
 import org.viptv.app.components.requestPlacedFocus
@@ -60,7 +62,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
     debridHelp: () -> Unit = {}, openingStage: String? = null, groups: SourceGroups = SourceGroups(),
     producers: List<SourceProducerOutcome> = emptyList(), banner: String? = null, failed: List<String> = emptyList(),
     opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}, openFailure: OpenFailure? = null,
-    playingSource: String? = null) {
+    playingSource: String? = null, downloadedSources: Map<String, DownloadItem> = emptyMap()) {
     val motion = rememberTvDrawerMotion(back)
     org.viptv.app.components.InputPopup(onDismissRequest = motion.dismiss, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -71,7 +73,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
             var detailsRow by remember { mutableStateOf<FocusRequester?>(null) }
             var navigated by remember { mutableStateOf(false) }
             val headerHeight = remember { SourceHeaderHeight() }
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val listState = rememberPageListState()
             val emptyScroll = rememberScrollState()
             val filterFocus = remember { FocusRequester() }
             var quality by remember { mutableStateOf<String?>(null) }
@@ -86,7 +88,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                 val id = provider ?: return@LaunchedEffect
                 if (offered.none { it.sourceFilterId() == id }) provider = null
             }
-            val rows = remember(visible, groups, failed) { sourceListRows(visible, groups, failed) }
+            val rows = remember(visible, groups, failed, downloadedSources) { sourceListRows(visible, groups, failed, downloadedSources) }
             val firstRowFocus = rows.firstOrNull()?.source?.id?.let { rowFocus.getOrPut(it) { FocusRequester() } }
             val finding = loadingMore || busy && sources.isEmpty()
             val shimmer = if (finding) rememberTvLoadingShimmer(scale) else Modifier
@@ -198,7 +200,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                                     details = shown
                                 },
                                 menu = source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id },
-                                playing = source.id == playingSource)
+                                playing = source.id == playingSource, download = row.download)
                         }
                         if (finding) items(3) {
                             Box(Modifier.fillMaxWidth().height(tvSourceRowHeight(scale)).clip(RoundedCornerShape(14.dp * scale)).then(shimmer)

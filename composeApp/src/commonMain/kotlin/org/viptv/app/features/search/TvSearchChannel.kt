@@ -43,7 +43,7 @@ internal fun TvSearchChannel(card: Card, scale: Float, open: (Card) -> Unit, onF
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open(card) }) {
         Box(Modifier.fillMaxWidth().heightIn(min = 200.dp * scale).clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFF1D2230), Color(0xFF121318)))), contentAlignment = Alignment.Center) {
-            if (card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo), card.title, Modifier.size(140.dp * scale), contentScale = ContentScale.Fit)
+            if (card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible), card.title, Modifier.size(140.dp * scale), contentScale = ContentScale.Fit)
             else Box(Modifier.matchParentSize().padding(top = 56.dp * scale), contentAlignment = Alignment.Center) {
                 Text(card.title, fontSize = (56 * scale).sp, lineHeight = (67 * scale).sp, letterSpacing = (-1.12f * scale).sp,
                     fontFamily = FontFamily(Font(Res.font.bricolage, FontWeight.ExtraBold)), fontWeight = FontWeight.ExtraBold,

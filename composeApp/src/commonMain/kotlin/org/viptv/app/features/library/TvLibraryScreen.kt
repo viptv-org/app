@@ -1,5 +1,6 @@
 package org.viptv.app.features.library
 
+import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.PosterSkeleton
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import org.viptv.app.components.tvGridItem
@@ -102,7 +103,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     val continueCards = remember(section?.page?.cards) { section?.page?.cards.orEmpty().distinctBy(::cardLookupKey) }
     val shown = if (saved) visible else continueCards
     val columns = if (saved) LIBRARY_COLUMNS else CONTINUE_COLUMNS
-    val grid = rememberLazyGridState()
+    val grid = rememberPageGridState()
     val tabPage = rememberTvTabPage(Screen.Library, segmentEntry)
     val restore = rememberPageRestore(if (saved) "library" else "continue")
     val anchored = restore.landing(shown.size) { cardLookupKey(shown[it]) }

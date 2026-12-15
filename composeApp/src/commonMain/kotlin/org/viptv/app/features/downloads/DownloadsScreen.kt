@@ -1,5 +1,6 @@
 package org.viptv.app.features.downloads
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -54,7 +55,7 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
     var limitDialog by remember { mutableStateOf(false) }
     var detailsId by remember { mutableStateOf<String?>(null) }
     val showDetails = { id: String -> detailsId = id }
-    val list = rememberLazyListState()
+    val list = rememberPageListState()
     val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp

@@ -1,5 +1,6 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.connection.HistoryCorrection
@@ -111,7 +112,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                     }
                 }
             }
-            val list = rememberLazyListState()
+            val list = rememberPageListState()
             PageRestore(list, restore, claimOnEntry = true, target = { landing })
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 8.dp * scale),
                 verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {

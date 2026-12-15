@@ -1,5 +1,6 @@
 package org.viptv.app.features.library
 
+import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.background
@@ -100,7 +101,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
             val shown = if (saved) gridCards else continueCards
             val downloads = org.viptv.app.features.downloads.LocalDownloadActions.current
             val cardsAfter = if (saved) { (if (phone) 2 else 3) + (if (downloads != null) 1 else 0) } else CONTINUE_CARDS_AFTER
-            val grid = rememberLazyGridState()
+            val grid = rememberPageGridState()
             val entrance = rememberListEntrance(gridCards.isNotEmpty())
             val restore = rememberPageRestore(if (saved) "library" else "continue")
             val anchored = restore.anchor(shown.size) { cardLookupKey(shown[it]) }
