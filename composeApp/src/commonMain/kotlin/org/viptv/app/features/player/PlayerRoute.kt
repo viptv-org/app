@@ -125,7 +125,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf, guide = guide, openGuide = openGuide,
         liveChannel = liveChannel, liveGuides = state.liveGuides, controlsVisibleChanged = controlsVisibleChanged,
         sourcesOpen = state.playerSources, closeSources = controller::closePlayerSources,
-        sourcePicker = { org.viptv.app.features.sources.PlayerSourcePicker(state, television, tablet = phone, browser = browser,
+        sourcePicker = { PlayerSourcePicker(state, television, tablet = phone, browser = browser,
             choose = controller::pickPlayerSource, close = controller::closePlayerSources, retry = controller::retryPlayerSources,
             manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) })
 }

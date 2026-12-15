@@ -1,6 +1,8 @@
-package org.viptv.app.features.sources
+package org.viptv.app.features.player
 
 import androidx.compose.runtime.Composable
+import org.viptv.app.features.sources.BrowserSourceDrawer
+import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.failedSources
 import org.viptv.engine.wire.SourceCandidate
