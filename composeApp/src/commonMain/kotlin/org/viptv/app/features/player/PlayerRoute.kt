@@ -54,9 +54,11 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         detail?.item?.takeIf { sameLookupIdentity(it.identity, parent) }?.title
             ?: state.downloads.firstOrNull { it.card.parent_identity == parent }?.seriesTitle
     }
-    val surf = controller.liveSurf.takeIf { !phone && it.owns(state.sourceTitle) }
+    val surf = controller.liveSurf.takeIf { it.owns(state.sourceTitle) }
     val activeLiveChannel = surf?.view?.shown ?: surf?.playing
-        ?: state.sourceTitle?.takeIf { current.input?.live == true || it.isLiveCard() || controller.livePlaybackChannel != null }?.let { card ->
+        ?: state.sourceTitle?.takeIf {
+            current.input?.live == true || it.isLiveCard() || isLiveChannelTitle(it) || controller.livePlaybackChannel != null
+        }?.let { card ->
             state.liveSurfChannels().firstOrNull { it.channel.card == card }
                 ?: state.liveRecent.firstOrNull { it.card == card }?.let {
                     org.viptv.app.features.live.LiveSurfChannel(it, it.number.takeIf { n -> n > 0 } ?: 1L)
@@ -79,7 +81,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
             tune = { id -> controller.chooseLiveChannel(id); guideOpen = false })) }
     }
     LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides,
-        showBanner = television || !nonTvControlsVisible) {
+        showBanner = !phone && (television || !nonTvControlsVisible)) {
         PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, title, episodes, nextEpisode, fallback, current, preferences, devicePlayback, show, surf,
             liveChannel = activeLiveChannel,
             controlsVisibleChanged = { nonTvControlsVisible = it },
