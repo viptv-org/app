@@ -56,7 +56,8 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
     checkedAddons: Int = 0, checkedProviders: Int = 0, checkAgain: () -> Unit = {}, manageAddons: () -> Unit = {},
     debridHelp: () -> Unit = {}, openingStage: String? = null, groups: SourceGroups = SourceGroups(),
     producers: List<SourceProducerOutcome> = emptyList(), banner: String? = null, failed: List<String> = emptyList(),
-    opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}, openFailure: OpenFailure? = null) {
+    opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}, openFailure: OpenFailure? = null,
+    playingSource: String? = null) {
     val motion = rememberTvDrawerMotion(back)
     org.viptv.app.components.InputPopup(onDismissRequest = motion.dismiss, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -189,7 +190,8 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                                 detailsRow = rowFocus[shown.id].takeIf { focusedSource == shown.id }
                                 details = shown
                             },
-                            menu = source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id })
+                            menu = source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id },
+                            playing = source.id == playingSource)
                     }
                     if (finding) items(3) {
                         Box(Modifier.fillMaxWidth().height(tvSourceRowHeight(scale)).clip(RoundedCornerShape(14.dp * scale)).then(shimmer)

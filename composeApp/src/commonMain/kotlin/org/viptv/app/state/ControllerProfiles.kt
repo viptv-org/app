@@ -108,7 +108,15 @@ fun ApplicationController.renameProfile(name: String, pin: String, householdPin:
     updateState { current -> current.copy(profiles=next.profiles, profileManagement=next.profileManagement,screen=Screen.Profiles,managingProfiles=true) }
 }
 
-fun ApplicationController.setProfileAvatar(style: String, choice: Int, pin: String, householdPin: String = ""): Unit = profileMutation(PROFILE_AVATAR) {
+fun ApplicationController.setProfileAvatar(style: String, choice: Int, pin: String, householdPin: String = "") {
+    val editing = mutable.value.profileToEdit
+    val gated = local == null && householdPin.isEmpty() && householdWritesGated()
+    val revert = editing?.takeIf { !gated && !mutable.value.mutations.running(MutationKind.Profile) }?.let { showAvatarAt(it, style, choice) }
+    writeProfileAvatar(style, choice, pin, householdPin, revert ?: { it })
+}
+
+private fun ApplicationController.writeProfileAvatar(style: String, choice: Int, pin: String, householdPin: String,
+    revert: (ApplicationState) -> ApplicationState): Unit = profileMutation(PROFILE_AVATAR, revert) {
     val id=mutable.value.profileToEdit ?: throw LocalFailure("Choose a profile first.")
     if (local == null && householdPin.isEmpty() && householdWritesGated()) {
         askHouseholdPin("Change this profile’s avatar") { setProfileAvatar(style, choice, pin) }
@@ -148,10 +156,19 @@ fun ApplicationController.setProfilePin(oldPin: String, newPin: String) = profil
 }
 
 // The dialog that was confirmed names the write, so its button draws the pending state and a repeat press is dropped.
-internal fun ApplicationController.profileMutation(action: String, operation: suspend () -> Unit) {
+internal fun ApplicationController.profileMutation(action: String, revert: (ApplicationState) -> ApplicationState = { it },
+    operation: suspend () -> Unit) {
     // One profile write at a time: a second dialog must not stack on, or replace, the write already running.
     if (mutable.value.mutations.running(MutationKind.Profile)) return
-    mutate(profileMutationTarget(action), ownsControllerJob = true, operation = operation)
+    mutate(profileMutationTarget(action), revert = revert, ownsControllerJob = true, operation = operation)
+}
+
+internal fun ApplicationController.showAvatarAt(id: String, style: String, choice: Int): (ApplicationState) -> ApplicationState {
+    val before = mutable.value.profiles.find { it.id == id } ?: return { it }
+    updateState { state -> state.copy(profiles = state.profiles.map { profile ->
+        if (profile.id == id) profile.copy(avatarStyle = style, avatarChoice = choice, avatarId = null) else profile }) }
+    return { state -> state.copy(profiles = state.profiles.map { profile ->
+        if (profile.id == id && profile.avatarStyle == style && profile.avatarChoice == choice) before else profile }) }
 }
 
 internal fun profileMutationTarget(action: String) = MutationTarget(MutationKind.Profile, action)

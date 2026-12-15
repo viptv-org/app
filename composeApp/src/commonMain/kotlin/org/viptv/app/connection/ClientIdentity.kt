@@ -41,6 +41,8 @@ object ViptvClientIdentity {
     }
 
     fun headerFor(url: String): String? = originKey(url)?.takeIf { it in origins.value }?.let { value }
+
+    fun servesFromViptv(url: String): Boolean = originKey(url)?.let { it in origins.value } == true
 }
 
 internal fun clientIdentity(platform: ClientPlatform, version: String): String {

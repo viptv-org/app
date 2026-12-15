@@ -84,6 +84,19 @@ internal class DeviceApprovalController(
         }
     }
 
+    fun register(username: String, name: String, password: String, onResult: (Result<RecoveryKit>) -> Unit) {
+        if (isBusy()) return
+        job = scope.launch {
+            val result = try {
+                Result.success(remote().registerAccount(username, name, password))
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { Result.failure(error) }
+            currentCoroutineContext().ensureActive()
+            if (result.isSuccess) this@DeviceApprovalController.username = username.trim()
+            onResult(result)
+        }
+    }
+
     fun signInWithPasskey(authenticator: PasskeyAuthenticator, onDone: (Boolean, String?) -> Unit) {
         if (isBusy()) return
         job = scope.launch {

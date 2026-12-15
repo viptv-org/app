@@ -24,9 +24,30 @@ data class ProfileManagement(val profiles: List<ServerProfile>, val capabilities
 }
 
 internal suspend fun RemoteConnection.profileManagement(): ProfileManagement =
-    Json { ignoreUnknownKeys = true }.decodeFromJsonElement(call("/api/profiles"))
+    Json { ignoreUnknownKeys = true }.decodeFromJsonElement<ProfileManagement>(call("/api/profiles")).servedFrom(origin)
+internal fun ProfileManagement.servedFrom(origin: String) =
+    copy(profiles = profiles.map { it.copy(avatar_url = serverPath(it.avatar_url, origin)) })
+internal fun serverPath(url: String?, origin: String): String? =
+    if (url != null && url.startsWith("/") && !url.startsWith("//")) origin.trimEnd('/') + url else url
 internal suspend fun RemoteConnection.createProfile(name: String) {
     call("/api/profiles", HttpMethod.Post, buildJsonObject { put("name", name.trim()) })
+}
+internal suspend fun RemoteConnection.createProfile(name: String, style: String, choice: Int): String? =
+    call("/api/profiles", HttpMethod.Post, buildJsonObject { put("name", name.trim()); put("avatar_style", style); put("avatar_choice", choice) })
+        .jsonObject["id"]?.jsonPrimitive?.contentOrNull
+internal suspend fun RemoteConnection.completeProfile(id: String, name: String, style: String, choice: Int) {
+    call("/api/profiles/${id.encodeURLPathPart()}", HttpMethod.Patch, buildJsonObject {
+        put("name", name.trim()); put("avatar_style", style); put("avatar_choice", choice)
+    })
+}
+
+internal fun profileSetupNeed(identity: JsonObject): ProfileSetupNeed? {
+    if (identity["profile_setup_required"]?.jsonPrimitive?.booleanOrNull != true) return null
+    val incomplete = identity["profiles"]?.jsonArray.orEmpty().map { it.jsonObject }
+        .firstOrNull { it["setup_complete"]?.jsonPrimitive?.booleanOrNull == false }
+    val account = (identity["account"] as? JsonObject) ?: (identity["user"] as? JsonObject)
+    val name = incomplete?.get("name")?.jsonPrimitive?.contentOrNull ?: account?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
+    return ProfileSetupNeed(name.trim(), incomplete?.get("id")?.jsonPrimitive?.contentOrNull)
 }
 internal suspend fun RemoteConnection.renameProfile(id: String, name: String) {
     call("/api/profiles/${id.encodeURLPathPart()}", HttpMethod.Patch, buildJsonObject { put("name", name.trim()) })

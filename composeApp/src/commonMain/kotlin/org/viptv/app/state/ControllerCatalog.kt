@@ -406,6 +406,11 @@ private fun ApplicationController.resolveFailed(error: Exception, remote: Remote
 fun ApplicationController.retrySources() {
     val state = mutable.value
     if (state.screen != Screen.Sources) return
+    val channel = livePlaybackChannel
+    if (channel != null && state.sourcesForCast) {
+        chooseLiveSources(channel, forCast = true, fallbackCard = state.sourceTitle)
+        return
+    }
     val card = state.sourceTitle ?: return
     sourcesScrolled = false
     updateState { it.copy(findingSources = true, openFailure = null, failedOpens = emptyList()) }
@@ -458,7 +463,7 @@ private fun ApplicationController.loadSourceDetail(card: Card, navigation: Long,
                     sourceMemory.choice(profile, target) else null
                 val quiet = activeReuse != null || automaticBestMatch(sourcesManualSelection)
                 openSources(target, returnTo = Screen.Details, playTap = mutable.value.playTapTitle, quiet = quiet, manualSelection = sourcesManualSelection,
-                    startOver = mutable.value.sourcesStartOver, forDownload = mutable.value.sourcesForDownload)
+                    startOver = mutable.value.sourcesStartOver, forDownload = mutable.value.sourcesForDownload, forCast = mutable.value.sourcesForCast)
                 // The controller's run, not the scope function: it cancels the job and sets `busy`.
                 this@loadSourceDetail.run { discoverSources(target, activeReuse) }
             }
@@ -493,7 +498,7 @@ fun ApplicationController.openRemoteIdentity(kind: String, id: String) {
 
 fun ApplicationController.chooseSource(card: Card) = chooseSource(card, startPlayback = false)
 
-internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boolean, forDownload: Boolean = false) {
+internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boolean, forDownload: Boolean = false, forCast: Boolean = false) {
     if (card.unnumberedEpisode()) {
         updateState { it.copy(error = UNNUMBERED_EPISODE) }
         return
@@ -506,19 +511,21 @@ internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boole
         val target = try { sourceTarget(card, detail) } catch (error: LocalFailure) {
             updateState { it.copy(error = error.message) }; return
         }
-        chooseSource(target, startPlayback, forDownload); return
+        chooseSource(target, startPlayback, forDownload, forCast); return
     }
     if (!beginPendingPlayback(card)) return
     cancelSourceDetail()
-    releaseRemotePlayback()
+    if (!forCast) releaseRemotePlayback()
     val preview = if (startPlayback) null else adoptDetailSourcePreview(card)
-    openSources(card, returnTo = if (mutable.value.detail != null) Screen.Details else mutable.value.screen, startPlayback = startPlayback, seed = preview, manualSelection = !startPlayback,
-        forDownload = forDownload)
+    val returnTo = if (forCast) mutable.value.screen.castReturn(mutable.value)
+        else if (mutable.value.detail != null) Screen.Details else mutable.value.screen
+    openSources(card, returnTo = returnTo, startPlayback = startPlayback, seed = preview, manualSelection = !startPlayback,
+        forDownload = forDownload, forCast = forCast)
     if (preview == null) run { discoverSources(card) }
 }
 
 private fun ApplicationController.openSources(card: Card, returnTo: Screen, playTap: Card? = null, startPlayback: Boolean = false, quiet: Boolean = false,
-    seed: DetailSourcePreview? = null, manualSelection: Boolean = false, startOver: Boolean = false, forDownload: Boolean = false) {
+    seed: DetailSourcePreview? = null, manualSelection: Boolean = false, startOver: Boolean = false, forDownload: Boolean = false, forCast: Boolean = false) {
     sourcesScrolled = false
     sourcesDiscoveryComplete = seed?.settled == true
     cancelLiveRecovery()
@@ -532,11 +539,11 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     updateState { it.copy(screen = if (quiet || startPlayback) it.screen else Screen.Sources, sourceReturnScreen = returnTo, sourceTitle = card, sourcesStartOver = startOver,
         sources = seed?.rows.orEmpty(), sourceProducers = seed?.producers.orEmpty(), sourceGroups = seed?.groups ?: SourceGroups(),
         torrentOnlySources = seed?.torrentOnly ?: 0, findingSources = seed?.settled != true, navForward = emptyList(),
-        sourcesForDownload = forDownload, downloadableSources = emptyMap(), downloadedSources = emptyMap(),
+        sourcesForDownload = forDownload, sourcesForCast = forCast, downloadableSources = emptyMap(), downloadedSources = emptyMap(),
         playTapTitle = playTap, detailFailure = null, detailRetryable = true, openFailure = null, failedOpens = emptyList()) }
 }
 
-private suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
+internal suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
     val startPlayback = sourcesStartPlayback
     var pickerHidden = reuse != null || startPlayback || automaticBestMatch(sourcesManualSelection)
     val memoryRevision = sourceMemory.revision

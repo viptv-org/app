@@ -1,5 +1,7 @@
 package org.viptv.app.state
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackInput
@@ -24,6 +26,7 @@ internal fun RankedSources.instantTarget(preferredHeight: Int?): SourceCandidate
 internal class BestMatchClock {
     class Timers(val scope: CoroutineScope, val graceMillis: Long, val capMillis: Long, val wake: () -> Unit)
 
+    private val lock = SynchronizedObject()
     private var eligibleSince: TimeMark? = null
     private var fullSince: TimeMark? = null
     private var fullTargetId: String? = null
@@ -33,25 +36,32 @@ internal class BestMatchClock {
     private var capReached = false
     private var fullGraceDone = false
 
-    fun copy() = BestMatchClock().also { it.eligibleSince = eligibleSince; it.fullSince = fullSince; it.fullTargetId = fullTargetId }
+    fun copy() = synchronized(lock) {
+        BestMatchClock().also { it.eligibleSince = eligibleSince; it.fullSince = fullSince; it.fullTargetId = fullTargetId }
+    }
 
-    fun arm(timers: Timers) {
+    fun arm(timers: Timers) = synchronized(lock) {
         this.timers = timers
         eligibleSince?.let(::armEligible)
         fullSince?.let(::armFull)
     }
 
-    fun cancel() { jobs.forEach { it.cancel() }; jobs.clear() }
+    fun cancel() {
+        val cancelled = synchronized(lock) { jobs.toList().also { jobs.clear() } }
+        cancelled.forEach { it.cancel() }
+    }
 
     fun observe(ranked: RankedSources) {
         val target = ranked.autoplayTarget() ?: return
-        if (eligibleSince == null) armEligible(TimeSource.Monotonic.markNow().also { eligibleSince = it })
-        if (!ranked.bestMatchFullyMatches) return
-        if (fullSince == null) armFull(TimeSource.Monotonic.markNow().also { fullSince = it })
-        fullTargetId = target.id
+        synchronized(lock) {
+            if (eligibleSince == null) armEligible(TimeSource.Monotonic.markNow().also { eligibleSince = it })
+            if (!ranked.bestMatchFullyMatches) return
+            if (fullSince == null) armFull(TimeSource.Monotonic.markNow().also { fullSince = it })
+            fullTargetId = target.id
+        }
     }
 
-    fun due(ranked: RankedSources, preferredHeight: Int?, discoveryComplete: Boolean): SourceCandidate? {
+    fun due(ranked: RankedSources, preferredHeight: Int?, discoveryComplete: Boolean): SourceCandidate? = synchronized(lock) {
         val full = fullTargetId?.let { id -> ranked.rows.firstOrNull { it.id == id } }
         val best = ranked.autoplayTarget()
         if (discoveryComplete) return full ?: best
@@ -76,7 +86,7 @@ internal class BestMatchClock {
         val timers = timers ?: return
         val remaining = millis.milliseconds - mark.elapsedNow()
         if (remaining <= Duration.ZERO) { done(); return }
-        jobs += timers.scope.launch { delay(remaining); done(); timers.wake() }
+        jobs += timers.scope.launch { delay(remaining); synchronized(lock) { done() }; timers.wake() }
     }
 }
 

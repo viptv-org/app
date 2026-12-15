@@ -102,13 +102,46 @@ class PlayerBackStackTest {
             }
     }
 
-    @Test fun choosingAnotherSourceOpensThePickerAndItClosesOntoDetails() = flow("best") { c ->
+    @Test fun choosingAnotherSourceOpensThePickerOverThePlayerAndBackClosesOnlyThePicker() = flow("best") { c ->
         c.playTitle(episode(1))
-        c.playing()
+        val playing = c.playing()
         c.chooseAnotherSource()
-        assertEquals(Screen.Sources, c.state.value.screen, "the viewer asked for the picker")
-        c.back(Screen.Details, "the picker closes onto Details")
+        assertEquals(Screen.Player, c.state.value.screen, "the picker opens over the player")
+        assertTrue(c.state.value.playerSources)
+        assertSame(playing.playback, c.state.value.playback, "playback carries on behind the picker")
+        c.back(Screen.Player, "Back closes only the picker")
+        assertFalse(c.state.value.playerSources)
+        assertSame(playing.playback, c.state.value.playback, "closing the picker never reopens the stream")
+        c.back(Screen.Details, "the player still exits as before")
         c.back(Screen.Home, "Details returns to where it was opened from")
+    }
+
+    @Test fun choosingThePlayingSourceClosesThePickerWithoutAReopen() = flow("best") { c ->
+        c.playTitle(episode(1))
+        val playing = c.playing()
+        c.chooseAnotherSource()
+        c.pickPlayerSource(playing.playingSource!!)
+        assertFalse(c.state.value.playerSources)
+        assertSame(playing.playback, c.state.value.playback)
+    }
+
+    @Test fun anotherSourceReplacesThePlaybackInPlaceAtTheShownPosition() = flow("best") { c ->
+        c.playTitle(episode(1))
+        val playing = c.playing()
+        assertEquals("best", playing.playingSource?.id)
+        c.lastProgress = org.viptv.app.player.PlayerFact.Progress(750_000, 1_400_000)
+        c.chooseAnotherSource()
+        c.pickPlayerSource(rows.first { it.id == "plain" })
+        assertFalse(c.state.value.playerSources, "the picker closes in the frame of the pick")
+        assertEquals(Screen.Player, c.state.value.screen, "the player never leaves its route")
+        val replaced = c.playing()
+        assertEquals("plain", replaced.playingSource?.id)
+        assertNotSame(playing.playback, replaced.playback)
+        assertTrue(replaced.playback!!.startChosen, "the replacement opens at the shown position")
+        c.chooseAnotherSource()
+        assertTrue(c.state.value.sources.any { it.id == "plain" }, "reopening lists the rows without discovery")
+        c.back(Screen.Player, "Back closes the picker")
+        c.back(Screen.Details, "the Back target is unchanged by the switch")
     }
 
     @Test fun aPlayerSettingsVisitKeepsTheOrigin() = flow("best") { c ->
