@@ -92,7 +92,7 @@ class AccountDeviceWritesTest {
     }
 
     @Test fun signingOutEveryOtherDeviceLeavesOnlyThisOneEvenWhenARefreshIsStale() = runTest {
-        val calls = mutableListOf<Pair<HttpMethod, String>>()
+        val calls = EngineRequests<Pair<HttpMethod, String>>()
         val f = Fixture(this, testScheduler) { request ->
             calls += request.method to request.url.encodedPath
             if (request.method == HttpMethod.Get) respond(list(*snapshot.devices.toTypedArray()), headers = json)
