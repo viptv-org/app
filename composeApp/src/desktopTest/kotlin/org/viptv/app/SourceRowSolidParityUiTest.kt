@@ -46,7 +46,7 @@ class SourceRowSolidParityUiTest {
                 assertTrue(release in text, "The add-on's own lines, verbatim: $text")
                 assertTrue("Torrentio" in text, "The provider: $text")
                 assertTrue("HDR" in text, "The fixed tag: $text")
-                assertTrue("1.2 GB" in text, "The add-on's own size: $text")
+                assertEquals(1, text.sumOf { Regex("1\\.2 GB").findAll(it).count() }, "The add-on's own size appears once: $text")
                 assertTrue("Best match" in text)
                 assertFalse(text.any { "Instant" in it || "TorBox" in it || "Not cached" in it }, "No cache/service decoration: $text")
                 assertFalse(text.any { "Audio " in it || "Subs" in it || "EN" == it || "JA" == it || "WEB-DL" == it || "AVC" == it }, "No guessed labels: $text")

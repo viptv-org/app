@@ -45,13 +45,15 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         updateState { it.copy(findingSources = false, busy = false) }
     }
     if (screen != Screen.Sources && screen != Screen.Player && mutable.value.openingSource != null) {
+        cancelLiveRecovery()
         generation++
         job?.cancel()
         updateState { it.copy(openingSource = null, busy = false) }
     }
     val playerVisit = screen == Screen.Settings && mutable.value.settingsReturnsToPlayer &&
         previousScreen in listOf(Screen.Player, Screen.Settings)
-    if (screen != Screen.Player && !playerVisit && mutable.value.playback != null) {
+    if (screen != Screen.Player && !playerVisit && (mutable.value.playback != null || mutable.value.liveReconnecting)) {
+        cancelLiveRecovery()
         val live = mutable.value.playback?.live == true
         saveLeavingProgress(); job?.cancel(); releasePlaybackSession(); updateState { it.copy(playback = null) }
         afterPlayback(live)
@@ -138,6 +140,7 @@ fun ApplicationController.backDetails() {
 fun ApplicationController.backSources() {
     sourcePreviewSession?.adopted = false
     val awaitingTitle = mutable.value.let { it.playTapTitle != null && it.detail == null && it.sourceReturnScreen == Screen.Details }
+    cancelLiveRecovery()
     generation++; job?.cancel()
     clearBestMatchSession()
     if (!awaitingTitle) cancelSourceDetail()

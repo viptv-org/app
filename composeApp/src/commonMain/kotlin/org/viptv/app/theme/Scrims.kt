@@ -32,5 +32,5 @@ internal object Scrim {
     val desktopDetail = Brush.verticalGradient(0f to ground(.88f), .5f to ground(.92f), 1f to Palette.background)
 
     private fun dialog(alpha: Float) = Palette.dialog.copy(alpha = alpha)
-    val webDetailHero = Brush.verticalGradient(0f to Color.Transparent, .3f to Color.Transparent, .52f to dialog(.55f), .7f to dialog(.86f), 1f to Palette.dialog)
+    val webDetailHero = Brush.verticalGradient(0f to dialog(.15f), .25f to dialog(.60f), .45f to dialog(.82f), .7f to dialog(.92f), 1f to Palette.dialog)
 }

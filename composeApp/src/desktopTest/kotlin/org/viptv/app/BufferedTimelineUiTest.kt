@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.jetbrains.skia.Bitmap
@@ -147,17 +148,19 @@ class BufferedTimelineUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun liveDrawsNoBandOnTheTvTimeline() {
+    @Test fun liveDrawsNoTimelineOrElapsedLabelsOnTv() {
         val state = TvPlayerState(PlaybackInput("live", "https://media.example/live.m3u8", live = true),
             listOf(PlayerFact.Progress(60_000, null), PlayerFact.Buffered(listOf(BufferedRange(0, 120_000)))), TvPlayerScene.Controls)
         val scene = scene(1920, 1080) {
-            Box(Modifier.fillMaxSize()) { TvPlaybackTimeline(state, TvPlaybackExtras(), 1f, FocusRequester(), FocusRequester(), null, live = true) }
+            Box(Modifier.fillMaxSize()) { TvPlaybackTimeline(state, TvPlaybackExtras(), 1f, FocusRequester(), FocusRequester(), null) }
         }
         try {
             frames(scene)
-            val track = track(scene, tvBase, tvBand)
-            assertTrue(track.end > track.start, "the live timeline still draws its bar")
-            assertTrue(track.bands.isEmpty(), "live has no buffered band: $track")
+            assertTrue(nodes(scene).none { it.config.contains(SemanticsActions.SetProgress) }, "live draws no seek slider")
+            val texts = nodes(scene).flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { t -> t.text } }
+            assertFalse("--:--" in texts, "live draws no duration placeholder: $texts")
+            assertFalse("1:00" in texts, "live draws no elapsed time: $texts")
+            assertFalse("LIVE" in texts, "the live badge belongs to the player header, not a dead timeline: $texts")
         } finally { scene.close() }
     }
 

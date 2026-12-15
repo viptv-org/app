@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.jetbrains.compose.resources.painterResource
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.HomeFilters
 import org.viptv.app.components.LocalHeaderPills
@@ -93,7 +94,8 @@ internal fun TabletHero(card: Card, open: (Card) -> Unit, play: (Card) -> Unit, 
                             )
                         }
                         MediaMetadata(shown)
-                        shown.description.providerText()?.let { ClampedText(it, fontSize = if (short) 15.sp else 16.sp, lineHeight = if (short) 21.sp else 23.sp,
+                        shown.description.providerText()?.let { ClampedText(it, Modifier.allowsTruncation("hero synopsis clamped to preview lines"),
+                            fontSize = if (short) 15.sp else 16.sp, lineHeight = if (short) 21.sp else 23.sp,
                             color = Palette.body, maxLines = if (short) 1 else 2) }
                         Row(Modifier.padding(top = if (short) 2.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(onClick = { play(shown) }, modifier = Modifier.width(160.dp).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp),

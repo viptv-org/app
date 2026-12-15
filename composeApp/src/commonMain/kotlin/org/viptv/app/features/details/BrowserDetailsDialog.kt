@@ -32,6 +32,7 @@ import org.viptv.app.components.TitleLogo
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
+import org.viptv.app.state.DetailSourcePreview
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
 import org.viptv.app.connection.DetailFocus
@@ -50,7 +51,8 @@ import org.viptv.app.components.rememberEnterLeaveMotion
 @Composable
 internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, play: (Card) -> Unit, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = play, loadPage: (Long) -> Unit = {},
     continuing: List<Card> = emptyList(), paging: Boolean = true, closeFocusOnOpen: Boolean = true, focus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
-    manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play) {
+    manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play,
+    sourcePreview: DetailSourcePreview? = null) {
     var dismissing by remember(detail?.item?.let { it.provider_id to it.identity }) { mutableStateOf(false) }
     val requestDismiss = { if (!dismissing) dismissing = true }
     InitialBrowserEscape(requestDismiss)
@@ -58,7 +60,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
-    val resume = remember(detail, continuing) { detailResume(detail, continuing) }
+    val resume = remember(detail, continuing, airDateNow) { detailResume(detail, continuing, airDateNow) }
     val heroItem = remember(detail, continuing) { detail?.let { detailItem(it, continuing) } }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)
@@ -66,10 +68,16 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
     val selected = seasonChoice.selected(seasons, resume)
     AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
     val list = rememberDetailListState(detail?.item)
-    val landing = if (detail != null) (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected) else null
+    val landing = if (detail != null && focus?.related != true) (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected) else null
     LandOnResume(seasonChoice, list, landing?.let { episode ->
         (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 2 +
             (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) + 1 + episode }, selected)
+    LaunchedEffect(detail?.item?.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
+        if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
+            val relatedIndex = list.layoutInfo.totalItemsCount - 1
+            if (relatedIndex >= 0) list.scrollToItem(relatedIndex)
+        }
+    }
     Dialog(onDismissRequest = requestDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val focusManager = LocalFocusManager.current
         LaunchedEffect(closeFocusOnOpen) {
@@ -99,7 +107,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                             item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
                         }
                         heroItem?.let { card ->
-                            item(key = "hero") { BrowserDetailHero(card, gutter, play, save, saved, heroEpisode, playFromStart) }
+                            item(key = "hero") { BrowserDetailHero(card, gutter, play, save, saved, heroEpisode, playFromStart, chooseSource, sourcePreview) }
                             when {
                                 !busy && error != null -> item(key = "failure") { DetailInlineFailure(error, null, Modifier.padding(gutter)) }
                                 busy -> item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
@@ -146,25 +154,51 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean,
-    resumeEpisode: Card?, playFromStart: ((Card) -> Unit)?) {
+    resumeEpisode: Card?, playFromStart: ((Card) -> Unit)?, chooseSource: (Card) -> Unit, sourcePreview: DetailSourcePreview?) {
+    val actions = rememberDetailHeroActionModel(
+        card = card,
+        resumeEpisode = resumeEpisode,
+        saved = saved,
+        canRestart = playFromStart != null,
+        sourcePreview = sourcePreview,
+    )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(maxOf(260.dp, maxWidth * (8.2f / 16f)))) {
-            AsyncImage(card.landscape ?: card.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Scrim.webDetailHero))
-            Column(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val compact = maxWidth < 480.dp
+        Box(Modifier.fillMaxWidth().heightIn(min = maxOf(260.dp, maxWidth * (8.2f / 16f)))) {
+            AsyncImage(card.landscape ?: card.poster, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.matchParentSize().background(Scrim.webDetailHero))
+            Column(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, top = 64.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TitleLogo(card.logo, card.title, logoModifier = Modifier.widthIn(max = 340.dp).fillMaxWidth().height(96.dp)) {
                     Text(card.title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                 }
-                val resumeCard = resumeEpisode ?: card.takeIf(::resuming)
-                Button(onClick = { play(resumeCard ?: card) }, modifier = Modifier.width(230.dp).height(44.dp), shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
-                    Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(15.dp))
-                    Spacer(Modifier.width(8.dp)); Text(heroPlayLabel(resumeCard), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                DetailHeroPlayButton(
+                    actions = actions,
+                    onClick = { play(actions.playTarget) },
+                    modifier = if (compact) Modifier.fillMaxWidth() else Modifier,
+                    buttonModifier = if (compact) Modifier.fillMaxWidth() else Modifier.widthIn(min = 230.dp),
+                    minHeight = 44.dp,
+                    minContentWidth = if (compact) 0.dp else 194.dp,
+                    horizontalPadding = 18.dp,
+                    barHorizontalInset = 15.dp,
+                    barBottomPadding = 4.dp,
+                    iconSize = 15.dp,
+                    labelSize = 15.sp,
+                    remainingSize = 13.sp,
+                    fillWidth = compact,
+                    centeredWithoutRemaining = true,
+                )
+                HeroRestart(actions, playFromStart, fontSize = 15.sp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FavoriteAction(card, saved, save)
+                    DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
                 }
-                HeroRestart(card, resumeEpisode, playFromStart, fontSize = 15.sp)
-                FavoriteAction(card, saved, save)
             }
         }
     }
