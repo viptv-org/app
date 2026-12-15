@@ -52,6 +52,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     var section by remember { mutableStateOf(initialSection) }
     LaunchedEffect(section) { sectionShown(section.label) }
     var leaving by remember { mutableStateOf(initialLeave) }
+    var leavingFromRail by remember { mutableStateOf(false) }
     var choice by remember { mutableStateOf<TvSettingsChoice?>(null) }
     var browserFallback by remember { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
@@ -75,12 +76,16 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     LaunchedEffect(section) { devicesPage = false }
     LaunchedEffect(section) { if (section == TvSettingsSection.Gateways) gatewaysRequested?.invoke() }
     val sidebar = remember { FocusRequester() }; val first = remember { FocusRequester() }
+    val signOutRow = remember { FocusRequester() }
+    LaunchedEffect(leaving) {
+        if (!leaving && leavingFromRail) { withFrameNanos { }; runCatching { signOutRow.requestFocus() }; leavingFromRail = false }
+    }
     CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(lineHeightStyle =
         LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None, LineHeightStyle.Mode.Fixed))) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background)) {
         val scale = maxWidth / 1920.dp
         org.viptv.app.components.TvRequestedFocus(first, listOf(section, failedPreferences, missingPreferences, missingAccount, installing, devicesPage),
-            enabled = !installing && !leaving && (!(failedPreferences || missingPreferences || missingAccount) || !busy))
+            enabled = !installing && (!leaving || leavingFromRail) && (!(failedPreferences || missingPreferences || missingAccount) || !busy))
         if (installing) {
             TvAddonEntryPage(address, { address = it }, installBusy, error, scale, placeholderQr,
                 back = { if (!installBusy) { installGeneration++; confirming = false; installing = false } },
@@ -104,10 +109,10 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                 },
                 cancel = { if (!installBusy) { installGeneration++; confirming = false } })
         } else Row(Modifier.fillMaxSize()) {
-            TvSettingsSidebar(section, scale, sidebar, first, local, modal = leaving || choice != null || installing || browserFallback) { chosen ->
+            TvSettingsSidebar(section, scale, sidebar, first, local, signOutRow, modal = leaving || choice != null || installing || browserFallback) { chosen ->
                 when (chosen) {
                     TvSettingsSection.SwitchProfile -> profiles()
-                    TvSettingsSection.SignOut -> leaving = true
+                    TvSettingsSection.SignOut -> { leavingFromRail = true; leaving = true }
                     else -> section = chosen
                 }
             }

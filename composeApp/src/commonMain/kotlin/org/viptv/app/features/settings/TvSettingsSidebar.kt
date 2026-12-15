@@ -23,7 +23,7 @@ import org.viptv.app.components.pointerClickable
 
 @Composable
 internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, requester: FocusRequester,
-    content: FocusRequester, local: Boolean = false, modal: Boolean = false, select: (TvSettingsSection) -> Unit) {
+    content: FocusRequester, local: Boolean = false, signOut: FocusRequester? = null, modal: Boolean = false, select: (TvSettingsSection) -> Unit) {
     Column(Modifier.width(560.dp * scale).fillMaxHeight().background(Color(0xFF161618))) {
         Column(Modifier.fillMaxWidth().heightIn(min = 149.dp * scale).padding(start = 96.dp * scale, top = 93.dp * scale)
             .padding(bottom = 3.dp * scale)) {
@@ -42,7 +42,8 @@ internal fun TvSettingsSidebar(selected: TvSettingsSection, scale: Float, reques
                         var focused by remember { mutableStateOf(false) }
                         val highlighted = focused && !modal
                         Row(Modifier.padding(start = 72.dp * scale, end = 48.dp * scale, bottom = 8.dp * scale).fillMaxWidth().heightIn(min = 72.dp * scale)
-                            .then(if (section == selected) Modifier.focusRequester(requester) else Modifier)
+                            .then(if (section == selected) Modifier.focusRequester(requester)
+                                else if (section == TvSettingsSection.SignOut && signOut != null) Modifier.focusRequester(signOut) else Modifier)
                             .focusProperties { right = content }.onFocusChanged { focused = it.isFocused }
                             .background(if (highlighted) Palette.text else if (section == selected) Color(0xFF333333) else Color.Transparent, RoundedCornerShape(12.dp * scale))
                             .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(12.dp * scale)) { select(section) }

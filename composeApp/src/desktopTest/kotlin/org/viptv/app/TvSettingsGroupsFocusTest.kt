@@ -6,6 +6,8 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -108,6 +110,38 @@ class TvSettingsGroupsFocusTest {
             assertTrue(nodes(scene).any { text(it) == "Sign out of this TV?" }, "Sign out asks before leaving, saw ${nodes(scene).map(::text).filter(String::isNotBlank)}")
             assertTrue(left.isEmpty(), "Sign out waits for the confirmation")
         } finally { scene.close() }
+    }
+
+    @Test fun cancellingTheRailSignOutReturnsFocusToTheSignOutRow() = runBlocking {
+        for (close in listOf("Back", "Cancel")) {
+            val scene = scene()
+            try {
+                assertFocused(scene, "Next episode button")
+                press(scene, Key.DirectionLeft)
+                repeat(7) { press(scene, Key.DirectionDown) }
+                assertFocused(scene, "Sign out")
+                activate(scene)
+                assertTrue(nodes(scene).any { text(it) == "Sign out of this TV?" }, "$close: the confirmation is open")
+                if (close == "Back") key(scene, Key.Escape) else click(scene, "Cancel")
+                frames(scene)
+                assertTrue(nodes(scene).none { text(it) == "Sign out of this TV?" }, "$close: the confirmation closed")
+                assertFocused(scene, "Sign out")
+                assertTrue(left.isEmpty(), "$close: cancelling does not sign out")
+            } finally { scene.close() }
+        }
+    }
+
+    private suspend fun key(scene: ImageComposeScene, key: Key) {
+        scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+        frames(scene)
+    }
+
+    private suspend fun activate(scene: ImageComposeScene) {
+        key(scene, Key.Enter)
+        if (nodes(scene).none { text(it) == "Sign out of this TV?" }) {
+            focused(scene)?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+            frames(scene)
+        }
     }
 
     private val groupLabels = listOf("PROFILE", "PLAYBACK", "ACCOUNT", "THIS DEVICE", "ABOUT & HELP")
