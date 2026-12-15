@@ -86,7 +86,23 @@ class PasskeyRemoteTest {
         assertEquals(passkeyOnlyMessage, signInErrorFor("x", passkeyOnlyCode, television = false, passkeys = true))
         assertEquals(passkeyOnlyAppMessage, signInErrorFor("x", passkeyOnlyCode, television = false, passkeys = false))
         assertEquals(passkeyOnlyTvMessage, signInErrorFor("x", passkeyOnlyCode, television = true, passkeys = false))
+        assertNull(signInErrorFor(null, passkeyOnlyCode, television = true, passkeys = false))
         assertEquals("other", signInErrorFor("other", "rate_limited", television = false, passkeys = true))
+    }
+
+    @Test fun unsupportedPasskeySignInRoutesReturnTheUnsupportedCopy() = runBlocking {
+        val missingStart = remote { respond("""{"error":"API route not found"}""", HttpStatusCode.NotFound, json) }
+        val startFailure = assertFailsWith<RemoteFailure> { missingStart.signInWithPasskey(RecordingAuthenticator()) }
+        missingStart.close()
+        assertEquals(passkeyUnsupportedMessage, startFailure.message)
+
+        val missingFinish = remote { request ->
+            if (request.url.encodedPath.endsWith("/start")) respond("""{"challenge_id":"c1","publicKey":{"challenge":"abc"}}""", headers = json)
+            else respond("""{"error":"API route not found"}""", HttpStatusCode.NotFound, json)
+        }
+        val finishFailure = assertFailsWith<RemoteFailure> { missingFinish.signInWithPasskey(RecordingAuthenticator()) }
+        missingFinish.close()
+        assertEquals(passkeyUnsupportedMessage, finishFailure.message)
     }
 
     @Test fun securityReadsListAndSummaryAndTreats404AsUnsupported() = runBlocking {
@@ -106,6 +122,15 @@ class PasskeyRemoteTest {
         val old = remote { respond("""{"error":"Not found"}""", HttpStatusCode.NotFound, json) }
         assertNull(RemotePasskeyAccount(old).security())
         old.close()
+        val disabledFlag = remote { request ->
+            when (request.url.encodedPath) {
+                "/api/auth/passkeys" -> respond("""{"passkeys":[],"password_login_disabled":true}""", headers = json)
+                "/api/auth/security" -> respond("""{"password_login_disabled":true,"recovery_code_set":true}""", headers = json)
+                else -> error(request.url.encodedPath)
+            }
+        }
+        assertFalse(assertNotNull(RemotePasskeyAccount(disabledFlag).security()).passwordLogin)
+        disabledFlag.close()
     }
 
     @Test fun registerSendsChallengeNameAndCredential() = runBlocking {

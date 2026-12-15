@@ -12,7 +12,10 @@ internal fun TvSignIn(origin: String, busy: Boolean, error: String?, local: (() 
     backChanged: ((() -> Unit)?) -> Unit, initialStep: TvSignInStep = TvSignInStep.Welcome, pairing: TvPairingSession? = null,
     remotePairing: org.viptv.app.connection.DevicePairingDisplay? = null, startPairing: ((String) -> Unit)? = null,
     cancelPairing: () -> Unit = {}, retry: (() -> Unit)? = null,
-    registerNative: ((String, String, String, String) -> Unit)? = null, registrationEnabled: Boolean = true) {
+    registerNative: ((String, String, String, String) -> Unit)? = null, registrationEnabled: Boolean = true,
+    errorCode: String? = null) {
+    val shownError = signInErrorFor(error, errorCode, television = true, passkeys = false)
+    val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = true)
     var step by remember { mutableStateOf(initialStep) }
     var server by remember(origin) { mutableStateOf(origin) }
     val back = {
@@ -29,11 +32,12 @@ internal fun TvSignIn(origin: String, busy: Boolean, error: String?, local: (() 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         when (step) {
-            TvSignInStep.Welcome -> TvWelcome(scale, { step = TvSignInStep.Choice }, local, error, retry)
+            TvSignInStep.Welcome -> TvWelcome(scale, { step = TvSignInStep.Choice }, local, shownError, retry)
             TvSignInStep.Choice -> TvSignInChoice(scale, local, canCreateAccount = registrationEnabled) { step = it }
-            TvSignInStep.Password -> TvPasswordPanel(server, busy, error, scale, connect, serverChanged = { server = it })
+            TvSignInStep.Password -> TvPasswordPanel(server, busy, shownError, scale, connect, serverChanged = { server = it },
+                usePhone = { step = TvSignInStep.Phone }.takeIf { passkeyOnly })
             TvSignInStep.Phone, TvSignInStep.Browser -> if (startPairing == null) TvPairingSignIn(scale, pairing)
-                else TvRemotePairing(server, remotePairing, busy, error, scale, { server = it }, startPairing, cancelPairing, back)
+                else TvRemotePairing(server, remotePairing, busy, shownError.takeUnless { passkeyOnly }, scale, { server = it }, startPairing, cancelPairing, back)
             TvSignInStep.CreateChoice -> TvCreateAccountChoice(scale,
                 usePhone = { step = TvSignInStep.CreatePhone },
                 useRemote = { step = TvSignInStep.CreateRemote })

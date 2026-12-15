@@ -11,14 +11,14 @@ internal data class PairingCode(val origin: String, val secret: String) {
 fun ApplicationController.cancelDevicePairing() {
     pairingGeneration++; pairingJob?.cancel(); pairingJob = null
     if (mutable.value.screen == Screen.Connect)
-        updateState { next -> next.copy(devicePairing = null, busy = false, error = null) }
+        updateState { next -> next.copy(devicePairing = null, busy = false, error = null, errorCode = null) }
 }
 
 fun ApplicationController.startDevicePairing(origin: String) {
     cancelDevicePairing()
     this.generation++; job?.cancel()
     val generation = pairingGeneration
-    updateState { next -> next.copy(busy = true, error = null) }
+    updateState { next -> next.copy(busy = true, error = null, errorCode = null) }
     pairingJob = scope.launch {
         var candidate: RemoteConnection? = null
         var adopted = false
@@ -49,13 +49,13 @@ fun ApplicationController.startDevicePairing(origin: String) {
                 }
             }
         } catch (_: TimeoutCancellationException) {
-            if (active()) updateState { next -> next.copy(error = DEVICE_PAIRING_EXPIRED_MESSAGE) }
+            if (active()) updateState { next -> next.copy(error = DEVICE_PAIRING_EXPIRED_MESSAGE, errorCode = null) }
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
             if (active()) updateState { next -> next.copy(error = when (error) {
                 is RemoteFailure, is DevicePairingEnded -> error.message
                 else -> "Could not reach your server. Check the address and try again."
-            }) }
+            }, errorCode = (error as? RemoteFailure)?.code) }
         } finally {
             if (!adopted) candidate?.close()
             if (active()) updateState { next -> next.copy(devicePairing = null, busy = false) }

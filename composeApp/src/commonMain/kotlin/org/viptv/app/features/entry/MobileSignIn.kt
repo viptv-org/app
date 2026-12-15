@@ -28,7 +28,10 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
     startPairing: ((String) -> Unit)? = null, cancelPairing: () -> Unit = {}, backChanged: ((() -> Unit)?) -> Unit = {},
     retry: (() -> Unit)? = null, openRegister: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
     registerNative: ((String, String, String, String) -> Unit)? = null,
+    errorCode: String? = null,
 ) {
+    val shownError = signInErrorFor(error, errorCode, television = false, passkeys = false)
+    val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
     var step by remember { mutableStateOf(SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
     var accountEntryServer by remember { mutableStateOf(false) }
@@ -46,7 +49,7 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 Text("Sign in to VIPTV", color = Palette.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
                 Text("Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 15.sp, lineHeight = 22.sp)
-                error?.let {
+                shownError?.let {
                     Spacer(Modifier.height(12.dp))
                     Text(it, color = Palette.danger, fontSize = 15.sp, lineHeight = 20.sp)
                 }
@@ -65,7 +68,8 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 }
                 if (local != null) MobileSignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", local)
             }
-            SignInStep.Password -> MobilePasswordPanel(server, busy, error, connect, serverChanged = { server = it })
+            SignInStep.Password -> MobilePasswordPanel(server, busy, shownError, connect, serverChanged = { server = it },
+                allSignInOptions = back.takeIf { passkeyOnly })
             SignInStep.Account -> {
                 Spacer(Modifier.height(12.dp))
                 Text(CREATE_ACCOUNT_HEADING, color = Palette.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
@@ -75,7 +79,7 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 TextButton(back, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
             }
             SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
-                NativeDevicePairing(server, pairing, busy, error, true, step == SignInStep.Browser,
+                NativeDevicePairing(server, pairing, busy, shownError.takeUnless { passkeyOnly }, true, step == SignInStep.Browser,
                     { server = it }, startPairing, cancelPairing, back)
                 else MobileSignInUnavailable(step, { step = SignInStep.Password })
         }

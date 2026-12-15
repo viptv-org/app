@@ -49,7 +49,10 @@ internal fun DesktopSignIn(
     backChanged: ((() -> Unit)?) -> Unit = {},
     retry: (() -> Unit)? = null, openRegister: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
     registerNative: ((String, String, String, String) -> Unit)? = null,
+    errorCode: String? = null,
 ) {
+    val shownError = signInErrorFor(error, errorCode, television = false, passkeys = false)
+    val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
     var step by remember { mutableStateOf(SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
     var accountEntryServer by remember { mutableStateOf(false) }
@@ -74,7 +77,7 @@ internal fun DesktopSignIn(
                             Text("Sign in to VIPTV", color = Palette.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(9.dp))
                             Text("Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 14.sp)
-                            error?.let {
+                            shownError?.let {
                                 Spacer(Modifier.height(12.dp))
                                 Text(it, color = Palette.danger, fontSize = 14.sp, lineHeight = 20.sp)
                             }
@@ -90,10 +93,10 @@ internal fun DesktopSignIn(
                             }
                             if (local != null) SignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", last = true, activate = local)
                         }
-                        SignInStep.Password -> DesktopPasswordPanel(server, busy, error, back,
-                            connect, serverChanged = { server = it })
+                        SignInStep.Password -> DesktopPasswordPanel(server, busy, shownError, back,
+                            connect, serverChanged = { server = it }, allSignInOptions = back.takeIf { passkeyOnly })
                         SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
-                            NativeDevicePairing(server, pairing, busy, error, false, step == SignInStep.Browser,
+                            NativeDevicePairing(server, pairing, busy, shownError.takeUnless { passkeyOnly }, false, step == SignInStep.Browser,
                                 { server = it }, startPairing, cancelPairing, back)
                             else SignInPanel(480.dp) {
                                 Text("Device sign-in requires a server connection.", color = Palette.secondary)

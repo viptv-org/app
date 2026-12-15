@@ -43,14 +43,16 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val watchOnTvState = LocalWatchOnTv.current ?: rememberWatchOnTvState()
     val leave = { if (state.localMode) controller.leaveLocal() else controller.signOut() }
     val remote = controller.connection.takeUnless { state.localMode }
-    val passwordPage: (@Composable (() -> Unit) -> Unit)? = remote?.let { connection ->
-        { back -> ChangePasswordScreen(connection, back, changed = { controller.passwordChanged() }, compact = compact) } }
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val accountScope = rememberCoroutineScope()
     val confirmations = remember(remote) { AccountConfirmations() }
     val passkeyModel = remember(remote, passkeyAuthenticator) { remote?.let { connection ->
         PasskeySettingsModel(org.viptv.app.connection.RemotePasskeyAccount(connection), passkeyAuthenticator, accountScope, confirmations,
             announce = { notice -> controller.showNotice(notice); controller.refreshAccountAccess() }) } }
+    val accountIdentity = state.accountIdentity ?: state.accountDevices?.account
+    val passkeyOnly = passkeyModel?.security?.let { !it.passwordLogin } ?: (accountIdentity?.security?.passwordLogin == false)
+    val passwordPage: (@Composable (() -> Unit) -> Unit)? = remote?.takeUnless { passkeyOnly }?.let { connection ->
+        { back -> ChangePasswordScreen(connection, back, changed = { controller.passwordChanged() }, compact = compact) } }
     val accountActions = remember(remote, passkeyAuthenticator) { remote?.let { connection -> AccountSecurityActions(
         saveName = { connection.updateAccount(name = it) },
         saveUsername = { connection.updateAccount(username = it) },
@@ -60,7 +62,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         nameSaved = { controller.accountChanged(it, displayNameSavedNotice) },
         usernameSaved = { controller.accountChanged(it, usernameChangedNotice(it.username)) },
         recoveryCodeMade = controller::showNewRecoveryCode,
-        changePassword = { controller.showSettingsPage(SettingsPage("Password")) },
+        changePassword = {
+            val currentlyPasskeyOnly = passkeyModel?.security?.let { !it.passwordLogin }
+                ?: ((controller.state.value.accountIdentity ?: controller.state.value.accountDevices?.account)?.security?.passwordLogin == false)
+            if (!currentlyPasskeyOnly) controller.showSettingsPage(SettingsPage("Password"))
+        },
         passkeyStepUp = passkeyAuthenticator.takeIf { it.available }?.let { authenticator ->
             suspend { org.viptv.app.connection.RemotePasskeyAccount(connection).stepUpWithPasskey(authenticator) } },
         openPasskeys = { controller.showSettingsPage(SettingsPage(passkeysSection)) }) } }
