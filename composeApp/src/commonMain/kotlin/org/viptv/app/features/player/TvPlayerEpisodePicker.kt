@@ -1,5 +1,6 @@
 package org.viptv.app.features.player
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import org.viptv.app.components.requestPlacedFocus
 import androidx.compose.foundation.background
@@ -23,7 +24,7 @@ import org.viptv.engine.wire.Card
 internal fun TvPlayerEpisodePicker(episodes: List<Card>, scale: Float, current: Card?, choose: (Card) -> Unit, close: () -> Unit) {
     val initial = remember { FocusRequester() }
     val currentIndex = episodes.indexOfFirst { current != null && it.provider_id == current.provider_id && it.identity.id == current.identity.id }
-    val list = rememberLazyListState()
+    val list = rememberPageListState()
     org.viptv.app.components.InputPopup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(min = 540.dp * scale).background(Color(0xFF191818))

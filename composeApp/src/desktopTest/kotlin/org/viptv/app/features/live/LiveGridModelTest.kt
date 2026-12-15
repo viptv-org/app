@@ -33,13 +33,13 @@ class LiveGridModelTest {
     }
 
     @Test fun theRangeReachesTheFurthestProgrammeEndInWholeHalfHours() {
-        assertEquals(90, liveGridLimit(listOf(emptyList(), listOf(show("A", 0, 30)))))
+        assertEquals(150, liveGridLimit(listOf(emptyList(), listOf(show("A", 0, 30)))))
         assertEquals(180, liveGridLimit(listOf(listOf(show("PWHL", 30, 160)))))
     }
 
     @Test fun aSliverAtTheWindowEdgeGivesWayToItsNeighbour() {
         val blocks = liveGridBlocks(listOf(show("A", 0, 31), show("B", 31, 120)), 0, 120)
-        assertEquals(listOf(Triple("B", 30, 120)), liveGridCells(blocks, 30).map { Triple((it.block as LiveGridProgramme).program.title, it.begin, it.end) })
+        assertEquals(listOf(Triple("B", 30, 180)), liveGridCells(blocks, 30).map { Triple((it.block as LiveGridProgramme).program.title, it.begin, it.end) })
     }
 
     @Test fun rightAndLeftMoveBetweenBlocksAndScrollTheWindow() {
@@ -56,9 +56,9 @@ class LiveGridModelTest {
     }
 
     @Test fun rightScrollsUntilTheNextBlockIsReadable() {
-        val blocks = liveGridBlocks(listOf(show("Long", 0, 89), show("Next", 89, 150)), 0, 150)
-        val focus = LiveGridFocus(minute = 10).right(blocks, 150)
-        assertEquals(30, focus.window); assertEquals(89, focus.minute)
+        val blocks = liveGridBlocks(listOf(show("Long", 0, 149), show("Next", 149, 210)), 0, 210)
+        val focus = LiveGridFocus(minute = 10).right(blocks, 210)
+        assertEquals(30, focus.window); assertEquals(149, focus.minute)
     }
 
     @Test fun upAndDownKeepTheFocusedTime() {

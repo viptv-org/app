@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.components.CrashReportNotice
@@ -50,7 +49,10 @@ class TvCrashNoticeFocusTest {
             }
             LaunchedEffect(Unit) { primary.requestFocus() }
         } }
-        suspend fun settle(frames: Int = 100) { repeat(frames) { scene.render(frame++ * 16_666_667L).close(); delay(12) } }
+        suspend fun settle(frames: Int = 100) {
+            repeat(frames) { scene.render(frame++ * 16_666_667L).close() }
+            frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
+        }
         fun focusedTag() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
             .firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.config?.getOrNull(SemanticsProperties.TestTag)
         fun press(key: Key) {

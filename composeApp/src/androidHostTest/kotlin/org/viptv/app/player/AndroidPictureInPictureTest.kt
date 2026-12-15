@@ -45,6 +45,37 @@ class AndroidPictureInPictureTest {
         assertEquals(Rational(16, 9), clampPipAspectRatio(1920, 1080))
     }
 
+    class ThreeActionActivity : ComponentActivity() { override fun getMaxNumPictureInPictureActions() = 3 }
+    class FourActionActivity : ComponentActivity() { override fun getMaxNumPictureInPictureActions() = 4 }
+
+    private fun actionsThroughTheCredits(activity: ComponentActivity): List<List<PictureInPictureAction>> {
+        val offer = {}
+        return try {
+            PictureInPictureWindow.offerNext(offer, upNext = false)
+            val before = AndroidPictureInPicture.windowActions(activity, seekable = true)
+            PictureInPictureWindow.offerNext(offer, upNext = true)
+            val credits = AndroidPictureInPicture.windowActions(activity, seekable = true)
+            PictureInPictureWindow.offerNext(offer, upNext = false)
+            val after = AndroidPictureInPicture.windowActions(activity, seekable = true)
+            listOf(before, credits, after)
+        } finally { PictureInPictureWindow.withdrawNext(offer) }
+    }
+
+    @Test fun aThreeActionDeviceTradesForwardForNextWhileTheCreditsRun() {
+        val activity = Robolectric.buildActivity(ThreeActionActivity::class.java).setup().get()
+        assertEquals(listOf(
+            listOf(PictureInPictureAction.Back, PictureInPictureAction.Toggle, PictureInPictureAction.Forward),
+            listOf(PictureInPictureAction.Back, PictureInPictureAction.Toggle, PictureInPictureAction.Next),
+            listOf(PictureInPictureAction.Back, PictureInPictureAction.Toggle, PictureInPictureAction.Forward),
+        ), actionsThroughTheCredits(activity))
+    }
+
+    @Test fun aFourActionDeviceKeepsAllFourThroughTheCredits() {
+        val activity = Robolectric.buildActivity(FourActionActivity::class.java).setup().get()
+        val all = listOf(PictureInPictureAction.Back, PictureInPictureAction.Toggle, PictureInPictureAction.Forward, PictureInPictureAction.Next)
+        assertEquals(listOf(all, all, all), actionsThroughTheCredits(activity))
+    }
+
     @Test fun theWindowsNextActionPlaysTheOfferedEpisodeUntilItIsWithdrawn() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val store = object : RemoteSessionStore {

@@ -1,3 +1,5 @@
 package org.viptv.app.connection
 
-internal actual fun deviceDisplayName(): String = "VIPTV Web"
+import kotlinx.browser.window
+
+internal actual fun deviceDisplayName(): String = browserDeviceName(runCatching { window.navigator.userAgent }.getOrDefault(""))

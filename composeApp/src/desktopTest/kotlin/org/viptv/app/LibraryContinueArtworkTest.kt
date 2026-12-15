@@ -13,7 +13,6 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -32,6 +31,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.imageio.ImageIO
 import kotlin.test.*
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class LibraryContinueArtworkTest {
@@ -40,7 +41,9 @@ class LibraryContinueArtworkTest {
     @Test fun myListRequestsAndDrawsEachCardsPoster() = runBlocking {
         withFakeArtwork { art ->
             val cards = (1..4).map { art.card("Saved $it", poster = art.url("poster-$it"), landscape = null) }
-            val shot = render { LibraryScreen(cards, available = true, television = false, open = {}, history = {}, home = {}) }
+            val shot = render("every poster requested and drawn", until = { shown -> (1..4).all { art.paths.containsKey("/poster-$it.png") } && shown.count(PosterInk) > 300 }) {
+                LibraryScreen(cards, available = true, television = false, open = {}, history = {}, home = {})
+            }
             for (index in 1..4) {
                 assertTrue(art.paths.containsKey("/poster-$index.png"), "My List asked for card $index's poster: ${art.paths.keys}")
             }
@@ -54,7 +57,7 @@ class LibraryContinueArtworkTest {
                 art.card("Has a still", poster = art.url("poster-still"), landscape = art.url("still")),
                 art.card("Poster only", poster = art.url("poster-only"), landscape = null),
             )
-            val shot = render {
+            val shot = render("the still and the poster drawn", until = { it.count(StillInk) > 300 && it.count(PosterInk) > 300 }) {
                 ContinueWatchingSegment(ContinueWatchingPage(cards, loaded = true), play = {}, open = {},
                     more = null, retry = {}, home = {})
             }
@@ -68,7 +71,7 @@ class LibraryContinueArtworkTest {
     @Test fun aPosterThatFailsOnceIsRetriedAndThenDrawn() = runBlocking {
         withFakeArtwork(failFirst = 1) { art ->
             val cards = listOf(art.card("Retried", poster = art.url("poster-retry"), landscape = null))
-            val shot = render(frames = 260, until = { it.count(PosterInk) > 300 }) {
+            val shot = render("the retried poster drawn", until = { it.count(PosterInk) > 300 }) {
                 LibraryScreen(cards, available = true, television = false, open = {}, history = {}, home = {})
             }
             assertTrue((art.paths["/poster-retry.png"] ?: 0) > 1, "a failed poster is asked again: ${art.paths}")
@@ -79,7 +82,9 @@ class LibraryContinueArtworkTest {
     @Test fun aPosterThatKeepsFailingSettlesOnTheNoArtTile() = runBlocking {
         withFakeArtwork(failFirst = 99) { art ->
             val cards = listOf(art.card("Broken", poster = art.url("poster-broken"), landscape = null))
-            val shot = render(frames = 320) { LibraryScreen(cards, available = true, television = false, open = {}, history = {}, home = {}) }
+            val shot = render("every poster attempt", until = { (art.paths["/poster-broken.png"] ?: 0) >= ART_ATTEMPTS + 1 }, hold = 2.seconds) {
+                LibraryScreen(cards, available = true, television = false, open = {}, history = {}, home = {})
+            }
             assertEquals(ART_ATTEMPTS + 1, art.paths["/poster-broken.png"] ?: 0, "one request and $ART_ATTEMPTS retries: ${art.paths}")
             assertEquals(0, shot.count(PosterInk), "a poster that never loads leaves the no-art tile")
         }
@@ -88,7 +93,7 @@ class LibraryContinueArtworkTest {
     @Test fun aMissingStillInContinueWatchingIsAskedOnceAndKeepsItsNoArtTile() = runBlocking {
         withFakeArtwork(failFirst = 99, failStatus = 404) { art ->
             val cards = listOf(art.card("Missing still", poster = null, landscape = art.url("still-missing")))
-            val shot = render(frames = 200) {
+            val shot = render("the still request", until = { (art.paths["/still-missing.png"] ?: 0) >= 1 }, hold = 2.seconds) {
                 ContinueWatchingSegment(ContinueWatchingPage(cards, loaded = true), play = {}, open = {},
                     more = null, retry = {}, home = {})
             }
@@ -130,7 +135,7 @@ class LibraryContinueArtworkTest {
         try { block(art) } finally { server.stop(0) }
     }
 
-    private suspend fun render(frames: Int = 120, until: (Shown) -> Boolean = { false }, content: @Composable () -> Unit): Shown {
+    private suspend fun render(what: String, until: (Shown) -> Boolean, hold: Duration = Duration.ZERO, content: @Composable () -> Unit): Shown {
         val context = PlatformContext.INSTANCE
         val previous: ImageLoader? = runCatching { SingletonImageLoader.get(context) }.getOrNull()
         val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
@@ -142,14 +147,17 @@ class LibraryContinueArtworkTest {
             }
         }
         try {
-            var shown: Shown? = null
-            for (frame in 0 until frames) {
-                val shot = scene.render(frame * 16_666_667L).use { image -> Shown(Bitmap.makeFromImage(image)) }
-                shown = shot
-                if (until(shot)) break
-                delay(25)
+            var frame = 0L
+            lateinit var shown: Shown
+            awaitState(what = what) {
+                shown = scene.render(frame++ * FRAME_NANOS).use { image -> Shown(Bitmap.makeFromImage(image)) }
+                until(shown)
             }
-            return assertNotNull(shown)
+            if (hold > Duration.ZERO) {
+                frame = scene.renderFor(hold, from = frame)
+                shown = scene.render(frame * FRAME_NANOS).use { image -> Shown(Bitmap.makeFromImage(image)) }
+            }
+            return shown
         } finally {
             scene.close()
             runCatching { SingletonImageLoader.get(context).shutdown() }

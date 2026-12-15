@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -64,7 +63,8 @@ class DetailsOpensAtTopTest {
         } }
         fun arrive() { busy = false; detail = this@DetailsOpensAtTopTest.detail }
         suspend fun settle() {
-            repeat(3) { repeat(10) { scene.render(frame++ * 16_666_667L).close(); yield() }; delay(150) }
+            repeat(10) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            frame = scene.awaitRender(from = frame, what = "an idle composition") { !scene.hasInvalidations() }
         }
         fun exact(text: String) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
             .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }

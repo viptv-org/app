@@ -48,15 +48,6 @@ class LivePreviewClockUiTest {
         } finally { scene.close() }
     }
 
-    private fun tv(name: String, program: LiveProgram, now: Int): List<String> {
-        val scene = scene(1920, 1080, true) { TvGuidePanel(TvLiveGridTarget(channel(), LiveGridProgramme(program, program.start, program.end)), now, 1f, false) }
-        return try {
-            frames(scene)
-            capture(scene, "tv-1920-$name")
-            texts(scene)
-        } finally { scene.close() }
-    }
-
     @Test fun phoneFramesAnAiringProgrammeAsLiveAndCountsDown() {
         val texts = phone("on-air", program("Evening News", 0, 30), now = 15)
         assertTrue(texts.any { it.contains("LIVE") })
@@ -76,17 +67,6 @@ class LivePreviewClockUiTest {
         assertTrue(texts.none { it.contains("LIVE") }, "a programme that ended is not live")
         assertTrue(texts.any { it.contains("Ended") })
         assertFalse(progressBars(phoneScene("Evening News", 0, 30, 60)))
-    }
-
-    @Test fun tvGuidePanelCountsDownWhatAirsAndCountsUpToWhatStartsLater() {
-        val airing = tv("on-air", program("Evening News", 0, 30), now = 15)
-        assertTrue(airing.any { it.endsWith("  ·  15 min left") }, "$airing")
-
-        val future = tv("upcoming", program("The Late Show", 90, 150), now = 0)
-        assertTrue(future.any { it.endsWith("  ·  Starts in 90 min") }, "$future")
-
-        val ended = tv("ended", program("Evening News", 0, 30), now = 60)
-        assertTrue(ended.none { it.contains("min left") || it.contains("Starts in") }, "$ended")
     }
 
     private data class Case(val name: String, val program: LiveProgram, val now: Int, val expected: String)

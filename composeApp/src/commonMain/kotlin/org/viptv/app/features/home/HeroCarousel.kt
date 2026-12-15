@@ -4,7 +4,9 @@ import androidx.compose.runtime.*
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import coil3.request.transformations
+import org.viptv.app.images.ImagePriority
+import org.viptv.app.images.logoRequest
+import org.viptv.app.images.priority
 import kotlinx.coroutines.*
 import org.viptv.engine.wire.Card
 
@@ -81,12 +83,10 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
         if (enabled && ready && cards.size > 1) {
             val next = cards[(active + 1) % cards.size]
             withTimeoutOrNull(6000) { coroutineScope {
-                listOfNotNull((next.landscape ?: next.poster)?.let { it to (1920 to 1080) }, next.logo?.let { it to (420 to 160) })
-                    .map { (url, size) -> async {
-                        val request = ImageRequest.Builder(context).data(url).size(size.first, size.second)
-                        if (url == next.logo) request.transformations(org.viptv.app.images.TrimLogo)
-                        SingletonImageLoader.get(context).execute(request.build())
-                    } }.awaitAll()
+                listOfNotNull(
+                    (next.landscape ?: next.poster)?.let { ImageRequest.Builder(context).data(it).size(1920, 1080).priority(ImagePriority.Prefetch).build() },
+                    next.logo?.let { logoRequest(context, it, ImagePriority.Prefetch) },
+                ).map { request -> async { SingletonImageLoader.get(context).execute(request) } }.awaitAll()
             } }
         }
     }

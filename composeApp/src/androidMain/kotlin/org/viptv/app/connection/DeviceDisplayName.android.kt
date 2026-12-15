@@ -1,6 +1,6 @@
 package org.viptv.app.connection
 
-internal actual fun deviceDisplayName(): String = android.os.Build.MODEL.orEmpty()
-    .filterNot(Char::isISOControl).trim().take(24).let { model ->
-        if (model.isEmpty()) "VIPTV for Android" else "VIPTV · $model"
-    }
+import android.os.Build
+
+internal actual fun deviceDisplayName(): String =
+    androidDeviceName(ViptvClientIdentity.platform == ClientPlatform.AndroidTv, Build.MANUFACTURER.orEmpty(), Build.MODEL.orEmpty())

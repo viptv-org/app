@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -128,7 +129,7 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
     val tiles = remember { List(layout.pageSize) { FocusRequester() } }
     val previous = remember { FocusRequester() }
     val next = remember { FocusRequester() }
-    val chipList = rememberLazyListState()
+    val chipList = rememberPageListState()
     val wraps = layout == AvatarPickerLayout.Desktop
     val density = LocalDensity.current
     val chipScrollInsetPx = with(density) { (metrics.chip * 1.1f).roundToPx() }

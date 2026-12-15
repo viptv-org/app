@@ -29,9 +29,7 @@ class HomeRowPagingTest {
                 QueryValue("type", listOf("movie")), QueryValue("catalog", listOf("popular")))))),
         complete = true)
 
-    private suspend fun await(what: String, predicate: () -> Boolean) {
-        withTimeout(5_000) { while (!predicate()) delay(10) }
-    }
+    private suspend fun await(what: String, predicate: () -> Boolean) = awaitState(what = what, condition = predicate)
 
     private fun rowCards(controller: ApplicationController) = controller.state.value.home!!.rows.first().cards
     private fun rowCursor(controller: ApplicationController) = controller.state.value.home!!.rows.first().next_cursor

@@ -23,7 +23,6 @@ import org.viptv.engine.wire.*
 import org.junit.Rule
 import kotlin.test.*
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
@@ -66,11 +65,12 @@ class TvHomeUpNavigationTest {
             }
         } }
         fun render(n: Int = 6) = repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n) }
-        suspend fun settle() { repeat(4) { render(10); delay(20) } }
+        suspend fun settle(what: String, condition: () -> Boolean) { repeat(4) { render(10) }; frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         fun title(name: String) = nodes(scene).firstOrNull { text(it) == name }
+        fun focusedText() = focused(scene)?.let(::text)
         try {
-            settle()
-            assertTrue(focusCard(scene, "Card A2")); settle()
+            settle("Card A2 on screen") { nodes(scene).any { text(it).contains("Card A2") } }
+            assertTrue(focusCard(scene, "Card A2")); settle("focus on Card A2") { focusedText()?.contains("Card A2") == true }
             fun cardHeight() = (nodes(scene).firstOrNull { text(it).contains("Card A1") } ?: error("Card A1 is not composed")).boundsInRoot.height
             val resting = cardHeight()
             System.getenv("VIPTV_CLIP_CAPTURE")?.let { dir ->
@@ -97,20 +97,26 @@ class TvHomeUpNavigationTest {
             }
         } }
         fun render(n: Int = 6) = repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n) }
-        suspend fun settle() { repeat(4) { render(10); delay(20) } }
+        suspend fun settle(what: String, condition: () -> Boolean) { repeat(4) { render(10) }; frame = scene.awaitRender(from = frame, what = what, condition = condition) }
+        fun focusedText() = focused(scene)?.let(::text)
+        suspend fun move(key: Key, leavesFocus: Boolean = false) {
+            val before = focusedText()
+            press(scene, key)
+            settle("focus to move from '$before'") { focusedText() != before && (leavesFocus || focusedText() != null) }
+        }
         try {
-            settle()
-            assertTrue(focusCard(scene, "Card A2"), "Card A2 must be focusable"); settle()
-            press(scene, Key.DirectionDown); settle(); press(scene, Key.DirectionDown); settle()
+            settle("Card A2 on screen") { nodes(scene).any { text(it).contains("Card A2") } }
+            assertTrue(focusCard(scene, "Card A2"), "Card A2 must be focusable"); settle("focus on Card A2") { focusedText()?.contains("Card A2") == true }
+            move(Key.DirectionDown); move(Key.DirectionDown)
             val lower = focused(scene) ?: error("Down twice left nothing focused")
             assertTrue(text(lower).contains("Card C"), "Down twice from row A must reach row C, got '${text(lower)}'")
-            press(scene, Key.DirectionUp); settle()
+            move(Key.DirectionUp)
             val above = focused(scene) ?: error("Up from row C left nothing focused")
             assertTrue(text(above).contains("Card B"), "Up from row C must focus row B, got '${text(above)}'")
-            press(scene, Key.DirectionUp); settle()
+            move(Key.DirectionUp)
             val first = focused(scene) ?: error("Up from row B left nothing focused")
             assertTrue(text(first).contains("Card A"), "Up from row B must focus row A, got '${text(first)}'")
-            press(scene, Key.DirectionUp); settle()
+            move(Key.DirectionUp, leavesFocus = true)
             val top = focused(scene)
             assertFalse(top != null && text(top).startsWith("Card "), "Up from the first row returns to the billboard, got '${top?.let(::text)}'")
         } finally { scene.close() }

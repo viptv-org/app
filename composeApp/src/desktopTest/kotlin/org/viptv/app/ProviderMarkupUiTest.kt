@@ -25,9 +25,6 @@ import org.viptv.app.features.home.TvHeroSummary
 import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LivePreview
 import org.viptv.app.features.live.LiveProgram
-import org.viptv.app.features.live.TvGuidePanel
-import org.viptv.app.features.live.TvLiveGridTarget
-import org.viptv.app.features.live.LiveGridProgramme
 import org.viptv.app.features.player.TvNextEpisode
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -66,7 +63,6 @@ class ProviderMarkupUiTest {
         Surface("LivePreview", 1200, 800, false) {
             LivePreview(channel, program, 30, phone = false, watch = {}, favourite = null)
         },
-        Surface("TvGuidePanel", 1920, 1080, true) { TvGuidePanel(TvLiveGridTarget(channel, LiveGridProgramme(program, program.start, program.end)), 30, 1f, false) },
         Surface("TvCalendarPreview", 1920, 1080, true) {
             TvCalendarPreview(entry, action = null, scale = 1f, requester = requester, left = null, up = focus, open = {}, watch = {})
         },

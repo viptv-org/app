@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import org.viptv.app.images.priority
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -181,6 +182,13 @@ private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, p
     val posterOnly = landscape == null && poster != null
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = maxWidth < 480.dp
+        val heroHeight = maxOf(260.dp, maxWidth * (8.2f / 16f))
+        val context = coil3.compose.LocalPlatformContext.current
+        val (widthPx, heightPx) = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.roundToPx() to heroHeight.roundToPx() }
+        val heroRequest = remember(context, landscape, widthPx, heightPx) {
+            coil3.request.ImageRequest.Builder(context).data(org.viptv.app.images.sizedArtwork(landscape, widthPx, heightPx))
+                .priority(org.viptv.app.images.ImagePriority.Hero).build()
+        }
         val heroContent: @Composable (Modifier) -> Unit = { contentModifier ->
             Column(contentModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TitleLogo(card.logo, card.title, logoModifier = Modifier.widthIn(max = 340.dp).fillMaxWidth().height(96.dp)) {
@@ -214,8 +222,8 @@ private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, p
             }
         }
         when {
-            landscape != null -> Box(Modifier.fillMaxWidth().heightIn(min = maxOf(260.dp, maxWidth * (8.2f / 16f)))) {
-                AsyncImage(landscape, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            landscape != null -> Box(Modifier.fillMaxWidth().heightIn(min = heroHeight)) {
+                AsyncImage(heroRequest, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 Box(Modifier.matchParentSize().background(Scrim.webDetailHero))
                 heroContent(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, top = 64.dp, bottom = 24.dp))
             }

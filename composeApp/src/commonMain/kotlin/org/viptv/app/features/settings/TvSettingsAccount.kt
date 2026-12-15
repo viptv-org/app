@@ -49,7 +49,7 @@ internal fun TvSettingsAccount(local: Boolean, info: TvAccountInfo?, scale: Floa
             Text(tvAccountSecurityNote, Modifier.padding(horizontal = 28.dp * scale, vertical = 8.dp * scale),
                 fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary)
             if (openDevicesOrDashboard != null) TvSettingsRow("Devices & sessions", scale = scale,
-                value = info.devices?.let { "$it devices" } ?: if (openDevices != null) "Read only" else "Manage on the web",
+                value = info.devices?.let { "$it devices" } ?: if (openDevices != null) null else "Manage on the web",
                 requester = if (devicesFirst) initial else null, left = sidebar, activate = openDevicesOrDashboard)
         } else {
             Text(if (busy) "Loading account information…" else "Account information is unavailable.",

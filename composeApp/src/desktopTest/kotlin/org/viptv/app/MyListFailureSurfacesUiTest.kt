@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -97,10 +96,9 @@ class MyListFailureSurfacesUiTest {
             }
         }
 
-        suspend fun settle() {
+        suspend fun settle(what: String, condition: () -> Boolean) {
             repeat(12) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 12); yield() }
-            delay(200)
-            repeat(12) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, 12); yield() }
+            frame = scene.awaitRender(from = frame, what = "$name: $what", condition = condition)
         }
 
         fun nodes(merged: Boolean = true): List<SemanticsNode> =
@@ -151,7 +149,7 @@ class MyListFailureSurfacesUiTest {
 
     @Test fun everyLayoutSpinsTheHeroControlWhileTheWriteRuns() = onEdt {
         for (layout in layouts) home(layout, feedback(heroTarget, pending = true)).use { page ->
-            page.settle()
+            page.settle("the hero's spinning control") { page.spinning() }
             assertTrue(page.spinning(), "${layout.name}: the hero's My List control spins while the write runs")
             assertTrue(page.failureLines().isEmpty(), "${layout.name}: no failure line while the write runs")
         }
@@ -161,7 +159,7 @@ class MyListFailureSurfacesUiTest {
         for (layout in layouts) {
             retried = null
             home(layout, feedback(heroTarget)).use { page ->
-                page.settle()
+                page.settle("a failure line") { page.failureLines().isNotEmpty() }
                 assertEquals(1, page.failureLines().size,
                     "${layout.name}: one failure line under the hero's save control: " + page.nodes(merged = false).map { page.label(it) })
                 page.capture("home-hero")
@@ -177,7 +175,7 @@ class MyListFailureSurfacesUiTest {
             retried = null
             // A TV window tall enough to show the first shelf's captions, where the card's line sits.
             home(if (layout.television) layout.copy(height = 1440) else layout, feedback(cardTarget)).use { page ->
-                page.settle()
+                page.settle("a failure line") { page.failureLines().isNotEmpty() }
                 val lines = page.failureLines()
                 assertEquals(1, lines.size, "${layout.name}: one failure line, on the card that failed: " + page.nodes(merged = false).map { page.label(it) })
                 assertTrue(page.nodes(merged = false).none { message in page.texts(it) && "Another title" in page.texts(it) },
@@ -196,7 +194,7 @@ class MyListFailureSurfacesUiTest {
         for (layout in layouts) {
             retried = null
             cardGrid(layout, feedback(cardTarget)).use { page ->
-                page.settle()
+                page.settle("a failure line") { page.failureLines().isNotEmpty() }
                 assertEquals(1, page.failureLines().size, "${layout.name}: one failure line in the grid: " + page.nodes(merged = false).map { page.label(it) })
                 page.capture("grid")
                 if (!layout.television) {
@@ -211,7 +209,7 @@ class MyListFailureSurfacesUiTest {
         for (layout in layouts) {
             retried = null
             titleMenu(layout, feedback(cardTarget)).use { page ->
-                page.settle()
+                page.settle("a failure line") { page.failureLines().isNotEmpty() }
                 assertEquals(1, page.failureLines().size, "${layout.name}: one failure line in the title menu: " + page.nodes(merged = false).map { page.label(it) })
                 assertEquals(true, page.nodes().any { it.config.contains(SemanticsActions.OnClick) && CANCEL_LABEL in page.label(it) },
                     "${layout.name}: the menu is still the title menu")

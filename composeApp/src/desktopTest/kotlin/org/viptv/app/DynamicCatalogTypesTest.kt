@@ -423,7 +423,7 @@ class DynamicCatalogTypesTest {
 
             controller.local = local
             controller.accept(local.bootstrap("default"))
-            withTimeout(5_000) { while (controller.state.value.discoveryMediaTypes == null) delay(10) }
+            awaitState { controller.state.value.discoveryMediaTypes != null }
             assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
             assertTrue(controller.state.value.animeAvailable)
 

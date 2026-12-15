@@ -25,7 +25,7 @@ class MpvNativeTest {
                     assertNotNull(session.handle)
                 } finally {
                     session.closeAfterRenderer()
-                    withTimeout(5_000) { session.closed.await() }
+                    withTimeout(WAIT_TIMEOUT) { session.closed.await() }
                 }
             } finally {
                 original?.let { MpvLocale.setNumericLocale(it) }
@@ -44,7 +44,7 @@ class MpvNativeTest {
                     assertEquals(headers.map { (k, v) -> "$k: $v" }, mpvNode(node).jsonArray.map { it.jsonPrimitive.content })
                 } finally { session.api.mpv_free_node_contents(node) }
             }
-        } finally { session.closeAfterRenderer(); withTimeout(5_000) { session.closed.await() } }
+        } finally { session.closeAfterRenderer(); withTimeout(WAIT_TIMEOUT) { session.closed.await() } }
     }
 
     @Test fun thePackagedRuntimeProvidesTheHdrToneMapChain() = runBlocking {
@@ -56,7 +56,7 @@ class MpvNativeTest {
             }
             assertTrue(applied?.contains("zscale=t=linear:npl=100") == true, "$applied")
             assertTrue(applied?.contains("tonemap=tonemap=mobius") == true, "$applied")
-        } finally { session.closeAfterRenderer(); withTimeout(5_000) { session.closed.await() } }
+        } finally { session.closeAfterRenderer(); withTimeout(WAIT_TIMEOUT) { session.closed.await() } }
     }
 
     @Test fun rejectHeaderFramingAndNativeStringTruncationBeforeOpeningMedia() {

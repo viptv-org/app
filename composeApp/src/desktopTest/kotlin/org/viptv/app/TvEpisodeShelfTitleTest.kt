@@ -21,7 +21,6 @@ import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -42,8 +41,7 @@ class TvEpisodeShelfTitleTest {
     @Test fun aDeadLogoKeepsTheTitleVisibleAndItNeverCutsAGlyph() = runBlocking {
         withDeadLogo { logo ->
             withScene(logo) { scene ->
-                settle(scene)
-                delay(250)
+                settle(scene, logo)
                 assertTrue(logo.requests() > 0, "the logo must actually be requested to prove it is dead")
                 val node = titleNode(scene, logo.card())
                 val layout = layout(node)
@@ -61,7 +59,7 @@ class TvEpisodeShelfTitleTest {
         withDeadLogo { logo ->
             logo.title = overflowTitle
             withScene(logo) { scene ->
-                settle(scene)
+                settle(scene, logo)
                 val node = titleNode(scene, logo.card())
                 val layout = layout(node)
                 assertEquals(2, layout.lineCount, "an over-long title is capped at two complete lines")
@@ -77,7 +75,7 @@ class TvEpisodeShelfTitleTest {
             withDeadLogo { logo ->
                 logo.title = value
                 withScene(logo) { scene ->
-                    settle(scene)
+                    settle(scene, logo)
                     System.getenv("VIPTV_SHELF_TITLE_CAPTURE_DIR")?.let { path ->
                         File(path).mkdirs()
                         scene.render(4_000_000_000L).use { image ->
@@ -93,6 +91,7 @@ class TvEpisodeShelfTitleTest {
         var title: String = ""
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         private val hits = AtomicInteger()
+        val failures = AtomicInteger()
 
         init {
             server.createContext("/") { exchange ->
@@ -122,7 +121,7 @@ class TvEpisodeShelfTitleTest {
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    ConfigureImageLoading()
+                    ConfigureImageLoading { report -> if ("error=" in report) logo.failures.incrementAndGet() }
                     TvEpisodeShelf(card, emptyList(), 1f, {}, {}, true, null, {}, paging = false)
                 }
             }
@@ -136,8 +135,9 @@ class TvEpisodeShelfTitleTest {
         }
     }
 
-    private suspend fun settle(scene: ImageComposeScene) {
-        repeat(30) { scene.render(it * 16_666_667L).close(); delay(8) }
+    private suspend fun settle(scene: ImageComposeScene, logo: DeadLogo) {
+        val frame = scene.awaitRender(what = "the dead logo failing") { logo.requests() > 0 && logo.failures.get() > 0 }
+        scene.awaitRender(from = frame, what = "the shelf settling after the failure") { !scene.hasInvalidations() }
     }
 
     private fun titleNode(scene: ImageComposeScene, card: Card): SemanticsNode = unmerged(scene).single {

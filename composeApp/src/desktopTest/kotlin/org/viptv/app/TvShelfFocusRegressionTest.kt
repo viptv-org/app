@@ -84,8 +84,11 @@ class TvShelfFocusRegressionTest {
             }
         } }
         fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        suspend fun idle(what: String = "an idle shelf", condition: () -> Boolean = { true }) {
+            frame = scene.awaitRender(from = frame, what = what) { !scene.hasInvalidations() && condition() }
+        }
         try {
-            render(8); delay(30)
+            render(8); idle()
             first.requestFocus(); render(4)
             repeat(24) {
                 val next = visibleCards(scene).lastOrNull() ?: return@repeat
@@ -97,7 +100,7 @@ class TvShelfFocusRegressionTest {
                 val prev = visibleCards(scene).firstOrNull() ?: return@repeat
                 focusNode(prev)
             }
-            render(12); delay(40); render(12)
+            render(12); idle()
             val node = focused(scene) ?: error("no focus after walking back")
             assertTrue(text(node).contains("Title 1"), "expected the first card focused, got '${text(node)}'")
             val bounds = node.boundsInRoot
@@ -124,13 +127,16 @@ class TvShelfFocusRegressionTest {
             }
         } }
         fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        suspend fun idle(what: String = "an idle shelf", condition: () -> Boolean = { true }) {
+            frame = scene.awaitRender(from = frame, what = what) { !scene.hasInvalidations() && condition() }
+        }
         try {
-            render(8); delay(30)
+            render(8); idle()
             first.requestFocus(); render(4)
             assertTrue(focusCard(scene, "Title 3"), "Title 3 must be focusable")
-            render(6); delay(10)
+            render(6); idle("focus on Title 3") { focused(scene)?.let(::text)?.contains("Title 3") == true }
             hero.requestFocus(); render(4)
-            resume.requestFocus(); render(8); delay(20); render(8)
+            resume.requestFocus(); render(8); idle()
             val back = focused(scene) ?: error("no focus after returning")
             assertTrue(text(back).contains("Title 3"),
                 "returning from the billboard must resume the card the viewer left, got '${text(back)}'")

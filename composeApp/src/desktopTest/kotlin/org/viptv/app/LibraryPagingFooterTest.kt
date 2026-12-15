@@ -20,9 +20,7 @@ class LibraryPagingFooterTest {
     private fun card(number: Long) = Card(identity = MediaIdentity("tt$number", "movie", emptyList()),
         provider_id = "stremio", title = "Movie $number", badges = emptyList())
 
-    private suspend fun await(what: String, predicate: () -> Boolean) {
-        withTimeout(5_000) { while (!predicate()) delay(10) }
-    }
+    private suspend fun await(what: String, predicate: () -> Boolean) = awaitState(what = what, condition = predicate)
 
     @Test fun aFailedPageKeepsCardsAndRetryRecovers() = runBlocking {
         val requested = EngineRequests<Long>()

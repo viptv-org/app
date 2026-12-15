@@ -41,7 +41,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
         }.drawWithContent { if (motion.value > 0f) drawContent() }.background(Palette.background)) {
             // Keep both format planes mounted and retain their last artwork, so the dissolve never exposes the background or recreates painters.
             Box(Modifier.fillMaxWidth().height(620.dp * scale).drawWithContent { if (format.value < 1f) drawContent() }) {
-                BufferedArtwork(landscapeCard?.landscape ?: landscapeCard?.poster, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale), BiasAlignment(.2f, -.5f))
+                BufferedArtwork(landscapeCard?.landscape ?: landscapeCard?.poster, Modifier.offset(760.dp * scale, 0.dp).size(1160.dp * scale, 620.dp * scale), BiasAlignment(.2f, -.5f), org.viptv.app.images.ImagePriority.Visible)
                 Box(Modifier.offset(760.dp * scale, 0.dp).size(560.dp * scale, 620.dp * scale)
                     .background(Brush.horizontalGradient(listOf(Palette.background, Palette.background.copy(alpha = 0f)))))
             }

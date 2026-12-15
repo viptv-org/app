@@ -1,5 +1,6 @@
 package org.viptv.app.features.browse
 
+import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,7 +92,7 @@ internal fun BrowserBrowseScreen(screen: Screen, cards: List<Card>, controls: Di
     changed: (String, String) -> Unit, multipleChanged: (String, List<String>) -> Unit,
     applyQuery: (BrowseQuery) -> Unit, retry: () -> Unit = {}, pageError: String? = null,
     failures: List<AddonFailure> = emptyList(), manageAddons: () -> Unit = {}) {
-    val grid = rememberLazyGridState()
+    val grid = rememberPageGridState()
     val restore = rememberPageRestore("browse")
     val anchored = restore.anchor(cards.size) { cardLookupKey(cards[it]) }
     PageRestore(grid, restore, target = { restore.anchor(cards.size) { cardLookupKey(cards[it]) } })

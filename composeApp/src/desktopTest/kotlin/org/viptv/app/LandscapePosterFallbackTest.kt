@@ -18,7 +18,6 @@ import coil3.intercept.Interceptor
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import coil3.size.Dimension
 import coil3.size.Size
@@ -59,7 +58,7 @@ class LandscapePosterFallbackTest {
 
     @Test fun phoneLandscapeCardWithOnlyAPosterShowsThePoster() = onEdt {
         withFakeArtwork { requested ->
-            val pixel = renderCenter(PHONE_ART) { MediaCard(imported, width = PHONE_ART, open = {}) }
+            val pixel = renderCenter(PHONE_ART, artColor(posterUrl)) { MediaCard(imported, width = PHONE_ART, open = {}) }
             assertTrue(requested.any { it.contains("poster") }, "the poster is requested: $requested")
             assertEquals(artColor(posterUrl), pixel, "the card's centre shows the poster, not the blank surface")
         }
@@ -67,7 +66,7 @@ class LandscapePosterFallbackTest {
 
     @Test fun tvLandscapeCardWithOnlyAPosterShowsThePoster() = onEdt {
         withFakeArtwork { requested ->
-            val pixel = renderCenter(TV_ART) { TvCatalogCard(imported, 1f, false, focused = {}, open = {}) }
+            val pixel = renderCenter(TV_ART, artColor(posterUrl)) { TvCatalogCard(imported, 1f, false, focused = {}, open = {}) }
             assertTrue(requested.any { it.contains("poster") }, "the poster is requested: $requested")
             assertEquals(artColor(posterUrl), pixel, "the card's centre shows the poster, not the title tile")
         }
@@ -76,31 +75,32 @@ class LandscapePosterFallbackTest {
     @Test fun landscapeStillIsUnchangedWhenPresent() = onEdt {
         val still = imported.copy(landscape = landscapeUrl)
         withFakeArtwork { requested ->
-            assertEquals(artColor(landscapeUrl), renderCenter(PHONE_ART) { MediaCard(still, width = PHONE_ART, open = {}) })
-            assertEquals(artColor(landscapeUrl), renderCenter(TV_ART) { TvCatalogCard(still, 1f, false, focused = {}, open = {}) })
+            assertEquals(artColor(landscapeUrl), renderCenter(PHONE_ART, artColor(landscapeUrl)) { MediaCard(still, width = PHONE_ART, open = {}) })
+            assertEquals(artColor(landscapeUrl), renderCenter(TV_ART, artColor(landscapeUrl)) { TvCatalogCard(still, 1f, false, focused = {}, open = {}) })
             assertTrue(requested.none { it.contains("poster") }, "a card with a still never loads its poster: $requested")
         }
     }
 
     @Test fun tvLandscapeCardWithNoImageKeepsTheTitleTile() = onEdt {
         withFakeArtwork { requested ->
-            val pixel = renderCenter(TV_ART) { TvCatalogCard(imported.copy(poster = null), 1f, false, focused = {}, open = {}) }
+            val pixel = renderCenter(TV_ART, 0xFF1A1A1C.toInt()) { TvCatalogCard(imported.copy(poster = null), 1f, false, focused = {}, open = {}) }
             assertTrue(requested.isEmpty(), "nothing to load: $requested")
             assertEquals(0xFF1A1A1C.toInt(), pixel, "the title tile's dark fill")
         }
     }
 
-    private suspend fun renderCenter(artWidth: Int, content: @Composable () -> Unit): Int {
+    private suspend fun renderCenter(artWidth: Int, expected: Int, content: @Composable () -> Unit): Int {
         val width = artWidth + 80; val height = artWidth * 9 / 16 + 160
         val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(true) {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
         try {
-            repeat(10) { scene.render(it * 16_666_667L).close(); delay(10) }
-            scene.render(1_000_000_000L).use { image ->
-                val bitmap = Bitmap.makeFromImage(image)
-                return bitmap.getColor(artWidth / 2, artWidth * 9 / 16 / 2)
+            var frame = 0L; var pixel = 0
+            awaitState(what = "the card centre showing ${Integer.toHexString(expected)}") {
+                pixel = scene.render(frame++ * FRAME_NANOS).use { image -> Bitmap.makeFromImage(image).getColor(artWidth / 2, artWidth * 9 / 16 / 2) }
+                pixel == expected
             }
+            return pixel
         } finally { scene.close() }
     }
 
@@ -139,7 +139,8 @@ class LandscapePosterFallbackTest {
             Box(Modifier.fillMaxSize().background(Palette.background)) { content() }
         } }
         try {
-            repeat(12) { scene.render(it * 16_666_667L).close(); delay(20) }
+            repeat(12) { scene.render(it * 16_666_667L).close() }
+            scene.awaitRender(from = 12, what = "an idle composition") { !scene.hasInvalidations() }
             scene.render(2_000_000_000L).use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }
         } finally { scene.close() }
     }

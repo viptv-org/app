@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.interimSourceGroups
 import org.viptv.app.features.sources.SOURCE_HIDE_LABEL
@@ -37,6 +36,7 @@ import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SourcePresentation
 import org.junit.Rule
 import kotlin.test.*
+import kotlin.time.TimeSource
 
 class SourceRowMenuTest {
     @get:Rule val uiThread = UiThreadRule()
@@ -267,7 +267,10 @@ class SourceRowMenuTest {
             val at = row(name)
             var clock = 1_000L
             scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch, timeMillis = clock)
-            repeat(40) { delay(20); clock += 20; scene.render(clock * 1_000_000L).close() }
+            val pressed = TimeSource.Monotonic.markNow()
+            awaitState(what = "the source menu on holding $name") {
+                clock = 1_000L + pressed.elapsedNow().inWholeMilliseconds; scene.render(clock * 1_000_000L).close(); menuItems().isNotEmpty()
+            }
             frames(30)
             scene.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Touch, timeMillis = clock)
             frames(30)
@@ -304,11 +307,7 @@ class SourceRowMenuTest {
         fun keyUp(key: Key) { scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp)); frames(2) }
 
         suspend fun waitFor(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 6_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what" }
-                frames(2); delay(15)
-            }
+            if (!condition()) frame = scene.awaitRender(from = frame, what = what, condition = condition)
         }
 
         fun capture(dir: String, name: String) {

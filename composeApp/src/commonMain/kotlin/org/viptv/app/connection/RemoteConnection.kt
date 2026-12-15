@@ -87,6 +87,7 @@ open class RemoteConnection(
     client: HttpClient? = null,
     browserMode: Boolean = browserOrigin() != null,
     internal open val workerDispatcher: CoroutineDispatcher? = null,
+    private val clientDeviceId: () -> String? = { ClientDeviceId.value },
 ) {
     private val codec = Json { ignoreUnknownKeys = true }
     private val browser = browserMode
@@ -101,14 +102,19 @@ open class RemoteConnection(
         private set
     internal var integrationManagementEnabled: Boolean? = null
         private set
+    private var ownAccountManagement: Boolean? = null
+    internal val ownAccountManagementEnabled: Boolean get() = ownAccountManagement ?: accountManagementEnabled
+    internal val ownAccountManagementReported: Boolean? get() = ownAccountManagement
     internal var accountAccessEpoch = 0L
         private set
     internal val accountDashboardUrl: String get() = origin + "/"
 
-    internal fun recordAccountAccess(manageAccount: Boolean?, role: String, manageIntegrations: Boolean? = null, identityRead: Boolean = true) {
+    internal fun recordAccountAccess(manageAccount: Boolean?, role: String, manageIntegrations: Boolean? = null, identityRead: Boolean = true,
+        manageOwnAccount: Boolean? = null) {
         if (identityRead) accountAccessRead = true
         manageAccount?.let { accountManagementEnabled = it }
         integrationManagementEnabled = manageIntegrations
+        ownAccountManagement = manageOwnAccount
         accountRole = role
         accountOwner = role == "owner"
     }
@@ -133,6 +139,7 @@ open class RemoteConnection(
 
     internal fun devicePairing(active: () -> Boolean = { true }) = RemoteDevicePairing(
         send = { path, body -> send(path, HttpMethod.Post, body, null, null) },
+        clientDeviceId = clientDeviceId,
         adopt = { value ->
             if (!active()) throw CancellationException("Pairing cancelled")
             authSession { installDeviceTokens(value, persist = false) }
@@ -147,7 +154,7 @@ open class RemoteConnection(
         ensureOpen()
         val result = try {
             requestJson(if (browser) "/api/auth/login" else "/api/auth/device/login", HttpMethod.Post,
-                buildJsonObject { put("username", username.trim()); put("password", password); put("device_name", deviceDisplayName()) })
+                buildJsonObject { put("username", username.trim()); put("password", password); putDeviceIdentity(clientDeviceId()) })
         } catch (failure: RemoteFailure) {
             if (failure.status != 401) throw failure
             throw RemoteFailure(401, "The username or password is not correct.", failure.code, failure.body)
@@ -166,6 +173,7 @@ open class RemoteConnection(
             requestJson("/api/auth/passkeys/login/finish", HttpMethod.Post, buildJsonObject {
                 put("challenge_id", start.getValue("challenge_id"))
                 put("credential", credential)
+                putDeviceIdentity(clientDeviceId())
             }).jsonObject
         } catch (failure: RemoteFailure) {
             throw RemoteFailure(failure.status, if (failure.code == passkeyNotFoundCode) passkeyUnknownMessage else passkeySignInFailedMessage,
@@ -184,7 +192,7 @@ open class RemoteConnection(
         if (!browser) {
             val response = requestJson("/api/auth/device/register", HttpMethod.Post, buildJsonObject {
                 put("username", username.trim()); put("display_name", name.trim()); put("password", password)
-                put("device_name", deviceDisplayName()); put("client_device_id", newClientDeviceId())
+                putDeviceIdentity(clientDeviceId())
             }).jsonObject
             val kit = recoveryKit(response, recovered = false)
             authSession { installDeviceTokens(response) }
@@ -192,6 +200,7 @@ open class RemoteConnection(
         }
         val response = requestJson("/api/auth/register", HttpMethod.Post, buildJsonObject {
             put("username", username.trim()); put("name", name.trim()); put("password", password)
+            putDeviceIdentity(clientDeviceId())
         }).jsonObject
         csrf = response["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
         return recoveryKit(response, recovered = false)
@@ -202,6 +211,7 @@ open class RemoteConnection(
         ensureOpen()
         val response = requestJson("/api/auth/recover", HttpMethod.Post, buildJsonObject {
             put("username", username.trim()); put("recovery_code", recoveryCode.trim()); put("password", password)
+            putDeviceIdentity(clientDeviceId())
         }).jsonObject
         csrf = response["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
         return recoveryKit(response, recovered = true)
@@ -274,8 +284,9 @@ open class RemoteConnection(
             if (accessEpoch == accountAccessEpoch) {
                 if (capabilities != null) recordAccountAccess(capabilities["manage_account"]?.jsonPrimitive?.booleanOrNull,
                     identity["role"]?.jsonPrimitive?.contentOrNull ?: "unknown",
-                    capabilities["manage_integrations"]?.jsonPrimitive?.booleanOrNull, identityRead = false)
-                else integrationManagementEnabled = null
+                    capabilities["manage_integrations"]?.jsonPrimitive?.booleanOrNull, identityRead = false,
+                    manageOwnAccount = capabilities["manage_own_account"]?.jsonPrimitive?.booleanOrNull)
+                else { integrationManagementEnabled = null; ownAccountManagement = null }
             }
             val profiles = identity["profiles"]?.jsonArray.orEmpty().map {
                 val p = it.jsonObject

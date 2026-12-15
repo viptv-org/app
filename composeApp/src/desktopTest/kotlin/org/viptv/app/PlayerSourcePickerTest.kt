@@ -52,11 +52,14 @@ class PlayerSourcePickerTest {
 
     private suspend fun ApplicationController.playing(): ApplicationState {
         while (true) { val job = job ?: break; job.join(); if (this.job === job) break }
-        return withTimeout(5_000) { while (state.value.playback == null || state.value.screen != Screen.Player) delay(5); state.value }
+        awaitState { state.value.playback != null && state.value.screen == Screen.Player }
+        return state.value
     }
 
-    private suspend fun ApplicationController.settled(): ApplicationState =
-        withTimeout(5_000) { while (state.value.findingSources || playerSourcesJob != null) delay(5); state.value }
+    private suspend fun ApplicationController.settled(): ApplicationState {
+        awaitState { !state.value.findingSources && playerSourcesJob == null }
+        return state.value
+    }
 
     @Test fun aLiveChannelListsItsOwnSourcesAndSwitchesInPlaceAtTheLiveEdge() = flow { c, device ->
         val live = PlaybackInput("open-feed-a", "https://media.example/feed-a.m3u8", profileId = "owner", live = true)
@@ -85,7 +88,7 @@ class PlayerSourcePickerTest {
         assertEquals("best", playing.playingSource?.id)
         c.chooseAnotherSource()
         c.pickPlayerSource(rows.first { it.id == "broken" })
-        withTimeout(5_000) { while (c.state.value.playbackFailure == null) delay(5) }
+        awaitState { c.state.value.playbackFailure != null }
         assertEquals(Screen.Player, c.state.value.screen, "the failure page shows in the player")
         assertNull(c.state.value.playback, "the outgoing stream is gone")
         c.chooseAnotherSource()

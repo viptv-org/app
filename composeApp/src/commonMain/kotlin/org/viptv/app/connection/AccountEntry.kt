@@ -14,8 +14,6 @@ internal fun recoveryKit(value: JsonObject, recovered: Boolean): RecoveryKit {
     return RecoveryKit(codes, recovered)
 }
 
-internal fun newClientDeviceId(): String = kotlin.random.Random.nextBytes(16).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-
 internal const val USERNAME_TAKEN = "That username is unavailable. Choose another."
 
 internal fun validAccountUsername(value: String): Boolean = value.trim().let { name ->

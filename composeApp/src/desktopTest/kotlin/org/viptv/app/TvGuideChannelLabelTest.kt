@@ -48,14 +48,14 @@ class TvGuideChannelLabelTest {
 
     private fun checkNumbers(fontScale: Float) {
         Page(fontScale) { LiveScreen(channels, television = true, start = 0, now = 30, watch = {}) }.use { page ->
-            val grid = page.nodes().first { page.text(it) == "Today" }.boundsInRoot.bottom
+            val grid = page.nodes().first { page.text(it) == "Channel" }.boundsInRoot.bottom
             val numbers = page.nodes().filter { page.text(it) in channels.map { it.number } && it.boundsInRoot.top > grid }
             assertEquals(channels.size, numbers.size, "every channel label draws its number")
             val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f, fontScale), LayoutDirection.Ltr)
             for (node in numbers) {
-                val lines = node.boundsInRoot.height / (26f * fontScale)
+                val lines = node.boundsInRoot.height / (16f * fontScale)
                 assertTrue(lines < 1.6f, "channel number ${page.text(node)} wraps onto ${"%.1f".format(lines)} lines")
-                val needed = measurer.measure(page.text(node), TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold), softWrap = false).size.width
+                val needed = measurer.measure(page.text(node), TextStyle(fontSize = LiveGuideType.Tv.number, fontWeight = FontWeight.Medium), softWrap = false).size.width
                 assertTrue(node.boundsInRoot.width >= needed, "channel number ${page.text(node)} is cut off: " +
                     "${node.boundsInRoot.width} px column for $needed px of digits")
             }

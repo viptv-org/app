@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.components.TvNavigation
 import org.viptv.app.state.Screen
@@ -36,7 +35,10 @@ class TvNavigationFocusTest {
     private fun focused(scene: ImageComposeScene) = nodes(scene).singleOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
     private var focusManager: FocusManager? = null
     private var frame = 0L
-    private suspend fun settle(scene: ImageComposeScene) = repeat(4) { repeat(8) { scene.render(frame++ * 16_666_667L).close() }; delay(10) }
+    private suspend fun settle(scene: ImageComposeScene) {
+        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
+    }
     private suspend fun press(scene: ImageComposeScene, key: Key) {
         val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
         if (!consumed) requireNotNull(focusManager).moveFocus(if (key == Key.DirectionLeft) FocusDirection.Left else FocusDirection.Right)
