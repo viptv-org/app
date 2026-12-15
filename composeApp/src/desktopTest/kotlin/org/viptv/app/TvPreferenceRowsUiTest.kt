@@ -71,7 +71,7 @@ class TvPreferenceRowsUiTest {
             frames(scene)
             assertFocused(scene, "Audio language")
             for (row in tvSubtitleRows.drop(1)) { press(scene, Key.DirectionDown); assertFocused(scene, row) }
-            press(scene, Key.DirectionDown); assertFocused(scene, "Subtitle colour")
+            press(scene, Key.DirectionDown); assertFocused(scene, "Text colour")
             press(scene, Key.DirectionUp); press(scene, Key.DirectionUp); press(scene, Key.DirectionUp); press(scene, Key.DirectionUp)
             assertFocused(scene, "Subtitles")
             assertTrue(focused(scene)!!.let(::text).contains("Always"))

@@ -181,10 +181,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         gatewaysRequested = if (!state.localMode) controller::refreshGateways else null,
         preferencesError = state.preferencesError, retryPreferences = controller::refreshPreferences,
         sectionPreferences = { section, compact ->
+            val saveRow: (ProfilePreferences, String) -> Unit = { prefs, row -> controller.updatePreferences(prefs, row) }
             if (compact && !browser) PhoneProfilePreferences(section, state.preferences, state.busy, state.preferencesError ?: state.error,
-                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile)
+                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile, saveRow)
             else ProfilePreferencesSettings(section, state.preferences, state.busy, state.preferencesError ?: state.error,
-                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile)
+                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile, saveRow)
         },
         devices = if (!state.localMode) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
             controller::refreshAccountDevices, deviceCommands, compact, if (compact) back else null,

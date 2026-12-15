@@ -201,6 +201,14 @@ internal const val xtreamConnectionsSection = "Xtream connections"
 @Composable
 internal fun SettingsPageHeader(compact: Boolean, back: () -> Unit, title: String, backLabel: String? = null) {
     if (!compact && backLabel == null) return
+    if (compact && backLabel != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            BackControl(back, label = backLabel)
+            Text(title, Modifier.fillMaxWidth().padding(bottom = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        return
+    }
     Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = if (compact) 16.dp else 0.dp)) {
         BackControl(back, Modifier.align(Alignment.CenterStart), label = backLabel, desktop = !compact)
         if (compact) Text(title, Modifier.align(Alignment.Center), fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -224,7 +232,7 @@ private fun SettingsDetailContent(compact: Boolean, back: () -> Unit, title: Str
     }
     Column(Modifier.fillMaxSize()) {
         if (title != null) SettingsPageHeader(compact, back, title, backLabel)
-        else if (compact || backLabel != null) Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = if (compact) 16.dp else 0.dp),
+        else if (compact || backLabel != null) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = if (compact) 16.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically) {
             BackControl(back, label = backLabel, desktop = !compact)
         }

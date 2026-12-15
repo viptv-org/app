@@ -94,7 +94,7 @@ class PlaybackPreferenceMappingTest {
         assertFalse("Start with subtitles" in tvPlaybackRows(false))
         assertEquals(listOf("Next episode button", autoplayNextRow, stillWatchingRow, "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", crossTitleSourceRow, "Default source", "Preferred quality",
             "HDR and Dolby Vision"), tvPlaybackRows(actualPreferencesOnly = true, deviceRows = true))
-        assertEquals(listOf("Audio language", "Subtitles", "Subtitle language", "Subtitle size", "Subtitle background", "Subtitle colour"), tvSubtitleRows)
+        assertEquals(listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour"), tvSubtitleRows)
     }
 
     @Test fun theNextEpisodeButtonAndSkipIntrosSwitchesRoundTrip() {
@@ -142,6 +142,17 @@ class PlaybackPreferenceMappingTest {
         assertNull(subtitleModeChoice("never", null, "en", "jpn", tracks))
         assertEquals(listOf(false, true, false), listOf("en", "ja", "eng").map { audioIsForeign(it, "en") })
         assertTrue(audioIsForeign("eng", "fr"))
+    }
+
+    @Test fun languageOptionListAndSubtitleSizeLabelsAreSharedAcrossLayouts() {
+        assertEquals(30, languageChoices.size)
+        assertEquals(languageChoices, audioLanguageChoices.drop(1))
+        assertEquals(languageChoices, subtitleLanguageChoices.drop(1))
+        assertEquals("Original language", audioLanguageChoices.first().second)
+        assertEquals("Default", subtitleLanguageChoices.first().second)
+        assertTrue(languageChoices.any { it.second == "Japanese" })
+        assertEquals(listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour"), tvSubtitleRows)
+        assertEquals(listOf("Small", "Medium", "Large", "Extra large"), subtitleSizeChoices.map { it.second })
     }
 
     @Test fun languageMatchingAcceptsCodesAndNames() {
