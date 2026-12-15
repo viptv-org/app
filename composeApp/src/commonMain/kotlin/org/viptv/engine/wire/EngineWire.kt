@@ -477,6 +477,7 @@ data class ProfileConfiguration(
     val avatar_id: String? = null,
     val avatar_style: String? = null,
     val avatar_choice: Int? = null,
+    val setup_complete: Boolean = true,
     val browsing_plugin: String = "stremio",
     val assignments: List<ProfileAssignment>,
 )

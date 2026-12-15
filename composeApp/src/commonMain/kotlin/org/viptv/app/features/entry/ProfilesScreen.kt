@@ -20,6 +20,7 @@ import org.viptv.app.connection.Profile
 import org.viptv.app.theme.Palette
 
 internal const val OFFLINE_PROFILES = "Switching profiles needs a connection."
+internal const val ASK_OWNER_FOR_PROFILES = "Ask the account owner to add profiles."
 internal const val UnavailableProfileAlpha = .4f
 private const val NOTE_EMPHASIS_MILLIS = 900L
 
@@ -28,12 +29,12 @@ fun ProfilesScreen(
     profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean, compact: Boolean, desktop: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit,
     create: (String) -> Unit, television: Boolean = false, back: (() -> Unit)? = null,
-    offline: Boolean = false, current: String? = null,
+    offline: Boolean = false, current: String? = null, addProfile: (() -> Unit)? = null, askOwner: Boolean = false,
 ) {
     var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     val unavailable = if (offline) profiles.mapNotNullTo(HashSet()) { it.id.takeIf { id -> id != current } } else emptySet()
-    val note = OFFLINE_PROFILES.takeIf { offline }
+    val note = if (offline) OFFLINE_PROFILES else ASK_OWNER_FOR_PROFILES.takeIf { askOwner && !local && !managing }
     var nudge by remember { mutableIntStateOf(0) }
     var emphasised by remember { mutableStateOf(false) }
     LaunchedEffect(nudge) { if (nudge > 0) { frameDelay(NOTE_EMPHASIS_MILLIS); emphasised = false } }
@@ -42,10 +43,11 @@ fun ProfilesScreen(
     val choose: (String) -> Unit = { id -> if (id in unavailable) { emphasised = true; nudge++ } else select(id) }
     val manageable = local && !offline
     val managed = managing && !offline
+    val openAdd = addProfile.takeUnless { television } ?: { adding = true }
     if (television) TvProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = { adding = true }, unavailable = unavailable, note = note, noteColor = noteColor)
-    else if (compact) MobileProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, back = back, add = { adding = true }, unavailable = unavailable, note = note, noteColor = noteColor)
-    else if (desktop) DesktopProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = { adding = true }, unavailable = unavailable, note = note, noteColor = noteColor)
-    else WideProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = { adding = true }, unavailable = unavailable, note = note, noteColor = noteColor)
+    else if (compact) MobileProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, back = back, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor)
+    else if (desktop) DesktopProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor)
+    else WideProfiles(profiles, busy, error, manageable, managed, choose, edit, manage, done, add = openAdd, unavailable = unavailable, note = note, noteColor = noteColor)
     if (adding && television) {
         val field = rememberTvDialogStop()
         val add = rememberTvDialogStop()

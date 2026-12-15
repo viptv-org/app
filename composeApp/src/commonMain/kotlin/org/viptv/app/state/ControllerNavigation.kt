@@ -145,16 +145,17 @@ fun ApplicationController.backSources() {
     if (!awaitingTitle) cancelSourceDetail()
     updateState { state ->
         state.copy(screen = state.sourceReturnScreen, busy = false, findingSources = false, openingSource = null, sourcesStartOver = false,
-            sourcesForDownload = false,
+            sourcesForDownload = false, sourcesForCast = false,
             pendingAction = null, error = state.error.takeIf { awaitingTitle }, detailRetryable = if (awaitingTitle) state.detailRetryable else true)
     }
     rememberNavigation()
 }
 
 fun ApplicationController.navigateBack() {
+    val state = mutable.value
+    if (state.screen == Screen.Sources && state.sourcesForCast) { backSources(); return }
     if (cast.state.value.expanded) { cast.collapse(); return }
     if (backWithinSettings()) return
-    val state = mutable.value
     if (state.inPlayerSettings()) { returnToPlayer(); return }
     when (state.backStep()) {
         BackStep.Root -> Unit
@@ -166,10 +167,12 @@ fun ApplicationController.navigateBack() {
         BackStep.PopHistory -> popHistory()
         BackStep.Home -> navigate(Screen.Home, record = false)
         BackStep.Downloads -> navigate(Screen.Downloads, record = false)
+        BackStep.ProfileSetup -> backProfileSetup()
     }
 }
 
 fun ApplicationController.navigateSystemBack() {
+    if (mutable.value.screen == Screen.Sources && mutable.value.sourcesForCast) { backSources(); return }
     if (cast.state.value.expanded) { cast.collapse(); return }
     if (mutable.value.screen == Screen.Home) {
         navigate(Screen.Profiles, record = false)
@@ -188,7 +191,7 @@ fun ApplicationState.systemBackStaysInApp(): Boolean = when (screen) {
     else -> canNavigateBack()
 }
 
-private enum class BackStep { Root, Sources, Player, Details, Profiles, ManageProfiles, PopHistory, Home, Downloads }
+private enum class BackStep { Root, Sources, Player, Details, Profiles, ManageProfiles, PopHistory, Home, Downloads, ProfileSetup }
 
 private fun ApplicationState.backStep(): BackStep = when (screen) {
     Screen.Sources -> BackStep.Sources
@@ -197,6 +200,7 @@ private fun ApplicationState.backStep(): BackStep = when (screen) {
     Screen.Connect, Screen.RecoveryCodes -> BackStep.Root
     Screen.ProfilePin, Screen.ProfileEdit -> BackStep.Profiles
     Screen.Profiles -> when {
+        profileSetup != null -> if (profileSetup.canGoBack) BackStep.ProfileSetup else BackStep.Root
         managingProfiles -> BackStep.ManageProfiles
         profilesFromHome -> BackStep.Root
         offlinePicker && navBack.isNotEmpty() -> BackStep.PopHistory

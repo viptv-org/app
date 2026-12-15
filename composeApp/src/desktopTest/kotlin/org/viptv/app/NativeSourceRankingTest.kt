@@ -33,7 +33,7 @@ class NativeSourceRankingTest {
             override fun put(key: String, value: String) { values[key] = value }
             override fun remove(key: String) { values.remove(key) }
         }
-        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client).clearSeededAddons()
+        val local = NativeLocalConnection(storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets), secrets, client)
 
         init {
             listOf("cam.example", "good.example").forEach { host ->

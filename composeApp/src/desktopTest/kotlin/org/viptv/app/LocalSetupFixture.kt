@@ -2,29 +2,14 @@ package org.viptv.app
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.LivePage
 import org.viptv.engine.wire.LiveQuery
-import uniffi.viptv_core.LocalEngine
 import uniffi.viptv_core.SecretStore
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
-
-internal fun LocalEngine.clearSeededAddons(): LocalEngine = apply {
-    Json.parseToJsonElement(addons()).jsonArray.forEach {
-        removeAddon(it.jsonObject.getValue("id").jsonPrimitive.content)
-    }
-}
-
-internal fun NativeLocalConnection.clearSeededAddons(): NativeLocalConnection = apply {
-    engine.clearSeededAddons()
-}
 
 internal class LocalSetupFixture {
     val directory = Files.createTempDirectory("viptv-local-entry-")
@@ -35,7 +20,7 @@ internal class LocalSetupFixture {
         override fun put(key: String, value: String) { values[key] = value }
         override fun remove(key: String) { values.remove(key) }
     }
-    val native = NativeLocalConnection(path, secrets).clearSeededAddons()
+    val native = NativeLocalConnection(path, secrets)
     var liveReads = 0
     @Volatile var closed = false
     val local = object : LocalConnection by native {
