@@ -28,15 +28,18 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
     val shownError = signInErrorFor(error, errorCode, television, webPasskeys != null)
     if (television) {
         TvSignIn(origin, busy, shownError, local, connect, backChanged, remotePairing = pairing, startPairing = startPairing,
-            cancelPairing = cancelPairing, retry = retry, registerNative = registerNative, registrationEnabled = registrationEnabled)
+            cancelPairing = cancelPairing, retry = retry, registerNative = registerNative, registrationEnabled = registrationEnabled,
+            errorCode = errorCode)
         return
     }
     if (phone) {
-        MobileSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry, registerNative = registerNative)
+        MobileSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry,
+            registerNative = registerNative, errorCode = errorCode)
         return
     }
     if (desktop || !browser && !phone) {
-        DesktopSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry, registerNative = registerNative)
+        DesktopSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry,
+            registerNative = registerNative, errorCode = errorCode)
         return
     }
     var accountMode by remember { mutableStateOf<String?>(null) }

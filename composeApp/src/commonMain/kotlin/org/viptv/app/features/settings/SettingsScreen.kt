@@ -88,7 +88,10 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     val downloads = org.viptv.app.features.downloads.LocalDownloadActions.current?.downloads
     val savedPage = if (pageChanged != null) page else localPage
     // A session that cannot approve a device keeps no page for it, so a sign-in link that arrived before the role was known lands on the list.
-    val current = (savedPage ?: SettingsPage(initialSection)).takeUnless { it.section == addDeviceSection && addDevice == null } ?: SettingsPage()
+    val current = (savedPage ?: SettingsPage(initialSection))
+        .takeUnless { it.section == addDeviceSection && addDevice == null }
+        ?.let { if (it.section == "Password" && password == null) SettingsPage(if (account != null) "Account" else null) else it }
+        ?: SettingsPage()
     val section = current.section
     val show: (SettingsPage) -> Unit = pageChanged ?: { localPage = it }
     var leaving by remember { mutableStateOf(initialLeave) }

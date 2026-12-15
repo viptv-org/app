@@ -22,6 +22,8 @@ class AccountSecurityTest {
         val full = accountSecurity(Json.parseToJsonElement(
             """{"password_login":false,"totp_enabled":true,"passkeys":2,"recovery_code_set":true,"recovery_generated_at":1765800000}"""))
         assertEquals(AccountSecurity(false, true, 2, true, 1765800000L), full)
+        assertEquals(AccountSecurity(passwordLogin = false),
+            accountSecurity(Json.parseToJsonElement("""{"password_login_disabled":true}""")))
         assertEquals(AccountSecurity(), accountSecurity(JsonObject(emptyMap())))
         assertNull(accountSecurity(null))
     }

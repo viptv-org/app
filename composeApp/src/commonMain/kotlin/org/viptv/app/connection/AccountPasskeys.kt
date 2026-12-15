@@ -49,7 +49,11 @@ internal class RemotePasskeyAccount(private val remote: RemoteConnection) : Pass
         return PasskeySecurity(
             passkeys = list["passkeys"]?.let { codec.decodeFromJsonElement<List<AccountPasskey>>(it) }.orEmpty()
                 .sortedByDescending { it.created_at },
-            passwordLogin = list.boolean("password_login") ?: summary.boolean("password_login") ?: true,
+            passwordLogin = list.boolean("password_login")
+                ?: list.boolean("password_login_disabled")?.not()
+                ?: summary.boolean("password_login")
+                ?: summary.boolean("password_login_disabled")?.not()
+                ?: true,
             recoveryCodeSet = summary.boolean("recovery_code_set") ?: false,
             maxPasskeys = list["max_passkeys"]?.jsonPrimitive?.intOrNull ?: 20,
         )
@@ -98,6 +102,10 @@ internal class RemotePasskeyAccount(private val remote: RemoteConnection) : Pass
 internal const val passkeyOnlyMessage = "This account signs in with a passkey."
 internal const val passkeyUnknownMessage = "This passkey isn't registered on this server."
 internal const val passkeySignInFailedMessage = "Could not sign in with that passkey. Try again."
+internal const val passkeyUnsupportedMessage = "This server doesn't support passkeys yet."
+
+internal val RemoteFailure.passkeyUnsupported: Boolean
+    get() = status == 404 && code != passkeyNotFoundCode
 
 internal fun validPasskeyName(name: String): String? {
     val trimmed = name.trim()

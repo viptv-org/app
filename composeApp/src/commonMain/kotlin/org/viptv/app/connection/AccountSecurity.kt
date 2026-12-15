@@ -17,7 +17,9 @@ internal fun accountSecurity(value: JsonElement?): AccountSecurity? {
     val fields = value as? JsonObject ?: return null
     fun primitive(name: String) = fields[name] as? JsonPrimitive
     return AccountSecurity(
-        passwordLogin = primitive("password_login")?.booleanOrNull ?: true,
+        passwordLogin = primitive("password_login")?.booleanOrNull
+            ?: primitive("password_login_disabled")?.booleanOrNull?.not()
+            ?: true,
         totpEnabled = primitive("totp_enabled")?.booleanOrNull,
         passkeys = primitive("passkeys")?.intOrNull,
         recoveryCodeSet = primitive("recovery_code_set")?.booleanOrNull,
