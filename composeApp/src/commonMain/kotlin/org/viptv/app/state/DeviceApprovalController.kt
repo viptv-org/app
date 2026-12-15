@@ -74,10 +74,30 @@ internal class DeviceApprovalController(
             } catch (error: CancellationException) { throw error }
             catch (error: RemoteFailure) {
                 currentCoroutineContext().ensureActive()
-                onDone(if (error.status == 401) "That username and password didn't match. Try again."
-                else DeviceApprovalApi.message(error.status))
+                onDone(when {
+                    error.status == 401 -> "That username and password didn't match. Try again."
+                    error.code == passkeyOnlyCode -> passkeyOnlyMessage
+                    else -> DeviceApprovalApi.message(error.status)
+                })
             }
             catch (_: Exception) { currentCoroutineContext().ensureActive(); onDone("Could not reach your server. Try again.") }
+        }
+    }
+
+    fun signInWithPasskey(authenticator: PasskeyAuthenticator, onDone: (Boolean, String?) -> Unit) {
+        if (isBusy()) return
+        job = scope.launch {
+            try {
+                remote().signInWithPasskey(authenticator)
+                currentCoroutineContext().ensureActive()
+                val me = remote().accountCall("/api/auth/me")
+                currentCoroutineContext().ensureActive()
+                username = me["account"]?.jsonObject?.get("username")?.jsonPrimitive?.contentOrNull.orEmpty()
+                onDone(true, null)
+            } catch (error: CancellationException) { throw error }
+            catch (_: PasskeyCancelled) { currentCoroutineContext().ensureActive(); onDone(false, null) }
+            catch (error: RemoteFailure) { currentCoroutineContext().ensureActive(); onDone(false, error.message) }
+            catch (_: Exception) { currentCoroutineContext().ensureActive(); onDone(false, passkeySignInFailedMessage) }
         }
     }
 

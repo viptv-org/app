@@ -81,6 +81,7 @@ kotlin {
             dependencies {
                 implementation(kotlin("test-junit"))
                 implementation("junit:junit:4.13.2")
+                implementation("org.brotli:dec:0.1.2")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-debug:1.10.2")
                 implementation("org.junit.platform:junit-platform-launcher:1.14.5")
                 runtimeOnly("org.junit.vintage:junit-vintage-engine:5.14.5")
@@ -136,11 +137,29 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     systemProperty("viptv.testTimeoutSeconds", providers.gradleProperty("viptv.testTimeoutSeconds").orElse("60").get())
     systemProperty("viptv.testLeakCheck", providers.gradleProperty("viptv.testLeakCheck").orElse("true").get())
     systemProperty("viptv.testGuardrailReports", "build/reports/test-guardrails")
+    systemProperty("viptv.precompressWebScript", rootProject.file("tools/precompress-web.mjs").absolutePath)
     jvmArgs("-XX:+EnableDynamicAgentLoading", "-Djdk.attach.allowAttachSelf=true")
     doFirst { guardrailReports.get().asFile.deleteRecursively() }
     doLast {
         val leaks = guardrailReports.get().dir("leaks").asFile.listFiles().orEmpty().map { it.nameWithoutExtension }.sorted()
         if (leaks.isNotEmpty()) throw GradleException("Tests left ApplicationController coroutines running (reports in ${guardrailReports.get().asFile}/leaks):\n" + leaks.joinToString("\n"))
+    }
+}
+
+tasks.matching { it.name == "wasmJsBrowserDistribution" }.configureEach {
+    val nodeExecutor = rootProject.provider {
+        val spec = rootProject.extensions.findByName("kotlinWasmNodeJsSpec")
+            as? org.jetbrains.kotlin.gradle.targets.web.nodejs.BaseNodeJsEnvSpec
+        spec?.executable?.orNull ?: "node"
+    }
+    val distributionDir = layout.buildDirectory.dir("dist/wasmJs/productionExecutable")
+    val script = rootProject.file("tools/precompress-web.mjs")
+    doLast {
+        val process = ProcessBuilder(nodeExecutor.get(), script.absolutePath, distributionDir.get().asFile.absolutePath)
+            .inheritIO()
+            .start()
+        val exit = process.waitFor()
+        if (exit != 0) throw GradleException("Web precompression failed with exit code $exit")
     }
 }
 

@@ -3,14 +3,17 @@ package org.viptv.app.features.player
 import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.viptv.app.player.*
+import org.viptv.engine.wire.Card
 import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 
 internal const val MediaSkipMillis = 10_000L
 internal const val ScrubCommitMillis = 1_000L
 
-internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, scene: TvPlayerScene) {
-    val live = input?.live == true
+internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, scene: TvPlayerScene, title: Card? = null) {
+    private val inputLive = input?.live == true
+    private val titleLive = isLiveChannelTitle(title)
+    val live: Boolean get() = inputLive || (titleLive && duration == null)
     val commands = MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16)
     var position by mutableLongStateOf(input?.let { it.positionMillis + it.timelineOffsetMillis } ?: 0)
     var duration by mutableStateOf<Long?>(input?.durationMillis)

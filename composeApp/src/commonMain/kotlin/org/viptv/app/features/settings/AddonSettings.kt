@@ -127,7 +127,7 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                     highlighted = addon.id == initialAddonId,
                     focusRequester = targetFocus.takeIf { addon.id == initialAddonId },
                     configurable = addon.id in configurableAddons,
-                    reconfigure = { configure(addon.id) }, profileChangesAvailable = profileChangesAvailable)
+                    reconfigure = { configure(addon.id) }, profileChangesAvailable = profileChangesAvailable, compact = compact)
             }
         }
         PhoneSheet(visible = installing, title = "Add an add-on", dismiss = closeInstall,

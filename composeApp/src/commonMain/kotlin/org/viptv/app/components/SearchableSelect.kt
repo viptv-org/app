@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -188,23 +189,26 @@ internal fun ToggleSelect(title: String, on: Boolean, onChange: (Boolean) -> Uni
 }
 
 @Composable
-internal fun ActionChip(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, down: FocusRequester? = null) {
+internal fun ActionChip(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, down: FocusRequester? = null,
+    enabled: Boolean = true, highlighted: Boolean = false, iconOnly: Boolean = false) {
     val metrics = chipMetrics()
     val chipDown = down ?: LocalFilterChipDown.current
     val chipUp = LocalFilterChipUp.current
     val shape = RoundedCornerShape(50)
     var focused by remember { mutableStateOf(false) }
+    val tint = when { focused -> Palette.background; !enabled -> Palette.secondary.copy(alpha = .38f); highlighted -> Palette.text; else -> Palette.secondary }
     Row(modifier
         .then(if (metrics.tv) Modifier.onFocusChanged { focused = it.isFocused }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
         .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
-        .pointerClickable(role = Role.Button, shape = shape, onClick = onClick)
-        .chipFrame(false, focused, metrics, shape, bordered = false)
-        .padding(horizontal = metrics.actionInset), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        icon?.let { Icon(it, null, Modifier.size(metrics.icon), tint = if (focused) Palette.background else Palette.secondary) }
-        Text(label, fontSize = metrics.textSize, fontWeight = FontWeight.SemiBold,
-            color = if (focused) Palette.background else Palette.secondary, maxLines = 1)
+        .pointerClickable(enabled = enabled, role = Role.Button, shape = shape, onClick = onClick)
+        .chipFrame(highlighted, focused, metrics, shape, bordered = highlighted)
+        .then(if (iconOnly) Modifier.widthIn(min = metrics.height).semantics { contentDescription = label }
+            else Modifier.padding(horizontal = metrics.actionInset)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(metrics.gap)) {
+        icon?.let { Icon(it, null, Modifier.size(metrics.icon), tint = tint) }
+        if (!iconOnly) Text(label, fontSize = metrics.textSize, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
     }
 }
 

@@ -56,10 +56,11 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
     searchRows: List<SearchResultRow> = emptyList(), filters: Set<String> = emptySet(), filterChanged: (Set<String>) -> Unit = {},
     focusResults: Boolean = false, retry: (() -> Unit)? = null,
     recentSearches: List<String> = emptyList(), trendingSearches: List<String> = emptyList(),
-    clearRecents: () -> Unit = {}) {
+    clearRecents: () -> Unit = {}, submit: () -> Unit = {}) {
     if (television) {
         TvSearchScreen(term, results, addons, busy, error, query, open, editQuery, searchRows = searchRows, focusResults = focusResults,
-            retry = retry, recentSearches = recentSearches, trendingSearches = trendingSearches, clearRecents = clearRecents)
+            filters = filters, filterChanged = filterChanged, retry = retry, recentSearches = recentSearches,
+            trendingSearches = trendingSearches, clearRecents = clearRecents, submit = submit)
         return
     }
     val restore = rememberPageRestore("search")
@@ -77,7 +78,7 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
         if (!phone) Text(if (desktop && term.isNotBlank()) "Results for “$term”" else "Search",
             Modifier.padding(horizontal = gutter),
             style = if (desktop) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
-        if (!desktop) Box(Modifier.fillMaxWidth().padding(horizontal = gutter)) { SearchField(term, query) }
+        if (!desktop) Box(Modifier.fillMaxWidth().padding(horizontal = gutter)) { SearchField(term, query, onSubmit = submit) }
         if (term.isNotBlank()) LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(searchFilterOptions) { tab ->

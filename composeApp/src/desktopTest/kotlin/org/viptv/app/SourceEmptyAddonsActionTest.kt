@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import org.viptv.app.features.sources.DEBRID_HELP_BODY
+import org.viptv.app.features.sources.DEBRID_HELP_TITLE
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -44,9 +46,12 @@ class SourceEmptyAddonsActionTest {
     private fun texts(scene: ImageComposeScene): List<String> = nodes(scene).map(::label)
 
     private fun click(scene: ImageComposeScene, text: String) {
-        val node = nodes(scene).first {
+        val candidates = nodes(scene).filter {
             it.config.contains(SemanticsActions.OnClick) && (label(it).contains(text) || it.children.any { child -> label(child).contains(text) })
         }
+        val node = candidates.firstOrNull { candidate ->
+            candidate.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
+        } ?: candidates.first()
         assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
         frames(scene)
     }
@@ -83,6 +88,53 @@ class SourceEmptyAddonsActionTest {
             assertTrue(visible(scene, "Manage add-ons"), "TV keeps its Manage add-ons action")
             click(scene, "Manage add-ons")
             assertEquals(1, managed, "the shared Manage add-ons action fires on TV")
+        } finally { scene.close() }
+    }
+
+    @Test fun tvEmptyCheckAgainRetriesDiscovery() {
+        var retries = 0
+        val scene = page(1920, 1080, television = true) {
+            SourcesScreen(title = null, sources = emptyList(), busy = false, error = null,
+                choose = {}, back = {}, television = true, retry = { retries++ })
+        }
+        try {
+            frames(scene)
+            assertTrue(visible(scene, "Check again"), "the empty state offers Check again")
+            click(scene, "Check again")
+            assertEquals(1, retries, "Check again retries source discovery")
+        } finally { scene.close() }
+    }
+
+    @Test fun tvDebridHelpOpensAndClosesItsHelpPanel() {
+        val scene = page(1920, 1080, television = true) {
+            SourcesScreen(title = null, sources = emptyList(), busy = false, error = null,
+                choose = {}, back = {}, television = true, torrentOnlyProviders = 1)
+        }
+        try {
+            frames(scene)
+            assertFalse(visible(scene, DEBRID_HELP_BODY), "the help copy starts hidden")
+            click(scene, DEBRID_HELP_TITLE)
+            frames(scene)
+            assertTrue(visible(scene, DEBRID_HELP_BODY), "What's a debrid service? opens the help panel — ${texts(scene)}")
+            click(scene, "Close")
+            frames(scene)
+            assertFalse(visible(scene, DEBRID_HELP_BODY), "Close dismisses the help panel")
+        } finally { scene.close() }
+    }
+
+    @Test fun phoneDebridHelpOpensAndClosesItsDialog() {
+        val scene = page(390, 844) {
+            SourcesScreen(title = null, sources = emptyList(), busy = false, error = null,
+                choose = {}, back = {}, torrentOnlyProviders = 1)
+        }
+        try {
+            frames(scene)
+            click(scene, DEBRID_HELP_TITLE)
+            frames(scene)
+            assertTrue(visible(scene, DEBRID_HELP_BODY), "the phone torrent advice opens the same debrid help")
+            click(scene, "Close")
+            frames(scene)
+            assertFalse(visible(scene, DEBRID_HELP_BODY), "Close dismisses the phone debrid help")
         } finally { scene.close() }
     }
 

@@ -45,7 +45,8 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
     error: String?, query: (String) -> Unit, open: (Card) -> Unit, editQuery: ((String) -> String) -> Unit,
     suggestions: List<String> = emptyList(), searchRows: List<SearchResultRow> = emptyList(), focusResults: Boolean = false,
     retry: (() -> Unit)? = null, recentSearches: List<String> = emptyList(), trendingSearches: List<String> = emptyList(),
-    clearRecents: () -> Unit = {}) {
+    clearRecents: () -> Unit = {}, filters: Set<String> = emptySet(), filterChanged: (Set<String>) -> Unit = {},
+    submit: () -> Unit = {}) {
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val scale = maxWidth / 1920.dp
         val gutter = 96.dp * scale
@@ -69,13 +70,13 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
         var resultsRequested by remember { mutableStateOf(false) }
         val rows = rememberPageListState()
         val sectionScroll = org.viptv.app.components.rememberTvSectionScroll(rows)
-        val unique = results.distinctBy(::searchCardKey)
+        val unique = results.distinctBy(::searchCardKey).filter { it.matchesSearchFilter(filters) }
         val titles = unique.filter { it.identity.kind !in listOf("channel", "tv") }
         val channels = if (searchRows.isEmpty()) unique.filter { it.identity.kind in listOf("channel", "tv") } else emptyList()
-        val groups = if (searchRows.isNotEmpty()) searchResultGroups(searchRows) else searchGroups(titles, addons)
-        val hasResults = if (searchRows.isNotEmpty()) searchRows.any { it.cards.isNotEmpty() } else unique.isNotEmpty()
+        val groups = if (searchRows.isNotEmpty()) searchResultGroups(searchRows, filters) else searchGroups(titles, addons)
+        val hasResults = if (searchRows.isNotEmpty()) groups.any { it.cards.isNotEmpty() } else unique.isNotEmpty()
         val firstResultGroup = groups.indexOfFirst { it.cards.isNotEmpty() }
-        val showResults: () -> Unit = { keyboard?.hide(); resultsRequested = true }
+        val showResults: () -> Unit = { submit(); keyboard?.hide(); resultsRequested = true }
         LaunchedEffect(focusResults, resultsRequested, hasResults) {
             if (!focusResults && !resultsRequested) return@LaunchedEffect
             if (!hasResults) { resultsRequested = false; return@LaunchedEffect }
@@ -112,6 +113,23 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                     requester = resultsAction, enabled = hasResults, contentPadding = PaddingValues(horizontal = 44.dp * scale),
                     activate = showResults) { tint ->
                     Text("Results", color = tint, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (term.isNotBlank()) {
+                Spacer(Modifier.height(20.dp * scale))
+                LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                    items(searchFilterOptions, key = { it }) { tab ->
+                        val active = if (tab == "All") filters.isEmpty() else tab in filters
+                        TvAction(Modifier.heightIn(min = 56.dp * scale), scale, selected = active, ring = false,
+                            cornerRadius = 28.dp * scale,
+                            background = if (active) Palette.text.copy(alpha = .22f) else Color(0xFF191919),
+                            contentPadding = PaddingValues(horizontal = 22.dp * scale),
+                            activate = {
+                                filterChanged(if (tab == "All") emptySet() else if (tab in filters) filters - tab else filters + tab)
+                            }) { tint ->
+                            Text(tab, color = tint, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
             if (suggestions.isNotEmpty()) {
@@ -192,7 +210,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                     ListEndFooter(ended = true, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)
                 }
                 if (!busy && term.isNotBlank() && error == null && !hasResults) item {
-                    val copy = searchNoResultsCopy(searchRows)
+                    val copy = searchNoResultsCopy(searchRows, filters)
                     if (searchFailed(searchRows)) Column(verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                         Text(copy, fontSize = (24 * scale).sp, color = Palette.danger)
                         retry?.let { again -> TvSearchRetry(again, scale) }

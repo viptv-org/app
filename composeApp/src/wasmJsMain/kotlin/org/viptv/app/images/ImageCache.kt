@@ -6,6 +6,7 @@ import coil3.fetch.Fetcher
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.js.Js
+import kotlinx.browser.window
 import okio.Path
 import io.ktor.client.fetch.RequestInit
 
@@ -23,3 +24,8 @@ private fun prioritizedClient(priority: String): HttpClient =
     HttpClient(Js) { engine { configureRequest { setFetchPriority(this, priority) } } }
 
 private fun setFetchPriority(init: RequestInit, priority: String): Unit = js("init.priority = priority")
+
+internal actual fun imageMemoryCacheBytes(): Long =
+    if (window.navigator.maxTouchPoints > 0) TouchBrowserImageMemoryCacheBytes else DefaultImageMemoryCacheBytes
+
+internal const val TouchBrowserImageMemoryCacheBytes = 24L * 1024 * 1024

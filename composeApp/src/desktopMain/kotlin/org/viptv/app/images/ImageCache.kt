@@ -21,3 +21,5 @@ internal actual fun imageCacheDirectory(context: PlatformContext): Path? {
 internal actual fun prioritizedNetworkFetcher(): Fetcher.Factory<Uri>? = null
 
 internal actual val nestedLazyPrefetch: Boolean = true
+
+internal actual fun imageMemoryCacheBytes(): Long = DefaultImageMemoryCacheBytes
