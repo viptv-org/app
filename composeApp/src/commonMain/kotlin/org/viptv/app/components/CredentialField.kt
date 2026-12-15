@@ -5,6 +5,7 @@ import org.viptv.app.connection.validAccountUsername
 import org.viptv.app.connection.validNewPassword
 
 internal const val autocompleteUsername = "username"
+internal const val autocompleteUsernamePasskey = "username webauthn"
 internal const val autocompleteCurrentPassword = "current-password"
 internal const val autocompleteNewPassword = "new-password"
 internal const val autocompleteName = "name"
@@ -70,8 +71,9 @@ internal object CredentialRules {
 }
 
 internal object CredentialFields {
-    fun signIn(username: String, password: String) = listOf(
-        CredentialField("username", "Username", autocompleteUsername, secret = false, value = username, imeAction = ImeAction.Next),
+    fun signIn(username: String, password: String, passkeyAutofill: Boolean = false) = listOf(
+        CredentialField("username", "Username", if (passkeyAutofill) autocompleteUsernamePasskey else autocompleteUsername,
+            secret = false, value = username, imeAction = ImeAction.Next),
         CredentialField("password", "Password", autocompleteCurrentPassword, secret = true, value = password, imeAction = ImeAction.Go),
     )
 

@@ -49,7 +49,8 @@ internal fun DesktopShell(
                             back = if (globalBack.canGoBack(state)) globalBack::back else null,
                             forward = if (globalBack.canGoForward(state)) globalBack::forward else null,
                                                         maximized = controls.maximized,
-                            onDoubleClick = titleBarDoubleClick(state.screen, controls))
+                            onDoubleClick = titleBarDoubleClick(state.screen, controls),
+                            submit = controller::submitSearch)
                     }
                 }
                 Box(Modifier.weight(1f)) {

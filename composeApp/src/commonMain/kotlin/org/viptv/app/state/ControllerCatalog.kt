@@ -6,9 +6,12 @@ import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
+import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.SourceCandidate
+import org.viptv.app.features.home.CONTINUE_ROW
+import org.viptv.app.features.home.MY_LIST_ROW
 
 fun ApplicationController.refresh() = run {
     val pending = mutable.value.profileToOpen?.takeIf { mutable.value.screen == Screen.Home && mutable.value.home == null }
@@ -103,6 +106,15 @@ fun ApplicationController.searchFilters(filters: Set<String>) = updateState { it
 
 fun ApplicationController.retrySearch() = search(mutable.value.searchTerm, retry = true)
 
+fun ApplicationController.submitSearch() {
+    if (mutable.value.screen == Screen.Search) recordSearch(mutable.value.searchTerm)
+}
+
+fun ApplicationController.openSearchResult(card: Card) {
+    if (mutable.value.screen == Screen.Search) recordSearch(mutable.value.searchTerm)
+    open(card)
+}
+
 private const val MAX_RECENT_SEARCHES = 8
 private const val MAX_TRENDING_SEARCHES = 5
 
@@ -140,14 +152,17 @@ fun ApplicationController.clearRecentSearches() {
     }
 }
 
+private fun HomeRow.isPersonalRail(): Boolean =
+    id == CONTINUE_ROW || id == MY_LIST_ROW || provider_id == "library"
+
 fun ApplicationController.loadTrendingSearches() {
     if (mutable.value.trendingSearches.isNotEmpty()) return
     val titles = mutable.value.home?.rows.orEmpty()
-        .firstOrNull { it.cards.isNotEmpty() }
-        ?.cards.orEmpty()
-        .mapNotNull { it.title.takeIf(String::isNotBlank) }
+        .filter { it.state == RowState.READY && !it.isPersonalRail() }
+        .flatMap { row -> row.cards.asSequence().mapNotNull { it.title.takeIf(String::isNotBlank) } }
         .distinctBy { it.lowercase() }
         .take(MAX_TRENDING_SEARCHES)
+        .toList()
     if (titles.isNotEmpty()) updateState { it.copy(trendingSearches = titles) }
 }
 
@@ -173,8 +188,8 @@ fun ApplicationController.search(term: String, retry: Boolean = false) {
         try {
             when {
                 term.isBlank() -> if (session()) updateState { it.copy(results = emptyList(), searchRows = emptyList()) }
-                remote != null -> if (session()) { recordSearch(term); searchRemote(remote, term, ::session) }
-                device != null -> if (session()) { recordSearch(term); searchLocal(device, requireNotNull(profile), term, ::session) }
+                remote != null -> if (session()) searchRemote(remote, term, ::session)
+                device != null -> if (session()) searchLocal(device, requireNotNull(profile), term, ::session)
             }
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
@@ -269,18 +284,21 @@ private suspend fun ApplicationController.readDetail(card: Card, navigation: Lon
 }
 
 internal fun org.viptv.engine.wire.DetailSnapshot.withOpenedProgress(card: Card): org.viptv.engine.wire.DetailSnapshot {
-    val progress = card.progress?.takeIf { it > 0.0 && it < 1.0 } ?: return this
+    val progress = card.resumableFraction() ?: return this
     val coordinates = card.identity.episode
     if (coordinates == null && card.identity.kind != "series") {
         val item = this.item
-        if (item.identity.kind == card.identity.kind && item.identity.id == card.identity.id && (item.progress ?: 0.0) <= 0.0)
+        if (item.identity.kind == card.identity.kind && item.identity.id == card.identity.id &&
+            !item.isFinished() && item.resumableFraction() == null)
             return copy(item = item.copy(progress = progress))
         return this
     }
     if (coordinates == null) return this
     val marked = episodes.map { existing ->
-        val same = existing.identity.episode?.let { it.season == coordinates.season && it.episode == coordinates.episode } == true
-        if (same && (existing.progress ?: 0.0) <= 0.0) existing.copy(progress = progress) else existing
+        val same = existing.identity.episode?.let {
+            it.seasonNumber() == coordinates.seasonNumber() && it.episode == coordinates.episode
+        } == true
+        if (same && !existing.isFinished() && existing.resumableFraction() == null) existing.copy(progress = progress) else existing
     }
     return if (marked == episodes) this else copy(episodes = marked)
 }
@@ -303,18 +321,20 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
     val navigation = navigationGeneration
     val before = mutable.value
     val origin = before.flowOrigin()
-    val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(card) }
-    val resolvedTarget = try { keptDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
+    val loadedDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(card) }
+    val stagedDetail = if (loadedDetail == null) before.detail?.takeIf { before.detailShell && it.ownsCard(card) } else null
+    val keptDetail = loadedDetail ?: stagedDetail
+    val resolvedTarget = try { loadedDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
     val remembered = if (!manualSelection && before.preferences.rememberedSourceReuseEnabled())
         before.selectedProfile?.let { profile -> resolvedTarget?.let { sourceMemory.choice(profile, it) } ?: sourceMemory.choice(profile, card) } else null
     val quiet = remembered != null || automaticBestMatch(manualSelection)
     val seed = if (remembered == null && !forDownload) resolvedTarget?.let(::detailSourceSeed) else null
     releaseRemotePlayback()
-    updateState { it.copy(detail = keptDetail, detailReturnScreen = origin, calendarEpisode = null, detailShell = false) }
-    openSources(card, returnTo = Screen.Details, playTap = card.takeIf { keptDetail == null }, quiet = quiet, seed = seed?.preview, manualSelection = manualSelection, startOver = startOver,
+    updateState { it.copy(detail = keptDetail, detailReturnScreen = origin, calendarEpisode = null, detailShell = stagedDetail != null) }
+    openSources(card, returnTo = Screen.Details, playTap = card.takeIf { loadedDetail == null }, quiet = quiet, seed = seed?.preview, manualSelection = manualSelection, startOver = startOver,
         forDownload = forDownload)
-    if (keptDetail != null) {
-        val target = try { sourceTarget(card, keptDetail) } catch (error: LocalFailure) {
+    if (loadedDetail != null) {
+        val target = try { sourceTarget(card, loadedDetail) } catch (error: LocalFailure) {
             updateState { it.copy(error = error.message, findingSources = false, pendingAction = null) }; return
         }
         updateState { it.copy(sourceTitle = target) }
@@ -388,7 +408,7 @@ fun ApplicationController.retrySources() {
     if (state.screen != Screen.Sources) return
     val card = state.sourceTitle ?: return
     sourcesScrolled = false
-    updateState { it.copy(findingSources = true) }
+    updateState { it.copy(findingSources = true, openFailure = null, failedOpens = emptyList()) }
     run { discoverSources(card) }
 }
 
@@ -501,6 +521,11 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     seed: DetailSourcePreview? = null, manualSelection: Boolean = false, startOver: Boolean = false, forDownload: Boolean = false) {
     sourcesScrolled = false
     sourcesDiscoveryComplete = seed?.settled == true
+    cancelLiveRecovery()
+    livePlaybackChannel = null
+    liveAutoFailover = false
+    liveFailoverTried.clear()
+    liveGatewayFallback.clear()
     clearBestMatchSession()
     sourcesStartPlayback = startPlayback
     sourcesManualSelection = manualSelection || quiet && sourcesManualSelection
@@ -652,10 +677,14 @@ internal fun sourceTarget(card: Card, detail: org.viptv.engine.wire.DetailSnapsh
         card.copy(provider_id = detail.item.provider_id, metadata_origin = detail.item.metadata_origin,
             parent_identity = detail.item.identity)
     } else card
-    detail.item.identity.kind == "series" -> detail.episodes.firstOrNull {
-        val coordinates = it.identity.episode
-        coordinates != null && coordinates.seasonNumber() > 0L && coordinates.episode > 0L
-    } ?: throw LocalFailure("Choose an episode from this title’s details.")
+    detail.item.identity.kind == "series" -> when (val next = resolveSeriesEpisodesContinuation(detail.episodes)) {
+        is TitleContinuation.Resume -> next.card
+        is TitleContinuation.NextEpisode -> next.card
+        TitleContinuation.Play, TitleContinuation.Finished -> detail.episodes.firstOrNull {
+            val coordinates = it.identity.episode
+            coordinates != null && coordinates.seasonNumber() > 0L && coordinates.episode > 0L
+        } ?: throw LocalFailure("Choose an episode from this title’s details.")
+    }
     else -> detail.item
     }
 }

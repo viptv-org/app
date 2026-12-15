@@ -48,11 +48,13 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.features.details.TvDetailExtras
+import org.viptv.app.features.settings.TvNoticeDialog
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.requestPlacedFocus
+import org.viptv.app.components.reportsUserInput
 import org.viptv.app.components.Motion
 import org.viptv.app.components.SheetHandle
 import org.viptv.app.components.motionSpec
@@ -66,14 +68,24 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     errorCode: String? = null, openGateways: (() -> Unit)? = null, producers: List<SourceProducerOutcome> = emptyList(),
     banner: String? = null, failed: List<String> = emptyList(), opening: Boolean = false, retry: () -> Unit = {}, manageAddons: () -> Unit = {},
     configureSource: (String) -> Unit = {}, forDownload: Boolean = false, blockedSources: Map<String, String?> = emptyMap(),
-    downloadedSources: Map<String, DownloadItem> = emptyMap(), openFailure: OpenFailure? = null, playingSource: String? = null) {
+    downloadedSources: Map<String, DownloadItem> = emptyMap(), openFailure: OpenFailure? = null,
+    checkedAddons: Int = 0, checkedProviders: Int = 0, playingSource: String? = null) {
+    var debridHelp by remember { mutableStateOf(false) }
     if (television) {
-        TvSourcesScreen(title, sources, busy, error, choose, back,
-            info = sources.associate { it.id to TvSourceInfo(quality = it.qualityLabel()) },
-            detail = detail,
-            loadingMore = loadingMore, selectedSource = selectedSource, torrentOnlyProviders = torrentOnlyProviders, openingStage = openingStage,
-            groups = groups, producers = producers, banner = banner, failed = failed, opening = opening, retry = retry, manageAddons = manageAddons,
-            configureSource = configureSource, openFailure = openFailure, playingSource = playingSource)
+        Box(Modifier.fillMaxSize()) {
+            TvSourcesScreen(title, sources, busy, error, choose, back,
+                info = sources.associate { it.id to TvSourceInfo(quality = it.qualityLabel()) },
+                detail = detail,
+                loadingMore = loadingMore, selectedSource = selectedSource, torrentOnlyProviders = torrentOnlyProviders, openingStage = openingStage,
+                checkedAddons = checkedAddons, checkedProviders = checkedProviders,
+                checkAgain = retry, manageAddons = manageAddons, debridHelp = { debridHelp = true },
+                groups = groups, producers = producers, banner = banner, failed = failed, opening = opening, retry = retry,
+                configureSource = configureSource, openFailure = openFailure, playingSource = playingSource)
+            if (debridHelp) BoxWithConstraints {
+                val scale = maxWidth / 1920.dp
+                TvNoticeDialog(scale, DEBRID_HELP_TITLE, DEBRID_HELP_BODY, action = "Close", onDismiss = { debridHelp = false })
+            }
+        }
         return
     }
     var quality by remember { mutableStateOf<String?>(null) }
@@ -185,7 +197,10 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                     if (sources.isNotEmpty()) {
                         Text("No matching sources. Choose another provider or quality.", Modifier.padding(20.dp), color = Palette.secondary)
                     } else if (torrentOnlyProviders > 0) {
-                        Text("${torrentOnlyProviders} ${if (torrentOnlyProviders == 1) "provider returned torrent links this device cannot stream directly" else "providers returned torrent links this device cannot stream directly"}. Add a debrid service (for example TorBox) to play them, or try another title.", Modifier.padding(20.dp), color = Palette.secondary)
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${torrentOnlyProviders} ${if (torrentOnlyProviders == 1) "provider returned torrent links this device cannot stream directly" else "providers returned torrent links this device cannot stream directly"}. Add a debrid service (for example TorBox) to play them, or try another title.", color = Palette.secondary)
+                            org.viptv.app.components.TextButton({ debridHelp = true }, Modifier) { Text(DEBRID_HELP_TITLE) }
+                        }
                     } else {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("No sources available. Check your add-ons in Settings.", color = Palette.secondary)
@@ -216,6 +231,9 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                 back?.requestPlacedFocus()
             })
         }
+        if (debridHelp) AlertDialog(onDismissRequest = { debridHelp = false }, modifier = Modifier.reportsUserInput(), containerColor = Palette.surface,
+            title = { Text(DEBRID_HELP_TITLE) }, text = { Text(DEBRID_HELP_BODY, color = Palette.secondary) },
+            confirmButton = { org.viptv.app.components.TextButton({ debridHelp = false }) { Text("Close") } })
     }
 }
 
@@ -258,3 +276,6 @@ internal fun sourceSummary(sources: List<SourceCandidate>): String {
     val addons = sources.map { it.sourceFilterId() }.distinct().size
     return "${sources.size} ${if (sources.size == 1) "source" else "sources"} from $addons ${if (addons == 1) "add-on" else "add-ons"}"
 }
+
+internal const val DEBRID_HELP_TITLE = "What’s a debrid service?"
+internal const val DEBRID_HELP_BODY = "A debrid service, such as TorBox, is a paid account that turns torrent links into streams this device can play. Add your debrid account in your stream add-on’s settings, then check for sources again."

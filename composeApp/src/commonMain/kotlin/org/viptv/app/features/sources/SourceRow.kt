@@ -34,9 +34,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Check
@@ -64,7 +67,16 @@ private val RowNameFont = 16.sp
 private val RowDetailFont = 12.sp
 private val RowDetailLine = 16.sp
 private val RowQualityColumn = 70.dp
+private val RowQualityWidths = listOf("1080p", "4K", "—")
 private val RowTagHeight = 20.dp
+
+@Composable
+private fun rowQualityColumnWidth(): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = RowQualityFont, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold))
+    val widest = RowQualityWidths.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }
+    return maxOf(RowQualityColumn, with(LocalDensity.current) { widest.toDp() })
+}
 
 internal const val DOWNLOADED_BADGE = "Downloaded"
 
@@ -103,7 +115,7 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
             .indication(interaction, LocalIndication.current)
             .padding(horizontal = if (television) 28.dp else 16.dp, vertical = if (television) 14.dp else 10.dp),
             verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp else 13.dp)) {
-            Column(Modifier.width(RowQualityColumn)) {
+            Column(Modifier.width(rowQualityColumnWidth())) {
                 Text(source.qualityLabel() ?: "—", fontSize = RowQualityFont, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, color = foreground,
                     maxLines = 1, softWrap = false)
             }

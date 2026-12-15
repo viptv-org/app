@@ -20,10 +20,12 @@ internal fun String?.providerText(): String? = this?.let(::providerPlainText)?.t
 
 internal fun providerPlainText(raw: String): String {
     val lined = ParagraphTag.replace(BreakTag.replace(raw.replace("\r\n", "\n"), "\n"), "\n\n")
-    val text = AnyTag.replace(lined, "")
-    return Entity.replace(text) { match -> decodeEntity(match.groupValues[1]) ?: match.value }
+    return decodeHtmlEntities(AnyTag.replace(lined, ""))
         .replace(BlankLineRuns, "\n\n").replace(TrailingLineSpace, "\n").trim()
 }
+
+internal fun decodeHtmlEntities(raw: String): String =
+    Entity.replace(raw) { match -> decodeEntity(match.groupValues[1]) ?: match.value }
 
 private fun decodeEntity(body: String): String? {
     if (body.startsWith("#")) {

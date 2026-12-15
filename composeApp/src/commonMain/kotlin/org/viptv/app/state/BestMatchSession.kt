@@ -67,6 +67,17 @@ internal fun ApplicationState.sourcesBanner(): String? =
 
 internal fun ApplicationState.failedSources(): List<String> = (bestMatch?.failed.orEmpty() + failedOpens).distinct()
 
+internal fun ApplicationState.nextFallbackSource(): SourceCandidate? {
+    val excluded = failedSources().toMutableSet()
+    playingSource?.id?.let(excluded::add)
+    val ordered = if (sourceGroups.bestMatches.isEmpty()) sources else {
+        val members = sourceGroups.bestMatches.toSet()
+        sources.filter { it.id in members } + sources.filter { it.id !in members }
+    }
+    return ordered.firstOrNull { it.id !in excluded && !it.failsHardFilter() }
+        ?: ordered.firstOrNull { it.id !in excluded }
+}
+
 // No original language reaches the client yet, so only a named preference can prove a track is missing.
 internal fun missingAudioNotice(preferred: String?, tracks: PlaybackTracks): String? {
     val language = languageCode(preferred) ?: return null
