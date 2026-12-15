@@ -52,7 +52,7 @@ class CastControllerTest {
         val chosen = mutableListOf<CastTarget>()
         var refuse: Exception? = null
         var sources: (CastTarget) -> SourceCandidate? = { source(it.channelId ?: it.card.identity.id) }
-        override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease {
+        override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease {
             refuse?.let { throw it }
             val id = "lease-${target.channelId ?: target.card.identity.id}-${admitted.size}"
             admitted += id

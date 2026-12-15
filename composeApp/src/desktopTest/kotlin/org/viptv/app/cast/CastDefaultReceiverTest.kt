@@ -45,7 +45,7 @@ class CastDefaultReceiverTest {
         override val senderName = "Pixel 9"
         val clients = mutableListOf<JsonObject>()
         val calls = mutableListOf<String>()
-        override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease {
+        override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease {
             clients += client
             val id = "lease-${target.channelId ?: target.card.identity.id}-${clients.size - 1}"
             val keepAlive = object : CastKeepAlive {

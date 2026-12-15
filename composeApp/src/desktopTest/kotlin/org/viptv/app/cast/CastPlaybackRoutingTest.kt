@@ -24,6 +24,12 @@ class CastPlaybackRoutingTest {
     private val stream = SourceCandidate("opaque-stream", "addon:7", "1080p WEB")
     private val playbacks = EngineRequests<JsonObject>()
     private val deletes = EngineRequests<String>()
+    private var admitted: String? = "tok-1"
+    private var polled: String? = null
+
+    private fun String?.castFields() = this?.let {
+        ""","cast_token":"$it","cast_artwork":{"logo":"/api/cast/artwork/cast-1/logo?exp=1&sig=$it"}"""
+    }.orEmpty()
 
     private val client = HttpClient(MockEngine { request ->
         val path = request.url.encodedPath
@@ -33,12 +39,14 @@ class CastPlaybackRoutingTest {
                 val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                 playbacks += body
                 if (body["client"]?.jsonObject?.get("kind")?.jsonPrimitive?.content == "cast_receiver")
-                    json("""{"id":"cast-1","status":"ready","renew_after_seconds":20,"cast_token":"tok-1",
-                        "cast_artwork":{"logo":"/api/cast/artwork/cast-1/logo?exp=1&sig=a"},
-                        "delivery":{"kind":"gateway","url":"https://gw.example/media/v/cast-1/index.m3u8","format":"hls"}}""")
+                    respond("""{"id":"cast-1","status":"starting","renew_after_seconds":20${admitted.castFields()}}""",
+                        HttpStatusCode.Accepted, headersOf(HttpHeaders.ContentType, "application/json"))
                 else json("""{"id":"local-1","status":"ready","renew_after_seconds":20,
                     "delivery":{"kind":"direct","url":"https://media.example/movie.mp4","position":0}}""")
             }
+            path == "/api/playback/cast-1" && request.method == HttpMethod.Get ->
+                json("""{"id":"cast-1","status":"ready","renew_after_seconds":20${polled.castFields()},
+                    "delivery":{"kind":"gateway","url":"https://gw.example/media/v/cast-1/index.m3u8","format":"hls"}}""")
             request.method == HttpMethod.Delete -> { deletes += path; json("{}") }
             else -> json("{}")
         }
@@ -103,7 +111,7 @@ class CastPlaybackRoutingTest {
             val load = sender.loads.single()
             assertEquals("https://gw.example/media/v/cast-1/index.m3u8", load.url)
             assertEquals("tok-1", load.customData["cast_token"]?.jsonPrimitive?.content)
-            assertEquals("/api/cast/artwork/cast-1/logo?exp=1&sig=a", load.customData["artwork"]?.jsonObject?.get("logo")?.jsonPrimitive?.content)
+            assertEquals("/api/cast/artwork/cast-1/logo?exp=1&sig=tok-1", load.customData["artwork"]?.jsonObject?.get("logo")?.jsonPrimitive?.content)
             assertEquals("2", load.customData["progress"]?.jsonObject?.get("profile_id")?.jsonPrimitive?.content)
 
             sender.events.emit(CastEvent.Status(positionMillis = 600_000, durationMillis = 7_000_000, playing = true, volume = 1f, muted = false))
@@ -119,6 +127,67 @@ class CastPlaybackRoutingTest {
             controller.job?.cancel(); controller.releaseRemotePlayback()
             coroutineContext.cancelChildren()
             remote.close()
+        }
+    }
+
+    private suspend fun castOnce(defaultReceiver: Boolean, check: suspend (ApplicationController, Sender) -> Unit) = coroutineScope {
+        val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        val controller = ApplicationController(this, store)
+        controller.connection = remote
+        controller.mutable.value = ApplicationState(screen = Screen.Sources, sourceReturnScreen = Screen.Details, selectedProfile = "2",
+            sourceTitle = movie, sources = listOf(stream), preferences = PreferencesSnapshot(preferences = ProfilePreferences()))
+        val sender = Sender()
+        controller.cast.attach(sender, defaultReceiver = defaultReceiver)
+        if (!defaultReceiver) {
+            until("hello") { sender.sent.isNotEmpty() }
+            sender.events.emit(CastEvent.Facts(defaultReceiverFacts))
+            yield()
+        }
+        try {
+            controller.playSource(stream)
+            until("cast outcome") { sender.loads.isNotEmpty() || controller.cast.state.value.session?.phase is CastPhase.Refused }
+            check(controller, sender)
+        } finally {
+            controller.job?.cancel(); controller.releaseRemotePlayback()
+            coroutineContext.cancelChildren()
+            remote.close()
+        }
+    }
+
+    private fun assertLoaded(sender: Sender, token: String) {
+        val data = sender.loads.single().customData
+        assertEquals(token, data["cast_token"]?.jsonPrimitive?.content)
+        assertEquals("/api/cast/artwork/cast-1/logo?exp=1&sig=$token", data["artwork"]?.jsonObject?.get("logo")?.jsonPrimitive?.content)
+        assertEquals(emptyList(), deletes.snapshot())
+    }
+
+    @Test fun aPolledReadyThatOmitsTheTokenKeepsTheOneFromAdmission() = runBlocking<Unit> {
+        admitted = "tok-1"; polled = null
+        castOnce(defaultReceiver = false) { _, sender -> assertLoaded(sender, "tok-1") }
+    }
+
+    @Test fun aPolledReadyTokenWinsOverTheAdmissionOne() = runBlocking<Unit> {
+        admitted = "tok-1"; polled = "tok-2"
+        castOnce(defaultReceiver = false) { _, sender -> assertLoaded(sender, "tok-2") }
+    }
+
+    @Test fun theDefaultMediaReceiverCastsWithoutACastToken() = runBlocking<Unit> {
+        admitted = null; polled = null
+        castOnce(defaultReceiver = true) { _, sender ->
+            val load = sender.loads.single()
+            assertTrue(load.defaultReceiver)
+            assertEquals("https://gw.example/media/v/cast-1/index.m3u8", load.url)
+            assertEquals(JsonObject(emptyMap()), load.customData)
+            assertEquals(emptyList(), deletes.snapshot())
+        }
+    }
+
+    @Test fun theVipTvReceiverRefusesWhenTheServerIssuesNoToken() = runBlocking<Unit> {
+        admitted = null; polled = null
+        castOnce(defaultReceiver = false) { controller, sender ->
+            assertEquals(CastPhase.Refused("This server can't cast yet."), controller.cast.state.value.session?.phase)
+            assertEquals(emptyList(), sender.loads)
+            until("lease closed") { deletes.snapshot().contains("/api/playback/cast-1") }
         }
     }
 }
