@@ -68,10 +68,16 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
     val selected = seasonChoice.selected(seasons, resume)
     AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
     val list = rememberDetailListState(detail?.item)
-    val landing = if (detail != null) (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected) else null
+    val landing = if (detail != null && focus?.related != true) (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected) else null
     LandOnResume(seasonChoice, list, landing?.let { episode ->
         (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 2 +
             (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) + 1 + episode }, selected)
+    LaunchedEffect(detail?.item?.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
+        if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
+            val relatedIndex = list.layoutInfo.totalItemsCount - 1
+            if (relatedIndex >= 0) list.scrollToItem(relatedIndex)
+        }
+    }
     Dialog(onDismissRequest = requestDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val focusManager = LocalFocusManager.current
         LaunchedEffect(closeFocusOnOpen) {

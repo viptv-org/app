@@ -200,6 +200,7 @@ data class ApplicationState(
     val nextEpisodePreparation: NextEpisodePreparation? = null,
     val playbackSeason: List<Card> = emptyList(),
     val paused: Boolean = false,
+    val playbackEnded: Boolean = false,
     val presentation: PlayerFact.Presentation? = null,
     val history: List<HistoryDisplay> = emptyList(),
     val pendingCrashReport: CrashReport? = null,

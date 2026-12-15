@@ -70,7 +70,14 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                 heroItem?.let { card ->
                     AsyncImage(card.landscape ?: card.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     Box(Modifier.fillMaxSize().background(Scrim.tabletDetailPane))
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.Bottom),
+                    val heroList = rememberDetailListState(card)
+                    LaunchedEffect(card.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
+                        if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
+                            val relatedIndex = heroList.layoutInfo.totalItemsCount - 1
+                            if (relatedIndex >= 0) heroList.scrollToItem(relatedIndex)
+                        }
+                    }
+                    LazyColumn(Modifier.fillMaxSize(), state = heroList, verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.Bottom),
                         contentPadding = PaddingValues(top = 72.dp, bottom = 36.dp)) {
                         item {
                             Column(Modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
