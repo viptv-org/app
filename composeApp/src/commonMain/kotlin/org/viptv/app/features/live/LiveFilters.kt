@@ -25,14 +25,14 @@ internal fun LiveFilters(groups: Map<String, String>, group: String?, chooseGrou
     sources: Map<String, String> = emptyMap(), selectedSource: String? = null, sourceChanged: ((String?) -> Unit)? = null,
     organize: (() -> Unit)? = null,
     modifier: Modifier = Modifier, gutter: Dp = 0.dp, bleed: Boolean = true, entry: FocusRequester? = null,
-    down: FocusRequester? = null, up: FocusRequester? = null) {
+    down: FocusRequester? = null, up: FocusRequester? = null, left: FocusRequester? = null) {
     val groupOptions = remember(groups) { groups.map { (id, label) -> SelectOption(id, label) } }
     val sourceOptions = remember(sources) { sources.map { (id, name) -> SelectOption(id, name) } }
     val hasSource = sourceChanged != null && sourceOptions.size > 1
     FilterBar(modifier, gutter, bleed, clear = if (group != null || favoritesOnly) ({ reset() }) else null, down = down, up = up) {
         if (groupOptions.isNotEmpty()) item(key = "group") {
             SearchableSelect("Group", groupOptions, listOfNotNull(group), { chooseGroup(it.firstOrNull()) },
-                anyLabel = AllGroups, anyTrailing = groups.size.toString(), searchPlaceholder = "Search groups", chipFocus = entry)
+                anyLabel = AllGroups, anyTrailing = groups.keys.count { it != LiveRecentGroup }.toString(), searchPlaceholder = "Search groups", chipFocus = entry, left = left)
         }
         if (hasSource) item(key = "source") {
             SearchableSelect("Source", sourceOptions, listOfNotNull(selectedSource),

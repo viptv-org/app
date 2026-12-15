@@ -67,14 +67,14 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     configurableAddons: Set<String> = emptySet(), configureAddon: (String) -> Unit = {},
     configureAddonFailure: Pair<String, String>? = null, retryConfigureAddon: () -> Unit = {},
     addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissAddonConfigure: () -> Unit = {},
-    addonLogos: Map<String, String> = emptyMap()) {
+    addonLogos: Map<String, String> = emptyMap(), reorderAddons: ((List<String>) -> Unit)? = null) {
     if (television) {
         TvSettingsScreen(local, addons, enabledAddonIds, busy, error, sessionNotice, install, toggle, profiles, leave, profile, initialSection = TvSettingsSection.entries.firstOrNull { it.label == initialSection && !it.leavesSettings } ?: TvSettingsSection.Playback, sourceIntegrations = sourceIntegrations, gateways = gateways, prefs = tvPreferences, change = changeTvPreferences, actualPreferencesOnly = true, parental = tvParental, account = tvAccount, accountRequested = accountRequested, accountDashboard = accountDashboard, dashboardAddress = serverAddress, preferencesError = preferencesError, retryPreferences = retryPreferences, installWithCompletion = installWithCompletion, devicePlayback = tvDevicePlayback,
             profilePage = tvProfilePage, profileTitles = tvProfileTitles, tvDevices = tvDevices, vodMatches = tvVodMatches,
             addonLogos = addonLogos,
             addonsManageable = addonsManageable, addonsProfileChangesAvailable = addonsProfileChangesAvailable, addonTarget = addonTarget,
             configurableAddons = configurableAddons, configureAddon = configureAddon,
-            addonConfigure = addonConfigure, dismissAddonConfigure = dismissAddonConfigure, removeAddon = remove,
+            addonConfigure = addonConfigure, dismissAddonConfigure = dismissAddonConfigure, removeAddon = remove, reorderAddons = reorderAddons,
             sectionShown = { label -> pageChanged?.invoke(SettingsPage(label)) })
         return
     }
@@ -144,7 +144,8 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                         configurableAddons = configurableAddons,
                         configure = configureAddon,
                         configureFailure = configureAddonFailure,
-                        retryConfigure = retryConfigureAddon)
+                        retryConfigure = retryConfigureAddon,
+                        reorder = reorderAddons)
                     section == "Profile" && profileTitles != null -> SettingsDetailContent(compact, profileTitlesBack ?: back) { profileTitles(compact) }
                     section == "Profile" && profilePage != null -> SettingsDetailContent(compact, back, title = "Profile") { profilePage(layout) }
                     section == "Linked services" && linkedServices != null -> SettingsDetailContent(compact, back, title = "Linked services") { linkedServices(compact) }
