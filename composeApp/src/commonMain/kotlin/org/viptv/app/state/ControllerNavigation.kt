@@ -16,6 +16,8 @@ private fun ApplicationController.restoreScreen(entry: BackEntry) {
 
 private fun ApplicationController.transition(screen: Screen, record: Boolean, browse: BrowseQuery?, restore: BackEntry?) {
     val previousScreen = mutable.value.screen
+    val playerSourceVisit = screen == Screen.Settings && mutable.value.playerSources && mutable.value.settingsReturnsToPlayer &&
+        previousScreen == Screen.Player
     val navigation = ++navigationGeneration
     offlineLanding = false
     pageRequestJob?.let { pending ->
@@ -39,12 +41,12 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         if (mutable.value.playTapTitle != null || mutable.value.detailFailure != null || mutable.value.detailShell)
             updateState { it.copy(playTapTitle = null, detailFailure = null, detail = if (it.detailShell) null else it.detail, detailShell = false) }
     }
-    if (screen != Screen.Sources && mutable.value.findingSources) {
+    if (screen != Screen.Sources && !playerSourceVisit && mutable.value.findingSources) {
         generation++
         job?.cancel()
         updateState { it.copy(findingSources = false, busy = false) }
     }
-    if (screen != Screen.Sources && screen != Screen.Player && mutable.value.openingSource != null) {
+    if (screen != Screen.Sources && screen != Screen.Player && !playerSourceVisit && mutable.value.openingSource != null) {
         cancelLiveRecovery()
         generation++
         job?.cancel()
@@ -229,9 +231,12 @@ fun ApplicationController.openSettingsSection(section: String, addonTarget: Stri
 }
 
 fun ApplicationController.configureSource(providerId: String) {
-    sourceSettingsSection(providerId)?.let {
-        openSettingsSection(it, addonTarget = providerId.takeIf { it.startsWith("addon:") })
-    }
+    val section = sourceSettingsSection(providerId) ?: return
+    val target = providerId.takeIf { it.startsWith("addon:") }
+    val state = mutable.value
+    if (state.screen == Screen.Player && state.playerSources && state.playback != null)
+        visitSettingsFromPlayer(section, addonTarget = target)
+    else openSettingsSection(section, addonTarget = target)
 }
 
 private fun ApplicationController.backWithinSettings(): Boolean {
