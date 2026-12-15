@@ -107,7 +107,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
         }
         val outer = LocalDensity.current
         // The page is laid out on the web's 1920-wide grid; one dp here is one reference pixel.
-        CompositionLocalProvider(LocalDensity provides Density(outer.density * scale, outer.fontScale), LocalTvScale provides LiveTvControlScale) {
+        CompositionLocalProvider(LocalDensity provides Density(outer.density * scale, outer.fontScale), LocalTvScale provides LiveTvControlScale, LocalLiveGuideType provides LiveGuideType.Tv) {
             Column(Modifier.fillMaxSize().padding(start = 96.dp, end = 96.dp, top = 24.dp)
                 .focusProperties { onEnter = {
                     if (requestedFocusDirection != FocusDirection.Enter) when {
@@ -132,14 +132,14 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                         focus = LivePanelFocus(watchFocus, chip, gridFocus.takeIf { hasRows }))
                 }
                 if (fullGuide) TextButton(onClick = { fullGuide = false }, Modifier.focusRequester(previewFocus)
-                    .focusProperties { up = chip; if (hasRows) this.down = gridFocus }) { Text("Show preview") }
+                    .focusProperties { up = chip; if (hasRows) this.down = gridFocus }) { Text("Show preview", fontSize = LiveGuideType.Tv.action) }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     when {
                         spread == LiveSpread.Failed -> LiveLoadFailed(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
                         spread == LiveSpread.NoChannels -> LiveNoChannels(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
                         visible.isEmpty() && (draft?.typing == true || spread == LiveSpread.Loading) -> LiveChannelSkeletons(false, 1f, false)
-                        visible.isEmpty() && search.isNotBlank() && draft != null -> LiveSearchEmpty(false, 1f, false, Modifier.fillMaxSize(), draft::clear)
-                        visible.isEmpty() -> LiveFilteredEmpty(false, 1f, false, favoritesOnly, busy, sources[selectedSource]) {
+                        visible.isEmpty() && search.isNotBlank() && draft != null -> LiveSearchEmpty(true, LiveTvControlScale, false, Modifier.fillMaxSize(), draft::clear)
+                        visible.isEmpty() -> LiveFilteredEmpty(true, LiveTvControlScale, false, favoritesOnly, busy, sources[selectedSource]) {
                             recentOnly = false; reset()
                         }
                         else -> TvGuideGrid(visible, grid, minute, playing?.id, gridFocus, chip, watch, resume, { fullGuide = false; watchWanted++ }, favoriteChanged,

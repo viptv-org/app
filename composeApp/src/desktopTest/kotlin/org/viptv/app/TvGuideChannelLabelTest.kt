@@ -55,7 +55,7 @@ class TvGuideChannelLabelTest {
             for (node in numbers) {
                 val lines = node.boundsInRoot.height / (16f * fontScale)
                 assertTrue(lines < 1.6f, "channel number ${page.text(node)} wraps onto ${"%.1f".format(lines)} lines")
-                val needed = measurer.measure(page.text(node), TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium), softWrap = false).size.width
+                val needed = measurer.measure(page.text(node), TextStyle(fontSize = LiveGuideType.Tv.number, fontWeight = FontWeight.Medium), softWrap = false).size.width
                 assertTrue(node.boundsInRoot.width >= needed, "channel number ${page.text(node)} is cut off: " +
                     "${node.boundsInRoot.width} px column for $needed px of digits")
             }

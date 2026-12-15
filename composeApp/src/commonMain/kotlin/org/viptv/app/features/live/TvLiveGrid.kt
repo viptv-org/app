@@ -86,7 +86,7 @@ internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f))))
             .padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(7.dp).background(TvGuidePlaying, CircleShape))
-            Text(listOfNotNull("Playing ·", playing.number, playing.name).joinToString(" "), fontSize = 12.sp, lineHeight = 16.sp,
+            Text(listOfNotNull("Playing ·", playing.number, playing.name).joinToString(" "), fontSize = LiveGuideType.Tv.ruler, lineHeight = LiveGuideType.Tv.rulerLine,
                 fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -220,9 +220,9 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                     if (top + fits >= rows.size) {
                         val footer = Modifier.fillMaxWidth()
                         when {
-                            busy -> ListEndFooter(loading = true, noun = "channels", modifier = footer)
-                            pageError != null -> ListEndFooter(failed = true, retry = more, noun = "channels", modifier = footer)
-                            more == null -> ListEndFooter(ended = true, noun = "channels", modifier = footer)
+                            busy -> ListEndFooter(loading = true, noun = "channels", modifier = footer, television = true, scale = LocalTvScale.current)
+                            pageError != null -> ListEndFooter(failed = true, retry = more, noun = "channels", modifier = footer, television = true, scale = LocalTvScale.current)
+                            more == null -> ListEndFooter(ended = true, noun = "channels", modifier = footer, television = true, scale = LocalTvScale.current)
                         }
                     }
                 }
@@ -270,8 +270,9 @@ private fun tvGuideNumberWidth(rows: List<LiveChannel>): Dp {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = LocalDensity.current
     val numbers = rows.mapNotNull { it.number }.distinct()
-    return remember(measurer, density, numbers) {
-        val style = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    val size = LocalLiveGuideType.current.number
+    return remember(measurer, density, numbers, size) {
+        val style = androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = FontWeight.Medium)
         val widest = numbers.maxOfOrNull { measurer.measure(it, style, softWrap = false).size.width } ?: 0
         maxOf(28.dp, with(density) { widest.toDp() } + 1.dp)
     }

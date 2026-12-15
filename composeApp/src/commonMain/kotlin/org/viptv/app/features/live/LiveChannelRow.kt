@@ -90,8 +90,8 @@ internal fun LiveMetaPill(label: String, fill: Color, ink: Color, modifier: Modi
     Text(
         label,
         modifier.clip(RoundedCornerShape(6.dp)).background(fill).padding(horizontal = 6.dp, vertical = 2.dp),
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
+        fontSize = LocalLiveGuideType.current.meta,
+        lineHeight = LocalLiveGuideType.current.metaLine,
         fontWeight = FontWeight.SemiBold,
         color = ink,
         maxLines = 1,
