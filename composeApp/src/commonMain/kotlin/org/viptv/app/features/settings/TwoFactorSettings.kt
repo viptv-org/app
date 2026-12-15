@@ -34,6 +34,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.autocompleteCurrentPassword
+import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.theme.Palette
@@ -76,7 +77,7 @@ internal fun TwoFactorSetupPage(state: TwoFactorState, view: TwoFactorSetupView,
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     LaunchedEffect(view.attempt) { if (view.attempt > 0) input.clear() }
-    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(2000); copied = false } }
+    LaunchedEffect(copied) { if (copied) { frameDelay(2000); copied = false } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance(),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (!compact) SettingsPaneTitle("Set up an authenticator app")
