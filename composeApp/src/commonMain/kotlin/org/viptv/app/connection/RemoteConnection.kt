@@ -191,7 +191,7 @@ open class RemoteConnection(
         if (!browser) {
             val response = requestJson("/api/auth/device/register", HttpMethod.Post, buildJsonObject {
                 put("username", username.trim()); put("display_name", name.trim()); put("password", password)
-                put("device_name", deviceDisplayName()); put("client_device_id", newClientDeviceId())
+                putDeviceIdentity(clientDeviceId())
             }).jsonObject
             val kit = recoveryKit(response, recovered = false)
             authSession { installDeviceTokens(response) }
