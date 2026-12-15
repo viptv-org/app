@@ -78,6 +78,7 @@ internal fun AppTextField(
     onEscape: (() -> Unit)? = null,
     shape: Shape = OutlinedTextFieldDefaults.shape,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
+    name: String? = null,
 ) {
     val host = LocalDomTextHost.current
     if (host == null) {
@@ -109,7 +110,8 @@ internal fun AppTextField(
     }
     val spec = DomTextSpec(value, onValueChange, label ?: placeholder.orEmpty(), placeholder, enabled,
         visualTransformation is PasswordVisualTransformation, autocomplete, keyboardOptions.keyboardType,
-        keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textColor, textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interaction)
+        keyboardActions.enterAction(keyboardOptions.imeAction), onEscape, textColor, textStyle.fontSize.takeIf { it.isSpecified } ?: 16.sp, interaction,
+        name, enterKeyHint(keyboardOptions.imeAction))
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         label?.let { Text(it, color = labelColor, fontSize = 12.sp) }
         host.Field(spec, Modifier.fillMaxWidth().height(webFieldHeight)

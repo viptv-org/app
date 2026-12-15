@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.TextUnit
 
@@ -22,7 +23,19 @@ internal class DomTextSpec(
     val textColor: Color,
     val fontSize: TextUnit,
     val interactionSource: MutableInteractionSource?,
+    val name: String? = null,
+    val enterKeyHint: String? = null,
 )
+
+internal fun enterKeyHint(action: ImeAction): String? = when (action) {
+    ImeAction.Next -> "next"
+    ImeAction.Previous -> "previous"
+    ImeAction.Go -> "go"
+    ImeAction.Search -> "search"
+    ImeAction.Send -> "send"
+    ImeAction.Done -> "done"
+    else -> null
+}
 
 internal interface DomTextHost {
     @Composable
