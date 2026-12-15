@@ -6,7 +6,6 @@ import kotlinx.serialization.json.*
 data class AccountSecurity(val passwordLogin: Boolean = true, val totpEnabled: Boolean? = null, val passkeys: Int? = null,
     val recoveryCodeSet: Boolean? = null, val recoveryGeneratedAt: Long? = null)
 
-internal const val stepUpRequiredCode = "step_up_required"
 internal const val parentRequiredCode = "parent_required"
 internal const val usernameTakenCode = "username_taken"
 internal const val usernameChangeLimitedCode = "username_change_limited"

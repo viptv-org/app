@@ -132,14 +132,13 @@ class PlayerFailurePageTest {
     }
 
     @Test fun aDecodeFailureKeepsItsDeviceSentenceOnEveryPlatform() {
-        for ((name, labels) in failurePages(PlaybackFailure.Undecodable, 0L)) {
+        val pages = failurePages(PlaybackFailure.Undecodable, 0L)
+        for ((name, labels) in pages) {
             assertTrue("This source stopped working" in labels, "$name: the page headline")
-            assertTrue(labels.any { it.startsWith("This ") && it.contains("can’t decode this stream") && it.contains("Choose another source") },
-                "$name keeps a device-decode sentence; saw $labels")
+            assertTrue(decode in labels, "$name keeps the shared device-decode sentence; saw $labels")
             assertFalse(labels.any { it.contains("didn’t respond") }, "$name must not blame the source for the device; saw $labels")
+            assertFalse(labels.any { it.contains("Dolby Vision") }, "$name must not blame ordinary decode failures on Dolby Vision; saw $labels")
         }
-        assertTrue(failurePages(PlaybackFailure.Undecodable, 0L).getValue("television")
-            .any { it.contains("4K Dolby Vision releases are not supported") }, "TV keeps its decode guidance")
     }
 
     private fun failurePages(cause: PlaybackFailure, position: Long): Map<String, List<String>> {

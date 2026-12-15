@@ -19,20 +19,22 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
 
     override val senderName: String get() = deviceDisplayName()
 
-    override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease {
+    override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease {
         val remote = app.connection ?: throw RemoteFailure(409, "Casting needs a VIPTV server.")
         val profile = requireNotNull(profileId)
         val lease = remote.openPlayback(source, profile, clientFacts = client, forceGateway = true,
             positionMillis = positionMillis, torrents = null)
         val input = lease.input
         val token = lease.castToken
-        if (token == null) {
+        if (token == null && !defaultReceiver) {
             runCatching { lease.close() }
             throw RemoteFailure(409, "This server can't cast yet.")
         }
         val state = app.mutable.value
-        val data = castCustomData(CastLoadFacts(input.id, token, input.live || target.live, target, state.currentProfile, remote.origin,
-            senderName, lease.castArtwork, state.preferences?.preferences ?: ProfilePreferences(), lease.renewSeconds, profile))
+        val data = token?.let {
+            castCustomData(CastLoadFacts(input.id, it, input.live || target.live, target, state.currentProfile, remote.origin,
+                senderName, lease.castArtwork, state.preferences?.preferences ?: ProfilePreferences(), lease.renewSeconds, profile))
+        } ?: JsonObject(emptyMap())
         val keepAlive = object : CastKeepAlive {
             override suspend fun renew() = lease.renew()
             override suspend fun firstFrame() = lease.firstFrame()

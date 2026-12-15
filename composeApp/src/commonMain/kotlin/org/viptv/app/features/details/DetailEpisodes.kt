@@ -10,8 +10,14 @@ internal fun episodeKey(card: Card): String = listOf(card.provider_id, card.iden
     value?.toString()?.let { "${it.length}:$it" } ?: "-"
 }
 
+internal fun seasonLabel(number: Long?): String = when (number) {
+    null -> "Other episodes"
+    0L -> "Specials"
+    else -> "Season $number"
+}
+
 internal data class DetailSeason(val number: Long?, val episodes: List<Card>, val total: Long? = null, val offset: Long? = null) {
-    val label: String get() = when (number) { null -> "Other episodes"; 0L -> "Specials"; else -> "Season $number" }
+    val label: String get() = seasonLabel(number)
     val countLabel: String get() = (total ?: episodes.size.toLong()).let { "$it ${if (it == 1L) "episode" else "episodes"}" }
     val nextOffset: Long? get() = if (total != null && offset != null && episodes.size < total) offset + episodes.size else null
 }

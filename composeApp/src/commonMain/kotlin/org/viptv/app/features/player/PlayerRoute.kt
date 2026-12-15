@@ -38,7 +38,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         controller.loadNextEpisode()
         controller.loadPlaybackSeason()
     }
-    val fallback = state.sources.firstOrNull { it.id != state.playingSource?.id } ?: state.playingSource
+    val fallback = state.nextFallbackSource()
     val current = state.currentPlayback()
     val preferences = current.input?.preferences ?: state.preferences?.preferences
     val title = state.sourceTitle?.let { card ->
@@ -54,9 +54,11 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         detail?.item?.takeIf { sameLookupIdentity(it.identity, parent) }?.title
             ?: state.downloads.firstOrNull { it.card.parent_identity == parent }?.seriesTitle
     }
-    val surf = controller.liveSurf.takeIf { !phone && it.owns(state.sourceTitle) }
+    val surf = controller.liveSurf.takeIf { it.owns(state.sourceTitle) }
     val activeLiveChannel = surf?.view?.shown ?: surf?.playing
-        ?: state.sourceTitle?.takeIf { current.input?.live == true || it.isLiveCard() || controller.livePlaybackChannel != null }?.let { card ->
+        ?: state.sourceTitle?.takeIf {
+            current.input?.live == true || it.isLiveCard() || isLiveChannelTitle(it) || controller.livePlaybackChannel != null
+        }?.let { card ->
             state.liveSurfChannels().firstOrNull { it.channel.card == card }
                 ?: state.liveRecent.firstOrNull { it.card == card }?.let {
                     org.viptv.app.features.live.LiveSurfChannel(it, it.number.takeIf { n -> n > 0 } ?: 1L)
@@ -79,7 +81,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
             tune = { id -> controller.chooseLiveChannel(id); guideOpen = false })) }
     }
     LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides,
-        showBanner = television || !nonTvControlsVisible) {
+        showBanner = !phone && (television || !nonTvControlsVisible)) {
         PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, title, episodes, nextEpisode, fallback, current, preferences, devicePlayback, show, surf,
             liveChannel = activeLiveChannel,
             controlsVisibleChanged = { nonTvControlsVisible = it },
@@ -98,6 +100,13 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     close: () -> Unit, guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)?, openGuide: (() -> Unit)?) {
     val detail = state.detail
     val fallbackNotice = state.fallbackNotice
+    val isLive = current.input?.live == true || state.liveReconnecting || liveChannel != null || liveSurf?.playing != null ||
+        state.sourceTitle?.let { it.isLiveCard() || isLiveChannelTitle(it) } == true
+    val retry = fallback?.let { { controller.retrySource(it) } }
+        ?: state.playingSource?.takeIf { isLive }?.let { { controller.retrySource(it) } }
+    val hasRelated = state.sourceTitle?.let { card ->
+        detail?.takeIf { detailMatchesPlayback(it, card) }?.recommendations?.isNotEmpty() == true
+    } == true
     PlayerScreen(current.input, state.paused, controller::pausePlayback,
         { fact -> controller.observePlaybackFor(current.input, fact) }, close,
         title, phone = phone, canvasColor = if (browser) Color.Transparent else Color.Black, television = television,
@@ -107,7 +116,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
             nextEpisode = nextEpisode.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label,
             failureDescription = state.openFailureDescription()),
         chooseSources = controller::chooseAnotherSource, playEpisode = controller::playEpisode,
-        retry = fallback?.let { { controller.retrySource(it) } }, backChanged = backChanged,
+        retry = retry, backChanged = backChanged,
         playbackKey = current.key,
         trackChosen = controller::rememberTrackChoice, openSettings = controller::openPlayerSettings,
         preferences = state.preferences?.preferences, updatePreferences = controller::savePlaybackPreferences,
@@ -124,11 +133,17 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show,
         desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf, guide = guide, openGuide = openGuide,
         liveChannel = liveChannel, liveGuides = state.liveGuides, controlsVisibleChanged = controlsVisibleChanged,
-        liveReconnecting = state.liveReconnecting)
+        liveReconnecting = state.liveReconnecting,
+        replay = controller::replayPlayback,
+        backToDetails = { controller.openDetailsFromPlayer(focusRelated = false) },
+        moreLikeThis = if (hasRelated) ({ controller.openDetailsFromPlayer(focusRelated = true) }) else null,
+        nextEpisodeLoading = state.nextEpisodeLoading)
 }
 
-internal fun SourceCandidate.failureName(): String =
-    listOfNotNull(providerLabel(), qualityLabel()).joinToString(" ").ifBlank { provider_id }
+internal fun SourceCandidate.failureName(): String {
+    val provider = presentation?.provider_name?.takeIf { it.isNotBlank() }
+    return listOfNotNull(provider, qualityLabel()).joinToString(" ").ifBlank { label.ifBlank { provider_id } }
+}
 
 internal fun playerEpisodes(current: Card?, loaded: List<Card>): List<Card> {
     val coordinates = current?.identity?.episode ?: return emptyList()

@@ -45,6 +45,8 @@ internal class AccountSecurityActions(
     val usernameSaved: (AccountIdentity) -> Unit,
     val recoveryCodeMade: (RecoveryKit) -> Unit,
     val changePassword: () -> Unit,
+    val passkeyStepUp: (suspend () -> Unit)? = null,
+    val openPasskeys: () -> Unit = {},
 )
 
 internal fun accountSecurityNote(identity: AccountIdentity?): String? = identity?.let { "${it.name} · @${it.username}" }
@@ -57,16 +59,20 @@ private enum class AccountEditor { Name, Username }
 
 @Composable
 internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, error: String?, load: () -> Unit,
-    actions: AccountSecurityActions?, compact: Boolean = false, layout: SettingsLayout = if (compact) SettingsLayout.Phone else SettingsLayout.Desktop) {
+    actions: AccountSecurityActions?, compact: Boolean = false, layout: SettingsLayout = if (compact) SettingsLayout.Phone else SettingsLayout.Desktop,
+    passkeys: PasskeySettingsModel? = null, confirmations: AccountConfirmations = remember { AccountConfirmations() }) {
     LaunchedEffect(Unit) { load() }
-    val confirmations = remember { AccountConfirmations() }
+    LaunchedEffect(passkeys) { passkeys?.load() }
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<AccountEditor?>(null) }
     var confirmingRecovery by remember { mutableStateOf(false) }
     var makingRecovery by remember { mutableStateOf(false) }
     var recoveryFailure by remember { mutableStateOf<String?>(null) }
     val security = identity?.security
-    val passkeyOnly = security?.passwordLogin == false
+    val passkeySecurity = passkeys?.security
+    val passkeyOnly = passkeySecurity?.let { !it.passwordLogin } ?: (security?.passwordLogin == false)
+    val passkeyCount = passkeySecurity?.passkeys?.size ?: security?.passkeys ?: 0
+    val stepUpBlocked = passkeyOnly && (actions?.passkeyStepUp == null || passkeyCount == 0)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance(),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!compact) SettingsPaneTitle(accountSecurityTitle)
@@ -75,20 +81,29 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
             AccountGroup("Identity", layout) {
                 AccountRow("Display name", identity.name, action = actions?.let { { editing = AccountEditor.Name } })
                 AccountDivider()
-                AccountRow("Username", "@${identity.username}", note = if (passkeyOnly) passkeyStepUpElsewhere else usernameNote,
-                    action = actions?.takeUnless { passkeyOnly }?.let { { editing = AccountEditor.Username } })
+                AccountRow("Username", "@${identity.username}", note = if (stepUpBlocked) passkeyStepUpElsewhere else usernameNote,
+                    action = actions?.takeUnless { stepUpBlocked }?.let { { editing = AccountEditor.Username } })
                 AccountDivider()
                 AccountRow("Role", if (identity.role == "owner") "Owner" else "Member")
             }
             AccountGroup("Sign-in", layout) {
                 AccountRow("Password", if (passkeyOnly) "Off" else "On", note = if (passkeyOnly) passkeyOnlyPasswordNote else null,
                     action = actions?.takeUnless { passkeyOnly }?.changePassword)
+                if (passkeys != null && !passkeys.unsupported) {
+                    AccountDivider()
+                    AccountRow("Passkeys", if (passkeySecurity == null) null else if (passkeyCount == 0) "None" else "$passkeyCount",
+                        note = PasskeyCopy.rowNote, action = actions?.openPasskeys)
+                    if (passkeySecurity != null) {
+                        AccountDivider()
+                        PasskeyOnlyRow(passkeys)
+                    }
+                }
             }
             AccountGroup("Recovery", layout) {
                 AccountRow("Recovery code", when (security?.recoveryCodeSet) { true -> "Saved"; false -> "Not set"; null -> null },
-                    note = if (passkeyOnly) passkeyStepUpElsewhere else recoveryCodeNote(security?.recoveryGeneratedAt, ::historyDayLabel),
+                    note = if (stepUpBlocked) passkeyStepUpElsewhere else recoveryCodeNote(security?.recoveryGeneratedAt, ::historyDayLabel),
                     pending = makingRecovery,
-                    action = actions?.takeUnless { passkeyOnly }?.let { { if (!makingRecovery) { recoveryFailure = null; confirmingRecovery = true } } })
+                    action = actions?.takeUnless { stepUpBlocked }?.let { { if (!makingRecovery) { recoveryFailure = null; confirmingRecovery = true } } })
             }
             recoveryFailure?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger) }
         } else Text(if (busy) "Loading your account…" else "Could not load your account.", color = Palette.secondary)
@@ -121,7 +136,8 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
             }
         }) { Text("Make new code") } },
         dismissButton = { TextButton({ confirmingRecovery = false }) { Text("Cancel") } })
-    AccountConfirmationDialogs(confirmations, security?.totpEnabled == true, actions.stepUp, actions.unlockHousehold)
+    passkeys?.let { PasskeyDialogs(it) }
+    AccountConfirmationDialogs(confirmations, security?.totpEnabled == true, passkeyOnly, passkeyCount, actions)
 }
 
 @Composable

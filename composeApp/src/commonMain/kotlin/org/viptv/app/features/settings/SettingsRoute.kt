@@ -46,7 +46,13 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val remote = controller.connection.takeUnless { state.localMode }
     val passwordPage: (@Composable (() -> Unit) -> Unit)? = remote?.let { connection ->
         { back -> ChangePasswordScreen(connection, back, changed = { controller.passwordChanged() }, compact = compact) } }
-    val accountActions = remember(remote) { remote?.let { connection -> AccountSecurityActions(
+    val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
+    val accountScope = rememberCoroutineScope()
+    val confirmations = remember(remote) { AccountConfirmations() }
+    val passkeyModel = remember(remote, passkeyAuthenticator) { remote?.let { connection ->
+        PasskeySettingsModel(org.viptv.app.connection.RemotePasskeyAccount(connection), passkeyAuthenticator, accountScope, confirmations,
+            announce = { notice -> controller.showNotice(notice); controller.refreshAccountAccess() }) } }
+    val accountActions = remember(remote, passkeyAuthenticator) { remote?.let { connection -> AccountSecurityActions(
         saveName = { connection.updateAccount(name = it) },
         saveUsername = { connection.updateAccount(username = it) },
         makeRecoveryCode = { connection.newRecoveryCode() },
@@ -55,7 +61,10 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         nameSaved = { controller.accountChanged(it, displayNameSavedNotice) },
         usernameSaved = { controller.accountChanged(it, usernameChangedNotice(it.username)) },
         recoveryCodeMade = controller::showNewRecoveryCode,
-        changePassword = { controller.showSettingsPage(SettingsPage("Password")) }) } }
+        changePassword = { controller.showSettingsPage(SettingsPage("Password")) },
+        passkeyStepUp = passkeyAuthenticator.takeIf { it.available }?.let { authenticator ->
+            suspend { org.viptv.app.connection.RemotePasskeyAccount(connection).stepUpWithPasskey(authenticator) } },
+        openPasskeys = { controller.showSettingsPage(SettingsPage(passkeysSection)) }) } }
     val accountRole = state.accountRole
     val ownerWrites = accountRole == "owner" || (state.accountIdentity != null && state.manageAccount)
     val integrationWrites = if (state.localMode) ownerWrites else state.managesOwnIntegrations
@@ -146,13 +155,16 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             state.parentSettingsNotice, state.parentSettingsSaved, controller::refreshParentControls,
             controller::unlockParentControls, controller::changeParentPin, compact = compact, canManage = ownerWrites) }),
         password = passwordPage,
+        passkeys = passkeyModel?.let { model -> { pageCompact ->
+            PasskeysPage(model, state.accountIdentity ?: state.accountDevices?.account, accountActions, confirmations, pageCompact) } },
         deleteAccount = controller.connection.takeUnless { state.localMode }?.let { _ -> { cancel: () -> Unit ->
             DeleteAccountScreen(state.accountIdentity, state.parentSettings?.parent?.pin_configured,
                 state.busy, state.error, controller::refreshAccountDeletion, cancel,
                 controller::deleteAccount, compact = compact)
         } },
         account = if (state.localMode) null else ({ AccountSecurityScreen(state.accountIdentity ?: state.accountDevices?.account,
-            state.busy, state.error, controller::refreshAccounts, accountActions, compact = compact) }),
+            state.busy, state.error, controller::refreshAccounts, accountActions, compact = compact,
+            passkeys = passkeyModel, confirmations = confirmations) }),
         accountNote = accountSecurityNote(state.accountIdentity ?: state.accountDevices?.account),
         recoveryCode = state.newRecoveryCode?.let { code -> @Composable { pageCompact: Boolean ->
             NewRecoveryCodeScreen(code, pageCompact, controller::newRecoveryCodeSaved, controller::leaveNewRecoveryCode) } },

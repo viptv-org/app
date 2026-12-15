@@ -4,24 +4,28 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="theme-color" content="#0B0B0C">
+    <meta name="color-scheme" content="dark">
+    <base href="/">
     <title>VIPTV</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="icon" href="favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="manifest" href="site.webmanifest">
     <style>
-        html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0B0B0C; }
+        html { color-scheme: dark; background: #0B0B0C; }
+        html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #0B0B0C; }
         #viptv-video-layer { position: fixed; inset: 0; z-index: 0; background: #000; pointer-events: none; }
         #viptv-ui-layer { position: absolute; inset: 0; z-index: 1; }
         #viptv-startup { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column;
             align-items: center; justify-content: center; background: #0B0B0C; color: #DAD8D3;
-            font: 400 18px/1.5 system-ui, sans-serif; text-align: center; padding: 24px; }
-        #viptv-startup-message { max-width: 34rem; text-wrap: balance; }
+            font: 400 18px/1.5 system-ui, -apple-system, sans-serif; text-align: center; padding: 24px;
+            box-sizing: border-box; }
+        #viptv-startup-message { max-width: 34rem; margin: 0 0 16px; text-wrap: balance; }
         #viptv-startup button { font: inherit; color: inherit; background: #232326; border: 1px solid #DAD8D3;
             border-radius: 8px; padding: 10px 20px; cursor: pointer; }
+        html.viptv-running #viptv-startup { display: none; }
         html.no-webgl2 #viptv-startup { display: none; }
-        /* An unsupported WasmGC engine gets an upgrade notice even if it also lacks WebGL2. */
-        html[data-wasmgc="no"] #viptv-startup { display: flex; }
+        html.viptv-unsupported #viptv-startup { display: flex; }
         /*
          * Without WebGL2 Compose never creates its drawing surface and instead writes its
          * "requires WebGL2" notice into #viptv-ui-layer as plain text (app#104). The default
@@ -49,20 +53,16 @@
                 document.documentElement.classList.add('no-webgl2');
             }
         })();
-    </script>
-    <script>
-        // The Compose bundle is WasmGC, which Chrome only enabled in 119 (and which
-        // older engines cannot instantiate at all). Validate a minimal module that
-        // declares a GC struct type before loading the bundle so those browsers get
-        // an upgrade explanation instead of the generic "could not start" notice.
         (function () {
             var supported = false;
             try {
-                supported = typeof WebAssembly === 'object' && WebAssembly.validate(new Uint8Array([
-                    0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0
-                ]));
+                supported = typeof WebAssembly === 'object' &&
+                    (typeof WebAssembly.Tag === 'function' || typeof WebAssembly.JSTag === 'object') &&
+                    WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0])) &&
+                    WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0,
+                        13, 3, 1, 0, 0, 10, 9, 1, 7, 0, 6, 64, 7, 0, 11, 11]));
             } catch (error) { supported = false; }
-            document.documentElement.setAttribute('data-wasmgc', supported ? 'yes' : 'no');
+            if (!supported) document.documentElement.classList.add('viptv-unsupported');
         })();
     </script>
 </head>
@@ -73,39 +73,61 @@
         <p id="viptv-startup-message">Getting VIPTV ready…</p>
         <button type="button" hidden>Try again</button>
     </div>
+    <template id="viptv-app"><script id="viptv-app-script" src="composeApp.js"></script></template>
     <script>
         (function () {
+            var root = document.documentElement;
             var startup = document.getElementById('viptv-startup');
-            var retry = startup.querySelector('button');
-            if (document.documentElement.getAttribute('data-wasmgc') !== 'yes') {
+            var message = document.getElementById('viptv-startup-message');
+            var reload = startup.querySelector('button');
+            var running = false;
+            function notice(text, action) {
+                root.classList.remove('viptv-running');
                 startup.setAttribute('role', 'alert');
                 startup.removeAttribute('aria-label');
-                document.getElementById('viptv-startup-message').textContent =
-                    'VIPTV needs a browser with WebAssembly garbage collection support. ' +
-                    'Please update Chrome to version 119 or later, or use a current version of Edge, Firefox or Safari.';
+                message.textContent = text;
+                reload.textContent = action || '';
+                reload.hidden = !action;
+            }
+            if (root.classList.contains('viptv-unsupported')) {
+                notice('VIPTV needs a newer browser. On iPhone or iPad, update to iOS 18.2 or later. ' +
+                    'On other devices, use the latest Chrome, Edge, Firefox or Safari.');
                 return;
             }
+            function stopped() {
+                notice('VIPTV stopped responding.', 'Reload');
+            }
             function failed(event) {
+                var error = event.type === 'unhandledrejection' ? event.reason : event.error;
+                if (running) {
+                    if (error instanceof WebAssembly.RuntimeError) stopped();
+                    return;
+                }
                 if (event.type === 'error' && event.target !== document.getElementById('viptv-app-script') &&
                     !(event instanceof ErrorEvent)) return;
-                startup.setAttribute('role', 'alert');
-                startup.removeAttribute('aria-label');
-                document.getElementById('viptv-startup-message').textContent = 'VIPTV could not start.';
-                retry.hidden = false;
+                notice('VIPTV could not start.', 'Try again');
             }
-            function ready() {
-                window.removeEventListener('error', failed, true);
-                window.removeEventListener('unhandledrejection', failed);
-                startup.remove();
+            function lost(event) {
+                event.preventDefault();
+                stopped();
             }
-            retry.addEventListener('click', function () { window.location.reload(); });
+            var getContext = HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext = function (type) {
+                var context = getContext.apply(this, arguments);
+                if (context && (type === 'webgl2' || type === 'webgl') && !this.viptvWatched) {
+                    this.viptvWatched = true;
+                    this.addEventListener('webglcontextlost', lost);
+                }
+                return context;
+            };
+            reload.addEventListener('click', function () { window.location.reload(); });
             window.addEventListener('error', failed, true);
             window.addEventListener('unhandledrejection', failed);
-            window.addEventListener('viptv-first-frame', ready, { once: true });
-            var script = document.createElement('script');
-            script.id = 'viptv-app-script';
-            script.src = 'composeApp.js';
-            document.body.appendChild(script);
+            window.addEventListener('viptv-first-frame', function () {
+                running = true;
+                root.classList.add('viptv-running');
+            }, { once: true });
+            document.body.appendChild(document.importNode(document.getElementById('viptv-app').content, true));
         })();
     </script>
 </body>

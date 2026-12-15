@@ -23,6 +23,7 @@ class TvDialogScanTest {
         "features/settings/AccountSecurityScreen.kt" to "the recovery code confirmation; TV draws TvSettingsAccount",
         "features/settings/AddonSettings.kt" to "the add-on pages; TV draws TvAddonSettings",
         "features/settings/LinkedServicesSettings.kt" to "the linked-service pages; TV draws TvLinkedServices",
+        "features/settings/PasskeysScreen.kt" to "the passkey pages; TV settings never provide them",
         "features/settings/ParentControlDialogs.kt" to "the parental dialogs; TV draws TvParentControlDialogs",
         "features/settings/PhonePreferenceDialog.kt" to "the phone preference sheet; TV draws its settings rows",
         "features/settings/ProfilePage.kt" to "the profile page; TV draws TvProfileDialogs",

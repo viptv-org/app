@@ -40,6 +40,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     accountNote: String? = null, recoveryCode: (@Composable (Boolean) -> Unit)? = null, recoveryCodeBack: (() -> Unit)? = null,
     gatewaysRequested: (() -> Unit)? = null,
     deleteAccount: (@Composable (() -> Unit) -> Unit)? = null,
+    passkeys: (@Composable (Boolean) -> Unit)? = null,
     parentalBack: (() -> Unit)? = null, parental: (@Composable () -> Unit)? = null, tvParental: (@Composable (androidx.compose.ui.focus.FocusRequester, androidx.compose.ui.focus.FocusRequester, Float) -> Unit)? = null,
     preferencesError: String? = null, retryPreferences: (() -> Unit)? = null,
     sectionPreferences: (@Composable (String, Boolean) -> Unit)? = null,
@@ -123,7 +124,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                 else -> show(SettingsPage())
             }
         }
-        val sidebarSection = when (section) { null -> SettingsRow.Addons.key; "Password", newRecoveryCodeSection -> SettingsRow.Account.key; else -> section }
+        val sidebarSection = when (section) { null -> SettingsRow.Addons.key; "Password", passkeysSection, newRecoveryCodeSection -> SettingsRow.Account.key; else -> section }
         val backLabel = if (returnToPlayer != null && section == root) "Back to player" else null
         val paneStyle = if (!compact && !webAccount) layout.paneStyle() else null
         CompositionLocalProvider(LocalSettingsPaneStyle provides paneStyle) {
@@ -155,6 +156,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                     section == "Password" && password != null -> SettingsDetailContent(compact, { open("Account") }, title = "Change password") {
                         password { open("Account") }
                     }
+                    section == passkeysSection && passkeys != null -> SettingsDetailContent(compact, { open("Account") }, title = passkeysSection) { passkeys(compact) }
                     section == "Household PIN" && householdPin != null -> SettingsDetailContent(compact, back, title = "Household PIN", content = householdPin)
                     section == "Delete account" && deleteAccount != null -> SettingsDetailContent(compact, back, title = "Delete account") {
                         val cancel: () -> Unit = if (compact) back else ({ open("Account") })

@@ -11,8 +11,15 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import org.junit.Rule
 import org.viptv.app.connection.*
+import org.viptv.app.features.settings.AccountConfirmations
 import org.viptv.app.features.settings.AccountSecurityActions
 import org.viptv.app.features.settings.AccountSecurityScreen
+import org.viptv.app.features.settings.PasskeySettingsModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import kotlin.test.*
@@ -24,7 +31,9 @@ class AccountSecurityUiTest {
 
     private val stepUpRequired = RemoteFailure(403, "Confirm it's you to continue.", stepUpRequiredCode)
 
-    private class Fake(var identity: AccountIdentity) {
+    private class Fake(var identity: AccountIdentity, passkey: Boolean = false) {
+        var passkeyStepUps = 0
+        val passkeyFailures = mutableListOf<Exception>()
         val names = mutableListOf<String>()
         val usernames = mutableListOf<String>()
         val stepUps = mutableListOf<Pair<String, String?>>()
@@ -65,7 +74,14 @@ class AccountSecurityUiTest {
             nameSaved = { identity = it; savedIdentity = it },
             usernameSaved = { identity = it; savedIdentity = it },
             recoveryCodeMade = { madeKit = it },
-            changePassword = { passwordOpened = true })
+            changePassword = { passwordOpened = true },
+            passkeyStepUp = if (passkey) ({
+                passkeyStepUps++
+                passkeyFailures.removeFirstOrNull()?.let { throw it }
+                steppedUp = true
+            }) else null,
+            openPasskeys = { passkeysOpened = true })
+        var passkeysOpened = false
     }
 
     private val owner = AccountIdentity("1", "viewer", "Viewer Name", "owner",
@@ -247,12 +263,97 @@ class AccountSecurityUiTest {
         }
     }
 
-    private fun ui(fake: Fake, width: Int = 390, block: (Ui) -> Unit) {
+    private class Keys(var current: PasskeySecurity) : PasskeyAccount {
+        val calls = mutableListOf<String>()
+        override suspend fun security() = current
+        override suspend fun stepUpWithPasskey(authenticator: PasskeyAuthenticator) { calls += "step-up:passkey" }
+        override suspend fun register(authenticator: PasskeyAuthenticator, name: String) = AccountPasskey("new", name, created_at = 300)
+        override suspend fun rename(id: String, name: String) = current.passkeys.first { it.id == id }.copy(name = name)
+        override suspend fun remove(id: String) { calls += "remove:$id" }
+        override suspend fun setPasswordLogin(enabled: Boolean, password: String?) { calls += "password-login:$enabled" }
+    }
+
+    private class Browser(override val available: Boolean = true) : PasskeyAuthenticator {
+        override suspend fun create(publicKey: JsonObject): JsonObject = buildJsonObject {}
+        override suspend fun get(publicKey: JsonObject, conditional: Boolean): JsonObject = buildJsonObject {}
+        override fun suggestedName() = "Chrome on macOS"
+    }
+
+    @Test fun theStepUpOffersAPasskeyWhereThePlatformCanMakeOne() {
+        val fake = Fake(owner.copy(security = owner.security!!.copy(passkeys = 1)), passkey = true).apply {
+            recoveryFailures += stepUpRequired
+            passkeyFailures += PasskeyCancelled()
+            passkeyFailures += PasskeyFailed()
+        }
+        ui(fake) { ui ->
+            ui.click("Recovery code"); ui.click("Make new code")
+            ui.await("the step-up dialog") { ui.has("Confirm it's you") }
+            assertTrue(ui.hasField("Password"))
+            ui.click("Use a passkey instead")
+            ui.await("the cancelled prompt") { fake.passkeyStepUps == 1 && ui.clickable("Use a passkey instead") }
+            assertTrue(ui.has("Confirm it's you"), "a closed passkey prompt keeps the dialog")
+            assertFalse(ui.has("That passkey didn't work. Try again or use another."), "and says nothing")
+            ui.click("Use a passkey instead")
+            ui.await("the passkey failure") { ui.has("That passkey didn't work. Try again or use another.") }
+            ui.click("Use a passkey instead")
+            ui.await("the new code") { fake.madeKit != null }
+            assertTrue(fake.stepUps.isEmpty(), "no password was sent")
+            assertEquals(2, fake.recoveryCalls)
+        }
+    }
+
+    @Test fun passkeyOnlyAccountsConfirmWithAPasskeyAlone() {
+        val fake = Fake(owner.copy(security = owner.security!!.copy(passwordLogin = false, passkeys = 1)), passkey = true).apply {
+            usernameFailures += stepUpRequired
+        }
+        ui(fake) { ui ->
+            assertTrue(ui.clickable("Username"), "a passkey step-up makes the username editable")
+            assertTrue(ui.clickable("Recovery code"))
+            ui.click("Username"); ui.type("Username", "ana"); ui.click("Save"); ui.click("Change username")
+            ui.await("the step-up dialog") { ui.has("Confirm it's you") }
+            assertTrue(ui.has("Use one of your passkeys to continue."))
+            assertFalse(ui.hasField("Password"), "no password field on a passkey-only account")
+            assertFalse(ui.clickable("Continue"))
+            ui.click("Use a passkey")
+            ui.await("the username saved") { fake.savedIdentity != null }
+            assertEquals(1, fake.passkeyStepUps)
+            assertEquals(listOf("ana", "ana"), fake.usernames)
+        }
+    }
+
+    @Test fun signInListsPasskeysAndThePasskeyOnlySwitch() {
+        val keys = Keys(PasskeySecurity(listOf(AccountPasskey("a", "Laptop", created_at = 100), AccountPasskey("b", "Phone", created_at = 120)),
+            passwordLogin = true, recoveryCodeSet = true))
+        val fake = Fake(owner, passkey = true)
+        ui(fake, width = 1280, keys = keys) { ui ->
+            val texts = ui.texts()
+            val order = listOf("Password On", "Passkeys Sign in with your face, fingerprint or screen lock. 2",
+                "Passkey-only sign-in Turn off password sign-in. You'll sign in with a passkey, or your recovery code if you lose them.")
+                .map { row -> texts.indexOfFirst { it == row } }
+            assertTrue(order.all { it >= 0 } && order == order.sorted(), "Sign-in rows in order: $texts")
+            ui.click("Passkeys")
+            assertTrue(fake.passkeysOpened)
+            ui.click("Passkey-only sign-in")
+            assertTrue(ui.has("Turn on passkey-only sign-in?"))
+        }
+    }
+
+    @Test fun aServerWithoutPasskeyRoutesDrawsNeitherPasskeyRow() {
+        val keys = object : PasskeyAccount by Keys(PasskeySecurity(emptyList(), true, true)) { override suspend fun security(): PasskeySecurity? = null }
+        ui(Fake(owner), keys = keys) { ui ->
+            assertTrue(ui.has("Password On"))
+            assertFalse(ui.hasPrefix("Passkeys")); assertFalse(ui.hasPrefix("Passkey-only"))
+        }
+    }
+
+    private fun ui(fake: Fake, width: Int = 390, keys: PasskeyAccount? = null, block: (Ui) -> Unit) {
+        val confirmations = AccountConfirmations()
+        val model = keys?.let { PasskeySettingsModel(it, Browser(), CoroutineScope(Dispatchers.Unconfined + Job()), confirmations) }
         val scene = ImageComposeScene(width, 1400, Density(1f)) {
             var identity by remember { mutableStateOf(fake.identity) }
             LaunchedEffect(fake.savedIdentity) { identity = fake.identity }
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                AccountSecurityScreen(identity, false, null, {}, fake.actions, compact = width < 640)
+                AccountSecurityScreen(identity, false, null, {}, fake.actions, compact = width < 640, passkeys = model, confirmations = confirmations)
             } }
         }
         try { val ui = Ui(scene); ui.frames(); block(ui) } finally { scene.close() }
@@ -281,6 +382,7 @@ class AccountSecurityUiTest {
         private fun field(label: String) = assertNotNull(nodes().lastOrNull { node ->
             node.config.contains(SemanticsActions.SetText) && text(node).startsWith(label)
         }, "No field \"$label\": ${texts()}")
+        fun hasField(label: String) = nodes().any { it.config.contains(SemanticsActions.SetText) && text(it).startsWith(label) }
         fun fieldValue(label: String) = field(label).config.getOrNull(SemanticsProperties.EditableText)?.text
         fun type(label: String, value: String) {
             assertTrue(field(label).config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)), "cannot type into $label")
