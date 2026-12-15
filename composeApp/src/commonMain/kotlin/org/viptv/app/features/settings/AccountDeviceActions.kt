@@ -52,7 +52,7 @@ internal fun AccountDeviceConfirmation(kind: DeviceSignOut, error: String?, dism
             error?.let { Text(it, color = Palette.danger) }
         } },
         // The guard re-reads the live state: a repeat press inside the same frame must not publish twice.
-        confirmButton = { TextButton({ if (!locked) { submitting = true; confirm() } }, enabled = !locked) {
+        confirmButton = { TextButton({ if (!submitting && !pending) { submitting = true; confirm() } }, enabled = !locked) {
             if (locked) { MutationSpinner(16.dp); Spacer(Modifier.width(8.dp)); Text("Signing out…", color = Palette.danger) }
             else Text(kind.confirm, color = Palette.danger)
         } },
@@ -68,7 +68,7 @@ internal fun RenameDeviceDialog(current: String, sheet: Boolean, pending: Boolea
     val locked = pending || submitted
     val trimmed = typed.trim()
     val valid = trimmed.isNotEmpty() && trimmed != current
-    val submit = { if (valid && !locked) { submitted = true; save(trimmed) } }
+    val submit = { if (valid && !submitted && !pending) { submitted = true; save(trimmed) } }
     val close = { if (!locked) dismiss() }
     val field = @Composable {
         AppTextField(typed, { typed = cleanDeviceName(it) }, Modifier.fillMaxWidth(), enabled = !locked, label = "Device name",

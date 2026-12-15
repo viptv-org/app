@@ -203,7 +203,7 @@ private fun TvRenameDeviceDialog(current: String, scale: Float, pending: Boolean
     val close = { if (!locked) dismiss() }
     TvDialogPanel(scale, "Rename device", stops, stops[0], close, actions = {
         TvDialogAction(scale, if (locked) "Saving…" else "Save", stops[1], enabled = valid && !locked) {
-            if (valid && !locked) { submitted = true; save(trimmed) }
+            if (valid && !submitted && !pending) { submitted = true; save(trimmed) }
         }
         TvDialogAction(scale, "Cancel", stops[2], enabled = !locked) { dismiss() }
     }) {
@@ -225,7 +225,7 @@ private fun TvDeviceSignOutDialog(kind: DeviceSignOut, scale: Float, pending: Bo
     TvDialogPanel(scale, kind.title, listOf(cancel, accept), cancel, { if (!locked) dismiss() }, actions = {
         TvDialogAction(scale, "Cancel", cancel, enabled = !locked) { dismiss() }
         TvDialogAction(scale, if (locked) "Signing out…" else kind.confirm, accept, enabled = !locked, danger = true) {
-            if (!locked) { submitted = true; confirm() }
+            if (!submitted && !pending) { submitted = true; confirm() }
         }
     }) {
         Text(kind.body, color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (36 * scale).sp)

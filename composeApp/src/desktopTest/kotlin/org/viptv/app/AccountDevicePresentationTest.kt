@@ -85,14 +85,15 @@ class AccountDevicePresentationTest {
         assertTrue(allowed.rename(groups.current!!))
         assertFalse(allowed.signOut(groups.current!!))
         assertTrue(allowed.signOut(groups.others.first()))
-        val kids = list.copy(can_sign_out_all = false, can_sign_out_others = false,
-            devices = list.devices.map { it.copy(can_rename = false, can_sign_out = false) }).permissions(legacyManage = true)
+        val locked = list.copy(can_sign_out_all = false, can_sign_out_others = false,
+            devices = list.devices.map { it.copy(can_rename = false, can_sign_out = false) })
+        val kids = locked.permissions(legacyManage = true)
         assertTrue(kids.restricted)
-        assertFalse(kids.signOutOthers || kids.signOutAll || kids.rename(list.devices[1]) || kids.signOut(list.devices[1]))
+        assertFalse(kids.signOutOthers || kids.signOutAll || kids.rename(locked.devices[1]) || kids.signOut(locked.devices[1]))
         val legacy = list.copy(can_sign_out_others = null, devices = list.devices.map { it.copy(can_rename = null) })
         assertFalse(legacy.permissions(legacyManage = false).signOut(list.devices[1]), "an old server keeps the owner-only gate")
         assertTrue(legacy.permissions(legacyManage = true).signOut(list.devices[1]))
         assertFalse(legacy.permissions(legacyManage = true).signOutOthers, "an old server has no sign-out-others route")
-        assertFalse(legacy.permissions(legacyManage = true).rename(list.devices[1]), "an old server has no rename route")
+        assertFalse(legacy.permissions(legacyManage = true).rename(legacy.devices[1]), "an old server has no rename route")
     }
 }

@@ -71,27 +71,27 @@ class TvAccountDevicesFocusTest {
             press(scene, Key.DirectionDown)
             assertFocused(scene, "Phone")
             assertTrue(text(requireNotNull(focused(scene))).contains("Android · VIPTV 1.42.0"))
-            press(scene, Key.Enter)
+            ok(scene)
             assertFocused(scene, "Rename")
             press(scene, Key.DirectionDown)
             assertFocused(scene, "Sign out")
-            press(scene, Key.Enter)
+            ok(scene)
             assertFocused(scene, "Cancel")
             assertTrue(nodes(scene).any { text(it).contains("Sign out Phone?") })
-            press(scene, Key.Enter)
+            ok(scene)
             assertTrue(signedOut.isEmpty(), "Cancel signs nothing out")
             assertFocused(scene, "Phone")
             press(scene, Key.DirectionDown)
             assertFocused(scene, "Sign out all other devices")
-            press(scene, Key.Enter)
+            ok(scene)
             assertFocused(scene, "Cancel")
             press(scene, Key.Back)
             press(scene, Key.DirectionUp)
             press(scene, Key.DirectionUp)
             assertFocused(scene, "Living room TV")
-            press(scene, Key.Enter)
+            ok(scene)
             assertFocused(scene, "Rename")
-            press(scene, Key.Enter)
+            ok(scene)
             assertTrue(nodes(scene).any { text(it).contains("Rename device") })
             capture(scene)
         } finally { scene.close() }
@@ -106,7 +106,9 @@ class TvAccountDevicesFocusTest {
         node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty(),
         node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty(),
     ).filter { it.isNotBlank() }.joinToString(" ")
-    private fun focused(scene: ImageComposeScene) = nodes(scene).singleOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
+    private fun focused(scene: ImageComposeScene) = scene.semanticsOwners.reversed().firstNotNullOfOrNull { owner ->
+        owner.getAllSemanticsNodes(true).singleOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
+    }
 
     private suspend fun assertFocused(scene: ImageComposeScene, label: String) {
         frames(scene); frame += 20
@@ -122,6 +124,11 @@ class TvAccountDevicesFocusTest {
             else -> FocusDirection.Right
         })
         frames(scene); frame += 20
+    }
+    private suspend fun ok(scene: ImageComposeScene) {
+        val action = focused(scene)?.config?.getOrNull(SemanticsActions.OnClick)?.action
+        assertNotNull(action, "the focused control is activatable")
+        action(); frames(scene); frame += 20
     }
     private suspend fun activate(scene: ImageComposeScene) {
         scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyDown))

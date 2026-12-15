@@ -96,7 +96,7 @@ internal fun AccountDevicesScreen(snapshot: AccountDevices?, busy: Boolean, erro
         item {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (compact) {
-                    Box(Modifier.fillMaxWidth().height(48.dp)) {
+                    Box(Modifier.fillMaxWidth().height(56.dp)) {
                         back?.let { BackControl(it, Modifier.align(Alignment.CenterStart)) }
                         Text("Devices & sessions", Modifier.align(Alignment.Center), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }

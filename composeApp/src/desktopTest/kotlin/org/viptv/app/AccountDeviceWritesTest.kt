@@ -55,7 +55,6 @@ class AccountDeviceWritesTest {
         try {
             val target = MutationTarget(MutationKind.Account, renameDeviceTarget("tv"))
             f.controller.renameDevice("tv", "  Den\u0007 TV  ")
-            runCurrent()
             assertTrue(f.controller.state.value.mutations.isPending(target), "Save reads Saving… in the frame of the press")
             advanceUntilIdle()
             assertEquals("Den TV", sent?.get("name")?.jsonPrimitive?.content)
@@ -101,7 +100,6 @@ class AccountDeviceWritesTest {
         }
         try {
             f.controller.signOutOtherDevices()
-            runCurrent()
             assertTrue(f.controller.state.value.mutations.isPending(MutationTarget(MutationKind.Account, SIGN_OUT_OTHERS_TARGET)))
             advanceUntilIdle()
             assertEquals(HttpMethod.Post to "/api/account/devices/sign-out-others", calls.first())

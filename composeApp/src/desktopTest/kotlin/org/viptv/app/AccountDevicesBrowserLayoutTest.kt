@@ -30,7 +30,7 @@ class AccountDevicesBrowserLayoutTest {
             repeat(20) { scene.render(it * 16_666_667L).close() }
             fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node)+node.children.flatMap(::flatten)
             val nodes = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
-            val titles = nodes.filter { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Devices" } == true }
+            val titles = nodes.filter { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Devices & sessions" } == true }
             assertTrue(titles.any { it.boundsInRoot.left in 344f..346f && it.boundsInRoot.top in 99f..102f })
             val rows = nodes.filter { it.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Living room TV" } == true }
             assertEquals(1,rows.size)
