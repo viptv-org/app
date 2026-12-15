@@ -270,12 +270,14 @@ internal fun ApplicationController.updateState(change: (ApplicationState) -> App
     }
 }
 
+internal const val SERVER_TIMEOUT_MESSAGE = "Your server took too long to answer. Try again."
+
 internal fun ApplicationController.failureMessage(error: Exception): String? = when (error) {
     is RemoteFailure -> error.message
     is LocalFailure -> error.message
     is kotlinx.serialization.SerializationException -> "The server returned an incompatible response."
     is IllegalArgumentException -> if (offlineStart) offlineMessage(offlineCause()) else SERVER_ADDRESS_ERROR
-    else -> if (local != null) "Could not complete this action on this device." else "Could not reach your server. Check the connection and try again."
+    else -> if (error.isResponseTimeout()) SERVER_TIMEOUT_MESSAGE else if (local != null) "Could not complete this action on this device." else "Could not reach your server. Check the connection and try again."
 }
 
 // Local mode has no signed-in account: keep the report on disk until one exists.
