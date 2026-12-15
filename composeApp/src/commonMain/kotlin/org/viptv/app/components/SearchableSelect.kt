@@ -141,9 +141,10 @@ internal fun SearchableSelect(
     open: MutableState<Boolean> = remember { mutableStateOf(false) },
     chipFocus: FocusRequester? = null,
     down: FocusRequester? = null,
+    left: FocusRequester? = null,
 ) {
     val distinct = remember(options) { options.distinctBy { it.id } }
-    SelectChip(title, selectTriggerValue(distinct, selected, placeholder), selected.isNotEmpty(), highlighted, modifier, open, chipFocus, down) { metrics, close ->
+    SelectChip(title, selectTriggerValue(distinct, selected, placeholder), selected.isNotEmpty(), highlighted, modifier, open, chipFocus, down, left) { metrics, close ->
         SelectPanel(distinct, selected, multiple, maximumSelections, anyLabel, anyTrailing, searchPlaceholder, metrics, onChange, close)
     }
 }
@@ -238,7 +239,7 @@ private fun Modifier.chipFrame(set: Boolean, focused: Boolean, metrics: ChipMetr
 
 @Composable
 private fun SelectChip(title: String, value: String, valueSet: Boolean, highlighted: Boolean, modifier: Modifier,
-    open: MutableState<Boolean>, entry: FocusRequester?, down: FocusRequester? = null, panel: @Composable (SelectMetrics, () -> Unit) -> Unit) {
+    open: MutableState<Boolean>, entry: FocusRequester?, down: FocusRequester? = null, left: FocusRequester? = null, panel: @Composable (SelectMetrics, () -> Unit) -> Unit) {
     val presentation = LocalSelectPresentation.current
     val metrics = chipMetrics()
     val close = { open.value = false }
@@ -252,7 +253,7 @@ private fun SelectChip(title: String, value: String, valueSet: Boolean, highligh
         else if (wasOpen) attached?.requestFocus()
     }
     Box(modifier) {
-        SelectTrigger(title, value, valueSet, highlighted, metrics, attached, down) { open.value = true }
+        SelectTrigger(title, value, valueSet, highlighted, metrics, attached, down, left) { open.value = true }
         when (presentation) {
             SelectPresentation.Sheet -> SelectSheet(open.value, title, close) { listMax ->
                 panel(SelectMetrics(48.dp, listMax, sheet = true), close) }
@@ -265,7 +266,7 @@ private fun SelectChip(title: String, value: String, valueSet: Boolean, highligh
 
 @Composable
 private fun SelectTrigger(title: String, value: String, valueSet: Boolean, highlighted: Boolean, metrics: ChipMetrics,
-    focus: FocusRequester?, down: FocusRequester?, onClick: () -> Unit) {
+    focus: FocusRequester?, down: FocusRequester?, left: FocusRequester? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(metrics.corner)
     val chipDown = down ?: LocalFilterChipDown.current
     val chipUp = LocalFilterChipUp.current
@@ -274,6 +275,7 @@ private fun SelectTrigger(title: String, value: String, valueSet: Boolean, highl
     Row(Modifier.width(IntrinsicSize.Max)
         .then(if (focus == null) Modifier else Modifier.focusRequester(focus)
             .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
+            .then(if (left == null) Modifier else Modifier.focusProperties { this.left = left })
             .onFocusChanged { focused = it.isFocused }
             .tvFocusOutline(focused, metrics.corner, metrics.scale))
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
