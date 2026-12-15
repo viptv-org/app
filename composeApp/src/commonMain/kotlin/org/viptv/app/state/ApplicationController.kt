@@ -182,6 +182,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var discoveryMediaTypesVersion = 0L
     internal val mutationJobs = mutableMapOf<MutationTarget, Job>()
     internal val mutationRetries = mutableMapOf<MutationTarget, MutationRetry>()
+    internal val signedOutDevices = mutableSetOf<String>()
     internal var householdPinAction: (suspend () -> Unit)? = null
     internal var crashReportChecked = false
     internal var startupDatabase: String? = null

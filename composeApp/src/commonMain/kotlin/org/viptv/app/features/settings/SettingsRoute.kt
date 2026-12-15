@@ -44,6 +44,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val accountRole = state.accountRole
     val ownerWrites = accountRole == "owner" || (state.accountIdentity != null && state.manageAccount)
     val integrationWrites = if (state.localMode) ownerWrites else state.managesOwnIntegrations
+    val deviceCommands = remember(controller) { DeviceCommands(controller::renameDevice, controller::signOutDevice,
+        controller::signOutOtherDevices, controller::signOutAllDevices) }
     val profileIntegrationWrites = if (state.localMode) ownerWrites else state.managesProfileIntegrations
     val xtreamCanManage = integrationWrites
     val xtreamManageNote = xtreamReadOnly
@@ -180,8 +182,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile)
         },
         devices = if (!state.localMode) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
-            controller::refreshAccountDevices, controller::signOutDevice, controller::signOutAllDevices, compact, if (compact) back else null,
-            canSignOut = ownerWrites, retryable = state.devicesRetryable) }) else null,
+            controller::refreshAccountDevices, deviceCommands, compact, if (compact) back else null,
+            legacyManage = ownerWrites, retryable = state.devicesRetryable) }) else null,
         addDevice = ({ compact, changeConnection -> AddDeviceScreen(controller.connection.takeUnless { state.localMode }, compact,
             deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
         addonsManageable = integrationWrites, addonsProfileChangesAvailable = profileIntegrationWrites,
@@ -221,7 +223,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         }),
         tvDevices = if (!state.localMode) ({ first, sidebar, scale, back ->
             TvAccountDevices(state.accountDevices, state.busy, state.error, controller::refreshAccountDevices, scale, first, sidebar, back,
-                retryable = state.devicesRetryable)
+                retryable = state.devicesRetryable, commands = deviceCommands, legacyManage = ownerWrites)
         }) else null,
         returnToPlayer = if (returnsToPlayer) controller::navigateBack else null, tvDevicePlayback = devicePlayback,
         watchOnTvValue = watchOnTvValue(watchOnTvState.value),

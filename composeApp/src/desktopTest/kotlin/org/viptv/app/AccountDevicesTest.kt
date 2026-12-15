@@ -107,10 +107,11 @@ class AccountDevicesTest {
         } finally { scope.cancel(); remote.close() }
     }
 
-    @Test fun signingOutOneDeviceReconcilesThatRowWithoutRefetchingTheAccount(): Unit = runBlocking {
+    @Test fun signingOutOneDeviceRemovesTheRowAndAStaleRefreshNeverBringsItBack(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var requests = 0
         val remote = RemoteConnection("https://watch.example",store,HttpClient(MockEngine { request ->
+            if (request.method == HttpMethod.Get) return@MockEngine respond(accountFixture,headers = headersOf(HttpHeaders.ContentType,"application/json"))
             requests++
             assertEquals("/api/account/devices/other-family",request.url.encodedPath)
             assertEquals(HttpMethod.Delete,request.method)

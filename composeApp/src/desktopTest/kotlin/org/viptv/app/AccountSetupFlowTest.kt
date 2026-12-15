@@ -51,7 +51,7 @@ class AccountSetupFlowTest {
                 else -> "{}" to HttpStatusCode.OK
             }
             respond(body, status, jsonHeaders)
-        }) { configureTransport() }, browserMode = false)
+        }) { configureTransport() }, browserMode = false, clientDeviceId = { "phone-install-1" })
     })
 
     @Test fun nativeRegisterRunsRecoveryNameAndDefaultAvatarThenOpensTheProfile() = runBlocking {
@@ -64,7 +64,7 @@ class AccountSetupFlowTest {
             assertEquals("member", register["username"]?.jsonPrimitive?.content)
             assertEquals("Member", register["display_name"]?.jsonPrimitive?.content)
             assertNotNull(register["device_name"]?.jsonPrimitive?.contentOrNull)
-            assertEquals(32, register["client_device_id"]?.jsonPrimitive?.content?.length)
+            assertEquals("phone-install-1", register["client_device_id"]?.jsonPrimitive?.content)
             assertEquals(Screen.RecoveryCodes, controller.state.value.screen)
             assertEquals("fixture-recovery", controller.state.value.recoveryKit?.codes?.single())
             assertEquals("r0", store.saved?.refreshToken)
