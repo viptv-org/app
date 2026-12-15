@@ -98,8 +98,10 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
             }
         }
         val reveal = rememberContentReveal(!busy)
-        val scrolled by remember(phone, listState) { derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 } }
+        val hasHeroArt = detail?.item?.let { !it.landscape.isNullOrBlank() || !it.poster.isNullOrBlank() } == true || busy
+        val scrollThreshold = if (hasHeroArt) 240 else 16
+        val scrolled by remember(phone, listState, scrollThreshold) { derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > scrollThreshold } }
         LazyColumn(Modifier.fillMaxSize(), state = listState,
             contentPadding = PaddingValues(top = if (phone) 0.dp else 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(if (phone) 18.dp else 24.dp),

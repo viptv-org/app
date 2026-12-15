@@ -97,7 +97,7 @@ class IptvDirectPlayTest {
     )
 
     @Test fun detailReadForwardsIptvProviderOrigin() = runBlocking {
-        val seenQueries = mutableListOf<Map<String, List<String>>>()
+        val seenQueries = EngineRequests<Map<String, List<String>>>()
         val detailPayload = Json.encodeToString(DetailSnapshot(iptvMovie, episodes = emptyList()))
         val client = HttpClient(MockEngine { request ->
             seenQueries += request.url.parameters.entries().associate { it.key to it.value }
@@ -120,7 +120,7 @@ class IptvDirectPlayTest {
     }
 
     @Test fun streamsRequestForwardsIptvOriginAndResolvesSynchronously() = runBlocking {
-        val requests = mutableListOf<Pair<HttpMethod, String>>()
+        val requests = EngineRequests<Pair<HttpMethod, String>>()
         var streamBody: JsonObject? = null
         val client = HttpClient(MockEngine { request ->
             requests += request.method to request.url.encodedPath
@@ -157,7 +157,6 @@ class IptvDirectPlayTest {
         val fixture = LocalSetupFixture()
         val discovered = mutableListOf<Card>()
         val opened = mutableListOf<String>()
-        val seenScreens = mutableListOf<Screen>()
         val candidate = SourceCandidate(
             id = "direct-1",
             provider_id = "iptv:7",
