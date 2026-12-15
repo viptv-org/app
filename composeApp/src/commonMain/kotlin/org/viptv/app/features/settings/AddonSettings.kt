@@ -1,5 +1,7 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.rememberPageListState
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -18,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.state.ADDON_ORDER_TARGET
 import org.viptv.app.state.ADDON_INSTALL_TARGET
 import org.viptv.app.state.MutationKind
 import org.viptv.app.state.MutationTarget
@@ -38,7 +42,8 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
     installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)? = null, logos: Map<String, String> = emptyMap(),
     initialAddonId: String? = null, configurableAddons: Set<String> = emptySet(), configure: (String) -> Unit = {},
     configureFailure: Pair<String, String>? = null, retryConfigure: () -> Unit = {},
-    profileChangesAvailable: Boolean = managementAvailable, inventoryLoaded: Boolean = true) {
+    profileChangesAvailable: Boolean = managementAvailable, inventoryLoaded: Boolean = true,
+    reorder: ((List<String>) -> Unit)? = null) {
     val address = rememberTextFieldState()
     var installing by remember { mutableStateOf(false) }
     var submission by remember { mutableStateOf<Any?>(null) }
@@ -70,7 +75,11 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
     val filter = AddonFilter(query, provides)
     val counts = remember(addons) { addonProvidesCounts(addons) }
     val shown = filter.filtered(addons)
-    val listState = rememberLazyListState()
+    val reorderable = reorder != null && managementAvailable && addons.size > 1
+    var reorderMode by remember { mutableStateOf(false) }
+    val reordering = reorderMode && reorderable
+    val orderPending = mutations.isPending(ADDON_ORDER_TARGET)
+    val listState = rememberPageListState()
     val targetRow = remember(shown, initialAddonId) { shown.indexOfFirst { it.id == initialAddonId } }
     val targetFocus = remember(initialAddonId) { FocusRequester() }
     LaunchedEffect(targetRow) { if (targetRow >= 0) listState.scrollToItem(targetRow + 1) }
@@ -102,7 +111,8 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                         }
                     }
                     if (!compact && managementAvailable) AddonInstallForm(address, busy || installingPending, { install(address.text.toString().trim()) })
-                    if (busy || (!inventoryLoaded && error == null)) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+                    if (!inventoryLoaded && error == null) ListRowSkeleton(rows = 3, artwork = 40.dp, artworkRatio = 1f)
+                    else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
                     settingsGateMessage(managementAvailable, addonManagementUnavailable, error)?.let { (text, failure) ->
                         Text(text, color = if (failure) Palette.danger else Palette.secondary)
                     }
@@ -115,7 +125,18 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                     if (addons.isNotEmpty()) {
                         AddonFilterControls(query, { query = it }, provides, { provides = it }, counts, shown.size, addons.size)
                     }
-                    if (addons.isNotEmpty() && !compact) Text("Installed", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    if (addons.isNotEmpty() && (!compact || reorderable)) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!compact) Text("Installed", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        if (orderPending) MutationSpinner(16.dp, color = Palette.secondary)
+                        if (reorderable) TextButton({ reorderMode = !reordering }) {
+                            if (!reordering) { Icon(Lucide.ArrowUpDown, null, Modifier.size(16.dp), tint = Palette.text); Spacer(Modifier.width(6.dp)) }
+                            Text(if (reordering) "Done" else "Reorder", color = Palette.text, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (reordering) Text(if (shown.size < addons.size) "Filtered add-ons swap with the next one shown; hidden add-ons keep their place."
+                        else "Add-ons higher in the list come first on Home, Discover and Search.", fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
+                    MutationFailure(ADDON_ORDER_TARGET, Modifier.fillMaxWidth())
                     if (inventoryLoaded && addons.isEmpty() && !busy && error == null) Text("No add-ons installed.", color = Palette.secondary)
                     if (addons.isNotEmpty() && shown.isEmpty()) Text("No add-ons match.", color = Palette.secondary)
                 }
@@ -126,7 +147,10 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                     highlighted = addon.id == initialAddonId,
                     focusRequester = targetFocus.takeIf { addon.id == initialAddonId },
                     configurable = addon.id in configurableAddons,
-                    reconfigure = { configure(addon.id) }, profileChangesAvailable = profileChangesAvailable)
+                    reconfigure = { configure(addon.id) }, profileChangesAvailable = profileChangesAvailable, compact = compact,
+                    reorder = if (reordering) AddonRowReorder(
+                        up = addonOrderAfterMove(addons, shown, addon.id, -1)?.let { order -> { reorder?.invoke(order) } },
+                        down = addonOrderAfterMove(addons, shown, addon.id, 1)?.let { order -> { reorder?.invoke(order) } }) else null)
             }
         }
         PhoneSheet(visible = installing, title = "Add an add-on", dismiss = closeInstall,

@@ -30,7 +30,7 @@ internal fun PhoneHeader(screen: Screen, profile: Profile?, navigate: (Screen) -
             }
             remote?.invoke()
             if (remote != null) Spacer(Modifier.width(8.dp))
-            ProfileMenuButton(profile, navigate, RoundedCornerShape(10.dp), Modifier.size(44.dp)) { ProfileAvatar(profile, 28.dp, 7.dp) }
+            ProfileMenuButton(profile, navigate, RoundedCornerShape(10.dp), Modifier.size(44.dp), current = screen) { ProfileAvatar(profile, 28.dp, 7.dp) }
         }
         if (isHomeTab(screen)) {
             Box(Modifier.padding(horizontal = 16.dp)) {

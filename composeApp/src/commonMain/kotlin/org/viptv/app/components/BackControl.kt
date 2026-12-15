@@ -39,11 +39,11 @@ fun BackControl(onClick: () -> Unit, modifier: Modifier = Modifier, label: Strin
             Icon(Lucide.ChevronLeft, null, Modifier.size(iconSize).align(Alignment.Center).testTag(PageBackGlyphTag))
         }
     } else {
-        Box(modifier.height(44.dp)) {
+        Box(modifier.heightIn(min = 44.dp)) {
             Box(Modifier.matchParentSize()
                 .pointerClickable(onClick = onClick, role = Role.Button, shape = shape)
                 .semantics { contentDescription = label; testTag = PageBackTag })
-            Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.ChevronLeft, null, Modifier.size(iconSize).testTag(PageBackGlyphTag))
                 Spacer(Modifier.width(6.dp))
                 Text(label, fontSize = if (desktop) 14.sp else 15.sp, fontWeight = FontWeight.Medium)

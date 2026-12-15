@@ -2,6 +2,7 @@
 
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import androidx.compose.foundation.background
@@ -57,7 +58,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     install: () -> Unit, placeholderQr: Boolean = false, manage: Boolean = true, logos: Map<String, String> = emptyMap(),
     initialAddonId: String? = null, configurableAddons: Set<String> = emptySet(), configure: (String) -> Unit = {},
     addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissConfigure: () -> Unit = {},
-    remove: (String) -> Unit = {}, profileChanges: Boolean = manage) {
+    remove: (String) -> Unit = {}, profileChanges: Boolean = manage, reorder: ((List<String>) -> Unit)? = null) {
     var query by remember { mutableStateOf("") }
     var provides by remember { mutableStateOf<AddonProvides?>(null) }
     var searching by remember { mutableStateOf(false) }
@@ -66,10 +67,19 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
     var wasSearching by remember { mutableStateOf(false) }
     val counts = remember(addons) { addonProvidesCounts(addons) }
     val shown = AddonFilter(query, provides).filtered(addons)
-    val listState = rememberLazyListState()
+    var moved by remember { mutableStateOf<String?>(null) }
+    val movedFocus = remember { FocusRequester() }
+    val listState = rememberPageListState()
     val targetRow = remember(shown, initialAddonId) { shown.indexOfFirst { it.id == initialAddonId } }
     val targetFocus = remember(initialAddonId) { FocusRequester() }
     LaunchedEffect(targetRow) { if (targetRow >= 0) listState.scrollToItem(targetRow) }
+    val movedRow = shown.indexOfFirst { it.id == moved }
+    LaunchedEffect(movedRow) {
+        if (movedRow >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == movedRow && it.offset >= 0 }) listState.animateScrollToItem(movedRow)
+    }
+    LaunchedEffect(managing == null) {
+        if (managing == null && moved != null) { withFrameNanos { }; runCatching { movedFocus.requestFocus() }; moved = null }
+    }
     val searchChip = remember { FocusRequester() }
     val clear = { query = ""; provides = null }
     // Leaving the keyboard returns the D-pad to the chip that opened it.
@@ -97,6 +107,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                             .focusProperties { left = sidebar }
                             .then(if (target) targetFocus.requestFocusWhenPlaced().targetRing(scale)
                                 else if (index == 0) Modifier.focusRequester(initial) else Modifier)
+                            .then(if (addon.id == moved) Modifier.focusRequester(movedFocus) else Modifier)
                             .semantics { if (profileChanges) { role = Role.Switch; toggleableState = if (addon.id in enabled) ToggleableState.On else ToggleableState.Off } }, scale, ring = false, enabled = !busy && !pending, keepFocus = true,
                             background = Color(0xFF191919), arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
                             activate = { if (profileChanges && addon.enabled && addon.capabilities.isNotEmpty()) toggle(addon.id, addon.id !in enabled) }) { tint ->
@@ -151,11 +162,13 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
         }
     }
     managing?.let { addon ->
+        val move = { step: Int -> reorder?.let { save -> addonOrderAfterMove(addons, shown, addon.id, step)?.let { order -> { moved = addon.id; save(order) } } } }
         TvAddonManageDialog(addon, addon.id in enabled, addon.id in configurableAddons, busy, scale,
             toggle = { on -> toggle(addon.id, on) },
             reconfigure = { managing = null; configure(addon.id) },
             remove = { managing = null; removing = addon },
-            dismiss = { managing = null })
+            dismiss = { managing = null },
+            reorderable = reorder != null && manage && addons.size > 1, moveUp = move(-1), moveDown = move(1))
     }
     removing?.let { addon ->
         val pending = LocalPendingMutation.current.isPending(MutationTarget(MutationKind.Addon, addon.id))

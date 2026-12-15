@@ -39,7 +39,7 @@ class NativeProgressiveSourcesTest {
             override fun put(key: String, value: String) { values[key] = value }
             override fun remove(key: String) { values.remove(key) }
         }
-        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client)
+        val local = NativeLocalConnection(storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets), secrets, client)
         val providers = listOf("fast.example", "late.example").map { host ->
             val installed = local.engine.installAddon("default", "https://$host/manifest.json",
                 """{"id":"$host","name":"$host","version":"1","resources":["stream"],"types":["movie"]}""")
@@ -102,7 +102,7 @@ class NativeProgressiveSourcesTest {
                 detail = DetailSnapshot(card, episodes = emptyList()), preferences = PreferencesSnapshot())
             controller.chooseSource(card)
             try {
-                withTimeout(3_000) { while (controller.state.value.sources.isEmpty()) delay(5) }
+                awaitState { controller.state.value.sources.isNotEmpty() }
                 fixture.lateStarted.await(); val selected = controller.state.value.sources.single()
                 assertTrue(controller.state.value.findingSources); assertEquals(Screen.Sources, controller.state.value.screen)
                 controller.backSources(); controller.job?.join(); fixture.releaseLate.complete(Unit)
@@ -120,7 +120,7 @@ class NativeProgressiveSourcesTest {
                 detail = DetailSnapshot(card, episodes = emptyList()), preferences = PreferencesSnapshot())
             controller.chooseSource(card)
             try {
-                withTimeout(3_000) { while (controller.state.value.sources.isEmpty()) delay(5) }
+                awaitState { controller.state.value.sources.isNotEmpty() }
                 fixture.lateStarted.await(); val selected = controller.state.value.sources.single()
                 controller.playSource(selected)
                 controller.job!!.join()
@@ -143,12 +143,12 @@ class NativeProgressiveSourcesTest {
                 detail = DetailSnapshot(card, episodes = emptyList()), preferences = PreferencesSnapshot())
             controller.chooseSource(card)
             try {
-                withTimeout(3_000) { while (controller.state.value.sources.isEmpty()) delay(5) }
+                awaitState { controller.state.value.sources.isNotEmpty() }
                 val previous = controller.state.value.sources.single()
                 controller.backSources(); controller.job?.join()
                 val replacement = card.copy(identity = card.identity.copy(id = "tt7654321"), title = "Replacement film")
                 controller.chooseSource(replacement)
-                withTimeout(3_000) { while (controller.state.value.sources.isEmpty()) delay(5) }
+                awaitState { controller.state.value.sources.isNotEmpty() }
                 val current = controller.state.value.sources.single()
                 assertNotEquals(previous.id, current.id)
                 assertTrue(fixture.local.engine.openSource(previous.id).contains("fast.example.mp4"))

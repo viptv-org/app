@@ -12,7 +12,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.viptv.app.components.ListEndFooter
@@ -49,9 +48,7 @@ class ListEndFooterRenderTest {
             val scene = ImageComposeScene(width, height, Density(1f)) { content() }
             try {
                 var frame = 0L
-                repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
-                delay(250)
-                repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+                repeat(24) { scene.render(frame++ * 16_666_667L).close(); yield() }
                 scene.render(frame++ * 16_666_667L).use { image ->
                     image.encodeToData()!!.use { File(dir, "$name.png").writeBytes(it.bytes) }
                 }

@@ -2,6 +2,7 @@
 
 package org.viptv.app.features.home
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.features.continuewatching.ContinueWatchingRemoval
@@ -222,7 +223,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                     translationY = (top.value - listTop).toPx()
                 }, state = rows, sectionControlled = true, verticalArrangement = Arrangement.spacedBy(40.dp * scale)) {
                     itemsIndexed(visibleRows, key = { _, row -> row.id }, contentType = { _, _ -> "row" }) { index, row ->
-                        val shelfState = rememberLazyListState()
+                        val shelfState = rememberPageListState()
                         DisposableEffect(row.id, shelfState) {
                             shelfStates[row.id] = shelfState
                             onDispose { shelfStates.remove(row.id) }

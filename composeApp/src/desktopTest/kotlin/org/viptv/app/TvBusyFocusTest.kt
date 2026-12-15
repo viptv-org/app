@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -56,7 +55,9 @@ class TvBusyFocusTest {
         }
         private var frame = 0L
         suspend fun frames(count: Int = 6) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
-        suspend fun settle() { frames(8); delay(80); frames(6) }
+        suspend fun settle(what: String = "an idle scene", condition: () -> Boolean = { !scene.hasInvalidations() }) {
+            frames(8); frame = scene.awaitRender(from = frame, what = what, condition = condition)
+        }
         suspend fun press(key: Key, times: Int = 1) = repeat(times) {
             val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             val direction = when (key) {
@@ -92,7 +93,7 @@ class TvBusyFocusTest {
     private suspend fun Tv.stays(label: String, afterLabel: String = label, busy: () -> Unit) {
         focus(label)
         busy()
-        settle()
+        settle("focus on $afterLabel") { focused() == afterLabel }
         assertEquals(afterLabel, focused(), "focus stays on $label while it is disabled")
     }
 
@@ -205,7 +206,7 @@ class TvBusyFocusTest {
             tv.ok(); tv.settle()
             assertEquals("Living room", tv.focused(), "the name field is focused")
             busy = true
-            tv.settle()
+            tv.settle("focus on the name field") { tv.focused() == "Living room" }
             assertEquals("Living room", tv.focused(), "focus stays on the field while the request runs")
         }
     }

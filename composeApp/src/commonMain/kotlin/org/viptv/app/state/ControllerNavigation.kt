@@ -16,6 +16,8 @@ private fun ApplicationController.restoreScreen(entry: BackEntry) {
 
 private fun ApplicationController.transition(screen: Screen, record: Boolean, browse: BrowseQuery?, restore: BackEntry?) {
     val previousScreen = mutable.value.screen
+    val playerSourceVisit = screen == Screen.Settings && mutable.value.playerSources && mutable.value.settingsReturnsToPlayer &&
+        previousScreen == Screen.Player
     val navigation = ++navigationGeneration
     offlineLanding = false
     pageRequestJob?.let { pending ->
@@ -39,12 +41,12 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         if (mutable.value.playTapTitle != null || mutable.value.detailFailure != null || mutable.value.detailShell)
             updateState { it.copy(playTapTitle = null, detailFailure = null, detail = if (it.detailShell) null else it.detail, detailShell = false) }
     }
-    if (screen != Screen.Sources && mutable.value.findingSources) {
+    if (screen != Screen.Sources && !playerSourceVisit && mutable.value.findingSources) {
         generation++
         job?.cancel()
         updateState { it.copy(findingSources = false, busy = false) }
     }
-    if (screen != Screen.Sources && screen != Screen.Player && mutable.value.openingSource != null) {
+    if (screen != Screen.Sources && screen != Screen.Player && !playerSourceVisit && mutable.value.openingSource != null) {
         cancelLiveRecovery()
         generation++
         job?.cancel()
@@ -79,7 +81,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
             liveSetupReturnFocus = restored.liveSetupReturnFocus && screen in listOf(Screen.Settings, Screen.Live),
             settingsReturnsToPlayer = playerVisit,
             settingsPage = if (screen == Screen.Settings && previousScreen == Screen.Settings) restored.settingsPage else null,
-            passwordChangeNotice = if (screen == Screen.Settings) restored.passwordChangeNotice else null)
+            newRecoveryCode = restored.newRecoveryCode.takeIf { screen == Screen.Settings })
     }
     recoverBackEntryLoads(screen, browse, navigation, restore)
     rememberNavigation()
@@ -90,14 +92,15 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     if (offlineStart) return
     // Restrictions dropped the catalog, so a restored screen reads it again instead of drawing its old entry.
     val skip = restore != null && screen in restoredListScreens && !mutable.value.catalogDropped
-    if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) run {
-        loadBrowse(browse ?: mutable.value.browseQuery.takeIf { restore != null }
+    if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) {
+        val query = browse ?: mutable.value.browseQuery.takeIf { restore != null }
             ?: BrowseQuery(when (screen) {
                 Screen.Series -> "series"
                 Screen.Anime -> "anime"
                 Screen.Movies -> "movie"
                 else -> mutable.value.defaultDiscoverType()
-            }))
+            })
+        run(pending = { if (browse != null && browse != it.browseQuery) it.awaitingBrowse() else it.awaitingBrowseTab(screen, query.type) }) { loadBrowse(query) }
     }
     if (screen == Screen.Home && mutable.value.policyRefreshNeeded) refresh()
     else if (screen == Screen.Home) freshen()
@@ -142,34 +145,38 @@ fun ApplicationController.backSources() {
     cancelLiveRecovery()
     generation++; job?.cancel()
     clearBestMatchSession()
+    cancelDownloadGrace()
     if (!awaitingTitle) cancelSourceDetail()
     updateState { state ->
-        state.copy(screen = state.sourceReturnScreen, busy = false, findingSources = false, openingSource = null, sourcesStartOver = false,
-            sourcesForDownload = false,
+        state.copy(screen = state.sourceReturnScreen, pickerDownload = null, busy = false, findingSources = false, openingSource = null, sourcesStartOver = false,
+            sourcesForDownload = false, sourcesForCast = false,
             pendingAction = null, error = state.error.takeIf { awaitingTitle }, detailRetryable = if (awaitingTitle) state.detailRetryable else true)
     }
     rememberNavigation()
 }
 
 fun ApplicationController.navigateBack() {
+    val state = mutable.value
+    if (state.screen == Screen.Sources && state.sourcesForCast) { backSources(); return }
     if (cast.state.value.expanded) { cast.collapse(); return }
     if (backWithinSettings()) return
-    val state = mutable.value
     if (state.inPlayerSettings()) { returnToPlayer(); return }
     when (state.backStep()) {
         BackStep.Root -> Unit
         BackStep.Sources -> backSources()
-        BackStep.Player -> closePlayer()
+        BackStep.Player -> if (state.playerSources) closePlayerSources() else closePlayer()
         BackStep.Details -> backDetails()
         BackStep.Profiles -> navigate(Screen.Profiles, record = false)
         BackStep.ManageProfiles -> stopManagingProfiles()
         BackStep.PopHistory -> popHistory()
         BackStep.Home -> navigate(Screen.Home, record = false)
         BackStep.Downloads -> navigate(Screen.Downloads, record = false)
+        BackStep.ProfileSetup -> backProfileSetup()
     }
 }
 
 fun ApplicationController.navigateSystemBack() {
+    if (mutable.value.screen == Screen.Sources && mutable.value.sourcesForCast) { backSources(); return }
     if (cast.state.value.expanded) { cast.collapse(); return }
     if (mutable.value.screen == Screen.Home) {
         navigate(Screen.Profiles, record = false)
@@ -188,7 +195,7 @@ fun ApplicationState.systemBackStaysInApp(): Boolean = when (screen) {
     else -> canNavigateBack()
 }
 
-private enum class BackStep { Root, Sources, Player, Details, Profiles, ManageProfiles, PopHistory, Home, Downloads }
+private enum class BackStep { Root, Sources, Player, Details, Profiles, ManageProfiles, PopHistory, Home, Downloads, ProfileSetup }
 
 private fun ApplicationState.backStep(): BackStep = when (screen) {
     Screen.Sources -> BackStep.Sources
@@ -197,6 +204,7 @@ private fun ApplicationState.backStep(): BackStep = when (screen) {
     Screen.Connect, Screen.RecoveryCodes -> BackStep.Root
     Screen.ProfilePin, Screen.ProfileEdit -> BackStep.Profiles
     Screen.Profiles -> when {
+        profileSetup != null -> if (profileSetup.canGoBack) BackStep.ProfileSetup else BackStep.Root
         managingProfiles -> BackStep.ManageProfiles
         profilesFromHome -> BackStep.Root
         offlinePicker && navBack.isNotEmpty() -> BackStep.PopHistory
@@ -217,6 +225,7 @@ private fun ApplicationState.settingsLevelOpen() =
     screen == Screen.Settings && (parentTitles != null || settingsPage?.parent() != null)
 
 fun ApplicationController.showSettingsPage(page: SettingsPage) {
+    if (holdsUnsavedRecoveryCode(page)) return
     if (mutable.value.screen == Screen.Settings && mutable.value.settingsPage != page)
         updateState { it.copy(settingsPage = page, settingsAddonTarget = it.settingsAddonTarget.takeIf { page.section == "Add-ons" }) }
 }
@@ -229,13 +238,19 @@ fun ApplicationController.openSettingsSection(section: String, addonTarget: Stri
 }
 
 fun ApplicationController.configureSource(providerId: String) {
-    sourceSettingsSection(providerId)?.let {
-        openSettingsSection(it, addonTarget = providerId.takeIf { it.startsWith("addon:") })
-    }
+    val section = sourceSettingsSection(providerId) ?: return
+    val target = providerId.takeIf { it.startsWith("addon:") }
+    val state = mutable.value
+    if (state.screen == Screen.Player && state.playerSources && state.playback != null)
+        visitSettingsFromPlayer(section, addonTarget = target)
+    else openSettingsSection(section, addonTarget = target)
 }
 
 private fun ApplicationController.backWithinSettings(): Boolean {
     val state = mutable.value
+    if (state.screen == Screen.Settings && state.newRecoveryCode != null && state.settingsPage?.section == newRecoveryCodeSection) {
+        leaveNewRecoveryCode(); return true
+    }
     if (!state.settingsLevelOpen()) return false
     if (state.parentTitles != null) { closeParentTitles(); return true }
     val parent = state.settingsPage?.parent() ?: return false

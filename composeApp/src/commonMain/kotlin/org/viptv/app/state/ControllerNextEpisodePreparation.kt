@@ -59,7 +59,8 @@ internal fun ApplicationController.maintainNextEpisodePreparation(positionMillis
 }
 
 internal fun ApplicationController.asksForSource(card: Card, state: ApplicationState = mutable.value): Boolean =
-    state.preferences?.preferences?.source_selection == "ask" &&
+    !card.direct_play &&
+        state.preferences?.preferences?.source_selection == "ask" &&
         !(state.preferences.rememberedSourceReuseEnabled() && state.selectedProfile?.let { sourceMemory.choice(it, card) } != null)
 
 private fun ApplicationController.startNextEpisodePreparation(card: Card, key: NextEpisodePreparationKey) {

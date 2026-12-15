@@ -30,6 +30,6 @@ class AnimeSubtitleTracksMpvTest {
             assertEquals(state.subtitles.single { it.name == "Signs & Songs" }.id,
                 dubSignsSubtitle(state.subtitles, "foreign", "en", "en", state.audio.single { it.name == "English" }.language))
             assertNull(dubSignsSubtitle(state.subtitles, "foreign", "en", "en", state.audio.single { it.name == "Japanese" }.language))
-        } finally { session.closeAfterRenderer(); withTimeout(5_000) { session.closed.await() }; file.delete() }
+        } finally { session.closeAfterRenderer(); withTimeout(WAIT_TIMEOUT) { session.closed.await() }; file.delete() }
     }
 }

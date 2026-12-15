@@ -95,7 +95,7 @@ class ContinueWatchingUiTest {
             }
         } }
         try {
-            frames(scene); delay(30)
+            frames(scene); scene.awaitRender(from = 8, what = "the shelf composed") { !scene.hasInvalidations() && nodes(scene).any { label(it).contains("See all Continue Watching") } }
             first.requestFocus(); frames(scene)
             repeat(2) {
                 val consumed = scene.sendKeyEvent(KeyEvent(Key.DirectionRight, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(Key.DirectionRight, KeyEventType.KeyUp))

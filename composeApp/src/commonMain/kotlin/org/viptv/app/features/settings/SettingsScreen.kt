@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.rememberPageListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.connection.Profile
 import org.viptv.app.state.SettingsPage
+import org.viptv.app.state.newRecoveryCodeSection
 import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.BackControl
@@ -36,8 +38,10 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     tvAccount: TvAccountInfo? = null, accountRequested: (() -> Unit)? = null, accountDashboard: (() -> Unit)? = null,
     householdPin: (@Composable () -> Unit)? = null,
     password: (@Composable (() -> Unit) -> Unit)? = null, accountAccessRequested: (() -> Unit)? = null,
+    accountNote: String? = null, recoveryCode: (@Composable (Boolean) -> Unit)? = null, recoveryCodeBack: (() -> Unit)? = null,
     gatewaysRequested: (() -> Unit)? = null,
     deleteAccount: (@Composable (() -> Unit) -> Unit)? = null,
+    passkeys: (@Composable (Boolean) -> Unit)? = null,
     parentalBack: (() -> Unit)? = null, parental: (@Composable () -> Unit)? = null, tvParental: (@Composable (androidx.compose.ui.focus.FocusRequester, androidx.compose.ui.focus.FocusRequester, Float) -> Unit)? = null,
     preferencesError: String? = null, retryPreferences: (() -> Unit)? = null,
     sectionPreferences: (@Composable (String, Boolean) -> Unit)? = null,
@@ -65,14 +69,14 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     configurableAddons: Set<String> = emptySet(), configureAddon: (String) -> Unit = {},
     configureAddonFailure: Pair<String, String>? = null, retryConfigureAddon: () -> Unit = {},
     addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissAddonConfigure: () -> Unit = {},
-    addonLogos: Map<String, String> = emptyMap()) {
+    addonLogos: Map<String, String> = emptyMap(), reorderAddons: ((List<String>) -> Unit)? = null) {
     if (television) {
         TvSettingsScreen(local, addons, enabledAddonIds, busy, error, sessionNotice, install, toggle, profiles, leave, profile, initialSection = TvSettingsSection.entries.firstOrNull { it.label == initialSection && !it.leavesSettings } ?: TvSettingsSection.Playback, sourceIntegrations = sourceIntegrations, gateways = gateways, prefs = tvPreferences, change = changeTvPreferences, actualPreferencesOnly = true, parental = tvParental, account = tvAccount, accountRequested = accountRequested, accountDashboard = accountDashboard, dashboardAddress = serverAddress, preferencesError = preferencesError, retryPreferences = retryPreferences, installWithCompletion = installWithCompletion, devicePlayback = tvDevicePlayback,
             profilePage = tvProfilePage, profileTitles = tvProfileTitles, tvDevices = tvDevices, vodMatches = tvVodMatches,
             addonLogos = addonLogos,
             addonsManageable = addonsManageable, addonsProfileChangesAvailable = addonsProfileChangesAvailable, addonTarget = addonTarget,
             configurableAddons = configurableAddons, configureAddon = configureAddon,
-            addonConfigure = addonConfigure, dismissAddonConfigure = dismissAddonConfigure, removeAddon = remove,
+            addonConfigure = addonConfigure, dismissAddonConfigure = dismissAddonConfigure, removeAddon = remove, reorderAddons = reorderAddons,
             sectionShown = { label -> pageChanged?.invoke(SettingsPage(label)) })
         return
     }
@@ -88,7 +92,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     val section = current.section
     val show: (SettingsPage) -> Unit = pageChanged ?: { localPage = it }
     var leaving by remember { mutableStateOf(initialLeave) }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = rememberPageListState()
     var addonsRequestedOnce by remember { mutableStateOf(false) }
     LaunchedEffect(section) { accountAccessRequested?.invoke() }
     LaunchedEffect(Unit) { addonsRequested?.invoke(); addonsRequestedOnce = true }
@@ -106,7 +110,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
         val rows = availableRows(parental != null, stremioImport != null, preferences != null || sectionPreferences != null,
             account != null, devices != null, addDevice != null, information = true,
             householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
-            deleteAccount = deleteAccount != null, linkedServices = linkedServices != null, password = password != null,
+            deleteAccount = deleteAccount != null, linkedServices = linkedServices != null,
             gateways = gateways != null, vodMatches = vodMatches != null,
             watchOnTv = watchOnTv, downloads = downloads != null)
         val root = initialSection.takeIf { returnToPlayer != null }
@@ -121,17 +125,18 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                 else -> show(SettingsPage())
             }
         }
+        val sidebarSection = when (section) { null -> SettingsRow.Addons.key; "Password", passkeysSection, newRecoveryCodeSection -> SettingsRow.Account.key; else -> section }
         val backLabel = if (returnToPlayer != null && section == root) "Back to player" else null
         val paneStyle = if (!compact && !webAccount) layout.paneStyle() else null
         CompositionLocalProvider(LocalSettingsPaneStyle provides paneStyle) {
         Row(Modifier.fillMaxSize().then(if (webAccount) Modifier.padding(horizontal = pageGutter(television = false, tablet = false, browser = browser, maxWidth), vertical = 32.dp) else Modifier)) {
             if (webAccount) {
-                AccountSettingsSidebar(section ?: SettingsRow.Addons.key, profile, settingsSections(rows), local, profiles, { open(it) }, { leaving = true }); Spacer(Modifier.width(48.dp))
-            } else if (!compact) SettingsSidebar(section ?: SettingsRow.Addons.key, profile, layout, settingsSections(rows), local, profiles, { open(it) }, { leaving = true })
+                AccountSettingsSidebar(sidebarSection, profile, settingsSections(rows), local, profiles, { open(it) }, { leaving = true }); Spacer(Modifier.width(48.dp))
+            } else if (!compact) SettingsSidebar(sidebarSection, profile, layout, settingsSections(rows), local, profiles, { open(it) }, { leaving = true })
             Box(Modifier.weight(1f, fill = !webAccount).then(if (webAccount) Modifier.widthIn(max = 760.dp) else Modifier)) {
                 when {
                     compact && section == null -> PhoneSettings(profile, addons.size, local, sessionNotice, profiles,
-                        { open("Add-ons") }, { leaving = true }, back = leaveSettings, account = account?.let { { open("Account") } }, devices = devices?.let { { open("Devices") } }, stremioImport = stremioImport?.let { { open(stremioImportSection) } }, preferences = if (preferences != null || sectionPreferences != null) ({ open(it) }) else null, parental = parental?.let { { open("Parental controls") } }, information = { open(it) }, addDevice = addDevice?.let { { open(addDeviceSection) } }, householdPin = householdPin?.let { { open("Household PIN") } }, sourceIntegrations = if (sourceIntegrations != null) ({ open("Source integrations") }) else null, gateways = if (gateways != null) ({ open("Gateways") }) else null, password = password?.let { { open("Password") } }, deleteAccount = deleteAccount?.let { { open("Delete account") } }, profilePage = profilePage?.let { { open("Profile") } }, linkedServices = linkedServices?.let { { open("Linked services") } }, vodMatches = vodMatches?.let { { open("VOD matches") } }, downloads = downloads?.let { { open(downloadsSection) } }, watchOnTv = watchOnTv, watchOnTvValue = watchOnTvValue, openWatchOnTv = if (watchOnTvSettings != null) ({ open("Watch on TV") }) else null, listState = listState)
+                        { open("Add-ons") }, { leaving = true }, back = leaveSettings, account = account?.let { { open("Account") } }, devices = devices?.let { { open("Devices") } }, stremioImport = stremioImport?.let { { open(stremioImportSection) } }, preferences = if (preferences != null || sectionPreferences != null) ({ open(it) }) else null, parental = parental?.let { { open("Parental controls") } }, information = { open(it) }, addDevice = addDevice?.let { { open(addDeviceSection) } }, householdPin = householdPin?.let { { open("Household PIN") } }, sourceIntegrations = if (sourceIntegrations != null) ({ open("Source integrations") }) else null, gateways = if (gateways != null) ({ open("Gateways") }) else null, deleteAccount = deleteAccount?.let { { open("Delete account") } }, profilePage = profilePage?.let { { open("Profile") } }, linkedServices = linkedServices?.let { { open("Linked services") } }, vodMatches = vodMatches?.let { { open("VOD matches") } }, downloads = downloads?.let { { open(downloadsSection) } }, watchOnTv = watchOnTv, watchOnTvValue = watchOnTvValue, openWatchOnTv = if (watchOnTvSettings != null) ({ open("Watch on TV") }) else null, listState = listState, accountNote = accountNote)
                     (section ?: "Add-ons") == "Add-ons" -> AddonSettings(local, addons, enabledAddonIds, busy, error,
                         sessionNotice, install, toggle, remove, if (compact) back else null,
                         managementAvailable = addonsManageable,
@@ -142,15 +147,18 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                         configurableAddons = configurableAddons,
                         configure = configureAddon,
                         configureFailure = configureAddonFailure,
-                        retryConfigure = retryConfigureAddon)
+                        retryConfigure = retryConfigureAddon,
+                        reorder = reorderAddons)
                     section == "Profile" && profileTitles != null -> SettingsDetailContent(compact, profileTitlesBack ?: back) { profileTitles(compact) }
                     section == "Profile" && profilePage != null -> SettingsDetailContent(compact, back, title = "Profile") { profilePage(layout) }
                     section == "Linked services" && linkedServices != null -> SettingsDetailContent(compact, back, title = "Linked services") { linkedServices(compact) }
                     section == "Parental controls" && parental != null -> SettingsDetailContent(compact, parentalBack ?: back, title = if (parentalBack == null) "Parental controls" else null, content = parental)
-                    section == "Account" && account != null -> SettingsDetailContent(compact, back, title = "Account", content = account)
-                    section == "Password" && password != null -> SettingsDetailContent(compact, back, title = "Change password") {
-                        password(if (compact) back else ({ open("Account") }))
+                    section == "Account" && account != null -> SettingsDetailContent(compact, back, title = accountSecurityTitle, content = account)
+                    section == newRecoveryCodeSection && recoveryCode != null -> SettingsDetailContent(compact, recoveryCodeBack ?: back, title = saveRecoveryCodeTitle) { recoveryCode(compact) }
+                    section == "Password" && password != null -> SettingsDetailContent(compact, { open("Account") }, title = "Change password") {
+                        password { open("Account") }
                     }
+                    section == passkeysSection && passkeys != null -> SettingsDetailContent(compact, { open("Account") }, title = passkeysSection) { passkeys(compact) }
                     section == "Household PIN" && householdPin != null -> SettingsDetailContent(compact, back, title = "Household PIN", content = householdPin)
                     section == "Delete account" && deleteAccount != null -> SettingsDetailContent(compact, back, title = "Delete account") {
                         val cancel: () -> Unit = if (compact) back else ({ open("Account") })
@@ -197,6 +205,14 @@ internal const val xtreamConnectionsSection = "Xtream connections"
 @Composable
 internal fun SettingsPageHeader(compact: Boolean, back: () -> Unit, title: String, backLabel: String? = null) {
     if (!compact && backLabel == null) return
+    if (compact && backLabel != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            BackControl(back, label = backLabel)
+            Text(title, Modifier.fillMaxWidth().padding(bottom = 8.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        return
+    }
     Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = if (compact) 16.dp else 0.dp)) {
         BackControl(back, Modifier.align(Alignment.CenterStart), label = backLabel, desktop = !compact)
         if (compact) Text(title, Modifier.align(Alignment.Center), fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -220,7 +236,7 @@ private fun SettingsDetailContent(compact: Boolean, back: () -> Unit, title: Str
     }
     Column(Modifier.fillMaxSize()) {
         if (title != null) SettingsPageHeader(compact, back, title, backLabel)
-        else if (compact || backLabel != null) Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = if (compact) 16.dp else 0.dp),
+        else if (compact || backLabel != null) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = if (compact) 16.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically) {
             BackControl(back, label = backLabel, desktop = !compact)
         }

@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.rememberPageListState
 import androidx.compose.ui.text.style.TextOverflow
 
 import org.viptv.app.components.LiveRed
@@ -47,25 +48,26 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
     restore: PageRestoreState = rememberPageRestore("live"), pageError: String? = null,
     guidesWanted: (List<LiveChannel>) -> Unit = {}, chooseSources: ((LiveChannel) -> Unit)? = null,
     selectedChannelKey: String? = null, selectedProgramId: String? = null) {
-    val rows = rememberLazyListState()
+    val rows = rememberPageListState()
     val entrance = rememberListEntrance(channels.isNotEmpty())
     AutomaticPage(channels.size, busy, more) { rows.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     val anchored = restore.landing(channels.size) { channels[it].key() }
     PageRestore(rows, restore, claimOnEntry = false, target = { restore.landing(channels.size) { channels[it].key() } })
     val firstVisible by remember { derivedStateOf { rows.firstVisibleItemIndex } }
     val visibleCount by remember { derivedStateOf { rows.layoutInfo.visibleItemsInfo.size.coerceAtLeast(16) } }
-    LaunchedEffect(channels, firstVisible, visibleCount) {
-        if (channels.isEmpty()) return@LaunchedEffect
+    val scrolling by remember { derivedStateOf { rows.isScrollInProgress } }
+    val channelKeys = remember(channels) { channels.map(LiveChannel::key) }
+    val currentChannels by rememberUpdatedState(channels)
+    LaunchedEffect(channelKeys, firstVisible, visibleCount, scrolling) {
+        if (scrolling || channelKeys.isEmpty()) return@LaunchedEffect
         val from = (firstVisible - 4).coerceAtLeast(0)
-        val to = (firstVisible + visibleCount + 40).coerceAtMost(channels.size)
+        val to = (firstVisible + visibleCount + 40).coerceAtMost(currentChannels.size)
         if (to > from) {
-            val slice = channels.subList(from, to)
-            // Fetch immediately on first appearance (zero artificial delay); debounce rapid scrolls gently.
-            if (slice.any { it.programs.isNotEmpty() }) frameDelay(50)
-            guidesWanted(slice)
+            frameDelay(60)
+            guidesWanted(currentChannels.subList(from, to))
         }
     }
-    val span = 150
+    val span = LiveGuideSpan
     BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
         val channelWidth = if (maxWidth >= 840.dp) 276.dp else 216.dp
         val gap = 8.dp
@@ -78,13 +80,7 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
         val minimumMinutes = liveGuideMinimumMinutes(unit, programGap)
         val initialProgram = firstChannel?.let { liveGuideSlots(it.programs, start, span, minimumMinutes).initial(now) }?.program
         Column {
-            Row(Modifier.fillMaxWidth().heightIn(min = headerHeight), verticalAlignment = Alignment.CenterVertically) {
-                Text("Channel", Modifier.width(channelWidth + gap).padding(start = 12.dp), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)
-                Box(Modifier.weight(1f)) {
-                    repeat(5) { index -> Text(liveTime(start + index * 30, period = index == 0), Modifier.offset(x = unit * index * 30),
-                        fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary) }
-                }
-            }
+            LiveGuideHeader(start, unit, channelWidth)
             LazyColumn(state = rows, verticalArrangement = Arrangement.spacedBy(spacing)) {
                 itemsIndexed(channels, key = { _, channel -> channel.key() }) { index, channel ->
                     val key = channel.key()
@@ -92,33 +88,12 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                     val isSelectedChannel = key == selectedChannelKey
                     val slots = liveGuideSlots(channel.programs, start, span, minimumMinutes)
                     val initial = slots.initial(now)
-                    val tileShape = RoundedCornerShape(8.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.listItemEntrance(index, entrance.animate)) {
-                        Row(Modifier.width(channelWidth).height(rowHeight).clip(tileShape)
-                            .background(if (isSelectedChannel) Palette.raised else Palette.surface)
-                            .then(if (isSelectedChannel) Modifier.border(1.5.dp, Palette.accent, tileShape) else Modifier)
-                            .pointerClickable(shape = tileShape) {
-                                restore.mark(key, index)
-                                if (isSelectedChannel) watch(channel)
-                                else select(channel, channel.current(now))
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            channel.number?.let {
-                                Text(it, Modifier.widthIn(min = 28.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Palette.secondary, maxLines = 1)
-                            }
-                            DesktopGuideLogo(channel)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(channel.name, fontSize = 13.sp, lineHeight = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (channel.isOffline()) Palette.tertiary else Palette.text,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (channel.hasMetaBadges()) {
-                                    LiveChannelMetaBadges(channel)
-                                } else channel.category?.takeIf { it.isNotBlank() }?.let { cat ->
-                                    Text(cat, fontSize = 10.sp, lineHeight = 13.sp, color = Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
+                        LiveGuideChannelCell(channel, if (isSelectedChannel) LiveGuideMark.Ringed else LiveGuideMark.None, width = channelWidth, onClick = {
+                            restore.mark(key, index)
+                            if (isSelectedChannel) watch(channel)
+                            else select(channel, channel.current(now))
+                        }) {
                             if (chooseSources != null && (channel.sourceCount ?: 0L) > 1L) {
                                 AccessibleIconButton(
                                     Lucide.Layers,
@@ -132,9 +107,9 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                         }
                         Box(Modifier.weight(1f).height(rowHeight).clipToBounds()) {
                             if (slots.isEmpty()) {
-                                DesktopGuideLiveBlock(
+                                LiveGuideLiveBlock(
                                     channel = channel,
-                                    selected = isSelectedChannel,
+                                    mark = if (isSelectedChannel) LiveGuideMark.Ringed else LiveGuideMark.None,
                                     modifier = Modifier.fillMaxSize().pageAnchor(restore, key, index, row),
                                     onClick = {
                                         restore.mark(key, index)
@@ -162,7 +137,7 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                                                 if (isOnNow && isSelectedProgram) watch(channel)
                                                 else select(channel, slot.program)
                                             },
-                                            selected = isSelectedProgram)
+                                            selected = isSelectedProgram, onNow = isOnNow)
                                     }
                                 }
                             }
@@ -182,55 +157,7 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
             val x = channelWidth + gap + unit * (now - start)
             val bodyHeight = ((rowHeight + spacing) * channels.size - spacing).coerceAtLeast(0.dp)
             val markerHeight = minOf(bodyHeight, (maxHeight - headerHeight).coerceAtLeast(0.dp))
-            Box(Modifier.offset(x = x, y = headerHeight).width(2.dp).height(markerHeight).background(Palette.danger))
-        }
-    }
-}
-
-@Composable
-private fun DesktopGuideLogo(channel: LiveChannel) {
-    Box(
-        Modifier.size(44.dp, 32.dp).clip(RoundedCornerShape(6.dp)).background(Palette.raised),
-        contentAlignment = Alignment.Center,
-    ) {
-        val art = channel.card.logo ?: channel.card.landscape ?: channel.card.poster
-        if (art != null) {
-            AsyncImage(art, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
-        } else {
-            Text(
-                liveChannelMonogram(channel.card.title) ?: "TV",
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = Palette.secondary,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DesktopGuideLiveBlock(channel: LiveChannel, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
-    Row(
-        modifier
-            .clip(shape)
-            .background(if (selected) Palette.raised else Palette.surface)
-            .then(if (selected) Modifier.border(1.5.dp, Palette.accent, shape) else Modifier)
-            .pointerClickable(onClick = onClick, shape = shape)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (!channel.emptySlot) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(LiveRed))
-            Text("Live", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1)
-            channel.category?.takeIf { it.isNotBlank() }?.let {
-                Text("·", fontSize = 13.sp, color = Palette.tertiary)
-                Text(it, fontSize = 13.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        } else {
-            Text(LiveNothingScheduled, fontSize = 13.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.offset(x = x, y = headerHeight).width(2.dp).height(markerHeight).background(LiveRed))
         }
     }
 }

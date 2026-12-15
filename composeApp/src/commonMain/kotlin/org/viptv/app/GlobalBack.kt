@@ -17,7 +17,12 @@ class GlobalBack(private val controller: ApplicationController) {
     fun canGoForward(state: ApplicationState): Boolean = state.navForward.isNotEmpty()
 
     fun back() {
-        if (controller.cast.state.value.expanded) controller.cast.collapse() else routeBack?.invoke() ?: controller.navigateBack()
+        val state = controller.state.value
+        when {
+            state.screen == Screen.Sources && state.sourcesForCast -> controller.backSources()
+            controller.cast.state.value.expanded -> controller.cast.collapse()
+            else -> routeBack?.invoke() ?: controller.navigateBack()
+        }
     }
 
     fun forward() = controller.navigateForward()

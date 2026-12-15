@@ -16,6 +16,7 @@ import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.LocalBarsFadeContent
 import org.viptv.app.features.settings.AccountDevicesScreen
+import org.viptv.app.features.settings.DeviceCommands
 import org.viptv.app.features.settings.AddonSettings
 import org.viptv.app.features.settings.PhoneSettings
 import org.viptv.app.features.settings.SettingsScreen
@@ -57,7 +58,7 @@ class SettingsPageTitleTest {
         "Xtream connections" to { XtreamConnectionsSettings(null, null, false, null, null, true, null,
             compact = true, back = {}, request = {}, create = { _, _, _, _, _ -> }, update = { _, _, _ -> },
             replacePassword = { _, _ -> }, sync = { _ -> }, setDefault = { _ -> }, remove = { _ -> }) },
-        "Devices" to { AccountDevicesScreen(null, false, null, {}, {}, {}, compact = true, back = {}) },
+        "Devices & sessions" to { AccountDevicesScreen(null, false, null, {}, DeviceCommands(), compact = true, back = {}) },
         "Profile" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
             initialSection = "Profile", profilePage = { _ -> Text("content") }) },
         "Linked services" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
@@ -68,7 +69,7 @@ class SettingsPageTitleTest {
             initialSection = "Playback", sectionPreferences = { _, _ -> Text("content") }) },
         "Subtitles & audio" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
             initialSection = "Subtitles & audio", sectionPreferences = { _, _ -> Text("content") }) },
-        "Account" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
+        "Account & security" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
             initialSection = "Account", account = { Text("content") }) },
         "Change password" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
             initialSection = "Password", password = { _ -> Text("content") }) },
@@ -114,7 +115,7 @@ class SettingsPageTitleTest {
             PhoneSettings(null, 0, true, null, profiles = {}, addons = {}, leave = {}, back = {},
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
                 information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
-                password = {}, deleteAccount = {}, profilePage = {},
+                deleteAccount = {}, profilePage = {},
                 linkedServices = {}, gateways = {}, vodMatches = {}, watchOnTv = true, openWatchOnTv = {})
         }
         try {

@@ -7,7 +7,7 @@ import kotlinx.serialization.json.*
 internal class SignInCodeRequired(val challengeToken: String) : Exception("Enter your code")
 
 internal fun signInChallenge(failure: RemoteFailure): SignInCodeRequired? {
-    if (failure.status != 401 || failure.code != "totp_required") return null
+    if (failure.status != 401 || failure.code != totpRequiredCode) return null
     val token = failure.body?.let { body ->
         try { Json.parseToJsonElement(body).jsonObject["challenge_token"]?.jsonPrimitive?.contentOrNull }
         catch (error: CancellationException) { throw error }
@@ -28,31 +28,17 @@ internal fun signInCodeFailure(error: Throwable): SignInCodeFailure {
         failure?.status == 410 || failure?.code == "challenge_expired" ->
             SignInCodeFailure("This sign-in timed out. Enter your password again.", true)
         failure?.status == 429 -> SignInCodeFailure(CODE_RATE_LIMITED, false)
-        failure?.code == "totp_incorrect" -> SignInCodeFailure(CODE_INCORRECT, false)
+        failure?.code == totpIncorrectCode -> SignInCodeFailure(CODE_INCORRECT, false)
         else -> SignInCodeFailure("Could not check your code. Try again.", false)
     }
 }
 
 internal class TotpSetup(val secret: String, val uri: String)
 
-internal class StepUpCodeRequired : Exception("Enter your code")
-
 internal suspend fun RemoteConnection.totpEnabled(): Boolean? = try {
     call("/api/auth/totp").jsonObject["enabled"]?.jsonPrimitive?.booleanOrNull ?: false
 } catch (failure: RemoteFailure) {
     if (failure.status == 404) null else throw failure
-}
-
-internal suspend fun RemoteConnection.stepUp(password: String, code: String?) {
-    try {
-        credentialCall("/api/auth/step-up", buildJsonObject {
-            put("password", password)
-            code?.let { put("code", it) }
-        })
-    } catch (failure: RemoteFailure) {
-        if (failure.code == "totp_required" && code == null) throw StepUpCodeRequired()
-        throw failure
-    }
 }
 
 internal suspend fun RemoteConnection.startTotpSetup(): TotpSetup {

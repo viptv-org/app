@@ -34,9 +34,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Check
@@ -64,7 +67,16 @@ private val RowNameFont = 16.sp
 private val RowDetailFont = 12.sp
 private val RowDetailLine = 16.sp
 private val RowQualityColumn = 70.dp
+private val RowQualityWidths = listOf("1080p", "4K", "—")
 private val RowTagHeight = 20.dp
+
+@Composable
+private fun rowQualityColumnWidth(): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = RowQualityFont, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold))
+    val widest = RowQualityWidths.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }
+    return maxOf(RowQualityColumn, with(LocalDensity.current) { widest.toDp() })
+}
 
 internal const val DOWNLOADED_BADGE = "Downloaded"
 
@@ -81,7 +93,7 @@ internal fun savedLine(bytes: Long?): String = listOfNotNull("On this device", b
 internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (SourceCandidate) -> Unit, enabled: Boolean = true, selected: Boolean = false,
     header: String? = null, bestMatch: Boolean = false, didntStart: Boolean = false, focusChanged: (Boolean) -> Unit = {}, headerMeasured: (Int) -> Unit = {},
     details: ((SourceCandidate) -> Unit)? = null, requester: FocusRequester? = null,
-    menu: SourceRowMenuActions? = null, download: SourceRowDownload? = null) {
+    menu: SourceRowMenuActions? = null, download: SourceRowDownload? = null, playing: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val pointer = LocalPointerHover.current
@@ -103,7 +115,7 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
             .indication(interaction, LocalIndication.current)
             .padding(horizontal = if (television) 28.dp else 16.dp, vertical = if (television) 14.dp else 10.dp),
             verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(if (television) 20.dp else 13.dp)) {
-            Column(Modifier.width(RowQualityColumn)) {
+            Column(Modifier.width(rowQualityColumnWidth())) {
                 Text(source.qualityLabel() ?: "—", fontSize = RowQualityFont, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, color = foreground,
                     maxLines = 1, softWrap = false)
             }
@@ -116,6 +128,8 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
                     if (download is SourceRowDownload.Saved) Text(DOWNLOADED_BADGE, Modifier.background(if (inverted) Palette.background else Palette.accent, RoundedCornerShape(if (television) 0.dp else 4.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
                         color = if (inverted) Palette.text else Palette.background, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     if (didntStart) Text(DIDNT_START_LABEL, color = if (inverted) Palette.background else Palette.danger, fontSize = 11.sp, lineHeight = 14.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    if (playing) Text(PLAYING_MARKER, color = if (inverted) Palette.background else Palette.accent, fontSize = 11.sp, lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
                 when (download) {
@@ -136,7 +150,7 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
             }
             if (source.isPlayPending()) PendingActionSpinner(Modifier.size(22.dp), size = 22.dp, strokeWidth = 2.dp, color = foreground)
             else if (selected) Box(Modifier.size(22.dp).clip(CircleShape).background(Palette.background), contentAlignment = Alignment.Center) {
-                Icon(Lucide.Check, "Selected source", Modifier.size(14.dp), tint = Palette.text)
+                Icon(Lucide.Check, if (playing) PLAYING_MARKER else "Selected source", Modifier.size(14.dp), tint = Palette.text)
             }
             if (menu != null && pointer && enabled) {
                 val more = remember { MutableInteractionSource() }

@@ -30,13 +30,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import org.viptv.app.theme.Palette
 
-internal const val AUTH_CODE_LENGTH = 6
-internal const val autocompleteOneTimeCode = "one-time-code"
-
 internal fun sanitizeAuthCode(input: String): String? {
-    val digits = input.filterNot { it == ' ' || it == '-' }
-    if (digits.length > AUTH_CODE_LENGTH || digits.any { it !in '0'..'9' }) return null
-    return digits
+    val kept = input.filterNot { it == ' ' || it == '-' }
+    if (kept.length > authenticationCodeLength) return null
+    return authenticationCodeInput("", kept).takeIf { it.length == kept.length }
 }
 
 @Stable
@@ -49,18 +46,18 @@ internal class AuthCodeInput {
         val next = sanitizeAuthCode(input) ?: return
         if (next != value) submitted = false
         value = next
-        if (next.length == AUTH_CODE_LENGTH && !busy && !submitted) { submitted = true; submit(next) }
+        if (next.length == authenticationCodeLength && !busy && !submitted) { submitted = true; submit(next) }
     }
 
     fun submit(busy: Boolean, submit: (String) -> Unit) {
-        if (value.length != AUTH_CODE_LENGTH || busy) return
+        if (value.length != authenticationCodeLength || busy) return
         submitted = true
         submit(value)
     }
 
     fun clear() { value = ""; submitted = false }
 
-    val complete: Boolean get() = value.length == AUTH_CODE_LENGTH
+    val complete: Boolean get() = value.length == authenticationCodeLength
 }
 
 @Composable
@@ -91,7 +88,7 @@ internal fun AuthCodeField(
             .background(Color.White.copy(alpha = .06f), shape)
             .border(if (focused || invalid) 2.dp else 1.dp, outline, shape),
         label = "Authentication code", enabled = !busy, interactionSource = interaction,
-        autocomplete = autocompleteOneTimeCode, onEscape = onEscape,
+        autocomplete = "one-time-code", onEscape = onEscape,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done, autoCorrectEnabled = false),
         keyboardActions = KeyboardActions(onDone = { input.submit(busy, submit) }),
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = Palette.text, fontSize = fontSize,

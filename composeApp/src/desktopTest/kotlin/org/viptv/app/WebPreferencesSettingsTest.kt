@@ -40,8 +40,8 @@ class WebPreferencesSettingsTest {
                 })
         }.use { ui ->
             val triggers = ui.triggers()
-            assertEquals(listOf("Text size: Medium", "Background: None", "Text colour: White",
-                "Audio language: Original audio", "Subtitles: Always", "Subtitle language: None"), triggers)
+            assertEquals(listOf("Size: Medium", "Background: None", "Text colour: White",
+                "Audio language: Original language", "Subtitles: Always", "Subtitle language: Default"), triggers)
             assertTrue(ui.nodes().any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Subtitle style preview") == true },
                 "the live subtitle preview renders over the still frame")
             assertTrue(ui.nodes().any { ui.text(it) == "I didn’t hear you come in." })
@@ -77,14 +77,15 @@ class WebPreferencesSettingsTest {
                 ProfilePreferencesSettings("Subtitles & audio", PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, { saved += it })
             }
         }.use { ui ->
-            ui.open("Audio language: Original audio")
+            ui.open("Audio language: Original language")
             ui.type("jap")
-            ui.click("Japanese (ja)")
-            ui.open("Subtitle language: None")
+            ui.click("Japanese")
+            assertEquals(ProfilePreferences(preferred_audio_language = "ja"), saved.last())
+            ui.open("Subtitle language: Default")
             ui.type("spa")
-            ui.click("Spanish (es)")
-            ui.clickText("Save preferences")
-            assertEquals(ProfilePreferences(preferred_audio_language = "ja", preferred_subtitle_language = "es"), saved.single())
+            ui.click("Spanish")
+            assertEquals(ProfilePreferences(preferred_audio_language = "ja", preferred_subtitle_language = "es"), saved.last())
+            assertTrue(ui.nodes().none { ui.text(it) == "Save preferences" })
         }
     }
 

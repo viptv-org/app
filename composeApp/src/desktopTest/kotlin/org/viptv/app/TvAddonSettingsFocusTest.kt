@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.settings.*
 import org.viptv.app.theme.ViptvTheme
@@ -38,7 +37,10 @@ class TvAddonSettingsFocusTest {
     private fun focused(scene: ImageComposeScene) = nodes(scene).singleOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
     private var focusManager: FocusManager? = null
     private var frame = 0L
-    private suspend fun settle(scene: ImageComposeScene) = repeat(4) { repeat(8) { scene.render(frame++ * 16_666_667L).close() }; delay(10) }
+    private suspend fun settle(scene: ImageComposeScene, what: String = "an idle scene", condition: () -> Boolean = { true }) {
+        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        frame = scene.awaitRender(from = frame, what = what) { !scene.hasInvalidations() && condition() }
+    }
     private suspend fun press(scene: ImageComposeScene, key: Key) {
         val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
         if (!consumed) requireNotNull(focusManager).moveFocus(when (key) {
@@ -123,7 +125,7 @@ class TvAddonSettingsFocusTest {
         val list = listOf(addons[0], addons[1])
         val scene = scene(AddonLogoSource { path -> requested += path; error("offline") }, list, mapOf("addon:1" to "/api/addons/1/logo?v=ab12"))
         try {
-            settle(scene)
+            settle(scene, "the logo request") { requested.isNotEmpty() }
             assertEquals(listOf("/api/addons/1/logo?v=ab12"), requested)
             assertTrue(nodes(scene).any { text(it).contains("A") && text(it).contains(name(1)) })
         } finally { scene.close() }
@@ -137,8 +139,7 @@ class TvAddonSettingsFocusTest {
         val scene = scene(AddonLogoSource { png }, listOf(addons[0]), mapOf("addon:1" to "/api/addons/1/logo?v=cd34"))
         fun row() = nodes(scene).single { text(it).contains(name(1)) }
         try {
-            settle(scene)
-            repeat(20) { if (text(row()).startsWith("A ")) settle(scene) }
+            settle(scene, "the loaded logo") { !text(row()).startsWith("A ") }
             assertEquals("${name(1)} Streams", text(row()), "the letter tile gives way to the logo")
         } finally { scene.close() }
     }

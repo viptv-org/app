@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,7 +81,7 @@ class PendingPlaybackUiTest {
         }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
-        try { withTimeout(5_000) { while (!condition()) delay(5) } } catch (_: TimeoutCancellationException) { fail("timed out waiting for $what") }
+        awaitState(what = what, condition = condition)
     }
 
     @Test fun repeatPressOnPendingDetailsResumeIsIgnoredAndKeepsTheFirstStart() = runBlocking<Unit> {
@@ -138,7 +139,7 @@ class PendingPlaybackUiTest {
 
             val repeat = assertNotNull(playButton(scene), "the pending Resume stays on screen")
             assertTrue(repeat.config[SemanticsActions.OnClick].action!!.invoke())
-            delay(100)
+            assertHolds(100.milliseconds, "a single source request") { requests == 1 }
             frames(scene)
             assertEquals(cardLookupKey(movie), controller.state.value.pendingAction, "the repeat press leaves the start pending")
             assertEquals(1, requests, "the repeat press sends no second request")

@@ -67,39 +67,57 @@ class TwoFactorSettingsTest {
         withTimeoutOrNull(5_000) { while (!condition()) delay(10) } ?: fail("timed out waiting for $message")
     }
 
-    private fun withState(server: Server, block: suspend CoroutineScope.(TwoFactorState) -> Unit) = runBlocking {
+    private class Harness(val state: TwoFactorState, val confirmations: AccountConfirmations, val connection: RemoteConnection,
+        val notices: MutableList<String>)
+
+    private fun withState(server: Server, block: suspend CoroutineScope.(Harness) -> Unit) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val connection = remote(server)
-        try { block(TwoFactorState(connection, scope)) }
+        val confirmations = AccountConfirmations()
+        val notices = mutableListOf<String>()
+        try { block(Harness(TwoFactorState(connection, scope, confirmations) { synchronized(notices) { notices += it } }, confirmations, connection, notices)) }
         finally { scope.cancel(); connection.close() }
     }
 
-    @Test fun enrollingStepsUpThenTurnsOnWithTheAppCode() = withState(Server()) { state ->
+    private val enrolling = Server()
+
+    @Test fun enrollingStepsUpThroughTheSharedConfirmationThenTurnsOn() = withState(enrolling) { h ->
+        val state = h.state
         state.load()
         until("the status") { state.enabled == false }
         state.open()
-        until("the step-up") { state.dialog == TwoFactorDialog.StepUp }
-        assertFalse(state.stepUpNeedsCode, "no code is asked while 2FA is off")
-
-        state.stepUp("wrong-password", null)
-        until("the password error") { state.stepUpError != null }
-        assertEquals(passwordIncorrectMessage, state.stepUpError)
-
-        state.stepUp("right-password", null)
+        until("the shared step-up") { h.confirmations.showing is AccountConfirmation.StepUp }
+        assertFailsWith<RemoteFailure> { h.connection.stepUp("wrong-password", null) }
+        h.connection.stepUp("right-password", null)
+        h.confirmations.finish(true)
         until("the setup page") { state.setup != null }
-        assertNull(state.dialog)
+        assertNull(h.confirmations.showing)
         assertEquals("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", state.setup?.setup?.secret)
         assertTrue(state.setup!!.setup.uri.startsWith("otpauth://totp/VIPTV:viewer"))
+        assertEquals(2, enrolling.requests.count { it == "POST /api/auth/totp/setup" }, "the write is re-sent once after the step-up")
 
         state.verify("123456")
         until("2FA on") { state.enabled == true }
         assertNull(state.setup)
-        assertEquals(TWO_FACTOR_ON, state.notice)
+        assertEquals(listOf(TWO_FACTOR_ON), h.notices)
+    }
+
+    @Test fun cancellingTheStepUpLeavesTwoFactorOffWithoutAnError() = withState(Server()) { h ->
+        val state = h.state
+        state.load(); until("status") { state.enabled == false }
+        state.open()
+        until("the shared step-up") { h.confirmations.showing is AccountConfirmation.StepUp }
+        h.confirmations.finish(false)
+        until("idle") { !state.busy }
+        assertNull(state.setup)
+        assertNull(state.error)
+        assertEquals(false, state.enabled)
     }
 
     @Test fun aWrongSetupCodeKeepsTheQrAndAnExpiredSetupStartsAgain() {
         val server = Server().apply { steppedUp = true }
-        withState(server) { state ->
+        withState(server) { h ->
+            val state = h.state
             state.load(); until("status") { state.enabled == false }
             state.open(); until("setup") { state.setup != null }
 
@@ -125,42 +143,42 @@ class TwoFactorSettingsTest {
         }
     }
 
-    @Test fun turningOffAsksForPasswordAndCodeThenDeletes() {
+    @Test fun turningOffConfirmsWithPasswordAndCodeThenDeletes() {
         val server = Server().apply { enabled = true }
-        withState(server) { state ->
+        withState(server) { h ->
+            val state = h.state
             state.load(); until("status") { state.enabled == true }
             state.open()
-            assertEquals(TwoFactorDialog.TurnOff, state.dialog)
+            assertTrue(state.confirmingOff)
             state.turnOff()
-            until("the step-up") { state.dialog == TwoFactorDialog.StepUp }
-            assertTrue(state.stepUpNeedsCode, "a 2FA account confirms with password and code")
-
-            state.stepUp("right-password", "000000")
-            until("the code error") { state.stepUpError != null }
-            assertEquals(CODE_INCORRECT, state.stepUpError)
-
-            state.stepUp("right-password", "123456")
+            assertFalse(state.confirmingOff)
+            until("the shared step-up") { h.confirmations.showing is AccountConfirmation.StepUp }
+            assertEquals(totpRequiredCode, assertFailsWith<RemoteFailure> { h.connection.stepUp("right-password", null) }.code)
+            h.connection.stepUp("right-password", "123456")
+            h.confirmations.finish(true)
             until("2FA off") { state.enabled == false }
-            assertEquals(TWO_FACTOR_OFF, state.notice)
+            assertEquals(listOf(TWO_FACTOR_OFF), h.notices)
             assertEquals(listOf("DELETE /api/auth/totp", "DELETE /api/auth/totp"), server.requests.filter { it.startsWith("DELETE") })
         }
     }
 
     @Test fun setupOnAnAccountTurnedOnElsewhereShowsItIsAlreadyOn() {
         val server = Server()
-        withState(server) { state ->
+        withState(server) { h ->
+            val state = h.state
             state.load(); until("status") { state.enabled == false }
             server.enabled = true
             state.startSetup()
-            until("already on") { state.notice != null }
-            assertEquals(TWO_FACTOR_ALREADY_ON, state.notice)
+            until("already on") { h.notices.isNotEmpty() }
+            assertEquals(listOf(TWO_FACTOR_ALREADY_ON), h.notices)
             assertEquals(true, state.enabled)
         }
     }
 
     @Test fun aServerWithoutTwoFactorHidesTheGroup() {
         val server = Server().apply { totpStatus = HttpStatusCode.NotFound }
-        withState(server) { state ->
+        withState(server) { h ->
+            val state = h.state
             state.load()
             until("the probe") { !state.available }
             assertNull(state.enabled)

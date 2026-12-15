@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.animation.core.LinearEasing
@@ -51,7 +52,7 @@ internal fun StremioImportScreen(session: StremioImportSession?, profileName: St
     var password by remember(session) { mutableStateOf("") }
     var reveal by remember(session) { mutableStateOf(false) }
     val query = remember(session) { StremioItemQuery() }
-    val list = rememberLazyListState()
+    val list = rememberPageListState()
     val scope = rememberCoroutineScope()
     val heading = remember { FocusRequester() }
     val emailField = remember { FocusRequester() }

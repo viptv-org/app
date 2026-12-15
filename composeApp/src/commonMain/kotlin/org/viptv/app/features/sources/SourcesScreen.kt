@@ -1,5 +1,6 @@
 package org.viptv.app.features.sources
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
@@ -69,7 +70,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     banner: String? = null, failed: List<String> = emptyList(), opening: Boolean = false, retry: () -> Unit = {}, manageAddons: () -> Unit = {},
     configureSource: (String) -> Unit = {}, forDownload: Boolean = false, blockedSources: Map<String, String?> = emptyMap(),
     downloadedSources: Map<String, DownloadItem> = emptyMap(), openFailure: OpenFailure? = null,
-    checkedAddons: Int = 0, checkedProviders: Int = 0) {
+    checkedAddons: Int = 0, checkedProviders: Int = 0, playingSource: String? = null) {
     var debridHelp by remember { mutableStateOf(false) }
     if (television) {
         Box(Modifier.fillMaxSize()) {
@@ -80,7 +81,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                 checkedAddons = checkedAddons, checkedProviders = checkedProviders,
                 checkAgain = retry, manageAddons = manageAddons, debridHelp = { debridHelp = true },
                 groups = groups, producers = producers, banner = banner, failed = failed, opening = opening, retry = retry,
-                configureSource = configureSource, openFailure = openFailure)
+                configureSource = configureSource, openFailure = openFailure, playingSource = playingSource, downloadedSources = downloadedSources)
             if (debridHelp) BoxWithConstraints {
                 val scale = maxWidth / 1920.dp
                 TvNoticeDialog(scale, DEBRID_HELP_TITLE, DEBRID_HELP_BODY, action = "Close", onDismiss = { debridHelp = false })
@@ -99,12 +100,11 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
         val id = provider ?: return@LaunchedEffect
         if (offered.none { it.sourceFilterId() == id }) provider = null
     }
-    val pinned = visible.firstOrNull { downloadedSources[it.id]?.state == DownloadState.Completed }?.id
-    val rows = remember(visible, groups, failed, pinned) { sourceListRows(visible, groups, failed, pinned) }
+    val rows = remember(visible, groups, failed, downloadedSources, blockedSources) { sourceListRows(visible, groups, failed, downloadedSources, blockedSources) }
     val failure = openFailure?.takeIf { shown -> sources.any { it.id == shown.sourceId } }
     val tryAnother = failure?.let { nextSourceAfter(rows, it.sourceId, failed) }?.let { next -> { if (!busy) choose(next) } }
     val heading = if (forDownload) CHOOSE_DOWNLOAD_SOURCE else "Choose a source"
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState()
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) scrolled()
@@ -210,7 +210,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                 }
                 items(rows, key = { it.source.id }) { row ->
                     val source = row.source
-                    val download = sourceRowDownload(downloadedSources[source.id], blockedSources[source.id])
+                    val download = row.download
                     val taken = forDownload && (download is SourceRowDownload.Saved || download is SourceRowDownload.Saving)
                     SourceRow(source, television, choose, enabled = !busy && !taken && download !is SourceRowDownload.Blocked, selected = source.id == selectedSource,
                         header = row.header, bestMatch = row.bestMatch, didntStart = row.didntStart, headerMeasured = { headerHeight.pixels = it },
@@ -220,7 +220,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                             details = shown
                         }, requester = rowFocus.getOrPut(source.id) { FocusRequester() },
                         menu = if (forDownload) null else source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id },
-                        download = download)
+                        download = download, playing = source.id == playingSource)
                 }
             }
         }

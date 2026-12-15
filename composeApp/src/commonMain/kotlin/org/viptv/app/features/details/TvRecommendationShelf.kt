@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
@@ -16,7 +18,8 @@ import org.viptv.app.features.home.MediaCard
 import org.viptv.engine.wire.Card
 
 @Composable
-internal fun TvRecommendationShelf(parent: Card, cards: List<Card>, scale: Float, open: (Card) -> Unit, focused: () -> Unit, up: () -> Unit = {}) {
+internal fun TvRecommendationShelf(parent: Card, cards: List<Card>, scale: Float, open: (Card) -> Unit, focused: () -> Unit,
+    up: () -> Unit = {}, first: FocusRequester? = null) {
     val visible = cards.distinctBy { Triple(it.provider_id, it.identity.kind, it.identity.id) }
     val rows = rememberDetailListState(parent)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -30,7 +33,8 @@ internal fun TvRecommendationShelf(parent: Card, cards: List<Card>, scale: Float
         }, contentPadding = PaddingValues(start = 96.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             itemsIndexed(visible, key = { _, card -> card.provider_id + ":" + card.identity.kind + ":" + card.identity.id }) { index, card ->
                 MediaCard(card, (232 * scale).toInt(), portrait = true, showLabels = false, open = open, onFocus = { focused() },
-                    cornerRadius = 12.dp * scale, focusWidth = 3.dp * scale, watchedBadgeSize = 34.dp * scale, scale = scale)
+                    cornerRadius = 12.dp * scale, focusWidth = 3.dp * scale, watchedBadgeSize = 34.dp * scale, scale = scale,
+                    modifier = if (index == 0 && first != null) Modifier.focusRequester(first) else Modifier)
             }
         }
 

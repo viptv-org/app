@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.rememberPageListState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,6 +75,7 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.pageAnchor
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.format.providerText
@@ -199,7 +201,7 @@ internal fun PhoneLiveScreen(
         }
     }
     val showChipRow = chips.isNotEmpty() || hasSources || organizeForBar != null
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState()
     val horizontalScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
@@ -266,7 +268,7 @@ internal fun PhoneLiveScreen(
                 }
             }
             when {
-                visible.isEmpty() && (spread == LiveSpread.Loading || typing) ->
+                visible.isEmpty() && (spread.awaitsChannels(busy) || typing) ->
                     Box(Modifier.weight(1f).padding(horizontal = gutter)) { LiveChannelSkeletons(false, 1f, compact = true) }
                 visible.isEmpty() && spread == LiveSpread.NoChannels ->
                     Box(Modifier.weight(1f).padding(horizontal = gutter)) {
@@ -416,7 +418,7 @@ private fun PhoneLiveChipRow(
     gutter: Dp,
 ) {
     val presentation = if (LocalPointerHover.current) SelectPresentation.Popover else SelectPresentation.Sheet
-    val rowState = rememberLazyListState()
+    val rowState = rememberPageListState()
     val selectedIndex = chips.indexOfFirst { it.selected }
     LaunchedEffect(selectedIndex, chips.size) {
         if (selectedIndex >= 0 && rowState.layoutInfo.visibleItemsInfo.none { it.index == selectedIndex }) {
@@ -899,7 +901,7 @@ private fun PhoneGuideBlockCell(
                         }
                         Text(
                             program.title,
-                            Modifier.weight(1f, fill = false),
+                            Modifier.weight(1f, fill = false).allowsTruncation("EPG programme title clamped to time slot"),
                             fontSize = 13.sp,
                             lineHeight = 16.sp,
                             fontWeight = FontWeight.SemiBold,

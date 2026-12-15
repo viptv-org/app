@@ -16,7 +16,7 @@ class ContinueWatchingListTest {
             it.mutable.value = ApplicationState(screen = screen, selectedProfile = "1", home = home(shown), preferences = PreferencesSnapshot())
         }
     private suspend fun until(what: String, condition: () -> Boolean) =
-        withTimeout(5_000) { while (!condition()) delay(10) }.also { assertTrue(condition(), what) }
+        awaitState(what = what) { condition() }
 
     @Test fun theEndCardAppearsOnlyWhenTheListHoldsMoreThanTwelve() = runBlocking<Unit> {
         val incomplete = RowSeeAll(Screen.ContinueWatching, "Continue Watching", "13 titles in progress", 13)

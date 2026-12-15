@@ -28,12 +28,15 @@ data class ApplicationState(
     val starting: Boolean = false,
     val startupRetryable: Boolean = false,
     val recoveryKit: RecoveryKit? = null,
+    val profileSetup: ProfileSetup? = null,
+    val registrationEnabled: Boolean = true,
     val screen: Screen = Screen.Connect,
     val navBack: List<BackEntry> = emptyList(),
     val navForward: List<BackEntry> = emptyList(),
     val settingsEntrySection: String? = null,
     val settingsAddonTarget: String? = null,
     val configurableAddons: Set<String> = emptySet(),
+    val addonsReorderable: Boolean = false,
     val addonConfigure: AddonConfigureRequest? = null,
     val settingsPage: SettingsPage? = null,
     val settingsReturnsToPlayer: Boolean = false,
@@ -52,10 +55,11 @@ data class ApplicationState(
     val accountDevices: AccountDevices? = null,
     val devicesRetryable: Boolean = true,
     val accountIdentity: AccountIdentity? = null,
-    val passwordChangeNotice: String? = null,
     val signInCode: SignInCodeState? = null,
+    val newRecoveryCode: NewRecoveryCode? = null,
     val manageAccount: Boolean = false,
     val manageIntegrations: Boolean? = null,
+    val manageOwnAccount: Boolean? = null,
     val accountOwner: Boolean = false,
     val accountRole: String = "member",
     val accountAccess: AccountAccess? = null,
@@ -100,6 +104,7 @@ data class ApplicationState(
     val browseControls: DiscoveryControls? = null,
     val discoveryMediaTypes: List<String>? = null,
     val browseCards: List<Card> = emptyList(),
+    val browseFor: Screen? = null,
     val browseNext: String? = null,
     val browseFailures: List<AddonFailure> = emptyList(),
     val browsePageError: String? = null,
@@ -178,9 +183,12 @@ data class ApplicationState(
     val sourceGroups: org.viptv.app.connection.SourceGroups = org.viptv.app.connection.SourceGroups(),
     val torrentOnlySources: Int = 0,
     val sourcesForDownload: Boolean = false,
+    val sourcesForCast: Boolean = false,
     val downloadableSources: Map<String, String?> = emptyMap(),
     val downloadedSources: Map<String, String> = emptyMap(),
+    val pickerDownload: String? = null,
     val findingSources: Boolean = false,
+    val playerSources: Boolean = false,
     val playingSource: SourceCandidate? = null,
     val openingSource: SourceCandidate? = null,
     val pendingAction: String? = null,
@@ -201,6 +209,7 @@ data class ApplicationState(
     val nextEpisodePreparation: NextEpisodePreparation? = null,
     val playbackSeason: List<Card> = emptyList(),
     val paused: Boolean = false,
+    val playbackEnded: Boolean = false,
     val presentation: PlayerFact.Presentation? = null,
     val history: List<HistoryDisplay> = emptyList(),
     val pendingCrashReport: CrashReport? = null,
@@ -225,10 +234,10 @@ val ApplicationState.pickerProfiles: List<Profile>
 internal fun ApplicationState.keepShell(): ApplicationState = ApplicationState(
     navBack = navBack, navForward = navForward,
     settingsEntrySection = settingsEntrySection, settingsAddonTarget = settingsAddonTarget, settingsPage = settingsPage, settingsReturnsToPlayer = settingsReturnsToPlayer,
-    configurableAddons = configurableAddons, addonConfigure = addonConfigure,
+    configurableAddons = configurableAddons, addonsReorderable = addonsReorderable, addonConfigure = addonConfigure,
     mutations = mutations,
     accountIdentity = accountIdentity, accountDevices = accountDevices, devicesRetryable = devicesRetryable,
-    passwordChangeNotice = passwordChangeNotice, sessionNotice = sessionNotice,
+    sessionNotice = sessionNotice,
     localMode = localMode,
     manageAccount = manageAccount, accountOwner = accountOwner, accountRole = accountRole, accountAccess = accountAccess,
     simkl = simkl, linkedServicesProfile = linkedServicesProfile,
@@ -272,7 +281,7 @@ internal val ApplicationState.animeAvailable: Boolean
     }
 
 internal fun ApplicationState.detailsPending(): Boolean =
-    detail == null && error == null && detailFailure == null && playTapTitle != null
+    (detail == null || detailShell) && error == null && detailFailure == null && playTapTitle != null
 
 internal fun ApplicationState.detailsBusy(): Boolean =
     detailsPending() || (busy && screen == Screen.Details && (detail == null || detailShell))

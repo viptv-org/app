@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.rememberTvLoadingShimmer
@@ -15,7 +17,7 @@ import org.viptv.app.components.rememberTvLoadingShimmer
 @Composable
 internal fun TvHomeLoading(scale: Float) {
     val shimmer = rememberTvLoadingShimmer(scale)
-    Box(Modifier.fillMaxSize().background(Palette.background)) {
+    Box(Modifier.fillMaxSize().background(Palette.background).semantics { contentDescription = "Loading Home" }) {
         TvSkeleton(Modifier.offset(96.dp * scale, 300.dp * scale).size(360.dp * scale, 150.dp * scale), 12f * scale, shimmer)
         TvSkeleton(Modifier.offset(96.dp * scale, 494.dp * scale).size(520.dp * scale, 30.dp * scale), 6f * scale, shimmer)
         TvSkeleton(Modifier.offset(96.dp * scale, 548.dp * scale).size(760.dp * scale, 26.dp * scale), 6f * scale, shimmer)

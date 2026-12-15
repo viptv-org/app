@@ -305,15 +305,16 @@ internal fun org.viptv.engine.wire.DetailSnapshot.withOpenedProgress(card: Card)
 
 fun ApplicationController.playTitle(card: Card) = playTitle(card, manualSelection = false)
 
-private fun ApplicationController.automaticBestMatch(manualSelection: Boolean): Boolean =
-    !manualSelection && mutable.value.preferences?.preferences?.source_selection == "best"
+private fun ApplicationController.automaticBestMatch(card: Card, manualSelection: Boolean): Boolean =
+    !manualSelection && (card.direct_play || mutable.value.preferences?.preferences?.source_selection == "best")
 
 private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean, startOver: Boolean = false, forDownload: Boolean = false) {
     if (card.unnumberedEpisode()) {
         updateState { it.copy(error = UNNUMBERED_EPISODE) }
         return
     }
-    if (!manualSelection && !forDownload) completedDownloadFor(card)?.let { playDownload(it, startOver); return }
+    val download = if (!manualSelection && !forDownload) completedDownloadFor(card) else null
+    if (download != null && serverOffline()) { playDownload(download, startOver); return }
     if (offlineWithoutCopy()) return
     if (!beginPendingPlayback(card)) return
     cancelSourceDetail()
@@ -321,18 +322,22 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
     val navigation = navigationGeneration
     val before = mutable.value
     val origin = before.flowOrigin()
-    val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(card) }
-    val resolvedTarget = try { keptDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
-    val remembered = if (!manualSelection && before.preferences.rememberedSourceReuseEnabled())
+    val loadedDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(card) }
+    val stagedDetail = if (loadedDetail == null) before.detail?.takeIf { before.detailShell && it.ownsCard(card) } else null
+    val keptDetail = loadedDetail ?: stagedDetail
+    val resolvedTarget = try { loadedDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
+    val directPlay = !forDownload && (card.direct_play || resolvedTarget?.direct_play == true || keptDetail?.item?.direct_play == true)
+    val remembered = if (download == null && !manualSelection && !directPlay && before.preferences.rememberedSourceReuseEnabled())
         before.selectedProfile?.let { profile -> resolvedTarget?.let { sourceMemory.choice(profile, it) } ?: sourceMemory.choice(profile, card) } else null
-    val quiet = remembered != null || automaticBestMatch(manualSelection)
-    val seed = if (remembered == null && !forDownload) resolvedTarget?.let(::detailSourceSeed) else null
+    val quiet = download == null && (directPlay || remembered != null || automaticBestMatch(resolvedTarget ?: card, manualSelection))
+    val seed = if (remembered == null && !forDownload && !directPlay) resolvedTarget?.let(::detailSourceSeed) else null
     releaseRemotePlayback()
-    updateState { it.copy(detail = keptDetail, detailReturnScreen = origin, calendarEpisode = null, detailShell = false) }
-    openSources(card, returnTo = Screen.Details, playTap = card.takeIf { keptDetail == null }, quiet = quiet, seed = seed?.preview, manualSelection = manualSelection, startOver = startOver,
+    updateState { it.copy(detail = keptDetail, detailReturnScreen = origin, calendarEpisode = null, detailShell = stagedDetail != null) }
+    openSources(card, returnTo = Screen.Details, playTap = card.takeIf { loadedDetail == null }, quiet = quiet, seed = seed?.preview, manualSelection = manualSelection, startOver = startOver,
         forDownload = forDownload)
-    if (keptDetail != null) {
-        val target = try { sourceTarget(card, keptDetail) } catch (error: LocalFailure) {
+    if (download != null) offerDownload(download, startOver)
+    if (loadedDetail != null) {
+        val target = try { sourceTarget(card, loadedDetail) } catch (error: LocalFailure) {
             updateState { it.copy(error = error.message, findingSources = false, pendingAction = null) }; return
         }
         updateState { it.copy(sourceTitle = target) }
@@ -373,9 +378,9 @@ private fun ApplicationController.resolveSourceTarget(card: Card, navigation: Lo
             return@launch
         }
         showSourceDetail(detail, card, target)
-        val activeReuse = reuse ?: if (!sourcesManualSelection && mutable.value.preferences.rememberedSourceReuseEnabled())
+        val activeReuse = reuse ?: if (!sourcesManualSelection && !target.direct_play && mutable.value.preferences.rememberedSourceReuseEnabled())
             sourceMemory.choice(profile, target) else null
-        val autoStart = activeReuse != null || automaticBestMatch(sourcesManualSelection)
+        val autoStart = target.direct_play || activeReuse != null || automaticBestMatch(target, sourcesManualSelection)
         if (mutable.value.screen != Screen.Sources && !autoStart) return@launch
         // The controller's run, not the scope function: it cancels the job and sets `busy`.
         this@resolveSourceTarget.run { discoverSources(target, activeReuse) }
@@ -404,9 +409,14 @@ private fun ApplicationController.resolveFailed(error: Exception, remote: Remote
 fun ApplicationController.retrySources() {
     val state = mutable.value
     if (state.screen != Screen.Sources) return
+    val channel = livePlaybackChannel
+    if (channel != null && state.sourcesForCast) {
+        chooseLiveSources(channel, forCast = true, fallbackCard = state.sourceTitle)
+        return
+    }
     val card = state.sourceTitle ?: return
     sourcesScrolled = false
-    updateState { it.copy(findingSources = true) }
+    updateState { it.copy(findingSources = true, openFailure = null, failedOpens = emptyList()) }
     run { discoverSources(card) }
 }
 
@@ -451,12 +461,12 @@ private fun ApplicationController.loadSourceDetail(card: Card, navigation: Long,
         when {
             mutable.value.screen == Screen.Player -> { loadNextEpisode(); loadPlaybackSeason() }
             card.metadata_origin != detail.item.metadata_origin &&
-                (mutable.value.screen == Screen.Sources || reuse != null || automaticBestMatch(sourcesManualSelection)) -> {
-                val activeReuse = reuse ?: if (!sourcesManualSelection && mutable.value.preferences.rememberedSourceReuseEnabled())
+                (mutable.value.screen == Screen.Sources || reuse != null || target.direct_play || automaticBestMatch(target, sourcesManualSelection)) -> {
+                val activeReuse = reuse ?: if (!sourcesManualSelection && !target.direct_play && mutable.value.preferences.rememberedSourceReuseEnabled())
                     sourceMemory.choice(profile, target) else null
-                val quiet = activeReuse != null || automaticBestMatch(sourcesManualSelection)
+                val quiet = target.direct_play || activeReuse != null || automaticBestMatch(target, sourcesManualSelection)
                 openSources(target, returnTo = Screen.Details, playTap = mutable.value.playTapTitle, quiet = quiet, manualSelection = sourcesManualSelection,
-                    startOver = mutable.value.sourcesStartOver, forDownload = mutable.value.sourcesForDownload)
+                    startOver = mutable.value.sourcesStartOver, forDownload = mutable.value.sourcesForDownload, forCast = mutable.value.sourcesForCast)
                 // The controller's run, not the scope function: it cancels the job and sets `busy`.
                 this@loadSourceDetail.run { discoverSources(target, activeReuse) }
             }
@@ -491,32 +501,40 @@ fun ApplicationController.openRemoteIdentity(kind: String, id: String) {
 
 fun ApplicationController.chooseSource(card: Card) = chooseSource(card, startPlayback = false)
 
-internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boolean, forDownload: Boolean = false) {
+internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boolean, forDownload: Boolean = false, forCast: Boolean = false) {
     if (card.unnumberedEpisode()) {
         updateState { it.copy(error = UNNUMBERED_EPISODE) }
         return
     }
+    val detailOwner = mutable.value.detail?.takeIf { !mutable.value.detailShell && it.ownsCard(card) }
+    val effective = if (detailOwner?.item?.direct_play == true && !card.direct_play) card.copy(direct_play = true) else card
+    if (effective.direct_play && !forDownload && !forCast) {
+        playTitle(effective, manualSelection = false)
+        return
+    }
     // A title-level series must never reach stream providers as S0E0.
-    if (card.identity.kind == "series" && card.identity.episode == null) {
+    if (effective.identity.kind == "series" && effective.identity.episode == null) {
         val detail = mutable.value.detail?.takeIf { !mutable.value.detailShell &&
-            (it.item.identity == card.identity && it.item.provider_id == card.provider_id && it.item.metadata_origin == card.metadata_origin || it.ownsCard(card)) }
-        if (detail == null) { playTitle(card, manualSelection = !startPlayback, forDownload = forDownload); return }
-        val target = try { sourceTarget(card, detail) } catch (error: LocalFailure) {
+            (it.item.identity == effective.identity && it.item.provider_id == effective.provider_id && it.item.metadata_origin == effective.metadata_origin || it.ownsCard(effective)) }
+        if (detail == null) { playTitle(effective, manualSelection = !startPlayback, forDownload = forDownload); return }
+        val target = try { sourceTarget(effective, detail) } catch (error: LocalFailure) {
             updateState { it.copy(error = error.message) }; return
         }
-        chooseSource(target, startPlayback, forDownload); return
+        chooseSource(target, startPlayback, forDownload, forCast); return
     }
-    if (!beginPendingPlayback(card)) return
+    if (!beginPendingPlayback(effective)) return
     cancelSourceDetail()
-    releaseRemotePlayback()
-    val preview = if (startPlayback) null else adoptDetailSourcePreview(card)
-    openSources(card, returnTo = if (mutable.value.detail != null) Screen.Details else mutable.value.screen, startPlayback = startPlayback, seed = preview, manualSelection = !startPlayback,
-        forDownload = forDownload)
-    if (preview == null) run { discoverSources(card) }
+    if (!forCast) releaseRemotePlayback()
+    val preview = if (startPlayback) null else adoptDetailSourcePreview(effective)
+    val returnTo = if (forCast) mutable.value.screen.castReturn(mutable.value)
+        else if (mutable.value.detail != null) Screen.Details else mutable.value.screen
+    openSources(effective, returnTo = returnTo, startPlayback = startPlayback, seed = preview, manualSelection = !startPlayback,
+        forDownload = forDownload, forCast = forCast)
+    if (preview == null) run { discoverSources(effective) }
 }
 
 private fun ApplicationController.openSources(card: Card, returnTo: Screen, playTap: Card? = null, startPlayback: Boolean = false, quiet: Boolean = false,
-    seed: DetailSourcePreview? = null, manualSelection: Boolean = false, startOver: Boolean = false, forDownload: Boolean = false) {
+    seed: DetailSourcePreview? = null, manualSelection: Boolean = false, startOver: Boolean = false, forDownload: Boolean = false, forCast: Boolean = false) {
     sourcesScrolled = false
     sourcesDiscoveryComplete = seed?.settled == true
     cancelLiveRecovery()
@@ -527,21 +545,26 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     clearBestMatchSession()
     sourcesStartPlayback = startPlayback
     sourcesManualSelection = manualSelection || quiet && sourcesManualSelection
+    val download = pickerDownloadFor(card, mutable.value.pickerDownload)
+    if (download == null) cancelDownloadGrace()
     updateState { it.copy(screen = if (quiet || startPlayback) it.screen else Screen.Sources, sourceReturnScreen = returnTo, sourceTitle = card, sourcesStartOver = startOver,
-        sources = seed?.rows.orEmpty(), sourceProducers = seed?.producers.orEmpty(), sourceGroups = seed?.groups ?: SourceGroups(),
+        pickerDownload = download, sources = withPickerDownload(seed?.rows.orEmpty(), download), sourceProducers = seed?.producers.orEmpty(), sourceGroups = seed?.groups ?: SourceGroups(),
         torrentOnlySources = seed?.torrentOnly ?: 0, findingSources = seed?.settled != true, navForward = emptyList(),
-        sourcesForDownload = forDownload, downloadableSources = emptyMap(), downloadedSources = emptyMap(),
+        sourcesForDownload = forDownload, sourcesForCast = forCast, downloadableSources = emptyMap(), downloadedSources = emptyMap(),
         playTapTitle = playTap, detailFailure = null, detailRetryable = true, openFailure = null, failedOpens = emptyList()) }
 }
 
-private suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
-    val startPlayback = sourcesStartPlayback
-    var pickerHidden = reuse != null || startPlayback || automaticBestMatch(sourcesManualSelection)
+internal suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
+    val directPlay = card.direct_play && !mutable.value.sourcesForDownload && !mutable.value.sourcesForCast
+    val startPlayback = sourcesStartPlayback || directPlay
+    if (!sourcesManualSelection && !mutable.value.sourcesForDownload && !mutable.value.sourcesForCast && !serverOffline())
+        completedDownloadFor(card)?.let { offerDownload(it, mutable.value.sourcesStartOver) }
+    var pickerHidden = reuse != null || startPlayback || automaticBestMatch(card, sourcesManualSelection)
     val memoryRevision = sourceMemory.revision
     val operation = generation
     try {
         if (mutable.value.preferences == null) loadPreferences()
-        val activeReuse = reuse.takeIf { mutable.value.preferences.rememberedSourceReuseEnabled() }
+        val activeReuse = if (directPlay) null else reuse.takeIf { mutable.value.preferences.rememberedSourceReuseEnabled() }
         val profile = requireNotNull(mutable.value.selectedProfile)
         val device = local
         val remote = connection
@@ -554,12 +577,13 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
         coroutineScope {
             var started = false
             var latest: RankedSources? = null
-            val activeSeed = seed.takeIf { activeReuse == null }
+            val activeSeed = seed.takeIf { activeReuse == null && !directPlay }
             val clock = activeSeed?.clock ?: BestMatchClock()
             var phase: String? = null
             lateinit var ranking: ProgressiveSourceRanking
 
             fun targetFor(ranked: RankedSources): SourceCandidate? {
+                if (directPlay) return ranked.autoplayTarget() ?: ranked.rows.firstOrNull()
                 val remembered = activeReuse?.let {
                     if (ranked.reuseSupported) ranked.orderedStartCandidates(memory = true).firstOrNull()
                     else if (device != null) ranked.matchingSource(it)
@@ -573,8 +597,10 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
             var discoveryComplete = activeSeed?.preview?.settled == true
             fun consider(ranked: RankedSources) {
                 latest = ranked
-                if (started || generation != operation || sourcesScrolled || sourcesManualSelection || sourceMemory.revision != memoryRevision) return
-                val target = if (activeReuse != null) {
+                if (started || generation != operation || sourcesScrolled || (!directPlay && sourcesManualSelection) || sourceMemory.revision != memoryRevision) return
+                val target = if (directPlay) {
+                    targetFor(ranked) ?: return
+                } else if (activeReuse != null) {
                     val ready = if (ranked.reuseSupported) ranked.sourcePageReady(memory = true, preferredOnly = !preferredWaitElapsed)
                         else device != null && ranked.matchingSource(activeReuse)?.let { preferredWaitElapsed || it.matchesPreferred(activeReuse) } == true
                     if (!ready && !discoveryComplete) return
@@ -597,7 +623,7 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
                         val session = state.bestMatch?.takeIf { started }?.let { current ->
                             current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
                         }
-                        state.copy(sources = ranked.rows, sourceGroups = ranked.groups, bestMatch = session)
+                        state.copy(sources = withPickerDownload(ranked.rows, state.pickerDownload), sourceGroups = ranked.groups, bestMatch = session)
                     }
                     if (!ranking.failed) consider(ranked)
                 })
@@ -663,7 +689,8 @@ internal fun sourceTarget(card: Card, detail: org.viptv.engine.wire.DetailSnapsh
     val delegated = card.metadata_origin != null && card.metadata_origin != detail.item.metadata_origin
     if (delegated && !publicMetadataTransition(card, detail.item))
         throw LocalFailure("This title’s integration changed. Open its details again.")
-    return when {
+    val direct = card.direct_play || detail.item.direct_play
+    val resolved = when {
     card.identity.episode != null -> (if (delegated) detail.episodes.find {
         it.identity.id == card.identity.id && it.identity.kind == card.identity.kind && it.identity.episode == card.identity.episode
     }?.also {
@@ -685,6 +712,7 @@ internal fun sourceTarget(card: Card, detail: org.viptv.engine.wire.DetailSnapsh
     }
     else -> detail.item
     }
+    return if (direct && !resolved.direct_play) resolved.copy(direct_play = true) else resolved
 }
 
 private fun unscopedEpisodeOf(card: Card, item: Card): Boolean {

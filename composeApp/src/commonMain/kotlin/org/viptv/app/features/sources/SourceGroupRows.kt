@@ -14,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import org.viptv.app.connection.SourceGroups
+import org.viptv.app.downloads.DownloadItem
+import org.viptv.app.downloads.DownloadState
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.SourceCandidate
 
@@ -21,15 +23,20 @@ internal const val BEST_MATCHES_HEADER = "Best matches"
 internal const val ALL_SOURCES_HEADER = "All sources"
 internal const val BEST_MATCH_MARKER = "Best match"
 internal const val DIDNT_START_LABEL = "Didn’t start"
+internal const val PLAYING_MARKER = "Playing"
 internal const val DOWNLOADED_HEADER = "Downloaded"
 
 @Immutable
-internal data class SourceListRow(val source: SourceCandidate, val header: String? = null, val bestMatch: Boolean = false, val didntStart: Boolean = false)
+internal data class SourceListRow(val source: SourceCandidate, val header: String? = null, val bestMatch: Boolean = false, val didntStart: Boolean = false,
+    val download: SourceRowDownload? = null)
 
 internal fun sourceListRows(visible: List<SourceCandidate>, groups: SourceGroups, failed: List<String> = emptyList(),
-    pinned: String? = null): List<SourceListRow> {
-    val first = visible.firstOrNull { it.id == pinned } ?: return groupedRows(visible, groups, failed)
-    return listOf(SourceListRow(first, DOWNLOADED_HEADER, first.id == groups.bestMatchId, first.id in failed)) + groupedRows(visible - first, groups, failed)
+    downloaded: Map<String, DownloadItem> = emptyMap(), blocked: Map<String, String?> = emptyMap()): List<SourceListRow> {
+    val first = visible.firstOrNull { downloaded[it.id]?.state == DownloadState.Completed }
+    val rows = if (first == null) groupedRows(visible, groups, failed)
+        else listOf(SourceListRow(first, DOWNLOADED_HEADER, first.id == groups.bestMatchId, first.id in failed)) + groupedRows(visible - first, groups, failed)
+    if (downloaded.isEmpty() && blocked.isEmpty()) return rows
+    return rows.map { it.copy(download = sourceRowDownload(downloaded[it.source.id], blocked[it.source.id])) }
 }
 
 private fun groupedRows(visible: List<SourceCandidate>, groups: SourceGroups, failed: List<String>): List<SourceListRow> {

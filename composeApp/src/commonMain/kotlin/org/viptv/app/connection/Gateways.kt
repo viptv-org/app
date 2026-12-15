@@ -12,6 +12,7 @@ data class Gateway(
     val enabled: Boolean,
     val revision: Long,
     val can_manage: Boolean,
+    val share_with_all_accounts: Boolean = false,
 )
 
 @Serializable
@@ -36,6 +37,16 @@ data class GatewayGrant(val account_id: Long, val enabled: Boolean = true)
 @Serializable
 data class GatewayGrantList(val items: List<GatewayGrant> = emptyList(), val next_cursor: String? = null)
 
+internal const val gatewayShareOwnerOnly = "Only the server owner can share a gateway with all accounts."
+internal const val gatewayShareFailed = "Could not change sharing. Try again."
+
+internal fun Gateway.accessLine(): String = when {
+    can_manage && share_with_all_accounts -> "Yours · Shared with all server accounts"
+    can_manage -> "Yours"
+    share_with_all_accounts -> "Shared with all server accounts"
+    else -> "Shared with your account"
+}
+
 internal fun gatewayCodeMessage(code: String?): String? = when (code) {
     "secret_store_not_configured" -> "The server's encryption keyring is not configured, so gateways can't be saved. Ask the server operator."
     "invalid_gateway_key" -> "Use a scoped gateway integration key starting with pgk_."
@@ -49,5 +60,6 @@ internal fun gatewayCodeMessage(code: String?): String? = when (code) {
     "too_many_gateways" -> "This account has reached its gateway configuration limit."
     "gateway_checks_busy" -> "Gateway checks are busy. Try again shortly."
     "gateway_account_unavailable" -> "The account selected for this grant is unavailable."
+    "owner_required" -> gatewayShareOwnerOnly
     else -> null
 }

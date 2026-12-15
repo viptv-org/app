@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.viptv.app.connection.Profile
+import org.viptv.app.connection.ViptvClientIdentity
 import org.viptv.app.resources.Res
 
 
@@ -68,8 +69,12 @@ internal fun rememberAvatarCatalog(): AvatarCatalogState {
     return catalog?.let { AvatarCatalogState.Ready(it) } ?: if (failed) AvatarCatalogState.Unavailable else AvatarCatalogState.Loading
 }
 
+internal val DEFAULT_AVATAR = AvatarPick(DEFAULT_AVATAR_STYLE, 1)
+
 internal fun Profile.avatarPick(): AvatarPick? = when {
     avatarChoice != null -> AvatarPick(avatarStyle ?: DEFAULT_AVATAR_STYLE, avatarChoice)
-    avatarStyle != null && avatarId == null && avatarUrl == null && avatar == null -> AvatarPick(DEFAULT_AVATAR_STYLE, 1)
+    (avatarStyle != null || avatarUrl != null) && avatarId == null && servedAvatarImage() == null -> DEFAULT_AVATAR
     else -> null
 }
+
+internal fun Profile.servedAvatarImage(): String? = (avatarUrl ?: avatar)?.takeIf(ViptvClientIdentity::servesFromViptv)

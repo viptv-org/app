@@ -1,13 +1,12 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.ListRowSkeleton
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -18,6 +17,10 @@ import org.viptv.app.state.*
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.addonLogo
 import org.viptv.app.connection.xtreamReadOnly
+import org.viptv.app.connection.newRecoveryCode
+import org.viptv.app.connection.stepUp
+import org.viptv.app.connection.unlockParent
+import org.viptv.app.connection.updateAccount
 import org.viptv.app.features.live.LiveOrganizeScreen
 import org.viptv.app.features.live.TvLiveOrganizeScreen
 
@@ -42,10 +45,36 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val remote = controller.connection.takeUnless { state.localMode }
     val passwordPage: (@Composable (() -> Unit) -> Unit)? = remote?.let { connection ->
         { back -> ChangePasswordScreen(connection, back, changed = { controller.passwordChanged() }, compact = compact) } }
+    val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
+    val accountScope = rememberCoroutineScope()
+    val confirmations = remember(remote) { AccountConfirmations() }
+    val passkeyModel = remember(remote, passkeyAuthenticator) { remote?.let { connection ->
+        PasskeySettingsModel(org.viptv.app.connection.RemotePasskeyAccount(connection), passkeyAuthenticator, accountScope, confirmations,
+            announce = { notice -> controller.showNotice(notice); controller.refreshAccountAccess() }) } }
+    val accountActions = remember(remote, passkeyAuthenticator) { remote?.let { connection -> AccountSecurityActions(
+        saveName = { connection.updateAccount(name = it) },
+        saveUsername = { connection.updateAccount(username = it) },
+        makeRecoveryCode = { connection.newRecoveryCode() },
+        stepUp = { password, code -> connection.stepUp(password, code) },
+        unlockHousehold = { connection.unlockParent(it) },
+        nameSaved = { controller.accountChanged(it, displayNameSavedNotice) },
+        usernameSaved = { controller.accountChanged(it, usernameChangedNotice(it.username)) },
+        recoveryCodeMade = controller::showNewRecoveryCode,
+        changePassword = { controller.showSettingsPage(SettingsPage("Password")) },
+        passkeyStepUp = passkeyAuthenticator.takeIf { it.available }?.let { authenticator ->
+            suspend { org.viptv.app.connection.RemotePasskeyAccount(connection).stepUpWithPasskey(authenticator) } },
+        openPasskeys = { controller.showSettingsPage(SettingsPage(passkeysSection)) }) } }
+    val twoFactor = remote?.let { connection -> rememberTwoFactorState(connection, confirmations) { notice ->
+        controller.showNotice(notice); controller.refreshAccountAccess() } }
     val accountRole = state.accountRole
     val ownerWrites = accountRole == "owner" || (state.accountIdentity != null && state.manageAccount)
     val integrationWrites = if (state.localMode) ownerWrites else state.managesOwnIntegrations
+    val deviceCommands = remember(controller) { DeviceCommands(controller::renameDevice, controller::signOutDevice,
+        controller::signOutOtherDevices, controller::signOutAllDevices) }
     val profileIntegrationWrites = if (state.localMode) ownerWrites else state.managesProfileIntegrations
+    val ownWrites = if (state.localMode) ownerWrites else state.managesOwnAccount
+    val ownGate = state.ownAccountGate
+    val ownLockedNote = parentLockedNote.takeIf { ownGate == OwnAccountGate.ParentLocked }
     val xtreamCanManage = integrationWrites
     val xtreamManageNote = xtreamReadOnly
     val logos = remember(remote) { remote?.let { connection -> AddonLogoSource { connection.addonLogo(it) } } }
@@ -130,16 +159,23 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         accountAccessRequested = if (remote != null) controller::refreshAccountAccess else null,
         householdPin = ({ HouseholdPinSettings(state.parentSettings, state.busy, state.error,
             state.parentSettingsNotice, state.parentSettingsSaved, controller::refreshParentControls,
-            controller::unlockParentControls, controller::changeParentPin, compact = compact, canManage = ownerWrites) }),
+            controller::unlockParentControls, controller::changeParentPin, compact = compact, canManage = ownWrites,
+            readOnlyNote = ownLockedNote ?: householdPinOwnerOnly) }),
         password = passwordPage,
+        passkeys = passkeyModel?.let { model -> { pageCompact ->
+            PasskeysPage(model, state.accountIdentity ?: state.accountDevices?.account, accountActions, confirmations, pageCompact) } },
         deleteAccount = controller.connection.takeUnless { state.localMode }?.let { _ -> { cancel: () -> Unit ->
             DeleteAccountScreen(state.accountIdentity, state.parentSettings?.parent?.pin_configured,
                 state.busy, state.error, controller::refreshAccountDeletion, cancel,
                 controller::deleteAccount, compact = compact)
         } },
-        account = if (state.localMode) null else ({ AccountIdentityScreen(state.accountIdentity ?: state.accountDevices?.account,
-            state.busy, state.error, controller::refreshAccounts, notice = state.passwordChangeNotice, compact = compact,
-            twoFactor = remote?.let { rememberTwoFactorState(it) }) }),
+        account = if (state.localMode) null else ({ AccountSecurityScreen(state.accountIdentity ?: state.accountDevices?.account,
+            state.busy, state.error, controller::refreshAccounts, accountActions, compact = compact,
+            passkeys = passkeyModel, confirmations = confirmations, twoFactor = twoFactor) }),
+        accountNote = accountSecurityNote(state.accountIdentity ?: state.accountDevices?.account),
+        recoveryCode = state.newRecoveryCode?.let { code -> @Composable { pageCompact: Boolean ->
+            NewRecoveryCodeScreen(code, pageCompact, controller::newRecoveryCodeSaved, controller::leaveNewRecoveryCode) } },
+        recoveryCodeBack = controller::leaveNewRecoveryCode,
         sourceIntegrations = { first, sidebar, scale ->
             val profileName = state.profiles.find { it.id == state.selectedProfile }?.name
             val origin = controller.connection?.accountDashboardUrl?.trimEnd('/')
@@ -170,27 +206,30 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             controller.connection?.takeUnless { state.localMode },
             controller::refreshGateways, controller::checkGateway, controller::setGatewayEnabled, controller::deleteGateway,
             controller::grantGatewayAccess, controller::revokeGatewayAccess, controller::loadGatewayGrants,
-            television = television, scale = scale, first = first, left = sidebar, canManage = ownerWrites) }) else null,
+            television = television, scale = scale, first = first, left = sidebar, canManage = ownWrites,
+            readOnlyNote = ownLockedNote, canShare = state.sharesGatewaysWithAllAccounts, share = controller::setGatewaySharing) }) else null,
         gatewaysRequested = if (!state.localMode) controller::refreshGateways else null,
         preferencesError = state.preferencesError, retryPreferences = controller::refreshPreferences,
         sectionPreferences = { section, compact ->
+            val saveRow: (ProfilePreferences, String) -> Unit = { prefs, row -> controller.updatePreferences(prefs, row) }
             if (compact && !browser) PhoneProfilePreferences(section, state.preferences, state.busy, state.preferencesError ?: state.error,
-                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile)
+                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile, saveRow)
             else ProfilePreferencesSettings(section, state.preferences, state.busy, state.preferencesError ?: state.error,
-                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile)
+                controller::refreshPreferences, controller::updatePreferences, devicePlayback, state.selectedProfile, saveRow)
         },
         devices = if (!state.localMode) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
-            controller::refreshAccountDevices, controller::signOutDevice, controller::signOutAllDevices, compact, if (compact) back else null,
-            canSignOut = ownerWrites, retryable = state.devicesRetryable) }) else null,
+            controller::refreshAccountDevices, deviceCommands, compact, if (compact) back else null,
+            legacyManage = ownWrites, retryable = state.devicesRetryable) }) else null,
         addDevice = ({ compact, changeConnection -> AddDeviceScreen(controller.connection.takeUnless { state.localMode }, compact,
             deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
         addonsManageable = integrationWrites, addonsProfileChangesAvailable = profileIntegrationWrites,
+        reorderAddons = if (state.addonsReorderable) controller::reorderAddons else null,
         addonsLoaded = state.addonsLoaded,
         addonLogos = state.addonLogos,
         stremioImport = if (stremioImportAvailable(state, television, desktop)) ({ compact, back, manageAddons ->
             StremioImportRoute(state, controller, compact, if (compact) back else null, manageAddons) }) else null,
         serverAddress = controller.connection?.accountDashboardUrl,
-        tvAccount = (state.accountIdentity ?: state.accountDevices?.account)?.let { TvAccountInfo(it.name, it.username, it.role, password = true) },
+        tvAccount = (state.accountIdentity ?: state.accountDevices?.account)?.let { TvAccountInfo(it.name, it.username, it.role, security = it.security) },
         accountRequested = if (!state.localMode) controller::refreshAccountIdentity else null,
         accountDashboard = controller.connection?.accountDashboardUrl?.let { url -> { org.viptv.app.connection.openAccountAuthorization(url) } },
         tvPreferences = state.preferences?.preferences?.tvSettings(),
@@ -221,7 +260,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         }),
         tvDevices = if (!state.localMode) ({ first, sidebar, scale, back ->
             TvAccountDevices(state.accountDevices, state.busy, state.error, controller::refreshAccountDevices, scale, first, sidebar, back,
-                retryable = state.devicesRetryable)
+                retryable = state.devicesRetryable, commands = deviceCommands, legacyManage = ownWrites)
         }) else null,
         returnToPlayer = if (returnsToPlayer) controller::navigateBack else null, tvDevicePlayback = devicePlayback,
         watchOnTvValue = watchOnTvValue(watchOnTvState.value),
@@ -240,7 +279,7 @@ private fun VodMatchesRoute(state: ApplicationState, controller: ApplicationCont
     LaunchedEffect(Unit) { controller.openVodMatches() }
     DisposableEffect(Unit) { onDispose { controller.closeVodMatches() } }
     val page = state.vodMatches
-    if (page == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LinearProgressIndicator() }
+    if (page == null) ListRowSkeleton(rows = 6, artwork = 48.dp, artworkRatio = 2f / 3f)
     else VodMatchesSettings(page, controller::updateVodMatchProvider, controller::updateVodMatchType,
         controller::searchVodMatches, controller::loadMoreVodMatches, controller::refreshVodMatches,
         controller::openVodMatchForm, controller::closeVodMatchForm, controller::changeVodMatchMetadata,
@@ -253,7 +292,7 @@ private fun TvVodMatchesRoute(state: ApplicationState, controller: ApplicationCo
     LaunchedEffect(Unit) { controller.openVodMatches() }
     DisposableEffect(Unit) { onDispose { controller.closeVodMatches() } }
     val page = state.vodMatches
-    if (page == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LinearProgressIndicator() }
+    if (page == null) ListRowSkeleton(rows = 6, artwork = 72.dp * scale, artworkRatio = 2f / 3f, gap = 12.dp * scale, scale = scale)
     else TvVodMatchesSettings(page, scale, first, sidebar, controller::updateVodMatchProvider,
         controller::updateVodMatchType, controller::searchVodMatches, controller::openVodMatchForm,
         controller::loadMoreVodMatches, controller::refreshVodMatches, controller::closeVodMatchForm,

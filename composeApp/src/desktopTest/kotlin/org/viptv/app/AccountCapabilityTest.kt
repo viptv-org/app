@@ -67,13 +67,9 @@ class AccountCapabilityTest {
         fun render(times: Int = 12) = repeat(times) { scene.render(frame++ * 16_666_667L).close() }
 
         fun waitFor(condition: () -> Boolean) {
-            val deadline = System.currentTimeMillis() + 5_000
-            while (!condition()) {
-                if (System.currentTimeMillis() > deadline) fail("timed out waiting for ${server.paths.joinToString()}; " +
-                    "identity=${controller.state.value.accountIdentity}, loaded=${controller.state.value.addonsLoaded}, " +
-                    "busy=${controller.state.value.busy}, addons=${controller.state.value.addons.map { it.name }}")
-                render(2)
-            }
+            frame = scene.renderUntil(from = frame, what = "the account page (requests ${server.paths.joinToString()}; " +
+                "identity=${controller.state.value.accountIdentity}, loaded=${controller.state.value.addonsLoaded}, " +
+                "busy=${controller.state.value.busy}, addons=${controller.state.value.addons.map { it.name }})", condition = condition)
         }
 
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
@@ -87,7 +83,8 @@ class AccountCapabilityTest {
 
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         private fun holds(node: SemanticsNode, value: String) =
-            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true ||
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it == value } == true
 
         override fun close() { scene.close(); scope.cancel(); server.close() }
     }
@@ -95,17 +92,14 @@ class AccountCapabilityTest {
     @Test fun anOwnerShowsOwnerRowsAndLoadsTheDeviceListOnce() {
         Host("""{"manage_account":true}""", accountRole = "owner", sessionRole = "owner").use { ui ->
             ui.render()
-            ui.waitFor { ui.controller.state.value.manageAccount }
-            ui.render()
-            assertTrue(ui.shows("Devices & sessions"), "An owner reads the devices list")
+            ui.waitFor { ui.controller.state.value.manageAccount && ui.shows("Devices & sessions") }
             assertTrue(ui.shows("Household PIN"), "An owner keeps the household PIN row")
             assertTrue(ui.shows("Delete account"), "An owner keeps the self-service delete row")
             ui.click("Devices & sessions")
-            ui.waitFor { ui.server.paths.count { it == "/api/account/devices" } > 0 }
-            ui.render(24)
+            ui.waitFor { ui.server.paths.count { it == "/api/account/devices" } > 0 && ui.shows("Living room TV") }
             assertEquals(1, ui.server.paths.count { it == "/api/account/devices" }, "The page loads the list once")
             assertTrue(ui.shows("Living room TV"))
-            assertTrue(ui.shows("Sign out"), "An owner can sign devices out")
+            assertTrue(ui.shows("More"), "An owner can open a device's actions")
         }
     }
 
@@ -117,8 +111,7 @@ class AccountCapabilityTest {
             assertTrue(ui.shows("Household PIN"), "A member reads the household PIN status")
             assertTrue(ui.shows("Delete account"), "Any account session keeps the self-service delete row")
             ui.click("Devices & sessions")
-            ui.render(24)
-            assertTrue(ui.shows("Living room TV"))
+            ui.waitFor { ui.shows("Living room TV") }
             assertFalse(ui.shows("Sign out"), "A member has no device sign-out action")
             assertFalse(ui.shows("Sign out of all devices"))
         }
@@ -269,9 +262,7 @@ class AccountCapabilityTest {
     @Test fun aLegacyDeviceRoleNoLongerHidesTheAccountRows() {
         Host("""{"manage_account":true}""", accountRole = "owner", sessionRole = "device").use { ui ->
             ui.render()
-            ui.waitFor { ui.controller.state.value.accountRole == "device" }
-            ui.render()
-            assertTrue(ui.shows("Devices & sessions"), ui.texts().toString())
+            ui.waitFor { ui.controller.state.value.accountRole == "device" && ui.shows("Devices & sessions") }
             assertTrue(ui.shows("Household PIN"))
             assertTrue(ui.shows("Delete account"))
         }
@@ -283,9 +274,8 @@ class AccountCapabilityTest {
             ui.render()
             ui.waitFor { ui.shows("Devices & sessions") }
             ui.click("Devices & sessions")
-            ui.waitFor { ui.shows("This action is not available for this profile.") }
-            ui.render()
-            assertEquals(1, ui.texts().count { it.contains("This action is not available for this profile.") }, ui.texts().toString())
+            ui.waitFor { ui.shows("This request could not be completed. Try again.") }
+            assertEquals(1, ui.texts().count { it.contains("This request could not be completed. Try again.") }, ui.texts().toString())
             assertFalse(ui.texts().any { it.contains("signed-in phone") })
             assertFalse(ui.shows("Retry"), "A refusal can never succeed")
         }
@@ -298,7 +288,6 @@ class AccountCapabilityTest {
             ui.waitFor { ui.shows("Devices & sessions") }
             ui.click("Devices & sessions")
             ui.waitFor { ui.shows("Update the server to manage devices here.") }
-            ui.render()
             assertFalse(ui.shows("Retry"), "A server without the route cannot answer a retry")
         }
     }
@@ -344,6 +333,27 @@ class AccountCapabilityTest {
             assertFalse(server.remote.accountManagementEnabled)
             assertFailsWith<IllegalStateException> { server.remote.signOutAllDevices() }
             Unit
+        }
+    }
+
+    @Test fun aMemberDeviceSignOutReachesTheServer(): Unit = runBlocking {
+        Server("""{"manage_account":false,"manage_own_account":true}""", "member", "member", browser = false).use { server ->
+            server.remote.accountIdentity()
+            assertFalse(server.remote.accountManagementEnabled)
+            server.remote.signOutDevice("other-family")
+            server.remote.signOutAllDevices()
+            assertEquals(2, server.paths.count { it.startsWith("/api/account/devices") })
+        }
+    }
+
+    @Test fun aMemberWithTheOwnAccountCapabilitySignsOutItsOwnDevices() {
+        Host("""{"manage_account":false,"manage_own_account":true}""", accountRole = "member", sessionRole = "member").use { ui ->
+            ui.render()
+            ui.waitFor { ui.controller.state.value.manageOwnAccount == true }
+            ui.click("Devices & sessions")
+            ui.waitFor { ui.shows("Living room TV") }
+            assertTrue(ui.shows("More"), "a member opens its own devices' actions")
+            assertTrue(ui.shows("Sign out of all devices"))
         }
     }
 }

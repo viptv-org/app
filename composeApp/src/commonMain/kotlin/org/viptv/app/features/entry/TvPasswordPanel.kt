@@ -73,7 +73,7 @@ internal fun canSignInWithPassword(server: String, email: String, password: Stri
     !busy && remoteOriginOrNull(server) != null && email.isNotBlank() && password.isNotEmpty()
 
 @Composable
-private fun TvServerAddressDialog(address: String, error: String?, scale: Float, dismiss: () -> Unit,
+internal fun TvServerAddressDialog(address: String, error: String?, scale: Float, dismiss: () -> Unit,
     change: (String) -> Unit, accept: () -> Unit) {
     val stops = rememberTvDialogStops(3)
     val field = stops[0]

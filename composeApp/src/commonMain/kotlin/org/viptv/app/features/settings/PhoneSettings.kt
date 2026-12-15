@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -23,14 +24,14 @@ import org.viptv.app.components.IconButton
 @Composable
 internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, notice: String?,
     profiles: () -> Unit, addons: () -> Unit, leave: () -> Unit, back: () -> Unit, account: (() -> Unit)? = null, devices: (() -> Unit)? = null, stremioImport: (() -> Unit)? = null, preferences: ((String) -> Unit)? = null, parental: (() -> Unit)? = null, information: ((String) -> Unit)? = null, addDevice: (() -> Unit)? = null,
-    householdPin: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null, password: (() -> Unit)? = null, deleteAccount: (() -> Unit)? = null,
+    householdPin: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null, deleteAccount: (() -> Unit)? = null,
     profilePage: (() -> Unit)? = null, linkedServices: (() -> Unit)? = null, gateways: (() -> Unit)? = null,
     vodMatches: (() -> Unit)? = null, downloads: (() -> Unit)? = null, watchOnTv: Boolean = false, watchOnTvValue: String = "Off", openWatchOnTv: (() -> Unit)? = null,
-    listState: LazyListState = rememberLazyListState()) {
+    listState: LazyListState = rememberPageListState(), accountNote: String? = null) {
     val available = availableRows(parental != null, stremioImport != null, preferences != null, account != null,
         devices != null, addDevice != null, information = information != null,
         householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
-        deleteAccount = deleteAccount != null, linkedServices = linkedServices != null, password = password != null,
+        deleteAccount = deleteAccount != null, linkedServices = linkedServices != null,
         gateways = gateways != null, vodMatches = vodMatches != null,
         watchOnTv = watchOnTv, downloads = downloads != null)
     val open: (SettingsRow) -> Unit = { row ->
@@ -42,7 +43,6 @@ internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, n
             SettingsRow.Playback, SettingsRow.SubtitlesAudio -> preferences?.invoke(row.key)
             SettingsRow.About, SettingsRow.Help -> information?.invoke(row.key)
             SettingsRow.Account -> account?.invoke()
-            SettingsRow.Password -> password?.invoke()
             SettingsRow.HouseholdPin -> householdPin?.invoke()
             SettingsRow.Devices -> devices?.invoke()
             SettingsRow.AddDevice -> addDevice?.invoke()
@@ -88,7 +88,7 @@ internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, n
                                     if (index > 0) SettingsDivider()
                                     val label = if (row == SettingsRow.SignOut) signOutLabel(local) else row.label
                                     if (row.dangerous) SettingsDangerItem(label, row.icon) { open(row) }
-                                    else SettingsItem(label, row.icon, subtitle = row.subtitle(addonCount, local),
+                                    else SettingsItem(label, row.icon, subtitle = if (row == SettingsRow.Account && accountNote != null) accountNote else row.subtitle(addonCount, local),
                                         value = if (row == SettingsRow.WatchOnTv) watchOnTvValue else null, action = { open(row) })
                                 }
                             }

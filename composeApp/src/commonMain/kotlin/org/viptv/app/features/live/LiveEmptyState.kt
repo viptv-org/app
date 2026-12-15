@@ -1,5 +1,8 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.ListsLoading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
@@ -45,6 +48,7 @@ internal const val LiveNoSourceBody = "Add an IPTV connection with Xtream or M3U
 internal const val LiveSetUp = "Set up live TV"
 internal const val LiveAddons = "Add-ons"
 internal const val LiveMemberWho = "Only the household owner can set up live TV."
+internal const val LiveLockedWho = "Switch to an adult profile to set up live TV."
 internal const val LiveNoChannelsHeadline = "No channels came back."
 internal const val LiveNoChannelsBody = "This source is set up, but it isn't sending channels."
 internal const val LiveEmptyCategoryBody = "No channels here yet. Choose another category."
@@ -67,6 +71,8 @@ internal fun liveSpread(page: LivePage?, busy: Boolean, filtered: Boolean): Live
     busy -> LiveSpread.Loading
     else -> LiveSpread.NoChannels
 }
+
+internal fun LiveSpread.awaitsChannels(busy: Boolean): Boolean = this == LiveSpread.Loading || busy && this == LiveSpread.Filtered
 
 internal fun LiveSpread.showsChannelRows(): Boolean = this == LiveSpread.Loading || this == LiveSpread.NoChannels || this == LiveSpread.Failed
 
@@ -143,7 +149,8 @@ internal fun LiveNoSourcePage(television: Boolean, access: AccountAccess?, local
         val primary = remember { FocusRequester() }
         val actions = local || access?.managesSources == true
         val who = when {
-            local || access == null -> null
+            local || access == null || actions -> null
+            access.manageIntegrations == false -> LiveLockedWho
             access.member -> LiveMemberWho
             else -> null
         }
@@ -281,7 +288,8 @@ private fun LiveEmptyCopy(television: Boolean, scale: Float, compact: Boolean, h
 @Composable
 internal fun LiveChannelSkeletons(television: Boolean, scale: Float, compact: Boolean) {
     val shimmer = rememberTvLoadingShimmer(scale)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (television) 8.dp * scale else 0.dp)) {
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = ListsLoading },
+        verticalArrangement = Arrangement.spacedBy(if (television) 8.dp * scale else 0.dp)) {
         repeat(6) {
             if (television) {
                 Row(Modifier.fillMaxWidth().height(72.dp * scale).clip(RoundedCornerShape(10.dp * scale))

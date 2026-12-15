@@ -17,7 +17,12 @@ fun ApplicationController.restore(localDatabase: String? = null) = run {
         val restored = launchRestore(operation, connect = { remoteFactory(origin, sessionStore) },
             restore = { remote -> remote.restoreBrowser() })
         if (generation != operation) return@run
-        if (restored == null) { connection?.close(); connection = null; return@run }
+        if (restored == null) {
+            val registration = connection?.registrationEnabled != false
+            connection?.close(); connection = null
+            updateState { it.copy(registrationEnabled = registration) }
+            return@run
+        }
         accept(restored)
         resumeNavigation()
         return@run
@@ -232,7 +237,43 @@ private fun ApplicationController.stopReconnecting() {
     serverCheck?.cancel(); serverCheck = null
 }
 
-fun ApplicationController.connect(origin: String, username: String, password: String) {
+fun ApplicationController.connect(origin: String, username: String, password: String) =
+    establish(origin, username = username) { remote -> if (username.isBlank()) remote.bootstrap() else remote.login(username, password) }
+
+fun ApplicationController.connectWithPasskey(origin: String, authenticator: PasskeyAuthenticator) {
+    passkeyAutofill?.cancel(); passkeyAutofill = null
+    authenticator.cancelPending()
+    establish(origin, quietWhen = { it is PasskeyCancelled }) { remote -> remote.loginWithPasskey(authenticator) }
+}
+
+// The browser holds a conditional request open until a saved passkey is picked, so it runs outside the busy operation.
+fun ApplicationController.offerPasskeyAutofill(origin: String, authenticator: PasskeyAuthenticator) {
+    if (passkeyAutofill?.isActive == true || connection != null) return
+    passkeyAutofill = scope.launch {
+        if (!authenticator.conditionalAvailable()) return@launch
+        val remote = remoteFactory(origin, sessionStore)
+        try { remote.signInWithPasskey(authenticator, conditional = true) }
+        catch (error: CancellationException) { remote.close(); throw error }
+        catch (error: Exception) {
+            remote.close()
+            if (error !is PasskeyCancelled && error !is PasskeyFailed) updateState { it.copy(error = failureMessage(error), errorCode = (error as? RemoteFailure)?.code) }
+            return@launch
+        }
+        remote.close()
+        establish(origin) { fresh -> fresh.bootstrap() }
+    }
+}
+
+fun ApplicationController.stopPasskeyAutofill(authenticator: PasskeyAuthenticator) {
+    val pending = passkeyAutofill ?: return
+    passkeyAutofill = null
+    pending.cancel()
+    authenticator.cancelPending()
+}
+
+private fun ApplicationController.establish(origin: String, quietWhen: (Exception) -> Boolean = { false }, username: String = "",
+    signIn: suspend (RemoteConnection) -> Bootstrap) {
+    passkeyAutofill?.cancel(); passkeyAutofill = null
     signInChallenge = null
     updateState { it.copy(signInCode = null) }
     stopReconnecting()
@@ -250,7 +291,7 @@ fun ApplicationController.connect(origin: String, username: String, password: St
         val remote = remoteFactory(origin, sessionStore)
         connection = remote
         val bootstrap = try {
-            if (username.isBlank()) remote.bootstrap() else remote.login(username, password)
+            signIn(remote)
         } catch (error: Exception) {
             if (connection === remote) connection = null
             remote.close()
@@ -259,6 +300,7 @@ fun ApplicationController.connect(origin: String, username: String, password: St
                 updateState { it.copy(signInCode = SignInCodeState(username.trim())) }
                 return@run
             }
+            if (quietWhen(error)) return@run
             throw error
         }
         acceptSignIn(bootstrap)
@@ -441,9 +483,10 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         profiles = value.profiles, profileManagement = value.profileManagement, selectedProfile = value.selected, home = value.home,
         localMode = local != null, sessionNotice = connection?.persistenceWarning,
         manageAccount = connection?.accountManagementEnabled == true, accountOwner = connection?.accountOwner == true,
-        manageIntegrations = connection?.integrationManagementEnabled,
+        manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementReported,
         accountRole = connection?.accountRole ?: "member",
-        plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences)
+        plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
+        profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
     if (switchesProfile) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
     adoptSnapshot(value)
@@ -458,7 +501,8 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
         profileManagement = value.profileManagement ?: next.profileManagement,
         selectedProfile = value.selected ?: next.selectedProfile, home = value.home,
         preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,
-        manageIntegrations = connection?.integrationManagementEnabled, accountAccess = null) }
+        manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementReported,
+        accountAccess = null) }
     adoptSnapshot(value)
     val profile = mutable.value.selectedProfile
     if (refreshDiscovery && profile != null && mutable.value.discoveryMediaTypes == null) startDiscoveryMediaTypesRefresh(profile)

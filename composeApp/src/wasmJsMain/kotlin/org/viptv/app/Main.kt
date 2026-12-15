@@ -44,7 +44,7 @@ fun main() {
             CompositionLocalProvider(LocalDomTextHost provides BrowserDomTextHost) {
                 when {
                     window.location.hash == "#playback-qa" -> PlaybackQa(canvasColor = Color.Transparent)
-                    preview -> UiPreview(initialScreen = screen, browser = true, tvDetailVariant = variant)
+                    preview -> { org.viptv.app.images.ConfigureImageLoading(); UiPreview(initialScreen = screen, browser = true, tvDetailVariant = variant) }
                     window.location.pathname.trimEnd('/').endsWith("/device") -> DeviceApprovalRoute()
                     else -> BrowserApp()
                 }
@@ -79,7 +79,8 @@ private fun DeviceApprovalRoute() {
                 deviceApprovalAppIntent(window.location.origin, initialCode) != null) {
                 { code -> deviceApprovalAppIntent(window.location.origin, code)?.let { window.location.assign(it) } }
             } else null
-            DeviceApprovalPage(compact, controller, initialCode, openApp)
+            val create = remember { window.location.search.removePrefix("?").split("&").any { it == "create=1" } }
+            DeviceApprovalPage(compact, controller, initialCode, openApp, create = create)
         }
     }
 }

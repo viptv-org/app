@@ -57,7 +57,7 @@ class ReleaseOffsetsMemoryTest {
                 requireNotNull(controller.state.value.playback)
             }
         }
-        suspend fun until(condition: () -> Boolean) = withTimeout(5_000) { while (!condition()) delay(10) }
+        suspend fun until(condition: () -> Boolean) = awaitState(condition = condition)
         try {
             val first = play(episode(1), row("e1", binge = "release"))
             assertEquals(TimingOffsets(), first.offsets.state.value)

@@ -59,6 +59,7 @@ import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.NextEpisode
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -128,7 +129,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                 TvWatchProgress(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(start = 3.dp * scale, end = 3.dp * scale, bottom = 3.dp * scale).height(5.dp * scale), scale)
             }
-            if (!portrait && card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo), card.title,
+            if (!portrait && card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible), card.title,
                 Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale),
                 contentScale = ContentScale.Fit, alignment = Alignment.BottomStart)
             CardFocusRing(focus, showFocus, scale, Modifier.matchParentSize())
@@ -262,7 +263,7 @@ private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>
     Column(Modifier.drawWithContent { if (!portrait || focus.value) drawContent() }
         .padding(top = 14.dp * scale), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
         if (portrait || card.logo == null) {
-            Text(card.title, Modifier.fillMaxWidth(),
+            Text(card.title, Modifier.fillMaxWidth().allowsTruncation("media title under fixed-width TV card"),
                 fontSize = (24 * scale).sp, lineHeight = (29 * scale).sp, color = if (portrait || focused) Palette.text else Palette.body,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

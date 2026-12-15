@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -50,7 +49,9 @@ class PhoneHeroHeaderTest {
         } }
         var frame = 0L
         repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
-        delay(200)
+        frame = scene.awaitRender(from = frame, what = "the primary play button") {
+            scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Play" } }
+        }
         repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
         val primary = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
             .firstOrNull { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Play" } }

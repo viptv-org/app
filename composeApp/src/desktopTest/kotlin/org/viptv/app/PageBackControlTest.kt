@@ -27,6 +27,7 @@ import org.viptv.app.features.history.HistoryScreen
 import org.viptv.app.features.player.PhoneFailureStyle
 import org.viptv.app.features.player.PlayerFailurePage
 import org.viptv.app.features.settings.AccountDevicesScreen
+import org.viptv.app.features.settings.DeviceCommands
 import org.viptv.app.features.settings.AddonSettings
 import org.viptv.app.features.settings.PhoneSettings
 import org.viptv.app.features.settings.SettingsScreen
@@ -82,7 +83,7 @@ class PageBackControlTest {
         "Settings list" to { PhoneSettings(profile, 0, true, null, {}, {}, {}, back = {}) },
         "Settings sub-page" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, { _ -> }, { _, _ -> }, { _ -> }, {}, {},
             initialSection = "Playback", sectionPreferences = { _, _ -> Text("Playback preferences") }) },
-        "Account devices" to { AccountDevicesScreen(null, false, null, {}, { _ -> }, {}, compact = true, back = {}) },
+        "Account devices" to { AccountDevicesScreen(null, false, null, {}, DeviceCommands(), compact = true, back = {}) },
         "Add-ons" to { AddonSettings(true, emptyList(), emptySet(), false, null, null, { _ -> }, { _, _ -> }, { _ -> }, back = {}) },
         "Profile edit" to { ProfileEditScreen(profile, 1, false, null, compact = true, back = {},
             rename = { _, _ -> }, setPin = { _, _ -> }, setAvatar = { _, _, _ -> }, delete = { _ -> }) },
@@ -120,7 +121,7 @@ class PageBackControlTest {
                 profiles = {}, addons = {}, leave = {}, back = {},
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
                 information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
-                password = {}, deleteAccount = {}, profilePage = {},
+                deleteAccount = {}, profilePage = {},
                 linkedServices = {}, gateways = {}, vodMatches = {}, watchOnTv = true, openWatchOnTv = {})
         }
         try {

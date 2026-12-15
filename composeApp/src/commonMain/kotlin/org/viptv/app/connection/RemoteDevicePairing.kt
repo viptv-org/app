@@ -24,10 +24,11 @@ internal class DevicePairingChallenge(val display: DevicePairingDisplay, interna
 internal class RemoteDevicePairing(
     private val send: suspend (String, JsonObject) -> HttpResponse,
     private val adopt: suspend (JsonObject) -> Bootstrap,
+    private val clientDeviceId: () -> String? = { null },
 ) {
     suspend fun create(previousDeviceCode: String? = null): DevicePairingChallenge {
         val response = send("/api/auth/device/code", buildJsonObject {
-            put("device_name", deviceDisplayName())
+            putDeviceIdentity(clientDeviceId())
             previousDeviceCode?.takeIf { it.isNotBlank() }?.let { put("device_code", it) }
         })
         if (response.status != HttpStatusCode.OK) throw RemoteFailure(response.status.value, "Could not create a sign-in code. Try again.")
