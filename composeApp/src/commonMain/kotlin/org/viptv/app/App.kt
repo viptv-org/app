@@ -93,6 +93,7 @@ fun App(
     val controller = providedController ?: remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
     val state by controller.state.collectAsState()
     val deviceLink by controller.deviceLink.collectAsState()
+    val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
     LaunchedEffect(controller, manageControllerLifecycle, localDatabase) { if (manageControllerLifecycle) controller.restore(localDatabase) }
     // A device sign-in link opens Add a device only once signed in with a profile chosen.
@@ -256,7 +257,15 @@ fun App(
                     pairing = state.devicePairing, startPairing = controller::startDevicePairing, cancelPairing = controller::cancelDevicePairing,
                     register = if (browser) ({ username, name, password -> controller.registerAccount(browserOrigin().orEmpty(), username, name, password) }) else null,
                     recover = if (browser) ({ username, code, password -> controller.recoverAccount(browserOrigin().orEmpty(), username, code, password) }) else null,
-                    retry = if (state.startupRetryable) controller::retryStartup else null)
+                    retry = if (state.startupRetryable) controller::retryStartup else null,
+                    errorCode = state.errorCode,
+                    passkeys = passkeyAuthenticator.takeIf { browser && it.available }?.let { authenticator ->
+                        val passkeyOrigin = browserOrigin().orEmpty()
+                        PasskeySignInActions(
+                            signIn = { controller.connectWithPasskey(passkeyOrigin, authenticator) },
+                            offerAutofill = { controller.offerPasskeyAutofill(passkeyOrigin, authenticator) },
+                            stopAutofill = { controller.stopPasskeyAutofill(authenticator) })
+                    })
                 Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television)
                 Screen.Profiles -> Box(Modifier.fillMaxSize()) {
                     ProfilesScreen(state.pickerProfiles, state.busy, state.error, state.localMode || state.profileManagement?.canManage == true, state.managingProfiles, compact, desktopChrome,
