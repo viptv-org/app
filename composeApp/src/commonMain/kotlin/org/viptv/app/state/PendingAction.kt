@@ -29,6 +29,7 @@ internal fun ApplicationController.beginPendingSource(source: SourceCandidate): 
 }
 
 internal fun ApplicationController.cancelPendingAction() {
+    cancelLiveRecovery()
     sourceDetailJob?.cancel(); sourceDetailJob = null
     generation++
     job?.cancel()

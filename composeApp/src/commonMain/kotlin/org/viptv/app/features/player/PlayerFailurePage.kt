@@ -40,14 +40,22 @@ internal const val ChooseAnotherSource = "Choose another source"
 
 internal class PlayerFailureAction(val label: String, val icon: ImageVector?, val activate: () -> Unit)
 
+internal fun failureHeadline(live: Boolean = false): String =
+    if (live) "Can’t play this channel" else "This source stopped working"
+
 // A decode failure is the device's, not the source's, so it keeps its own sentence.
-internal fun failureDescription(failure: PlaybackFailure?, source: String?, positionMillis: Long): String {
+internal fun failureDescription(failure: PlaybackFailure?, source: String?, positionMillis: Long, live: Boolean = false): String {
     val cause = when {
         failure == PlaybackFailure.Undecodable -> "This device can’t decode this stream."
         source != null -> "$source didn’t respond."
+        live -> "This channel didn’t respond."
         else -> null
     }
-    val action = if (positionMillis > 0) "$ChooseAnotherSource to continue from ${playbackTime(positionMillis)}." else "$ChooseAnotherSource."
+    val action = when {
+        live -> "Try again or choose another source."
+        positionMillis > 0 -> "$ChooseAnotherSource to continue from ${playbackTime(positionMillis)}."
+        else -> "$ChooseAnotherSource."
+    }
     return listOfNotNull(cause, action).joinToString(" ")
 }
 
@@ -110,7 +118,7 @@ internal fun tvFailureStyle(scale: Float) = PlayerFailureStyle(PlayerFailureLayo
 
 @Composable
 internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, failure: PlaybackFailure? = null,
-    source: String? = null, positionMillis: Long = 0, description: String? = null,
+    source: String? = null, positionMillis: Long = 0, live: Boolean = false, description: String? = null,
     primary: PlayerFailureAction? = null, choose: PlayerFailureAction? = null, back: (() -> Unit)? = null,
     title: Card? = null, insets: WindowInsets = WindowInsets(0, 0, 0, 0)) {
     val initial = remember { FocusRequester() }
@@ -132,7 +140,7 @@ internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, fail
                 Modifier.height(height).wrapContentHeight(Alignment.CenterVertically, unbounded = true) } ?: Modifier),
                 fontSize = style.titleSize, lineHeight = style.titleLine, letterSpacing = style.titleTracking,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(description ?: failureDescription(failure, source, positionMillis), fontSize = style.textSize, lineHeight = style.textLine, color = Palette.secondary,
+            Text(description ?: failureDescription(failure, source, positionMillis, live), fontSize = style.textSize, lineHeight = style.textLine, color = Palette.secondary,
                 textAlign = TextAlign.Center, maxLines = style.textLines, overflow = TextOverflow.Ellipsis)
             FailureActions(style, primary, choose, back, initial)
         }

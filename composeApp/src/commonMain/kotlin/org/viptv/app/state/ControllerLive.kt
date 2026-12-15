@@ -140,6 +140,7 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
 }
 
 fun ApplicationController.playLive(channel: String) = run {
+    cancelLiveRecovery()
     livePlaybackChannel = channel
     liveFailoverTried.clear()
     liveGatewayFallback.clear()
@@ -163,6 +164,7 @@ fun ApplicationController.playLive(channel: String) = run {
 }
 
 fun ApplicationController.chooseLiveSources(channel: String) = run {
+    cancelLiveRecovery()
     livePlaybackChannel = channel
     liveFailoverTried.clear()
     liveGatewayFallback.clear()
@@ -183,6 +185,7 @@ fun ApplicationController.chooseLiveSources(channel: String) = run {
 }
 
 internal fun ApplicationController.resetLiveRequests() {
+    cancelLiveRecovery()
     liveGuideRequest++; liveDirectoryRequest++; liveFavoriteScope++
     liveGuideJob?.cancel(); liveGuideJob = null; liveGuideBatchJob?.cancel(); liveGuideBatchJob = null; liveGuideInFlight.clear(); liveGuideFetchedAt.clear(); liveGuideRetries.clear()
     liveSurfGuideJob?.cancel(); liveSurfGuideJob = null; liveSurfGuideRetries.clear(); liveSurf.reset(); liveSurfQuery = null; liveSurfNext = null

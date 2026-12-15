@@ -501,6 +501,11 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     seed: DetailSourcePreview? = null, manualSelection: Boolean = false, startOver: Boolean = false, forDownload: Boolean = false) {
     sourcesScrolled = false
     sourcesDiscoveryComplete = seed?.settled == true
+    cancelLiveRecovery()
+    livePlaybackChannel = null
+    liveAutoFailover = false
+    liveFailoverTried.clear()
+    liveGatewayFallback.clear()
     clearBestMatchSession()
     sourcesStartPlayback = startPlayback
     sourcesManualSelection = manualSelection || quiet && sourcesManualSelection
