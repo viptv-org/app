@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
 import org.viptv.app.state.StartupProgress
+import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import coil3.compose.AsyncImage
@@ -86,7 +87,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     liveChannel: org.viptv.app.features.live.LiveSurfChannel? = null,
     liveGuides: Map<String, org.viptv.engine.wire.LiveGuide> = emptyMap(),
     liveNowMillis: Long? = null,
-    controlsVisibleChanged: (Boolean) -> Unit = {}) {
+    controlsVisibleChanged: (Boolean) -> Unit = {},
+    liveReconnecting: Boolean = false) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
@@ -96,7 +98,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             slateProvider = slateProvider, configureSource = configureSource,
             failure = failure, failedSource = failedSource, startup = startup,
             stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
-            guide = guide, openGuide = openGuide)
+            guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting)
         return
     }
     val commands = remember(playbackKey) { MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16) }
@@ -306,10 +308,13 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val keyboardFocusVisible = isKeyboardFocusVisible()
     val playerKeys = LocalDesktopPlayerKeyHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
+    val reconnecting = liveReconnecting && !stopped
     val controlsShown = visible && !locked && phonePanel == null && sync == null && startup == null && !(phone && showTracks || stopped)
     val modalOverlayOpen = menuOpen || showTracks || phonePanel != null || sync != null || stopped || startup != null
-    val isLive = input?.live == true || title?.identity?.kind in listOf("channel", "tv") && duration == null
+    val isLive = input?.live == true || rendering?.live == true || liveReconnecting || liveChannel != null ||
+        liveSurf?.playing != null || (title?.isLiveCard() == true && duration == null)
     val displayedLiveChannel = liveSurf?.view?.shown ?: liveChannel
+    val reconnectLabel = liveReconnectingLabel(displayedLiveChannel?.name ?: title?.title)
     val displayedLivePrograms = displayedLiveChannel?.let { liveGuides[it.id]?.programs }.orEmpty()
     var liveClockMillis by remember(liveNowMillis) { mutableStateOf(liveNowMillis ?: org.viptv.app.features.live.liveClock().nowMillis) }
     LaunchedEffect(isLive, controlsShown, liveNowMillis) {
@@ -450,7 +455,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             visible = false
         }
     }
-    val hideCursor = pointerHover && !visible && !paused && !locked && !stopped &&
+    val hideCursor = pointerHover && !visible && !paused && !locked && !stopped && !reconnecting &&
         phonePanel == null && !showTracks && sync == null && startup == null
     val surfaceCursor = when {
         hideCursor -> hiddenPointerIcon() ?: PointerIcon.Default
@@ -585,7 +590,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     }
                     if (phone) org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player, Modifier.align(Alignment.TopEnd)
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(18.dp))
-                    if (phone) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
+                    if (phone && !reconnecting) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
                         PhoneTransport(paused, { interaction++; toggle() }, { seek(position + it) }, seekEnabled = !isLive,
                             buffering = waiting && startup == null)
                     }
@@ -674,12 +679,24 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {
                     stopped && fallback != null -> PlayerFallbackPage(fallback, stopFallback, failureStyle, controlInsets)
-                    stopped -> PlayerFailurePage(failureStyle, "This source stopped working",
+                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive),
                         failure = if (undecodable) PlaybackFailure.Undecodable else failure,
-                        source = failedSource, positionMillis = position, description = tvExtras.failureDescription,
+                        source = failedSource, positionMillis = position, live = isLive,
+                        description = tvExtras.failureDescription,
                         primary = retry?.let { retryAction(tvExtras.fallbackLabel, it) },
                         choose = chooseSources?.let(::chooseSourceAction),
                         back = close, title = title, insets = controlInsets)
+                    reconnecting -> {
+                        if (!controlsShown && !locked) BackControl(close, Modifier.align(Alignment.TopStart)
+                            .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(24.dp),
+                            desktop = !phone)
+                        if (phone && controlsShown) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
+                            LiveReconnectingNotice(reconnectLabel)
+                        } else {
+                            LiveReconnectingNotice(reconnectLabel, Modifier.align(Alignment.Center)
+                                .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)).padding(24.dp))
+                        }
+                    }
                     else -> {
                         if (startup != null) StartupProgressScreen(startup, title, artWidth = if (phone) 300.dp else 440.dp,
                             artMaxHeight = if (phone) 220.dp else 320.dp, reduceMotion = reduceMotion, backdrop = !phone,
