@@ -99,6 +99,7 @@ data class ApplicationState(
     val browseControls: DiscoveryControls? = null,
     val discoveryMediaTypes: List<String>? = null,
     val browseCards: List<Card> = emptyList(),
+    val browseFor: Screen? = null,
     val browseNext: String? = null,
     val browseFailures: List<AddonFailure> = emptyList(),
     val browsePageError: String? = null,

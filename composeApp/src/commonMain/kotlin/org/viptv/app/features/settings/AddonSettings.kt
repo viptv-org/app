@@ -1,5 +1,6 @@
 package org.viptv.app.features.settings
 
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -102,7 +103,8 @@ internal fun AddonSettings(local: Boolean, addons: List<IntegrationConnection>, 
                         }
                     }
                     if (!compact && managementAvailable) AddonInstallForm(address, busy || installingPending, { install(address.text.toString().trim()) })
-                    if (busy || (!inventoryLoaded && error == null)) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+                    if (!inventoryLoaded && error == null) ListRowSkeleton(rows = 3, artwork = 40.dp, artworkRatio = 1f)
+                    else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
                     settingsGateMessage(managementAvailable, addonManagementUnavailable, error)?.let { (text, failure) ->
                         Text(text, color = if (failure) Palette.danger else Palette.secondary)
                     }

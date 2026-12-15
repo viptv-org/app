@@ -1,5 +1,6 @@
 package org.viptv.app.features.library
 
+import org.viptv.app.components.PosterSkeleton
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import org.viptv.app.components.tvGridItem
 import org.viptv.app.connection.cardLookupKey
@@ -137,7 +138,6 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                         else LibraryControls(filter, { filter = it }, sort, { sort = it }, watchedAvailable = lastWatched.isNotEmpty(), down = gridFocus)
                     }
                     Spacer(Modifier.height(32.dp * scale))
-                    if (busy && visible.isEmpty()) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
                     if (pageState != ListPageState.Failed) (error ?: snapshot?.reason?.let { ServerMessages.human(it, ServerMessages.LIST_REASON) })?.let {
                         Text(it, color = if (error != null) Palette.danger else Palette.secondary, fontSize = (24 * scale).sp)
                     }
@@ -146,6 +146,9 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                     ContinueWatchingState(pageState, section?.page?.error, { section?.retry?.invoke() },
                         { section?.home?.invoke() ?: home() }, Modifier.weight(1f), layout = PageStateLayout.Tv,
                         scale = scale, focus = action)
+                } else if (saved && pageState == ListPageState.Loading) {
+                    PosterSkeleton(false, Modifier.width(1720.dp * scale).weight(1f), columns = LIBRARY_COLUMNS,
+                        gap = 16.dp * scale, verticalGap = 22.dp * scale, rows = 2)
                 } else if (pageState == ListPageState.Failed) {
                     TvLibraryFailure(error ?: "", retry, scale)
                 } else if (pageState == ListPageState.Empty) {

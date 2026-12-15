@@ -121,7 +121,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
             Spacer(Modifier.height(14.dp * scale))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when {
-                    visible.isEmpty() && (draft?.typing == true || spread == LiveSpread.Loading) -> LiveChannelSkeletons(true, scale, false)
+                    visible.isEmpty() && (draft?.typing == true || spread.awaitsChannels(busy)) -> LiveChannelSkeletons(true, scale, false)
                     visible.isEmpty() && search.isNotBlank() && draft != null -> LiveSearchEmpty(true, scale, false, Modifier.fillMaxSize(), draft::clear)
                     visible.isEmpty() -> LiveFilteredEmpty(true, scale, false, favoritesOnly, busy, sources[selectedSource]) {
                         chosen = "all"; recentOnly = false; reset()

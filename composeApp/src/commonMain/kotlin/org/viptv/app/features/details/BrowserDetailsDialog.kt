@@ -94,6 +94,10 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                 Box {
                     LazyColumn(state = list, contentPadding = PaddingValues(bottom = 30.dp), topEdgeFade = false) {
                         if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
+                        if (heroItem == null && busy) {
+                            item(key = "hero") { BrowserDetailHeroSkeleton(gutter) }
+                            item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
+                        }
                         heroItem?.let { card ->
                             item(key = "hero") { BrowserDetailHero(card, gutter, play, save, saved, heroEpisode, playFromStart) }
                             when {
@@ -161,6 +165,18 @@ private fun BrowserDetailHero(card: Card, gutter: androidx.compose.ui.unit.Dp, p
                 }
                 HeroRestart(card, resumeEpisode, playFromStart, fontSize = 15.sp)
                 FavoriteAction(card, saved, save)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowserDetailHeroSkeleton(gutter: androidx.compose.ui.unit.Dp) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(maxOf(260.dp, maxWidth * (8.2f / 16f))).background(Palette.surface)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                DetailPlaceholder(Modifier.widthIn(max = 340.dp).fillMaxWidth().height(56.dp))
+                DetailPlaceholder(Modifier.width(230.dp).height(44.dp))
             }
         }
     }

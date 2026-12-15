@@ -121,7 +121,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 { watch(channel) }, favoriteChanged?.let { save -> { save(channel) } }, if (!phone && start != null) ({ fullGuide = true }) else null,
                 chooseSources = chooseSources?.let { pick -> { pick(channel) } }) }
             if (fullGuide) TextButton(onClick = { fullGuide = false }) { Text("Show preview") }
-            if (visible.isEmpty() && (spread == LiveSpread.Loading || typing)) {
+            if (visible.isEmpty() && (spread.awaitsChannels(busy) || typing)) {
                 Box(Modifier.weight(1f)) { LiveChannelSkeletons(false, 1f, phone) }
             } else if (visible.isEmpty() && spread == LiveSpread.NoChannels) {
                 LiveNoChannels(false, 1f, phone, noChannelsReason, noChannelsRetry, sourceIntegrations)
