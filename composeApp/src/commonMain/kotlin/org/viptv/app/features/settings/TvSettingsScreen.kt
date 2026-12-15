@@ -49,7 +49,12 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissAddonConfigure: () -> Unit = {},
     removeAddon: (String) -> Unit = {},
     reorderAddons: ((List<String>) -> Unit)? = null,
-    addonLogos: Map<String, String> = emptyMap(), sectionShown: (String) -> Unit = {}) {
+    addonLogos: Map<String, String> = emptyMap(), sectionShown: (String) -> Unit = {},
+    addonTracking: Map<String, org.viptv.app.connection.AddonTrackingStatus> = emptyMap(),
+    previewAddon: (suspend (String) -> org.viptv.app.connection.AddonInstallPreview?)? = null,
+    installWithConsent: ((String, org.viptv.app.connection.AddonInstallConsent?, (Boolean) -> Unit) -> Unit)? = null,
+    setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null,
+    retryTrackingConsent: ((String) -> Unit)? = null) {
     var section by remember { mutableStateOf(initialSection) }
     LaunchedEffect(section) { sectionShown(section.label) }
     var leaving by remember { mutableStateOf(initialLeave) }
@@ -61,9 +66,33 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     var confirming by remember { mutableStateOf(false) }
     var installPending by remember { mutableStateOf(false) }
     var installGeneration by remember { mutableIntStateOf(0) }
+    var installPreview by remember { mutableStateOf<org.viptv.app.connection.AddonInstallPreview?>(null) }
+    var installPreviewing by remember { mutableStateOf(false) }
+    var installPreviewError by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) { onDispose { installGeneration++ } }
     val installBusy = busy || installPending
     var address by remember { mutableStateOf("") }
+    LaunchedEffect(confirming, address, previewAddon) {
+        val trimmed = address.trim()
+        if (!confirming || trimmed.isEmpty() || previewAddon == null) {
+            installPreview = null
+            installPreviewing = false
+            installPreviewError = null
+            return@LaunchedEffect
+        }
+        installPreview = null
+        installPreviewing = true
+        installPreviewError = null
+        try {
+            installPreview = previewAddon(trimmed)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            installPreviewError = e.message ?: "Could not check this add-on. Try again."
+        } finally {
+            installPreviewing = false
+        }
+    }
     val preferenceSection = section in listOf(TvSettingsSection.Playback, TvSettingsSection.Subtitles)
     val failedPreferences = preferenceSection && prefs == null && preferencesError != null && retryPreferences != null
     val missingPreferences = preferenceSection && (prefs == null || change == null) && !failedPreferences
@@ -108,7 +137,24 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                         }
                     }
                 },
-                cancel = { if (!installBusy) { installGeneration++; confirming = false } })
+                cancel = { if (!installBusy) { installGeneration++; confirming = false } },
+                preview = installPreview,
+                previewing = installPreviewing,
+                previewError = installPreviewError,
+                confirmWithConsent = installWithConsent?.let { submit ->
+                    { consent ->
+                        if (!busy && !installPending && address.isNotBlank()) {
+                            installPending = true
+                            val attempt = ++installGeneration
+                            submit(address.trim(), consent) { installed ->
+                                if (attempt == installGeneration && installing) {
+                                    installPending = false
+                                    if (installed) { installGeneration++; confirming = false; address = ""; installing = false }
+                                }
+                            }
+                        }
+                    }
+                })
         } else Row(Modifier.fillMaxSize()) {
             TvSettingsSidebar(section, scale, sidebar, first, local, signOutRow, modal = leaving || choice != null || installing || browserFallback) { chosen ->
                 when (chosen) {
@@ -123,7 +169,10 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     { installing = true }, placeholderQr, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
                     initialAddonId = addonTarget, configurableAddons = configurableAddons, configure = configureAddon,
                     addonConfigure = addonConfigure, dismissConfigure = dismissAddonConfigure, remove = removeAddon,
-                    reorder = reorderAddons)
+                    reorder = reorderAddons,
+                    addonTracking = addonTracking,
+                    setTrackingConsent = setTrackingConsent,
+                    retryTrackingConsent = retryTrackingConsent)
             }
             else if (section == TvSettingsSection.Parental && parental != null && !failedPreferences) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
                 parental(first, sidebar, scale)
