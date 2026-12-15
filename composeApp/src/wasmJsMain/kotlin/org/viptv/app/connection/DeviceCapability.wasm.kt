@@ -8,7 +8,8 @@ private data class VideoProbeSpec(
     val codec: String,
     val eightBit2160: String,
     val eightBit1080: String = eightBit2160,
-    val tenBit: String? = null,
+    val tenBit2160: String? = null,
+    val tenBit1080: String? = tenBit2160,
     val eightBit2160Level: Int? = null,
     val eightBit1080Level: Int? = null,
     val tenBitLevel: Int? = null,
@@ -24,21 +25,23 @@ private val VIDEO_PROBES = listOf(
     ),
     VideoProbeSpec(
         codec = "hevc",
-        eightBit2160 = "video/mp4; codecs=\"hvc1.1.6.L123.B0\"",
-        tenBit = "video/mp4; codecs=\"hvc1.2.4.L150.B0\"",
-        eightBit2160Level = 123,
-        eightBit1080Level = 123,
+        eightBit2160 = "video/mp4; codecs=\"hvc1.1.6.L150.B0\"",
+        tenBit2160 = "video/mp4; codecs=\"hvc1.2.4.L150.B0\"",
+        eightBit2160Level = 150,
+        eightBit1080Level = 150,
         tenBitLevel = 150,
     ),
     VideoProbeSpec(
         codec = "av1",
-        eightBit2160 = "video/mp4; codecs=\"av01.0.08M.08\"",
-        tenBit = "video/mp4; codecs=\"av01.0.08M.10\"",
+        eightBit2160 = "video/mp4; codecs=\"av01.0.12M.08\"",
+        tenBit2160 = "video/mp4; codecs=\"av01.0.12M.10\"",
     ),
     VideoProbeSpec(
         codec = "vp9",
-        eightBit2160 = "video/mp4; codecs=\"vp09.00.10.08\"",
-        tenBit = "video/mp4; codecs=\"vp09.02.10.10\"",
+        eightBit2160 = "video/mp4; codecs=\"vp09.00.50.08\"",
+        eightBit1080 = "video/mp4; codecs=\"vp09.00.40.08\"",
+        tenBit2160 = "video/mp4; codecs=\"vp09.02.50.10\"",
+        tenBit1080 = "video/mp4; codecs=\"vp09.02.40.10\"",
     ),
 )
 
@@ -53,7 +56,7 @@ private val HDR_TRANSFER_PROBES = listOf(
     "hlg" to "hlg",
 )
 
-private val HDR_TEN_BIT_CODECS = VIDEO_PROBES.mapNotNull { it.tenBit }
+private val HDR_TEN_BIT_CODECS = VIDEO_PROBES.mapNotNull { it.tenBit2160 }
 
 private data class MediaProbe(
     val kind: String,
@@ -64,7 +67,13 @@ private data class MediaProbe(
 
 @JsFun("""(configsJson, answered, failed) => {
   try {
-    const requests = JSON.parse(configsJson).map(entry => {
+    const entries = JSON.parse(configsJson);
+    if (!navigator.mediaCapabilities || typeof navigator.mediaCapabilities.decodingInfo !== 'function') {
+      answered(JSON.stringify(entries.map(() => 'unknown')));
+      return;
+    }
+    const timeoutMillis = 1500;
+    const requests = entries.map(entry => {
       const video = entry.kind === 'audio' ? null : Object.assign(
         { contentType: entry.contentType, width: Math.round(entry.height * 16 / 9), height: entry.height, bitrate: 12000000, framerate: 30 },
         entry.transferFunction ? { colorGamut: 'rec2020', transferFunction: entry.transferFunction } : {}
@@ -72,7 +81,10 @@ private data class MediaProbe(
       const configuration = entry.kind === 'audio'
         ? { type: 'media-source', audio: { contentType: entry.contentType } }
         : { type: 'media-source', video };
-      return navigator.mediaCapabilities.decodingInfo(configuration).then(info => info.supported ? 'supported' : 'unsupported', () => 'unknown');
+      // A hung Chromium GPU process must not stall capability detection forever.
+      const answer = navigator.mediaCapabilities.decodingInfo(configuration).then(info => info.supported ? 'supported' : 'unsupported', () => 'unknown');
+      const timeout = new Promise(resolve => setTimeout(() => resolve('unknown'), timeoutMillis));
+      return Promise.race([answer, timeout]);
     });
     Promise.all(requests).then(answers => answered(JSON.stringify(answers)), () => failed());
   } catch (error) { failed(); }
@@ -92,8 +104,10 @@ internal actual suspend fun platformDeviceCapability(): DeviceCapability {
         VIDEO_PROBES.forEach { spec ->
             add(MediaProbe("video", spec.eightBit2160, 2160))
             add(MediaProbe("video", spec.eightBit1080, 1080))
-            spec.tenBit?.let { tenBit ->
+            spec.tenBit2160?.let { tenBit ->
                 add(MediaProbe("video", tenBit, 2160))
+            }
+            spec.tenBit1080?.let { tenBit ->
                 add(MediaProbe("video", tenBit, 1080))
             }
         }
@@ -113,10 +127,11 @@ internal actual suspend fun platformDeviceCapability(): DeviceCapability {
     val videoCodecs = VIDEO_PROBES.map { spec ->
         val s2160 = answers.getOrElse(cursor++) { DecodeSupport.UNKNOWN }
         val s1080 = answers.getOrElse(cursor++) { DecodeSupport.UNKNOWN }
-        val t2160 = if (spec.tenBit != null) answers.getOrElse(cursor++) { DecodeSupport.UNKNOWN } else DecodeSupport.UNSUPPORTED
-        val t1080 = if (spec.tenBit != null) answers.getOrElse(cursor++) { DecodeSupport.UNKNOWN } else DecodeSupport.UNSUPPORTED
-        val all = if (spec.tenBit != null) listOf(s2160, s1080, t2160, t1080) else listOf(s2160, s1080)
-        val tenBitSupported = spec.tenBit != null && (t2160 == DecodeSupport.SUPPORTED || t1080 == DecodeSupport.SUPPORTED)
+        val t2160 = if (spec.tenBit2160 != null) answers.getOrElse(cursor++) { DecodeSupport.UNKNOWN } else DecodeSupport.UNSUPPORTED
+        val t1080 = if (spec.tenBit1080 != null) answers.getOrElse(cursor++) { DecodeSupport.UNKNOWN } else DecodeSupport.UNSUPPORTED
+        val all = listOfNotNull(s2160, s1080, spec.tenBit2160?.let { t2160 }, spec.tenBit1080?.let { t1080 })
+        val tenBitSupported = (spec.tenBit2160 != null && t2160 == DecodeSupport.SUPPORTED) ||
+            (spec.tenBit1080 != null && t1080 == DecodeSupport.SUPPORTED)
         val maxHeight = when {
             s2160 == DecodeSupport.SUPPORTED || t2160 == DecodeSupport.SUPPORTED -> 2160
             s1080 == DecodeSupport.SUPPORTED || t1080 == DecodeSupport.SUPPORTED -> 1080
