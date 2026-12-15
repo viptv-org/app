@@ -36,6 +36,7 @@ import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.connection.AccountPasskey
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.connection.historyDayLabel
+import org.viptv.app.connection.passkeyUnsupportedMessage
 import org.viptv.app.connection.validPasskeyName
 import org.viptv.app.theme.Palette
 
@@ -57,7 +58,7 @@ internal fun PasskeysContent(model: PasskeySettingsModel, compact: Boolean, nowM
         Text(PasskeyCopy.lead, fontSize = 14.sp, lineHeight = 20.sp, color = Palette.secondary)
         val security = model.security
         when {
-            model.unsupported -> Text("This server doesn't support passkeys yet.", color = Palette.secondary)
+            model.unsupported -> Text(passkeyUnsupportedMessage, color = Palette.secondary)
             security == null && model.loadFailed -> {
                 Text(PasskeyCopy.loadFailed, color = Palette.danger)
                 TextButton(model::load, enabled = !model.loading) { Text("Retry") }

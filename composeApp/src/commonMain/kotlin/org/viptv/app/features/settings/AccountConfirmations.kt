@@ -127,7 +127,13 @@ internal fun StepUpDialog(totpEnabled: Boolean, passkeyOnly: Boolean, passkey: (
             try { prove(); done(true) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: PasskeyCancelled) { }
-            catch (thrown: RemoteFailure) { failure = if (thrown.status == 429) stepUpRateLimited else stepUpPasskeyFailed }
+            catch (thrown: RemoteFailure) {
+                failure = when {
+                    thrown.status == 429 -> stepUpRateLimited
+                    thrown.passkeyUnsupported -> passkeyUnsupportedMessage
+                    else -> stepUpPasskeyFailed
+                }
+            }
             catch (_: PasskeyFailed) { failure = stepUpPasskeyFailed }
             catch (_: Exception) { failure = stepUpFailed }
             finally { checking = false; waitingForPasskey = false }

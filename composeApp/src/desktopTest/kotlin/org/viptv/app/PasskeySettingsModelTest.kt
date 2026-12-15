@@ -227,6 +227,48 @@ class PasskeySettingsModelTest {
         assertNull(model.security)
     }
 
+    @Test fun route404OnMutationsUsesTheUnsupportedCopyWithoutHidingNotFound() {
+        val account = FakeAccount(security()).apply { stepUpMethod = "passkey" }
+        val model = model(account)
+
+        account.failNext = RemoteFailure(404, "Not found")
+        model.add()
+        assertEquals(passkeyUnsupportedMessage, model.error)
+
+        account.failNext = RemoteFailure(404, "Not found")
+        model.openRename(laptop)
+        model.rename(laptop, "Desk")
+        assertEquals(passkeyUnsupportedMessage, model.dialogError)
+
+        account.failNext = RemoteFailure(404, "Not found", passkeyNotFoundCode)
+        model.rename(laptop, "Desk")
+        assertEquals(PasskeyCopy.renameFailed, model.dialogError)
+        model.closeNaming()
+
+        account.failNext = RemoteFailure(404, "Not found")
+        model.openRemove(laptop)
+        model.remove(laptop)
+        assertEquals(passkeyUnsupportedMessage, model.dialogError)
+
+        account.failNext = RemoteFailure(404, "Not found", passkeyNotFoundCode)
+        model.remove(laptop)
+        assertEquals(PasskeyCopy.removeFailed, model.dialogError)
+        model.closeRemove()
+
+        account.failNext = RemoteFailure(404, "Not found")
+        model.requestSwitch()
+        model.turnOnPasskeyOnly()
+        assertEquals(passkeyUnsupportedMessage, model.dialogError)
+        model.closeSwitch()
+
+        val passkeyOnlyAccount = FakeAccount(security(passwordLogin = false)).apply { stepUpMethod = "passkey" }
+        val passkeyOnlyModel = model(passkeyOnlyAccount)
+        passkeyOnlyAccount.failNext = RemoteFailure(404, "Not found")
+        passkeyOnlyModel.requestSwitch()
+        passkeyOnlyModel.turnOnPassword("a long enough password")
+        assertEquals(passkeyUnsupportedMessage, passkeyOnlyModel.dialogError)
+    }
+
     @Test fun limitDisablesAdding() {
         val many = (1..20).map { AccountPasskey("k$it", "Key $it", created_at = it.toLong()) }
         val account = FakeAccount(security(many))

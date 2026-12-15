@@ -9,8 +9,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -20,10 +22,14 @@ import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.pointerToggleable
 import org.viptv.app.connection.*
+import org.viptv.app.state.allowNewAccountsOffNote
+import org.viptv.app.state.allowNewAccountsOnNote
 import org.viptv.app.theme.Palette
 
 internal const val accountSecurityTitle = "Account & security"
@@ -60,9 +66,13 @@ private enum class AccountEditor { Name, Username }
 @Composable
 internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, error: String?, load: () -> Unit,
     actions: AccountSecurityActions?, compact: Boolean = false, layout: SettingsLayout = if (compact) SettingsLayout.Phone else SettingsLayout.Desktop,
-    passkeys: PasskeySettingsModel? = null, confirmations: AccountConfirmations = remember { AccountConfirmations() }) {
+    passkeys: PasskeySettingsModel? = null, confirmations: AccountConfirmations = remember { AccountConfirmations() },
+    allowNewAccounts: Boolean? = null, allowNewAccountsError: String? = null,
+    loadAllowNewAccounts: (() -> Unit)? = null, setAllowNewAccounts: ((Boolean) -> Unit)? = null) {
     LaunchedEffect(Unit) { load() }
     LaunchedEffect(passkeys) { passkeys?.load(); passkeys?.returnFromRecovery(made = true) }
+    val shouldLoadAllowNewAccounts = loadAllowNewAccounts != null
+    LaunchedEffect(shouldLoadAllowNewAccounts) { if (shouldLoadAllowNewAccounts) loadAllowNewAccounts?.invoke() }
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<AccountEditor?>(null) }
     var confirmingRecovery by remember { mutableStateOf(false) }
@@ -106,10 +116,16 @@ internal fun AccountSecurityScreen(identity: AccountIdentity?, busy: Boolean, er
                     action = actions?.takeUnless { stepUpBlocked }?.let { { if (!makingRecovery) { recoveryFailure = null; confirmingRecovery = true } } })
             }
             recoveryFailure?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger) }
+            if (identity.role == "owner" && allowNewAccounts != null) {
+                AccountGroup("Server", layout) {
+                    AllowNewAccountsRow(allowNewAccounts, setAllowNewAccounts)
+                }
+                allowNewAccountsError?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.danger) }
+            }
         } else Text(if (busy) "Loading your account…" else "Could not load your account.", color = Palette.secondary)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = Palette.danger) }
-        if (identity == null || error != null) TextButton(load, enabled = !busy) { Text("Retry account") }
+        if (identity == null || error != null) TextButton({ load(); loadAllowNewAccounts?.invoke() }, enabled = !busy) { Text("Retry account") }
     }
     if (identity == null || actions == null) return
     when (editing) {
@@ -165,5 +181,22 @@ private fun AccountRow(label: String, value: String?, note: String? = null, pend
         value?.let { Text(it, Modifier.widthIn(max = 200.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Palette.secondary,
             maxLines = 1, overflow = TextOverflow.Ellipsis) }
         if (action != null) Icon(Lucide.ChevronRight, null, Modifier.size(17.dp), tint = Palette.tertiary)
+    }
+}
+
+@Composable
+private fun AllowNewAccountsRow(checked: Boolean, onToggle: ((Boolean) -> Unit)?) {
+    val note = if (checked) allowNewAccountsOnNote else allowNewAccountsOffNote
+    val toggle = if (onToggle != null) Modifier.pointerToggleable(checked, enabled = true, role = Role.Switch, onValueChange = onToggle) else Modifier
+    Row(Modifier.fillMaxWidth().then(toggle)
+        .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp)
+        .semantics(mergeDescendants = true) { stateDescription = if (checked) "On" else "Off" },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Allow new accounts", fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text(note, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, color = Palette.secondary)
+        }
+        Switch(checked, null, enabled = onToggle != null,
+            colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Palette.background))
     }
 }

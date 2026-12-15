@@ -43,14 +43,16 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val watchOnTvState = LocalWatchOnTv.current ?: rememberWatchOnTvState()
     val leave = { if (state.localMode) controller.leaveLocal() else controller.signOut() }
     val remote = controller.connection.takeUnless { state.localMode }
-    val passwordPage: (@Composable (() -> Unit) -> Unit)? = remote?.let { connection ->
-        { back -> ChangePasswordScreen(connection, back, changed = { controller.passwordChanged() }, compact = compact) } }
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val accountScope = rememberCoroutineScope()
     val confirmations = remember(remote) { AccountConfirmations() }
     val passkeyModel = remember(remote, passkeyAuthenticator) { remote?.let { connection ->
         PasskeySettingsModel(org.viptv.app.connection.RemotePasskeyAccount(connection), passkeyAuthenticator, accountScope, confirmations,
             announce = { notice -> controller.showNotice(notice); controller.refreshAccountAccess() }) } }
+    val accountIdentity = state.accountIdentity ?: state.accountDevices?.account
+    val passkeyOnly = passkeyModel?.security?.let { !it.passwordLogin } ?: (accountIdentity?.security?.passwordLogin == false)
+    val passwordPage: (@Composable (() -> Unit) -> Unit)? = remote?.takeUnless { passkeyOnly }?.let { connection ->
+        { back -> ChangePasswordScreen(connection, back, changed = { controller.passwordChanged() }, compact = compact) } }
     val accountActions = remember(remote, passkeyAuthenticator) { remote?.let { connection -> AccountSecurityActions(
         saveName = { connection.updateAccount(name = it) },
         saveUsername = { connection.updateAccount(username = it) },
@@ -60,7 +62,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         nameSaved = { controller.accountChanged(it, displayNameSavedNotice) },
         usernameSaved = { controller.accountChanged(it, usernameChangedNotice(it.username)) },
         recoveryCodeMade = controller::showNewRecoveryCode,
-        changePassword = { controller.showSettingsPage(SettingsPage("Password")) },
+        changePassword = {
+            val currentlyPasskeyOnly = passkeyModel?.security?.let { !it.passwordLogin }
+                ?: ((controller.state.value.accountIdentity ?: controller.state.value.accountDevices?.account)?.security?.passwordLogin == false)
+            if (!currentlyPasskeyOnly) controller.showSettingsPage(SettingsPage("Password"))
+        },
         passkeyStepUp = passkeyAuthenticator.takeIf { it.available }?.let { authenticator ->
             suspend { org.viptv.app.connection.RemotePasskeyAccount(connection).stepUpWithPasskey(authenticator) } },
         openPasskeys = { controller.showSettingsPage(SettingsPage(passkeysSection)) }) } }
@@ -169,7 +175,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         } },
         account = if (state.localMode) null else ({ AccountSecurityScreen(state.accountIdentity ?: state.accountDevices?.account,
             state.busy, state.error, controller::refreshAccounts, accountActions, compact = compact,
-            passkeys = passkeyModel, confirmations = confirmations) }),
+            passkeys = passkeyModel, confirmations = confirmations,
+            allowNewAccounts = state.serverRegistrationEnabled.takeIf { state.isServerOwner },
+            allowNewAccountsError = state.mutations.failure(ALLOW_NEW_ACCOUNTS_TARGET).takeIf { state.isServerOwner },
+            loadAllowNewAccounts = if (state.isServerOwner) controller::refreshAdminServerSettings else null,
+            setAllowNewAccounts = if (state.isServerOwner) controller::setAllowNewAccounts else null) }),
         accountNote = accountSecurityNote(state.accountIdentity ?: state.accountDevices?.account),
         recoveryCode = state.newRecoveryCode?.let { code -> @Composable { pageCompact: Boolean ->
             NewRecoveryCodeScreen(code, pageCompact, controller::newRecoveryCodeSaved, controller::leaveNewRecoveryCode,
@@ -228,8 +238,12 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         stremioImport = if (stremioImportAvailable(state, television, desktop)) ({ compact, back, manageAddons ->
             StremioImportRoute(state, controller, compact, if (compact) back else null, manageAddons) }) else null,
         serverAddress = controller.connection?.accountDashboardUrl,
-        tvAccount = (state.accountIdentity ?: state.accountDevices?.account)?.let { TvAccountInfo(it.name, it.username, it.role, security = it.security) },
+        tvAccount = (state.accountIdentity ?: state.accountDevices?.account)?.let {
+            TvAccountInfo(it.name, it.username, it.role, security = it.security,
+                allowNewAccounts = state.serverRegistrationEnabled.takeIf { state.isServerOwner })
+        },
         accountRequested = if (!state.localMode) controller::refreshAccountIdentity else null,
+        adminSettingsRequested = if (state.isServerOwner) controller::refreshAdminServerSettings else null,
         accountDashboard = controller.connection?.accountDashboardUrl?.let { url -> { org.viptv.app.connection.openAccountAuthorization(url) } },
         tvPreferences = state.preferences?.preferences?.tvSettings(),
         changeTvPreferences = { prefs, row -> controller.updatePreferences(prefs.profilePreferences(state.preferences?.preferences ?: ProfilePreferences()), row) },
