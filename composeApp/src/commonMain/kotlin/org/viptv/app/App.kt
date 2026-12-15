@@ -379,13 +379,14 @@ fun App(
                             else -> Column(Modifier.padding(32.dp)) { Text(current.name, style = MaterialTheme.typography.headlineLarge) }
                         }
                         }
+                        val overlaySourcesOverBackdrop = state.screen == Screen.Sources && state.sourceReturnScreen != Screen.Details
                         if (television) {
-                            if (liveUnderSources(state)) {
-                                pageArea(Screen.Live)
-                                DetailsAndSources(state.screen, state, controller, television, tablet, browser = false)
-                            } else pageArea(state.screen)
+                            Box(Modifier.fillMaxSize()) {
+                                pageArea(if (overlaySourcesOverBackdrop) detailBackdrop(state.sourceReturnScreen) else state.screen)
+                                if (overlaySourcesOverBackdrop)
+                                    DetailsAndSources(state.screen, state, controller, television, tablet, browser = false)
+                            }
                         } else {
-                            val overlaySourcesOverBackdrop = state.screen == Screen.Sources && state.sourceReturnScreen != Screen.Details
                             val page = when {
                                 overlaySourcesOverBackdrop ->
                                     detailBackdrop(state.sourceReturnScreen)
@@ -499,8 +500,6 @@ internal fun offlineBannerScreen(screen: Screen): Boolean = backendBannerScreen(
 
 internal fun startupUnreachable(state: ApplicationState, browser: Boolean): Boolean =
     !browser && state.screen == Screen.Connect && state.startupRetryable && state.error != null
-
-internal fun liveUnderSources(state: ApplicationState): Boolean = state.screen == Screen.Sources && state.sourceReturnScreen == Screen.Live
 
 // Details, Sources and Player are not pages, so a backdrop without a real page behind it falls back to Home.
 private fun detailBackdrop(detailReturnScreen: Screen): Screen =
