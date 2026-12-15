@@ -12,17 +12,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.connection.*
 import org.viptv.app.theme.Palette
-import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
 
 @Composable
 internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnapshot?, busy: Boolean, error: String?,
-    retry: () -> Unit, save: (ProfilePreferences) -> Unit, devicePlayback: DevicePlaybackState? = null, profileId: String? = null) {
+    retry: () -> Unit, save: (ProfilePreferences) -> Unit, devicePlayback: DevicePlaybackState? = null, profileId: String? = null,
+    saveRow: ((ProfilePreferences, String) -> Unit)? = null) {
     val sourceMemory = remember { org.viptv.app.state.SourceMemory.book() }
     var draft by remember(snapshot) { mutableStateOf(snapshot?.preferences) }
     var dialog by remember(section) { mutableStateOf<PhonePreferenceField?>(null) }
     var stillWatchingDialog by remember(section) { mutableStateOf(false) }
     val deviceHeight = remember { deviceMaxVideoHeight() }
+    fun apply(next: ProfilePreferences, row: String) {
+        draft = next
+        if (saveRow != null) saveRow(next, row) else save(next)
+    }
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp).pageBottomClearance(),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -39,25 +43,25 @@ internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnaps
             Text(stillWatchingDescription, Modifier.padding(horizontal = 4.dp), color = Palette.secondary, fontSize = 13.sp)
         }
         if (value != null) {
-            if (section == "Subtitles & audio") PhoneSubtitlePreferences(value, busy, { edit -> draft = draft?.let(edit) }, { dialog = it })
+            if (section == "Subtitles & audio") PhoneSubtitlePreferences(value, busy, { next, row -> apply(next, row) }, { dialog = it })
             else {
                 Text("Playback resumes from your saved position.", color = Palette.secondary, fontSize = 13.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PhonePreferenceGroup {
                         PhonePreferenceSwitchRow(nextEpisodeButtonRow, nextEpisodeButtonDescription, value.next_episode_button) {
-                            draft = draft?.copy(next_episode_button = it)
+                            apply(value.copy(next_episode_button = it), nextEpisodeButtonRow)
                         }
                         PhonePreferenceDivider()
                         PhonePreferenceSwitchRow(skipIntrosRow, skipIntrosDescription, value.skip_intros) {
-                            draft = draft?.copy(skip_intros = it)
+                            apply(value.copy(skip_intros = it), skipIntrosRow)
                         }
                         PhonePreferenceDivider()
                         PhonePreferenceSwitchRow(skipCreditsRow, skipCreditsDescription, value.skipCredits) {
-                            draft = draft?.copy(skip_credits = it)
+                            apply(value.copy(skip_credits = it), skipCreditsRow)
                         }
                         PhonePreferenceDivider()
                         PhonePreferenceSwitchRow(rememberedSourceRow, rememberedSourceDescription, value.remembered_source_reuse) {
-                            draft = draft?.copy(remembered_source_reuse = it)
+                            apply(value.copy(remembered_source_reuse = it), rememberedSourceRow)
                         }
                         profileId?.let { profile ->
                             PhonePreferenceDivider()
@@ -74,12 +78,11 @@ internal fun PhoneProfilePreferences(section: String, snapshot: PreferencesSnaps
                     }
                 }
             }
-            Button({ save(value) }, enabled = !busy && value != snapshot?.preferences, modifier = Modifier.fillMaxWidth()) { Text("Save preferences") }
         }
     } }
     if (stillWatchingDialog && devicePlayback != null) PhoneChoiceDialog(stillWatchingRow,
         org.viptv.app.features.player.stillWatchingChoices.map { (episodes, label) -> episodes.toString() to label },
         devicePlayback.value.stillWatchingEpisodes.toString(),
         { key -> key.toIntOrNull()?.let(devicePlayback::setStillWatchingEpisodes); stillWatchingDialog = false }, { stillWatchingDialog = false })
-    dialog?.let { field -> draft?.let { value -> PhonePreferenceDialog(field, value, busy, { draft = it }, { dialog = null }) } }
+    dialog?.let { field -> draft?.let { value -> PhonePreferenceDialog(field, value, busy, { updated -> apply(updated, field.row) }, { dialog = null }) } }
 }

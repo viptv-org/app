@@ -26,7 +26,12 @@ internal val languageChoices: List<Pair<String, String>> = listOf(
     "no", "fi", "cs", "uk", "ar", "hi", "he", "el", "hu", "ro", "th", "vi", "id", "ta", "te",
 ).map { it to (languageName(it) ?: it) }
 
-internal fun languageOptionLabel(name: String, tag: String): String = "$name ($tag)"
+internal val audioLanguageChoices: List<Pair<String, String>> = listOf("" to "Original language") + languageChoices
+internal val subtitleLanguageChoices: List<Pair<String, String>> = listOf("" to "Default") + languageChoices
+
+internal val subtitleSizeChoices: List<Pair<Double, String>> = listOf(
+    0.75 to "Small", 1.0 to "Medium", 1.25 to "Large", 1.5 to "Extra large",
+)
 
 internal fun subtitleModeChoices(preferredAudio: String?): List<Pair<String, String>> =
     listOf("always" to "Always", "foreign" to "When audio isn’t ${preferredAudioName(preferredAudio)}", "never" to "Never")

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -42,6 +43,7 @@ import org.viptv.app.features.live.LiveChannelRow
 import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
+import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.preview.PreviewData
@@ -237,6 +239,30 @@ class PageFontScaleUiTest {
             val hit = transport.maxOf { overlap(it.boundsInRoot, node.boundsInRoot) }
             if (hit <= 0f) null else "${label(node).ifBlank { node.config.toString() }} at ${node.boundsInRoot} meets the transport"
         }
+    }
+
+    @Test fun phoneSettingsOpenedFromThePlayerNeverOverlapsBackAndTitle() {
+        val failures = mutableMapOf<String, List<String>>()
+        for (scale in scales) {
+            val scene = ImageComposeScene(390, 844, Density(1f, scale)) { ViptvTheme(false) {
+                SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
+                    initialSection = "Subtitles & audio", returnToPlayer = {},
+                    sectionPreferences = { _, _ -> Text("Preference controls") })
+            } }
+            try {
+                settle(scene)
+                val back = textNodes(scene).firstOrNull { it.label == "Back to player" }
+                val title = textNodes(scene).firstOrNull { it.label == "Subtitles & audio" }
+                if (back == null || title == null) failures["390x844 @${scale}x"] = listOf("missing header text: ${textNodes(scene).map { it.label }}")
+                else {
+                    val found = check(scene, 390, 844)
+                    if (found.isNotEmpty()) failures["390x844 @${scale}x"] = found
+                }
+            } finally { scene.close() }
+        }
+        assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { (where, found) ->
+            "$where: ${found.size} problems: " + found.take(3).joinToString("; ")
+        })
     }
 
     // The components #866 names, driven directly so a page that hides them below the fold or behind a modal still gets checked.

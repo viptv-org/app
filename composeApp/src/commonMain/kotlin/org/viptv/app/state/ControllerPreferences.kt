@@ -1,10 +1,30 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackTrackKind
 import org.viptv.app.player.languageTag
+
+internal class PreferenceWrite(
+    val target: MutationTarget,
+    val edit: (ProfilePreferences) -> ProfilePreferences,
+    val message: String,
+    val ownsControllerJob: Boolean,
+    val profile: String?,
+    val remote: RemoteConnection?,
+    val device: LocalConnection?,
+)
+
+internal class PreferenceRetry(
+    val edit: (ProfilePreferences) -> ProfilePreferences,
+    val message: String,
+    val ownsControllerJob: Boolean,
+)
 
 internal suspend fun ApplicationController.loadPreferences(owner: AddonOperationOwner? = null) {
     owner?.requireCurrent(this)
@@ -15,7 +35,10 @@ internal suspend fun ApplicationController.loadPreferences(owner: AddonOperation
         val snapshot = device?.profilePreferences(profile) ?: requireNotNull(remote).profilePreferences(profile)
         owner?.requireCurrent(this)
         if (!ownsProfile(profile, remote, device)) return
-        updateState { it.copy(preferences = snapshot, preferencesError = null) }
+        preferenceConfirmed = snapshot
+        val pending = preferencePending.toList()
+        val shown = if (pending.isEmpty()) snapshot else snapshot.copy(preferences = pending.fold(snapshot.preferences) { p, w -> w.edit(p) })
+        updateState { it.copy(preferences = shown, preferencesError = null) }
     } catch (error: CancellationException) { throw error }
     catch (error: Exception) {
         owner?.requireCurrent(this)
@@ -36,21 +59,153 @@ private const val PREFERENCES_FAILED = "Could not save profile preferences. Try 
 
 // The row that was changed names the write, so only it draws the pending state and only it drops a repeat press.
 fun ApplicationController.updatePreferences(preferences: ProfilePreferences, target: String = PREFERENCES_TARGET) {
-    val profile = mutable.value.selectedProfile ?: return
+    val current = mutable.value.preferences ?: return
+    val base = (preferenceConfirmed ?: current).preferences
+    enqueuePreferenceWrite(preferenceTarget(target), preferenceChanges(preferences, base), PREFERENCES_FAILED, ownsControllerJob = true)
+}
+
+private fun preferenceChanges(target: ProfilePreferences, base: ProfilePreferences): (ProfilePreferences) -> ProfilePreferences {
+    val audio = target.preferred_audio_language != base.preferred_audio_language
+    val subtitle = target.preferred_subtitle_language != base.preferred_subtitle_language
+    val enabled = target.subtitles_enabled != base.subtitles_enabled
+    val source = target.source_selection != base.source_selection
+    val quality = target.max_quality_height != base.max_quality_height
+    val font = target.subtitle_font_scale != base.subtitle_font_scale
+    val text = target.subtitle_text_color != base.subtitle_text_color
+    val background = target.subtitle_background_color != base.subtitle_background_color
+    val hdr = target.hdr_preference != base.hdr_preference
+    val mode = target.subtitle_mode != base.subtitle_mode
+    val next = target.next_episode_button != base.next_episode_button
+    val intros = target.skip_intros != base.skip_intros
+    val credits = target.skip_credits != base.skip_credits
+    val remembered = target.remembered_source_reuse != base.remembered_source_reuse
+    val frame = target.match_frame_rate != base.match_frame_rate
+    return { current ->
+        current.copy(
+            preferred_audio_language = if (audio) target.preferred_audio_language else current.preferred_audio_language,
+            preferred_subtitle_language = if (subtitle) target.preferred_subtitle_language else current.preferred_subtitle_language,
+            subtitles_enabled = if (enabled) target.subtitles_enabled else current.subtitles_enabled,
+            source_selection = if (source) target.source_selection else current.source_selection,
+            max_quality_height = if (quality) target.max_quality_height else current.max_quality_height,
+            subtitle_font_scale = if (font) target.subtitle_font_scale else current.subtitle_font_scale,
+            subtitle_text_color = if (text) target.subtitle_text_color else current.subtitle_text_color,
+            subtitle_background_color = if (background) target.subtitle_background_color else current.subtitle_background_color,
+            hdr_preference = if (hdr) target.hdr_preference else current.hdr_preference,
+            subtitle_mode = if (mode) target.subtitle_mode else current.subtitle_mode,
+            next_episode_button = if (next) target.next_episode_button else current.next_episode_button,
+            skip_intros = if (intros) target.skip_intros else current.skip_intros,
+            skip_credits = if (credits) target.skip_credits else current.skip_credits,
+            remembered_source_reuse = if (remembered) target.remembered_source_reuse else current.remembered_source_reuse,
+            match_frame_rate = if (frame) target.match_frame_rate else current.match_frame_rate,
+        )
+    }
+}
+
+internal fun ApplicationController.retryPreferenceMutation(target: MutationTarget): Boolean {
+    val retry = preferenceRetries[target] ?: return false
+    enqueuePreferenceWrite(target, retry.edit, retry.message, retry.ownsControllerJob)
+    return true
+}
+
+private fun ApplicationController.enqueuePreferenceWrite(target: MutationTarget, edit: (ProfilePreferences) -> ProfilePreferences,
+    message: String, ownsControllerJob: Boolean): Boolean {
+    if (mutable.value.mutations.isPending(target)) return false
+    val current = mutable.value.preferences ?: return false
+    val profile = mutable.value.selectedProfile ?: return false
+    val confirmed = preferenceConfirmed ?: current
+    if (preferenceConfirmed == null) preferenceConfirmed = confirmed
     val remote = connection
     val device = local
-    val snapshot = mutable.value.preferences ?: return
-    mutate(preferenceTarget(target),
-        optimistic = { it.copy(preferences = it.preferences?.copy(preferences = preferences), preferencesError = null) },
-        revert = { it.withPreferences(snapshot).copy(preferencesError = PREFERENCES_FAILED) },
-        message = { PREFERENCES_FAILED },
-        ownsControllerJob = true) {
-        val updated = device?.updateProfilePreferences(profile, snapshot.revision, preferences)
-            ?: requireNotNull(remote).updateProfilePreferences(profile, snapshot.revision, preferences)
-        if (ownsProfile(profile, remote, device)) {
-            cancelNextEpisodePreparation()
-            updateState { it.copy(preferences = updated, preferencesError = null) }
+    val optimistic = edit(current.preferences)
+    preferencePending.add(PreferenceWrite(target, edit, message, ownsControllerJob, profile, remote, device))
+    updateState {
+        it.copy(preferences = it.preferences?.copy(preferences = optimistic), preferencesError = null,
+            mutations = it.mutations.starting(target))
+    }
+    ensurePreferenceWorker()
+    return true
+}
+
+private fun ApplicationController.ensurePreferenceWorker() {
+    if (preferenceWorker?.isActive == true) return
+    val task = scope.launch(start = CoroutineStart.LAZY) { runPreferenceWorker() }
+    preferenceWorker = task
+    task.start()
+}
+
+private suspend fun ApplicationController.runPreferenceWorker() {
+    val task = currentCoroutineContext()[Job] ?: return
+    var claimed = false
+    try {
+        while (currentCoroutineContext().isActive && preferencePending.isNotEmpty()) {
+            val first = preferencePending.first()
+            val batch = mutableListOf<PreferenceWrite>()
+            for (write in preferencePending) {
+                if (write.profile != first.profile || write.remote !== first.remote || write.device !== first.device) break
+                batch.add(write)
+            }
+            preferencePending.subList(0, batch.size).clear()
+            batch.forEach { mutationJobs[it.target] = task }
+            if (!claimed && batch.any { it.ownsControllerJob }) { claimed = true; claimOperation(task) }
+            val base = preferenceConfirmed ?: mutable.value.preferences
+            val profile = first.profile
+            if (base == null || profile == null) {
+                batch.forEach { w ->
+                    if (mutationJobs[w.target] === task) mutationJobs.remove(w.target)
+                    updateState { it.copy(mutations = it.mutations.settled(w.target)) }
+                }
+                continue
+            }
+            val desired = batch.fold(base.preferences) { p, w -> w.edit(p) }
+            try {
+                val updated = first.device?.updateProfilePreferences(profile, base.revision, desired)
+                    ?: requireNotNull(first.remote).updateProfilePreferences(profile, base.revision, desired)
+                if (ownsProfile(profile, first.remote, first.device)) {
+                    preferenceConfirmed = updated
+                    cancelNextEpisodePreparation()
+                    batch.forEach { preferenceRetries.remove(it.target); mutationRetries.remove(it.target) }
+                    val remaining = preferencePending.toList()
+                    val display = if (remaining.isEmpty()) updated else
+                        updated.copy(preferences = remaining.fold(updated.preferences) { p, w -> w.edit(p) })
+                    updateState { state ->
+                        var next = state.copy(preferences = display, preferencesError = null)
+                        batch.forEach { w -> next = next.copy(mutations = next.mutations.settled(w.target)) }
+                        next
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (ownsProfile(profile, first.remote, first.device)) {
+                    val confirmed = preferenceConfirmed ?: base
+                    val pending = preferencePending.toList()
+                    val display = pending.fold(confirmed.preferences) { p, w -> w.edit(p) }
+                    updateState { state ->
+                        var next = state.copy(preferences = confirmed.copy(preferences = display))
+                        (batch + pending).forEach { w -> next = next.copy(mutations = next.mutations.settled(w.target)) }
+                        next
+                    }
+                    preferencePending.clear()
+                    mutationJobs.values.remove(task)
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                if (ownsProfile(profile, first.remote, first.device)) {
+                    val confirmed = preferenceConfirmed ?: base
+                    batch.forEach { w -> preferenceRetries[w.target] = PreferenceRetry(w.edit, w.message, w.ownsControllerJob) }
+                    val remaining = preferencePending.toList()
+                    val display = remaining.fold(confirmed.preferences) { p, w -> w.edit(p) }
+                    updateState { state ->
+                        var next = state.copy(preferences = confirmed.copy(preferences = display), preferencesError = batch.first().message)
+                        batch.forEach { w -> next = next.copy(mutations = next.mutations.failed(w.target, w.message)) }
+                        next
+                    }
+                }
+            } finally {
+                batch.forEach { if (mutationJobs[it.target] === task) mutationJobs.remove(it.target) }
+            }
         }
+    } finally {
+        if (preferenceWorker === task) preferenceWorker = null
+        if (currentCoroutineContext().isActive && preferencePending.isNotEmpty()) ensurePreferenceWorker()
     }
 }
 
@@ -75,21 +230,9 @@ fun ApplicationController.rememberTrackChoice(kind: PlaybackTrackKind, language:
         }
     }
     if (updated == current) return
-    val profile = mutable.value.selectedProfile ?: return
-    val remote = connection ?: return
-    val device = local
     val failed = "Could not save this track choice to the profile."
-    mutate(preferenceTarget(if (kind == PlaybackTrackKind.Audio) AUDIO_LANGUAGE_TARGET else SUBTITLE_LANGUAGE_TARGET),
-        optimistic = { it.copy(preferences = it.preferences?.copy(preferences = updated), preferencesError = null) },
-        revert = { it.withPreferences(snapshot).copy(preferencesError = failed) },
-        message = { failed }) {
-        val saved = device?.updateProfilePreferences(profile, snapshot.revision, updated)
-            ?: remote.updateProfilePreferences(profile, snapshot.revision, updated)
-        if (ownsProfile(profile, remote, device)) {
-            cancelNextEpisodePreparation()
-            updateState { it.copy(preferences = saved, preferencesError = null) }
-        }
-    }
+    enqueuePreferenceWrite(preferenceTarget(if (kind == PlaybackTrackKind.Audio) AUDIO_LANGUAGE_TARGET else SUBTITLE_LANGUAGE_TARGET),
+        preferenceChanges(updated, current), failed, ownsControllerJob = false)
 }
 
 internal const val AUDIO_LANGUAGE_TARGET = "Audio language"
@@ -100,19 +243,7 @@ internal const val PLAYER_SETTINGS_TARGET = "Player settings"
 fun ApplicationController.savePlaybackPreferences(preferences: ProfilePreferences) {
     val snapshot = mutable.value.preferences ?: return
     if (preferences == snapshot.preferences) return
-    val profile = mutable.value.selectedProfile ?: return
-    val remote = connection ?: return
-    val device = local
     val failed = "Could not save this subtitle setting to the profile."
-    mutate(preferenceTarget(PLAYER_SETTINGS_TARGET),
-        optimistic = { it.copy(preferences = it.preferences?.copy(preferences = preferences), preferencesError = null) },
-        revert = { it.withPreferences(snapshot).copy(preferencesError = failed) },
-        message = { failed }) {
-        val saved = device?.updateProfilePreferences(profile, snapshot.revision, preferences)
-            ?: remote.updateProfilePreferences(profile, snapshot.revision, preferences)
-        if (ownsProfile(profile, remote, device)) {
-            cancelNextEpisodePreparation()
-            updateState { it.copy(preferences = saved, preferencesError = null) }
-        }
-    }
+    enqueuePreferenceWrite(preferenceTarget(PLAYER_SETTINGS_TARGET),
+        preferenceChanges(preferences, snapshot.preferences), failed, ownsControllerJob = false)
 }

@@ -23,6 +23,18 @@ import org.viptv.app.components.TextButton
 
 internal enum class PhonePreferenceField { Source, Quality, Hdr, SubtitleMode, AudioLanguage, SubtitleLanguage, TextColour, BackgroundColour }
 
+internal val PhonePreferenceField.row: String
+    get() = when (this) {
+        PhonePreferenceField.Source -> "Default source"
+        PhonePreferenceField.Quality -> "Preferred quality"
+        PhonePreferenceField.Hdr -> "HDR and Dolby Vision"
+        PhonePreferenceField.SubtitleMode -> "Subtitles"
+        PhonePreferenceField.AudioLanguage -> "Audio language"
+        PhonePreferenceField.SubtitleLanguage -> "Subtitle language"
+        PhonePreferenceField.TextColour -> "Text colour"
+        PhonePreferenceField.BackgroundColour -> "Background"
+    }
+
 internal fun phonePreferenceTag(value: String): Boolean = value.isEmpty() || value.length <= 32 &&
     value.split('-').let { parts -> parts.first().length in 2..3 && parts.withIndex().all { (i, part) ->
         part.isNotEmpty() && part.length <= 8 && part.all { it in 'A'..'Z' || it in 'a'..'z' || i > 0 && it in '0'..'9' }
@@ -64,8 +76,8 @@ internal fun PhonePreferenceDialog(field: PhonePreferenceField, value: ProfilePr
             it?.toString().orEmpty() to (it?.let { height -> if (height == 2160) "4K" else "${height}p" } ?: "Auto") }
         PhonePreferenceField.Hdr -> hdrPreferenceChoices
         PhonePreferenceField.SubtitleMode -> subtitleModeChoices(value.preferred_audio_language)
-        PhonePreferenceField.AudioLanguage, PhonePreferenceField.SubtitleLanguage -> listOf("", "en", "es", "pt", "fr", "de").map {
-            it to phonePreferenceLanguage(it, field == PhonePreferenceField.AudioLanguage) }
+        PhonePreferenceField.AudioLanguage -> audioLanguageChoices
+        PhonePreferenceField.SubtitleLanguage -> subtitleLanguageChoices
         else -> emptyList()
     }
     val valid = if (language) phonePreferenceTag(entry) else entry.startsWith('#') &&

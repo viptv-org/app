@@ -29,7 +29,7 @@ import org.viptv.app.theme.Palette
 
 private val tvSubtitleColours = listOf("White" to 0xFFFFFFFF, "Yellow" to 0xFFFFE16B, "Blue" to 0xFF7AE0EC, "Green" to 0xFFB5EF98)
 
-internal val tvSubtitleRows = listOf("Audio language", "Subtitles", "Subtitle language", "Subtitle size", "Subtitle background", "Subtitle colour")
+internal val tvSubtitleRows = listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour")
 
 internal fun tvSubtitleColourLabel(value: Long): String = tvSubtitleColours.firstOrNull { it.second == value }?.first ?: "Custom"
 
@@ -48,17 +48,17 @@ internal fun TvSubtitleSettings(prefs: TvSettingsPreferences, scale: Float, init
                     }
                     when (row) {
                         "Audio language" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.audioLanguage, requester = requester, left = sidebar) {
-                            pick(listOf("Original language", "English", "Spanish", "French", "German"), prefs.audioLanguage) { p, v -> p.copy(audioLanguage = v) } }
+                            pick(audioLanguageChoices.map { it.second }, prefs.audioLanguage) { p, v -> p.copy(audioLanguage = v) } }
                         "Subtitles" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = subtitleModeLabel(prefs.subtitleMode, prefs.audioLanguageTag()),
                             requester = requester, left = sidebar) {
                             pick(subtitleModeChoices(prefs.audioLanguageTag()).map { it.second }, subtitleModeLabel(prefs.subtitleMode, prefs.audioLanguageTag())) { p, v -> p.copy(subtitleMode = subtitleModeValue(v)) } }
                         "Subtitle language" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleLanguage, requester = requester, left = sidebar) {
-                            pick(listOf("Default", "English", "Spanish", "Portuguese", "French", "German"), prefs.subtitleLanguage) { p, v -> p.copy(subtitleLanguage = v) } }
-                        "Subtitle size" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleSize, requester = requester, left = sidebar) {
-                            pick(listOf("Small", "Medium", "Large", "Extra large"), prefs.subtitleSize) { p, v -> p.copy(subtitleSize = v) } }
-                        "Subtitle background" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleBackground, requester = requester, left = sidebar) {
+                            pick(subtitleLanguageChoices.map { it.second }, prefs.subtitleLanguage) { p, v -> p.copy(subtitleLanguage = v) } }
+                        "Size" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleSize, requester = requester, left = sidebar) {
+                            pick(subtitleSizeChoices.map { it.second }, prefs.subtitleSize) { p, v -> p.copy(subtitleSize = v) } }
+                        "Background" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleBackground, requester = requester, left = sidebar) {
                             pick(if (actualPreferencesOnly) listOf("None", "Box") else listOf("None", "Shadow", "Box"), prefs.subtitleBackground) { p, v -> p.copy(subtitleBackground = v) } }
-                        "Subtitle colour" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = tvSubtitleColourLabel(prefs.subtitleColor),
+                        "Text colour" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = tvSubtitleColourLabel(prefs.subtitleColor),
                             requester = requester, left = sidebar) {
                             pick(tvSubtitleColours.map { it.first }, tvSubtitleColourLabel(prefs.subtitleColor)) { p, v -> p.copy(subtitleColor = tvSubtitleColours.first { it.first == v }.second) } }
                     }
