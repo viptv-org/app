@@ -79,7 +79,8 @@ private fun DeviceApprovalRoute() {
                 deviceApprovalAppIntent(window.location.origin, initialCode) != null) {
                 { code -> deviceApprovalAppIntent(window.location.origin, code)?.let { window.location.assign(it) } }
             } else null
-            DeviceApprovalPage(compact, controller, initialCode, openApp)
+            val create = remember { window.location.search.removePrefix("?").split("&").any { it == "create=1" } }
+            DeviceApprovalPage(compact, controller, initialCode, openApp, create = create)
         }
     }
 }

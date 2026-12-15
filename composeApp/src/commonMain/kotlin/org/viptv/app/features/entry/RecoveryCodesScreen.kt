@@ -14,12 +14,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.Copy
+import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.Brand
 import org.viptv.app.connection.RecoveryKit
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.Checkbox
+
+internal const val NEW_ACCOUNT_RECOVERY = "You need this code to get back into your account if you forget your password. It's shown only once."
 
 @Composable
 internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String?, proceed: () -> Unit, signIn: () -> Unit,
@@ -31,13 +38,22 @@ internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String
             Brand()
             Text("Save your recovery code", style = MaterialTheme.typography.headlineLarge)
             Text(if (kit?.recovered == true) "Your password is updated and your previous recovery code no longer works. Save the replacement below."
-                else "Your account is created. Keep this code somewhere private so you can recover access if you lose your password.", color = Palette.secondary)
+                else NEW_ACCOUNT_RECOVERY, color = Palette.secondary)
+            val clipboard = LocalClipboardManager.current
+            var copied by remember(kit) { mutableStateOf(false) }
             kit?.codes?.forEach { code ->
                 Surface(color = Palette.surface, shape = MaterialTheme.shapes.medium) {
-                    SelectionContainer { Text(code, Modifier.fillMaxWidth().padding(20.dp), fontFamily = FontFamily.Monospace) }
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SelectionContainer(Modifier.weight(1f)) { Text(code, fontFamily = FontFamily.Monospace) }
+                        TextButton({ clipboard.setText(AnnotatedString(kit.codes.joinToString("\n"))); copied = true }) {
+                            Icon(if (copied) Lucide.Check else Lucide.Copy, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Copy")
+                        }
+                    }
                 }
             }
-            Text("This code is shown only now. VIPTV does not save a copy on this device.", color = Palette.secondary)
+            if (kit?.recovered == true) Text("This code is shown only now. VIPTV does not save a copy on this device.", color = Palette.secondary)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(saved, { saved = it }, enabled = !busy)
                 Text("I saved my recovery code")
@@ -67,7 +83,7 @@ private fun TvRecoveryCodes(kit: RecoveryKit?, busy: Boolean, error: String?, sa
             Text("Save your recovery code", fontSize = (44 * scale).sp, lineHeight = (52 * scale).sp,
                 letterSpacing = (-.88f * scale).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             Text(if (kit?.recovered == true) "Your password is updated and your previous recovery code no longer works. Save the replacement below."
-                else "Your account is created. Keep this code somewhere private so you can recover access if you lose your password.",
+                else NEW_ACCOUNT_RECOVERY,
                 color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp)
             kit?.codes?.forEach { code ->
                 Box(Modifier.fillMaxWidth().background(Palette.surface, androidx.compose.foundation.shape.RoundedCornerShape(14.dp * scale))

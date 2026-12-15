@@ -28,6 +28,8 @@ data class ApplicationState(
     val starting: Boolean = false,
     val startupRetryable: Boolean = false,
     val recoveryKit: RecoveryKit? = null,
+    val profileSetup: ProfileSetup? = null,
+    val registrationEnabled: Boolean = true,
     val screen: Screen = Screen.Connect,
     val navBack: List<BackEntry> = emptyList(),
     val navForward: List<BackEntry> = emptyList(),
