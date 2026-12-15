@@ -105,6 +105,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var chromeTopPx by remember { mutableStateOf(Float.NaN) }
     var position by remember(playbackKey) { mutableStateOf(input?.let { it.positionMillis + it.timelineOffsetMillis } ?: preview?.positionMillis ?: 0) }
     var duration by remember(playbackKey) { mutableStateOf(input?.durationMillis ?: preview?.durationMillis) }
+    val chrome = playerChromePolicy(input, title, duration)
+    val isLive = chrome.live
     var buffered by remember(playbackKey) { mutableStateOf(emptyList<BufferedRange>()) }
     var tracks by remember(playbackKey) { mutableStateOf(PlaybackTracks()) }
     var seekTarget by remember(playbackKey) { mutableStateOf<Long?>(null) }
@@ -121,6 +123,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val pictureInPicture by PictureInPictureWindow.active.collectAsState()
     var visible by remember(if (phone) playbackKey else Unit) { mutableStateOf(true) }
     var interaction by remember { mutableStateOf(0) }
+    val previousChannel = if (isLive && liveSurf != null) ({ liveSurf.step(-1); interaction++; visible = true }) else null
+    val nextChannel = if (isLive && liveSurf != null) ({ liveSurf.step(1); interaction++; visible = true }) else null
     var playbackActive by remember(playbackKey) { mutableStateOf(false) }
     var menuOpen by remember(playbackKey) { mutableStateOf(false) }
     var pointerPressed by remember { mutableStateOf(false) }
@@ -158,11 +162,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val upNext = remember(playbackKey) { UpNextDismissal() }
     var progressed by remember(playbackKey) { mutableStateOf(preview != null) }
     val episodesFocus = remember { FocusRequester() }; val nextFocus = remember { FocusRequester() }
-    val episodes = if (input?.live != true) phonePlaybackEpisodes(title, tvExtras.episodes) else emptyList()
-    val next = tvExtras.nextEpisode.takeIf { input?.live != true }
-    val seriesEpisode = input?.live != true && title?.identity?.episode != null
+    val episodes = if (chrome.showsEpisodes) phonePlaybackEpisodes(title, tvExtras.episodes) else emptyList()
+    val next = tvExtras.nextEpisode.takeIf { chrome.showsNext }
+    val seriesEpisode = chrome.showsEpisodes && title?.identity?.episode != null
     val episodeTitle = phone && seriesEpisode
-    val activeSkip = tvExtras.skips.firstOrNull { position in it.startMillis until it.endMillis }
+    val activeSkip = if (chrome.showsTimeline) tvExtras.skips.firstOrNull { position in it.startMillis until it.endMillis } else null
     val creditsReached = progressed && tvExtras.skips.endCreditsReached(position, tvExtras.skipCredits, duration)
     val upNextDue = upNext.due(ended, creditsReached)
     val creditsStart = tvExtras.skips.endCreditsStart(tvExtras.skipCredits, duration)
@@ -243,7 +247,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         pendingAudio = id; audioError = null; controlError = null; send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, id))
     }
     fun retryAudio() { audioError?.let(::chooseAudio) }
-    fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false) { if (input?.live != true) {
+    fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false) { if (chrome.showsSeek) {
         val target = value.coerceIn(0, duration ?: Long.MAX_VALUE)
         seekTarget = target; seekPending = target; position = target; seekMark = kotlin.time.TimeSource.Monotonic.markNow()
         if (!automatic) { autoSkip.seeked(target); upNext.seeked(target) }
@@ -308,7 +312,6 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val controlsShown = visible && !locked && phonePanel == null && sync == null && startup == null && !(phone && showTracks || stopped)
     val modalOverlayOpen = menuOpen || showTracks || phonePanel != null || sync != null || stopped || startup != null
-    val isLive = input?.live == true || title?.identity?.kind in listOf("channel", "tv") && duration == null
     val displayedLiveChannel = liveSurf?.view?.shown ?: liveChannel
     val displayedLivePrograms = displayedLiveChannel?.let { liveGuides[it.id]?.programs }.orEmpty()
     var liveClockMillis by remember(liveNowMillis) { mutableStateOf(liveNowMillis ?: org.viptv.app.features.live.liveClock().nowMillis) }
@@ -405,7 +408,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             }
             is DesktopPlayerAction.SeekBy -> {
                 if (!modalOverlayOpen && !locked) {
-                    if (input?.live != true) seek(position + action.deltaMillis) else revealControls()
+                    if (chrome.showsSeek) seek(position + action.deltaMillis) else revealControls()
                     true
                 } else false
             }
@@ -523,6 +526,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         revealControls(); true
                     } else false
                 } else if (event.type != KeyEventType.KeyDown) false else when (event.key) {
+                    Key.ChannelUp, Key.PageUp -> if (liveSurf != null && !modalOverlayOpen && !locked) { liveSurf.step(1); interaction++; true } else false
+                    Key.ChannelDown, Key.PageDown -> if (liveSurf != null && !modalOverlayOpen && !locked) { liveSurf.step(-1); interaction++; true } else false
+                    Key.LastChannel -> if (liveSurf != null && !modalOverlayOpen && !locked) { liveSurf.last(); interaction++; true } else false
                     Key.Escape -> {
                         if (phone) latestPhoneBack()
                         else if (sync != null) sync = null
@@ -586,8 +592,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     if (phone) org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player, Modifier.align(Alignment.TopEnd)
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(18.dp))
                     if (phone) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
-                        PhoneTransport(paused, { interaction++; toggle() }, { seek(position + it) }, seekEnabled = !isLive,
-                            buffering = waiting && startup == null)
+                        PhoneTransport(paused, { interaction++; toggle() }, { seek(position + it) }, seekEnabled = chrome.showsSeek,
+                            buffering = waiting && startup == null, previousChannel = previousChannel, nextChannel = nextChannel)
                     }
                     BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().testTag(PlayerChromeTag)
                         .hoverable(bottomControlsHover)
@@ -600,7 +606,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         val gutter = if (!phone && maxWidth < CompactButtonsBelow) 12.dp else 24.dp
                         Column(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp)) {
                             Box(Modifier.onGloballyPositioned { timelineTopPx = it.positionInRoot().y }) {
-                                if (isLive) {
+                                if (!chrome.showsTimeline) {
                                     LivePlayerBanner(
                                         channel = displayedLiveChannel,
                                         last = liveSurf?.view?.last,
@@ -622,7 +628,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                     live = isLive, streams = if (isLive) chooseSources else null)
                             }
                             else PlaybackButtons(paused, { interaction++; toggle() }, { seek(position + it) }, volume,
-                                ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, { showTracks = true }, seekEnabled = !isLive,
+                                ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, { showTracks = true }, seekEnabled = chrome.showsSeek,
                                 streams = chooseSources, streamLabel = tvExtras.sourceLabel,
                                 next = if (seriesEpisode && next != null) playNext else null, nextEnabled = nextEnabled,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
@@ -631,8 +637,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                 menuOpenChanged = { menuOpen = it },
                                 toggleMute = ::toggleMute,
                                 live = isLive,
-                                previousChannel = if (isLive && liveSurf != null) ({ liveSurf.step(-1); interaction++; visible = true }) else null,
-                                nextChannel = if (isLive && liveSurf != null) ({ liveSurf.step(1); interaction++; visible = true }) else null)
+                                previousChannel = previousChannel,
+                                nextChannel = nextChannel)
                         }
                     }
                 }
@@ -665,7 +671,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                             upNext.dismiss(ended = true); phonePanel = null; latestNext?.let { latestPlayEpisode?.invoke(it) }
                         }
                     }
-                    val autoplay = nextEpisodeAutoplays(autoplayNext, title, input?.live == true)
+                    val autoplay = nextEpisodeAutoplays(autoplayNext, title, isLive)
                     if (rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey))
                         StillWatchingPrompt(show, candidate, playCandidate, latestClose, controlInsets)
                     else PhoneNextEpisode(candidate, playCandidate, ::dismissPanel, controlInsets, autoplay, ended, reduceMotion,
