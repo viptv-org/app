@@ -5,14 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -21,11 +19,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -47,7 +43,6 @@ import org.viptv.app.features.live.TvLiveScreen
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
-import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.Choice
@@ -287,13 +282,13 @@ class TvReachFocusUiTest {
         }
     }
 
-    private class Page(content: @Composable () -> Unit) : AutoCloseable {
+    private inner class Page(content: @Composable () -> Unit) : AutoCloseable {
         private var focusManager: FocusManager? = null
         private var frame = 0L
-        private val scene = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(television = true) {
+        private val scene = Surfaces.tv.scene(deterministicImages) {
+            Surfaces.tv.Themed {
                 focusManager = LocalFocusManager.current
-                Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
+                content()
             }
         }.also { s -> repeat(20) { s.render(frame++ * 16_666_667L).close() } }
 
