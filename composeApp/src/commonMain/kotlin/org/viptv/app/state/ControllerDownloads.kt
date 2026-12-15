@@ -111,6 +111,9 @@ fun ApplicationController.downloadNext(series: Card, count: Int, source: SourceC
 fun ApplicationController.downloadSeries(series: Card, source: SourceCandidate? = null) =
     downloadEpisodes(series, source) { episodes -> episodes.filter { (it.identity.episode?.season ?: 1L) != 0L } }
 
+internal fun ApplicationState.downloadedSourceItems(): Map<String, DownloadItem> =
+    downloadedSources.mapNotNull { (source, id) -> downloads.firstOrNull { it.id == id }?.let { source to it } }.toMap()
+
 private fun downloadedSourcesFor(engine: DownloadEngine, state: ApplicationState): Map<String, String> {
     val title = state.sourceTitle ?: return emptyMap()
     val profile = state.selectedProfile ?: return emptyMap()
