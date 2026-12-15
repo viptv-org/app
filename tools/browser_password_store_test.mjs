@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-const source = readFileSync(new URL('../composeApp/src/wasmJsMain/kotlin/org/viptv/app/components/CredentialForm.kt', import.meta.url), 'utf8');
-const body = source.match(/@JsFun\("""(\(id, password\) => \{[\s\S]*?)"""\)\s*private external fun browserStorePassword/)[1];
+const source = readFileSync(new URL('../composeApp/src/wasmJsMain/kotlin/org/viptv/app/components/BrowserFormDom.kt', import.meta.url), 'utf8');
+const body = source.match(/@JsFun\("""(\(id, password\) => \{[\s\S]*?)"""\)\s*internal external fun browserStorePassword/)[1];
 const unhandled = [];
 const rejected = error => unhandled.push(error);
 process.on('unhandledRejection', rejected);

@@ -76,6 +76,12 @@ jobs:
           python3 .ci-integration-design/scripts/validate.py
       - name: Compile Wasm JS main
         run: ./gradlew --max-workers=4 :composeApp:compileKotlinWasmJs
+      - name: Browser credential form tests
+        env:
+          CHROME_BIN: google-chrome
+        run: |
+          node tools/browser_password_store_test.mjs
+          node tools/browser_credential_form_test.mjs
   compile-ios:
     name: compile iOS main and tests
     runs-on: ubuntu-latest

@@ -12,23 +12,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.viewinterop.HtmlElementView
 import kotlinx.browser.document
 import org.w3c.dom.HTMLInputElement
-import org.w3c.dom.HTMLStyleElement
+import org.viptv.app.resources.Res
+import org.viptv.app.theme.Palette
 import kotlin.math.roundToInt
 
-private fun ensureDomTextStyle() {
-    if (document.getElementById("viptv-dom-text-style") != null) return
-    val style = (document.createElement("style") as HTMLStyleElement).apply {
-        id = "viptv-dom-text-style"
-        textContent = ".viptv-dom-text::placeholder { color:#8E8C88; opacity:1; }"
+internal val LocalDomFormId = staticCompositionLocalOf<String?> { null }
+
+private var domTextReady = false
+
+private fun ensureDomText() {
+    if (domTextReady) return
+    domTextReady = true
+    installDomTextStyle()
+    listOf("400", "500", "600", "700").forEach { weight ->
+        registerDomFont("Onest", Res.getUri("font/onest_$weight.ttf"), weight)
     }
-    document.body?.appendChild(style)
 }
 
 private fun Color.css() = "rgba(${(red * 255).roundToInt()},${(green * 255).roundToInt()},${(blue * 255).roundToInt()},$alpha)"
@@ -42,7 +50,8 @@ private fun inputMode(type: KeyboardType): String? = when (type) {
     else -> null
 }
 
-private fun HTMLInputElement.show(spec: DomTextSpec, fontPx: Float) {
+private fun HTMLInputElement.show(spec: DomTextSpec, fontPx: Float, formId: String?) {
+    bindFormInput(this, formId, spec.name, spec.enterKeyHint)
     type = if (spec.secret) "password" else "text"
     setAttribute("autocomplete", spec.autocomplete)
     inputMode(spec.keyboardType)?.let { setAttribute("inputmode", it) } ?: removeAttribute("inputmode")
@@ -50,8 +59,7 @@ private fun HTMLInputElement.show(spec: DomTextSpec, fontPx: Float) {
     placeholder = spec.placeholder.orEmpty()
     disabled = !spec.enabled
     style.opacity = if (spec.enabled) "1" else "0.5"
-    style.color = spec.textColor.css()
-    style.setProperty("caret-color", spec.textColor.css())
+    paintDomInput(this, spec.textColor.css(), spec.fill.takeOrElse { Color.Transparent }.compositeOver(Palette.background).css())
     style.fontSize = "${fontPx}px"
     // Never reset the native caret or composition when mirroring its own input event.
     if (value != spec.value) value = spec.value
@@ -61,6 +69,7 @@ internal object BrowserDomTextHost : DomTextHost {
     @Composable
     override fun Field(spec: DomTextSpec, modifier: Modifier, decoration: @Composable (input: @Composable (Modifier) -> Unit) -> Unit) {
         val latest by rememberUpdatedState(spec)
+        val formId = LocalDomFormId.current
         val density = LocalDensity.current
         val fontPx = with(density) { spec.fontSize.toDp().value }
         val lineHeight = with(density) { (spec.fontSize.toDp() * 1.5f) }
@@ -74,14 +83,14 @@ internal object BrowserDomTextHost : DomTextHost {
         Box(modifier.focusable(interactionSource = composeFocus)) {
             decoration { inputModifier ->
                 HtmlElementView(factory = {
-                    ensureDomTextStyle()
+                    ensureDomText()
                     (document.createElement("input") as HTMLInputElement).apply {
                         className = "viptv-dom-text"
                         setAttribute("autocapitalize", "off")
                         setAttribute("autocorrect", "off")
                         setAttribute("spellcheck", "false")
                         style.cssText = "box-sizing:border-box;width:100%;height:100%;margin:0;padding:0;border:none;outline:none;" +
-                            "background:transparent;font-family:Onest,sans-serif;"
+                            "background:transparent;"
                         oninput = { latest.onValueChange(value); null }
                         onkeydown = { event ->
                             val enter = latest.onEnter
@@ -104,7 +113,7 @@ internal object BrowserDomTextHost : DomTextHost {
                         }
                     }.also { inputElement = it }
                 }, modifier = inputModifier.nativeFormSlot(lineHeight), update = { input ->
-                    input.show(spec, fontPx)
+                    input.show(spec, fontPx, formId)
                 }, onRelease = { input ->
                     input.oninput = null; input.onkeydown = null; input.onfocus = null; input.onblur = null
                     if (inputElement == input) inputElement = null
