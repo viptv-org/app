@@ -15,10 +15,14 @@ import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
+internal fun Card.hasTvMediaMetadata(includeRating: Boolean, subtitleParts: List<String>? = null): Boolean =
+    (subtitleParts ?: metadataParts(includeRating = includeRating)).isNotEmpty() || presentationBadges().isNotEmpty()
+
 @Composable
 internal fun TvMediaMetadata(card: Card, scale: Float, lineHeight: Float = 30f, subtitleParts: List<String>? = null) {
     val parts = subtitleParts ?: card.metadataParts(includeRating = LocalShowRatings.current)
     val badges = card.presentationBadges()
+    if (parts.isEmpty() && badges.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
         if (parts.isNotEmpty()) {
             val fixedLines = LocalTextStyle.current.copy(lineHeightStyle = LineHeightStyle(

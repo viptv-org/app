@@ -64,6 +64,7 @@ internal fun PopoverMenu(
     scale: Float = 1f,
     width: Dp? = null,
     television: Boolean = false,
+    beside: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val motion = rememberEnterLeaveMotion(expanded,
@@ -76,7 +77,7 @@ internal fun PopoverMenu(
     val washBrush = wash?.let { with(density) { Brush.verticalGradient(listOf(it.copy(alpha = .24f), Color.Transparent), endY = (88 * scale).dp.toPx()) } }
     // A closing menu keeps drawing its exit but must not hold the keyboard: the control it opened from owns the next Back.
     InputPopup(onDismissRequest = onDismissRequest,
-        popupPositionProvider = remember(density) { PopoverMenuPosition(density) },
+        popupPositionProvider = remember(density, beside) { PopoverMenuPosition(density, beside) },
         properties = PopupProperties(focusable = expanded)) {
         CompositionLocalProvider(LocalMenuMetrics provides metrics) {
         val menuFocus = LocalFocusManager.current
@@ -109,11 +110,16 @@ internal fun PopoverMenu(
     }
 }
 
-private class PopoverMenuPosition(private val density: Density) : PopupPositionProvider {
+private class PopoverMenuPosition(private val density: Density, private val beside: Boolean) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection,
         popupContentSize: IntSize): IntOffset {
         val offset = with(density) { 6.dp.roundToPx() }
         val margin = with(density) { 4.dp.roundToPx() }
+        if (beside) {
+            val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.right + offset else anchorBounds.left - offset - popupContentSize.width
+            val y = (anchorBounds.bottom - popupContentSize.height).coerceIn(margin, maxOf(margin, windowSize.height - margin - popupContentSize.height))
+            return IntOffset(x.coerceIn(margin, maxOf(margin, windowSize.width - margin - popupContentSize.width)), y)
+        }
         val toBottom = anchorBounds.bottom + offset
         val toTop = anchorBounds.top - offset - popupContentSize.height
         val y = sequenceOf(toBottom, toTop).firstOrNull { it >= margin && it + popupContentSize.height <= windowSize.height - margin }

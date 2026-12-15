@@ -66,6 +66,7 @@ internal data class DetailHeroActionModel(
     val saveLabel: String,
     val savePending: Boolean,
     val sourcePreview: DetailSourcePreview?,
+    val directPlay: Boolean = false,
 )
 
 internal fun detailHeroActionModel(
@@ -82,12 +83,13 @@ internal fun detailHeroActionModel(
     val resume = resumeEpisode ?: card.takeIf(::resuming)
     val partway = resuming(resume)
     val playTarget = resume ?: card
+    val directPlay = card.direct_play || playTarget.direct_play
     val progress = if (partway) resume?.progress?.toFloat()?.coerceIn(0f, 1f) else null
     val remaining = remainingOverride ?: if (partway) remainingMinutesLabel(playTarget) else null
     val restart = if (canRestart) restartTarget(card, resumeEpisode) else null
     return DetailHeroActionModel(
         title = card,
-        playTarget = playTarget,
+        playTarget = if (directPlay && !playTarget.direct_play) playTarget.copy(direct_play = true) else playTarget,
         playLabel = playLabelOverride ?: heroPlayLabel(resume),
         remainingLabel = remaining,
         resumeProgress = progress,
@@ -96,7 +98,8 @@ internal fun detailHeroActionModel(
         saved = saved,
         saveLabel = saveActionLabel(saved),
         savePending = savePending,
-        sourcePreview = sourcePreview,
+        sourcePreview = if (directPlay) null else sourcePreview,
+        directPlay = directPlay,
     )
 }
 

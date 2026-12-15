@@ -1,5 +1,6 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.layout.*
@@ -121,7 +122,8 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
                     }
                 }
             }
-            if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
+            if (pageState == ListPageState.Loading) item(key = "busy") { ListRowSkeleton(artwork = if (phone) 136.dp else 160.dp) }
+            else if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
             if (pageState == ListPageState.Failed) item(key = "error") { HistoryFailure(error.orEmpty(), retry) }
             if (localMode) item(key = "server") { Text("Progress corrections need a server.", color = Palette.secondary) }
             if (pageState == ListPageState.Empty) item(key = "empty") { Text("Nothing watched yet.", color = Palette.secondary) }

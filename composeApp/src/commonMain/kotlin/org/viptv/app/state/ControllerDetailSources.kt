@@ -22,8 +22,16 @@ internal const val DETAIL_SOURCE_PREVIEW_TIMEOUT_MILLIS = 180_000L
 internal val DETAIL_SOURCE_PREVIEW_SCREENS = setOf(Screen.Details, Screen.Sources, Screen.Player)
 
 fun ApplicationController.previewDetailSources(card: Card) {
+    if (card.direct_play || mutable.value.detail?.item?.direct_play == true) {
+        cancelDetailSourcePreview()
+        return
+    }
     val profile = mutable.value.selectedProfile ?: return
     val target = resolveSourcePreviewTarget(card) ?: return
+    if (target.direct_play) {
+        cancelDetailSourcePreview()
+        return
+    }
     val key = detailSourcePreviewKey(target, profile)
     if (sourcePreviewSession?.key == key) return
     val state = mutable.value

@@ -54,17 +54,22 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
     }
 
     override fun chooseSource(target: CastTarget) {
-        app.cast.collapse()
+        app.cast.expand()
         val channel = target.channelId
-        if (channel != null && app.mutable.value.liveChannel(channel) != null) app.playLive(channel)
-        else app.chooseSource(target.card)
+        if (channel != null) app.chooseLiveSources(channel, forCast = true, fallbackCard = target.card)
+        else app.chooseSource(target.card, startPlayback = false, forCast = true)
     }
 
     override fun playHere(target: CastTarget, positionMillis: Long?) {
         app.castBypass = true
+        app.castFrom = null
         val source = target.source
-        if (source == null) { target.channelId?.let(app::playLive) ?: app.playTitle(target.card); return }
-        app.updateState { it.copy(sourceTitle = target.card, sources = listOf(source), sourceReturnScreen = it.screen.castReturn(it)) }
+        if (source == null) {
+            app.updateState { it.copy(sourcesForCast = false) }
+            target.channelId?.let(app::playLive) ?: app.playTitle(target.card)
+            return
+        }
+        app.updateState { it.copy(sourceTitle = target.card, sources = listOf(source), sourcesForCast = false, sourceReturnScreen = it.screen.castReturn(it)) }
         app.openSource(source, forceGateway = false, positionMillis = positionMillis)
     }
 
@@ -78,6 +83,11 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
 
     override fun connected() = app.castFromPlayer()
 
+    override fun ended() {
+        app.castFrom = null
+        if (app.mutable.value.sourcesForCast && app.mutable.value.screen == Screen.Sources) app.backSources()
+    }
+
     override fun refusal(error: Exception): String? {
         val failure = error as? RemoteFailure ?: return null
         if (failure.status !in 400..499 || failure.sessionExpired) return null
@@ -85,7 +95,7 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
     }
 }
 
-private fun Screen.castReturn(state: ApplicationState): Screen =
+internal fun Screen.castReturn(state: ApplicationState): Screen =
     if (this == Screen.Sources || this == Screen.Player) state.sourceReturnScreen.takeUnless { it == Screen.Player || it == Screen.Sources } ?: Screen.Home else this
 
 internal fun ApplicationController.allowCast(allowed: Boolean) {
@@ -113,28 +123,50 @@ internal fun ApplicationController.castFromPlayer() {
 internal fun ApplicationController.castInstead(source: SourceCandidate, positionMillis: Long?): Boolean {
     val state = mutable.value
     if (castBypass) { castBypass = false; return false }
-    if (!cast.state.value.connected || state.playback != null) return false
+    val connected = cast.state.value.connected
+    if (state.sourcesForCast && !connected) {
+        backSources()
+        return true
+    }
+    val castSwitching = state.sourcesForCast || (castFrom != null && state.playback === castFrom)
+    if (!connected || (state.playback != null && !castSwitching)) return false
     val card = state.sourceTitle ?: return false
     val target = castTarget(card, source)
-    if (!cast.cast(target, positionMillis, if (target.live) liveCastChannels() else emptyList())) return false
+    val previous = cast.state.value.session
+    val resumeAt = positionMillis ?: previous?.takeIf { !target.live && it.target.sameMedia(target) }?.positionMillis
+    val channels = if (target.live) liveCastChannels() else emptyList()
+    val staleLocal = state.playback != null
+    castFrom = null
+    if (staleLocal) closePlayer()
+    if (!cast.cast(target, resumeAt, channels)) return false
     clearBestMatchSession()
-    updateState { it.copy(screen = it.screen.castReturn(it), openingSource = null, findingSources = false, pendingAction = null) }
+    updateState { it.copy(screen = it.screen.castReturn(it), playingSource = source, openingSource = null, findingSources = false, pendingAction = null, sourcesForCast = false) }
     return true
 }
 
 private fun ApplicationController.castTarget(card: Card, source: SourceCandidate): CastTarget {
-    val channel = livePlaybackChannel?.takeIf { id -> mutable.value.livePage?.channels?.any { it.id == id && it.card.identity.id == card.identity.id } == true }
-        ?: mutable.value.livePage?.channels?.firstOrNull { it.card.identity.id == card.identity.id && it.card.provider_id == card.provider_id }?.id
-    return if (channel != null) liveCastTarget(channel, card, source) else CastTarget(card, source)
+    val existing = cast.state.value.session?.target?.takeIf { it.channelId != null && it.card.identity.id == card.identity.id }
+    val channel = livePlaybackChannel?.takeIf { id ->
+        existing?.channelId == id || mutable.value.livePage?.channels?.any { it.id == id && it.card.identity.id == card.identity.id } == true
+    } ?: mutable.value.livePage?.channels?.firstOrNull { it.card.identity.id == card.identity.id && it.card.provider_id == card.provider_id }?.id
+        ?: existing?.channelId
+    return if (channel != null) liveCastTarget(channel, card, source, number = existing?.number, fallbackProgramme = existing?.programme)
+    else CastTarget(card, source)
 }
 
-private fun ApplicationController.liveCastTarget(channel: String, card: Card, source: SourceCandidate? = null): CastTarget {
+private fun ApplicationController.liveCastTarget(
+    channel: String,
+    card: Card,
+    source: SourceCandidate? = null,
+    number: String? = null,
+    fallbackProgramme: CastProgramme? = null,
+): CastTarget {
     val clock = liveClock()
     val programme = mutable.value.liveGuides[channel]?.programs?.firstOrNull { clock.nowMillis in it.start_millis until it.end_millis }?.let {
         CastProgramme(it.title, "${liveTimeAt(it.start_millis, true)}–${liveTimeAt(it.end_millis, true)}",
             ((clock.nowMillis - it.start_millis).toFloat() / (it.end_millis - it.start_millis).coerceAtLeast(1)).coerceIn(0f, 1f))
-    }
-    return CastTarget(card, source, channelId = channel, programme = programme)
+    } ?: fallbackProgramme
+    return CastTarget(card, source, channelId = channel, number = number, programme = programme)
 }
 
 internal fun ApplicationController.liveCastChannels(): List<CastTarget> =

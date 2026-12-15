@@ -2,6 +2,7 @@ package org.viptv.app
 
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
+import org.viptv.app.features.sources.rowMenu
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
@@ -19,6 +20,7 @@ class PlayerSourcePickerTest {
     private class Device(fixture: LocalSetupFixture, private val rows: List<SourceCandidate>, private val feeds: List<SourceCandidate>) : LocalConnection by fixture.local {
         @Volatile var discoveries = 0
         @Volatile var liveReads = 0
+        @Volatile var opens = 0
         override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
             discoveries++
             publish(SourcesOutcome(rows))
@@ -30,6 +32,7 @@ class PlayerSourcePickerTest {
         }
         override suspend fun liveSources(profile: String, channel: String): List<SourceCandidate> { liveReads++; return feeds }
         override suspend fun openSource(id: String): PlaybackInput {
+            opens++
             if (id == "broken") throw LocalFailure("This source is offline.")
             return PlaybackInput("open-$id", "https://media.example/$id.mp4", profileId = "owner", live = id.startsWith("feed"))
         }
@@ -94,6 +97,37 @@ class PlayerSourcePickerTest {
         val recovered = c.playing()
         assertEquals("plain", recovered.playingSource?.id)
         assertNull(recovered.playbackFailure)
+    }
+
+    @Test fun configuringAnAddonFromThePlayerPickerKeepsPlaybackAndReturnsToThePicker() = flow { c, device ->
+        c.playTitle(movie)
+        val playing = c.playing()
+        assertEquals("best", playing.playingSource?.id)
+        c.chooseAnotherSource()
+        assertTrue(c.state.value.playerSources)
+        val menu = c.state.value.playingSource!!.rowMenu(emptyList(), c::configureSource) {}
+        val configure = assertNotNull(menu.configure, "the playing source's add-on offers Configure")
+        configure()
+        val settings = c.state.value
+        assertEquals(Screen.Settings, settings.screen, "Configure opens Settings")
+        assertTrue(settings.settingsReturnsToPlayer, "Configure stays in the in-player Settings visit")
+        assertEquals("Add-ons", settings.settingsEntrySection)
+        assertEquals("addon:best", settings.settingsAddonTarget, "the Add-ons page opens on the row's add-on")
+        assertTrue(settings.playerSources, "the picker stays open behind Configure")
+        assertSame(playing.playback, settings.playback, "playback stays behind Configure")
+        assertTrue(settings.paused, "the in-player visit pauses playback behind it")
+        c.navigateBack()
+        val back = c.state.value
+        assertEquals(Screen.Player, back.screen, "Back returns to the player")
+        assertTrue(back.playerSources, "the in-player source picker is restored")
+        assertSame(playing.playback, back.playback, "playback is not stopped or reopened")
+        assertFalse(back.settingsReturnsToPlayer)
+        assertNull(back.settingsAddonTarget)
+        assertEquals(1, device.opens, "Configure never opened a new stream")
+        c.closePlayerSources()
+        assertFalse(c.state.value.playerSources)
+        assertSame(playing.playback, c.state.value.playback)
+        assertEquals(Screen.Player, c.state.value.screen)
     }
 
     @Test fun aPlayerWithoutListedSourcesDiscoversThemInsideThePicker() = flow { c, device ->
