@@ -100,14 +100,18 @@ open class RemoteConnection(
         private set
     internal var integrationManagementEnabled: Boolean? = null
         private set
+    internal var ownAccountManagementEnabled: Boolean? = null
+        private set
     internal var accountAccessEpoch = 0L
         private set
     internal val accountDashboardUrl: String get() = origin + "/"
 
-    internal fun recordAccountAccess(manageAccount: Boolean?, role: String, manageIntegrations: Boolean? = null, identityRead: Boolean = true) {
+    internal fun recordAccountAccess(manageAccount: Boolean?, role: String, manageIntegrations: Boolean? = null, identityRead: Boolean = true,
+        manageOwnAccount: Boolean? = null) {
         if (identityRead) accountAccessRead = true
         manageAccount?.let { accountManagementEnabled = it }
         integrationManagementEnabled = manageIntegrations
+        ownAccountManagementEnabled = manageOwnAccount
         accountRole = role
         accountOwner = role == "owner"
     }
@@ -262,8 +266,9 @@ open class RemoteConnection(
             if (accessEpoch == accountAccessEpoch) {
                 if (capabilities != null) recordAccountAccess(capabilities["manage_account"]?.jsonPrimitive?.booleanOrNull,
                     identity["role"]?.jsonPrimitive?.contentOrNull ?: "unknown",
-                    capabilities["manage_integrations"]?.jsonPrimitive?.booleanOrNull, identityRead = false)
-                else integrationManagementEnabled = null
+                    capabilities["manage_integrations"]?.jsonPrimitive?.booleanOrNull, identityRead = false,
+                    manageOwnAccount = capabilities["manage_own_account"]?.jsonPrimitive?.booleanOrNull)
+                else { integrationManagementEnabled = null; ownAccountManagementEnabled = null }
             }
             val profiles = identity["profiles"]?.jsonArray.orEmpty().map {
                 val p = it.jsonObject

@@ -14,7 +14,7 @@ fun ApplicationController.refreshAccountAccess() {
     fun unavailable() {
         if (connection === remote && accountIdentityRequest == request && remote.accountAccessEpoch == accessEpoch &&
             mutable.value.selectedProfile == profile) updateState { next ->
-            next.copy(manageIntegrations = false, accountAccess = AccountAccess(next.accountRole, next.manageAccount, false)) }
+            next.copy(manageIntegrations = false, accountAccess = AccountAccess(next.accountRole, next.manageAccount, false, next.manageOwnAccount)) }
     }
     scope.launch {
         try { loadAccountIdentity(request) }
@@ -32,8 +32,9 @@ private suspend fun ApplicationController.loadAccountIdentity(request: Long = ++
     if (connection === remote && accountIdentityRequest == request && remote.accountAccessEpoch == accessEpoch &&
         mutable.value.selectedProfile == profile) updateState { next -> next.copy(accountIdentity = identity,
         manageAccount = remote.accountManagementEnabled, manageIntegrations = remote.integrationManagementEnabled,
-        accountOwner = remote.accountOwner, accountRole = remote.accountRole,
-        accountAccess = AccountAccess(remote.accountRole, remote.accountManagementEnabled, remote.integrationManagementEnabled)) }
+        manageOwnAccount = remote.ownAccountManagementEnabled, accountOwner = remote.accountOwner, accountRole = remote.accountRole,
+        accountAccess = AccountAccess(remote.accountRole, remote.accountManagementEnabled, remote.integrationManagementEnabled,
+            remote.ownAccountManagementEnabled)) }
 }
 
 fun ApplicationController.refreshAccounts() = run { loadAccountIdentity() }

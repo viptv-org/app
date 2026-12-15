@@ -28,7 +28,7 @@ import org.viptv.app.state.signOutDeviceTarget
 @Composable
 internal fun AccountDevicesScreen(snapshot: AccountDevices?, busy: Boolean, error: String?, load: () -> Unit,
     signOut: (String) -> Unit, signOutAll: () -> Unit, compact: Boolean = false, back: (() -> Unit)? = null,
-    canSignOut: Boolean = true, retryable: Boolean = true) {
+    canSignOut: Boolean = true, readOnlyNote: String? = null, retryable: Boolean = true) {
     var removing by remember { mutableStateOf<AccountDevice?>(null) }
     var removingAll by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { load() }
@@ -51,6 +51,9 @@ internal fun AccountDevicesScreen(snapshot: AccountDevices?, busy: Boolean, erro
                 }
                 Text("Everywhere ${snapshot?.account?.name?.let { "${it}’s account" } ?: "your account"} is signed in. Signing a device out doesn’t delete anything from the account.",
                     fontSize = 14.sp, lineHeight = 20.sp, color = Palette.secondary)
+                if (error == null && snapshot != null) settingsGateMessage(canSignOut, readOnlyNote, null)?.let {
+                    Text(it.text, fontSize = 14.sp, lineHeight = 20.sp, color = Palette.secondary)
+                }
             }
             Spacer(Modifier.height(14.dp))
         }

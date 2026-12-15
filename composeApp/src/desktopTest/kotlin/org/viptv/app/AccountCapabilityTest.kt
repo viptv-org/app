@@ -338,12 +338,24 @@ class AccountCapabilityTest {
         } finally { remote.close() }
     }
 
-    @Test fun aPairedTelevisionSessionCannotDispatchADeviceSignOut(): Unit = runBlocking {
-        Server("""{"manage_account":false}""", "owner", "device", browser = false).use { server ->
+    @Test fun aMemberDeviceSignOutReachesTheServerWhichDecides(): Unit = runBlocking {
+        Server("""{"manage_account":false,"manage_own_account":true}""", "member", "member", browser = false).use { server ->
             server.remote.accountIdentity()
             assertFalse(server.remote.accountManagementEnabled)
-            assertFailsWith<IllegalStateException> { server.remote.signOutAllDevices() }
-            Unit
+            server.remote.signOutDevice("other-family")
+            server.remote.signOutAllDevices()
+            assertEquals(2, server.paths.count { it.startsWith("/api/account/devices") })
+        }
+    }
+
+    @Test fun aMemberWithTheOwnAccountCapabilitySignsOutItsOwnDevices() {
+        Host("""{"manage_account":false,"manage_own_account":true}""", accountRole = "member", sessionRole = "member").use { ui ->
+            ui.render()
+            ui.waitFor { ui.controller.state.value.manageOwnAccount == true }
+            ui.click("Devices & sessions")
+            ui.waitFor { ui.shows("Living room TV") }
+            assertTrue(ui.shows("Sign out"), "a member signs its own devices out")
+            assertTrue(ui.shows("Sign out of all devices"))
         }
     }
 }

@@ -428,7 +428,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         profiles = value.profiles, profileManagement = value.profileManagement, selectedProfile = value.selected, home = value.home,
         localMode = local != null, sessionNotice = connection?.persistenceWarning,
         manageAccount = connection?.accountManagementEnabled == true, accountOwner = connection?.accountOwner == true,
-        manageIntegrations = connection?.integrationManagementEnabled,
+        manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementEnabled,
         accountRole = connection?.accountRole ?: "member",
         plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences)
     if (switchesProfile) value.selected?.let { startBrowsingConfiguration(it) }
@@ -445,7 +445,8 @@ internal fun ApplicationController.refreshSnapshot(value: Bootstrap, busy: Boole
         profileManagement = value.profileManagement ?: next.profileManagement,
         selectedProfile = value.selected ?: next.selectedProfile, home = value.home,
         preferences = value.preferences ?: next.preferences, policyRefreshNeeded = false,
-        manageIntegrations = connection?.integrationManagementEnabled, accountAccess = null) }
+        manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementEnabled,
+        accountAccess = null) }
     adoptSnapshot(value)
     val profile = mutable.value.selectedProfile
     if (refreshDiscovery && profile != null && mutable.value.discoveryMediaTypes == null) startDiscoveryMediaTypesRefresh(profile)

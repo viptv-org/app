@@ -22,11 +22,9 @@ internal suspend fun RemoteConnection.accountDevices(): AccountDevices {
     }
 }
 internal suspend fun RemoteConnection.signOutDevice(id: String) {
-    check(accountManagementEnabled) { "Manage devices through the server web dashboard." }
     require(id.isNotBlank() && id.length <= 128)
     call("/api/account/devices/${id.encodeURLPathPart()}", HttpMethod.Delete)
 }
 internal suspend fun RemoteConnection.signOutAllDevices() {
-    check(accountManagementEnabled) { "Manage devices through the server web dashboard." }
     call("/api/account/devices", HttpMethod.Delete)
 }
