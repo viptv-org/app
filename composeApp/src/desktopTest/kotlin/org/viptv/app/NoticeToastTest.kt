@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.delay
 import org.jetbrains.skia.Bitmap
 import org.viptv.app.cast.CastNoticeToast
 import org.viptv.app.components.*
@@ -37,6 +36,8 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.junit.Rule
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 class NoticeToastTest {
     @get:Rule val uiThread = UiThreadRule()
@@ -119,7 +120,8 @@ class NoticeToastTest {
         }
         try {
             val frame = frames(shown, 20)
-            Thread.sleep(800)
+            val held = TimeSource.Monotonic.markNow() + 800.milliseconds
+            while (!held.hasPassedNow()) { shown.render((frame - 1) * 16_666_667L).close(); Thread.yield() }
             assertEquals(0, dismissed, "the toast counts the scene's frames, not the wall clock")
             shown.renderUntil(from = frame, what = "the notice's own clock to run out") { dismissed == 1 }
             assertEquals(1, dismissed, "the toast dismisses itself once its clock is up")

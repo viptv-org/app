@@ -21,6 +21,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.components.IconButton
 import org.viptv.app.components.TextButton
 import org.viptv.app.state.MutationKind
 import org.viptv.app.state.MutationTarget
@@ -29,11 +30,13 @@ import org.viptv.app.components.requestFocusWhenPlaced
 
 internal const val ADDON_TARGET_ROW_TAG = "addon-target-row"
 
+internal class AddonRowReorder(val up: (() -> Unit)?, val down: (() -> Unit)?)
+
 @Composable
 internal fun AddonSettingsRow(addon: IntegrationConnection, enabled: Boolean, busy: Boolean, manageable: Boolean,
     toggle: (Boolean) -> Unit, remove: () -> Unit, logo: String? = null, highlighted: Boolean = false,
     focusRequester: FocusRequester? = null, configurable: Boolean = false, reconfigure: () -> Unit = {},
-    profileChangesAvailable: Boolean = manageable, compact: Boolean = false) {
+    profileChangesAvailable: Boolean = manageable, compact: Boolean = false, reorder: AddonRowReorder? = null) {
     val pending = LocalPendingMutation.current.isPending(MutationTarget(MutationKind.Addon, addon.id))
     val shape = RoundedCornerShape(14.dp)
     val actions: @Composable RowScope.() -> Unit = {
@@ -54,13 +57,22 @@ internal fun AddonSettingsRow(addon: IntegrationConnection, enabled: Boolean, bu
                     Text(if (!addon.enabled) "Disabled for this account" else addon.providesSummary(), fontSize = 13.sp,
                         color = Palette.secondary)
                 }
+                if (reorder != null) {
+                    IconButton(onClick = { reorder.up?.invoke() }, enabled = reorder.up != null) {
+                        Icon(Lucide.ChevronUp, "Move ${addon.name} up", Modifier.size(22.dp))
+                    }
+                    IconButton(onClick = { reorder.down?.invoke() }, enabled = reorder.down != null) {
+                        Icon(Lucide.ChevronDown, "Move ${addon.name} down", Modifier.size(22.dp))
+                    }
+                    return@Row
+                }
                 if (!compact) actions()
                 if (profileChangesAvailable) Switch(enabled, toggle, colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Palette.background),
                     enabled = !busy && !pending && addon.enabled && addon.capabilities.isNotEmpty(),
                     modifier = (if (focusRequester == null) Modifier else focusRequester.requestFocusWhenPlaced())
                         .semantics { contentDescription = "Enable ${addon.name} for this profile" })
             }
-            if (compact && hasActions) {
+            if (compact && hasActions && reorder == null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     actions()
                 }

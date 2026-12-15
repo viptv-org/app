@@ -78,9 +78,7 @@ class MergedDiscoverCursorTest {
             """{"metas":[""" + (from until until).joinToString(",") { """{"id":"$prefix$it","type":"movie","name":"$prefix$it"}""" } + "]}"
     }
 
-    private suspend fun await(what: String, predicate: () -> Boolean) {
-        withTimeout(10_000) { while (!predicate()) delay(10) }
-    }
+    private suspend fun await(what: String, predicate: () -> Boolean) = awaitState(what = what, condition = predicate)
 
     @Test fun aMergedDiscoverForwardsItsOpaqueCursorSoEveryCatalogIsPagedOnce() = runBlocking<Unit> {
         Fixture().use { fixture ->

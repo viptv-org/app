@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -71,7 +70,7 @@ class HeroKindLineTest {
 
     @Test fun thePreviewDetailPageNamesTheKindOnce() = onEdt {
         Details(390, 844, PreviewData.detail).use { page ->
-            page.settle()
+            page.settle("the preview hero line") { page.texts().any { it.startsWith("Movie · ") } }
             assertEquals("Movie · 2026 · Action, Adventure · 1h 40m", page.texts().firstOrNull { it.startsWith("Movie · ") },
                 "the preview hero line: ${page.texts()}")
             assertTrue(page.texts().none { it.contains("Movie · Movie") }, "the kind is named once: ${page.texts()}")
@@ -88,14 +87,14 @@ class HeroKindLineTest {
         val bare = movie.copy(identity = movie.identity.copy(kind = ""), metadata = null, subtitle = null)
         assertEquals(emptyList(), bare.heroMetadataParts())
         Details(390, 844, DetailSnapshot(bare, episodes = emptyList())).use { page ->
-            page.settle()
+            page.settle("the bare title") { page.texts().any { it.contains(bare.title) } }
             assertTrue(page.texts().none { it.contains(" · ") }, "no metadata line at all: ${page.texts()}")
         }
     }
 
     @Test fun thePhoneHeroLineOpensWithTheKind() = onEdt {
         for (width in listOf(390, 360)) for (card in titles) Details(width, 844, DetailSnapshot(card, episodes = emptyList())).use { page ->
-            page.settle()
+            page.settle("the ${card.title} hero line") { page.texts().any { it.startsWith("${card.kindLabel()} · ") } }
             assertTrue(page.texts().any { it.startsWith("${card.kindLabel()} · ") },
                 "${card.title} at ${width}dp opens its hero line with ${card.kindLabel()}: ${page.texts()}")
         }
@@ -103,7 +102,7 @@ class HeroKindLineTest {
 
     @Test fun thePhoneHeroLineKeepsTheRestOfTheMetadataAfterTheKind() = onEdt {
         Details(390, 844, DetailSnapshot(movie, episodes = emptyList())).use { page ->
-            page.settle()
+            page.settle("the movie hero line") { page.texts().any { it.startsWith("Movie · ") } }
             assertTrue(page.texts().contains("Movie · 2026 · 2h 25m · Action / Adventure · ★ 8.0"),
                 "the whole hero line: ${page.texts()}")
         }
@@ -111,7 +110,7 @@ class HeroKindLineTest {
 
     @Test fun theTabletHeroLineOpensWithTheKind() = onEdt {
         for (card in titles) Details(1280, 800, DetailSnapshot(card, episodes = emptyList()), tablet = true).use { page ->
-            page.settle()
+            page.settle("the ${card.title} tablet hero line") { page.texts().any { it.startsWith("${card.kindLabel()} · ") } }
             assertTrue(page.texts().any { it.startsWith("${card.kindLabel()} · ") },
                 "${card.title} opens the tablet hero line with ${card.kindLabel()}: ${page.texts()}")
         }
@@ -119,7 +118,7 @@ class HeroKindLineTest {
 
     @Test fun theDesktopHeroKeepsItsOwnKindLabel() = onEdt {
         for (card in titles) Details(1280, 800, DetailSnapshot(card, episodes = emptyList())).use { page ->
-            page.settle()
+            page.settle("the ${card.title} desktop kind label") { page.texts().contains(card.kindLabel()) }
             assertTrue(page.texts().contains(card.kindLabel()),
                 "${card.title} names its kind on desktop: ${page.texts()}")
         }
@@ -137,7 +136,9 @@ class HeroKindLineTest {
         } }
         private var frame = 0L
         suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
-        suspend fun settle() { frames(); delay(200); frames() }
+        suspend fun settle(what: String, condition: () -> Boolean) {
+            frames(); frame = scene.awaitRender(from = frame, what = what, condition = condition)
+        }
         fun texts() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
             .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
         override fun close() = scene.close()

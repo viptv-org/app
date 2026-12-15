@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.pausePlayback
@@ -71,7 +72,7 @@ object AndroidPictureInPicture {
         value.listening = true
         attached = value
         PictureInPictureWindow.set(activity.isInPictureInPictureMode)
-        value.scope.launch { PictureInPictureWindow.next.collect { refresh() } }
+        value.scope.launch { combine(PictureInPictureWindow.next, PictureInPictureWindow.upNext) { _, _ -> }.collect { refresh() } }
     }
 
     fun detach() {
@@ -159,11 +160,14 @@ object AndroidPictureInPicture {
         return clampPipAspectRatio(size.width, size.height)
     }
 
+    internal fun windowActions(activity: Activity, seekable: Boolean): List<PictureInPictureAction> = pictureInPictureActions(seekable,
+        next = PictureInPictureWindow.next.value != null, upNext = PictureInPictureWindow.upNext.value,
+        room = runCatching { activity.maxNumPictureInPictureActions }.getOrDefault(DEFAULT_ACTION_ROOM))
+
     private fun actions(value: Attached): List<RemoteAction> {
         val context = value.activity
         val playing = value.session?.player?.playWhenReady == true
-        val room = runCatching { context.maxNumPictureInPictureActions }.getOrDefault(DEFAULT_ACTION_ROOM)
-        return pictureInPictureActions(value.session?.seekable == true, PictureInPictureWindow.next.value != null, room).map {
+        return windowActions(context, value.session?.seekable == true).map {
             when (it) {
                 PictureInPictureAction.Back -> action(context, BACK, 2, android.R.drawable.ic_media_rew, "Back 10 seconds")
                 PictureInPictureAction.Toggle -> if (playing) action(context, TOGGLE, 1, android.R.drawable.ic_media_pause, "Pause")

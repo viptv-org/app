@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -72,8 +71,7 @@ class TvHeroResumeBarTest {
 
         suspend fun settle() {
             repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
-            delay(200)
-            repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            frame = scene.awaitRender(from = frame, what = "the hero's Play on an idle page") { !scene.hasInvalidations() && playOrNull() != null }
         }
 
         fun nodes(): List<SemanticsNode> {
@@ -84,10 +82,11 @@ class TvHeroResumeBarTest {
         }
 
         fun texts(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
-        fun play(): SemanticsNode = assertNotNull(nodes().firstOrNull { node ->
+        fun playOrNull(): SemanticsNode? = nodes().firstOrNull { node ->
             node.config.contains(SemanticsActions.OnClick) &&
                 texts(node).any { it == "Play" || it.startsWith("Resume") || PLAY_EPISODE.matches(it) }
-        }, "the hero's Play is on screen: " + nodes().flatMap(::texts))
+        }
+        fun play(): SemanticsNode = assertNotNull(playOrNull(), "the hero's Play is on screen: " + nodes().flatMap(::texts))
         fun heroBar(button: Rect): SemanticsNode? = nodes().firstOrNull { node ->
             node.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null &&
                 node.boundsInRoot.top >= button.top - 1f && node.boundsInRoot.bottom <= button.bottom + 1f

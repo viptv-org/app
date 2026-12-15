@@ -161,11 +161,7 @@ class ManageProfilesPinTest {
         fun shows(value: String) = texts().any { it == value || it.startsWith("$value ") }
         fun hasText(value: String) = nodes().any { it.config.contains(SemanticsActions.SetText) }
         fun waitFor(condition: () -> Boolean, what: String) {
-            repeat(400) {
-                if (condition()) { render(4); return }
-                render(1)
-            }
-            fail("$what did not happen: ${texts()}")
+            frame = scene.renderUntil(from = frame, what = "$what: ${texts()}", condition = condition)
         }
         fun type(value: String) {
             val field = nodes().lastOrNull { it.config.contains(SemanticsActions.SetText) } ?: fail("no text field in ${texts()}")

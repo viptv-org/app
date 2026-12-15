@@ -18,7 +18,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.home.CardActions
 import org.viptv.app.features.home.LocalCardActions
@@ -61,13 +60,7 @@ class TvMenuMetricsTest {
         fun titled(text: String) = nodes().firstOrNull { label(it) == text }
         fun keyDown(key: Key) { scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); frames(2) }
         fun keyUp(key: Key) { scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp)); frames(2) }
-        suspend fun waitFor(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 6_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what" }
-                frames(2); delay(15)
-            }
-        }
+        suspend fun waitFor(what: String, condition: () -> Boolean) { frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         fun capture(dir: String, name: String) {
             java.io.File(dir).mkdirs()
             scene.render(frame++ * 16_666_667L).use { image ->

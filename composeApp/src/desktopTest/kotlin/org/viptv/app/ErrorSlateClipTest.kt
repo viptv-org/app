@@ -63,7 +63,7 @@ class ErrorSlateClipTest {
         } finally {
             api.mpv_render_context_free(context)
             session.closeAfterRenderer()
-            withTimeout(5_000) { session.closed.await() }
+            withTimeout(WAIT_TIMEOUT) { session.closed.await() }
         }
         assertTrue(sampled, "the clip produced samples: $url")
         return reported

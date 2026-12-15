@@ -50,17 +50,19 @@ class TvLiveTextSizeTest {
         }
     }
 
-    @Test fun thePanelChipsAndGuideStackWithoutOverlapAtEveryDisplayTextSize() {
+    @Test fun theChipsPanelAndGuideStackWithoutOverlapAtEveryDisplayTextSize() {
         for (scale in listOf(1f, 1.15f, 1.3f)) {
             Page(screen(scale)).use { page ->
                 val chip = assertNotNull(page.control("Favourites"), "the chip row is drawn at ${scale}x")
-                val panel = page.nodes().filter { it.config.getOrNull(SemanticsProperties.Text) != null && it.boundsInRoot.bottom <= chip.boundsInRoot.top + 1f }
+                val ruler = page.nodes().first { page.text(it) == "Channel" }
+                val panel = page.nodes().filter { it.config.getOrNull(SemanticsProperties.Text) != null &&
+                    it.boundsInRoot.top >= chip.boundsInRoot.bottom - 1f && it.boundsInRoot.bottom <= ruler.boundsInRoot.top + 1f }
                 assertTrue(panel.any { page.text(it).startsWith("Premier League") }, "the panel names the focused programme at ${scale}x")
                 val crossing = page.nodes().filter { it.config.getOrNull(SemanticsProperties.Text) != null }
-                    .filter { it.boundsInRoot.top < chip.boundsInRoot.top && it.boundsInRoot.bottom > chip.boundsInRoot.top + 1f && it.boundsInRoot.left < chip.boundsInRoot.left - 1f }
-                assertTrue(crossing.isEmpty(), "${scale}x: panel text runs into the chips: ${crossing.map(page::text)}")
-                val ruler = page.nodes().first { page.text(it) == "Today" }
-                assertTrue(ruler.boundsInRoot.top >= chip.boundsInRoot.bottom, "${scale}x: the guide (${ruler.boundsInRoot}) overlaps the chip row (${chip.boundsInRoot})")
+                    .filter { it.boundsInRoot.top < chip.boundsInRoot.bottom - 1f && it.boundsInRoot.bottom > chip.boundsInRoot.bottom + 1f }
+                assertTrue(crossing.isEmpty(), "${scale}x: text runs across the chip row's edge: ${crossing.map(page::text)}")
+                val watch = assertNotNull(page.control("Watch"), "the panel draws Watch at ${scale}x")
+                assertTrue(watch.boundsInRoot.bottom <= ruler.boundsInRoot.top, "${scale}x: the guide (${ruler.boundsInRoot}) overlaps the panel (${watch.boundsInRoot})")
             }
         }
     }
@@ -68,7 +70,8 @@ class TvLiveTextSizeTest {
     @Test fun theHeadlineEllipsizesInsteadOfCuttingAWord() {
         for (scale in listOf(1.15f, 1.3f)) {
             Page(screen(scale)).use { page ->
-                val node = page.nodes().firstOrNull { page.text(it).startsWith("Premier League: Matchday Live") && it.boundsInRoot.top < 300f }
+                val ruler = page.nodes().first { page.text(it) == "Channel" }
+                val node = page.nodes().firstOrNull { page.text(it).startsWith("Premier League: Matchday Live") && it.boundsInRoot.bottom <= ruler.boundsInRoot.top }
                 assertNotNull(node, "the headline is laid out at ${scale}x")
                 val headline = assertNotNull(page.layoutOf(node), "the headline reports its layout at ${scale}x")
                 if (headline.multiParagraph.didExceedMaxLines)

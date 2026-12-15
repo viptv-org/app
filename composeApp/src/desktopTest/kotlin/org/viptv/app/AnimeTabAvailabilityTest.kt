@@ -103,7 +103,7 @@ class AnimeTabAvailabilityTest {
         val controller = ApplicationController(this)
         controller.connection = RemoteConnection("https://watch.example", store(), client, browserMode = false)
         controller.accept(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = null, library = emptyList()))
-        withTimeout(5_000) { while (controller.state.value.discoveryMediaTypes == null) delay(10) }
+        awaitState { controller.state.value.discoveryMediaTypes != null }
         assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
         assertTrue(controller.state.value.animeAvailable)
         controller.connection?.close()
@@ -147,7 +147,7 @@ class AnimeTabAvailabilityTest {
         val controller = ApplicationController(this)
         controller.connection = RemoteConnection("https://watch.example", store(), client, browserMode = false)
         controller.accept(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = null, library = emptyList()))
-        withTimeout(5_000) { while (controller.state.value.profileConfiguration == null) delay(10) }
+        awaitState { controller.state.value.profileConfiguration != null }
         assertTrue("/api/profiles/12/integrations" in paths)
         assertFalse(controller.state.value.animeAvailable)
         controller.connection?.close()
@@ -160,7 +160,7 @@ class AnimeTabAvailabilityTest {
         controller.mutable.value = ApplicationState(screen = Screen.Anime, localMode = true, selectedProfile = "default")
         try {
             controller.profileConfigurationChanged()
-            withTimeout(5_000) { while (controller.state.value.screen != Screen.Home) delay(10) }
+            awaitState { controller.state.value.screen == Screen.Home }
             assertEquals(Screen.Home, controller.state.value.screen)
             assertEquals("stremio", controller.state.value.profileConfiguration?.browsing_plugin)
             assertFalse(controller.state.value.animeAvailable)

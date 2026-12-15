@@ -316,8 +316,7 @@ class PlaybackResumeUnificationTest {
             try {
                 var frame = 0L
                 repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
-                delay(50)
-                repeat(6) { scene.render(frame++ * 16_666_667L).close(); yield() }
+                frame = scene.awaitRender(from = frame, what = "an idle hero") { !scene.hasInvalidations() }
                 val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
                 fun texts(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
                 fun described(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()

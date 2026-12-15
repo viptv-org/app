@@ -36,6 +36,7 @@ class TvLeadingFocusTest {
         val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme(television) { focusManager = androidx.compose.ui.platform.LocalFocusManager.current; content() } }
         private var frame = 0L
         suspend fun settle(n: Int = 70) { repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n); delay(1) } }
+        suspend fun until(what: String, condition: () -> Boolean) { frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun focused() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } ?: error("No focused item")
         fun tag() = focused().config.getOrNull(SemanticsProperties.TestTag)
@@ -71,7 +72,7 @@ class TvLeadingFocusTest {
             focused = cards[2]; f.settle(2)
             assertNull(selected)
             quiet = 300L
-            delay(260)
+            f.until("the settled title to be selected and enriched") { selected != null && enriched.isNotEmpty() }
             f.settle(20)
             assertEquals(cards[2].identity, selected?.card?.identity)
             assertEquals(listOf(cards[2].identity.id), enriched)

@@ -73,7 +73,7 @@ class TvGuideFromPlayerUiTest {
         fun video(): Rect = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "video" }.boundsInRoot
         fun focusedGuide(): String? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
             ?.config?.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
-        fun until(what: String, check: () -> Boolean) { repeat(60) { if (check()) return; frames(1) }; fail("timed out waiting for $what: ${texts()}") }
+        fun until(what: String, check: () -> Boolean) { if (!check()) time = (scene.renderUntil(from = time / FRAME_NANOS + 1, what = what, condition = check) - 1) * FRAME_NANOS }
         override fun close() { surf.stop(); scene.close() }
     }
 
@@ -83,7 +83,7 @@ class TvGuideFromPlayerUiTest {
             val full = player.video()
             player.back()
             player.frames(1)
-            assertTrue("Today" in player.texts(), "Back draws the guide in the next frame: ${player.texts()}")
+            assertTrue("Channel" in player.texts(), "Back draws the guide in the next frame: ${player.texts()}")
             player.until("the preview window") { player.video().width < full.width / 2 }
             assertTrue(player.texts().any { it.startsWith("Playing · 3625") })
             player.until("the guide's focus") { player.focusedGuide()?.startsWith("3625") == true }
@@ -101,7 +101,7 @@ class TvGuideFromPlayerUiTest {
             player.press(Key.DirectionCenter)
             player.frames(1)
             assertFalse(player.open)
-            assertFalse("Today" in player.texts(), "OK returns to full screen in the next frame")
+            assertFalse("Channel" in player.texts(), "OK returns to full screen in the next frame")
             player.until("full screen") { player.video() == full }
             assertEquals(1 to 0, player.starts to player.stops)
             assertEquals(emptyList(), player.tuned)

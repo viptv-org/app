@@ -15,11 +15,11 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.ART_ATTEMPTS
+import org.viptv.app.components.GoneArtwork
 import org.viptv.app.features.details.DesktopEpisodeRow
 import org.viptv.app.features.details.DetailEpisodeCard
 import org.viptv.app.features.details.TvDetailBackdrop
@@ -36,6 +36,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.imageio.ImageIO
 import kotlin.test.*
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class TvDetailsArtworkRetryTest {
@@ -44,7 +46,7 @@ class TvDetailsArtworkRetryTest {
     @Test fun anEpisodeThumbnailThatFailsOnceIsRetriedAndThenDrawn() = runBlocking {
         withFakeArtwork(failFirst = mapOf("/episode.png" to 1)) { art ->
             val card = art.card(title = "Episode One", landscape = art.url("episode"))
-            val shot = render(520, 420, frames = 260, until = { it.count(StillInk) > 300 }) { TvEpisodeCard(card, 1f, {}, {}, null, FocusRequester()) }
+            val shot = render(520, 420, "the retried thumbnail", until = { it.count(StillInk) > 300 }) { TvEpisodeCard(card, 1f, {}, {}, null, FocusRequester()) }
             assertTrue((art.paths["/episode.png"] ?: 0) > 1, "a failed thumbnail is asked again: ${art.paths}")
             assertTrue(shot.count(StillInk) > 300, "the retried thumbnail is drawn instead of the title text")
         }
@@ -53,7 +55,9 @@ class TvDetailsArtworkRetryTest {
     @Test fun anEpisodeThumbnailThatKeepsFailingSettlesOnTheTitleText() = runBlocking {
         withFakeArtwork(failFirst = mapOf("/episode.png" to 99)) { art ->
             val card = art.card(title = "Episode One", landscape = art.url("episode"))
-            val shot = render(520, 420, frames = 320) { TvEpisodeCard(card, 1f, {}, {}, null, FocusRequester()) }
+            val shot = render(520, 420, "every retry of the thumbnail", hold = 2.seconds, until = { (art.paths["/episode.png"] ?: 0) >= ART_ATTEMPTS + 1 }) {
+                TvEpisodeCard(card, 1f, {}, {}, null, FocusRequester())
+            }
             assertEquals(ART_ATTEMPTS + 1, art.paths["/episode.png"] ?: 0, "one request and $ART_ATTEMPTS retries: ${art.paths}")
             assertEquals(0, shot.count(StillInk), "a thumbnail that never loads leaves the title text")
         }
@@ -62,7 +66,9 @@ class TvDetailsArtworkRetryTest {
     @Test fun anEpisodeStillThatIsMissingIsAskedOnceAndSettlesOnTheTitleText() = runBlocking {
         withFakeArtwork(failFirst = mapOf("/episode.png" to 99), failStatus = 404) { art ->
             val card = art.card(title = "Episode One", landscape = art.url("episode"))
-            val shot = render(520, 420, frames = 200) { TvEpisodeCard(card, 1f, {}, {}, null, FocusRequester()) }
+            val shot = render(520, 420, "the missing still recorded", hold = 1.seconds, until = { GoneArtwork.contains(card.landscape) }) {
+                TvEpisodeCard(card, 1f, {}, {}, null, FocusRequester())
+            }
             assertEquals(1, art.paths["/episode.png"] ?: 0, "a 404 is not retried: ${art.paths}")
             assertEquals(0, shot.count(StillInk), "a missing still leaves the title text")
         }
@@ -71,7 +77,7 @@ class TvDetailsArtworkRetryTest {
     @Test fun aBackdropThatIsMissingFallsBackToThePosterWithoutRetryingTheStill() = runBlocking {
         withFakeArtwork(failFirst = mapOf("/landscape.png" to 99), failStatus = 404) { art ->
             val card = art.card(title = "Show", landscape = art.url("landscape"), poster = art.url("poster"))
-            render(400, 400, frames = 200) { TvDetailBackdrop(card, 1f) { 0f } }
+            render(400, 400, "the poster fallback", until = { art.paths["/poster.png"] != null }) { TvDetailBackdrop(card, 1f) { 0f } }
             assertEquals(1, art.paths["/landscape.png"] ?: 0, "a missing backdrop is not retried: ${art.paths}")
             assertEquals(1, art.paths["/poster.png"] ?: 0, "the poster is the fallback: ${art.paths}")
         }
@@ -80,7 +86,7 @@ class TvDetailsArtworkRetryTest {
     @Test fun aCancelledBackdropRequestIsRetriedInsteadOfFallingBackToThePoster() = runBlocking {
         withFakeArtwork(failFirst = mapOf("/landscape.png" to 1)) { art ->
             val card = art.card(title = "Show", landscape = art.url("landscape"), poster = art.url("poster"))
-            render(400, 400, frames = 260) { TvDetailBackdrop(card, 1f) { 0f } }
+            render(400, 400, "the backdrop retry", until = { (art.paths["/landscape.png"] ?: 0) > 1 }) { TvDetailBackdrop(card, 1f) { 0f } }
             assertTrue((art.paths["/landscape.png"] ?: 0) > 1, "the backdrop is asked again: ${art.paths}")
             assertNull(art.paths["/poster.png"], "a retried landscape never falls back to the poster: ${art.paths}")
         }
@@ -89,7 +95,7 @@ class TvDetailsArtworkRetryTest {
     @Test fun aBackdropThatKeepsFailingFallsBackToThePosterAfterItsRetries() = runBlocking {
         withFakeArtwork(failFirst = mapOf("/landscape.png" to 99)) { art ->
             val card = art.card(title = "Show", landscape = art.url("landscape"), poster = art.url("poster"))
-            render(400, 400, frames = 320) { TvDetailBackdrop(card, 1f) { 0f } }
+            render(400, 400, "the poster fallback", until = { art.paths["/poster.png"] != null }) { TvDetailBackdrop(card, 1f) { 0f } }
             assertEquals(ART_ATTEMPTS, art.paths["/landscape.png"] ?: 0, "the landscape is retried before the fallback: ${art.paths}")
             assertEquals(1, art.paths["/poster.png"] ?: 0, "the poster is the fallback: ${art.paths}")
         }
@@ -99,11 +105,11 @@ class TvDetailsArtworkRetryTest {
         withFakeArtwork(failFirst = mapOf("/phone.png" to 99, "/desktop.png" to 99), failStatus = 404) { art ->
             val phone = art.card(title = "Phone Episode", landscape = art.url("phone"))
             val desktop = art.card(title = "Desktop Episode", landscape = art.url("desktop"))
-            render(520, 420, frames = 120) { TvEpisodeCard(phone, 1f, {}, {}, null, FocusRequester()) }
-            render(520, 420, frames = 120) { TvEpisodeCard(desktop, 1f, {}, {}, null, FocusRequester()) }
+            render(520, 420, "the missing phone still recorded", until = { GoneArtwork.contains(phone.landscape) }) { TvEpisodeCard(phone, 1f, {}, {}, null, FocusRequester()) }
+            render(520, 420, "the missing desktop still recorded", until = { GoneArtwork.contains(desktop.landscape) }) { TvEpisodeCard(desktop, 1f, {}, {}, null, FocusRequester()) }
             assertEquals(1, art.paths["/phone.png"] ?: 0, "the first look at the still asks once: ${art.paths}")
             assertEquals(1, art.paths["/desktop.png"] ?: 0, "the first look at the still asks once: ${art.paths}")
-            render(560, 420, frames = 60) {
+            render(560, 420, "the episode rows", hold = 1.seconds, until = { true }) {
                 Column { DetailEpisodeCard(episode = phone, phone = false, play = {}); DesktopEpisodeRow(desktop, play = {}) }
             }
             assertEquals(1, art.paths["/phone.png"] ?: 0, "the phone episode row asks nothing for a known-missing still: ${art.paths}")
@@ -144,7 +150,7 @@ class TvDetailsArtworkRetryTest {
         try { block(art) } finally { server.stop(0) }
     }
 
-    private suspend fun render(width: Int, height: Int, frames: Int = 120, until: (Shown) -> Boolean = { false }, content: @Composable () -> Unit): Shown {
+    private suspend fun render(width: Int, height: Int, what: String, hold: Duration = Duration.ZERO, until: (Shown) -> Boolean, content: @Composable () -> Unit): Shown {
         val context = PlatformContext.INSTANCE
         val previous: ImageLoader? = runCatching { SingletonImageLoader.get(context) }.getOrNull()
         val scene = ImageComposeScene(width, height, Density(1f)) {
@@ -156,14 +162,11 @@ class TvDetailsArtworkRetryTest {
             }
         }
         try {
-            var shown: Shown? = null
-            for (frame in 0 until frames) {
-                val shot = scene.render(frame * 16_666_667L).use { image -> Shown(Bitmap.makeFromImage(image)) }
-                shown = shot
-                if (until(shot)) break
-                delay(25)
-            }
-            return assertNotNull(shown)
+            var frame = 0L
+            fun shot() = scene.render(frame++ * FRAME_NANOS).use { image -> Shown(Bitmap.makeFromImage(image)) }
+            awaitState(what = what) { until(shot()) }
+            if (hold > Duration.ZERO) frame = scene.renderFor(hold, from = frame)
+            return shot()
         } finally {
             scene.close()
             runCatching { SingletonImageLoader.get(context).shutdown() }

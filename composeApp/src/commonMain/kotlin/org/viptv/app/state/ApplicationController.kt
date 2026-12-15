@@ -149,6 +149,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var startupBuffered: Float? = null
     internal var presentedPlayback: PresentedPlayback? = null
     internal var fallbackJob: Job? = null
+    internal var playingDetailJob: Job? = null
+    internal var downloadGraceJob: Job? = null
     internal var startDeadlineJob: Job? = null
     internal var declaredFailure: DeclaredPlaybackFailure? = null
     internal var playbackFailureReporter: ((PlaybackFailureRecord) -> Unit)? = null
@@ -177,6 +179,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var quietDetail = false
     internal var freshnessWatcher: Job? = null
     internal var addonOperation: Job? = null
+    internal var addonOrderWanted: List<String>? = null
     internal val discoveryMediaTypesGate = SynchronizedObject()
     internal var discoveryMediaTypesJob: Job? = null
     internal var discoveryMediaTypesVersion = 0L

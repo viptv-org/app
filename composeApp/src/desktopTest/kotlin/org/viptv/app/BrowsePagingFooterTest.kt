@@ -27,9 +27,7 @@ class BrowsePagingFooterTest {
         discovery = FeatureAvailability("Available"), search = FeatureAvailability("Available"),
         filters = FeatureAvailability("Available"), calendar = FeatureAvailability("Available"))
 
-    private suspend fun await(what: String, predicate: () -> Boolean) {
-        withTimeout(5_000) { while (!predicate()) delay(10) }
-    }
+    private suspend fun await(what: String, predicate: () -> Boolean) = awaitState(what = what, condition = predicate)
 
     @Test fun aFailedPageKeepsCardsAndRetryRecovers() = runBlocking {
         val requested = EngineRequests<Int>()

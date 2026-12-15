@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.components.TvNavigation
 import org.viptv.app.state.Screen
@@ -45,7 +44,10 @@ class TvTopBarUpFocusTest {
         node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty(),
     ).filter { it.isNotBlank() }.joinToString(" ")
     private fun focused(scene: ImageComposeScene) = nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
-    private suspend fun settle(scene: ImageComposeScene) = repeat(4) { repeat(8) { scene.render(frame++ * 16_666_667L).close() }; delay(10) }
+    private suspend fun settle(scene: ImageComposeScene) {
+        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
+    }
     // Desktop maps no arrow key to a focus move, so an unconsumed D-pad press has to drive the focus manager.
     private suspend fun press(scene: ImageComposeScene, key: Key) {
         val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))

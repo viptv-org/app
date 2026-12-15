@@ -283,7 +283,7 @@ class StartupRetryTest {
             fixture.gate = released
             fixture.controller.retryStartup()
             val retrying = fixture.controller.job
-            withTimeout(2_000) { while (fixture.refreshes() < 2) delay(10) }
+            awaitState { fixture.refreshes() >= 2 }
             assertTrue(fixture.controller.state.value.starting, "A retry shows the loading state again")
             repeat(3) { fixture.controller.retryStartup() }
             released.complete(Unit)

@@ -141,7 +141,7 @@ class AccountSetupFlowTest {
             val controller = controller(scope, server)
             try {
                 controller.startDevicePairing("https://watch.example")
-                withTimeout(5_000) { while (controller.state.value.screen != Screen.Profiles) delay(25) }
+                awaitState { controller.state.value.screen == Screen.Profiles }
                 val setup = assertNotNull(controller.state.value.profileSetup, "omitFlag=$omitFlag should enter profile setup")
                 assertEquals(ProfileSetupPurpose.FirstProfile, setup.purpose)
                 assertEquals("Member", setup.name)

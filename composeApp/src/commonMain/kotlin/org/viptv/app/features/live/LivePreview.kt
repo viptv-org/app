@@ -6,7 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import org.viptv.app.components.tvFocusOutline
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +38,8 @@ import org.viptv.app.format.providerText
 import org.viptv.app.state.liveFavoriteTarget
 
 @Composable
-internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?, phone: Boolean, watch: () -> Unit, favourite: (() -> Unit)?, guide: (() -> Unit)? = null, chooseSources: (() -> Unit)? = null) {
+internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?, phone: Boolean, watch: () -> Unit, favourite: (() -> Unit)?, guide: (() -> Unit)? = null, chooseSources: (() -> Unit)? = null,
+    tile: (@Composable (Modifier) -> Unit)? = null, focus: LivePanelFocus? = null) {
     val programArt = program?.artwork
     val logoArt = channel.card.logo ?: channel.card.landscape ?: channel.card.poster
     val art = programArt ?: logoArt
@@ -67,9 +73,13 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
             }
         }
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val type = LocalLiveGuideType.current
     val imageWidth = (maxWidth * 0.28f).coerceIn(200.dp, 320.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (programArt != null) {
+        val tileFrame = Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp))
+        if (tile != null) {
+            tile(Modifier.panelAction(focus).then(tileFrame))
+        } else if (programArt != null) {
             AsyncImage(programArt, channel.name, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         } else {
             Box(
@@ -92,35 +102,35 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), Modifier.weight(1f, fill = false),
-                    fontSize = 14.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    fontSize = type.panelChannel, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 LiveChannelMetaBadges(channel)
             }
             (program?.title ?: channel.card.subtitle)?.let {
                 Text(it, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             program?.let {
-                Text("${liveTime(it.start)} – ${liveTime(it.end, period = true)}${liveRangeStatus(it, now)}", fontSize = 14.sp, color = Palette.body)
-                it.description.providerText()?.let { description -> ClampedText(description, fontSize = 14.sp, color = Palette.body, maxLines = 2) }
+                Text("${liveTime(it.start)} – ${liveTime(it.end, period = true)}${liveRangeStatus(it, now)}", fontSize = type.panelBody, color = Palette.body)
+                it.description.providerText()?.let { description -> ClampedText(description, fontSize = type.panelBody, color = Palette.body, maxLines = 2) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(watch, Modifier.heightIn(min = 40.dp), shape = RoundedCornerShape(12.dp),
+                Button(watch, Modifier.panelAction(focus, focus?.watch).heightIn(min = 40.dp), shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
-                    Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Watch")
+                    Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Watch", fontSize = type.action)
                 }
                 if (chooseSources != null && (channel.sourceCount ?: 0L) > 1L) {
-                    Button(chooseSources, shape = RoundedCornerShape(12.dp),
+                    Button(chooseSources, Modifier.panelAction(focus), shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) {
-                        Icon(Lucide.Layers, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Sources (${channel.sourceCount})")
+                        Icon(Lucide.Layers, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Sources (${channel.sourceCount})", fontSize = type.action)
                     }
                 }
-                favourite?.let { save -> Button(save, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) {
+                favourite?.let { save -> Button(save, Modifier.panelAction(focus), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) {
                     if (favoritePending) MutationSpinner(16.dp, color = Palette.text)
                     else FavouriteStar(channel.favorite, 16.dp, Palette.text)
-                    Spacer(Modifier.width(8.dp)); Text(if (favoritePending) "Saving…" else favouriteActionLabel(channel.favorite))
+                    Spacer(Modifier.width(8.dp)); Text(if (favoritePending) "Saving…" else favouriteActionLabel(channel.favorite), fontSize = type.action)
                 } }
-                if (guide != null) Button(guide, shape = RoundedCornerShape(12.dp),
+                if (guide != null) Button(guide, Modifier.panelAction(focus), shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text)) {
-                    Icon(Lucide.LayoutGrid, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Full guide")
+                    Icon(Lucide.LayoutGrid, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Full guide", fontSize = type.action)
                 }
             }
             MutationFailure(favoriteTarget)
@@ -129,3 +139,14 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     }
 }
 
+
+internal class LivePanelFocus(val watch: FocusRequester, val up: FocusRequester?, val down: FocusRequester?)
+
+@Composable
+private fun Modifier.panelAction(focus: LivePanelFocus?, requester: FocusRequester? = null): Modifier {
+    if (focus == null) return this
+    var focused by remember { mutableStateOf(false) }
+    return then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+        .focusProperties { focus.up?.let { up = it }; focus.down?.let { down = it } }
+        .onFocusChanged { focused = it.isFocused }.tvFocusOutline(focused, 12.dp)
+}

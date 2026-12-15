@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.*
+import org.viptv.engine.wire.IntegrationConnection
 
 internal suspend fun ApplicationController.loadAddons(operation: AddonOperationOwner? = null) {
     val owner = operation ?: addonOperationOwner()
@@ -20,7 +21,7 @@ internal suspend fun ApplicationController.loadAddons(operation: AddonOperationO
             val enabled = device.enabledAddons(profile)
             owner.requireCurrent(this)
             val configuration = device.profileConfiguration(profile)
-            RemoteAddons(addons, enabled, configuration)
+            RemoteAddons(addons, enabled, configuration, reorderable = device.addonsReorderable)
         } else requireNotNull(owner.remote).addons(profile)
     } catch (error: Exception) { owner.requireCurrent(this); throw error }
     owner.requireCurrent(this)
@@ -33,7 +34,7 @@ private fun ApplicationController.leaveAnimeIfUnavailable() {
 
 internal fun ApplicationController.publishAddons(result: RemoteAddons, keepBrowse: Boolean = false, refreshDiscovery: Boolean = !keepBrowse) {
     updateState { state -> state.copy(addons = result.addons, addonsLoaded = true, addonLogos = result.logos, enabledAddonIds = result.enabled, profileConfiguration = result.profileConfiguration,
-        configurableAddons = result.configurable,
+        configurableAddons = result.configurable, addonsReorderable = result.reorderable,
         browseControls = state.browseControls.takeIf { keepBrowse },
         discoveryMediaTypes = state.discoveryMediaTypes.takeIf { keepBrowse },
         browseCards = if (keepBrowse) state.browseCards else emptyList(),
@@ -242,6 +243,50 @@ fun ApplicationController.removeAddon(id: String) {
         if (owner.device != null) owner.device.removeAddon(id) else requireNotNull(owner.remote).removeAddon(id)
         owner.requireCurrent(this)
         loadAddons(owner)
+        updateAddonHome(owner)
+        refreshDiscoveryMediaTypes(owner)
+        loadSourceIntegrations(owner)
+        reloadLiveIfVisible()
+    }
+}
+
+internal val ADDON_ORDER_TARGET = MutationTarget(MutationKind.Addon, "Add-on order")
+internal const val ADDON_ORDER_FAILURE = "Couldn’t save the add-on order. Try again."
+
+private fun List<IntegrationConnection>.orderedBy(ids: List<String>): List<IntegrationConnection> {
+    val position = ids.withIndex().associate { (index, id) -> id to index }
+    return sortedBy { position[it.id] ?: Int.MAX_VALUE }
+}
+
+fun ApplicationController.reorderAddons(orderedIds: List<String>) {
+    if (!mutable.value.addonsReorderable) return
+    if (mutable.value.mutations.isPending(ADDON_ORDER_TARGET)) {
+        addonOrderWanted = orderedIds
+        updateState { it.copy(addons = it.addons.orderedBy(orderedIds)) }
+        return
+    }
+    var confirmed = mutable.value.addons.map { it.id }
+    mutate(ADDON_ORDER_TARGET,
+        optimistic = { state -> addonOrderWanted = orderedIds; state.copy(addons = state.addons.orderedBy(orderedIds)) },
+        revert = { state -> addonOrderWanted = null; state.copy(addons = state.addons.orderedBy(confirmed)) },
+        message = { ADDON_ORDER_FAILURE },
+        ownsControllerJob = true) {
+        val owner = beginAddonOperation()
+        var saved = confirmed
+        while (true) {
+            val wanted = addonOrderWanted ?: break
+            if (wanted == saved) {
+                loadAddons(owner)
+                if (addonOrderWanted == saved) break
+                addonOrderWanted?.let { latest -> updateState { it.copy(addons = it.addons.orderedBy(latest)) } }
+                continue
+            }
+            if (owner.device != null) owner.device.reorderAddons(wanted) else requireNotNull(owner.remote).reorderAddons(wanted)
+            owner.requireCurrent(this)
+            saved = wanted
+            confirmed = wanted
+        }
+        addonOrderWanted = null
         updateAddonHome(owner)
         refreshDiscoveryMediaTypes(owner)
         loadSourceIntegrations(owner)

@@ -24,6 +24,7 @@ internal fun launchUiPreview() = application {
     var term by remember { mutableStateOf(if (screen == Screen.Search) "the w" else "") }
     DesktopAppWindow(::exitApplication, "VIPTV UI Preview", window, framed = !phone) {
         org.viptv.app.player.mpv.MpvWindow(this.window) {
+        org.viptv.app.images.ConfigureImageLoading()
         ViptvTheme(pointer = !phone) {
             Column {
                 if (!phone) DesktopWindowDraggableArea {

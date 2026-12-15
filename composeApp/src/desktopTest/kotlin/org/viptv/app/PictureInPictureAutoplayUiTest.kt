@@ -140,6 +140,41 @@ class PictureInPictureAutoplayUiTest {
         } finally { player.close() }
     }
 
+    @Test fun upNextOpensAtTheCreditsAndClosesOnASeekBackBefore() {
+        val player = Player(autoplay = false, skips = credits)
+        try {
+            player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(600_000, 1_800_000))
+            assertFalse(PictureInPictureWindow.upNext.value)
+            player.facts(PlayerFact.Progress(1_700_500, 1_800_000))
+            assertTrue(PictureInPictureWindow.upNext.value, "The credits open up next")
+            player.facts(PlayerFact.Progress(1_600_000, 1_800_000))
+            assertFalse(PictureInPictureWindow.upNext.value, "A seek back before the credits closes it")
+        } finally { player.close() }
+    }
+
+    @Test fun cancellingUpNextClosesIt() {
+        val player = Player(autoplay = false, skips = credits)
+        try {
+            player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_700_500, 1_800_000))
+            assertTrue(PictureInPictureWindow.upNext.value)
+            player.click("Watch credits")
+            assertFalse(PictureInPictureWindow.upNext.value)
+        } finally { player.close() }
+    }
+
+    @Test fun startingTheNextEpisodeClosesUpNext() {
+        val player = Player(autoplay = false, skips = credits)
+        try {
+            player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_700_500, 1_800_000))
+            assertTrue(PictureInPictureWindow.upNext.value)
+            assertNotNull(PictureInPictureWindow.next.value)()
+            player.frames()
+            assertEquals(listOf(17L), player.playedNumbers())
+            assertFalse(PictureInPictureWindow.upNext.value)
+            assertNotNull(PictureInPictureWindow.next.value, "The new episode offers its own next")
+        } finally { player.close() }
+    }
+
     private inner class Player(autoplay: Boolean, skips: List<TvSkipRange> = emptyList()) {
         var clock = 0L
         val tracker = StillWatching { clock }

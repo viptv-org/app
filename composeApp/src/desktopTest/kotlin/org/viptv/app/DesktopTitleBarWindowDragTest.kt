@@ -41,7 +41,7 @@ class DesktopTitleBarWindowDragTest {
                 }
                 LaunchedEffect(window) {
                     try {
-                        withTimeout(5_000) { while (!window.isShowing || !window.isFocused) delay(10) }
+                        awaitState { window.isShowing && window.isFocused }
                         withContext(Dispatchers.IO) {
                             val robot = Robot().apply { autoDelay = 40 }
                             robot.waitForIdle()
