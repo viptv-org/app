@@ -50,6 +50,7 @@ internal fun ChangePasswordScreen(remote: RemoteConnection, back: () -> Unit, ch
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (thrown: RemoteFailure) {
                 if (thrown.code == passwordIncorrectCode) { currentError = passwordIncorrectMessage; current = "" }
+                else if (thrown.code == org.viptv.app.connection.passkeyOnlyCode) failure = PasskeyCopy.onlyOn
                 else if (thrown.status == 429) failure = passwordRateLimitedMessage
                 else failure = passwordFailedMessage
             } catch (_: Exception) { failure = passwordFailedMessage }

@@ -87,7 +87,7 @@ internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
     if (!advancing) return
     declaredFailure = null
     input.reopenAt(lastProgress?.positionMillis, input.preferences)
-    updateState { it.copy(playbackFailure = null, paused = false) }
+    updateState { it.copy(playbackFailure = null, paused = false, failedOpens = it.failedOpens - listOfNotNull(it.playingSource?.id).toSet()) }
 }
 
 internal fun ApplicationController.reportPlaybackFailure(record: PlaybackFailureRecord) {

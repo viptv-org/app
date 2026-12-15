@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -26,6 +27,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.composables.icons.lucide.ChevronLeft
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Lucide
+import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.edgeToEdgeScroll
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.theme.Palette
@@ -127,7 +132,8 @@ internal fun CalendarDates(days: List<CalendarDay>, entries: List<CalendarEntry>
 
 @Composable
 internal fun CalendarMonthGrid(monthLabel: String, days: List<CalendarDay>, entries: List<CalendarEntry>,
-    selected: String?, choose: (String) -> Unit, showAll: () -> Unit, modifier: Modifier = Modifier) {
+    selected: String?, choose: (String) -> Unit, showAll: () -> Unit, modifier: Modifier = Modifier,
+    month: Int = 0, shift: ((Int) -> Unit)? = null) {
     val releaseDays = remember(entries) { entries.map { it.day }.toSet() }
     val leading = ((days.firstOrNull()?.dayOfWeek ?: 1) - 1).coerceIn(0, 6)
     val cells = remember(days, leading) {
@@ -142,7 +148,12 @@ internal fun CalendarMonthGrid(monthLabel: String, days: List<CalendarDay>, entr
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(monthLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Palette.text)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (shift != null) MonthStep(Lucide.ChevronLeft, CALENDAR_PREVIOUS_MONTH, month > -CALENDAR_MONTH_LIMIT) { shift(-1) }
+                Text(monthLabel, Modifier.widthIn(min = 112.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Palette.text,
+                    textAlign = TextAlign.Center, maxLines = 1)
+                if (shift != null) MonthStep(Lucide.ChevronRight, CALENDAR_NEXT_MONTH, month < CALENDAR_MONTH_LIMIT) { shift(1) }
+            }
             val allActive = selected == null
             val pillShape = RoundedCornerShape(999.dp)
             Box(Modifier.clip(pillShape).background(if (allActive) Palette.text else Palette.raised)
@@ -203,4 +214,10 @@ internal fun CalendarMonthGrid(monthLabel: String, days: List<CalendarDay>, entr
         Text(if (count == 1) "1 release this month" else "$count releases this month",
             fontSize = 12.sp, color = Palette.secondary)
     }
+}
+
+@Composable
+private fun MonthStep(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    AccessibleIconButton(icon, label, onClick, Modifier.size(40.dp), enabled = enabled, wash = null,
+        tint = if (enabled) Palette.text else Palette.secondary.copy(alpha = .38f))
 }

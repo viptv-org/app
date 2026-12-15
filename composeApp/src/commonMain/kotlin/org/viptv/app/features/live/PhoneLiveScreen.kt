@@ -74,6 +74,7 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.pageAnchor
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.format.providerText
@@ -899,7 +900,7 @@ private fun PhoneGuideBlockCell(
                         }
                         Text(
                             program.title,
-                            Modifier.weight(1f, fill = false),
+                            Modifier.weight(1f, fill = false).allowsTruncation("EPG programme title clamped to time slot"),
                             fontSize = 13.sp,
                             lineHeight = 16.sp,
                             fontWeight = FontWeight.SemiBold,

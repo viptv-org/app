@@ -34,6 +34,7 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
     keepFocus: Boolean = false,
     // A non-null selected exposes the control as a selectable Tab with a selected state, e.g. calendar day chips.
     selected: Boolean? = null,
+    onFocusedChanged: ((Boolean) -> Unit)? = null,
     arrangement: Arrangement.Horizontal = Arrangement.Center, content: @Composable RowScope.(Color) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     // Register with an enclosing TvFocusColumn so Up/Down clamp at the page edges instead of falling into the settings sidebar.
@@ -53,7 +54,7 @@ internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false
             left?.let { this.left = it }
             column.constrain(this)
         }
-        .onFocusChanged { if (focused != it.isFocused) focused = it.isFocused }
+        .onFocusChanged { if (focused != it.isFocused) { focused = it.isFocused; onFocusedChanged?.invoke(it.isFocused) } }
         // Ring before the clip/layer: inside them the part outside the button bounds is clipped away.
         .then(if (ring) Modifier.tvFocusOutline(light, cornerRadius, scale) else Modifier)
         .graphicsLayer { alpha = if (enabled) 1f else .38f; this.shape = shape; shadowElevation = if (light) 24.dp.toPx() * scale else 0f }

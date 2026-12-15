@@ -22,6 +22,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.TextButton
 import org.viptv.app.features.settings.TvNoticeDialog
+import org.viptv.app.state.DetailSourcePreview
 
 internal enum class TvDetailRow { Hero, Episodes, Recommendations }
 
@@ -48,6 +49,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
     pageError: String? = null,
     retryPage: (() -> Unit)? = null,
     focus: DetailFocus? = null,
+    sourcePreview: DetailSourcePreview? = null,
     failures: List<AddonFailure> = emptyList()) {
     if (detail == null && busy) { DetailLoadingLayout(true); return }
     if (detail == null) {
@@ -61,6 +63,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         val scroll = rememberDetailListState(card)
         val scope = rememberCoroutineScope()
         val playFocus = remember { FocusRequester() }
+        val relatedFocus = remember { FocusRequester() }
         val shelfFocus = remember(card?.identity) { ShelfFocusHandle() }
         var notice by remember { mutableStateOf<String?>(null) }
         var leftFrom by rememberSaveable(card?.provider_id, card?.identity,
@@ -103,9 +106,21 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                 if (landing != ShelfLanding.Any && activeRow == TvDetailRow.Episodes) returnHero()
             }
         }
-        LaunchedEffect(card?.identity, shown) {
+        fun focusRecommendations() {
+            if (extras.recommendations.isEmpty()) { returnHero(); return }
+            activeRow = TvDetailRow.Recommendations; episodeMode = false
+            sectionScroll.focus(index(TvDetailRow.Recommendations), force = true) {
+                if (activeRow == TvDetailRow.Recommendations) relatedFocus.requestFocus()
+            }
+        }
+        LaunchedEffect(card?.identity, shown, focus?.related) {
             if (!shown) { if (visit.seen) leftFrom = activeRow; visit.shown = false; return@LaunchedEffect }
             leftFrom = null
+            if (focus?.related == true && extras.recommendations.isNotEmpty()) {
+                visit.shown = true; visit.seen = true
+                focusRecommendations()
+                return@LaunchedEffect
+            }
             if (visit.shown) return@LaunchedEffect
             visit.shown = true
             val firstLook = !visit.seen
@@ -135,7 +150,9 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                             restart = playFromStart?.let { start -> { start(extras.resume ?: detail.item) } }, first = playFocus,
                             down = null, requestInitialFocus = requestInitialFocus && visit.firstEntry && activeRow == TvDetailRow.Hero,
                             downAction = if (detail.episodes.isEmpty()) null else ({ focusEpisodes() }),
-                            hold = { chooseSource(extras.resume ?: detail.item) })
+                            hold = { chooseSource(extras.resume ?: detail.item) },
+                            chooseSource = { chooseSource(extras.resume ?: detail.item) },
+                            sourcePreview = sourcePreview)
                         if (failures.isNotEmpty() && !busy && error == null) {
                             AddonFailureNotice(failures, null, Modifier.padding(start = 96.dp * scale, top = 16.dp * scale),
                                 television = true, scale = scale)
@@ -158,7 +175,9 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                         }
                         if (extras.recommendations.isNotEmpty()) item(key = "recommendations") {
                             TvRecommendationShelf(detail.item, extras.recommendations, scale, open,
-                                focused = { focusRow(TvDetailRow.Recommendations) }, up = { focusEpisodes() })
+                                focused = { focusRow(TvDetailRow.Recommendations) },
+                                up = { if (detail.episodes.isEmpty()) returnHero() else focusEpisodes() },
+                                first = relatedFocus)
                         }
                     }
                 }

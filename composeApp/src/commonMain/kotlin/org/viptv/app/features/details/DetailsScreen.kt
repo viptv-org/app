@@ -48,7 +48,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     DetailSourcePreviewEffect(detail, continuing, previewSources, cancelSourcesPreview)
     if (television) {
         TvDetailsScreen(detail, busy, error, sources, chooseSource = chooseSource, extras = remember(detail, continuing) { detailExtras(detail, continuing) }, open = open, save = save, saved = saved, loadPage = loadPage, playFromStart = playFromStart, back = back,
-            continuing = continuing, shown = paging, playTap = playTap, retry = retry, pageError = pageError, retryPage = retryPage, focus = focus, failures = failures)
+            continuing = continuing, shown = paging, playTap = playTap, retry = retry, pageError = pageError, retryPage = retryPage, focus = focus, sourcePreview = sourcePreview, failures = failures)
         return
     }
     if (detail == null && busy && !browser) { DetailLoadingLayout(false); return }
@@ -56,8 +56,8 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         DetailUnavailable(error, back, retry)
         return
     }
-    if (tablet) { TabletDetailsScreen(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource); return }
-    if (browser) { BrowserDetailsDialog(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, closeFocusOnOpen = closeFocusOnOpen, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource); return }
+    if (tablet) { TabletDetailsScreen(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview); return }
+    if (browser) { BrowserDetailsDialog(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, closeFocusOnOpen = closeFocusOnOpen, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview); return }
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
@@ -69,6 +69,10 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     val facts = remember(detail) { detail?.detailFacts().orEmpty() }
     val sectionState = rememberDetailSection(detail?.item, detail?.episodes?.isNotEmpty() == true,
         detail?.recommendations?.isNotEmpty() == true, facts.isNotEmpty())
+    val hasRelated = detail?.recommendations?.isNotEmpty() == true
+    LaunchedEffect(detail?.item?.identity, focus?.related, hasRelated) {
+        if (focus?.related == true && hasRelated) sectionState.value = DetailSection.Related
+    }
     val section by sectionState
     val selected = seasonChoice.selected(seasons, resume)
     val entrance = rememberListEntrance(detail?.episodes?.isNotEmpty() == true)
@@ -80,13 +84,19 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         val listState = rememberDetailListState(detail?.item)
         val desktop = !phone && !tablet
         val episodesShown = detail != null && (!desktop && section == DetailSection.Episodes || desktop && seasons.isNotEmpty())
-        val landing = if (!episodesShown) null
+        val landing = if (!episodesShown || focus?.related == true) null
             else (if (playTap || focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected)
         val resumeIndex = landing?.let { episode ->
             (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 1 +
                 (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) +
                 (if (desktop) 0 else 1) + 1 + episode }
         LandOnResume(seasonChoice, listState, resumeIndex, selected, clearance = if (phone) 56.dp else 0.dp)
+        LaunchedEffect(detail?.item?.identity, focus?.related, desktop, hasRelated) {
+            if (desktop && focus?.related == true && hasRelated) {
+                val relatedIndex = listState.layoutInfo.totalItemsCount - 1
+                if (relatedIndex >= 0) listState.scrollToItem(relatedIndex)
+            }
+        }
         val reveal = rememberContentReveal(!busy)
         val scrolled by remember(phone, listState) { derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 } }

@@ -88,7 +88,8 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
                 CalendarControls(type,week,true,scale,categoryChanged,weekChanged,
                     range = days.takeIf{it.isNotEmpty()}?.let{"${it.first().fullDate} – ${it.last().fullDate}"},
                     filter = filter, filterChanged = filterChanged, entry = typeChip, down = date,
-                    month = month, monthLabel = monthLabel, monthChanged = shiftMonth)
+                    month = month, monthLabel = monthLabel, monthChanged = shiftMonth,
+                    todayAway = month != 0 || activeDay != todayDay?.id)
             }
         }
         // onEnter also catches the restore's focus request; only a first visit sends it to the day rail.
