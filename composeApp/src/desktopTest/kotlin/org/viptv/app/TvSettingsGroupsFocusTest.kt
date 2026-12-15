@@ -38,18 +38,18 @@ class TvSettingsGroupsFocusTest {
             tvProfilePage = { _, _, _, _ -> androidx.compose.material3.Text("profile page") })
     } }
 
-    @Test fun theRailShowsTheFourGroupLabelsProfileAndSwitchProfileAndSkipsLabelsWithTheRemote() = runBlocking {
+    @Test fun theRailShowsTheFiveGroupLabelsProfileAndSwitchProfileAndSkipsLabelsWithTheRemote() = runBlocking {
         val scene = scene()
         try {
             frames(scene)
             val nodes = nodes(scene)
             assertTrue(nodes.filter { it.config.getOrNull(SemanticsProperties.Heading) != null }.map(::text)
-                .containsAll(listOf("PROFILE", "PLAYBACK", "THIS DEVICE", "ACCOUNT")), "the rail labels every group")
+                .containsAll(groupLabels), "the rail labels every group")
             val rail = nodes.filter { it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.left < 560f }
-            assertEquals(listOf("Profile", "Switch profile", "Parental controls", "Playback", "Subtitles & audio", "Display", "About",
-                "Account", "Add-ons", "Source integrations", "VOD matches",
-                "Playback gateways"), rail.map(::text), "the rail's rows in group order")
-            for (label in listOf("PROFILE", "PLAYBACK", "THIS DEVICE", "ACCOUNT")) {
+            assertEquals(listOf("Profile", "Switch profile", "Parental controls", "Playback", "Subtitles & audio",
+                "Account", "Add-ons", "Source integrations", "VOD matches", "Playback gateways", "Sign out",
+                "Display", "About"), rail.map(::text), "the rail's rows in group order")
+            for (label in groupLabels) {
                 val node = nodes.first { text(it) == label }
                 assertFalse(node.config.contains(SemanticsActions.OnClick), "$label is not a row")
                 assertFalse(node.config.contains(SemanticsActions.RequestFocus), "$label is not a focus stop")
@@ -61,7 +61,7 @@ class TvSettingsGroupsFocusTest {
             press(scene, Key.DirectionDown)
             assertFocused(scene, "Subtitles & audio")
             press(scene, Key.DirectionDown)
-            assertFocused(scene, "Display")
+            assertFocused(scene, "Account")
 
             click(scene, "Profile")
             frames(scene)
@@ -85,6 +85,32 @@ class TvSettingsGroupsFocusTest {
             } finally { scene.close() }
         }
     }
+
+    @Test fun signOutIsTheLastAccountRowAndOpensTheConfirmation() = runBlocking {
+        val scene = scene()
+        try {
+            assertFocused(scene, "Next episode button")
+            press(scene, Key.DirectionLeft)
+            for (label in listOf("Subtitles & audio", "Account", "Add-ons", "Source integrations", "VOD matches", "Playback gateways")) {
+                press(scene, Key.DirectionDown)
+                assertFocused(scene, label)
+            }
+            press(scene, Key.DirectionDown)
+            assertFocused(scene, "Sign out")
+            press(scene, Key.DirectionDown)
+            assertFocused(scene, "Display")
+            press(scene, Key.DirectionDown)
+            assertFocused(scene, "About")
+            press(scene, Key.DirectionDown)
+            assertFocused(scene, "About")
+            click(scene, "Sign out")
+            frames(scene)
+            assertTrue(nodes(scene).any { text(it) == "Sign out of this TV?" }, "Sign out asks before leaving, saw ${nodes(scene).map(::text).filter(String::isNotBlank)}")
+            assertTrue(left.isEmpty(), "Sign out waits for the confirmation")
+        } finally { scene.close() }
+    }
+
+    private val groupLabels = listOf("PROFILE", "PLAYBACK", "ACCOUNT", "THIS DEVICE", "ABOUT & HELP")
 
     private suspend fun frames(scene: ImageComposeScene) = repeat(16) { scene.render(clock++ * 16_666_667L).close(); delay(4) }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }

@@ -104,9 +104,10 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                 },
                 cancel = { if (!installBusy) { installGeneration++; confirming = false } })
         } else Row(Modifier.fillMaxSize()) {
-            TvSettingsSidebar(section, scale, sidebar, first, modal = leaving || choice != null || installing || browserFallback) { chosen ->
+            TvSettingsSidebar(section, scale, sidebar, first, local, modal = leaving || choice != null || installing || browserFallback) { chosen ->
                 when (chosen) {
                     TvSettingsSection.SwitchProfile -> profiles()
+                    TvSettingsSection.SignOut -> leaving = true
                     else -> section = chosen
                 }
             }
@@ -175,7 +176,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                         error, notice, scale, first, sidebar, openDashboard = accountDashboard)
                     TvSettingsSection.Profile -> profilePage?.invoke(first, sidebar, scale, { chosen -> section = chosen })
                     TvSettingsSection.VodMatches -> { }
-                    TvSettingsSection.SwitchProfile -> { }
+                    TvSettingsSection.SwitchProfile, TvSettingsSection.SignOut -> { }
                 }
                 if (preferenceSection && preferencesError != null && !failedPreferences) {
                     Text(preferencesError, Modifier.padding(top = 20.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp)
