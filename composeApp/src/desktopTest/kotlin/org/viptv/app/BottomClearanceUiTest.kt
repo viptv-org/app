@@ -46,7 +46,7 @@ import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LiveScreen
 import org.viptv.app.features.search.SearchScreen
 import org.viptv.app.features.settings.AccountDevicesScreen
-import org.viptv.app.features.settings.AccountIdentityScreen
+import org.viptv.app.features.settings.AccountSecurityScreen
 import org.viptv.app.features.settings.AddDeviceScreen
 import org.viptv.app.features.settings.AddonSettings
 import org.viptv.app.features.settings.ParentControlsSettings
@@ -135,10 +135,10 @@ class BottomClearanceUiTest {
         add(Case("Settings") {
             PhoneSettings(null, 0, false, null, profiles = {}, addons = {}, leave = {}, back = {},
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
-                information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {}, password = {},
+                information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
                 deleteAccount = {}, profilePage = {}, linkedServices = {})
         })
-        add(Case("Settings › Account") { AccountIdentityScreen(AccountIdentity("1", "viewer", "Viewer", "owner"), false, null, {}) })
+        add(Case("Settings › Account") { AccountSecurityScreen(AccountIdentity("1", "viewer", "Viewer", "owner"), false, null, {}, null) })
         add(Case("Settings › Profile") {
             ProfileSettingsPage(ProfilePageValues(profile = Profile("1", "Viewer", null), local = false),
                 false, null, 0L, null, ProfilePageActions(), SettingsLayout.Phone)

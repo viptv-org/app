@@ -6,7 +6,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.*
-import org.viptv.app.features.settings.AccountIdentityScreen
+import org.viptv.app.features.settings.AccountSecurityScreen
 import org.viptv.app.theme.ViptvTheme
 import java.io.File
 import org.junit.Rule
@@ -21,7 +21,7 @@ class AccountIdentityRecoveryUiTest {
         var busy by mutableStateOf(false); var error by mutableStateOf<String?>(null)
         var identity by mutableStateOf<AccountIdentity?>(null); var loads = 0
         val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-            AccountIdentityScreen(identity, busy, error, { loads++; busy = true; error = null })
+            AccountSecurityScreen(identity, busy, error, { loads++; busy = true; error = null }, null)
         } }
         try {
             frames(scene); assertEquals(1, loads)

@@ -9,7 +9,7 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
-import org.viptv.app.features.settings.AccountIdentityScreen
+import org.viptv.app.features.settings.AccountSecurityScreen
 import org.viptv.app.state.*
 import org.viptv.app.theme.ViptvTheme
 import org.junit.Rule
@@ -39,13 +39,13 @@ class AccountIdentityUiTest {
             controller.refreshAccountIdentity(); controller.job!!.join()
             assertEquals(listOf("/api/auth/me"), paths)
             val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
-                AccountIdentityScreen(controller.state.value.accountIdentity, false, null, {})
+                AccountSecurityScreen(controller.state.value.accountIdentity, false, null, {}, null)
             } }
             try {
                 repeat(16) { scene.render(it * 16_666_667L).close() }
                 val texts = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.map(::text)
-                assertTrue(texts.contains("Name Viewer Name"))
-                assertTrue(texts.contains("Username @viewer"))
+                assertTrue(texts.contains("Display name Viewer Name"))
+                assertTrue(texts.contains("Username You sign in with this. @viewer"))
                 assertTrue(texts.contains("Role Owner"))
                 assertTrue(texts.none { it == "Email" || it.startsWith("Email ") })
                 assertFalse(texts.contains("Retry account"))

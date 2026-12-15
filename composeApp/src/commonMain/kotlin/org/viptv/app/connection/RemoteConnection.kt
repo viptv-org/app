@@ -335,8 +335,8 @@ open class RemoteConnection(
     }
 
     // Self-service credential routes answer to a native sign-in too, and a browser write still needs the fresh CSRF they return.
-    internal suspend fun credentialCall(path: String, body: JsonElement): JsonObject {
-        val value = call(path, HttpMethod.Post, body).jsonObject
+    internal suspend fun credentialCall(path: String, body: JsonElement, method: HttpMethod = HttpMethod.Post): JsonObject {
+        val value = call(path, method, body).jsonObject
         csrf = value["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
         return value
     }

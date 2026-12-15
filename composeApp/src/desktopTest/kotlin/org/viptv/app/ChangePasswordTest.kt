@@ -74,14 +74,16 @@ class ChangePasswordTest {
         }
         val probe = Probe(scene)
         try {
-            probe.await("the Password row") { probe.hasPrefix("Password") }
+            probe.await("the Account & security row") { probe.has("Account & security") }
+            probe.click("Account & security")
+            probe.await("the Password row") { probe.has("Password") }
             assertFalse(passwordAsked.get(), "the route is never probed before the row is offered")
             probe.click("Password")
             assertTrue(probe.has("Change password"), probe.texts().toString())
             probe.click("Cancel")
             probe.frames()
             assertFalse(probe.has("Change password"), "Cancel leaves the page without changing anything")
-            assertTrue(probe.hasPrefix("Password"), "the row stays in the Account group")
+            assertTrue(probe.has("Password"), "Cancel returns to Account & security")
         } finally { scene.close(); scope.cancel(); remote.close() }
     }
 
@@ -115,8 +117,10 @@ class ChangePasswordTest {
         val probe = Probe(scene)
         try {
             probe.await("the account capability") { meAsked.get() }
-            probe.await("the Password row") { probe.hasPrefix("Password") }
-            assertTrue(probe.hasPrefix("Password"), "a session offers the password row regardless of the manage-account capability")
+            probe.await("the Account & security row") { probe.has("Account & security") }
+            probe.click("Account & security")
+            probe.await("the Password row") { probe.has("Password") }
+            assertTrue(probe.has("Password"), "a session offers the password row regardless of the manage-account capability")
         } finally { scene.close(); scope.cancel(); remote.close() }
     }
 
