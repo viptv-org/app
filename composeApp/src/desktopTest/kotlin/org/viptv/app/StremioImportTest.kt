@@ -542,7 +542,7 @@ class StremioImportTest {
             assertTrue(session.state.value.connected, "A refreshed bootstrap for the same profile keeps the draft")
             controller.accept(Bootstrap(profiles, "3", null))
             assertFalse(session.state.value.connected)
-            awaitState { requests.none { it.first != HttpMethod.Delete } }
+            awaitState { requests.any { it.first == HttpMethod.Delete } }
             assertEquals(HttpMethod.Delete to "/api/profiles/2/imports/stremio/$stremioHandle", requests.last { it.first == HttpMethod.Delete })
             assertNull(controller.stremioImport)
             session.connect("synthetic@example.invalid", "synthetic-password")

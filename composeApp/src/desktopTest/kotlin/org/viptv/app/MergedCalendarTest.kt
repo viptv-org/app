@@ -258,7 +258,7 @@ class MergedCalendarTest {
             assertEquals(MergedCalendarWire.episodeId("Your series", 2, 3), requested)
             assertEquals(entry.episodeCard, controller.state.value.sourceTitle)
             assertEquals(entry.episodeCard, controller.state.value.calendarEpisode, "Details know the episode to land on")
-            awaitState { !(controller.state.value.sourceReturnScreen != Screen.Details || controller.state.value.detail == null) }
+            awaitState { controller.state.value.sourceReturnScreen == Screen.Details && controller.state.value.detail != null }
             controller.backSources()
             assertEquals(Screen.Details, controller.state.value.screen, "Back from sources lands on the series' Details")
             assertEquals(MergedCalendarWire.seriesId("Your series"), controller.state.value.detail?.item?.identity?.id)

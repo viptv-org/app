@@ -47,7 +47,7 @@ class PlayerBackStackTest {
     }
 
     private suspend fun ApplicationController.pick(source: SourceCandidate) {
-        awaitState { state.value.sources.none { it.id != source.id } }
+        awaitState { state.value.sources.any { it.id == source.id } }
         playSource(source)
     }
 

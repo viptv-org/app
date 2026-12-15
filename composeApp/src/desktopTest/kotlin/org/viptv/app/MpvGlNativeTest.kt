@@ -67,7 +67,7 @@ class MpvGlNativeTest {
             val stopping = presenter
             if (stopping != null) stopping.close() else renderContext?.close()
             session.closeAfterRenderer()
-            withTimeout(5_000) { session.closed.await() }
+            withTimeout(WAIT_TIMEOUT) { session.closed.await() }
             reader.close()
             x11.XCloseDisplay(display)
         }
