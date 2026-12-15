@@ -42,7 +42,6 @@ private fun Modifier.pageEdgeFades(state: ScrollableState, top: Boolean, bottom:
     return pageEdgeFades(top && backward, bottom && forward)
 }
 
-// A page at its top always shows the bar, even when it was already there before the bar hid.
 @Composable
 private fun pagePhoneScroll(): PhoneScroll? = LocalPhoneScroll.current?.takeUnless { LocalVerticalPage.current }
 
