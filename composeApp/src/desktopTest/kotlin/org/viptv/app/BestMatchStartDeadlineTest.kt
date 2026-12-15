@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.*
@@ -51,7 +52,7 @@ class BestMatchStartDeadlineTest {
                 preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
         }
 
-        suspend fun awaitOpened(millis: Long = 5_000): List<String> = withTimeout(millis) { while (opened.isEmpty()) delay(10); opened.toList() }
+        suspend fun awaitOpened(millis: Long = 5_000): List<String> { awaitState(millis.milliseconds, "a source to open") { opened.isNotEmpty() }; return opened.toList() }
         fun close() = fixture.close(controller)
     }
 

@@ -42,11 +42,12 @@ class PlayerBackStackTest {
 
     private suspend fun ApplicationController.playing(): ApplicationState {
         while (true) { val job = job ?: break; job.join(); if (this.job === job) break }
-        return withTimeout(5_000) { while (state.value.playback == null || state.value.screen != Screen.Player) delay(5); state.value }
+        awaitState { state.value.playback != null && state.value.screen == Screen.Player }
+        return state.value
     }
 
     private suspend fun ApplicationController.pick(source: SourceCandidate) {
-        withTimeout(5_000) { while (state.value.sources.none { it.id == source.id }) delay(5) }
+        awaitState { state.value.sources.none { it.id != source.id } }
         playSource(source)
     }
 

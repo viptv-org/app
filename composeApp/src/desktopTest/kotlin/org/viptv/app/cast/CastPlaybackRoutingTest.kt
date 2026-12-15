@@ -1,6 +1,7 @@
 package org.viptv.app.cast
 
 import io.ktor.client.HttpClient
+import org.viptv.app.awaitState
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
@@ -65,7 +66,7 @@ class CastPlaybackRoutingTest {
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
-        try { withTimeout(5_000) { while (!condition()) delay(5) } } catch (_: TimeoutCancellationException) { fail("timed out waiting for $what") }
+        awaitState(what = what) { condition() }
     }
 
     @Test fun playWhileConnectedGoesToTheTvAndPlayHereComesBack() = runBlocking<Unit> {

@@ -63,7 +63,7 @@ class MyListWriteKeepsLoadedPagesTest {
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) =
-        withTimeout(5_000) { while (!condition()) delay(10) }.also { assertTrue(condition(), what) }
+        awaitState(what = what) { condition() }
 
     private suspend fun ApplicationController.loadTwoPages() {
         libraryQuery(defaultLibraryQuery().copy(limit = 2))

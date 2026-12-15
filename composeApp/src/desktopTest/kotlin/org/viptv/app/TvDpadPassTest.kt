@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -58,7 +57,9 @@ class TvDpadPassTest {
         }
         private var frame = 0L
         suspend fun frames(count: Int = 6) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
-        suspend fun settle() { frames(8); delay(80); frames(6) }
+        suspend fun settle(what: String = "an idle scene", condition: () -> Boolean = { !scene.hasInvalidations() }) {
+            frames(8); frame = scene.awaitRender(from = frame, what = what, condition = condition)
+        }
         /** Desktop has no D-pad focus search, so an unconsumed arrow moves focus as Android TV would. */
         suspend fun press(key: Key, times: Int = 1) = repeat(times) {
             val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
@@ -83,6 +84,8 @@ class TvDpadPassTest {
             val description = node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
             return text.ifBlank { description }
         }
+        fun shows(label: String) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
+            .any { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }
         override fun close() = scene.close()
     }
 
@@ -98,9 +101,9 @@ class TvDpadPassTest {
 
     @Test fun playerPillsAreChainedSoSourceAndNextEpisodeAreReachable() = onEdt {
         Tv { UiPreview(television = true, screen = Screen.Player, tvDetailVariant = "Controls") }.use { tv ->
-            tv.settle()
+            tv.settle("focus in the player controls") { tv.focused() != null }
             tv.press(Key.DirectionUp)
-            tv.settle()
+            tv.settle("the Audio & subtitles pill") { tv.shows("Audio & subtitles") }
             tv.press(Key.DirectionUp)
             assertEquals("Audio & subtitles", tv.focused())
             tv.press(Key.DirectionRight)

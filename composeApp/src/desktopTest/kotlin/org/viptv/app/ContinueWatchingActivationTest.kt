@@ -98,7 +98,7 @@ class ContinueWatchingActivationTest {
         fun render() = repeat(6) { scene.render(frame++ * 16_666_667L).close() }
         fun ok() { scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp)) }
         try {
-            render(); delay(30)
+            render(); frame = scene.awaitRender(from = frame, what = "both shelves composed") { !scene.hasInvalidations() && nodes(scene).count { it.config.contains(SemanticsActions.OnClick) } >= 3 }
             first.requestFocus(); render(); ok(); render()
             assertEquals(listOf(resume), played, "D-pad OK on the CW card opens its sources")
             assertTrue(opened.isEmpty(), "CW never detours through Details: $opened")
@@ -131,7 +131,7 @@ class ContinueWatchingActivationTest {
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "1", home = home)
         try {
             controller.playTitle(resume)
-            withTimeout(5_000) { while (controller.state.value.screen != Screen.Sources || controller.state.value.detail == null) delay(10) }
+            awaitState { controller.state.value.screen == Screen.Sources && controller.state.value.detail != null }
             val state = controller.state.value
             assertEquals(resume.identity, state.sourceTitle?.identity, "sources are for S1 E3")
             assertEquals(series.identity, state.sourceTitle?.parent_identity)

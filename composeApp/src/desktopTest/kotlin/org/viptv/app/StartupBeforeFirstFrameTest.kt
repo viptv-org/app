@@ -61,7 +61,7 @@ class StartupBeforeFirstFrameTest {
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
-        try { withTimeout(5_000) { while (!condition()) delay(5) } } catch (_: TimeoutCancellationException) { fail("timed out waiting for $what") }
+        awaitState(what = what) { condition() }
     }
 
     private suspend fun ApplicationController.startAndPresent(host: Host, previous: PlaybackInput? = null) {

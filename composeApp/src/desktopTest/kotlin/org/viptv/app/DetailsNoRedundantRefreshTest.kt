@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -66,6 +65,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class DetailsNoRedundantRefreshTest {
@@ -180,7 +180,7 @@ class DetailsNoRedundantRefreshTest {
             // Simulate a sparse continue-watching episode card whose parent_identity omits extra external IDs.
             val sparseEpisode = episode(1, 1, progress = 0.2, parent = sparseIdentity)
             controller.playTitle(sparseEpisode)
-            withTimeout(2_000) { while (harness.discovered.isEmpty()) delay(1) }
+            awaitState { harness.discovered.isNotEmpty() }
 
             val during = controller.state.value
             assertEquals(Screen.Details, during.screen, "remembered source starts quietly on Details")
@@ -260,7 +260,7 @@ class DetailsNoRedundantRefreshTest {
             // previewCard switches from series to episode(1, 1). Neither must reset or refetch.
             controller.previewDetailSources(series)
             controller.previewDetailSources(episode(1, 1, progress = 0.25))
-            delay(600)
+            awaitState(what = "the source preview going idle") { controller.sourcePreviewSession?.job?.isActive != true }
 
             val after = controller.state.value.detailSourcePreview
             assertNotNull(after)
@@ -294,7 +294,8 @@ class DetailsNoRedundantRefreshTest {
 
             // Progress now makes Episode 2 the hero resume episode.
             controller.previewDetailSources(episode(1, 2, progress = 0.35))
-            delay(600)
+            awaitState(what = "the Episode 2 preview settling") {
+                controller.sourcePreviewSession?.job?.isActive != true && controller.state.value.detailSourcePreview?.settled == true }
 
             val preview = controller.state.value.detailSourcePreview
             assertNotNull(preview)
@@ -353,8 +354,7 @@ class DetailsNoRedundantRefreshTest {
             )
             Snapshot.withMutableSnapshot { showDetails = true }
             repeat(8) { scene.render(frame++ * 16_666_667L).close() }
-            delay(600)
-            repeat(6) { scene.render(frame++ * 16_666_667L).close() }
+            frame = scene.renderFor(600.milliseconds, from = frame)
 
             assertTrue("LordStreams · Best match" in scene.allTexts(),
                 "pill stays populated on return from playback without reset: ${scene.allTexts()}")

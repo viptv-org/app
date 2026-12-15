@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.tvHold
@@ -69,13 +68,7 @@ class TvHoldTest {
         fun keyDown(key: Key) = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
         fun keyUp(key: Key) = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
         fun ok() { keyDown(Key.DirectionCenter); keyUp(Key.DirectionCenter); frames() }
-        suspend fun waitFor(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 5_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what" }
-                frames(); delay(15)
-            }
-        }
+        suspend fun waitFor(what: String, condition: () -> Boolean) { frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         override fun close() = scene.close()
     }
 

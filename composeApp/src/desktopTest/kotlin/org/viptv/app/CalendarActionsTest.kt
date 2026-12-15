@@ -45,7 +45,7 @@ class CalendarActionsTest {
             };respond(response,headers=headersOf(HttpHeaders.ContentType,"application/json"))
         }){configureTransport()}
         val(c,r)=controller(client,this)
-        try{c.watchCalendar(entry());withTimeout(3000){while(requested==null)delay(10)};c.job?.join();assertEquals(listOf<String?>("0","55"),offsets);assertEquals("actual-provider-id",requested);assertEquals(target,c.state.value.sourceTitle);assertEquals(Screen.Sources,c.state.value.screen)}finally{c.job?.cancelAndJoin();r.close()}
+        try{c.watchCalendar(entry());awaitState { requested != null };c.job?.join();assertEquals(listOf<String?>("0","55"),offsets);assertEquals("actual-provider-id",requested);assertEquals(target,c.state.value.sourceTitle);assertEquals(Screen.Sources,c.state.value.screen)}finally{c.job?.cancelAndJoin();r.close()}
     }
     @Test fun ambiguousCoordinatesAndUnmappedAnimeStayInDetailsWithoutSources()=runBlocking<Unit>{
         for(cards in listOf(listOf(episode("one"),episode("two")),listOf(episode("absolute",order="anidb")))){

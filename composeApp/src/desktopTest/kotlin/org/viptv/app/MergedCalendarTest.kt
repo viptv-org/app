@@ -154,7 +154,7 @@ class MergedCalendarTest {
         try {
             controller.navigate(Screen.Calendar)
             controller.job?.join()
-            withTimeout(9_000) { while (reads < 6) delay(50) }
+            awaitState { reads >= 6 }
             controller.navigate(Screen.Library)
             val seen = reads
             delay(1_500)
@@ -181,7 +181,7 @@ class MergedCalendarTest {
             assertFalse(controller.state.value.busy)
             val busy = mutableListOf<Boolean>()
             val watcher = launch { controller.state.collect { busy += it.busy } }
-            withTimeout(5_000) { while (controller.state.value.calendarEntries.size < 3) delay(20) }
+            awaitState { controller.state.value.calendarEntries.size >= 3 }
             assertEquals(listOf("lib-1", "lib-2", "public-1"), controller.state.value.calendarEntries.map { it.id })
             assertEquals(listOf<String?>("0", "0"), skips, "The re-read starts at the first page")
             assertFalse(busy.any { it }, "The re-read never shows a loading cover")
@@ -254,11 +254,11 @@ class MergedCalendarTest {
         val (controller, remote) = controller(client, this)
         try {
             controller.watchCalendar(entry)
-            withTimeout(3_000) { while (requested == null) delay(10) }
+            awaitState { requested != null }
             assertEquals(MergedCalendarWire.episodeId("Your series", 2, 3), requested)
             assertEquals(entry.episodeCard, controller.state.value.sourceTitle)
             assertEquals(entry.episodeCard, controller.state.value.calendarEpisode, "Details know the episode to land on")
-            withTimeout(3_000) { while (controller.state.value.sourceReturnScreen != Screen.Details || controller.state.value.detail == null) delay(10) }
+            awaitState { !(controller.state.value.sourceReturnScreen != Screen.Details || controller.state.value.detail == null) }
             controller.backSources()
             assertEquals(Screen.Details, controller.state.value.screen, "Back from sources lands on the series' Details")
             assertEquals(MergedCalendarWire.seriesId("Your series"), controller.state.value.detail?.item?.identity?.id)

@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -66,8 +65,7 @@ class TvConfirmDialogUiTest {
 
         suspend fun settle(count: Int = 24) {
             repeat(count) { tick(); yield() }
-            delay(120)
-            repeat(8) { tick(); yield() }
+            clock = scene.awaitRender(from = clock, what = "an idle $name scene") { !scene.hasInvalidations() }
         }
 
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
@@ -81,9 +79,9 @@ class TvConfirmDialogUiTest {
         }
         fun focused(): String? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::label)
 
-        suspend fun hold() {
+        suspend fun hold(what: String, held: () -> Boolean) {
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
-            repeat(45) { delay(20); tick() }
+            clock = scene.awaitRender(from = clock, what = what, condition = held)
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
             tick()
         }
@@ -171,7 +169,7 @@ class TvConfirmDialogUiTest {
             TvLibraryScreen(posters, available = true, open = {}, home = {}, snapshot = library, remove = { removed = it })
         }.use { page ->
             page.settle()
-            page.hold()
+            page.hold("the card's hold menu") { page.action(REMOVE_LIBRARY_LABEL) != null }
             page.settle(30)
             val remove = assertNotNull(page.action(REMOVE_LIBRARY_LABEL), "the card's hold menu offers its removal: ${page.labels()}")
             assertTrue(remove.config[SemanticsActions.OnClick].action!!.invoke(), "the removal opens its confirmation")

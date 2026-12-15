@@ -125,7 +125,7 @@ class ContinueWatchingCaughtUpTest {
                 scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
             }
             try {
-                render(); delay(30)
+                render(); frame = scene.awaitRender(from = frame, what = "the shelf composed") { !scene.hasInvalidations() && nodes(scene).any { it.config.contains(SemanticsActions.OnClick) } }
                 first.requestFocus(); render(); ok(); render()
                 if (card === finale) {
                     assertEquals(listOf(finale), opened, "D-pad OK on the caught-up card opens the show's Details")
@@ -146,7 +146,7 @@ class ContinueWatchingCaughtUpTest {
         } }
         fun render() = repeat(10) { scene.render(it * 16_666_667L).close() }
         try {
-            render(); delay(30); render()
+            render(); scene.awaitRender(from = 10, what = "focus on a card") { !scene.hasInvalidations() && nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.contains(SemanticsActions.OnClick) } }; render()
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
             render()

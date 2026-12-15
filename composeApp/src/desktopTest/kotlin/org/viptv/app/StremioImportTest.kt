@@ -537,12 +537,12 @@ class StremioImportTest {
             controller.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "2", profiles = profiles)
             val session = assertNotNull(controller.openStremioImport(false))
             session.connect("synthetic@example.invalid", "synthetic-password")
-            withTimeout(5_000) { while (session.state.value.stage != StremioImportStage.Addons) delay(5) }
+            awaitState { session.state.value.stage == StremioImportStage.Addons }
             controller.accept(Bootstrap(profiles, "2", null))
             assertTrue(session.state.value.connected, "A refreshed bootstrap for the same profile keeps the draft")
             controller.accept(Bootstrap(profiles, "3", null))
             assertFalse(session.state.value.connected)
-            withTimeout(5_000) { while (requests.none { it.first == HttpMethod.Delete }) delay(5) }
+            awaitState { requests.none { it.first != HttpMethod.Delete } }
             assertEquals(HttpMethod.Delete to "/api/profiles/2/imports/stremio/$stremioHandle", requests.last { it.first == HttpMethod.Delete })
             assertNull(controller.stremioImport)
             session.connect("synthetic@example.invalid", "synthetic-password")

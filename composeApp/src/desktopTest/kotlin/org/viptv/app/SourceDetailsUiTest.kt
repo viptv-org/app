@@ -15,7 +15,6 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.sources.SOURCE_DETAILS_LABEL
 import org.viptv.app.features.sources.SourceDetailsPanel
@@ -28,6 +27,7 @@ import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SourcePresentation
 import org.junit.Rule
 import kotlin.test.*
+import kotlin.time.TimeSource
 
 class SourceDetailsUiTest {
     @get:Rule val uiThread = UiThreadRule()
@@ -67,7 +67,7 @@ class SourceDetailsUiTest {
         Scene(1440, 900) { SourcesScreen(null, listOf(source), false, null, {}, {}) }.use { s ->
             s.frames(40)
             val at = s.row("Fixture Group").boundsInRoot.center
-            val held = s.hold(at)
+            val held = s.hold(at, "the source menu") { s.menuItem(SOURCE_DETAILS_LABEL) != null }
             s.waitFor("the source menu") { s.menuItem(SOURCE_DETAILS_LABEL) != null }
             held()
             assertFalse(s.hasDetails(), "a hold opens the row's menu, not the panel")
@@ -115,10 +115,11 @@ class SourceDetailsUiTest {
             it.config.contains(SemanticsActions.OnClick) && text(it) == label
         }
 
-        suspend fun hold(at: androidx.compose.ui.geometry.Offset): () -> Unit {
+        suspend fun hold(at: androidx.compose.ui.geometry.Offset, what: String, until: () -> Boolean): () -> Unit {
             var clock = 1_000L
             scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch, timeMillis = clock)
-            repeat(40) { delay(20); clock += 20; scene.render(clock * 1_000_000L).close() }
+            val pressed = TimeSource.Monotonic.markNow()
+            awaitState(what = what) { clock = 1_000L + pressed.elapsedNow().inWholeMilliseconds; scene.render(clock * 1_000_000L).close(); until() }
             return {
                 scene.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Touch, timeMillis = clock)
             }
@@ -133,11 +134,7 @@ class SourceDetailsUiTest {
         fun keyDown(key: Key) { scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)) }
         fun keyUp(key: Key) { scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp)) }
         suspend fun waitFor(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 5_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what" }
-                frames(); delay(15)
-            }
+            if (!condition()) frame = scene.awaitRender(from = frame, what = what, condition = condition)
         }
         override fun close() = scene.close()
     }
