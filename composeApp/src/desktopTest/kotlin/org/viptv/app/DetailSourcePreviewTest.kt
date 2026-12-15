@@ -52,12 +52,20 @@ class DetailSourcePreviewTest {
         withTimeout(5_000) { state.first { it.detailSourcePreview?.settled == true } }.detailSourcePreview!!
 
     @Test fun aSeriesTitlePreviewsSourcesForItsRouterChosenEpisode() = runBlocking<Unit> {
-        val harness = Harness()
+        val unwatched = Harness(episodes = listOf(episode(1, 1), episode(1, 2)))
         try {
-            harness.controller.previewDetailSources(series)
-            harness.controller.settledPreview()
-            assertEquals(listOf(episode(1, 1)), harness.discovered, "The preview targets the same episode the Play button starts")
-        } finally { harness.close() }
+            unwatched.controller.previewDetailSources(series)
+            unwatched.controller.settledPreview()
+            assertEquals(listOf(episode(1, 1)), unwatched.discovered, "An unwatched series previews S1 E1")
+        } finally { unwatched.close() }
+
+        val partlyWatched = Harness()
+        try {
+            partlyWatched.controller.previewDetailSources(series)
+            partlyWatched.controller.settledPreview()
+            assertEquals(listOf(episode(1, 2, progress = 0.4)), partlyWatched.discovered,
+                "A partly watched series previews the same episode the Play button starts")
+        } finally { partlyWatched.close() }
     }
 
     @Test fun aResumedSeriesPreviewsTheResumeEpisode() = runBlocking<Unit> {

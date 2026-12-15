@@ -39,14 +39,32 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
                     supportingText = if (schema.keepsSaved(field)) ({ Text(KEEP_SAVED_HINT) }) else null)
             }
             if (schema.provider_choices.isNotEmpty()) {
-                Text("Providers · ${selected.size} of ${schema.maximum_providers}")
-                Text("Leave them all off to use the default set.", color = Palette.secondary)
+                val recommended = schema.recommendedProviders()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Providers · ${selected.size} of ${schema.maximum_providers}", Modifier.weight(1f))
+                    if (recommended.isNotEmpty()) TextButton({ selected = recommended }, enabled = !busy && selected != recommended) {
+                        Text("Use recommended")
+                    }
+                }
+                Text(when {
+                    selected.isEmpty() && recommended.isNotEmpty() -> "No providers selected. Saving uses the recommended set."
+                    recommended.isNotEmpty() -> "Recommended providers are selected by default. Pick up to ${schema.maximum_providers}; Anime marks anime-only providers."
+                    else -> "Pick up to ${schema.maximum_providers}."
+                }, color = Palette.secondary)
                 schema.provider_choices.forEach { provider ->
-                    Row {
+                    val info = provider.providerInfo()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(provider.id in selected, { checked ->
                             selected = if (checked) selected + provider.id else selected - provider.id
                         }, enabled = !busy && (provider.id in selected || selected.size < schema.maximum_providers))
-                        Text(provider.label, Modifier.padding(top = 12.dp))
+                        Column(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) {
+                            Text(provider.label)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SourcePill(info.category.label,
+                                    if (info.category == SourceProviderCategory.Anime) Palette.tertiary else Palette.secondary)
+                                if (info.recommended) SourcePill("Recommended", Palette.accent)
+                            }
+                        }
                     }
                 }
             }

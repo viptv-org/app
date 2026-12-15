@@ -1,7 +1,10 @@
 package org.viptv.app
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -23,6 +26,7 @@ import kotlinx.coroutines.cancel
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.BottomBarHeight
+import org.viptv.app.components.LocalKeyboardInsets
 import org.viptv.app.components.BottomNavigation
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
@@ -81,6 +85,17 @@ class SearchPhoneNavTest {
         }
     }
 
+    @Test fun thePhoneBottomBarHidesWhileTheKeyboardIsVisible() = shell { app ->
+        app.frames()
+        assertFalse(app.barHidden(), "the bar starts visible without a keyboard")
+        app.keyboard.intValue = 320
+        app.frames(40)
+        assertTrue(app.barHidden(), "the bar slides out under the keyboard")
+        app.keyboard.intValue = 0
+        app.frames(40)
+        assertFalse(app.barHidden(), "the bar returns when the keyboard closes")
+    }
+
     @Test fun theBottomNavLeavesSearchAndComesBackToTheSameQuery() = shell { app ->
         app.frames()
         app.click("My List")
@@ -129,6 +144,7 @@ class SearchPhoneNavTest {
         }) { configureTransport() }
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
+        val keyboard = mutableIntStateOf(0)
         val scene: ImageComposeScene
         private var frame = 0L
 
@@ -137,7 +153,9 @@ class SearchPhoneNavTest {
             controller.mutable.value = ApplicationState(screen = Screen.Search, profiles = listOf(profile),
                 selectedProfile = profile.id, searchTerm = query, results = results())
             scene = ImageComposeScene(width, height, Density(1f)) {
-                App(providedController = controller, manageControllerLifecycle = false)
+                CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = keyboard.intValue)) {
+                    App(providedController = controller, manageControllerLifecycle = false)
+                }
             }
         }
 

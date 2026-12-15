@@ -46,7 +46,9 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         .setMediaSourceFactory(sourceFactory)
         .build()
     private val subtitleAnalysis = AndroidSubtitleSyncWorker(scope, input.subtitleSync, subtitleCapture::get, subtitleDelivery, input.diagnostics)
-    private val mediaSession = AndroidMediaSession(application, player, seek = { position ->
+    private val mediaSession = AndroidMediaSession(application, player, titleClock = { position, duration ->
+        input.mediaProgress(position, duration, windowOffsetMillis())
+    }, seek = { position ->
         if (!closed && seekable) scope.launch { command(PlayerCommand.Seek(position)) }
     }, skip = { deltaMillis ->
         if (!closed) scope.launch { skip(deltaMillis) }

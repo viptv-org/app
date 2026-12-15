@@ -119,6 +119,21 @@ class TvSourcePickerUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun headerNeverBreaksAddOnsInsideTheWord() = TV_TEXT_SCALES.forEach { textScale ->
+        picker(textScale) { scene, _ ->
+            val header = nodes(scene).first { node ->
+                val label = node.label()
+                "sources from" in label && "add" in label && "ons" in label
+            }
+            val layout = header.layout()
+            val content = layout.layoutInput.text.text
+            val start = content.indexOf("add", content.indexOf("from"))
+            val end = content.indexOf("ons", start) + "ons".length
+            assertEquals(layout.getLineForOffset(start), layout.getLineForOffset(end - 1),
+                "text scale $textScale: add-ons breaks across lines in \"$content\"")
+        }
+    }
+
     @Test fun tvSourceRowTakesEveryColorFromItsRowInk() {
         val row = File("src/commonMain/kotlin/org/viptv/app/features/sources/TvSourceRow.kt").readText()
         assertFalse("Palette." in row || "Color(" in row, "TvSourceRow colors its content only through tvRowInk, so focus restyles every element")
