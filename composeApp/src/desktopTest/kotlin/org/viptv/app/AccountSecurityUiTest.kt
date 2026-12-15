@@ -140,7 +140,7 @@ class AccountSecurityUiTest {
             ui.type("Password", "secret-password")
             ui.click("Continue")
             ui.await("the username saved") { fake.savedIdentity != null }
-            assertEquals(listOf("secret-password" to null), fake.stepUps)
+            assertEquals(listOf<Pair<String, String?>>("secret-password" to null), fake.stepUps)
             assertEquals(listOf("ana.b", "ana.b"), fake.usernames, "the write is re-sent exactly once")
             assertEquals("ana.b", fake.savedIdentity?.username)
         }
@@ -180,11 +180,11 @@ class AccountSecurityUiTest {
             assertEquals("", ui.fieldValue("Authentication code"), "letters are refused")
             ui.type("Authentication code", "12 34-56")
             ui.await("the wrong-code line") { ui.has("That code is not correct. Try again.") }
-            assertEquals(listOf("secret-password" to "123456"), fake.stepUps, "six digits submit on their own")
+            assertEquals(listOf<Pair<String, String?>>("secret-password" to "123456"), fake.stepUps, "six digits submit on their own")
             assertEquals("", ui.fieldValue("Authentication code"))
-            assertEquals("secret-password", ui.fieldValue("Password"))
             ui.type("Authentication code", "654321")
             ui.await("the new code") { fake.madeKit != null }
+            assertEquals("secret-password" to "654321", fake.stepUps.last(), "the password stays after a wrong code")
             assertEquals(2, fake.recoveryCalls)
             assertEquals(listOf("abcd-efgh-ijkl"), fake.madeKit?.codes)
         }
@@ -265,7 +265,8 @@ class AccountSecurityUiTest {
         private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         fun texts() = nodes().map(::text).filter { it.isNotEmpty() }
-        fun has(value: String) = value in texts()
+        fun has(value: String) = nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value } } ||
+            value in texts()
         fun hasPrefix(value: String) = texts().any { it.startsWith(value) }
         private fun labelled(node: SemanticsNode, value: String) =
             node.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text == value

@@ -256,7 +256,7 @@ class ChangePasswordTest {
         private fun nodes() = scene.semanticsOwners.flatMap { nodes(it.rootSemanticsNode) }
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
         fun texts() = nodes().map(::text)
-        fun has(value: String) = value in texts()
+        fun has(value: String) = nodes().any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value } }
         fun hasPrefix(value: String) = nodes().any { text(it).startsWith(value) }
         private fun action(value: String) = nodes().firstOrNull { node ->
             node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true

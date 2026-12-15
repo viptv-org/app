@@ -237,9 +237,11 @@ fun ApplicationController.configureSource(providerId: String) {
 
 private fun ApplicationController.backWithinSettings(): Boolean {
     val state = mutable.value
+    if (state.screen == Screen.Settings && state.newRecoveryCode != null && state.settingsPage?.section == newRecoveryCodeSection) {
+        leaveNewRecoveryCode(); return true
+    }
     if (!state.settingsLevelOpen()) return false
     if (state.parentTitles != null) { closeParentTitles(); return true }
-    if (state.newRecoveryCode != null && state.settingsPage?.section == newRecoveryCodeSection) { leaveNewRecoveryCode(); return true }
     val parent = state.settingsPage?.parent() ?: return false
     updateState { it.copy(settingsPage = parent) }
     return true
