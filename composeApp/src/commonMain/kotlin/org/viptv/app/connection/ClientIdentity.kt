@@ -24,11 +24,14 @@ internal expect fun defaultClientPlatform(): ClientPlatform
 
 object ViptvClientIdentity {
     private val identity = atomic<String?>(null)
+    private val installed = atomic<ClientPlatform?>(null)
     private val origins = atomic(emptySet<String>())
 
     val value: String get() = identity.value ?: clientIdentity(defaultClientPlatform(), VIPTV_VERSION)
+    val platform: ClientPlatform get() = installed.value ?: defaultClientPlatform()
 
     fun install(platform: ClientPlatform, version: String) {
+        installed.value = platform
         identity.value = clientIdentity(platform, version)
     }
 

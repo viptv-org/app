@@ -37,29 +37,33 @@ class AccountDevicePendingTest {
         fun close() { controller.mutationJobs.values.toList().forEach { it.cancel() }; remote.close() }
     }
 
-    @Test fun signingOutADeviceLeavesTheRowAtOnceAndDropsTheRepeat() = runTest {
+    @Test fun signingOutADeviceShowsPendingUntilTheServerAnswersAndDropsTheRepeat() = runTest {
         val release = CompletableDeferred<Unit>()
         var writes = 0
-        val f = Fixture(this, testScheduler) { _ -> writes++; release.await(); respond("{}", headers = json) }
+        val f = Fixture(this, testScheduler) { request ->
+            if (request.method == HttpMethod.Delete) { writes++; release.await() }
+            respond("{}", headers = json)
+        }
         try {
             val target = MutationTarget(MutationKind.Account, signOutDeviceTarget("one"))
             f.controller.signOutDevice("one")
             runCurrent()
-            assertEquals(listOf("two"), f.controller.state.value.accountDevices?.devices?.map { it.id },
-                "the row leaves in the frame of the press")
-            assertTrue(f.controller.state.value.mutations.isPending(target))
+            assertTrue(f.controller.state.value.mutations.isPending(target), "the confirming button reads Signing out… in the frame of the press")
+            assertEquals(listOf("one", "two"), f.controller.state.value.accountDevices?.devices?.map { it.id })
             f.controller.signOutDevice("one")
             runCurrent()
             assertEquals(1, writes, "a repeat press on the pending row is dropped")
             release.complete(Unit)
             advanceUntilIdle()
             assertFalse(f.controller.state.value.mutations.isPending(target))
+            assertEquals(listOf("two"), f.controller.state.value.accountDevices?.devices?.map { it.id })
         } finally { release.complete(Unit); f.close() }
     }
 
     @Test fun aRefusedSignOutPutsTheRowBackWithItsMessageAndRetries() = runTest {
         var writes = 0
-        val f = Fixture(this, testScheduler) { _ ->
+        val f = Fixture(this, testScheduler) { request ->
+            if (request.method != HttpMethod.Delete) return@Fixture respond("{}", headers = json)
             writes++
             if (writes == 1) respond("nope", HttpStatusCode.InternalServerError) else respond("{}", headers = json)
         }
@@ -68,7 +72,7 @@ class AccountDevicePendingTest {
             f.controller.signOutDevice("one")
             advanceUntilIdle()
             assertEquals(listOf("one", "two"), f.controller.state.value.accountDevices?.devices?.map { it.id })
-            assertNotNull(f.controller.state.value.mutations.failure(target))
+            assertEquals("Could not sign out one. Try again.", f.controller.state.value.mutations.failure(target))
             f.controller.retryMutation(target)
             advanceUntilIdle()
             assertEquals(2, writes)

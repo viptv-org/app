@@ -34,11 +34,16 @@ class TvAccountDevicesFocusTest {
     private val snapshot = AccountDevices(
         account = AccountIdentity("1", "viewer", "Viewer", "member"),
         devices = listOf(
-            AccountDevice("tv", "Living room TV", "device", 1791982800, current = true, can_sign_out = false),
-            AccountDevice("phone", "Phone", "device", 1791896400, current = false, can_sign_out = true),
+            AccountDevice("tv", "Living room TV", "device", 1791982800, current = true, can_sign_out = false,
+                client = "android-tv/1.42.0", can_rename = true),
+            AccountDevice("phone", "Phone", "device", 1791896400, current = false, can_sign_out = true,
+                client = "android-phone/1.42.0", last_active_at = 1791900000, can_rename = true),
         ),
         can_sign_out_all = true,
+        can_sign_out_others = true,
     )
+    private val renamed = mutableListOf<Pair<String, String>>()
+    private val signedOut = mutableListOf<String>()
 
     private var focusManager: FocusManager? = null
     private var frame = 0L
@@ -49,25 +54,45 @@ class TvAccountDevicesFocusTest {
             initialSection = TvSettingsSection.Account, account = TvAccountInfo("Viewer", "viewer", "member"),
             accountRequested = {},
             tvDevices = { first, sidebar, scale, back ->
-                TvAccountDevices(snapshot, false, null, {}, scale, first, sidebar, back)
+                TvAccountDevices(snapshot, false, null, {}, scale, first, sidebar, back,
+                    commands = DeviceCommands(rename = { id, name -> renamed += id to name }, signOut = signedOut::add))
             })
     } }
 
-    @Test fun remoteWalksIntoTheReadOnlyDeviceListAndNoSignOutIsActivatable() = runBlocking {
+    @Test fun remoteOpensARowsPanelAndEverySignOutConfirmationStartsOnCancel() = runBlocking {
         val scene = scene()
         try {
             settle(scene)
             assertFocused(scene, "Devices & sessions")
             activate(scene)
             assertFocused(scene, "Living room TV")
-            assertTrue(text(requireNotNull(focused(scene))).contains("This device"), "the current device reads This device")
+            assertTrue(nodes(scene).any { text(it) == "THIS DEVICE" } && nodes(scene).any { text(it) == "OTHER DEVICES" })
+            assertTrue(nodes(scene).none { text(it).startsWith("Sign out of all devices") }, "the TV leaves through its own Sign out row")
             press(scene, Key.DirectionDown)
             assertFocused(scene, "Phone")
-            assertTrue(text(requireNotNull(focused(scene))).contains("Sign out"), "an other device keeps its sign-out slot")
-            assertTrue(nodes(scene).none { text(it).contains("Sign out") && it.config.contains(SemanticsActions.OnClick) },
-                "no row offers a working sign-out")
-            assertTrue(nodes(scene).none { text(it).contains("signed-in phone") }, "no manage-elsewhere hint")
-            assertTrue(nodes(scene).none { text(it).startsWith("Sign out of all devices") }, "a sign-out the TV does not implement is absent")
+            assertTrue(text(requireNotNull(focused(scene))).contains("Android · VIPTV 1.42.0"))
+            press(scene, Key.Enter)
+            assertFocused(scene, "Rename")
+            press(scene, Key.DirectionDown)
+            assertFocused(scene, "Sign out")
+            press(scene, Key.Enter)
+            assertFocused(scene, "Cancel")
+            assertTrue(nodes(scene).any { text(it).contains("Sign out Phone?") })
+            press(scene, Key.Enter)
+            assertTrue(signedOut.isEmpty(), "Cancel signs nothing out")
+            assertFocused(scene, "Phone")
+            press(scene, Key.DirectionDown)
+            assertFocused(scene, "Sign out all other devices")
+            press(scene, Key.Enter)
+            assertFocused(scene, "Cancel")
+            press(scene, Key.Back)
+            press(scene, Key.DirectionUp)
+            press(scene, Key.DirectionUp)
+            assertFocused(scene, "Living room TV")
+            press(scene, Key.Enter)
+            assertFocused(scene, "Rename")
+            press(scene, Key.Enter)
+            assertTrue(nodes(scene).any { text(it).contains("Rename device") })
             capture(scene)
         } finally { scene.close() }
     }

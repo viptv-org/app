@@ -57,7 +57,7 @@ class AccountDevicesBrowserLayoutTest {
                     TopNavigation(Screen.Settings,false,{},Profile("1","Viewer",null))
                     SettingsScreen(false,emptyList(),emptySet(),false,null,null,{}, { _, _ -> },{}, {},{},
                         initialSection = "Devices",addonsRequested = addonsRequested,devices = { compact, back ->
-                            AccountDevicesScreen(snapshot,false,null,{}, {},{},compact,if (compact) back else null)
+                            AccountDevicesScreen(snapshot,false,null,{}, DeviceCommands(),compact,if (compact) back else null)
                         },browser = true)
                 }
             }
