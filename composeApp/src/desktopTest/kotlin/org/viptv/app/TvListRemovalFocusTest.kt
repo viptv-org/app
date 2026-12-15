@@ -26,7 +26,6 @@ import org.viptv.app.theme.Palette
 import org.junit.Rule
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 
@@ -42,8 +41,7 @@ class TvListRemovalFocusTest {
                 play = {}, open = {}, more = null, retry = {}, home = {}, remove = { removed += it })
         }.use { page ->
             page.until("the first card") { page.focusedText()?.startsWith("Show 01") == true }
-            page.hold()
-            page.until("the title menu") { page.texts().any { it == "Remove from Continue Watching" } }
+            page.hold("Remove from Continue Watching")
             page.click("Remove from Continue Watching")
             page.until("the confirmation") { page.texts().any { it == "Remove from Continue Watching?" } }
             assertTrue(page.texts().any { it.contains("Watched history is preserved.") })
@@ -59,8 +57,7 @@ class TvListRemovalFocusTest {
                 remove = { removed += it })
         }.use { page ->
             page.focusCard("Show 01")
-            page.hold()
-            page.until("the title menu") { page.texts().any { it == "Remove from My List" } }
+            page.hold("Remove from My List")
             page.click("Remove from My List")
             page.until("the confirmation") { page.texts().any { it == "Remove from My List?" } }
             page.click("Remove")
@@ -93,8 +90,7 @@ class TvListRemovalFocusTest {
             page.until("the first card") { page.focusedText()?.startsWith("Show 01") == true }
             page.press(Key.DirectionRight, 2)
             assertEquals("Show 03", page.focusedText()?.take(7))
-            page.hold()
-            page.until("the title menu") { page.texts().any { it == "Remove from Continue Watching" } }
+            page.hold("Remove from Continue Watching")
             page.click("Remove from Continue Watching")
             page.until("the confirmation") { page.texts().any { it == "Remove from Continue Watching?" } }
             page.click("Remove")
@@ -150,9 +146,9 @@ class TvListRemovalFocusTest {
             if (!consumed && direction != null) { focusManager!!.moveFocus(direction); frames() }
         }
 
-        suspend fun hold() {
+        suspend fun hold(menuItem: String) {
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
-            repeat(45) { delay(20); frames(1) }
+            frame = scene.awaitRender(from = frame, what = "the title menu") { texts().any { it == menuItem } }
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
             frames()
         }

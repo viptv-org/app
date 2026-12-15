@@ -73,7 +73,7 @@ class TvGuideFromPlayerUiTest {
         fun video(): Rect = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "video" }.boundsInRoot
         fun focusedGuide(): String? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
             ?.config?.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
-        fun until(what: String, check: () -> Boolean) { repeat(60) { if (check()) return; frames(1) }; fail("timed out waiting for $what: ${texts()}") }
+        fun until(what: String, check: () -> Boolean) { if (!check()) time = (scene.renderUntil(from = time / FRAME_NANOS + 1, what = what, condition = check) - 1) * FRAME_NANOS }
         override fun close() { surf.stop(); scene.close() }
     }
 

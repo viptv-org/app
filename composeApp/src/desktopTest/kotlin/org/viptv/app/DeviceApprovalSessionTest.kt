@@ -16,7 +16,7 @@ class DeviceApprovalSessionTest {
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() = Unit
     }
-    private suspend fun DeviceApprovalController.idle() = withTimeout(2_000) { while (isBusy()) yield() }
+    private suspend fun DeviceApprovalController.idle() = awaitState { !isBusy() }
 
     @Test fun restoresAnExpiredAccessCookieUsingTheRefreshCookieWithoutMediaRequests() = runTest {
         val paths = EngineRequests<String>(); var refreshed = false; var statuses = 0

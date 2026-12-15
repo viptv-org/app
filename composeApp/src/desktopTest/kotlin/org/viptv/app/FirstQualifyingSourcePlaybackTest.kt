@@ -56,7 +56,7 @@ class FirstQualifyingSourcePlaybackTest {
 
     @Test fun aCoreReadyTargetStartsOnceAndCancelsTheRemainingDiscovery() = runDiscovery(
         listOf(row("early", 1080)), listOf(row("late", 2160)), openGate = CompletableDeferred()) { controller, streaming ->
-        withTimeout(5000) { while (streaming.opened.isEmpty()) delay(5) }
+        awaitState { streaming.opened.isNotEmpty() }
         withTimeout(5000) { streaming.cancelled.await() }
         assertFalse(streaming.gate.isCompleted)
         assertEquals(listOf("early"), streaming.opened)
@@ -74,7 +74,7 @@ class FirstQualifyingSourcePlaybackTest {
         withTimeout(5000) { streaming.firstRanked.await() }
         assertTrue(streaming.opened.isEmpty())
         streaming.gate.complete(Unit)
-        withTimeout(5000) { while (streaming.opened.isEmpty()) delay(5) }
+        awaitState { streaming.opened.isNotEmpty() }
         assertEquals(listOf("high"), streaming.opened)
         streaming.openGate?.complete(Unit)
         withTimeout(5000) { controller.state.first { it.playback != null } }

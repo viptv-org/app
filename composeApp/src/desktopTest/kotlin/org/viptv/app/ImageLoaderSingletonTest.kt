@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.features.home.MediaCard
+import org.viptv.app.images.ConfigureImageLoading
 import org.viptv.app.images.imageCacheDirectory
 import org.viptv.app.images.publicArtworkUrl
 import org.viptv.app.preview.UiPreview
@@ -26,7 +27,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
 
-// Coil creates its default loader before any preview runs, so the preview must install the app's over it, not throw.
+// Coil creates its default loader before any preview host runs, so the host must install the app's over it, not throw.
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class ImageLoaderSingletonTest {
     @get:Rule val uiThread = UiThreadRule()
@@ -36,18 +37,18 @@ class ImageLoaderSingletonTest {
     private val card = Card(MediaIdentity("simkl:134:1", "movie", emptyList()), provider_id = "simkl",
         title = "Square One", poster = poster, badges = emptyList())
 
-    @Test fun previewInstallsTheSharedImageLoaderAfterACardCreatedCoilsDefault() = runBlocking {
+    @Test fun previewHostInstallsTheSharedImageLoaderAfterACardCreatedCoilsDefault() = runBlocking {
         SingletonImageLoader.reset()
         assertNull(imageCacheDirectory(PlatformContext.INSTANCE), "desktop tests disable the persistent image cache")
 
         render { MediaCard(card, width = 240, open = {}) }
 
-        render(television = true) { UiPreview(television = true, screen = Screen.Search) }
+        render(television = true) { ConfigureImageLoading(); UiPreview(television = true, screen = Screen.Search) }
         val installed = SingletonImageLoader.get(PlatformContext.INSTANCE)
         val mapped = installed.components.map(poster, Options(PlatformContext.INSTANCE)).toString()
         assertEquals(publicArtworkUrl(poster), mapped, "the installed loader maps public artwork")
 
-        render(television = true) { UiPreview(television = true, screen = Screen.Home) }
+        render(television = true) { ConfigureImageLoading(); UiPreview(television = true, screen = Screen.Home) }
         render { MediaCard(card, width = 240, open = {}) }
         assertSame(installed, SingletonImageLoader.get(PlatformContext.INSTANCE),
             "the desktop test JVM keeps one image loader")

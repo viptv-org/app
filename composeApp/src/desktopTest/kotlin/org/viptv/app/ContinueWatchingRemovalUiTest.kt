@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -102,18 +101,20 @@ class ContinueWatchingRemovalUiTest {
 
         fun tick(index: Int = 0, count: Int = 1) { scene.renderSettlingFrame(clock++ * 16_666_667L, index, count) }
 
-        suspend fun settle(count: Int = 24) {
+        suspend fun settle(count: Int = 24, what: String, condition: () -> Boolean) {
             repeat(count) { tick(it, count); yield() }
-            delay(120)
-            repeat(8) { tick(it, 8); yield() }
+            await(what, condition)
         }
 
         suspend fun await(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 8_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "$what timed out: " + labels() }
-                tick()
-                delay(15)
+            if (!condition()) clock = scene.awaitRender(from = clock, what = what, condition = condition)
+        }
+
+        suspend fun ready(title: String) = settle(what = "“$title” on screen") {
+            when {
+                layout.television -> nodes().any { title in label(it) && it.config.contains(SemanticsActions.RequestFocus) }
+                layout.pointer -> nodes().any { title in label(it) && it.boundsInRoot.width > 0 }
+                else -> clickable("More actions", exact = false) != null
             }
         }
 
@@ -151,7 +152,7 @@ class ContinueWatchingRemovalUiTest {
             when {
                 layout.television -> {
                     assertTrue(focusCard(title), "the D-pad reaches “$title”")
-                    settle(12)
+                    settle(12, "the D-pad on “$title”") { focusedLabel()?.contains(title) == true }
                     assertTrue(focusedLabel()?.contains(title) == true, "the D-pad is on “$title”: ${focusedLabel()}")
                     scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
                     await("the hold opens $title's title menu") { openMenus().isNotEmpty() }
@@ -187,21 +188,21 @@ class ContinueWatchingRemovalUiTest {
         for (layout in layouts) {
             removed = null
             Page(layout).use { page ->
-                page.settle()
+                page.ready(continueCard.title)
                 page.openMenu(continueCard.title)
-                page.settle(12)
+                page.settle(12, "the title menu") { page.inMenu(continueCard.title, REMOVE_CONTINUE_LABEL) != null }
                 assertEquals(listOf("${continueCard.title} actions"), page.openMenus(),
                     "${layout.name}: the Continue Watching card's title menu opened: " + page.labels())
                 val entry = assertNotNull(page.inMenu(continueCard.title, REMOVE_CONTINUE_LABEL),
                     "${layout.name}: the menu offers $REMOVE_CONTINUE_LABEL: " + page.labels())
                 page.capture("menu")
                 assertTrue(entry.config[SemanticsActions.OnClick].action!!.invoke(), "${layout.name}: the removal takes the press")
-                page.settle(12)
+                page.settle(12, "the removal confirmation") { page.nodes().any { "“${continueCard.title}” leaves this list" in page.texts(it).joinToString(" ") } }
                 assertTrue(page.nodes().any { "“${continueCard.title}” leaves this list" in page.texts(it).joinToString(" ") },
                     "${layout.name}: the shared confirmation names the title: " + page.labels())
                 page.capture("confirm")
                 page.tap("Remove")
-                page.settle(12)
+                page.settle(12, "the removal") { removed != null }
                 assertEquals(continueCard, removed, "${layout.name}: confirming asks the shelf's own removal for that card")
             }
         }
@@ -210,9 +211,9 @@ class ContinueWatchingRemovalUiTest {
     @Test fun everyLayoutKeepsTheRemovalBetweenPlayFromStartAndTheSaveToggle() = onEdt {
         for (layout in layouts) {
             Page(layout, withEpisode).use { page ->
-                page.settle()
+                page.ready(episode.title)
                 page.openMenu(episode.title)
-                page.settle(12)
+                page.settle(12, "the title menu") { listOf(WATCH_FROM_START_LABEL, REMOVE_CONTINUE_LABEL, "Add to My List").all { page.inMenu(episode.title, it) != null } }
                 val tops = listOf(WATCH_FROM_START_LABEL, REMOVE_CONTINUE_LABEL, "Add to My List").map { entry ->
                     assertNotNull(page.inMenu(episode.title, entry), "${layout.name}: $entry is in the menu: " + page.labels())
                     page.inMenu(episode.title, entry)!!.boundsInRoot.top
@@ -225,9 +226,9 @@ class ContinueWatchingRemovalUiTest {
     @Test fun aCatalogShelfNeverOffersTheContinueWatchingRemoval() = onEdt {
         for (layout in layouts) {
             Page(layout, catalogueOnly).use { page ->
-                page.settle()
+                page.ready(catalogueCard.title)
                 page.openMenu(catalogueCard.title)
-                page.settle(12)
+                page.settle(12, "the title menu") { listOf(CHOOSE_SOURCE_LABEL, MARK_WATCHED_LABEL, CANCEL_LABEL).all { page.inMenu(catalogueCard.title, it) != null } }
                 assertEquals(listOf("${catalogueCard.title} actions"), page.openMenus(),
                     "${layout.name}: the catalog card's menu opened: " + page.labels())
                 assertNotNull(page.inMenu(catalogueCard.title, CHOOSE_SOURCE_LABEL), "${layout.name}: the menu keeps its own actions")

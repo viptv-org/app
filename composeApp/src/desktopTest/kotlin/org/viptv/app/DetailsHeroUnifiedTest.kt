@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -183,10 +184,9 @@ class DetailsHeroUnifiedTest {
             }
         }
 
-        suspend fun settle() {
+        suspend fun settle(what: String = "an idle details page", condition: () -> Boolean = { !scene.hasInvalidations() }) {
             repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
-            delay(150)
-            repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            frame = scene.awaitRender(from = frame, what = what, condition = condition)
         }
 
         fun press(key: Key) {
@@ -282,7 +282,7 @@ class DetailsHeroUnifiedTest {
         val pendingKey = cardLookupKey(resumedEpisode)
         for (layout in layouts) {
             Page(layout, resumingDetail, pendingAction = pendingKey).use { page ->
-                page.settle()
+                page.settle("${layout.name}: the pending indicator") { PENDING_PLAYBACK_LABEL in page.allDescriptions() }
                 assertTrue(PENDING_PLAYBACK_LABEL in page.allDescriptions(),
                     "${layout.name}: pending play shows $PENDING_PLAYBACK_LABEL: ${page.allDescriptions()}")
             }
@@ -436,7 +436,7 @@ class DetailsHeroUnifiedTest {
                 assertEquals(series, controller.state.value.detail?.item)
 
                 controller.playTitle(series)
-                delay(100)
+                frame = scene.renderFor(100.milliseconds, from = frame)
                 repeat(8) { scene.render(frame++ * 16_666_667L).close(); yield() }
 
                 val duringLoad = controller.state.value

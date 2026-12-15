@@ -1,5 +1,6 @@
 package org.viptv.app.cast
 
+import org.viptv.app.awaitState
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -161,11 +162,7 @@ class CastSourceSwitchTest {
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
-        try {
-            withTimeout(5_000) { while (!condition()) delay(5) }
-        } catch (_: TimeoutCancellationException) {
-            fail("timed out waiting for $what")
-        }
+        awaitState(what = what, condition = condition)
     }
 
     private fun JsonObject.sourceId(): String? =

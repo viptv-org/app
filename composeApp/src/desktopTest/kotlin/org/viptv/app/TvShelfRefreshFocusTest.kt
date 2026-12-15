@@ -25,7 +25,6 @@ import org.junit.Rule
 import kotlin.math.abs
 import kotlin.test.*
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
@@ -60,15 +59,16 @@ class TvShelfRefreshFocusTest {
         val scene = shelf(row, hero)
         var frame = 0L
         fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        suspend fun idle() { frame = scene.awaitRender(from = frame, what = "an idle shelf") { !scene.hasInvalidations() } }
         try {
-            render(8); delay(30)
-            assertTrue(focusCard(scene, "Title 3")); render(6); delay(10)
+            render(8); idle()
+            assertTrue(focusCard(scene, "Title 3")); render(6); idle()
             row.value = row.value.copy(cards = cards(1, 2, 4, 5))
-            render(8); delay(30); render(8)
+            render(8); idle()
             val now = focused(scene) ?: error("focus fell out of the shelf after a refresh removed its card")
             assertTrue(text(now).contains("Title 4"), "expected the card now at the same position, got '${text(now)}'")
             row.value = row.value.copy(cards = cards(9, 1, 2, 4, 5))
-            render(8); delay(30); render(8)
+            render(8); idle()
             assertTrue(text(requireNotNull(focused(scene))).contains("Title 4"), "a surviving focused card keeps focus when cards are added")
         } finally { scene.close() }
     }
@@ -79,12 +79,13 @@ class TvShelfRefreshFocusTest {
         val scene = shelf(row, hero)
         var frame = 0L
         fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        suspend fun idle() { frame = scene.awaitRender(from = frame, what = "an idle shelf") { !scene.hasInvalidations() } }
         fun card(label: String) = nodes(scene).firstOrNull { text(it).startsWith(label) }
         try {
-            render(8); delay(30)
+            render(8); idle()
             val start = card("Title 1")!!.positionInRoot.x
             row.value = row.value.copy(cards = cards(0, 1, 2, 3))
-            render(8); delay(30); render(8)
+            render(8); idle()
             assertTrue(abs(start - card("Title 0")!!.positionInRoot.x) <= 1f, "the new first card takes the shelf's start")
             assertTrue(card("Title 1")!!.positionInRoot.x > start + 1f, "the card it pushed right follows it")
         } finally { scene.close() }
@@ -96,12 +97,13 @@ class TvShelfRefreshFocusTest {
         val scene = shelf(row, hero)
         var frame = 0L
         fun render(n: Int = 4) = repeat(n) { scene.render(frame++ * 16_666_667L).close() }
+        suspend fun idle() { frame = scene.awaitRender(from = frame, what = "an idle shelf") { !scene.hasInvalidations() } }
         try {
-            render(8); delay(30)
-            assertTrue(focusCard(scene, "Title 2")); render(6); delay(10)
-            hero.requestFocus(); render(6); delay(10)
+            render(8); idle()
+            assertTrue(focusCard(scene, "Title 2")); render(6); idle()
+            hero.requestFocus(); render(6); idle()
             row.value = row.value.copy(cards = cards(1, 3))
-            render(8); delay(30); render(8)
+            render(8); idle()
             val now = focused(scene)
             assertFalse(now != null && text(now).startsWith("Title"), "the refresh moved focus from the billboard into the shelf")
         } finally { scene.close() }

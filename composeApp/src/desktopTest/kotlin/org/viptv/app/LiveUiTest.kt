@@ -574,11 +574,7 @@ class LiveUiTest {
                     ?: fail("$width px: no channel search field; texts=" + nodes(scene).map(::text).filter(String::isNotBlank))
                 assertTrue(field.boundsInRoot.width > 0f, "$width px: the field is drawn")
                 field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("news"))
-                val deadline = System.nanoTime() + 3_000_000_000L
-                var frame = 0L
-                while (terms.isEmpty() && System.nanoTime() < deadline) {
-                    Thread.sleep(20); scene.render(frame++ * 16_666_667L).close()
-                }
+                scene.renderUntil(what = "$width px: the typed query") { terms.isNotEmpty() }
                 assertEquals(listOf("news"), terms, "$width px: typing reaches the page's query")
             } finally { scene.close() }
         }

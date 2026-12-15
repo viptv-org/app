@@ -22,6 +22,7 @@ import org.viptv.engine.wire.*
 import kotlinx.coroutines.*
 import org.junit.Rule
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class DetailsResumeLayoutsTest {
@@ -66,11 +67,11 @@ class DetailsResumeLayoutsTest {
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }.config[SemanticsActions.OnClick].action!!.invoke())
         fun top(text: String) = assertNotNull(node(text), "$text is composed (${width}x$height): " + nodes().mapNotNull { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.joinToString("|") { it.text }?.let { "$it@${node.boundsInRoot.top}" } }).boundsInRoot.top
-        suspend fun settle(pages: Int = 0) {
-            frames(); delay(200); frames()
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (this.pages.size < pages && System.nanoTime() < deadline) { frames(1); delay(20) }
+        suspend fun settle(pages: Int = 0, what: String = "an idle composition", condition: () -> Boolean = { true }) {
+            frames()
+            frame = scene.awaitRender(from = frame, what = "$what after $pages page requests") { this.pages.size >= pages && !scene.hasInvalidations() && condition() }
         }
+        suspend fun hold() { frames(); frame = scene.renderFor(300.milliseconds, from = frame) }
         override fun close() = scene.close()
     }
 
@@ -80,7 +81,7 @@ class DetailsResumeLayoutsTest {
             assertEquals(listOf(49L), page.pages, "the continued season loads through Details paging")
             val heroTop = page.top("Re: Zero")
             page.detail = withSeason(firstPage, 3, 16)
-            page.settle()
+            page.settle(what = "the hero resuming S3 E5") { page.exact("Resume S3 E5") != null }
             assertNotNull(page.exact("Resume S3 E5"), "the hero resumes the continued episode")
             assertNull(page.exact(label(3, 5)), "the episode list is not scrolled into view")
             assertTrue(kotlin.math.abs(page.top("Re: Zero") - heroTop) <= 1f, "the hero stays at the top when the season arrives")
@@ -93,7 +94,7 @@ class DetailsResumeLayoutsTest {
             page.settle(1)
             assertEquals(listOf(25L), page.pages, "the legacy cursor keeps paging")
             page.detail = withSeason(withSeason(legacy, 2, 24), 3, 16).copy(next_cursor = null)
-            page.settle()
+            page.settle(what = "the hero resuming S3 E5") { page.exact("Resume S3 E5") != null }
             assertNotNull(page.exact("Resume S3 E5"), "the page names the continued episode once its season arrives")
             assertNull(page.exact(label(3, 5)), "the list does not jump to S3 E5")
         }
@@ -101,10 +102,10 @@ class DetailsResumeLayoutsTest {
 
     @Test fun theViewersOwnSeasonChoiceIsNotOverridden() = onEdt {
         Details(390, 844, firstPage).use { page ->
-            page.settle()
+            page.settle(1)
             assertNotNull(page.node("Season 3"))
             page.click("Season 3"); page.settle()
-            page.click("Season 1"); page.settle()
+            page.click("Season 1"); page.hold()
             assertEquals(listOf(49L), page.pages, "season 1 is already loaded")
             page.detail = withSeason(firstPage, 3, 16)
             page.settle()
@@ -144,7 +145,7 @@ class DetailsResumeLayoutsTest {
                 page.settle(1)
                 assertEquals(listOf(49L), page.pages, "$name: the continued season loads through Details paging")
                 page.detail = withSeason(firstPage, 3, 16)
-                page.settle()
+                page.settle(what = "the hero naming S3 E5") { page.exact("Resume S3 E5") != null }
                 assertNotNull(page.exact("Resume S3 E5"), "$name: the hero names the continued episode")
                 val top = if (name == "tablet") page.exact(label(3, 1)) else page.exact("Re: Zero")
                 assertNotNull(top, "$name: the layout opens at its top rather than at the continued episode")
@@ -158,7 +159,7 @@ class DetailsResumeLayoutsTest {
             assertNotNull(page.node("Season 3"), "the shelf selects season 3 before its episodes arrive")
             assertEquals(listOf(49L), page.pages, "season 3 loads through Details paging")
             page.detail = withSeason(firstPage, 3, 16)
-            page.settle()
+            page.settle(what = "the hero resuming S3 E5") { page.exact("Resume S3 E5") != null }
             assertNotNull(page.exact("Resume S3 E5"), "the hero resumes the continued episode")
             val title = assertNotNull(page.exact("Re: Zero"), "the hero title is on screen")
             assertTrue(title.boundsInRoot.top < 400f, "the page opens on the hero: ${title.boundsInRoot}")
@@ -166,7 +167,8 @@ class DetailsResumeLayoutsTest {
             assertTrue(season.boundsInRoot.top > 800f, "the episode shelf starts below the hero: ${season.boundsInRoot}")
             page.scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))
             page.scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
-            page.settle()
+            page.settle(what = "focus on S3 E5") { page.nodes().any { node -> node.config.getOrNull(SemanticsProperties.Focused) == true &&
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }.contains(label(3, 5)) } }
             val focused = page.nodes().filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
                 .map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } }
             assertTrue(focused.any { it.contains(label(3, 5)) }, "Down from the hero reaches S3 E5, not $focused")

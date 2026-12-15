@@ -27,9 +27,7 @@ class LivePagingFooterTest {
             next_cursor = end.takeIf { it < total }?.toString(), complete = end >= total, availability = Availability.AVAILABLE)
     }
 
-    private suspend fun await(what: String, predicate: () -> Boolean) {
-        withTimeout(5_000) { while (!predicate()) delay(10) }
-    }
+    private suspend fun await(what: String, predicate: () -> Boolean) = awaitState(what = what, condition = predicate)
 
     private fun initial() = LivePage(channels = listOf(channel(1), channel(2)), groups = emptyList(), connections = emptyList(), next_cursor = "2", complete = true, availability = Availability.AVAILABLE)
     private fun channels(controller: ApplicationController) = controller.state.value.livePage!!.channels

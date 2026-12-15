@@ -121,14 +121,14 @@ class NextEpisodePlaybackTest {
         slowAddon(controller, device, preferred = 1080)
         delay(150)
         assertTrue(device.opened.isEmpty(), "Within the grace period the best match may still improve")
-        withTimeout(5_000) { while (device.opened.isEmpty()) delay(10) }
+        awaitState { device.opened.isNotEmpty() }
         assertEquals(listOf("best"), device.opened, "The instant row at the preferred quality starts while an add-on is still answering")
         assertFalse(device.releasing.isCompleted)
     }
 
     @Test fun aFourKProfileStartsTheBestInstantRowBelowItsPreferredQuality() = transition("best", rows = instantRows, holdSources = true) { controller, device ->
         slowAddon(controller, device, preferred = 2160)
-        withTimeout(5_000) { while (device.opened.isEmpty()) delay(10) }
+        awaitState { device.opened.isNotEmpty() }
         assertEquals(listOf("best"), device.opened, "The highest instant row not above 4K starts without waiting")
         assertFalse(device.releasing.isCompleted)
     }
@@ -203,7 +203,7 @@ class NextEpisodePlaybackTest {
 
     @Test fun anOpenThatOutlivesItsProfileNeverStartsThatEpisode() = transition("best", holdOpen = true) { controller, device ->
         controller.playEpisode(episode(25))
-        withTimeout(5_000) { while (device.opened.isEmpty()) delay(5) }
+        awaitState { device.opened.isNotEmpty() }
         controller.mutable.value = controller.mutable.value.copy(selectedProfile = "other")
         device.releasing.complete(Unit)
         settle(controller)
@@ -213,7 +213,7 @@ class NextEpisodePlaybackTest {
 
     @Test fun anOpenForATitleThatChangedMeanwhileNeverStartsPlayback() = transition("best", holdOpen = true) { controller, device ->
         controller.playEpisode(episode(25))
-        withTimeout(5_000) { while (device.opened.isEmpty()) delay(5) }
+        awaitState { device.opened.isNotEmpty() }
         controller.mutable.value = controller.mutable.value.copy(sourceTitle = episode(9))
         device.releasing.complete(Unit)
         settle(controller)

@@ -16,7 +16,6 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -40,7 +39,7 @@ class PhoneEpisodeCaptionTest {
     @Test fun phoneEpisodesCaptionTheDurationAndTheRemainingTime() = onEdt {
         val detail = DetailSnapshot(series, episodes = listOf(episode(1, watched = true), episode(2, progress = 0.4), episode(3)))
         Page(detail).use { page ->
-            page.settle()
+            page.settle("the first episode") { page.texts().any { it.contains("Episode 1") } }
             page.revealAllEpisodes()
             val texts = page.texts()
             assertTrue(texts.contains("44m · 26m left"), "a part-watched episode shows what is left: $texts")
@@ -52,7 +51,7 @@ class PhoneEpisodeCaptionTest {
     @Test fun aWatchedEpisodeKeepsItsPillAndDropsTheDuplicateState() = onEdt {
         val detail = DetailSnapshot(series, episodes = listOf(episode(1, watched = true)))
         Page(detail).use { page ->
-            page.settle()
+            page.settle("the watched pill") { page.texts().contains("Watched") }
             val texts = page.texts()
             assertTrue(texts.contains("Watched"), "the watched pill stays: $texts")
             assertFalse(texts.contains("44m · Watched"), "the state is not printed twice: $texts")
@@ -62,7 +61,7 @@ class PhoneEpisodeCaptionTest {
     @Test fun anEpisodeWithoutADurationKeepsItsSubtitle() = onEdt {
         val detail = DetailSnapshot(series, episodes = listOf(episode(1, minutes = null)))
         Page(detail).use { page ->
-            page.settle()
+            page.settle("the episode subtitle") { page.texts().contains("S1 E1") }
             assertTrue(page.texts().contains("S1 E1"), "nothing better than the coordinates to print: ${page.texts()}")
         }
     }
@@ -78,7 +77,7 @@ class PhoneEpisodeCaptionTest {
         } }
         private var frame = 0L
         private suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
-        suspend fun settle() { frames(); delay(200); frames() }
+        suspend fun settle(what: String, condition: () -> Boolean) { frames(); frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         suspend fun revealAllEpisodes() {
             val at = Offset(195f, 500f)
             scene.sendPointerEvent(PointerEventType.Move, at, type = PointerType.Mouse)

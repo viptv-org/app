@@ -97,19 +97,21 @@ class PlaybackBackPathMatrixTest {
 
     private suspend fun ApplicationController.playing(): ApplicationState {
         while (true) { val job = job ?: break; job.join(); if (this.job === job) break }
-        return withTimeout(5_000) { while (state.value.playback == null || state.value.screen != Screen.Player) delay(5); state.value }
+        awaitState { state.value.playback != null && state.value.screen == Screen.Player }
+        return state.value
     }
 
     private suspend fun ApplicationController.pick(source: SourceCandidate) {
-        withTimeout(5_000) { while (state.value.sources.none { it.id == source.id }) delay(5) }
+        awaitState { state.value.sources.any { it.id == source.id } }
         playSource(source)
     }
 
     private suspend fun ApplicationController.startsByItselfFromThePicker(why: String): ApplicationState {
-        withTimeout(5_000) { while (state.value.screen != Screen.Sources) delay(5) }
+        awaitState { state.value.screen == Screen.Sources }
         assertEquals(Screen.Sources, state.value.screen, "$why: the source selection shows first")
         assertNull(state.value.playback, "$why: the downloaded copy waits for the grace")
-        val playing = withTimeout(5_000) { while (state.value.playback == null || state.value.screen != Screen.Player) delay(5); state.value }
+        awaitState { state.value.playback != null && state.value.screen == Screen.Player }
+        val playing = state.value
         assertTrue(playing.playback!!.uri.startsWith("file://"), "$why: the downloaded copy plays")
         return playing
     }
@@ -129,7 +131,7 @@ class PlaybackBackPathMatrixTest {
     }
 
     private suspend fun ApplicationController.detailsLoaded() =
-        withTimeout(5_000) { while (state.value.let { now -> now.sourceTitle?.let { now.detail?.ownsCard(it) } != true }) delay(5) }
+        awaitState { state.value.let { now -> now.sourceTitle?.let { now.detail?.ownsCard(it) } == true } }
 
     private fun matrix(name: String, start: Start, kinds: List<Kind> = Kind.entries, play: suspend ApplicationController.(Kind) -> List<Screen>) {
         for (kind in kinds) for (platform in platforms) flow(kind, start) { c ->
@@ -239,7 +241,7 @@ class PlaybackBackPathMatrixTest {
         c.startsByItselfFromThePicker("Continue Watching")
         c.navigateBack()
         assertEquals(Screen.Sources, c.state.value.screen)
-        withTimeout(5_000) { while (c.state.value.downloadedSources.isEmpty()) delay(5) }
+        awaitState { c.state.value.downloadedSources.isNotEmpty() }
         assertEquals(downloadId("owner", episode(1)), c.state.value.downloadedSources.values.single())
         delay(600)
         assertEquals(Screen.Sources, c.state.value.screen, "returning to the picker never starts the copy again")

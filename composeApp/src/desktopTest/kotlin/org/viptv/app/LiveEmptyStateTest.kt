@@ -91,7 +91,7 @@ class LiveEmptyStateTest {
             controller.mutable.value = ApplicationState(screen = Screen.Live, selectedProfile = "12")
             try {
                 controller.loadLiveAccountAccess()
-                withTimeout(10_000) { while (controller.state.value.accountAccess == null) delay(10) }
+                awaitState { controller.state.value.accountAccess != null }
                 assertEquals(expected, controller.state.value.accountAccess)
                 assertEquals(mayManageSources, controller.state.value.accountAccess!!.managesSources, body)
                 assertEquals(listOf("/api/auth/me"), paths)

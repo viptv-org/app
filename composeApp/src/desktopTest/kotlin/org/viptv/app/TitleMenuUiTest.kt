@@ -15,7 +15,6 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.components.ListRemoval
@@ -37,6 +36,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
+import kotlin.time.TimeSource
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class TitleMenuUiTest {
@@ -179,7 +179,10 @@ class TitleMenuUiTest {
         cardScene(pointer = false, actions = calls().actions) { scene, at ->
             var clock = 1_000L
             scene.sendPointerEvent(PointerEventType.Press, at(), type = PointerType.Touch, timeMillis = clock)
-            repeat(40) { delay(20); clock += 20; scene.render(clock * 1_000_000L).close() }
+            val pressed = TimeSource.Monotonic.markNow()
+            awaitState(what = "the title menu on hold") {
+                clock = 1_000L + pressed.elapsedNow().inWholeMilliseconds; scene.render(clock * 1_000_000L).close(); clickable(scene, CHOOSE_SOURCE_LABEL) != null
+            }
             frames(scene, 40)
             assertNotNull(clickable(scene, CHOOSE_SOURCE_LABEL), "holding the card opens its menu")
             scene.sendPointerEvent(PointerEventType.Release, at(), type = PointerType.Touch, timeMillis = clock)

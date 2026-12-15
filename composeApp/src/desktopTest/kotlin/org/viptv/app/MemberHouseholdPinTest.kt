@@ -47,7 +47,7 @@ class MemberHouseholdPinTest {
             ui.render()
             assertTrue(ui.shows("Household PIN"), "a member keeps the row: ${ui.texts()}")
             ui.click("Household PIN")
-            ui.waitFor({ ui.controller.state.value.parentSettings != null }, "the household status loads")
+            ui.waitFor("the household status loads") { ui.shows("A PIN is set.") }
             assertTrue(ui.shows("Use a 4–8 digit PIN to protect leaving kids profiles. Turn off kids mode on all profiles before removing the PIN."))
             assertTrue(ui.shows("A PIN is set."), "a member reads the household's PIN status")
             assertTrue(ui.shows("Only the account owner can change household settings."), "the page names why it is read only")
@@ -60,8 +60,7 @@ class MemberHouseholdPinTest {
         Host(role = "member", configured = false).use { ui ->
             ui.render()
             ui.click("Household PIN")
-            ui.waitFor({ ui.controller.state.value.parentSettings != null }, "the household status loads")
-            assertTrue(ui.shows("No PIN is set."))
+            ui.waitFor("the household status loads") { ui.shows("No PIN is set.") }
             assertTrue(ui.shows("Only the account owner can change household settings."))
             assertFalse(ui.shows("Set PIN"))
         }
@@ -71,8 +70,7 @@ class MemberHouseholdPinTest {
         Host(role = "owner").use { ui ->
             ui.render()
             ui.click("Household PIN")
-            ui.waitFor({ ui.controller.state.value.parentSettings != null }, "the household status loads")
-            assertTrue(ui.shows("A PIN is set."))
+            ui.waitFor("the household status loads") { ui.shows("A PIN is set.") }
             assertTrue(ui.shows("Change PIN"))
             assertTrue(ui.shows("Remove PIN"))
             assertFalse(ui.shows("Only the account owner can change household settings."))
@@ -84,8 +82,7 @@ class MemberHouseholdPinTest {
         Host(role = "member").use { ui ->
             ui.render()
             ui.click("Parental controls")
-            ui.waitFor({ ui.controller.state.value.parentSettings != null }, "parental controls load")
-            assertTrue(ui.shows("Household PIN in Account"), "a member keeps the way to the PIN status: ${ui.texts()}")
+            ui.waitFor("the way to the PIN status") { ui.shows("Household PIN in Account") }
             ui.click("Household PIN in Account")
             assertTrue(ui.shows("A PIN is set."))
             assertTrue(ui.shows("Only the account owner can change household settings."))
@@ -140,12 +137,8 @@ class MemberHouseholdPinTest {
         }
 
         fun render(times: Int = 16) = repeat(times) { scene.render(frame++ * 16_666_667L).close() }
-        fun waitFor(condition: () -> Boolean, what: String) {
-            repeat(400) {
-                if (condition()) { render(4); return }
-                render(1)
-            }
-            fail("$what did not happen in time: ${texts()}")
+        fun waitFor(what: String, condition: () -> Boolean) {
+            frame = scene.renderUntil(from = frame, what = "$what: ${texts()}", condition = condition)
         }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
