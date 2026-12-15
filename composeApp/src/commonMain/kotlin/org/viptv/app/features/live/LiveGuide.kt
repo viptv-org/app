@@ -69,7 +69,8 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
     }
     val span = LiveGuideSpan
     BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
-        val channelWidth = if (maxWidth >= 840.dp) 276.dp else 216.dp
+        val metrics = liveGuideMetrics
+        val channelWidth = if (maxWidth >= 840.dp) metrics.channelWidth else metrics.compactChannelWidth
         val gap = 8.dp
         val unit = (maxWidth - channelWidth - gap) / span
         val firstChannel = channels.firstOrNull()
