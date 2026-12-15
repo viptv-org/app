@@ -332,6 +332,7 @@ fun App(
                                 else -> navigationScreen
                             },
                             openAddons = controller::openAddonsSettings,
+                            profile = state.currentProfile,
                             navigate = controller::navigate)
                         Column(Modifier.weight(1f).fillMaxHeight()) {
                         if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
