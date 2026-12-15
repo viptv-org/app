@@ -110,16 +110,7 @@ internal fun passkeyUsedAge(atMillis: Long, nowMillis: Long): String {
 @Composable
 private fun PasskeyRow(passkey: AccountPasskey, model: PasskeySettingsModel, compact: Boolean, nowMillis: Long) {
     val blocked = model.removeBlockedReason(passkey)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(40.dp).background(Palette.text.copy(alpha = .08f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-            Icon(Lucide.KeyRound, null, Modifier.size(20.dp))
-        }
-        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(passkey.name, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(passkeyNote(passkey, nowMillis), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = Palette.secondary)
-            blocked?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.tertiary) }
-        }
+    val actions: @Composable () -> Unit = {
         val idle = model.pending == null
         AccountSignOutButton("Rename", !idle, compact) { model.openRename(passkey) }
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides if (compact) 44.dp else 0.dp) {
@@ -129,6 +120,21 @@ private fun PasskeyRow(passkey: AccountPasskey, model: PasskeySettingsModel, com
                 Text(if (model.pending == "remove:${passkey.id}") "Removing…" else "Remove", fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(40.dp).background(Palette.text.copy(alpha = .08f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                Icon(Lucide.KeyRound, null, Modifier.size(20.dp))
+            }
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(passkey.name, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(passkeyNote(passkey, nowMillis), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = Palette.secondary)
+                blocked?.let { Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.tertiary) }
+            }
+            if (!compact) actions()
+        }
+        if (compact) Row(Modifier.padding(start = 54.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
     }
 }
 

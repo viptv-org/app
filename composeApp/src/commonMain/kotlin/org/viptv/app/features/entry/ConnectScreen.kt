@@ -52,8 +52,8 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
     var passkeyWaiting by remember { mutableStateOf(false) }
     val passkeyFocus = remember { FocusRequester() }
     LaunchedEffect(busy) { if (!busy) passkeyWaiting = false }
-    if (webPasskeys != null) DisposableEffect(Unit) {
-        webPasskeys.offerAutofill()
+    if (webPasskeys != null) DisposableEffect(busy) {
+        if (!busy) webPasskeys.offerAutofill()
         onDispose { webPasskeys.stopAutofill() }
     }
     LaunchedEffect(errorCode) { if (errorCode == passkeyOnlyCode && webPasskeys != null) runCatching { passkeyFocus.requestFocus() } }
