@@ -169,7 +169,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         } },
         account = if (state.localMode) null else ({ AccountSecurityScreen(state.accountIdentity ?: state.accountDevices?.account,
             state.busy, state.error, controller::refreshAccounts, accountActions, compact = compact,
-            passkeys = passkeyModel, confirmations = confirmations) }),
+            passkeys = passkeyModel, confirmations = confirmations,
+            allowNewAccounts = state.serverRegistrationEnabled.takeIf { state.isServerOwner },
+            allowNewAccountsError = state.mutations.failure(ALLOW_NEW_ACCOUNTS_TARGET).takeIf { state.isServerOwner },
+            loadAllowNewAccounts = if (state.isServerOwner) controller::refreshAdminServerSettings else null,
+            setAllowNewAccounts = if (state.isServerOwner) controller::setAllowNewAccounts else null) }),
         accountNote = accountSecurityNote(state.accountIdentity ?: state.accountDevices?.account),
         recoveryCode = state.newRecoveryCode?.let { code -> @Composable { pageCompact: Boolean ->
             NewRecoveryCodeScreen(code, pageCompact, controller::newRecoveryCodeSaved, controller::leaveNewRecoveryCode) } },
@@ -227,8 +231,12 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         stremioImport = if (stremioImportAvailable(state, television, desktop)) ({ compact, back, manageAddons ->
             StremioImportRoute(state, controller, compact, if (compact) back else null, manageAddons) }) else null,
         serverAddress = controller.connection?.accountDashboardUrl,
-        tvAccount = (state.accountIdentity ?: state.accountDevices?.account)?.let { TvAccountInfo(it.name, it.username, it.role, security = it.security) },
+        tvAccount = (state.accountIdentity ?: state.accountDevices?.account)?.let {
+            TvAccountInfo(it.name, it.username, it.role, security = it.security,
+                allowNewAccounts = state.serverRegistrationEnabled.takeIf { state.isServerOwner })
+        },
         accountRequested = if (!state.localMode) controller::refreshAccountIdentity else null,
+        adminSettingsRequested = if (state.isServerOwner) controller::refreshAdminServerSettings else null,
         accountDashboard = controller.connection?.accountDashboardUrl?.let { url -> { org.viptv.app.connection.openAccountAuthorization(url) } },
         tvPreferences = state.preferences?.preferences?.tvSettings(),
         changeTvPreferences = { prefs, row -> controller.updatePreferences(prefs.profilePreferences(state.preferences?.preferences ?: ProfilePreferences()), row) },

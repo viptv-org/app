@@ -27,6 +27,9 @@ internal val ApplicationState.ownAccountGate: OwnAccountGate
 internal val ApplicationState.managesOwnAccount: Boolean
     get() = ownAccountGate == OwnAccountGate.Allowed
 
+internal val ApplicationState.isServerOwner: Boolean
+    get() = !localMode && accountRole == "owner"
+
 internal val ApplicationState.sharesGatewaysWithAllAccounts: Boolean
     get() = managesOwnAccount && AccountAccess(accountRole, manageAccount).sharesWithAllAccounts
 

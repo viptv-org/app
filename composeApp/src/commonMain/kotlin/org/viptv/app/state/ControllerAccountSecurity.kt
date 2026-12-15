@@ -1,13 +1,24 @@
 package org.viptv.app.state
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.connection.RecoveryKit
+import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.adminSettings
+import org.viptv.app.connection.ownerRequiredCode
+import org.viptv.app.connection.updateAdminSettings
 
 internal const val accountSection = "Account"
 internal const val newRecoveryCodeSection = "Recovery code"
 internal const val displayNameSavedNotice = "Display name saved."
 internal const val recoveryCodeReplacedNotice = "New recovery code saved. Your old code no longer works."
 internal const val recoveryCodeUnsavedWarning = "Tick “I saved this code” first. It won't be shown again."
+internal val ALLOW_NEW_ACCOUNTS_TARGET = MutationTarget(MutationKind.Account, "Allow new accounts")
+internal const val allowNewAccountsOnNote = "Anyone who can reach this server can create an account."
+internal const val allowNewAccountsOffNote = "Nobody can create a new account on this server."
+internal const val allowNewAccountsFailed = "Could not change who can create accounts. Try again."
+internal const val allowNewAccountsOwnerOnly = "Only the server owner can do this."
 
 internal fun usernameChangedNotice(username: String) = "Username changed to @$username."
 
@@ -55,4 +66,59 @@ internal fun ApplicationController.holdsUnsavedRecoveryCode(page: SettingsPage):
     if (code.saved) { finishNewRecoveryCode(); return false }
     updateState { it.copy(newRecoveryCode = code.copy(warned = true)) }
     return true
+}
+
+internal fun allowNewAccountsFailureMessage(error: Exception): String =
+    if (error is RemoteFailure && error.code == ownerRequiredCode) allowNewAccountsOwnerOnly
+    else allowNewAccountsFailed
+
+fun ApplicationController.refreshAdminServerSettings() {
+    val remote = connection ?: return
+    if (mutable.value.localMode || !mutable.value.isServerOwner) return
+    if (mutable.value.mutations.isPending(ALLOW_NEW_ACCOUNTS_TARGET)) return
+    val request = ++adminSettingsRequest
+    val accessEpoch = remote.accountAccessEpoch
+    adminSettingsJob?.cancel()
+    adminSettingsJob = scope.launch {
+        val settings = try { remote.adminSettings() }
+        catch (error: CancellationException) { throw error }
+        catch (failure: RemoteFailure) {
+            if (failure.sessionExpired) expireSession(remote, null)
+            return@launch
+        }
+        catch (_: Exception) { return@launch }
+        if (connection === remote && adminSettingsRequest == request && remote.accountAccessEpoch == accessEpoch &&
+            !mutable.value.mutations.isPending(ALLOW_NEW_ACCOUNTS_TARGET)) {
+            updateState { next ->
+                next.copy(
+                    serverRegistrationEnabled = settings?.registrationEnabled,
+                    registrationEnabled = settings?.registrationEnabled ?: next.registrationEnabled,
+                )
+            }
+        }
+    }
+}
+
+fun ApplicationController.setAllowNewAccounts(enabled: Boolean) {
+    if (connection == null || mutable.value.localMode || !mutable.value.isServerOwner) return
+    val before = mutable.value.serverRegistrationEnabled ?: return
+    if (before == enabled || mutable.value.mutations.isPending(ALLOW_NEW_ACCOUNTS_TARGET)) return
+    ++adminSettingsRequest
+    mutate(
+        ALLOW_NEW_ACCOUNTS_TARGET,
+        optimistic = { it.copy(serverRegistrationEnabled = enabled) },
+        revert = { it.copy(serverRegistrationEnabled = before) },
+        message = ::allowNewAccountsFailureMessage,
+    ) {
+        val remote = requireNotNull(connection)
+        val saved = remote.updateAdminSettings(enabled)
+        if (connection === remote) {
+            updateState {
+                it.copy(
+                    serverRegistrationEnabled = saved.registrationEnabled,
+                    registrationEnabled = saved.registrationEnabled,
+                )
+            }
+        }
+    }
 }
