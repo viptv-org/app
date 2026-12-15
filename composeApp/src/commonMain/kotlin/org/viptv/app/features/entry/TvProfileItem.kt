@@ -15,6 +15,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,7 +36,8 @@ internal fun TvProfileItem(name: String, locked: Boolean, size: Dp, scale: Float
             horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
             if (locked) Icon(Lucide.Lock, "Locked", Modifier.size(24.dp * scale), tint = Palette.secondary)
             Text(name, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, color = if (focused) Palette.text else Palette.secondary,
-                fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     }
 }

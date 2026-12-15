@@ -36,6 +36,7 @@ import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.saveActionName
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.heroMetadataParts
 import org.viptv.app.components.presentationBadges
 import org.viptv.app.theme.Palette
@@ -79,7 +80,7 @@ internal fun DesktopDetailHero(card: Card, play: (Card) -> Unit, save: (Card) ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     DesktopTitleArt(card)
                     DesktopMetaLine(card)
-                    card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = (15 * 1.45).sp, color = Palette.body,
+                    card.description.providerText()?.let { Text(it, Modifier.allowsTruncation("title synopsis clamped to three lines"), fontSize = 15.sp, lineHeight = (15 * 1.45).sp, color = Palette.body,
                         maxLines = 3, overflow = TextOverflow.Ellipsis) }
                     HeroStarring(card, 14.sp, 20.sp)
                     DesktopHeroActions(card, resumeEpisode, play, save, saved, playFromStart, chooseSource, sourcePreview, downloadEpisodes, downloadSeason)
@@ -92,7 +93,7 @@ internal fun DesktopDetailHero(card: Card, play: (Card) -> Unit, save: (Card) ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     DesktopTitleArt(card)
                     DesktopMetaLine(card)
-                    card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = (15 * 1.45).sp, color = Palette.body,
+                    card.description.providerText()?.let { Text(it, Modifier.allowsTruncation("title synopsis clamped to three lines"), fontSize = 15.sp, lineHeight = (15 * 1.45).sp, color = Palette.body,
                         maxLines = 3, overflow = TextOverflow.Ellipsis) }
                     HeroStarring(card, 14.sp, 20.sp)
                     DesktopHeroActions(card, resumeEpisode, play, save, saved, playFromStart, chooseSource, sourcePreview, downloadEpisodes, downloadSeason)
