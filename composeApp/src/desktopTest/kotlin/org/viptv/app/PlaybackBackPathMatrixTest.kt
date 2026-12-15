@@ -196,6 +196,23 @@ class PlaybackBackPathMatrixTest {
         afterBestMatch(Screen.Home)
     }
 
+    @Test fun backClosesThePickerOverThePlayerFirst() {
+        for (kind in Kind.entries) for (platform in platforms) flow(kind, Start(Screen.Home)) { c ->
+            val why = "picker over the player × $kind, ${platform.name}"
+            c.playTitle(episode(1))
+            val playing = if (kind == Kind.Download) c.startsByItselfFromThePicker(why) else { c.pick(rows.first()); c.playing() }
+            c.detailsLoaded()
+            c.chooseAnotherSource()
+            assertTrue(c.state.value.playerSources, "$why: the picker opens over the player")
+            platform.back(c)
+            val closed = c.state.value
+            assertFalse(closed.playerSources, "$why: Back closes only the picker")
+            assertEquals(Screen.Player, closed.screen, "$why: Back stays on the player")
+            assertEquals(playing.playback, closed.playback, "$why: playback keeps going")
+            c.walk(platform, withPicker + Screen.Home, why)
+        }
+    }
+
     @Test fun downloadsPage() = matrix("Downloads page", Start(Screen.Downloads), kinds = listOf(Kind.Download)) {
         playDownload(downloadId("owner", episode(2)))
         playing()
