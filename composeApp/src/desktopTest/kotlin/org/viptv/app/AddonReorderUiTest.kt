@@ -15,7 +15,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.components.LocalPendingMutation
@@ -56,7 +55,7 @@ class AddonReorderUiTest {
             }
         }
         fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
-        suspend fun settle() = repeat(4) { frames(8); delay(10) }
+        suspend fun settle() { frames(8); frame = scene.awaitRender(from = frame, what = "an idle settings scene") { !scene.hasInvalidations() } }
         private fun label(node: SemanticsNode): String =
             (node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ").trim()
@@ -72,7 +71,7 @@ class AddonReorderUiTest {
         }
         suspend fun hold(key: Key = Key.DirectionCenter) {
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
-            repeat(20) { frames(3); delay(50) }
+            frame = scene.awaitRender(from = frame, what = "the held add-on's Manage dialog") { nodes().any { label(it).startsWith("Manage ") } }
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             settle()
         }

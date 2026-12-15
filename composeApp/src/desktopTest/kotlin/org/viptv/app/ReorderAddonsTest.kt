@@ -76,7 +76,7 @@ class ReorderAddonsTest {
     }
 
     private suspend fun ApplicationController.settleOrder() {
-        withTimeout(5_000) { while (state.value.mutations.isPending(ADDON_ORDER_TARGET)) delay(10) }
+        awaitState(what = "the addon order save to finish") { !state.value.mutations.isPending(ADDON_ORDER_TARGET) }
     }
 
     @Test fun aMoveShowsInTheSameFrameAndSavesTheWholeList() = runBlocking<Unit> {
