@@ -310,7 +310,8 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
         updateState { it.copy(error = UNNUMBERED_EPISODE) }
         return
     }
-    if (!manualSelection && !forDownload) completedDownloadFor(card)?.let { playDownload(it, startOver); return }
+    val download = if (!manualSelection && !forDownload) completedDownloadFor(card) else null
+    if (download != null && serverOffline()) { playDownload(download, startOver); return }
     if (offlineWithoutCopy()) return
     if (!beginPendingPlayback(card)) return
     cancelSourceDetail()
@@ -320,14 +321,15 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
     val origin = before.flowOrigin()
     val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(card) }
     val resolvedTarget = try { keptDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
-    val remembered = if (!manualSelection && before.preferences.rememberedSourceReuseEnabled())
+    val remembered = if (download == null && !manualSelection && before.preferences.rememberedSourceReuseEnabled())
         before.selectedProfile?.let { profile -> resolvedTarget?.let { sourceMemory.choice(profile, it) } ?: sourceMemory.choice(profile, card) } else null
-    val quiet = remembered != null || automaticBestMatch(manualSelection)
+    val quiet = download == null && (remembered != null || automaticBestMatch(manualSelection))
     val seed = if (remembered == null && !forDownload) resolvedTarget?.let(::detailSourceSeed) else null
     releaseRemotePlayback()
     updateState { it.copy(detail = keptDetail, detailReturnScreen = origin, calendarEpisode = null, detailShell = false) }
     openSources(card, returnTo = Screen.Details, playTap = card.takeIf { keptDetail == null }, quiet = quiet, seed = seed?.preview, manualSelection = manualSelection, startOver = startOver,
         forDownload = forDownload)
+    if (download != null) offerDownload(download, startOver)
     if (keptDetail != null) {
         val target = try { sourceTarget(card, keptDetail) } catch (error: LocalFailure) {
             updateState { it.copy(error = error.message, findingSources = false, pendingAction = null) }; return
@@ -524,8 +526,10 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     clearBestMatchSession()
     sourcesStartPlayback = startPlayback
     sourcesManualSelection = manualSelection || quiet && sourcesManualSelection
+    val download = pickerDownloadFor(card, mutable.value.pickerDownload)
+    if (download == null) cancelDownloadGrace()
     updateState { it.copy(screen = if (quiet || startPlayback) it.screen else Screen.Sources, sourceReturnScreen = returnTo, sourceTitle = card, sourcesStartOver = startOver,
-        sources = seed?.rows.orEmpty(), sourceProducers = seed?.producers.orEmpty(), sourceGroups = seed?.groups ?: SourceGroups(),
+        pickerDownload = download, sources = withPickerDownload(seed?.rows.orEmpty(), download), sourceProducers = seed?.producers.orEmpty(), sourceGroups = seed?.groups ?: SourceGroups(),
         torrentOnlySources = seed?.torrentOnly ?: 0, findingSources = seed?.settled != true, navForward = emptyList(),
         sourcesForDownload = forDownload, downloadableSources = emptyMap(), downloadedSources = emptyMap(),
         playTapTitle = playTap, detailFailure = null, detailRetryable = true, openFailure = null, failedOpens = emptyList()) }
@@ -533,6 +537,8 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
 
 private suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
     val startPlayback = sourcesStartPlayback
+    if (!sourcesManualSelection && !mutable.value.sourcesForDownload && !serverOffline())
+        completedDownloadFor(card)?.let { offerDownload(it, mutable.value.sourcesStartOver) }
     var pickerHidden = reuse != null || startPlayback || automaticBestMatch(sourcesManualSelection)
     val memoryRevision = sourceMemory.revision
     val operation = generation
@@ -594,7 +600,7 @@ private suspend fun ApplicationController.discoverSources(card: Card, reuse: Rem
                         val session = state.bestMatch?.takeIf { started }?.let { current ->
                             current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
                         }
-                        state.copy(sources = ranked.rows, sourceGroups = ranked.groups, bestMatch = session)
+                        state.copy(sources = withPickerDownload(ranked.rows, state.pickerDownload), sourceGroups = ranked.groups, bestMatch = session)
                     }
                     if (!ranking.failed) consider(ranked)
                 })

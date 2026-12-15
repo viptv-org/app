@@ -19,6 +19,7 @@ fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Bool
 internal fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean, choice: SourceChoice) {
     val current = mutable.value.sources.firstOrNull { it.id == source.id } ?: return
     if (mutable.value.sourcesForDownload && mutable.value.screen == Screen.Sources) { pickDownloadSource(current); return }
+    cancelDownloadGrace()
     if (!forceGateway && playLocalCopy(current)) return
     if (!beginPendingSource(source)) return
     cancelSeekReopen()
@@ -132,6 +133,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     }
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
     updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
     playbackSegmentsJob?.cancel()
@@ -179,6 +181,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     progressSavedAt = freshness.time.markNow()
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
     updateState { next -> next.copy(playback = input, playingSource = source, paused = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
     playbackSegmentsJob?.cancel()
@@ -342,6 +345,8 @@ fun ApplicationController.chooseAnotherSource() {
 
 fun ApplicationController.closePlayer() {
     val returnTo = mutable.value.playerExit()
+    cancelDownloadGrace()
+    playingDetailJob?.cancel(); playingDetailJob = null
     sourcePreviewSession?.adopted = false
     cancelSeekReopen()
     cancelLiveRecovery()
@@ -358,4 +363,5 @@ fun ApplicationController.closePlayer() {
     updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, error = null, playbackFailure = null, openFailure = null, busy = false, openingSource = null, pendingAction = null) }
     lastProgress=null
     afterPlayback(live)
+    if (returnTo == Screen.Sources && mutable.value.pickerDownload != null && !sourcesDiscoveryComplete) retrySources()
 }

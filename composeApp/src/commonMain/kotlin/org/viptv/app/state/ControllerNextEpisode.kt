@@ -97,7 +97,7 @@ fun ApplicationController.playEpisode(card: Card) {
         state.sourceTitle?.let { validNextEpisode(it, card) } == true
     if (successor) saveLeavingProgress(acceptedNext = true)
     if (state.screen == Screen.Player) updateState { it.withoutPickerReturn() }
-    if (download != null) { playDownload(download); return }
+    if (download != null) { if (state.screen == Screen.Player || serverOffline()) playDownload(download) else playTitle(card); return }
     if (successor && asksForSource(card, state)) { closePlayer(); chooseSource(card); return }
     if (startPreparedNextEpisode(card)) return
     val reuseEnabled = state.preferences.rememberedSourceReuseEnabled()
