@@ -7,17 +7,27 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.*
+import io.ktor.http.*
+import io.ktor.http.content.TextContent
 import org.junit.Rule
 import org.viptv.app.connection.*
 import org.viptv.app.features.settings.AccountConfirmations
 import org.viptv.app.features.settings.AccountSecurityActions
 import org.viptv.app.features.settings.AccountSecurityScreen
 import org.viptv.app.features.settings.PasskeySettingsModel
+import org.viptv.app.features.settings.SettingsRoute
+import org.viptv.app.state.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import org.viptv.app.theme.Palette
@@ -346,6 +356,180 @@ class AccountSecurityUiTest {
         }
     }
 
+    @Test fun ownerSeesServerGroupAllowNewAccountsWithOnAndOffNotes() {
+        var allow by mutableStateOf(true)
+        val scene = ImageComposeScene(1280, 1400, Density(1f)) {
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                AccountSecurityScreen(owner, false, null, {}, Fake(owner).actions, compact = false,
+                    allowNewAccounts = allow, setAllowNewAccounts = { allow = it })
+            } }
+        }
+        try {
+            val ui = Ui(scene)
+            ui.frames()
+            val texts = ui.texts()
+            val order = listOf("IDENTITY", "SIGN-IN", "RECOVERY", "SERVER").map { label -> texts.indexOfFirst { it == label } }
+            assertTrue(order.all { it >= 0 } && order == order.sorted(), "groups in order: $texts")
+            assertTrue(ui.has("Allow new accounts Anyone who can reach this server can create an account."))
+            assertEquals(ToggleableState.On, ui.toggleState("Allow new accounts"))
+            ui.click("Allow new accounts")
+            assertFalse(allow)
+            assertTrue(ui.has("Allow new accounts Nobody can create a new account on this server."))
+            assertEquals(ToggleableState.Off, ui.toggleState("Allow new accounts"))
+        } finally { scene.close() }
+    }
+
+    @Test fun allowNewAccountsFlipsInSameFramePersistsAndRevertsOnFailure() {
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val requests = EngineRequests<Pair<HttpMethod, String>>()
+        val patchBodies = EngineRequests<String?>()
+        var patchGate: CompletableDeferred<Pair<HttpStatusCode, String>>? = null
+        val store = object : RemoteSessionStore {
+            override suspend fun read(): SavedRemoteSession? = null
+            override suspend fun save(session: SavedRemoteSession) = Unit
+            override suspend fun clear() = Unit
+        }
+        val remote = RemoteConnection("https://watch.example", store, HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            requests += request.method to path
+            when {
+                path == "/api/auth/me" -> respond(
+                    """{"account":{"id":"1","username":"viewer","name":"Viewer Name","role":"owner"},"role":"owner","capabilities":{"manage_account":true,"manage_own_account":true}}""",
+                    HttpStatusCode.OK, json)
+                path == "/api/auth/admin/settings" && request.method == HttpMethod.Get ->
+                    respond("""{"registration_enabled":true}""", HttpStatusCode.OK, json)
+                path == "/api/auth/admin/settings" && request.method == HttpMethod.Patch -> {
+                    patchBodies += (request.body as? TextContent)?.text
+                    val (status, body) = requireNotNull(patchGate).await()
+                    respond(body, status, json)
+                }
+                else -> respond("{}", HttpStatusCode.NotFound, json)
+            }
+        }) { configureTransport() }, browserMode = false)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = ApplicationController(scope, store).also {
+            it.connection = remote
+            it.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1",
+                profiles = listOf(Profile("1", "Viewer", null)), settingsPage = SettingsPage(accountSection))
+        }
+        val scene = ImageComposeScene(1280, 1400, Density(1f)) {
+            val state by controller.state.collectAsState()
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                SettingsRoute(state, controller, browser = false, television = false, desktop = true)
+            } }
+        }
+        try {
+            val ui = Ui(scene)
+            ui.await("Allow new accounts loaded") { ui.has("Allow new accounts Anyone who can reach this server can create an account.") }
+            assertEquals(ToggleableState.On, ui.toggleState("Allow new accounts"))
+
+            val ok = CompletableDeferred<Pair<HttpStatusCode, String>>()
+            patchGate = ok
+            ui.click("Allow new accounts")
+            assertEquals(ToggleableState.Off, ui.toggleState("Allow new accounts"))
+            assertTrue(ui.has("Allow new accounts Nobody can create a new account on this server."))
+            ok.complete(HttpStatusCode.OK to """{"registration_enabled":false}""")
+            ui.await("PATCH settled") { !controller.state.value.mutations.isPending(ALLOW_NEW_ACCOUNTS_TARGET) }
+            assertEquals(ToggleableState.Off, ui.toggleState("Allow new accounts"))
+            assertEquals("""{"registration_enabled":false}""", patchBodies.last())
+
+            val fail = CompletableDeferred<Pair<HttpStatusCode, String>>()
+            patchGate = fail
+            ui.click("Allow new accounts")
+            assertEquals(ToggleableState.On, ui.toggleState("Allow new accounts"))
+            assertTrue(ui.has("Allow new accounts Anyone who can reach this server can create an account."))
+            fail.complete(HttpStatusCode.InternalServerError to """{"error":"boom"}""")
+            ui.await("reverted with failure copy") { ui.has(allowNewAccountsFailed) }
+            assertEquals(ToggleableState.Off, ui.toggleState("Allow new accounts"))
+            assertTrue(ui.has("Allow new accounts Nobody can create a new account on this server."))
+
+            val ownerOnly = CompletableDeferred<Pair<HttpStatusCode, String>>()
+            patchGate = ownerOnly
+            ui.click("Allow new accounts")
+            assertEquals(ToggleableState.On, ui.toggleState("Allow new accounts"))
+            ownerOnly.complete(HttpStatusCode.Forbidden to """{"error":"owner","error_code":"owner_required"}""")
+            ui.await("reverted with owner copy") { ui.has(allowNewAccountsOwnerOnly) }
+            assertEquals(ToggleableState.Off, ui.toggleState("Allow new accounts"))
+        } finally { scene.close(); scope.cancel(); remote.close() }
+    }
+
+    @Test fun memberDoesNotSeeAllowNewAccountsOrFetchAdminSettings() {
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val paths = EngineRequests<String>()
+        val store = object : RemoteSessionStore {
+            override suspend fun read(): SavedRemoteSession? = null
+            override suspend fun save(session: SavedRemoteSession) = Unit
+            override suspend fun clear() = Unit
+        }
+        val remote = RemoteConnection("https://watch.example", store, HttpClient(MockEngine { request ->
+            paths += request.url.encodedPath
+            when (request.url.encodedPath) {
+                "/api/auth/me" -> respond(
+                    """{"account":{"id":"2","username":"member","name":"Member Name","role":"member"},"role":"member","capabilities":{"manage_account":false,"manage_own_account":true}}""",
+                    HttpStatusCode.OK, json)
+                else -> respond("{}", HttpStatusCode.NotFound, json)
+            }
+        }) { configureTransport() }, browserMode = false)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = ApplicationController(scope, store).also {
+            it.connection = remote
+            it.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1",
+                profiles = listOf(Profile("1", "Member", null)), settingsPage = SettingsPage(accountSection))
+        }
+        val scene = ImageComposeScene(390, 1400, Density(1f)) {
+            val state by controller.state.collectAsState()
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                SettingsRoute(state, controller, browser = false, television = false, compact = true)
+            } }
+        }
+        try {
+            val ui = Ui(scene)
+            ui.await("member identity loaded") { ui.has("Role Member") }
+            assertFalse(ui.hasPrefix("Allow new accounts"))
+            assertFalse(ui.has("SERVER"))
+            assertTrue(paths.none { it == "/api/auth/admin/settings" }, "member must not fetch admin settings: $paths")
+        } finally { scene.close(); scope.cancel(); remote.close() }
+    }
+
+    @Test fun olderServer404HidesAllowNewAccountsWithoutBreakingAccountSecurity() {
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        val paths = EngineRequests<String>()
+        val store = object : RemoteSessionStore {
+            override suspend fun read(): SavedRemoteSession? = null
+            override suspend fun save(session: SavedRemoteSession) = Unit
+            override suspend fun clear() = Unit
+        }
+        val remote = RemoteConnection("https://watch.example", store, HttpClient(MockEngine { request ->
+            paths += request.url.encodedPath
+            when (request.url.encodedPath) {
+                "/api/auth/me" -> respond(
+                    """{"account":{"id":"1","username":"viewer","name":"Viewer Name","role":"owner"},"role":"owner","capabilities":{"manage_account":true,"manage_own_account":true}}""",
+                    HttpStatusCode.OK, json)
+                else -> respond("{}", HttpStatusCode.NotFound, json)
+            }
+        }) { configureTransport() }, browserMode = false)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = ApplicationController(scope, store).also {
+            it.connection = remote
+            it.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1",
+                profiles = listOf(Profile("1", "Viewer", null)), settingsPage = SettingsPage(accountSection))
+        }
+        val scene = ImageComposeScene(1280, 1400, Density(1f)) {
+            val state by controller.state.collectAsState()
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                SettingsRoute(state, controller, browser = false, television = false, desktop = true)
+            } }
+        }
+        try {
+            val ui = Ui(scene)
+            ui.await("owner identity loaded") { ui.has("Role Owner") && paths.any { it == "/api/auth/admin/settings" } }
+            assertFalse(ui.hasPrefix("Allow new accounts"))
+            assertFalse(ui.has("SERVER"))
+            assertFalse(ui.has("Retry account"))
+            assertNull(controller.state.value.error)
+        } finally { scene.close(); scope.cancel(); remote.close() }
+    }
+
     private fun ui(fake: Fake, width: Int = 390, keys: PasskeyAccount? = null, block: (Ui) -> Unit) {
         val confirmations = AccountConfirmations()
         val model = keys?.let { PasskeySettingsModel(it, Browser(), CoroutineScope(Dispatchers.Unconfined + Job()), confirmations) }
@@ -372,6 +556,8 @@ class AccountSecurityUiTest {
         private fun labelled(node: SemanticsNode, value: String) =
             node.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text == value
         fun clickable(value: String) = nodes().any { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) }
+        fun toggleState(value: String): ToggleableState? =
+            nodes().lastOrNull { labelled(it, value) }?.config?.getOrNull(SemanticsProperties.ToggleableState)
         fun disabled(value: String) = nodes().any { labelled(it, value) && it.config.contains(SemanticsProperties.Disabled) }
         fun click(value: String) {
             val node = assertNotNull(nodes().lastOrNull { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) },

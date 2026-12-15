@@ -545,7 +545,10 @@ open class RemoteConnection(
     }
 
     private fun errorCode(body: String?): String? = body?.let {
-        try { codec.parseToJsonElement(it).jsonObject["error_code"]?.jsonPrimitive?.contentOrNull }
+        try {
+            val fields = codec.parseToJsonElement(it).jsonObject
+            (fields["error_code"] ?: fields["code"])?.jsonPrimitive?.contentOrNull
+        }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
     }
