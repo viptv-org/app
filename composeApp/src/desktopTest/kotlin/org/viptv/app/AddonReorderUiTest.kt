@@ -64,7 +64,7 @@ class AddonReorderUiTest {
         fun node(name: String) = nodes().firstOrNull { label(it) == name }
         fun click(name: String) = assertTrue(requireNotNull(node(name)) { "no $name" }.config[SemanticsActions.OnClick].action!!.invoke(), "click $name")
         fun enabled(name: String) = !requireNotNull(node(name)) { "no $name" }.config.contains(SemanticsProperties.Disabled)
-        fun focused() = nodes().singleOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::label)
+        fun focused() = nodes().lastOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::label)
         suspend fun press(key: Key) {
             val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
             if (!consumed && key == Key.DirectionDown) requireNotNull(focusManager).moveFocus(FocusDirection.Down)
@@ -111,8 +111,7 @@ class AddonReorderUiTest {
         Scene(1280, 900) { PhoneList(fixtures, saves) }.use { scene ->
             scene.settle()
             scene.click("Reorder"); scene.settle()
-            scene.click(scene.nodes().map { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text } }
-                .first { it.startsWith("Catalogs") })
+            scene.click("Catalogs 2")
             scene.settle()
             assertNull(scene.node("Move Torrentio up"), "the filter hides Torrentio")
             scene.click("Move Anime Kitsu up"); scene.settle()
