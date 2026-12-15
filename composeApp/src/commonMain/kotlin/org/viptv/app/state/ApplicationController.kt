@@ -192,6 +192,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     @Volatile internal var offlineStart = false
     internal var offlineLanding = false
     internal var reconnectJob: Job? = null
+    internal var passkeyAutofill: Job? = null
     internal var startupRetryJob: Job? = null
     internal var startupFailures = 0
     internal val reconnectWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)

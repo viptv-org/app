@@ -145,6 +145,28 @@ open class RemoteConnection(
         return bootstrap()
     }
 
+    internal suspend fun signInWithPasskey(authenticator: PasskeyAuthenticator, conditional: Boolean = false) {
+        check(browser) { "Sign in with a passkey in a browser" }
+        ensureOpen()
+        val start = requestJson("/api/auth/passkeys/login/start", HttpMethod.Post, buildJsonObject {}).jsonObject
+        val credential = authenticator.get(start.getValue("publicKey").jsonObject, conditional)
+        val result = try {
+            requestJson("/api/auth/passkeys/login/finish", HttpMethod.Post, buildJsonObject {
+                put("challenge_id", start.getValue("challenge_id"))
+                put("credential", credential)
+            }).jsonObject
+        } catch (failure: RemoteFailure) {
+            throw RemoteFailure(failure.status, if (failure.code == passkeyNotFoundCode) passkeyUnknownMessage else passkeySignInFailedMessage,
+                failure.code, failure.body)
+        }
+        csrf = result["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
+    }
+
+    suspend fun loginWithPasskey(authenticator: PasskeyAuthenticator, conditional: Boolean = false): Bootstrap {
+        signInWithPasskey(authenticator, conditional)
+        return bootstrap()
+    }
+
     internal suspend fun registerAccount(username: String, name: String, password: String): RecoveryKit {
         check(browser) { "Create accounts in a browser" }
         ensureOpen()
@@ -477,6 +499,8 @@ open class RemoteConnection(
         "parent_required" -> "Enter the household PIN to change this profile."
         "parent_pin_invalid" -> "Incorrect PIN. Try again."
         "owner_required" -> "Only the account owner can change household settings."
+        passkeyOnlyCode -> passkeyOnlyMessage
+        stepUpRequiredCode -> "Confirm it's you to continue."
         else -> "This action is not available for this profile."
     }
 

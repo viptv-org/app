@@ -33,6 +33,7 @@ internal enum class SettingsRow(val group: SettingsGroup, val key: String, val l
 
     Account(SettingsGroup.Account, "Account", "Account", Lucide.UserRound),
     Password(SettingsGroup.Account, "Password", "Password", Lucide.KeyRound),
+    Passkeys(SettingsGroup.Account, passkeysSection, passkeysSection, Lucide.FingerprintPattern),
     HouseholdPin(SettingsGroup.Account, "Household PIN", "Household PIN", Lucide.Lock),
     Devices(SettingsGroup.Account, "Devices", "Devices & sessions", Lucide.Monitor),
     AddDevice(SettingsGroup.Account, "Add a device", "Add a device", Lucide.Smartphone),
@@ -58,7 +59,7 @@ internal fun settingsSections(available: Set<SettingsRow>): List<SettingsSection
 internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: Boolean, account: Boolean,
     devices: Boolean, addDevice: Boolean, information: Boolean,
     householdPin: Boolean = false, sourceIntegrations: Boolean = false, deleteAccount: Boolean = false,
-    linkedServices: Boolean = false, password: Boolean = false,
+    linkedServices: Boolean = false, password: Boolean = false, passkeys: Boolean = false,
     vodMatches: Boolean = false, gateways: Boolean = false, watchOnTv: Boolean = false, downloads: Boolean = false): Set<SettingsRow> = buildSet {
     add(SettingsRow.Profile)
     if (linkedServices) add(SettingsRow.LinkedServices)
@@ -70,6 +71,7 @@ internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: 
     if (information) { add(SettingsRow.About); add(SettingsRow.Help) }
     if (account) add(SettingsRow.Account)
     if (password) add(SettingsRow.Password)
+    if (passkeys) add(SettingsRow.Passkeys)
     if (householdPin) add(SettingsRow.HouseholdPin)
     if (devices) add(SettingsRow.Devices)
     if (addDevice) add(SettingsRow.AddDevice)
@@ -82,6 +84,7 @@ internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: 
 }
 
 internal const val downloadsSection = "Downloads"
+internal const val passkeysSection = "Passkeys"
 
 internal const val changeConnectionTitle = "Change connection?"
 
