@@ -6,6 +6,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -46,18 +48,21 @@ internal fun ProfileMenuButton(
     trigger: @Composable (open: Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
+    val avatar = remember { FocusRequester() }
+    val firstRow = remember { FocusRequester() }
+    val close = { open = false; runCatching { avatar.requestFocus() } }
     val actions = if (LocalDownloadsShown.current) listOf(downloadsAction) + profileMenuActions else profileMenuActions
     Box {
-        Box(modifier.clip(shape).semantics { contentDescription = "Profile menu" }.pointerClickable(role = Role.Button, shape = shape) { open = true }, contentAlignment = Alignment.Center) {
+        Box(modifier.focusRequester(avatar).clip(shape).semantics { contentDescription = "Profile menu" }.pointerClickable(role = Role.Button, shape = shape) { open = true }, contentAlignment = Alignment.Center) {
             Box(Modifier.clearAndSetSemantics {}) { trigger(open) }
         }
-        PopoverMenu(open, { open = false }, wash = profile?.let(::profileColor), paneTitle = "Profile menu", beside = beside) {
+        PopoverMenu(open, { close() }, wash = profile?.let(::profileColor), paneTitle = "Profile menu", beside = beside) {
             if (profile != null) {
                 ProfileMenuHeader(profile)
                 PopoverMenuDivider()
             }
-            actions.forEach { action ->
-                PopoverMenuItem(action.label, action.icon) { open = false; if (action.destination != current) navigate(action.destination) }
+            actions.forEachIndexed { index, action ->
+                PopoverMenuItem(action.label, action.icon, requester = firstRow.takeIf { index == 0 }) { close(); if (action.destination != current) navigate(action.destination) }
             }
         }
     }
