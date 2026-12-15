@@ -1,5 +1,6 @@
 package org.viptv.app.state
 
+import kotlinx.coroutines.CancellationException
 import org.viptv.app.connection.*
 
 fun ApplicationController.selectProfile(id: String) {
@@ -16,7 +17,8 @@ fun ApplicationController.selectProfile(id: String) {
         askHouseholdPin("Switch profile") { openProfile(id) }
         return
     }
-    run { openProfile(id) }
+    val leaving = ProfileReturn(mutable.value)
+    run(pending = { it.enteringHome(id) }) { openProfile(id, leaving = leaving) }
 }
 
 fun ApplicationController.submitProfilePin(pin: String) = run {
@@ -33,18 +35,22 @@ fun ApplicationController.submitProfilePin(pin: String) = run {
 }
 
 internal fun ApplicationController.beginHomeTransition(profile: String) {
-    updateState { next -> next.copy(screen = Screen.Home, home = null, profileToOpen = profile,
-        homeGenres = null, homeRowBusy = emptySet(), homeRowErrors = emptyMap(), error = null) }
+    updateState { next -> next.enteringHome(profile) }
 }
 
-internal suspend fun ApplicationController.openProfile(id: String, pin: String? = null) {
+internal class ProfileReturn(val screen: Screen, val home: org.viptv.engine.wire.HomeSnapshot?, val homeGenres: HomeGenres?,
+    val profileToOpen: String?) {
+    constructor(state: ApplicationState) : this(state.screen, state.home, state.homeGenres, state.profileToOpen)
+}
+
+internal suspend fun ApplicationController.openProfile(id: String, pin: String? = null, leaving: ProfileReturn? = null) {
     saveLeavingProgress()?.join()
     releasePlaybackSession()?.join()
     val device = local
     val result = if (device != null) {
         beginHomeTransition(id)
         device.bootstrap(id)
-    } else switchRemoteProfile(id, pin) ?: return
+    } else switchRemoteProfile(id, pin, leaving) ?: return
     accept(result)
     if (device != null) {
         val home = device.refreshHome(id)
@@ -53,12 +59,16 @@ internal suspend fun ApplicationController.openProfile(id: String, pin: String? 
     resumeNavigation()
 }
 
-private suspend fun ApplicationController.switchRemoteProfile(id: String, pin: String?): Bootstrap? {
+private suspend fun ApplicationController.switchRemoteProfile(id: String, pin: String?, leaving: ProfileReturn?): Bootstrap? {
     val remote = requireNotNull(connection)
-    // The switch is validated before the slow Home bootstrap, so a rejected PIN never shows Home.
+    val from = leaving?.screen ?: mutable.value.screen
     try {
         remote.switchProfile(id, pin)
-    } catch (failure: RemoteFailure) {
+    } catch (failure: Exception) {
+        if (failure is CancellationException) throw failure
+        leaving?.let { back -> updateState { next -> next.copy(screen = back.screen, home = back.home, homeGenres = back.homeGenres,
+            profileToOpen = back.profileToOpen) } }
+        if (failure !is RemoteFailure) throw failure
         when {
             failure.code == "leave_pin_required" -> {
                 updateState { next -> next.copy(screen = Screen.ProfilePin, profileToOpen = id,
@@ -67,7 +77,7 @@ private suspend fun ApplicationController.switchRemoteProfile(id: String, pin: S
             }
             failure.code == "leave_pin_invalid" -> throw LocalFailure("That PIN was not accepted. Try again.")
             failure.code == "parent_required" -> {
-                if (mutable.value.screen != Screen.Profiles) throw failure
+                if (from != Screen.Profiles) throw failure
                 askHouseholdPin("Switch profile") { openProfile(id) }
                 return null
             }

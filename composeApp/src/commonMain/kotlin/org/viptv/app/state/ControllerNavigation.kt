@@ -90,14 +90,15 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     if (offlineStart) return
     // Restrictions dropped the catalog, so a restored screen reads it again instead of drawing its old entry.
     val skip = restore != null && screen in restoredListScreens && !mutable.value.catalogDropped
-    if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) run {
-        loadBrowse(browse ?: mutable.value.browseQuery.takeIf { restore != null }
+    if (!skip && screen in listOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)) {
+        val query = browse ?: mutable.value.browseQuery.takeIf { restore != null }
             ?: BrowseQuery(when (screen) {
                 Screen.Series -> "series"
                 Screen.Anime -> "anime"
                 Screen.Movies -> "movie"
                 else -> mutable.value.defaultDiscoverType()
-            }))
+            })
+        run(pending = { if (browse != null && browse != it.browseQuery) it.awaitingBrowse() else it.awaitingBrowseTab(screen, query.type) }) { loadBrowse(query) }
     }
     if (screen == Screen.Home && mutable.value.policyRefreshNeeded) refresh()
     else if (screen == Screen.Home) freshen()
