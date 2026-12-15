@@ -107,6 +107,7 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
     check: () -> Unit, setEnabled: (Boolean) -> Unit, replace: () -> Unit, remove: () -> Unit, grants: () -> Unit,
@@ -133,7 +134,8 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
                 GatewayShareSwitch(gateway.share_with_all_accounts, sharing, enabled = !busy && !sharing, change = change)
                 MutationFailure(gatewayTarget(gateway.id, GATEWAY_SHARE_ACTION))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
                 Button(check, enabled = !busy && !checking) {
                     if (checking) { MutationSpinner(16.dp, color = Palette.background); Spacer(Modifier.width(8.dp)); Text("Checking…") }
                     else Text(if (checked == null) "Check capacity" else "Check again")
