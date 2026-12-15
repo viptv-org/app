@@ -16,6 +16,10 @@ import org.viptv.app.player.PlayerFact
 import kotlinx.coroutines.flow.flowOf
 import org.viptv.app.features.player.StartupArtTag
 import org.viptv.app.features.player.StartupProgressScreen
+import org.viptv.app.features.player.CancelHint
+import org.viptv.app.features.player.TvPlaybackExtras
+import org.viptv.app.features.player.TvPlayerScreen
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.state.StartupSignals
 import org.viptv.app.state.StartupStage
@@ -49,6 +53,46 @@ class PlayerOpeningIndicatorUiTest {
             frames(scene)
             assertFalse(texts(scene).any { it.startsWith("Opening ") }, texts(scene).toString())
         } finally { scene.close() }
+    }
+
+    @Test fun tvSaysBackCancelsUntilTheFirstFrameOnly() {
+        val startup = mutableStateOf<StartupProgress?>(opening)
+        val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 4)
+        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
+            ViptvTheme(television = true) {
+                TvPlayerScreen(null, false, {}, {}, {}, title, TvPlaybackExtras(), null, null, null, {},
+                    playbackKey = "current", externalFacts = facts, startup = startup.value)
+            }
+        }
+        try {
+            frames(scene)
+            val lines = texts(scene)
+            assertTrue(CancelHint in lines, lines.toString())
+            assertEquals(lines.indexOf("Opening Torrentio 4K…") + 1, lines.indexOf(CancelHint), "the hint sits under the status line: $lines")
+
+            startup.value = null
+            facts.tryEmit(PlayerFact.Progress(600_000, 2_400_000))
+            facts.tryEmit(PlayerFact.Status("Buffering"))
+            frames(scene, 16)
+            assertTrue(CancelHint !in texts(scene), texts(scene).toString())
+
+            startup.value = startupProgress(null, StartupSignals(discovering = true))
+            frames(scene, 32)
+            assertTrue(CancelHint in texts(scene), "a new playback opens with the hint again: ${texts(scene)}")
+        } finally { scene.close() }
+    }
+
+    @Test fun phoneAndDesktopOpeningScreensHaveNoBackHint() {
+        for ((width, phone) in listOf(390 to true, 1280 to false)) {
+            val scene = ImageComposeScene(width, 844, Density(1f)) {
+                ViptvTheme { PlayerScreen(null, true, {}, {}, {}, title = title, startup = opening, phone = phone) }
+            }
+            try {
+                frames(scene)
+                assertTrue("Opening Torrentio 4K…" in texts(scene), texts(scene).toString())
+                assertTrue(CancelHint !in texts(scene), "width $width: ${texts(scene)}")
+            } finally { scene.close() }
+        }
     }
 
     @Test fun theArtFillsFromItsLeftEdgeByTheProgressShare() {
