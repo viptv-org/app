@@ -42,7 +42,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
         catch (error: Exception) {
             val remote = error as? RemoteFailure
             if (remote?.sessionExpired != true &&
-                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail)) return@run
+                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
             if (localCopy != null && downloadsOnline()) {
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null)) return@run

@@ -145,7 +145,7 @@ class LiveCategorySelectionTest {
                 val texts = texts(scene)
                 assertFalse(texts.any { it.startsWith("No channels here yet") }, "$name: the category is not empty: $texts")
                 assertTrue(texts.any { it.contains("FS1") }, "$name: both channels show: $texts")
-                assertTrue(texts.any { it == "Group: USA SPORTS" }, "$name: the group filter names the category: $texts")
+                assertTrue(texts.any { if (surface == Surfaces.phone) it.contains("USA SPORTS") else it == "Group: USA SPORTS" }, "$name: the group filter names the category: $texts")
                 capture(scene, "live-category-$name")
             } finally { scene.close(); f.close() }
         }

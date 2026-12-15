@@ -142,7 +142,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                             recentOnly = false; reset()
                         }
                         else -> TvGuideGrid(visible, grid, minute, playing?.id, gridFocus, chip, watch, resume, { fullGuide = false; watchWanted++ }, favoriteChanged,
-                            guidesWanted, more, busy, pageError, Modifier.fillMaxSize())
+                            guidesWanted, more, busy, pageError, Modifier.fillMaxSize(), chooseSources = chooseSources)
                     }
                 }
             }

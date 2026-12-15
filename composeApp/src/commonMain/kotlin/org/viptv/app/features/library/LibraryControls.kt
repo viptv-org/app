@@ -12,9 +12,10 @@ private val LocalSorts = listOf("Date added", "A–Z", "Z–A").map { SelectOpti
 
 @Composable
 internal fun LibraryControls(filter: String, setFilter: (String) -> Unit, sort: String, setSort: (String) -> Unit,
-    watchedAvailable: Boolean = false, down: FocusRequester? = null) {
+    watchedAvailable: Boolean = false, down: FocusRequester? = null, up: FocusRequester? = null,
+    entry: FocusRequester? = null) {
     val sorts = remember(watchedAvailable) { LocalSorts + if (watchedAvailable) listOf(SelectOption("Last watched", "Last watched")) else emptyList() }
-    FilterBar(clear = if (filter != "All" || sort != "Date added") ({ setFilter("All"); setSort("Date added") }) else null, down = down) {
+    FilterBar(clear = if (filter != "All" || sort != "Date added") ({ setFilter("All"); setSort("Date added") }) else null, down = down, up = up, entry = entry) {
         item(key = "type") {
             SearchableSelect("Type", LocalTypes, listOf(filter), { it.firstOrNull()?.let(setFilter) }, anyLabel = null,
                 highlighted = filter != "All")

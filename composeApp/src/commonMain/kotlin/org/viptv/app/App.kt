@@ -229,11 +229,13 @@ fun App(
             val phone = compact || phoneShell(maxWidth, maxHeight, television, touch)
             val barFades = barsFadeContent(television, desktopChrome, browser, touch, maxWidth)
             val bottomBar = bottomBarShown(state.screen, compact, browser, desktopChrome)
+            val keyboard = keyboardShown()
             val phoneScroll = remember { PhoneScroll() }
+            val barShown = bottomBar && !keyboard && !phoneScroll.barHidden
             val density = LocalDensity.current
             SideEffect { phoneScroll.revealAtPx(with(density) { PhoneBarReveal.toPx() }) }
             val navClearance by animateDpAsState(
-                if (bottomBar && !phoneScroll.barHidden) bottomBarClearance() else 0.dp,
+                if (bottomBar && !keyboard && !phoneScroll.barHidden) bottomBarClearance() else 0.dp,
                 animationSpec = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
                 label = "bottom clearance",
             )
@@ -282,7 +284,7 @@ fun App(
                           { RemoteHeaderButton(remoteTvName, showTip = !prefs.tipDismissed, dismissTip = watchOnTvState::dismissRemoteTip, open = { remoteOpen = true }) }
                       } else null
                   CompositionLocalProvider(LocalHomeGenres provides homeGenres, LocalNextEpisodes provides state.continueNext,
-                      LocalBarsFadeContent provides barFades, LocalBottomBarFades provides bottomBar,
+                      LocalBarsFadeContent provides barFades, LocalBottomBarFades provides barShown,
                       LocalBottomClearance provides bottomClearance, LocalAnimeAvailable provides animeAvailable,
                       LocalHeaderRemote provides remote, LocalPhoneScroll provides phoneScroll, LocalHeaderPills provides phone,
                       LocalTvBannerFocus provides bannerFocus.takeIf { tvBanner },
@@ -335,11 +337,11 @@ fun App(
                                 }
                             Screen.Search -> routes.SaveableStateProvider("${state.selectedProfile}:search") {
                                 SearchScreen(state.searchTerm, state.results, state.addons, state.busy, state.error, desktopChrome,
-                                    controller::search, controller::open, television, controller::editSearch, searchRows = state.searchRows,
+                                    controller::search, controller::openSearchResult, television, controller::editSearch, searchRows = state.searchRows,
                                     filters = state.searchFilters, filterChanged = controller::searchFilters,
                                     focusResults = state.searchFocusResults, retry = controller::retrySearch,
                                     recentSearches = state.recentSearches, trendingSearches = state.trendingSearches,
-                                    clearRecents = controller::clearRecentSearches)
+                                    clearRecents = controller::clearRecentSearches, submit = controller::submitSearch)
                             }
                             // The details page stays composed under the sources sheet, so nothing reloads or flashes behind it.
                             Screen.Details, Screen.Sources -> routes.SaveableStateProvider("detail:${state.selectedProfile}") {
@@ -379,15 +381,19 @@ fun App(
                             else -> Column(Modifier.padding(32.dp)) { Text(current.name, style = MaterialTheme.typography.headlineLarge) }
                         }
                         }
+                        val overlaySourcesOverBackdrop = state.screen == Screen.Sources && state.sourceReturnScreen != Screen.Details
                         if (television) {
-                            pageArea(state.screen)
+                            Box(Modifier.fillMaxSize()) {
+                                pageArea(if (overlaySourcesOverBackdrop) detailBackdrop(state.sourceReturnScreen) else state.screen)
+                                if (overlaySourcesOverBackdrop)
+                                    DetailsAndSources(state.screen, state, controller, television, tablet, browser = false)
+                            }
                         } else {
-                            val overlaySourcesOverBackdrop = state.screen == Screen.Sources && state.sourceReturnScreen != Screen.Details
                             val page = when {
-                                browser && (state.screen == Screen.Details || state.screen == Screen.Sources) ->
-                                    detailBackdrop(state.detailReturnScreen)
                                 overlaySourcesOverBackdrop ->
                                     detailBackdrop(state.sourceReturnScreen)
+                                browser && (state.screen == Screen.Details || state.screen == Screen.Sources) ->
+                                    detailBackdrop(state.detailReturnScreen)
                                 state.screen == Screen.Sources -> Screen.Details
                                 else -> state.screen
                             }
@@ -413,7 +419,7 @@ fun App(
                       org.viptv.app.cast.CastMiniController(castMini, controller.cast)
                   }
                   if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
-                      PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden)
+                      PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden || keyboard)
                   }
                   if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus)
                   notice?.let { shown ->

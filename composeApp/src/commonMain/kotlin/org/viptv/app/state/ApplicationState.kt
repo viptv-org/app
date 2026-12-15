@@ -191,6 +191,7 @@ data class ApplicationState(
     val openingStage: String? = null,
     val startup: StartupProgress? = null,
     val playback: PlaybackInput? = null,
+    val liveReconnecting: Boolean = false,
     val playbackFailure: PlaybackFailure? = null,
     val playbackSegments: PlaybackSegments = PlaybackSegments(),
     val nextEpisode: Card? = null,

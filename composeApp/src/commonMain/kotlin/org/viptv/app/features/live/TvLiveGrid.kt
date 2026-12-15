@@ -33,6 +33,19 @@ import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
+import com.composables.icons.lucide.Layers
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Play
+import com.composables.icons.lucide.Star
+import com.composables.icons.lucide.X
+import org.viptv.app.components.LocalPendingMutation
+import org.viptv.app.components.LocalTvScale
+import org.viptv.app.components.PopoverMenu
+import org.viptv.app.components.PopoverMenuDivider
+import org.viptv.app.components.PopoverMenuItem
+import org.viptv.app.components.claim
+import org.viptv.app.components.tvHold
+import org.viptv.app.state.liveFavoriteTarget
 import org.viptv.app.theme.Palette
 
 @Stable
@@ -82,10 +95,21 @@ internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume
 @Composable
 internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: Int, playing: String?, requester: FocusRequester,
     up: FocusRequester?, watch: (LiveChannel) -> Unit, resume: () -> Unit, later: (LiveChannel) -> Unit, favourite: ((LiveChannel) -> Unit)?,
-    guidesWanted: (List<LiveChannel>) -> Unit, more: (() -> Unit)?, busy: Boolean, pageError: String? = null, modifier: Modifier = Modifier) {
+    guidesWanted: (List<LiveChannel>) -> Unit, more: (() -> Unit)?, busy: Boolean, pageError: String? = null, modifier: Modifier = Modifier,
+    chooseSources: ((LiveChannel) -> Unit)? = null) {
     val limit = remember(rows) { liveGridLimit(rows.map { it.programs }) }
     val row = state.row(rows)
     val top = state.firstRow(rows)
+    var menuChannel by remember { mutableStateOf<LiveChannel?>(null) }
+    var wasMenuOpen by remember { mutableStateOf(false) }
+    var okPressed by remember { mutableStateOf(false) }
+    LaunchedEffect(menuChannel) {
+        if (menuChannel != null) wasMenuOpen = true
+        else if (wasMenuOpen) {
+            wasMenuOpen = false
+            requester.claim()
+        }
+    }
     LaunchedEffect(top, rows) {
         frameDelay(60)
         guidesWanted(rows.subList(maxOf(0, top - state.visible), minOf(rows.size, top + 3 * state.visible)))
@@ -103,10 +127,25 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         state.key = rows[target].key(); state.focus = focus
         state.top = liveGridTop(top, target, state.visible)
     }
+    // OK activates on release so tvHold can intercept a long press without tuning the channel first.
     fun handle(event: KeyEvent): Boolean {
-        if (rows.isEmpty()) return false
+        if (rows.isEmpty() || menuChannel != null) return false
         val key = event.key
-        if (event.type != KeyEventType.KeyDown) return key in TvGuideOk
+        if (key in TvGuideOk) {
+            if (event.type == KeyEventType.KeyDown) {
+                okPressed = true
+                return true
+            }
+            val fire = okPressed
+            okPressed = false
+            if (fire && event.type == KeyEventType.KeyUp) {
+                val blocks = liveGridBlocks(rows[row].programs, 0, limit)
+                val focus = state.focus
+                activate(rows[row], if (focus.channel) null else focus.cell(blocks)?.block)
+            }
+            return true
+        }
+        if (event.type != KeyEventType.KeyDown) return false
         val blocks = liveGridBlocks(rows[row].programs, 0, limit)
         val focus = state.focus
         when (key) {
@@ -117,7 +156,6 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
             Key.ChannelUp, Key.PageUp -> moveTo(row - state.visible, focus)
             Key.ChannelDown, Key.PageDown -> moveTo(row + state.visible, focus)
             Key.Menu, Key.Bookmark -> favourite?.invoke(rows[row]) ?: return false
-            in TvGuideOk -> activate(rows[row], if (focus.channel) null else focus.cell(blocks)?.block)
             else -> return false
         }
         return true
@@ -134,7 +172,11 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
         val window = state.focus.window
         val focusedTarget = state.target(rows, limit)
         val numberWidth = tvGuideNumberWidth(rows)
-        Column(Modifier.focusRequester(requester).onFocusChanged { state.focused = it.isFocused }
+        Column(Modifier.focusRequester(requester).onFocusChanged { state.focused = it.isFocused; if (!it.isFocused) okPressed = false }
+            .tvHold(enabled = rows.isNotEmpty() && menuChannel == null) {
+                okPressed = false
+                rows.getOrNull(state.row(rows))?.let { menuChannel = it }
+            }
             .onPreviewKeyEvent(::handle).focusable()
             .semantics { onClick { if (rows.isEmpty()) false else { activate(rows[row], if (state.focus.channel) null else state.focus.cell(liveGridBlocks(rows[row].programs, 0, limit))?.block); true } }
                 contentDescription = focusedTarget?.let { target -> listOfNotNull(target.channel.number, target.channel.name,
@@ -149,15 +191,26 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                             val onChannel = focusedRow && state.focus.channel
                             val blocks = liveGridBlocks(channel.programs, 0, limit)
                             val focusedBlock = if (focusedRow && !state.focus.channel) state.focus.cell(blocks)?.block else null
-                            Row(Modifier.height(LiveGuideRowHeight)) {
-                                LiveGuideChannelCell(channel, when { onChannel && state.focused -> LiveGuideMark.Lit; focusedRow -> LiveGuideMark.Ringed; else -> LiveGuideMark.None },
-                                    playing = channel.id == playing, numberWidth = numberWidth, onClick = {
-                                        moveTo(index, state.focus.copy(channel = true)); requester.requestFocus(); activate(channel, null)
-                                    })
-                                Spacer(Modifier.width(gap))
-                                TvGuideRowBlocks(channel, blocks, window, now, unit, focusedBlock) { block ->
-                                    moveTo(index, state.focus.copy(channel = false, minute = maxOf(block.begin, window))); requester.requestFocus(); activate(channel, block)
+                            Box {
+                                Row(Modifier.height(LiveGuideRowHeight)) {
+                                    LiveGuideChannelCell(channel, when { onChannel && state.focused -> LiveGuideMark.Lit; focusedRow -> LiveGuideMark.Ringed; else -> LiveGuideMark.None },
+                                        playing = channel.id == playing, numberWidth = numberWidth, onClick = {
+                                            moveTo(index, state.focus.copy(channel = true)); requester.requestFocus(); activate(channel, null)
+                                        })
+                                    Spacer(Modifier.width(gap))
+                                    TvGuideRowBlocks(channel, blocks, window, now, unit, focusedBlock) { block ->
+                                        moveTo(index, state.focus.copy(channel = false, minute = maxOf(block.begin, window))); requester.requestFocus(); activate(channel, block)
+                                    }
                                 }
+                                TvLiveChannelMenu(
+                                    channel = channel,
+                                    expanded = menuChannel?.key() == channel.key(),
+                                    playing = channel.id == playing,
+                                    onDismiss = { menuChannel = null },
+                                    onWatch = { if (channel.id == playing) resume() else watch(channel) },
+                                    onFavourite = favourite?.let { toggle -> { toggle(channel) } },
+                                    onSources = chooseSources?.takeIf { (channel.sourceCount ?: 0L) > 1L }?.let { pick -> { pick(channel) } },
+                                )
                             }
                         }
                     }
@@ -175,6 +228,37 @@ internal fun TvGuideGrid(rows: List<LiveChannel>, state: TvLiveGridState, now: I
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TvLiveChannelMenu(
+    channel: LiveChannel,
+    expanded: Boolean,
+    playing: Boolean,
+    onDismiss: () -> Unit,
+    onWatch: () -> Unit,
+    onFavourite: (() -> Unit)?,
+    onSources: (() -> Unit)?,
+) {
+    val first = remember { FocusRequester() }
+    val pending = LocalPendingMutation.current.isPending(liveFavoriteTarget(channel.id))
+    PopoverMenu(expanded, onDismiss, paneTitle = "Channel actions", scale = LocalTvScale.current, television = true) {
+        PopoverMenuItem(if (playing) "Resume" else "Watch", Lucide.Play, requester = first, onClick = { onDismiss(); onWatch() })
+        if (onFavourite != null || onSources != null) PopoverMenuDivider()
+        onFavourite?.let { toggle ->
+            PopoverMenuItem(
+                if (pending) "Saving…" else favouriteActionLabel(channel.favorite),
+                Lucide.Star,
+                enabled = !pending,
+                onClick = { onDismiss(); toggle() },
+            )
+        }
+        onSources?.let { pick ->
+            PopoverMenuItem("Sources (${channel.sourceCount})", Lucide.Layers, onClick = { onDismiss(); pick() })
+        }
+        PopoverMenuDivider()
+        PopoverMenuItem("Cancel", Lucide.X, onClick = onDismiss)
     }
 }
 

@@ -131,6 +131,23 @@ class SearchGroupsTest {
         assertFalse(answering.failed)
     }
 
+    @Test fun catalogBackedRowsUseCleanTypeHeadingsInsteadOfCatalogNames() {
+        val rows = listOf(
+            SearchResultRow("addon:1:movie:popular", "Popular Movies", "stremio", addon_id = 1, cards = listOf(card("addon:1", "movie"))),
+            SearchResultRow("addon:1:series:popular", "Popular Series", "stremio", addon_id = 1, cards = listOf(card("addon:1", "series"))),
+            SearchResultRow("addon:1:anime:popular", "Popular Anime", "stremio", addon_id = 1, cards = listOf(card("addon:1", "series").copy(category = "anime"))),
+            SearchResultRow("addon:1:channel:popular", "Popular Channels", "stremio", addon_id = 1, cards = listOf(card("addon:1", "channel"))),
+        )
+        assertEquals(listOf("Movies", "Series", "Anime", "Channels"), searchResultGroups(rows).map { it.label })
+    }
+
+    @Test fun catalogTitleFallbackAlsoUsesTypeHeadingsWithoutRenamingProviders() {
+        assertEquals("Movies", searchRowLabel(SearchResultRow("popular-movies", "Popular Movies", "stremio")))
+        assertEquals("Series", searchRowLabel(SearchResultRow("popular-series", "Popular Series", "stremio")))
+        assertEquals("Simkl Anime", searchRowLabel(SearchResultRow("anime", "Simkl Anime", "simkl")))
+        assertEquals("Mixed provider · Movies", searchRowLabel(SearchResultRow("mixed-provider", "Mixed provider · Movies", "addon:1")))
+    }
+
     @Test fun episodeCoordinatesDoNotCollide() {
         val first = card("addon", "series").copy(identity = MediaIdentity("same", "series", emptyList(), EpisodeCoordinates("aired", 1, 1)))
         val second = first.copy(identity = first.identity.copy(episode = EpisodeCoordinates("aired", 1, 2)))

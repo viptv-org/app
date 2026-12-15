@@ -24,7 +24,7 @@ private val PhoneWidth = 640.dp
 
 @Composable
 internal fun FilterBar(modifier: Modifier = Modifier, gutter: Dp = 0.dp, bleed: Boolean = true, clear: (() -> Unit)? = null,
-    down: FocusRequester? = null, up: FocusRequester? = null, content: LazyListScope.() -> Unit) {
+    down: FocusRequester? = null, up: FocusRequester? = null, entry: FocusRequester? = null, content: LazyListScope.() -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val phone = !LocalPointerHover.current && maxWidth + (if (bleed) gutter * 2 else 0.dp) < PhoneWidth
         val tv = LocalTvFocusAnchoring.current
@@ -35,7 +35,7 @@ internal fun FilterBar(modifier: Modifier = Modifier, gutter: Dp = 0.dp, bleed: 
             else -> SelectPresentation.Popover
         }
         // The row is one focus group on TV: a closing panel lands back on its chip, and clearing re-enters the row.
-        val row = remember { FocusRequester() }
+        val row = entry ?: remember { FocusRequester() }
         // A TV ring is drawn outside the chip; the scrolling row would clip it at either end.
         val reach = if (tv) tvRingReach(scale) else 0.dp
         CompositionLocalProvider(LocalSelectPresentation provides presentation, LocalFilterChipDown provides down, LocalFilterChipUp provides up) {
