@@ -406,7 +406,7 @@ fun ApplicationController.retrySources() {
     if (state.screen != Screen.Sources) return
     val card = state.sourceTitle ?: return
     sourcesScrolled = false
-    updateState { it.copy(findingSources = true) }
+    updateState { it.copy(findingSources = true, openFailure = null, failedOpens = emptyList()) }
     run { discoverSources(card) }
 }
 

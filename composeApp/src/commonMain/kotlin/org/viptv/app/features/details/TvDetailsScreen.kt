@@ -61,6 +61,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         val scroll = rememberDetailListState(card)
         val scope = rememberCoroutineScope()
         val playFocus = remember { FocusRequester() }
+        val relatedFocus = remember { FocusRequester() }
         val shelfFocus = remember(card?.identity) { ShelfFocusHandle() }
         var notice by remember { mutableStateOf<String?>(null) }
         var leftFrom by rememberSaveable(card?.provider_id, card?.identity,
@@ -103,9 +104,21 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                 if (landing != ShelfLanding.Any && activeRow == TvDetailRow.Episodes) returnHero()
             }
         }
-        LaunchedEffect(card?.identity, shown) {
+        fun focusRecommendations() {
+            if (extras.recommendations.isEmpty()) { returnHero(); return }
+            activeRow = TvDetailRow.Recommendations; episodeMode = false
+            sectionScroll.focus(index(TvDetailRow.Recommendations), force = true) {
+                if (activeRow == TvDetailRow.Recommendations) relatedFocus.requestFocus()
+            }
+        }
+        LaunchedEffect(card?.identity, shown, focus?.related) {
             if (!shown) { if (visit.seen) leftFrom = activeRow; visit.shown = false; return@LaunchedEffect }
             leftFrom = null
+            if (focus?.related == true && extras.recommendations.isNotEmpty()) {
+                visit.shown = true; visit.seen = true
+                focusRecommendations()
+                return@LaunchedEffect
+            }
             if (visit.shown) return@LaunchedEffect
             visit.shown = true
             val firstLook = !visit.seen
@@ -158,7 +171,9 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                         }
                         if (extras.recommendations.isNotEmpty()) item(key = "recommendations") {
                             TvRecommendationShelf(detail.item, extras.recommendations, scale, open,
-                                focused = { focusRow(TvDetailRow.Recommendations) }, up = { focusEpisodes() })
+                                focused = { focusRow(TvDetailRow.Recommendations) },
+                                up = { if (detail.episodes.isEmpty()) returnHero() else focusEpisodes() },
+                                first = relatedFocus)
                         }
                     }
                 }
