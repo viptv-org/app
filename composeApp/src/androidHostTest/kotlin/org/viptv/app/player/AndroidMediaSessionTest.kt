@@ -23,7 +23,7 @@ class AndroidMediaSessionTest {
     private class PlayerStub(looper: Looper) : SimpleBasePlayer(looper) {
         val seeks = mutableListOf<Long>()
         var playing = false
-        var playbackState = Player.STATE_IDLE
+        var phase = Player.STATE_IDLE
         var positionMillis = 0L
         var bufferedMillis = 0L
         var durationMillis: Long? = null
@@ -32,7 +32,7 @@ class AndroidMediaSessionTest {
             .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaylist(listOf(MediaItemData.Builder("title")
                 .setDurationUs(durationMillis?.let { it * 1000 } ?: C.TIME_UNSET).build()))
-            .setPlaybackState(playbackState)
+            .setPlaybackState(phase)
             .setContentPositionMs(positionMillis)
             .setContentBufferedPositionMs { bufferedMillis }
             .setSeekBackIncrementMs(10_000)
@@ -43,7 +43,7 @@ class AndroidMediaSessionTest {
             playing = playWhenReady; invalidateState(); return Futures.immediateVoidFuture()
         }
         override fun handleStop(): ListenableFuture<*> {
-            playbackState = Player.STATE_IDLE; invalidateState(); return Futures.immediateVoidFuture()
+            phase = Player.STATE_IDLE; invalidateState(); return Futures.immediateVoidFuture()
         }
         override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
             seeks += positionMs; return Futures.immediateVoidFuture()
@@ -63,7 +63,7 @@ class AndroidMediaSessionTest {
         val input = PlaybackInput("lease", "https://gateway.example/index.m3u8", timelineOffsetMillis = 234_022)
         val player = PlayerStub(Looper.getMainLooper())
         val controls = Controls()
-        player.update { playing = true; playbackState = Player.STATE_READY; positionMillis = 599_445; bufferedMillis = 629_445; durationMillis = 1_200_000 }
+        player.update { playing = true; phase = Player.STATE_READY; positionMillis = 599_445; bufferedMillis = 629_445; durationMillis = 1_200_000 }
         session(player, controls, input).use { media ->
             val shown = media.session.player
             fun assertAgree(step: String) {
