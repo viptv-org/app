@@ -42,21 +42,22 @@ private fun Modifier.pageEdgeFades(state: ScrollableState, top: Boolean, bottom:
     return pageEdgeFades(top && backward, bottom && forward)
 }
 
+// A page at its top always shows the bar, even when it was already there before the bar hid.
 @Composable
 private fun observePhoneScroll(state: ScrollableState) {
-    val phoneScroll = LocalPhoneScroll.current ?: return
+    val phoneScroll = LocalPhoneScroll.current?.takeUnless { LocalVerticalPage.current } ?: return
     LaunchedEffect(state, phoneScroll) {
-        snapshotFlow { state.canScrollBackward }.collect { phoneScroll.onScrolled(it) }
+        snapshotFlow { state.canScrollBackward to phoneScroll.barHidden }.collect { (backward, _) -> phoneScroll.onScrolled(backward) }
     }
 }
 
 @Composable
 private fun Modifier.phoneScrollDirection(): Modifier {
-    val phoneScroll = LocalPhoneScroll.current ?: return this
+    val phoneScroll = LocalPhoneScroll.current?.takeUnless { LocalVerticalPage.current } ?: return this
     val connection = remember(phoneScroll) {
         object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y != 0f) phoneScroll.onScrollDelta(available.y)
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y != 0f) phoneScroll.onScrollDelta(consumed.y)
                 return Offset.Zero
             }
         }
