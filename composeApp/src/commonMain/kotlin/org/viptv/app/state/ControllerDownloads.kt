@@ -16,7 +16,6 @@ import org.viptv.engine.wire.SourceCandidate
 
 private const val DOWNLOAD_PLAYBACK_PREFIX = "download:"
 private const val DOWNLOAD_GONE = "This download is no longer on this device."
-private const val WATCHED_FRACTION = 0.95
 private const val EPISODE_PAGE_LIMIT = 128
 private const val EPISODE_PAGE_COUNT = 40
 
@@ -105,7 +104,7 @@ fun ApplicationController.downloadSeason(series: Card, season: Long, source: Sou
 fun ApplicationController.downloadNext(series: Card, count: Int, source: SourceCandidate? = null) =
     downloadEpisodes(series, source) { episodes ->
         val regular = episodes.filter { (it.identity.episode?.season ?: 1L) != 0L }
-        val lastWatched = regular.indexOfLast { (it.progress ?: 0.0) >= WATCHED_FRACTION }
+        val lastWatched = regular.indexOfLast { it.isFinished() }
         regular.drop(lastWatched + 1).take(count)
     }
 
@@ -231,9 +230,17 @@ internal suspend fun ApplicationController.openDownload(id: String, profile: Str
 }
 
 private suspend fun ApplicationController.localResume(record: DownloadRecord, profile: String): Long {
-    val stored = record.positionMillis.takeIf { record.watchedAtMillis == null && it > 0 } ?: 0L
+    val stored = when (val state = playbackProgressState(record.positionMillis, record.durationMillis, watched = record.watchedAtMillis != null)) {
+        is PlaybackProgressState.Resume -> state.positionMillis
+        PlaybackProgressState.Finished, PlaybackProgressState.Unstarted -> 0L
+    }
     val unsynced = downloadEngine?.pendingProgress()?.lastOrNull { it.profileId == profile && sameLookupIdentity(it.card.identity, record.card.identity) }
-    if (unsynced != null) return if (unsynced.ended) 0L else unsynced.positionMillis
+    if (unsynced != null) {
+        return when (val state = playbackProgressState(unsynced.positionMillis, unsynced.durationMillis ?: record.durationMillis, ended = unsynced.ended)) {
+            is PlaybackProgressState.Resume -> state.positionMillis
+            PlaybackProgressState.Finished, PlaybackProgressState.Unstarted -> 0L
+        }
+    }
     val remote = connection?.takeIf { downloadsOnline() } ?: return stored
     val saved = try { withTimeoutOrNull(5_000) { remote.savedPosition(record.card) } }
         catch (error: CancellationException) { throw error }
@@ -333,10 +340,10 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     val engine = downloadEngine ?: return null
     val record = engine.record(id) ?: return null
     val snapshot = lastProgress ?: return null
-    val duration = snapshot.durationMillis
+    val duration = snapshot.durationMillis ?: record.durationMillis
     val position = if (completed && duration != null) duration else snapshot.positionMillis
     if (position <= 0) return null
-    val watched = completed || (duration != null && duration > 0 && position >= duration * WATCHED_FRACTION)
+    val watched = playbackProgressState(position, duration, ended = completed) is PlaybackProgressState.Finished
     engine.played(id, position, duration, watched)
     engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis()))
     progressSavedAt = freshness.time.markNow()
@@ -347,8 +354,10 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
 internal fun ApplicationController.noteStreamedProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
     val engine = downloadEngine ?: return
     val profile = input.profileId ?: return
-    val watched = completed || (durationMillis != null && durationMillis > 0 && positionMillis >= durationMillis * WATCHED_FRACTION)
-    engine.record(downloadId(profile, card))?.takeIf { it.state == DownloadState.Completed }?.let { engine.played(it.id, positionMillis, durationMillis, watched) }
+    val record = engine.record(downloadId(profile, card))?.takeIf { it.state == DownloadState.Completed }
+    val duration = durationMillis ?: record?.durationMillis
+    val watched = playbackProgressState(positionMillis, duration, ended = completed) is PlaybackProgressState.Finished
+    record?.let { engine.played(it.id, positionMillis, duration, watched) }
     if (watched) noteWatched(input, profile, card)
 }
 

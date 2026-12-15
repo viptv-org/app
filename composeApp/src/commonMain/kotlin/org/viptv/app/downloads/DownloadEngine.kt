@@ -258,9 +258,20 @@ internal class DownloadEngine(
     }
 
     fun played(id: String, positionMillis: Long, durationMillis: Long?, watched: Boolean) {
-        change(id) {
-            it.copy(positionMillis = positionMillis, durationMillis = durationMillis ?: it.durationMillis, lastPlayedAtMillis = clock(),
-                watchedAtMillis = if (watched) it.watchedAtMillis ?: clock() else it.watchedAtMillis)
+        change(id) { record ->
+            val duration = durationMillis ?: record.durationMillis
+            val state = org.viptv.app.state.playbackProgressState(positionMillis, duration, ended = watched)
+            val finished = state is org.viptv.app.state.PlaybackProgressState.Finished
+            record.copy(
+                positionMillis = if (finished && duration != null) duration else positionMillis,
+                durationMillis = duration,
+                lastPlayedAtMillis = clock(),
+                watchedAtMillis = when {
+                    finished -> record.watchedAtMillis ?: clock()
+                    state is org.viptv.app.state.PlaybackProgressState.Resume -> null
+                    else -> record.watchedAtMillis
+                },
+            )
         }
     }
 

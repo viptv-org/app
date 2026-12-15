@@ -49,7 +49,6 @@ import com.composables.icons.lucide.X
 import org.viptv.app.components.ListRemoval
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.hoverFill
-import org.viptv.app.components.isWatched
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pressScale
@@ -61,6 +60,8 @@ import org.viptv.app.components.Motion
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MenuMetrics
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.isResuming
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -76,7 +77,7 @@ internal const val CANCEL_LABEL = "Cancel"
 internal fun Card.offersTitleActions(): Boolean = identity.kind == "movie" || identity.episode != null
 
 internal fun Card.resumesPreviousEpisode(removal: ListRemoval?): Boolean =
-    removal?.continueWatching == true && identity.episode != null && progress != null
+    removal?.continueWatching == true && identity.episode != null && isResuming()
 
 @Composable
 internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions: CardActions?,
@@ -86,7 +87,7 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
     val menuShape = RoundedCornerShape(if (television) metrics.menuRadius else 10.dp * scale)
     val toggleSave = onToggleSave?.takeIf { removal?.replacesSave != true }
     val previous = card.resumesPreviousEpisode(removal)
-    val watched = card.isWatched()
+    val watched = card.isFinished()
     val motion = rememberEnterLeaveMotion(visible,
         enter = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
         leave = motionSpec(tween(Motion.leave, easing = Motion.exit)))
@@ -110,7 +111,7 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
         .border(1.dp, Color.White.copy(alpha = .14f), menuShape)
         .semantics { contentDescription = "${card.title} actions" }
         .padding(if (television) metrics.outerPadding else 5.dp * scale)) {
-        MenuItem(if (previous) RESUME_PREVIOUS_LABEL else if (card.progress != null) "Resume" else "Play",
+        MenuItem(if (previous) RESUME_PREVIOUS_LABEL else if (card.isResuming()) "Resume" else "Play",
             if (previous) Lucide.History else Lucide.Play, onDismiss, onPlay, scale = scale, requester = first, metrics = metrics)
         val titled = card.offersTitleActions()
         actions?.chooseSource?.takeIf { titled }?.let { choose ->

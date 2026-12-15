@@ -219,7 +219,10 @@ class MyListSegmentsUiTest {
             press(Key.DirectionUp)
             focusedOn("Saved 01", "Up returns to the first row")
             press(Key.DirectionUp)
-            focusedOn("My List", "Up from the first row reaches the segments")
+            assertTrue(focused().any { it.startsWith("Type:") || it.startsWith("Sort:") },
+                "Up from the first row reaches the filter chips: ${focused()}")
+            press(Key.DirectionUp)
+            focusedOn("My List", "Up from the filter chips reaches the segments")
             press(Key.DirectionRight)
             focusedOn("Continue Watching", "Right picks the second segment")
             press(Key.Enter)

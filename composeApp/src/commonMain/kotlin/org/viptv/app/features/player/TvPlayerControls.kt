@@ -19,6 +19,7 @@ import org.viptv.app.player.PlayerCommand
 import org.viptv.app.player.playbackEndTime
 import org.viptv.app.player.subtitleObstacle
 import org.viptv.app.theme.Palette
+import org.viptv.app.components.LiveBadge
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.engine.wire.Card
@@ -27,21 +28,25 @@ import org.viptv.engine.wire.Card
 internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extras: TvPlaybackExtras, scale: Float,
     timeline: FocusRequester, audio: FocusRequester, paused: Boolean, toggle: () -> Unit, previewCommand: ((PlayerCommand) -> Unit)?,
     chooseSources: (() -> Unit)?, playEpisode: ((Card) -> Unit)?) {
+    val live = state.live
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .72f),
         (280f / 1080f) to Color.Transparent, (640f / 1080f) to Color.Transparent, 1f to Color.Black.copy(alpha = .82f))))
     Column(Modifier.align(Alignment.TopStart).padding(start = 96.dp * scale, top = 64.dp * scale), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-        Text(title?.title ?: "Playback", fontSize = (30 * scale).sp, lineHeight = (38 * scale).sp, fontWeight = FontWeight.Bold)
-        title?.subtitle?.let { Text(it, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp * scale)) {
+            if (live) LiveBadge(scale = scale, television = true)
+            Text(title?.title ?: "Playback", fontSize = (30 * scale).sp, lineHeight = (38 * scale).sp, fontWeight = FontWeight.Bold)
+        }
+        val subtitle = if (live) title?.subtitle?.takeIf { it.isNotBlank() } ?: "Live TV" else title?.subtitle
+        subtitle?.let { Text(it, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary) }
     }
-    (extras.endTime ?: state.duration?.let { playbackEndTime((it - state.position).coerceAtLeast(0)) })?.let { Text("Ends at $it", Modifier.align(Alignment.TopEnd).padding(end = 96.dp * scale, top = 72.dp * scale),
+    if (!live) (extras.endTime ?: state.duration?.let { playbackEndTime((it - state.position).coerceAtLeast(0)) })?.let { Text("Ends at $it", Modifier.align(Alignment.TopEnd).padding(end = 96.dp * scale, top = 72.dp * scale),
         fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary) }
     if (state.scrub == null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().subtitleObstacle().padding(start = 96.dp * scale, end = 96.dp * scale, bottom = 178.dp * scale),
         horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         val dur = state.duration
-        val live = state.live || title?.identity?.kind in listOf("channel", "tv") && dur == null
         val belowTimeline = if (live || dur == null || dur <= 0) audio else timeline
-        val showEpisodes = extras.episodes.isNotEmpty() && playEpisode != null
-        val showNext = extras.nextEpisode != null && playEpisode != null
+        val showEpisodes = !live && extras.episodes.isNotEmpty() && playEpisode != null
+        val showNext = !live && extras.nextEpisode != null && playEpisode != null
         val play = remember { FocusRequester() }; val episodes = remember { FocusRequester() }; val source = remember { FocusRequester() }; val next = remember { FocusRequester() }
         // Compose's geometric search prefers the full-width timeline over a neighbouring pill, so the row is chained explicitly.
         val chain = listOfNotNull(play.takeIf { !live }, episodes.takeIf { showEpisodes }, audio, source.takeIf { chooseSources != null }, next.takeIf { showNext })
@@ -55,9 +60,13 @@ internal fun BoxScope.TvPlayerControls(state: TvPlayerState, title: Card?, extra
         TvPlayerPill("Audio & subtitles", Lucide.Captions, scale, belowTimeline, audio, neighbours(audio)) { state.showTracks = true; state.interaction++ }
         if (chooseSources != null) TvPlayerPill("Source" + (extras.sourceQuality?.let { " · $it" } ?: ""), Lucide.SlidersHorizontal, scale, belowTimeline, source, neighbours(source), activate = chooseSources)
         Spacer(Modifier.weight(1f))
-        extras.nextEpisode?.let { upcoming -> if (playEpisode != null) TvPlayerPill("Next episode", Lucide.SkipForward, scale, belowTimeline, next, neighbours(next), pending = upcoming.isPlayPending()) { playEpisode(upcoming) } }
+        if (showNext && extras.nextEpisode != null && playEpisode != null) {
+            val upcoming = extras.nextEpisode
+            val play = playEpisode
+            TvPlayerPill("Next episode", Lucide.SkipForward, scale, belowTimeline, next, neighbours(next), pending = upcoming.isPlayPending()) { play(upcoming) }
+        }
     }
-    TvPlaybackTimeline(state, extras, scale, timeline, audio, previewCommand, state.live || title?.identity?.kind in listOf("channel", "tv") && state.duration == null)
+    if (!live) TvPlaybackTimeline(state, extras, scale, timeline, audio, previewCommand)
     state.controlError?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 170.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp) }
 }
 
