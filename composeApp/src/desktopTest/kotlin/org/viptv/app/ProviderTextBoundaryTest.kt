@@ -114,7 +114,11 @@ class ProviderTextBoundaryTest {
         val rawParses = files.associate { file ->
             file.name to file.readLines().count { "parseToJsonElement(" in it && "decodeProviderText()" !in it }
         }.filterValues { it > 0 }
-        assertEquals(rawParsesOutsideCatalog, rawParses, "a new parse either calls decodeProviderText() or reads no catalog text")
+        val drift = (rawParses.keys + rawParsesOutsideCatalog.keys).sorted()
+            .filter { rawParses[it] != rawParsesOutsideCatalog[it] }
+            .map { "$it: ${rawParses[it] ?: 0} raw parseToJsonElement call(s), map expects ${rawParsesOutsideCatalog[it] ?: 0}" }
+        assertEquals(emptyList(), drift, "for each file: if a response it parses carries text the UI shows, call .decodeProviderText() " +
+            "on the parsed element; if it carries none (ids, tokens, errors), set its count in rawParsesOutsideCatalog in ProviderTextBoundaryTest")
         val rawEngineDecodes = files.filter { it.path.contains("nativePlayerMain") && it.name != "NativeRemoteSessionStore.kt" }
             .flatMap { file -> file.readLines().withIndex().filter { "decodeFromString" in it.value }.map { "${file.name}:${it.index + 1}" } }
         assertEquals(emptyList(), rawEngineDecodes, "engine output decodes through Json.decodeProviderModel")
