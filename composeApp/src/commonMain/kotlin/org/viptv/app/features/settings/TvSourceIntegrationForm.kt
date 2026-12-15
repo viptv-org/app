@@ -126,21 +126,32 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
             Spacer(Modifier.width(84.dp * scale))
             org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (schema.provider_choices.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+                    val recommended = schema.recommendedProviders()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                         Text("Providers", fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold)
-                        Text("${selected.size} of ${schema.maximum_providers}", color = Palette.secondary, fontSize = (24 * scale).sp,
-                            modifier = Modifier.padding(bottom = 2.dp * scale))
+                        Text("${selected.size} of ${schema.maximum_providers}", color = Palette.secondary, fontSize = (24 * scale).sp)
+                        if (recommended.isNotEmpty()) {
+                            Spacer(Modifier.weight(1f))
+                            TvAction(Modifier.heightIn(min = 52.dp * scale).widthIn(min = 240.dp * scale), scale,
+                                enabled = !busy && selected != recommended, keepFocus = true, activate = { selected = recommended }) { tint ->
+                                Text("Use recommended", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     Spacer(Modifier.height(10.dp * scale))
-                    Text("Pick up to ${schema.maximum_providers}. Leave them all off to use the default set.", color = Palette.tertiary,
-                        fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+                    Text(when {
+                        selected.isEmpty() && recommended.isNotEmpty() -> "No providers selected. Saving uses the recommended set."
+                        recommended.isNotEmpty() -> "Pick up to ${schema.maximum_providers}. Recommended providers are selected by default; Anime marks anime-only providers."
+                        else -> "Pick up to ${schema.maximum_providers}."
+                    }, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
                     Spacer(Modifier.height(24.dp * scale))
                     schema.provider_choices.chunked(3).forEach { chunk ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                             chunk.forEach { provider ->
                                 val chosen = provider.id in selected
+                                val info = provider.providerInfo()
                                 var focused by remember { mutableStateOf(false) }
-                                Row(Modifier.weight(1f).height(56.dp * scale)
+                                Row(Modifier.weight(1f).heightIn(min = 76.dp * scale)
                                     .onFocusChanged { focused = it.isFocused }
                                     .tvFocusOutline(focused && !busy, 10.dp * scale, scale, width = 3.dp)
                                     .clip(RoundedCornerShape(10.dp * scale))
@@ -149,13 +160,20 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                                         selected = if (chosen) selected - provider.id
                                             else if (selected.size < schema.maximum_providers) selected + provider.id else selected
                                     }
-                                    .padding(horizontal = 14.dp * scale),
+                                    .padding(horizontal = 14.dp * scale, vertical = 8.dp * scale),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
                                     Box(Modifier.size((24 * scale).dp).clip(RoundedCornerShape(6.dp * scale))
                                         .background(if (chosen) Palette.text else Color.White.copy(alpha = 0.12f))) {
                                         if (chosen) Icon(Lucide.Check, null, Modifier.size((18 * scale).dp).align(Alignment.Center), tint = Palette.background)
                                     }
-                                    Text(provider.label, fontSize = (22 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(provider.label, fontSize = (21 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
+                                            Text(info.category.label, fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp,
+                                                color = if (info.category == SourceProviderCategory.Anime) Palette.tertiary else Palette.secondary)
+                                            if (info.recommended) Text("Recommended", fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp, color = Palette.accent)
+                                        }
+                                    }
                                 }
                             }
                             repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
