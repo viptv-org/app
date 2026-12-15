@@ -218,7 +218,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         },
         devices = if (!state.localMode) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
             controller::refreshAccountDevices, deviceCommands, compact, if (compact) back else null,
-            legacyManage = ownWrites, retryable = state.devicesRetryable) }) else null,
+            retryable = state.devicesRetryable) }) else null,
         addDevice = ({ compact, changeConnection -> AddDeviceScreen(controller.connection.takeUnless { state.localMode }, compact,
             deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
         addonsManageable = integrationWrites, addonsProfileChangesAvailable = profileIntegrationWrites,
@@ -259,7 +259,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         }),
         tvDevices = if (!state.localMode) ({ first, sidebar, scale, back ->
             TvAccountDevices(state.accountDevices, state.busy, state.error, controller::refreshAccountDevices, scale, first, sidebar, back,
-                retryable = state.devicesRetryable, commands = deviceCommands, legacyManage = ownWrites)
+                retryable = state.devicesRetryable, commands = deviceCommands)
         }) else null,
         returnToPlayer = if (returnsToPlayer) controller::navigateBack else null, tvDevicePlayback = devicePlayback,
         watchOnTvValue = watchOnTvValue(watchOnTvState.value),

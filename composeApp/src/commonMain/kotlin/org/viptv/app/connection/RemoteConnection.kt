@@ -103,7 +103,6 @@ open class RemoteConnection(
     internal var integrationManagementEnabled: Boolean? = null
         private set
     private var ownAccountManagement: Boolean? = null
-    internal val ownAccountManagementEnabled: Boolean get() = ownAccountManagement ?: accountManagementEnabled
     internal val ownAccountManagementReported: Boolean? get() = ownAccountManagement
     internal var accountAccessEpoch = 0L
         private set

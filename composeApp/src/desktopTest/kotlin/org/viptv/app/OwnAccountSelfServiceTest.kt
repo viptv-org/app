@@ -48,6 +48,8 @@ class OwnAccountSelfServiceTest {
     @Test fun ownAccountWritesFollowTheServerCapabilityAndOnlyTheOwnerShares() {
         assertEquals(OwnAccountGate.Allowed, state("member", own = true).ownAccountGate)
         assertEquals(OwnAccountGate.Allowed, state("owner", own = true).ownAccountGate)
+        assertEquals(OwnAccountGate.Allowed, state("device", own = true).ownAccountGate, "a paired session is never re-gated")
+        assertEquals(OwnAccountGate.ParentLocked, state("device", own = false).ownAccountGate)
         assertTrue(state("owner", own = true).sharesGatewaysWithAllAccounts)
         assertFalse(state("member", own = true).sharesGatewaysWithAllAccounts, "a member never shares with all accounts")
         assertFalse(state("member", account = true, own = true).sharesGatewaysWithAllAccounts)
