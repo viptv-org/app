@@ -83,8 +83,8 @@ private fun AccountDevices.withoutSignedOut(gone: Set<String>) =
 
 private fun deviceWriteMessage(failure: Exception): String? = when {
     failure is LocalFailure -> failure.message
-    failure is RemoteFailure && failure.status == 403 -> DEVICES_RESTRICTED_NOTE
-    failure is IllegalStateException -> DEVICES_RESTRICTED_NOTE
+    failure is RemoteFailure && failure.status == 403 && failure.code == "parent_required" -> DEVICES_RESTRICTED_NOTE
+    failure is RemoteFailure && failure.status == 403 -> failure.message
     else -> null
 }
 

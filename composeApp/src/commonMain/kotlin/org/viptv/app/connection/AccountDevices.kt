@@ -30,7 +30,6 @@ internal suspend fun RemoteConnection.accountDevices(): AccountDevices {
     }
 }
 internal suspend fun RemoteConnection.renameDevice(id: String, name: String): AccountDevice {
-    check(ownAccountManagementEnabled) { "Manage devices through the server web dashboard." }
     require(id.isNotBlank() && id.length <= 128)
     val trimmed = cleanDeviceName(name).trim()
     require(trimmed.isNotEmpty())
@@ -38,15 +37,12 @@ internal suspend fun RemoteConnection.renameDevice(id: String, name: String): Ac
     return accountCodec.decodeFromJsonElement<AccountDevice>(value.jsonObject.getValue("device"))
 }
 internal suspend fun RemoteConnection.signOutDevice(id: String) {
-    check(ownAccountManagementEnabled) { "Manage devices through the server web dashboard." }
     require(id.isNotBlank() && id.length <= 128)
     call("/api/account/devices/${id.encodeURLPathPart()}", HttpMethod.Delete)
 }
 internal suspend fun RemoteConnection.signOutOtherDevices() {
-    check(ownAccountManagementEnabled) { "Manage devices through the server web dashboard." }
     call("/api/account/devices/sign-out-others", HttpMethod.Post, buildJsonObject {})
 }
 internal suspend fun RemoteConnection.signOutAllDevices() {
-    check(ownAccountManagementEnabled) { "Manage devices through the server web dashboard." }
     call("/api/account/devices", HttpMethod.Delete)
 }

@@ -52,7 +52,7 @@ internal fun rememberDeviceClock(): Long {
 @Composable
 internal fun AccountDevicesScreen(snapshot: AccountDevices?, busy: Boolean, error: String?, load: () -> Unit,
     commands: DeviceCommands, compact: Boolean = false, back: (() -> Unit)? = null,
-    legacyManage: Boolean = true, retryable: Boolean = true) {
+    retryable: Boolean = true) {
     var dialog by remember { mutableStateOf<DeviceDialog?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     val returns = remember { mutableMapOf<String, FocusRequester>() }
@@ -61,7 +61,7 @@ internal fun AccountDevicesScreen(snapshot: AccountDevices?, busy: Boolean, erro
     val now = rememberDeviceClock()
     val clock24 = remember { is24HourTime() }
     val groups = snapshot?.groups()
-    val permissions = snapshot?.permissions(legacyManage)
+    val permissions = snapshot?.permissions()
     LaunchedEffect(Unit) { load() }
     LaunchedEffect(snapshot) {
         val open = dialog
