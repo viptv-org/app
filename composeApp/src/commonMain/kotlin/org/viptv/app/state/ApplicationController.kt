@@ -137,6 +137,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var sourcesScrolled = false
     internal var sourcesStartPlayback = false
     internal var sourcesManualSelection = false
+    internal var playerSourcesJob: Job? = null
     internal var pairingJob: Job? = null
     internal var vodMatchesJob: Job? = null
     internal var vodMatchesRequest = 0L
@@ -194,6 +195,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     @Volatile internal var offlineStart = false
     internal var offlineLanding = false
     internal var reconnectJob: Job? = null
+    internal var passkeyAutofill: Job? = null
     internal var startupRetryJob: Job? = null
     internal var startupFailures = 0
     internal val reconnectWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
@@ -257,7 +259,10 @@ private class RunClaim(val prior: Job?, val generation: Long, val job: Job)
 // A write built from a snapshot drops whatever another coroutine published in between, so every state change publishes atomically.
 internal fun ApplicationController.updateState(change: (ApplicationState) -> ApplicationState) {
     mutable.update { before ->
-        val changed = change(before).keepingPlaybackReturns(before)
+        val raw = change(before).keepingPlaybackReturns(before)
+        val titleChanged = before.sourceTitle?.let(::cardLookupKey) != raw.sourceTitle?.let(::cardLookupKey)
+        val changed = if (titleChanged && raw.failedOpens == before.failedOpens && raw.failedOpens.isNotEmpty())
+            raw.copy(failedOpens = emptyList()) else raw
         val startup = startupProgress(changed.startup, changed.startupSignals(startupBuffered, presentedPlayback))
         val after = if (startup == changed.startup) changed else changed.copy(startup = startup)
         if (startup == null) startupBuffered = null
@@ -272,12 +277,14 @@ internal fun ApplicationController.updateState(change: (ApplicationState) -> App
     }
 }
 
+internal const val SERVER_TIMEOUT_MESSAGE = "Your server took too long to answer. Try again."
+
 internal fun ApplicationController.failureMessage(error: Exception): String? = when (error) {
     is RemoteFailure -> error.message
     is LocalFailure -> error.message
     is kotlinx.serialization.SerializationException -> "The server returned an incompatible response."
     is IllegalArgumentException -> if (offlineStart) offlineMessage(offlineCause()) else SERVER_ADDRESS_ERROR
-    else -> if (local != null) "Could not complete this action on this device." else "Could not reach your server. Check the connection and try again."
+    else -> if (error.isResponseTimeout()) SERVER_TIMEOUT_MESSAGE else if (local != null) "Could not complete this action on this device." else "Could not reach your server. Check the connection and try again."
 }
 
 // Local mode has no signed-in account: keep the report on disk until one exists.

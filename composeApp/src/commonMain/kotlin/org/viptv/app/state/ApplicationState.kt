@@ -181,6 +181,7 @@ data class ApplicationState(
     val downloadedSources: Map<String, String> = emptyMap(),
     val pickerDownload: String? = null,
     val findingSources: Boolean = false,
+    val playerSources: Boolean = false,
     val playingSource: SourceCandidate? = null,
     val openingSource: SourceCandidate? = null,
     val pendingAction: String? = null,
@@ -201,6 +202,7 @@ data class ApplicationState(
     val nextEpisodePreparation: NextEpisodePreparation? = null,
     val playbackSeason: List<Card> = emptyList(),
     val paused: Boolean = false,
+    val playbackEnded: Boolean = false,
     val presentation: PlayerFact.Presentation? = null,
     val history: List<HistoryDisplay> = emptyList(),
     val pendingCrashReport: CrashReport? = null,
@@ -272,7 +274,7 @@ internal val ApplicationState.animeAvailable: Boolean
     }
 
 internal fun ApplicationState.detailsPending(): Boolean =
-    detail == null && error == null && detailFailure == null && playTapTitle != null
+    (detail == null || detailShell) && error == null && detailFailure == null && playTapTitle != null
 
 internal fun ApplicationState.detailsBusy(): Boolean =
     detailsPending() || (busy && screen == Screen.Details && (detail == null || detailShell))

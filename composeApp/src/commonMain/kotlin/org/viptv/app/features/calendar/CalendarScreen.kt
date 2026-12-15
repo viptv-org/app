@@ -8,11 +8,23 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +39,7 @@ import org.viptv.app.connection.calendarWindow
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.Button
+import org.viptv.app.components.bleedHorizontally
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.ReleaseRowSkeleton
@@ -74,6 +87,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
+    val header = remember { CollapsingHeader() }
     var focused by remember(rows) { mutableStateOf(rows.firstOrNull()) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp && !television
@@ -91,16 +105,36 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
         val anchored = restore.anchor(visible.size) { visible[it].id }
         val gutter = pageGutter(television, tablet = false, browser, maxWidth)
         val pageState = listPageState(entries.size, busy, error)
+        var agendaTail by remember(days) { mutableIntStateOf(0) }
+        var pinnedDay by remember(days) { mutableStateOf<String?>(null) }
+        val currentLines by rememberUpdatedState(lines)
+        header.dragged = { pinnedDay = null }
+        val showDay: suspend (String, Boolean) -> Unit = { dayId, animate ->
+            val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == dayId }
+            if (index >= 0) {
+                pinnedDay = null
+                if (animate && !reduceMotion) list.animateScrollToItem(index) else list.scrollToItem(index)
+                pinnedDay = dayId
+            }
+        }
+        if (phone) LaunchedEffect(list, days) {
+            snapshotFlow {
+                val index = pinnedDay?.let { day -> currentLines.indexOfFirst { it is CalendarLine.Day && it.day.id == day } } ?: -1
+                val offset = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.offset ?: 0
+                if (index >= 0 && offset > 0 && !list.canScrollForward) index to offset else null
+            }.filterNotNull().collect { (index, short) ->
+                agendaTail += short
+                withTimeoutOrNull(1_000) { snapshotFlow { list.canScrollForward }.first { it } }
+                list.scrollToItem(index)
+            }
+        }
         val shiftMonth: ((Int) -> Unit)? = if (!monthly) null else monthChanged?.let { onMonth ->
             { change ->
                 if (change == 0 && month == 0) {
                     todayDay?.id?.let { todayId ->
                         selected = todayId
                         focused = rows.firstOrNull { it.day == todayId }
-                        if (phone) scope.launch {
-                            val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == todayId }
-                            if (index >= 0) { if (reduceMotion) list.scrollToItem(index) else list.animateScrollToItem(index) }
-                        }
+                        if (phone) scope.launch { showDay(todayId, true) }
                     }
                 } else {
                     onMonth(change)
@@ -109,25 +143,29 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
         }
         if (phone && monthly && todayDay != null && restore.lastKey == null) {
             LaunchedEffect(days, rows.isNotEmpty()) {
-                val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == todayDay.id }
-                if (index > 0) list.scrollToItem(index)
+                showDay(todayDay.id, false)
             }
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = gutter,
-            vertical = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale), verticalArrangement = Arrangement.spacedBy(if (phone) 20.dp else 36.dp * scale)) {
-            if (!phone && !television) Text("Calendar", fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
+        val todayAway = month != 0 || (todayDay != null && selected != todayDay.id)
+        val monthBar = phone && controls && shiftMonth != null && monthLabel != null
+        val pickers: @Composable () -> Unit = {
             if (controls) CalendarControls(type, week, false, scale, categoryChanged, weekChanged,
                 range = days.takeIf { it.isNotEmpty() }?.let { "${it.first().fullDate} – ${it.last().fullDate}" },
                 filter = active, filterChanged = filterChanged, gutter = gutter, phone = phone,
-                month = month, monthLabel = monthLabel, monthChanged = shiftMonth)
+                month = month, monthLabel = monthLabel, monthChanged = shiftMonth, todayAway = todayAway,
+                period = !monthBar, monthArrows = !sideBySideGrid)
             if (days.isNotEmpty() && !sideBySideGrid) CalendarDates(days, rows, selected, phone, scale, gutter,
                 showAll = if (monthly && !phone) ({ selected = null; focused = rows.firstOrNull() }) else null) { day ->
                 selected = day; focused = rows.firstOrNull { it.day == day }
-                if (phone) scope.launch {
-                    val index = lines.indexOfFirst { it is CalendarLine.Day && it.day.id == day }
-                    if (index >= 0) { if (reduceMotion) list.scrollToItem(index) else list.animateScrollToItem(index) }
-                }
+                if (phone) scope.launch { showDay(day, true) }
             }
+        }
+        Column(Modifier.fillMaxSize().then(if (phone) Modifier.nestedScroll(header) else Modifier).padding(horizontal = gutter,
+            vertical = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 36.dp * scale)) {
+            if (!phone && !television) Text("Calendar", fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
+            if (monthBar) CalendarMonthBar(month, requireNotNull(monthLabel), requireNotNull(shiftMonth), todayAway, gutter)
+            if (phone) Column(Modifier.bleedHorizontally(gutter).collapsing(header).padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
+            else pickers()
             if (pageState == ListPageState.Failed) {
                 CalendarFailure(error ?: "", retry)
                 return@Column
@@ -149,7 +187,9 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                             is CalendarLine.Entry -> CalendarReleaseRow(line.entry, phone, scale, watch, { focused = line.entry },
                                 { restore.mark(line.entry.id, index); choose(line.entry) }, Modifier.listItemEntrance(index, entrance.animate), now.millis)
                         }
-                    } else {
+                    }
+                    if (agendaMode && phone) item(key = "agenda-tail") { Spacer(Modifier.height(with(LocalDensity.current) { agendaTail.toDp() })) }
+                    if (!agendaMode) {
                         if (sideBySideGrid) {
                             days.firstOrNull { it.id == selected }?.let { activeDay ->
                                 item(key = "selected-day:${activeDay.id}") { CalendarDayHeading(activeDay, phone = false) }
@@ -171,6 +211,8 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                         choose = { day -> selected = day; focused = rows.firstOrNull { it.day == day } },
                         showAll = { selected = null; focused = rows.firstOrNull() },
                         modifier = Modifier.width(324.dp),
+                        month = month,
+                        shift = shiftMonth,
                     )
                 }
                 if (television && focused != null) Column(Modifier.width(584.dp * scale), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
@@ -201,6 +243,27 @@ private fun CalendarDayHeading(day: CalendarDay, phone: Boolean) {
         }
         Text(day.fullDate, fontSize = if (phone) 12.sp else 13.sp, color = Palette.secondary)
     }
+}
+
+@Stable
+private class CollapsingHeader : NestedScrollConnection {
+    var extent by mutableFloatStateOf(0f)
+    var offset by mutableFloatStateOf(0f)
+    var dragged: () -> Unit = {}
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput) dragged()
+        val next = (offset + available.y).coerceIn(-extent, 0f)
+        val used = next - offset
+        offset = next
+        return Offset(0f, used)
+    }
+}
+
+private fun Modifier.collapsing(header: CollapsingHeader) = clipToBounds().layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    header.extent = placeable.height.toFloat()
+    val shown = (placeable.height + header.offset.roundToInt()).coerceIn(0, placeable.height)
+    layout(placeable.width, shown) { placeable.place(0, shown - placeable.height) }
 }
 
 private const val CALENDAR_TICK_MILLIS = 15_000L

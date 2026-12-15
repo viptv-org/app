@@ -322,19 +322,21 @@ private fun ApplicationController.playTitle(card: Card, manualSelection: Boolean
     val navigation = navigationGeneration
     val before = mutable.value
     val origin = before.flowOrigin()
-    val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(card) }
-    val resolvedTarget = try { keptDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
+    val loadedDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(card) }
+    val stagedDetail = if (loadedDetail == null) before.detail?.takeIf { before.detailShell && it.ownsCard(card) } else null
+    val keptDetail = loadedDetail ?: stagedDetail
+    val resolvedTarget = try { loadedDetail?.let { sourceTarget(card, it) } } catch (_: LocalFailure) { null }
     val remembered = if (download == null && !manualSelection && before.preferences.rememberedSourceReuseEnabled())
         before.selectedProfile?.let { profile -> resolvedTarget?.let { sourceMemory.choice(profile, it) } ?: sourceMemory.choice(profile, card) } else null
     val quiet = download == null && (remembered != null || automaticBestMatch(manualSelection))
     val seed = if (remembered == null && !forDownload) resolvedTarget?.let(::detailSourceSeed) else null
     releaseRemotePlayback()
-    updateState { it.copy(detail = keptDetail, detailReturnScreen = origin, calendarEpisode = null, detailShell = false) }
-    openSources(card, returnTo = Screen.Details, playTap = card.takeIf { keptDetail == null }, quiet = quiet, seed = seed?.preview, manualSelection = manualSelection, startOver = startOver,
+    updateState { it.copy(detail = keptDetail, detailReturnScreen = origin, calendarEpisode = null, detailShell = stagedDetail != null) }
+    openSources(card, returnTo = Screen.Details, playTap = card.takeIf { loadedDetail == null }, quiet = quiet, seed = seed?.preview, manualSelection = manualSelection, startOver = startOver,
         forDownload = forDownload)
     if (download != null) offerDownload(download, startOver)
-    if (keptDetail != null) {
-        val target = try { sourceTarget(card, keptDetail) } catch (error: LocalFailure) {
+    if (loadedDetail != null) {
+        val target = try { sourceTarget(card, loadedDetail) } catch (error: LocalFailure) {
             updateState { it.copy(error = error.message, findingSources = false, pendingAction = null) }; return
         }
         updateState { it.copy(sourceTitle = target) }
@@ -408,7 +410,7 @@ fun ApplicationController.retrySources() {
     if (state.screen != Screen.Sources) return
     val card = state.sourceTitle ?: return
     sourcesScrolled = false
-    updateState { it.copy(findingSources = true) }
+    updateState { it.copy(findingSources = true, openFailure = null, failedOpens = emptyList()) }
     run { discoverSources(card) }
 }
 
@@ -538,7 +540,7 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
         playTapTitle = playTap, detailFailure = null, detailRetryable = true, openFailure = null, failedOpens = emptyList()) }
 }
 
-private suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
+internal suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
     val startPlayback = sourcesStartPlayback
     if (!sourcesManualSelection && !mutable.value.sourcesForDownload && !serverOffline())
         completedDownloadFor(card)?.let { offerDownload(it, mutable.value.sourcesStartOver) }

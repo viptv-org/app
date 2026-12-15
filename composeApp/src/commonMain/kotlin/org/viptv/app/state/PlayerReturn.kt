@@ -39,6 +39,7 @@ internal fun ApplicationState.keepingPlaybackReturns(before: ApplicationState): 
         next = next.copy(detailReturnScreen = before.detailReturnScreen.takeUnless { it in PLAYBACK_FLOW_SCREENS } ?: Screen.Home)
     if (next.sourceReturnScreen == Screen.Sources || next.sourceReturnScreen == Screen.Player)
         next = next.copy(sourceReturnScreen = if (next.detail != null) Screen.Details else next.detailReturnScreen)
+    if (next.playerSources && next.screen != Screen.Player) next = next.copy(playerSources = false)
     return next
 }
 
