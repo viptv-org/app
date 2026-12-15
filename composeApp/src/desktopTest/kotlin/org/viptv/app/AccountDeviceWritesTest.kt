@@ -124,4 +124,17 @@ class AccountDeviceWritesTest {
             assertEquals(3, f.devices.size, "a refused sign-out keeps the list")
         } finally { f.close() }
     }
+
+    @Test fun anOlderServersRefusalShowsTheServersAnswerNotTheParentNote() = runTest {
+        val f = Fixture(this, testScheduler) { request ->
+            if (request.method == HttpMethod.Get) respond(Json.encodeToString(AccountDevices.serializer(), snapshot.copy(can_sign_out_others = null)), headers = json)
+            else respond("""{"error":"owner","error_code":"owner_required"}""", HttpStatusCode.Forbidden, json)
+        }
+        try {
+            f.controller.signOutDevice("tv")
+            advanceUntilIdle()
+            assertEquals("Only the account owner can change household settings.",
+                f.controller.state.value.mutations.failure(MutationTarget(MutationKind.Account, signOutDeviceTarget("tv"))))
+        } finally { f.close() }
+    }
 }

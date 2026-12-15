@@ -51,7 +51,7 @@ class AccountDevicesTest {
         } finally { remote.close() }
     }
 
-    @Test fun nativeViewingConnectionsReadDevicesButCannotSignOut(): Unit = runBlocking {
+    @Test fun nativeConnectionsReadDevicesAndSendSignOutsToTheServer(): Unit = runBlocking {
         val calls = EngineRequests<HttpMethod>()
         val remote = RemoteConnection("https://watch.example",store,HttpClient(MockEngine { request ->
             calls += request.method
@@ -60,10 +60,8 @@ class AccountDevicesTest {
         try {
             val data = remote.accountDevices()
             assertEquals("viewer",data.account.username)
-            assertEquals(listOf(HttpMethod.Get),calls)
-            assertFailsWith<IllegalStateException> { remote.signOutDevice("other-family") }
-            assertFailsWith<IllegalStateException> { remote.signOutAllDevices() }
-            Unit
+            remote.signOutDevice("other-family"); remote.signOutAllDevices()
+            assertEquals(listOf(HttpMethod.Get,HttpMethod.Delete,HttpMethod.Delete),calls.toList())
         } finally { remote.close() }
     }
 

@@ -32,17 +32,23 @@ class AccountCapabilityTest {
         private val sessionRole: String, browser: Boolean,
         private val devices: Pair<HttpStatusCode, String> = HttpStatusCode.OK to accountFixture) : AutoCloseable {
         val paths = EngineRequests<String>()
+        val writes = EngineRequests<String>()
         private val json = headersOf(HttpHeaders.ContentType, "application/json")
         private val client = HttpClient(MockEngine { request ->
             val path = request.url.encodedPath
             paths += path
-            when (path) {
-                "/api/auth/me" -> respond("""{"account":{"id":"1","username":"viewer","name":"Viewer","role":"$accountRole"},"role":"$sessionRole"""" +
-                    (capabilities?.let { ""","capabilities":$it""" } ?: "") + "}", headers = json)
-                "/api/account/devices" -> respond(devices.second, devices.first, headers = json)
-                "/api/profiles/1/integrations" -> respond(ownedAddonConfiguration, headers = json)
-                "/api/addons" -> respond("""{"items":[{"id":1,"name":"Owned add-on","enabled":true}],"next_cursor":null}""", headers = json)
-                else -> respond("{}", headers = json)
+            if (request.method != HttpMethod.Get) writes += "${request.method.value} $path"
+            when {
+                request.method == HttpMethod.Patch && path.startsWith("/api/account/devices/") ->
+                    respond("""{"device":{"id":"other-family","name":"Den TV","kind":"device","created_at":1791896400,"current":false,"can_sign_out":true}}""", headers = json)
+                else -> when (path) {
+                    "/api/auth/me" -> respond("""{"account":{"id":"1","username":"viewer","name":"Viewer","role":"$accountRole"},"role":"$sessionRole"""" +
+                        (capabilities?.let { ""","capabilities":$it""" } ?: "") + "}", headers = json)
+                    "/api/account/devices" -> respond(devices.second, devices.first, headers = json)
+                    "/api/profiles/1/integrations" -> respond(ownedAddonConfiguration, headers = json)
+                    "/api/addons" -> respond("""{"items":[{"id":1,"name":"Owned add-on","enabled":true}],"next_cursor":null}""", headers = json)
+                    else -> respond("{}", headers = json)
+                }
             }
         }) { configureTransport() }
         val remote = RemoteConnection("https://watch.example", NoSavedSession, client, browserMode = browser)
@@ -103,7 +109,7 @@ class AccountCapabilityTest {
         }
     }
 
-    @Test fun aMemberReadsDevicesAndSelfServiceRowsWithoutOwnerWrites() {
+    @Test fun aMemberOnAnOlderServerReadsDevicesAndOffersTheListsOwnActions() {
         Host("""{"manage_account":false}""", accountRole = "member", sessionRole = "member").use { ui ->
             ui.render()
             ui.waitFor { ui.shows("Devices & sessions") }
@@ -112,8 +118,8 @@ class AccountCapabilityTest {
             assertTrue(ui.shows("Delete account"), "Any account session keeps the self-service delete row")
             ui.click("Devices & sessions")
             ui.waitFor { ui.shows("Living room TV") }
-            assertFalse(ui.shows("Sign out"), "A member has no device sign-out action")
-            assertFalse(ui.shows("Sign out of all devices"))
+            assertTrue(ui.shows("More"), "the device list's can_sign_out decides, and the server answers the write")
+            assertTrue(ui.shows("Sign out of all devices"))
         }
     }
 
@@ -154,7 +160,7 @@ class AccountCapabilityTest {
             assertFalse(server.remote.accountAccess().managesSources)
         }
         Server("""{"manage_account":true,"manage_integrations":true}""", "owner", "device", browser = false).use { server ->
-            assertFalse(server.remote.accountAccess().managesSources)
+            assertTrue(server.remote.accountAccess().managesSources, "a paired session follows the server's flag")
         }
     }
 
@@ -327,12 +333,28 @@ class AccountCapabilityTest {
         } finally { remote.close() }
     }
 
-    @Test fun aPairedTelevisionSessionCannotDispatchADeviceSignOut(): Unit = runBlocking {
+    @Test fun aPairedTelevisionSessionDispatchesEveryOwnDeviceWrite(): Unit = runBlocking {
         Server("""{"manage_account":false}""", "owner", "device", browser = false).use { server ->
             server.remote.accountIdentity()
-            assertFalse(server.remote.accountManagementEnabled)
-            assertFailsWith<IllegalStateException> { server.remote.signOutAllDevices() }
-            Unit
+            assertNull(server.remote.ownAccountManagementReported)
+            assertEquals("Den TV", server.remote.renameDevice("other-family", "Den TV").name)
+            server.remote.signOutDevice("other-family")
+            server.remote.signOutOtherDevices()
+            server.remote.signOutAllDevices()
+            assertEquals(listOf("PATCH /api/account/devices/other-family", "DELETE /api/account/devices/other-family",
+                "POST /api/account/devices/sign-out-others", "DELETE /api/account/devices"), server.writes.toList(),
+                "the server, not the session kind, answers each write")
+        }
+    }
+
+    @Test fun aPairedTelevisionWithoutTheOwnAccountCapabilityOffersTheServersDeviceActions() {
+        Host("""{"manage_account":false}""", accountRole = "member", sessionRole = "device").use { ui ->
+            ui.render()
+            ui.waitFor { ui.shows("Devices & sessions") }
+            ui.click("Devices & sessions")
+            ui.waitFor { ui.shows("Living room TV") }
+            assertTrue(ui.shows("More"), "the device list's can_sign_out decides")
+            assertTrue(ui.shows("Sign out of all devices"), "can_sign_out_all decides")
         }
     }
 

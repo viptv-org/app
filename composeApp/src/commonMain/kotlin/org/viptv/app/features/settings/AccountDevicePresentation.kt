@@ -79,16 +79,13 @@ internal fun AccountDevices.groups(): DeviceGroups = DeviceGroups(devices.firstO
 internal data class DevicePermissions(val rename: (AccountDevice) -> Boolean, val signOut: (AccountDevice) -> Boolean,
     val signOutOthers: Boolean, val signOutAll: Boolean, val restricted: Boolean)
 
-internal fun AccountDevices.permissions(legacyManage: Boolean): DevicePermissions {
-    val manage = can_sign_out_others ?: legacyManage
-    return DevicePermissions(
-        rename = { it.can_rename == true },
-        signOut = { manage && !it.current && it.can_sign_out },
-        signOutOthers = can_sign_out_others == true && devices.any { !it.current },
-        signOutAll = manage && can_sign_out_all,
-        restricted = can_sign_out_others == false,
-    )
-}
+internal fun AccountDevices.permissions(): DevicePermissions = DevicePermissions(
+    rename = { it.can_rename == true },
+    signOut = { !it.current && it.can_sign_out },
+    signOutOthers = can_sign_out_others == true && devices.any { !it.current },
+    signOutAll = can_sign_out_all,
+    restricted = can_sign_out_others == false,
+)
 
 internal const val DEVICES_RESTRICTED_NOTE = org.viptv.app.state.parentLockedNote
 internal const val DEVICES_LEAD_SUFFIX = "is signed in. Signing a device out doesn’t delete anything from the account."
