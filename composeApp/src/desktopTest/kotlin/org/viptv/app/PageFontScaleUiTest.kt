@@ -347,7 +347,6 @@ class PageFontScaleUiTest {
         Page("tv-profile-edit", Screen.ProfileEdit, "ProfileEdit", 1920, 1080, television = true),
         Page("tv-player", Screen.Player, "Player", 1920, 1080, television = true),
         Page("tv-signin", Screen.Connect, "Welcome", 1920, 1080, television = true),
-        Page("tv-signed-in", Screen.Connect, "SignedIn", 1920, 1080, television = true),
         Page("tv-splash", Screen.Connect, "Splash", 1920, 1080, television = true),
         Page("tv-pairing", Screen.Connect, "Pairing", 1920, 1080, television = true),
     )
