@@ -70,25 +70,26 @@ internal suspend fun ApplicationController.loadLive(query: LiveQuery, append: Bo
 
 fun ApplicationController.selectLiveConnection(id: String?) {
     if (id != null && mutable.value.livePage?.connections?.none { it.id == id && it.enabled } != false) return
-    run(pending = { it.awaitingLive() }) { loadLive(mutable.value.liveQuery.copy(connection_id = id, group_id = null, offset = 0)) }
+    val query = mutable.value.liveQuery.copy(connection_id = id, group_id = null, offset = 0)
+    run(pending = { it.awaitingLive(query) }) { loadLive(query) }
 }
 
-fun ApplicationController.filterLive(group: String?) = run(pending = { it.copy(liveFavoritesOnly = false).awaitingLive() }) {
-    loadLive(mutable.value.liveQuery.copy(group_id = group, offset = 0))
+fun ApplicationController.filterLive(group: String?) {
+    val query = mutable.value.liveQuery.copy(group_id = group, offset = 0)
+    run(pending = { it.copy(liveFavoritesOnly = false).awaitingLive(query) }) { loadLive(query) }
 }
+
 fun ApplicationController.searchLive(term: String) {
     val search = term.trim().takeIf { it.isNotEmpty() }
-    run(pending = { if (search == it.liveQuery.search) it else it.awaitingLive() }) { loadLiveSearch(search) }
+    if (search == mutable.value.liveQuery.search) { run { }; return }
+    val query = mutable.value.liveQuery.copy(search = search, offset = 0)
+    run(pending = { it.awaitingLive(query) }) { loadLive(query) }
 }
 
-private suspend fun ApplicationController.loadLiveSearch(search: String?) {
-    if (search == mutable.value.liveQuery.search) return
-    loadLive(mutable.value.liveQuery.copy(search = search, offset = 0))
-}
-
-fun ApplicationController.filterLiveFavorites() = run(pending = { if (it.liveFavoritesAvailable) it.copy(liveFavoritesOnly = true).awaitingLive() else it }) {
-    if (!mutable.value.liveFavoritesAvailable) return@run
-    loadLive(mutable.value.liveQuery.copy(group_id = null, offset = 0))
+fun ApplicationController.filterLiveFavorites() {
+    if (!mutable.value.liveFavoritesAvailable) { run { }; return }
+    val query = mutable.value.liveQuery.copy(group_id = null, offset = 0)
+    run(pending = { it.copy(liveFavoritesOnly = true).awaitingLive(query) }) { loadLive(query) }
 }
 fun ApplicationController.moreLive() = run {
     if (mutable.value.liveFavoritesOnly && mutable.value.liveFavorites.all { id -> mutable.value.livePage?.channels?.any { it.id == id } == true }) return@run
