@@ -207,15 +207,17 @@ class LibraryCollapsingHeaderUiTest {
         } finally { phone.close() }
     }
 
-    @Test fun theTvLayoutKeepsItsFixedHeaderWithoutAHistoryCard() = onEdt {
+    @Test fun theTvLayoutKeepsItsFixedHeaderWithTheHistoryEntry() = onEdt {
         val tv = Fixture(this, 1920, 1080, 1f, television = true)
         try {
             tv.frames()
             tv.await("TV My List on screen") { tv.node("Type: All") != null }
-            assertNull(tv.nodes().firstOrNull { text(it).contains("Everything you've played") }, "TV has no History card")
+            val history = assertNotNull(tv.nodes().firstOrNull { text(it).contains("Everything you've played") }, "TV My List includes the History entry")
+            val historyTop = history.boundsInRoot.top
             val filters = tv.top("Type: All")
             tv.wheel(6)
             assertEquals(filters, tv.top("Type: All"), "TV header stays where it was")
+            assertEquals(historyTop, tv.nodes().first { text(it).contains("Everything you've played") }.boundsInRoot.top, "TV History entry stays in the fixed header")
         } finally { tv.close() }
     }
 

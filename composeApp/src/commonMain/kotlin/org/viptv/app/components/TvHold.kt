@@ -1,6 +1,7 @@
 package org.viptv.app.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,10 +31,16 @@ internal fun Modifier.tvHold(enabled: Boolean = true, holdMillis: Long = TvHoldM
     var held by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     fun reset() { down = false; held = false; job?.cancel(); job = null }
+    // A hold that opens a popup often delivers KeyUp to that popup; reset once the control is re-enabled.
+    LaunchedEffect(enabled) {
+        if (enabled) reset()
+        else { job?.cancel(); job = null }
+    }
     return onFocusChanged { if (!it.isFocused) reset() }.onPreviewKeyEvent { event ->
-        if (!enabled || event.key !in TvHoldKeys) return@onPreviewKeyEvent false
+        if (event.key !in TvHoldKeys) return@onPreviewKeyEvent false
         when (event.type) {
             KeyEventType.KeyDown -> {
+                if (!enabled) return@onPreviewKeyEvent false
                 if (!down) {
                     down = true
                     held = false
