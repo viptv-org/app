@@ -184,6 +184,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         addDevice = ({ compact, changeConnection -> AddDeviceScreen(controller.connection.takeUnless { state.localMode }, compact,
             deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
         addonsManageable = integrationWrites, addonsProfileChangesAvailable = profileIntegrationWrites,
+        reorderAddons = if (state.addonsReorderable) controller::reorderAddons else null,
         addonsLoaded = state.addonsLoaded,
         addonLogos = state.addonLogos,
         stremioImport = if (stremioImportAvailable(state, television, desktop)) ({ compact, back, manageAddons ->

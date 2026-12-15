@@ -22,6 +22,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
+import org.viptv.app.components.IconButton
 import org.viptv.app.components.TextButton
 import org.viptv.app.state.MutationKind
 import org.viptv.app.state.MutationTarget
@@ -30,10 +31,13 @@ import org.viptv.app.components.requestFocusWhenPlaced
 
 internal const val ADDON_TARGET_ROW_TAG = "addon-target-row"
 
+internal class AddonRowReorder(val up: (() -> Unit)?, val down: (() -> Unit)?)
+
 @Composable
 internal fun AddonSettingsRow(addon: IntegrationConnection, enabled: Boolean, busy: Boolean, manageable: Boolean,
     toggle: (Boolean) -> Unit, remove: () -> Unit, logo: String? = null, highlighted: Boolean = false,
-    focusRequester: FocusRequester? = null, configurable: Boolean = false, reconfigure: () -> Unit = {}, profileChangesAvailable: Boolean = manageable) {
+    focusRequester: FocusRequester? = null, configurable: Boolean = false, reconfigure: () -> Unit = {}, profileChangesAvailable: Boolean = manageable,
+    reorder: AddonRowReorder? = null) {
     val pending = LocalPendingMutation.current.isPending(MutationTarget(MutationKind.Addon, addon.id))
     val shape = RoundedCornerShape(14.dp)
     Surface(color = if (highlighted) Palette.raised else Palette.surface, shape = shape,
@@ -48,6 +52,15 @@ internal fun AddonSettingsRow(addon: IntegrationConnection, enabled: Boolean, bu
                     color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (pending) MutationSpinner(20.dp, color = Palette.secondary)
+            if (reorder != null) {
+                IconButton(onClick = { reorder.up?.invoke() }, enabled = reorder.up != null) {
+                    Icon(Lucide.ChevronUp, "Move ${addon.name} up", Modifier.size(22.dp))
+                }
+                IconButton(onClick = { reorder.down?.invoke() }, enabled = reorder.down != null) {
+                    Icon(Lucide.ChevronDown, "Move ${addon.name} down", Modifier.size(22.dp))
+                }
+                return@Row
+            }
             if (manageable && configurable) TextButton(onClick = reconfigure, enabled = !busy && !pending) { Text("Reconfigure", color = Palette.secondary) }
             if (manageable) TextButton(onClick = remove, enabled = !busy && !pending) { Text("Remove", color = Palette.secondary) }
             if (profileChangesAvailable) Switch(enabled, toggle, colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Palette.background),

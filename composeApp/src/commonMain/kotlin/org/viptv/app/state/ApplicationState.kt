@@ -34,6 +34,7 @@ data class ApplicationState(
     val settingsEntrySection: String? = null,
     val settingsAddonTarget: String? = null,
     val configurableAddons: Set<String> = emptySet(),
+    val addonsReorderable: Boolean = false,
     val addonConfigure: AddonConfigureRequest? = null,
     val settingsPage: SettingsPage? = null,
     val settingsReturnsToPlayer: Boolean = false,
@@ -223,7 +224,7 @@ val ApplicationState.pickerProfiles: List<Profile>
 internal fun ApplicationState.keepShell(): ApplicationState = ApplicationState(
     navBack = navBack, navForward = navForward,
     settingsEntrySection = settingsEntrySection, settingsAddonTarget = settingsAddonTarget, settingsPage = settingsPage, settingsReturnsToPlayer = settingsReturnsToPlayer,
-    configurableAddons = configurableAddons, addonConfigure = addonConfigure,
+    configurableAddons = configurableAddons, addonsReorderable = addonsReorderable, addonConfigure = addonConfigure,
     mutations = mutations,
     accountIdentity = accountIdentity, accountDevices = accountDevices, devicesRetryable = devicesRetryable,
     passwordChangeNotice = passwordChangeNotice, sessionNotice = sessionNotice,

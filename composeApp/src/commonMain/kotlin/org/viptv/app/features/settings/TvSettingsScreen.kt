@@ -48,6 +48,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     configurableAddons: Set<String> = emptySet(), configureAddon: (String) -> Unit = {},
     addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissAddonConfigure: () -> Unit = {},
     removeAddon: (String) -> Unit = {},
+    reorderAddons: ((List<String>) -> Unit)? = null,
     addonLogos: Map<String, String> = emptyMap(), sectionShown: (String) -> Unit = {}) {
     var section by remember { mutableStateOf(initialSection) }
     LaunchedEffect(section) { sectionShown(section.label) }
@@ -115,7 +116,8 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                 TvAddonSettings(addons, enabled, local, busy, scale, first, sidebar, addonInfo, toggle,
                     { installing = true }, placeholderQr, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
                     initialAddonId = addonTarget, configurableAddons = configurableAddons, configure = configureAddon,
-                    addonConfigure = addonConfigure, dismissConfigure = dismissAddonConfigure, remove = removeAddon)
+                    addonConfigure = addonConfigure, dismissConfigure = dismissAddonConfigure, remove = removeAddon,
+                    reorder = reorderAddons)
             }
             else if (section == TvSettingsSection.Parental && parental != null && !failedPreferences) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
                 parental(first, sidebar, scale)

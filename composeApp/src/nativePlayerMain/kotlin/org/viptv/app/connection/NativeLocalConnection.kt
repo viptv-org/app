@@ -116,6 +116,11 @@ internal open class NativeLocalConnection(path: String, secrets: uniffi.viptv_co
     }
     override suspend fun setAddonEnabled(profile: String, id: String, enabled: Boolean) = withContext(Dispatchers.IO) { engine.setAddonEnabled(profile,id,enabled) }
     override suspend fun removeAddon(id: String) = withContext(Dispatchers.IO) { engine.removeAddon(id) }
+    override val addonsReorderable: Boolean get() = true
+    override suspend fun reorderAddons(orderedIds: List<String>) = withContext(Dispatchers.IO) {
+        val installed = json.decodeFromString<List<IntegrationConnection>>(engine.addons())
+        engine.reorderAddons(withAddonOrder(installed, orderedIds))
+    }
 
     override suspend fun installAddon(profile: String, manifestUrl: String): List<IntegrationConnection> {
         commitAddonInstallation(profile, manifestUrl)

@@ -42,6 +42,8 @@ interface LocalConnection : AutoCloseable {
     suspend fun enabledAddons(profile: String): Set<String>
     suspend fun setAddonEnabled(profile: String, id: String, enabled: Boolean)
     suspend fun removeAddon(id: String)
+    val addonsReorderable: Boolean get() = false
+    suspend fun reorderAddons(orderedIds: List<String>): Unit = throw LocalFailure("Add-on order is unavailable on this device.")
     suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?)
     suspend fun history(profile: String): List<HistoryDisplay>
     suspend fun discoveryControls(profile: String, type: String): DiscoveryControls = throw LocalFailure("Browse is unavailable for this profile.")

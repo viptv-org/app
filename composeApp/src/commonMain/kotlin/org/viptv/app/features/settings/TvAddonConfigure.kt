@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,7 +15,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
+import org.viptv.app.components.MutationFailure
 import org.viptv.app.state.AddonConfigureRequest
+import org.viptv.app.state.ADDON_ORDER_TARGET
 import org.viptv.app.state.ADDON_CONFIGURE_FAILURE
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.IntegrationConnection
@@ -22,21 +25,32 @@ import org.viptv.engine.wire.IntegrationConnection
 // OK on a TV add-on row toggles the switch, so its other actions live on a hold.
 @Composable
 internal fun TvAddonManageDialog(addon: IntegrationConnection, enabled: Boolean, configurable: Boolean, busy: Boolean,
-    scale: Float, toggle: (Boolean) -> Unit, reconfigure: () -> Unit, remove: () -> Unit, dismiss: () -> Unit) {
-    val stops = rememberTvDialogStops(2 + (if (configurable) 1 else 0) + 1)
+    scale: Float, toggle: (Boolean) -> Unit, reconfigure: () -> Unit, remove: () -> Unit, dismiss: () -> Unit,
+    reorderable: Boolean = false, moveUp: (() -> Unit)? = null, moveDown: (() -> Unit)? = null) {
+    val stops = rememberTvDialogStops(3 + (if (reorderable) 2 else 0) + (if (configurable) 1 else 0))
     val first = stops.first()
+    val upStop = stops.getOrNull(1).takeIf { reorderable }
+    val downStop = stops.getOrNull(2).takeIf { reorderable }
+    val configureStop = stops[stops.size - 3].takeIf { configurable }
     val removeStop = stops[stops.size - 2]
     val dismissStop = stops.last()
+    LaunchedEffect(moveUp == null, moveDown == null) {
+        if (moveUp == null && upStop?.focused == true) downStop?.focus()
+        if (moveDown == null && downStop?.focused == true) upStop?.focus()
+    }
     TvDialogPanel(scale, "Manage ${addon.name}", stops, first, dismiss, actions = {
         TvDialogAction(scale, if (enabled) "Disable" else "Enable", first, enabled = !busy) { toggle(!enabled) }
-        if (configurable) {
-            TvDialogAction(scale, "Reconfigure", stops[stops.size - 2], enabled = !busy) { reconfigure() }
+        if (reorderable) {
+            TvDialogAction(scale, "Move up", upStop, enabled = moveUp != null) { moveUp?.invoke() }
+            TvDialogAction(scale, "Move down", downStop, enabled = moveDown != null) { moveDown?.invoke() }
         }
+        if (configureStop != null) TvDialogAction(scale, "Reconfigure", configureStop, enabled = !busy) { reconfigure() }
         TvDialogAction(scale, "Remove add-on", removeStop, danger = true, enabled = !busy) { remove() }
         TvDialogAction(scale, "Cancel", dismissStop, enabled = true) { dismiss() }
     }) {
         Text(addon.providesSummary().ifBlank { "This add-on is installed for this account." },
             color = Palette.secondary, fontSize = (26 * scale).sp, lineHeight = (38 * scale).sp)
+        MutationFailure(ADDON_ORDER_TARGET, Modifier.padding(top = (16 * scale).dp), scale = scale * 1.7f, retry = false)
     }
 }
 
