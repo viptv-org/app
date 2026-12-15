@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -185,8 +186,7 @@ class DetailsHeroUnifiedTest {
 
         suspend fun settle() {
             repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
-            delay(150)
-            repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            frame = scene.awaitRender(from = frame, what = "an idle details page") { !scene.hasInvalidations() }
         }
 
         fun press(key: Key) {
@@ -436,7 +436,7 @@ class DetailsHeroUnifiedTest {
                 assertEquals(series, controller.state.value.detail?.item)
 
                 controller.playTitle(series)
-                delay(100)
+                frame = scene.renderFor(100.milliseconds, from = frame)
                 repeat(8) { scene.render(frame++ * 16_666_667L).close(); yield() }
 
                 val duringLoad = controller.state.value
