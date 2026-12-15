@@ -26,6 +26,7 @@ import org.viptv.app.components.MutationSpinner
 import org.viptv.app.state.GATEWAY_CHECK_ACTION
 import org.viptv.app.state.GATEWAY_DELETE_ACTION
 import org.viptv.app.state.GATEWAY_ENABLE_ACTION
+import org.viptv.app.state.GATEWAY_SHARE_ACTION
 import org.viptv.app.state.gatewayGrantTarget
 import org.viptv.app.state.gatewayTarget
 import org.viptv.app.components.TextButton
@@ -39,15 +40,18 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
     refresh: () -> Unit, check: (String) -> Unit, setEnabled: (String, Boolean) -> Unit, remove: (String) -> Unit,
     grantAccess: (String, Long) -> Unit, revokeAccess: (String, Long) -> Unit, loadGrants: (String) -> Unit,
     television: Boolean = false, scale: Float = 1f, first: FocusRequester? = null, left: FocusRequester? = null,
-    canManage: Boolean = true) {
+    canManage: Boolean = true, readOnlyNote: String? = null, canShare: Boolean = false,
+    share: (String, Boolean) -> Unit = { _, _ -> }) {
     if (television) {
-        TvGatewaySettings(snapshot, checks, busy, error, errorCode, loadError, refresh, check, setEnabled, scale, first, left)
+        TvGatewaySettings(snapshot, checks, busy, error, errorCode, loadError, refresh, check, setEnabled, scale, first, left,
+            if (canManage) null else readOnlyNote)
         return
     }
     var registering by remember { mutableStateOf(false) }
     var replacing by remember { mutableStateOf<Gateway?>(null) }
     var deleting by remember { mutableStateOf<Gateway?>(null) }
     var granting by remember { mutableStateOf<Gateway?>(null) }
+    var unsharing by remember { mutableStateOf<Gateway?>(null) }
     val secretStorageConfigured = snapshot?.secret_storage_configured != false
     BoxWithConstraints {
         val compact = maxWidth < 640.dp
@@ -66,41 +70,52 @@ internal fun GatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, Gat
         val operationMessage = gatewayCodeMessage(errorCode) ?: error
         operationMessage?.let { Text(it, color = Palette.danger) }
         if (snapshot == null && busy && loadError == null) ListRowSkeleton(rows = 2)
+        if (loadError == null) settingsGateMessage(canManage, readOnlyNote, null)?.let { Text(it.text, color = Palette.secondary) }
         if (canManage) Button({ registering = true }, enabled = secretStorageConfigured && !busy) { Text("Register gateway") }
         snapshot?.items.orEmpty().forEach { gateway ->
             GatewayCard(gateway, checks[gateway.id], busy,
                 { check(gateway.id) }, { setEnabled(gateway.id, it) },
-                { replacing = gateway }, { deleting = gateway }, { granting = gateway })
+                { replacing = gateway }, { deleting = gateway }, { granting = gateway },
+                share = if (canShare && gateway.can_manage) ({ on -> if (on) share(gateway.id, true) else unsharing = gateway }) else null)
         }
         if (snapshot != null && snapshot.items.isEmpty() && loadError == null) Text("No gateways are configured for your account.", color = Palette.secondary)
         }
     }
     if (registering) {
         val remoteConnection = remote
-        if (remoteConnection != null) GatewayForm(null, remoteConnection,
+        if (remoteConnection != null) GatewayForm(null, remoteConnection, canShare,
             dismiss = { registering = false }, saved = { registering = false; refresh() }) else registering = false
     }
     replacing?.let { target ->
         val remoteConnection = remote
-        if (remoteConnection != null) GatewayForm(target, remoteConnection,
+        if (remoteConnection != null) GatewayForm(target, remoteConnection, canShare && target.can_manage,
             dismiss = { replacing = null }, saved = { replacing = null; refresh() })
     }
+    unsharing?.let { target -> AlertDialog(onDismissRequest = { unsharing = null }, containerColor = Palette.surface,
+        title = { Text("Stop sharing ${target.name}?") },
+        text = { Text("Accounts without their own access lose this gateway at their next playback.") },
+        confirmButton = { TextButton({ share(target.id, false); unsharing = null }) { Text("Stop sharing", color = Palette.danger) } },
+        dismissButton = { TextButton({ unsharing = null }) { Text("Cancel") } }) }
     deleting?.let { target -> AlertDialog(onDismissRequest = { deleting = null }, containerColor = Palette.surface,
         title = { Text("Delete ${target.name}?") },
         text = { Text("Playback that uses this gateway will stop until another gateway is configured or shared with your account.") },
         confirmButton = { TextButton({ remove(target.id); deleting = null }, enabled = !busy) { Text("Delete", color = Palette.danger) } },
         dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } }) }
-    granting?.let { target ->
+    granting?.let { opened ->
+        val target = snapshot?.items?.find { it.id == opened.id } ?: opened
         GatewayAccessDialog(target, grants[target.id], busy, error, errorCode,
             { loadGrants(target.id) }, { grantAccess(target.id, it) }, { revokeAccess(target.id, it) },
             { granting = null })
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
-    check: () -> Unit, setEnabled: (Boolean) -> Unit, replace: () -> Unit, remove: () -> Unit, grants: () -> Unit) {
+    check: () -> Unit, setEnabled: (Boolean) -> Unit, replace: () -> Unit, remove: () -> Unit, grants: () -> Unit,
+    share: ((Boolean) -> Unit)? = null) {
     val mutations = LocalPendingMutation.current
+    val sharing = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_SHARE_ACTION))
     val enabling = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_ENABLE_ACTION))
     val deleting = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_DELETE_ACTION))
     val checking = mutations.isPending(gatewayTarget(gateway.id, GATEWAY_CHECK_ACTION))
@@ -109,7 +124,7 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(gateway.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (gateway.can_manage) "Yours" else "Shared with your account", fontSize = 13.sp, color = Palette.secondary)
+                    Text(gateway.accessLine(), fontSize = 13.sp, color = Palette.secondary)
                 }
                 if (enabling) MutationSpinner(20.dp, color = Palette.secondary)
                 else if (gateway.can_manage) Switch(gateway.enabled, setEnabled, enabled = !busy, modifier = Modifier)
@@ -117,7 +132,12 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
             Text(gateway.endpoint, fontSize = 13.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Namespace ${gateway.namespace} · priority ${gateway.priority} · ${if (gateway.enabled) "Enabled" else "Disabled"}", fontSize = 13.sp, color = Palette.secondary)
             checked?.let { Text(capacityLabel(it), fontSize = 13.sp, color = if (it.ready) Palette.body else Palette.secondary) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            share?.let { change ->
+                GatewayShareSwitch(gateway.share_with_all_accounts, sharing, enabled = !busy && !sharing, change = change)
+                MutationFailure(gatewayTarget(gateway.id, GATEWAY_SHARE_ACTION))
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
                 Button(check, enabled = !busy && !checking) {
                     if (checking) { MutationSpinner(16.dp, color = Palette.background); Spacer(Modifier.width(8.dp)); Text("Checking…") }
                     else Text(if (checked == null) "Check capacity" else "Check again")
@@ -137,6 +157,19 @@ private fun GatewayCard(gateway: Gateway, checked: GatewayCheck?, busy: Boolean,
 }
 
 @Composable
+private fun GatewayShareSwitch(shared: Boolean, pending: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Share with all server accounts", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("Every account on this server can play through this gateway. They can't see its key or change it.",
+                fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
+        }
+        if (pending) MutationSpinner(16.dp, color = Palette.secondary)
+        Switch(shared, change, enabled = enabled)
+    }
+}
+
+@Composable
 private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: Boolean, error: String?, errorCode: String?,
     load: () -> Unit, grant: (Long) -> Unit, revoke: (Long) -> Unit, dismiss: () -> Unit) {
     var accountInput by remember { mutableStateOf("") }
@@ -147,6 +180,8 @@ private fun GatewayAccessDialog(gateway: Gateway, grantees: List<Long>?, busy: B
         title = { Text("Access to ${gateway.name}") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
             Text("Grant access to another account ID. Revoked accounts lose this gateway at their next playback.", color = Palette.secondary)
+            if (gateway.share_with_all_accounts) Text("Every account on this server can already use this gateway. Accounts granted here keep access if you stop sharing.",
+                color = Palette.secondary)
             (gatewayCodeMessage(errorCode) ?: error)?.let { Text(it, color = Palette.danger) }
             val ids = grantees ?: emptyList()
             if (ids.isEmpty() && grantees != null) Text("No account has access yet.", color = Palette.secondary)
@@ -185,12 +220,13 @@ internal fun capacityLabel(check: GatewayCheck): String = when {
 }
 
 @Composable
-private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, dismiss: () -> Unit, saved: () -> Unit) {
+private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, canShare: Boolean, dismiss: () -> Unit, saved: () -> Unit) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var endpoint by remember { mutableStateOf(existing?.endpoint.orEmpty()) }
     var namespace by remember { mutableStateOf(existing?.namespace.orEmpty()) }
     var priority by remember { mutableStateOf(existing?.priority?.toString().orEmpty()) }
     var key by remember { mutableStateOf("") }
+    var shared by remember { mutableStateOf(existing?.share_with_all_accounts == true) }
     var submitting by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -202,8 +238,9 @@ private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, dismiss: (
         scope.launch {
             try {
                 val parsed = priority.toIntOrNull()
-                if (existing == null) remote.registerGateway(name, endpoint, namespace, parsed, key)
-                else remote.replaceGateway(existing.id, name, endpoint, namespace, parsed, key)
+                val sharing = shared.takeIf { canShare }
+                if (existing == null) remote.registerGateway(name, endpoint, namespace, parsed, key, sharing)
+                else remote.replaceGateway(existing.id, name, endpoint, namespace, parsed, key, sharing)
                 saved()
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (thrown: RemoteFailure) { failure = gatewayCodeMessage(thrown.code) ?: thrown.message }
@@ -224,6 +261,7 @@ private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, dismiss: (
             AppTextField(key, { key = it }, Modifier.fillMaxWidth(), enabled = !submitting, label = "Integration key", onEscape = { if (!submitting) dismiss() },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
+            if (canShare) GatewayShareSwitch(shared, pending = false, enabled = !submitting) { shared = it }
             failure?.let { Text(it, color = Palette.danger) }
             if (submitting) LinearProgressIndicator(Modifier.fillMaxWidth())
         } },

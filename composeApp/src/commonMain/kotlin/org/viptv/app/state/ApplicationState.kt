@@ -58,6 +58,7 @@ data class ApplicationState(
     val passwordChangeNotice: String? = null,
     val manageAccount: Boolean = false,
     val manageIntegrations: Boolean? = null,
+    val manageOwnAccount: Boolean? = null,
     val accountOwner: Boolean = false,
     val accountRole: String = "member",
     val accountAccess: AccountAccess? = null,

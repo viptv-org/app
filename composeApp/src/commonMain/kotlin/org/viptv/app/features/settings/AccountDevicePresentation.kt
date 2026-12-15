@@ -90,7 +90,7 @@ internal fun AccountDevices.permissions(legacyManage: Boolean): DevicePermission
     )
 }
 
-internal const val DEVICES_RESTRICTED_NOTE = "Unlock parental controls or switch to an adult profile to change this."
+internal const val DEVICES_RESTRICTED_NOTE = org.viptv.app.state.parentLockedNote
 internal const val DEVICES_LEAD_SUFFIX = "is signed in. Signing a device out doesn’t delete anything from the account."
 
 internal fun devicesLead(snapshot: AccountDevices?): String =

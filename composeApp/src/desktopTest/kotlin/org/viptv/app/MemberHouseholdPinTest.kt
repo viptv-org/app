@@ -66,6 +66,29 @@ class MemberHouseholdPinTest {
         }
     }
 
+    @Test fun aMemberWithTheOwnAccountCapabilityChangesItsOwnPin() {
+        Host(role = "member", manageOwnAccount = true).use { ui ->
+            ui.render()
+            ui.click("Household PIN")
+            ui.waitFor("the household status loads") { ui.controller.state.value.parentSettings != null }
+            assertTrue(ui.shows("Change PIN"), "a member sets its own PIN: ${ui.texts()}")
+            assertTrue(ui.shows("Remove PIN"))
+            assertFalse(ui.shows("Only the account owner can change household settings."))
+        }
+    }
+
+    @Test fun aLockedKidsProfileOffersOnlyTheUnlock() {
+        Host(role = "member", manageOwnAccount = false, lockedKids = true).use { ui ->
+            ui.render()
+            ui.click("Household PIN")
+            ui.waitFor("the household status loads") { ui.controller.state.value.parentSettings != null }
+            assertTrue(ui.shows("Unlock parental controls"), "the PIN prompt stays reachable: ${ui.texts()}")
+            for (action in listOf("Change PIN", "Set PIN", "Remove PIN"))
+                assertFalse(ui.shows(action), "a locked kids profile cannot write: $action")
+            assertFalse(ui.shows("Only the account owner can change household settings."))
+        }
+    }
+
     @Test fun anOwnerKeepsTheHouseholdPinWrites() {
         Host(role = "owner").use { ui ->
             ui.render()
@@ -114,11 +137,13 @@ class MemberHouseholdPinTest {
         override suspend fun clear() = Unit
     }
 
-    private inner class Host(role: String, configured: Boolean = true, width: Int = 390, height: Int = 1600) : AutoCloseable {
+    private inner class Host(role: String, configured: Boolean = true, width: Int = 390, height: Int = 1600,
+        manageOwnAccount: Boolean? = null, lockedKids: Boolean = false) : AutoCloseable {
         private val json = headersOf(HttpHeaders.ContentType, "application/json")
         private val client = HttpClient(MockEngine { request ->
             val body = when (request.url.encodedPath) {
-                "/api/profiles" -> Json.encodeToString(parentFixture(configured = configured))
+                "/api/profiles" -> Json.encodeToString(if (lockedKids) parentFixture(kids = true, unlocked = false, restricted = true, configured = configured)
+                    else parentFixture(configured = configured))
                 else -> "{}"
             }
             respond(body, HttpStatusCode.OK, json)
@@ -127,8 +152,9 @@ class MemberHouseholdPinTest {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val controller = ApplicationController(scope, NoSavedSession).also {
             it.connection = remote
-            it.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = "1", accountRole = role,
-                accountIdentity = AccountIdentity("1", "viewer", "Viewer", role), manageAccount = false)
+            it.mutable.value = ApplicationState(screen = Screen.Settings, selectedProfile = if (lockedKids) "2" else "1", accountRole = role,
+                accountIdentity = AccountIdentity("1", "viewer", "Viewer", role), manageAccount = role == "owner",
+                manageOwnAccount = manageOwnAccount)
         }
         private var frame = 0L
         private val scene = ImageComposeScene(width, height, Density(1f)) {

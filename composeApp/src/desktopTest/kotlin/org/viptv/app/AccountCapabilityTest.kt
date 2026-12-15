@@ -335,6 +335,27 @@ class AccountCapabilityTest {
             Unit
         }
     }
+
+    @Test fun aMemberDeviceSignOutReachesTheServer(): Unit = runBlocking {
+        Server("""{"manage_account":false,"manage_own_account":true}""", "member", "member", browser = false).use { server ->
+            server.remote.accountIdentity()
+            assertFalse(server.remote.accountManagementEnabled)
+            server.remote.signOutDevice("other-family")
+            server.remote.signOutAllDevices()
+            assertEquals(2, server.paths.count { it.startsWith("/api/account/devices") })
+        }
+    }
+
+    @Test fun aMemberWithTheOwnAccountCapabilitySignsOutItsOwnDevices() {
+        Host("""{"manage_account":false,"manage_own_account":true}""", accountRole = "member", sessionRole = "member").use { ui ->
+            ui.render()
+            ui.waitFor { ui.controller.state.value.manageOwnAccount == true }
+            ui.click("Devices & sessions")
+            ui.waitFor { ui.shows("Living room TV") }
+            assertTrue(ui.shows("More"), "a member opens its own devices' actions")
+            assertTrue(ui.shows("Sign out of all devices"))
+        }
+    }
 }
 
 private const val ownedAddonConfiguration = """{"configuration":{"scope":{"connection_id":"server","account_id":"1","profile_id":"1","revision":9},"mode":"Server","name":"Profile","browsing_plugin":"stremio","assignments":[]},"connections":[{"id":"addon:1","plugin_id":"stremio","account_id":"1","name":"Owned add-on","enabled":true,"revision":3,"capabilities":["Sources"]}]}"""

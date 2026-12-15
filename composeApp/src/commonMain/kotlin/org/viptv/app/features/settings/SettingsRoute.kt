@@ -47,6 +47,9 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val deviceCommands = remember(controller) { DeviceCommands(controller::renameDevice, controller::signOutDevice,
         controller::signOutOtherDevices, controller::signOutAllDevices) }
     val profileIntegrationWrites = if (state.localMode) ownerWrites else state.managesProfileIntegrations
+    val ownWrites = if (state.localMode) ownerWrites else state.managesOwnAccount
+    val ownGate = state.ownAccountGate
+    val ownLockedNote = parentLockedNote.takeIf { ownGate == OwnAccountGate.ParentLocked }
     val xtreamCanManage = integrationWrites
     val xtreamManageNote = xtreamReadOnly
     val logos = remember(remote) { remote?.let { connection -> AddonLogoSource { connection.addonLogo(it) } } }
@@ -131,7 +134,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         accountAccessRequested = if (remote != null) controller::refreshAccountAccess else null,
         householdPin = ({ HouseholdPinSettings(state.parentSettings, state.busy, state.error,
             state.parentSettingsNotice, state.parentSettingsSaved, controller::refreshParentControls,
-            controller::unlockParentControls, controller::changeParentPin, compact = compact, canManage = ownerWrites) }),
+            controller::unlockParentControls, controller::changeParentPin, compact = compact, canManage = ownWrites,
+            readOnlyNote = ownLockedNote ?: householdPinOwnerOnly) }),
         password = passwordPage,
         passkeys = remote?.let { connection -> { pageCompact ->
             PasskeysScreen(remember(connection) { org.viptv.app.connection.RemotePasskeyAccount(connection) }, pageCompact) } },
@@ -172,7 +176,8 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             controller.connection?.takeUnless { state.localMode },
             controller::refreshGateways, controller::checkGateway, controller::setGatewayEnabled, controller::deleteGateway,
             controller::grantGatewayAccess, controller::revokeGatewayAccess, controller::loadGatewayGrants,
-            television = television, scale = scale, first = first, left = sidebar, canManage = ownerWrites) }) else null,
+            television = television, scale = scale, first = first, left = sidebar, canManage = ownWrites,
+            readOnlyNote = ownLockedNote, canShare = state.sharesGatewaysWithAllAccounts, share = controller::setGatewaySharing) }) else null,
         gatewaysRequested = if (!state.localMode) controller::refreshGateways else null,
         preferencesError = state.preferencesError, retryPreferences = controller::refreshPreferences,
         sectionPreferences = { section, compact ->
@@ -183,7 +188,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         },
         devices = if (!state.localMode) ({ compact, back -> AccountDevicesScreen(state.accountDevices, state.busy, state.error,
             controller::refreshAccountDevices, deviceCommands, compact, if (compact) back else null,
-            legacyManage = ownerWrites, retryable = state.devicesRetryable) }) else null,
+            legacyManage = ownWrites, retryable = state.devicesRetryable) }) else null,
         addDevice = ({ compact, changeConnection -> AddDeviceScreen(controller.connection.takeUnless { state.localMode }, compact,
             deviceLink?.takeIf { it.delivered }?.code, controller::consumeDeviceCode, changeConnection) }),
         addonsManageable = integrationWrites, addonsProfileChangesAvailable = profileIntegrationWrites,
@@ -224,7 +229,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
         }),
         tvDevices = if (!state.localMode) ({ first, sidebar, scale, back ->
             TvAccountDevices(state.accountDevices, state.busy, state.error, controller::refreshAccountDevices, scale, first, sidebar, back,
-                retryable = state.devicesRetryable, commands = deviceCommands, legacyManage = ownerWrites)
+                retryable = state.devicesRetryable, commands = deviceCommands, legacyManage = ownWrites)
         }) else null,
         returnToPlayer = if (returnsToPlayer) controller::navigateBack else null, tvDevicePlayback = devicePlayback,
         watchOnTvValue = watchOnTvValue(watchOnTvState.value),

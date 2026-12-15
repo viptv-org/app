@@ -104,6 +104,7 @@ open class RemoteConnection(
         private set
     private var ownAccountManagement: Boolean? = null
     internal val ownAccountManagementEnabled: Boolean get() = ownAccountManagement ?: accountManagementEnabled
+    internal val ownAccountManagementReported: Boolean? get() = ownAccountManagement
     internal var accountAccessEpoch = 0L
         private set
     internal val accountDashboardUrl: String get() = origin + "/"
@@ -285,7 +286,7 @@ open class RemoteConnection(
                     identity["role"]?.jsonPrimitive?.contentOrNull ?: "unknown",
                     capabilities["manage_integrations"]?.jsonPrimitive?.booleanOrNull, identityRead = false,
                     manageOwnAccount = capabilities["manage_own_account"]?.jsonPrimitive?.booleanOrNull)
-                else integrationManagementEnabled = null
+                else { integrationManagementEnabled = null; ownAccountManagement = null }
             }
             val profiles = identity["profiles"]?.jsonArray.orEmpty().map {
                 val p = it.jsonObject

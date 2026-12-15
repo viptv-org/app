@@ -26,7 +26,7 @@ import org.viptv.app.theme.Palette
 internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, GatewayCheck>, busy: Boolean,
     error: String?, errorCode: String?, loadError: String?, refresh: () -> Unit, check: (String) -> Unit,
     setEnabled: (String, Boolean) -> Unit, scale: Float,
-    first: FocusRequester?, left: FocusRequester?) {
+    first: FocusRequester?, left: FocusRequester?, readOnlyNote: String? = null) {
     val items = snapshot?.items.orEmpty()
     val secretStorageConfigured = snapshot?.secret_storage_configured != false
     Column(Modifier.fillMaxSize()) {
@@ -45,6 +45,8 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
             Text("Loading gateways…", color = Palette.secondary, fontSize = (22 * scale).sp)
         } else if (items.isEmpty()) {
             Text("No gateways are configured for your account.", color = Palette.secondary, fontSize = (22 * scale).sp)
+        } else if (readOnlyNote != null) {
+            Text(readOnlyNote, color = Palette.secondary, fontSize = (22 * scale).sp)
         }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp * scale),
             contentPadding = PaddingValues(top = 12.dp * scale, bottom = 80.dp * scale)) {
@@ -56,7 +58,7 @@ internal fun TvGatewaySettings(snapshot: GatewaySnapshot?, checks: Map<String, G
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
                     TvSettingsRow(gateway.name,
                         subtitle = listOfNotNull(
-                            if (gateway.can_manage) "Yours" else "Shared with your account",
+                            gateway.accessLine(),
                             gateway.namespace,
                             if (gateway.enabled) "Enabled" else "Disabled").joinToString(" · "),
                         scale = scale, checked = if (gateway.can_manage && !enabling) gateway.enabled else null,
