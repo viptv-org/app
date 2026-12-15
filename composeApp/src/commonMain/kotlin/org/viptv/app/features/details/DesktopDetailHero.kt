@@ -3,6 +3,7 @@ package org.viptv.app.features.details
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -138,112 +139,82 @@ private fun DesktopMetaChip(value: String) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DesktopHeroActions(card: Card, resumeEpisode: Card?, play: (Card) -> Unit, save: (Card) -> Unit, saved: Boolean,
     playFromStart: ((Card) -> Unit)?, chooseSource: (Card) -> Unit, sourcePreview: DetailSourcePreview?, downloadEpisodes: List<Card>, downloadSeason: Long?) {
-    val resumeCard = resumeEpisode ?: card.takeIf(::resuming)
-    val progress = resumeCard?.progress
-    val partway = resuming(resumeCard)
-    val remaining = if (partway) remainingMinutesLabel(resumeCard ?: card) else null
-    val pending = (resumeCard ?: card).isPlayPending()
-    val mutations = LocalPendingMutation.current
+    val actions = rememberDetailHeroActionModel(
+        card = card,
+        resumeEpisode = resumeEpisode,
+        saved = saved,
+        canRestart = playFromStart != null,
+        sourcePreview = sourcePreview,
+    )
     val mutationTarget = saveTarget(card)
     val playInteractions = remember { MutableInteractionSource() }
     val playFocused by playInteractions.collectIsFocusedAsState()
     val saveInteractions = remember { MutableInteractionSource() }
     val saveFocused by saveInteractions.collectIsFocusedAsState()
+    val saveHovered by saveInteractions.collectIsHoveredAsState()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                Button(onClick = { play(resumeCard ?: card) },
-                    modifier = Modifier.width(250.dp).heightIn(min = 44.dp)
-                        .insetFocusOutline(playFocused, 12.dp, width = 2.dp, darkGap = 1.5.dp),
-                    interactionSource = playInteractions,
-                    shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 18.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Color(0xFF111113))) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (pending) PendingActionSpinner(Modifier.size(15.dp), size = 15.dp, strokeWidth = 2.dp, color = Color(0xFF111113))
-                        else Icon(Lucide.Play, null, Modifier.size(15.dp))
-                        Text(heroPlayLabel(resumeCard),
-                            fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (remaining != null) {
-                            Spacer(Modifier.weight(1f))
-                            Text(remaining, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF111113).copy(alpha = 0.7f))
-                        }
-                    }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            DetailHeroPlayButton(
+                actions = actions,
+                onClick = { play(actions.playTarget) },
+                buttonModifier = Modifier.widthIn(min = 250.dp)
+                    .insetFocusOutline(playFocused, 12.dp, width = 2.dp, darkGap = 1.5.dp),
+                minHeight = 44.dp,
+                minContentWidth = 214.dp,
+                horizontalPadding = 18.dp,
+                barHorizontalInset = 15.dp,
+                barBottomPadding = 4.dp,
+                iconSize = 15.dp,
+                labelSize = 15.sp,
+                remainingSize = 13.sp,
+                iconVector = Lucide.Play,
+                interactionSource = playInteractions,
+            )
+            DetailHeroTooltip(
+                visible = saveHovered || saveFocused,
+                label = if (actions.savePending) "Saving…" else actions.saveLabel,
+            ) {
+                IconButton(onClick = { save(card) },
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
+                        .insetFocusOutline(saveFocused, 22.dp, width = 2.dp)
+                        .background(Color.White.copy(alpha = 0.12f)).saveActionName(actions.saved),
+                    interactionSource = saveInteractions) {
+                    if (actions.savePending) MutationSpinner(22.dp, scale = 1f)
+                    else Icon(if (actions.saved) Lucide.Check else Lucide.Plus, null, Modifier.size(22.dp), tint = Palette.text)
                 }
-                if (partway) {
-                    val fraction = progress!!.toFloat().coerceIn(0.02f, 0.98f)
-                    Box(Modifier.width(250.dp).padding(start = 15.dp, end = 15.dp, bottom = 4.dp).align(Alignment.BottomStart)
-                        .height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x2E111113))) {
-                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(Color(0xFF111113)))
-                    }
-                }
-            }
-            IconButton(onClick = { save(card) },
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
-                    .insetFocusOutline(saveFocused, 22.dp, width = 2.dp)
-                    .background(Color.White.copy(alpha = 0.12f)).saveActionName(saved),
-                interactionSource = saveInteractions) {
-                if (mutations.isPending(mutationTarget)) MutationSpinner(22.dp, scale = 1f)
-                else Icon(if (saved) Lucide.Check else Lucide.Plus, null, Modifier.size(22.dp), tint = Palette.text)
             }
             org.viptv.app.features.downloads.TitleDownloadAction(card, downloadEpisodes, downloadSeason,
                 org.viptv.app.features.downloads.TitleDownloadStyle.Desktop)
-            DesktopHeroRestart(card, resumeEpisode, playFromStart)
+            DesktopHeroRestart(actions, playFromStart)
         }
         MutationFailure(mutationTarget)
-        DesktopSourceSummaryPill(sourcePreview) { chooseSource(resumeCard ?: card) }
+        DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
     }
 }
 
 @Composable
-private fun DesktopHeroRestart(card: Card, resumeEpisode: Card?, playFromStart: ((Card) -> Unit)?) {
-    val restart = restartTarget(card, resumeEpisode) ?: return
+private fun DesktopHeroRestart(actions: DetailHeroActionModel, playFromStart: ((Card) -> Unit)?) {
+    val restart = actions.restartTarget ?: return
     val start = playFromStart ?: return
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    IconButton(onClick = { start(restart) },
-        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
-            .insetFocusOutline(focused, 22.dp, width = 2.dp)
-            .background(Color.White.copy(alpha = 0.12f))
-            .semantics { contentDescription = RESTART_LABEL },
-        interactionSource = interactions) {
-        Icon(Lucide.RotateCcw, null, Modifier.size(20.dp), tint = Palette.text)
-    }
-}
-
-@Composable
-private fun DesktopSourceSummaryPill(preview: DetailSourcePreview?, onClick: () -> Unit) {
-    val facts = preview?.summaryFacts()
-    var focused by remember { mutableStateOf(false) }
-    Row(Modifier.heightIn(min = 36.dp)
-        .onFocusChanged { focused = it.isFocused }
-        .insetFocusOutline(focused, 10.dp, width = 2.dp)
-        .clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f))
-        .pointerClickable(role = Role.Button, shape = RoundedCornerShape(10.dp), onClick = onClick)
-        .semantics { contentDescription = CHOOSE_SOURCE_LABEL }
-        .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        when {
-            facts != null -> {
-                SourceQualityBadge(facts.quality)
-                val suffix = if (preview.groups.bestMatchId != null) BEST_MATCH_MARKER else facts.count
-                Text("${facts.provider} · $suffix", Modifier.weight(1f, fill = false),
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.text,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            preview != null && !preview.settled && !preview.failed -> {
-                SkeletonBlock(38.dp, 17.dp, Color.White.copy(alpha = 0.14f))
-                SkeletonBlock(142.dp, 14.dp, Color.White.copy(alpha = 0.14f))
-            }
-            else -> {
-                Text(CHOOSE_SOURCE_LABEL, Modifier.weight(1f, fill = false),
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.text,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+    val hovered by interactions.collectIsHoveredAsState()
+    DetailHeroTooltip(visible = hovered || focused, label = RESTART_LABEL) {
+        IconButton(onClick = { start(restart) },
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
+                .insetFocusOutline(focused, 22.dp, width = 2.dp)
+                .background(Color.White.copy(alpha = 0.12f))
+                .semantics { contentDescription = RESTART_LABEL },
+            interactionSource = interactions) {
+            Icon(Lucide.RotateCcw, null, Modifier.size(20.dp), tint = Palette.text)
         }
-        Icon(Lucide.ChevronDown, null, Modifier.size(16.dp), tint = Palette.secondary)
     }
 }
