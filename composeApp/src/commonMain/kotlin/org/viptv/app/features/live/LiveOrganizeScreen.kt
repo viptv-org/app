@@ -33,7 +33,6 @@ import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.connection.*
-import org.viptv.app.format.providerText
 import org.viptv.app.state.LiveOrganizeState
 import org.viptv.app.theme.Palette
 
@@ -831,7 +830,7 @@ private fun LineupPresetCard(
                 fontSize = 12.sp,
                 color = Palette.secondary,
             )
-            preset.description.providerText()?.let { summary ->
+            preset.description.ifBlank { null }?.let { summary ->
                 Text(summary, fontSize = 12.sp, color = Palette.tertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }

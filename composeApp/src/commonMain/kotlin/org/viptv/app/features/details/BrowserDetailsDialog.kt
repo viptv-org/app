@@ -43,7 +43,6 @@ import org.viptv.app.theme.Scrim
 import org.viptv.app.connection.DetailFocus
 import org.viptv.engine.wire.AddonFailure
 import org.viptv.app.connection.epochMillis
-import org.viptv.app.format.providerText
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.Button
@@ -74,7 +73,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
     AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
     val list = rememberDetailListState(detail?.item)
     val hasInfo = heroItem != null && (heroItem.hasMediaMetadata(kindFirst = false) ||
-        heroItem.description.providerText() != null || heroItem.heroStarring() != null)
+        !heroItem.description.isNullOrBlank() || heroItem.heroStarring() != null)
     val landing = if (detail != null && focus?.related != true) (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected) else null
     LandOnResume(seasonChoice, list, landing?.let { episode ->
         (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 1 + (if (hasInfo) 1 else 0) +
@@ -121,7 +120,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                                 else -> {
                                     if (hasInfo) item(key = "information") { Column(Modifier.padding(horizontal = gutter, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         if (card.hasMediaMetadata(kindFirst = false)) MediaMetadata(card)
-                                        card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
+                                        card.description?.ifBlank { null }?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
                                         HeroStarring(card, 14.sp, 20.sp)
                                     } }
                                     if (failures.isNotEmpty()) item(key = "addon-failure") {

@@ -28,7 +28,7 @@ import java.time.format.DateTimeFormatter
 import uniffi.viptv_core.LocalEngine
 
 internal suspend fun NativeLocalConnection.fetchLocalDiscoveryControls(profile: String, type: String): DiscoveryControls = withContext(Dispatchers.IO) {
-        json.decodeFromString(engine.discoveryControls(profile, type))
+        json.decodeProviderModel(engine.discoveryControls(profile, type))
     }
 
 internal suspend fun NativeLocalConnection.fetchLocalBrowse(profile: String, query: BrowseQuery): CatalogPage {
@@ -37,5 +37,5 @@ internal suspend fun NativeLocalConnection.fetchLocalBrowse(profile: String, que
         val results = fetchLocalCatalogRows(requests) { addonJson(client, it) }
         if (requests.isNotEmpty() && results.all { it.jsonObject["body"] == null || it.jsonObject["body"] == JsonNull })
             throw LocalFailure("Could not load this catalog. Check your connection and try again.")
-        return withContext(Dispatchers.IO) { json.decodeFromString(engine.projectDiscover(plan.getValue("id").jsonPrimitive.content, results.toString())) }
+        return withContext(Dispatchers.IO) { json.decodeProviderModel(engine.projectDiscover(plan.getValue("id").jsonPrimitive.content, results.toString())) }
     }

@@ -42,7 +42,6 @@ import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.state.DetailSourcePreview
 import org.viptv.app.state.saveTarget
-import org.viptv.app.format.providerText
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -86,7 +85,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
             }
         }
         val hasMetadata = card.hasTvMediaMetadata(includeRating = LocalShowRatings.current)
-        val description = card.description.providerText()
+        val description = card.description?.ifBlank { null }
         val hasStarring = card.heroStarring() != null
         if (hasMetadata) {
             Spacer(Modifier.height((if (series) 26 else 22).dp * scale))

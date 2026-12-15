@@ -38,7 +38,6 @@ import org.viptv.app.components.TitleLogo
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.features.home.BufferedArtwork
-import org.viptv.app.format.providerText
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
@@ -132,7 +131,7 @@ internal fun PhoneDetailHero(card: Card, play: (Card) -> Unit, save: (Card) -> U
                     org.viptv.app.features.downloads.TitleDownloadStyle.Phone)
             }
             MutationFailure(mutationTarget, Modifier.fillMaxWidth())
-            card.description.providerText()?.let { Text(it, Modifier.allowsTruncation("title synopsis clamped to three lines"), fontSize = 14.sp, lineHeight = 21.sp, color = Palette.body,
+            card.description?.ifBlank { null }?.let { Text(it, Modifier.allowsTruncation("title synopsis clamped to three lines"), fontSize = 14.sp, lineHeight = 21.sp, color = Palette.body,
                 maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
             HeroStarring(card, 14.sp, 21.sp)
         }

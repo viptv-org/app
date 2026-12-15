@@ -63,12 +63,12 @@ internal suspend fun RemoteConnection.searchStreamResults(term: String, publish:
 }
 
 private fun decodePlan(data: String?): List<SearchResultRow> = data?.let {
-    runCatching { searchCodec.decodeFromJsonElement<SearchStreamPlan>(searchCodec.parseToJsonElement(it)).rows }
+    runCatching { searchCodec.decodeFromJsonElement<SearchStreamPlan>(searchCodec.parseToJsonElement(it).decodeProviderText()).rows }
         .getOrElse { emptyList() }
 } ?: emptyList()
 
 private fun decodeRow(data: String?): SearchResultRow? = data?.let {
-    runCatching { searchCodec.decodeFromJsonElement<SearchResultRow>(searchCodec.parseToJsonElement(it)) }.getOrNull()
+    runCatching { searchCodec.decodeFromJsonElement<SearchResultRow>(searchCodec.parseToJsonElement(it).decodeProviderText()) }.getOrNull()
 }
 
 private fun decodeStreamError(data: String?): RemoteFailure {

@@ -528,7 +528,7 @@ open class RemoteConnection(
     private suspend fun decode(response: HttpResponse): JsonElement = withWorker {
         val body = response.bodyAsText()
         checkStatus(response, body)
-        codec.parseToJsonElement(body).resolveRemoteImages(origin)
+        codec.parseToJsonElement(body).resolveRemoteImages(origin).decodeProviderText()
     }
 
     private suspend fun checkStatus(response: HttpResponse, body: String? = null) {
