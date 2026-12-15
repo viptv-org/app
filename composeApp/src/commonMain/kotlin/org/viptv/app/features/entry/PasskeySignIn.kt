@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.FingerprintPattern
 import com.composables.icons.lucide.Lucide
+import org.viptv.app.components.OutlinedButton
 import org.viptv.app.connection.passkeyOnlyCode
 import org.viptv.app.connection.passkeyOnlyMessage
 import org.viptv.app.theme.Palette

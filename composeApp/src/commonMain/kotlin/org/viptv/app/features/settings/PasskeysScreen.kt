@@ -25,7 +25,9 @@ import com.composables.icons.lucide.KeyRound
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.Button
+import org.viptv.app.components.Checkbox
 import org.viptv.app.components.SecureWindow
+import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.connection.AccountPasskey

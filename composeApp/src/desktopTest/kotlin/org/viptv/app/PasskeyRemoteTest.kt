@@ -61,7 +61,7 @@ class PasskeyRemoteTest {
     }
 
     @Test fun cancelledPromptNeverReachesFinish() = runBlocking {
-        val paths = mutableListOf<String>()
+        val paths = EngineRequests<String>()
         val connection = remote { request ->
             paths += request.url.encodedPath
             respond("""{"challenge_id":"c1","publicKey":{"challenge":"abc"}}""", headers = json)
