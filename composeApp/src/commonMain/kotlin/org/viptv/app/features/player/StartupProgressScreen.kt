@@ -46,6 +46,7 @@ import org.viptv.engine.wire.Card
 
 internal const val StartupArtTag = "startup-art"
 internal const val MutedArtAlpha = 0.25f
+internal const val CancelHint = "Press Back to cancel"
 private const val BackdropScrimAlpha = 0.72f
 private const val TitleLineHeight = 1.15f
 
@@ -64,6 +65,7 @@ internal fun StartupProgressScreen(
     close: (() -> Unit)? = null,
     insets: WindowInsets = WindowInsets(0),
     desktop: Boolean = false,
+    cancelHint: Boolean = false,
 ) {
     val fill by animateFloatAsState(progress.fill.coerceIn(0f, 1f),
         if (reduceMotion) snap() else tween(Motion.arrive, easing = Motion.standard), label = "startup fill")
@@ -88,7 +90,10 @@ internal fun StartupProgressScreen(
                     lineHeight = if (titleSize.isSp) (titleSize.value * TitleLineHeight).sp else titleSize,
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
-            Text(progress.status, color = Palette.tertiary, fontSize = statusSize)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy((statusSize.value / 3).dp)) {
+                Text(progress.status, color = Palette.tertiary, fontSize = statusSize)
+                if (cancelHint) Text(CancelHint, color = Palette.tertiary, fontSize = statusSize, textAlign = TextAlign.Center)
+            }
         }
         if (close != null) BackControl(close, Modifier.align(Alignment.TopStart)
             .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(24.dp), desktop = desktop)
