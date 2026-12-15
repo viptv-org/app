@@ -26,7 +26,8 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     recent: List<String> = emptyList(), recentChannels: List<LiveChannel> = emptyList(), recentWanted: () -> Unit = {}, playing: LiveChannel? = null, video: (@Composable (Modifier) -> Unit)? = null,
     resume: () -> Unit = {}, guidesWanted: (List<LiveChannel>) -> Unit = {}, pageError: String? = null,
     restore: PageRestoreState = rememberPageRestore("live"),
-    organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null) {
+    organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
+    chooseSources: ((LiveChannel) -> Unit)? = null) {
     var category by rememberLiveCategory(groupChanged != null, group, selectedSource)
     var recentOnly by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) }
@@ -127,7 +128,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                         chosen = "all"; recentOnly = false; reset()
                     }
                     else -> TvGuideGrid(visible, grid, minute, scale, playing?.id, gridFocus, chip, watch, resume, favoriteChanged,
-                        guidesWanted, more, busy, pageError, Modifier.fillMaxSize())
+                        guidesWanted, more, busy, pageError, Modifier.fillMaxSize(), chooseSources = chooseSources)
                 }
             }
         }

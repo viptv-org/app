@@ -6,20 +6,29 @@ import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.composables.icons.lucide.Bookmark
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.CloudOff
+import com.composables.icons.lucide.History
+import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.ListRemoval
 import org.viptv.app.components.ListRemovalConfirmation
 import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.PageRestore
+import org.viptv.app.components.PageState
+import org.viptv.app.components.PageStateAction
 import org.viptv.app.components.PageStateLayout
 import org.viptv.app.components.SegmentedControl
 import org.viptv.app.components.pageAnchor
@@ -53,10 +62,10 @@ internal fun TvLibraryScreen(cards: List<Card>, available: Boolean, open: (Card)
     changeQuery: (org.viptv.engine.wire.LibraryQuery) -> Unit = {}, more: (() -> Unit)? = null, busy: Boolean = false, error: String? = null,
     remove: ((Card) -> Unit)? = null, retry: () -> Unit = {}, pageError: String? = null,
     segment: MyListSegment = MyListSegment.Saved, selectSegment: (MyListSegment) -> Unit = {},
-    continueWatching: ContinueWatchingSection? = null) {
+    continueWatching: ContinueWatchingSection? = null, history: () -> Unit = {}) {
     key(segment) {
         TvLibraryBody(cards, available, open, home, lastWatched, snapshot, query, changeQuery, more, busy, error, remove, retry,
-            pageError, segment, selectSegment, continueWatching)
+            pageError, segment, selectSegment, continueWatching, history)
     }
 }
 
@@ -65,7 +74,8 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     lastWatched: Map<String, Long>, snapshot: org.viptv.engine.wire.LibrarySnapshot?,
     query: org.viptv.engine.wire.LibraryQuery, changeQuery: (org.viptv.engine.wire.LibraryQuery) -> Unit,
     more: (() -> Unit)?, busy: Boolean, error: String?, remove: ((Card) -> Unit)?, retry: () -> Unit, pageError: String?,
-    segment: MyListSegment, selectSegment: (MyListSegment) -> Unit, continueWatching: ContinueWatchingSection?) {
+    segment: MyListSegment, selectSegment: (MyListSegment) -> Unit, continueWatching: ContinueWatchingSection?,
+    history: () -> Unit) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val saved = segment == MyListSegment.Saved
     val section = continueWatching
@@ -125,17 +135,26 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
     AutomaticPage(shown.size, barBusy, moreAction) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     BoxWithConstraints(Modifier.fillMaxSize().tvTabPage(tabPage) { grid.scrollToItem(0) }) {
         val scale = maxWidth / 1920.dp
+        val hasFilters = saved && (snapshot == null || snapshot.hasFilterChips(query))
+        val belowFilters = if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) action
+            else gridFocus.takeIf { shown.isNotEmpty() }
+        val belowSegments = if (hasFilters) selectedFilter else belowFilters
+        val aboveBody = if (hasFilters) selectedFilter else segmentEntry
         CompositionLocalProvider(LocalTvScale provides scale, LocalListRemoval provides if (saved) removal else continueRemoval.offer) {
             Column(Modifier.fillMaxSize().focusGroup()
                 .padding(horizontal = 96.dp * scale).padding(top = 8.dp * scale)) {
-                SegmentedControl(MyListSegmentLabels, segmentIndex(segment), { index -> selectSegment(MyListSegment.entries[index]) },
-                    tabPage.topControls(), down = gridFocus, up = if (saved) selectedFilter else null, entry = segmentEntry)
+                Row(Modifier.fillMaxWidth().then(tabPage.topControls()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    SegmentedControl(MyListSegmentLabels, segmentIndex(segment), { index -> selectSegment(MyListSegment.entries[index]) },
+                        down = belowSegments, entry = segmentEntry)
+                    if (saved) TvLibraryHistoryRow(scale, down = belowSegments, open = history)
+                }
                 Spacer(Modifier.height(24.dp * scale))
                 if (saved) {
-                    Box(Modifier.focusGroup().focusRequester(selectedFilter)) {
-                        if (snapshot != null) LibraryFilterBar(snapshot, query, changeQuery, down = gridFocus)
-                        else LibraryControls(filter, { filter = it }, sort, { sort = it }, watchedAvailable = lastWatched.isNotEmpty(), down = gridFocus)
-                    }
+                    if (snapshot != null) LibraryFilterBar(snapshot, query, changeQuery, down = belowFilters, up = segmentEntry, entry = selectedFilter)
+                    else LibraryControls(filter, { filter = it }, sort, { sort = it }, watchedAvailable = lastWatched.isNotEmpty(),
+                        down = belowFilters, up = segmentEntry, entry = selectedFilter)
                     Spacer(Modifier.height(32.dp * scale))
                     if (busy && visible.isEmpty()) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
                     if (pageState != ListPageState.Failed) (error ?: snapshot?.reason?.let { ServerMessages.human(it, ServerMessages.LIST_REASON) })?.let {
@@ -145,17 +164,35 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                 if (!saved && (pageState == ListPageState.Failed || pageState == ListPageState.Empty)) {
                     ContinueWatchingState(pageState, section?.page?.error, { section?.retry?.invoke() },
                         { section?.home?.invoke() ?: home() }, Modifier.weight(1f), layout = PageStateLayout.Tv,
-                        scale = scale, focus = action)
+                        scale = scale, focus = action, up = segmentEntry)
                 } else if (pageState == ListPageState.Failed) {
-                    TvLibraryFailure(error ?: "", retry, scale)
+                    PageState(
+                        icon = Lucide.CloudOff,
+                        title = MY_LIST_FAILED_TITLE,
+                        message = error.orEmpty(),
+                        actions = listOf(PageStateAction("Try again", primary = true, activate = retry)),
+                        modifier = Modifier.weight(1f),
+                        layout = PageStateLayout.Tv,
+                        scale = scale,
+                        focus = action,
+                        requestFocus = false,
+                        up = aboveBody,
+                    )
                 } else if (pageState == ListPageState.Empty) {
-                    Column(Modifier.padding(top = 120.dp * scale), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-                        Text(empty.title, fontSize = (32 * scale).sp)
-                        Text(empty.message, fontSize = (24 * scale).sp, color = Palette.secondary)
-                        TvAction(Modifier.heightIn(min = 64.dp * scale), scale, primary = true,
-                            activate = { if (empty.clearFilters) changeQuery(org.viptv.app.connection.defaultLibraryQuery().copy(source = query.source)) else home() },
-                            contentPadding = PaddingValues(horizontal = 28.dp * scale)) { Text(if (empty.clearFilters) "Clear filters" else "Browse Home", color = it, fontSize = (24 * scale).sp) }
-                    }
+                    PageState(
+                        icon = Lucide.Bookmark,
+                        title = empty.title,
+                        message = empty.message,
+                        actions = listOf(PageStateAction(if (empty.clearFilters) "Clear filters" else "Browse Home", primary = true) {
+                            if (empty.clearFilters) changeQuery(org.viptv.app.connection.defaultLibraryQuery().copy(source = query.source)) else home()
+                        }),
+                        modifier = Modifier.weight(1f),
+                        layout = PageStateLayout.Tv,
+                        scale = scale,
+                        focus = action,
+                        requestFocus = false,
+                        up = aboveBody,
+                    )
                 } else {
                     LazyVerticalGrid(GridCells.Fixed(columns), (if (saved) Modifier.width(1720.dp * scale) else Modifier.fillMaxWidth())
                         .weight(1f).focusGroup(),
@@ -169,7 +206,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                                 .then(if (index == 0) Modifier.focusRequester(gridFocus) else Modifier)
                                 .pageAnchor(restore, key, index, target = anchored == index)
                                 .focusProperties {
-                                    if (index < LIBRARY_COLUMNS) up = segmentEntry
+                                    if (index < LIBRARY_COLUMNS) up = aboveBody
                                     if (index % LIBRARY_COLUMNS == LIBRARY_COLUMNS - 1) { if (rtl) left = FocusRequester.Cancel else right = FocusRequester.Cancel }
                                 }, { lastFocused = it }, { restore.mark(key, index); open(it) }, focusedCaptions = true)
                         } else {
@@ -207,13 +244,26 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
 }
 
 @Composable
-private fun TvLibraryFailure(reason: String, retry: () -> Unit, scale: Float) {
-    Column(Modifier.padding(top = 120.dp * scale), verticalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-        Text(MY_LIST_FAILED_TITLE, fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold)
-        Text(reason, color = Palette.secondary, fontSize = (24 * scale).sp)
-        TvAction(Modifier.heightIn(min = 64.dp * scale).width(280.dp * scale), scale, primary = true, activate = retry,
-            contentPadding = PaddingValues(horizontal = 24.dp * scale)) {
-            Text("Try again", color = it, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
+private fun TvLibraryHistoryRow(scale: Float, down: FocusRequester?, open: () -> Unit) {
+    TvAction(
+        Modifier.heightIn(min = 56.dp * scale)
+            .then(if (down != null) Modifier.focusProperties { this.down = down } else Modifier),
+        scale,
+        activate = open,
+        background = Palette.surface,
+        cornerRadius = 16.dp * scale,
+        contentPadding = PaddingValues(horizontal = 20.dp * scale, vertical = 10.dp * scale),
+    ) { ink ->
+        val secondary = if (ink == Palette.background) Color(0xFF4A4945) else Palette.secondary
+        Icon(Lucide.History, null, Modifier.size(24.dp * scale), tint = ink)
+        Spacer(Modifier.width(12.dp * scale))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
+            Text("History", color = ink, fontSize = (22 * scale).sp, lineHeight = (26 * scale).sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            Text("Everything you've played", color = secondary, fontSize = (18 * scale).sp,
+                lineHeight = (22 * scale).sp, maxLines = 1, softWrap = false)
         }
+        Spacer(Modifier.width(12.dp * scale))
+        Icon(Lucide.ChevronRight, null, Modifier.size(22.dp * scale), tint = secondary)
     }
 }
