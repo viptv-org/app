@@ -1,15 +1,11 @@
 package org.viptv.app
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
@@ -18,8 +14,6 @@ import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceProviderChoice
 import org.viptv.app.features.settings.RECOMMENDED_PROVIDER_IDS
 import org.viptv.app.features.settings.TvSourceIntegrationPage
-import org.viptv.app.theme.Palette
-import org.viptv.app.theme.ViptvTheme
 import org.junit.Rule
 import kotlin.test.*
 
@@ -42,10 +36,11 @@ class TvProviderPickerUiTest {
 
     @Test fun tvProviderPickerLabelsCategoriesDefaultsToRecommendedAndPersistsToggles() {
         var saved: JsonObject? = null
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                TvSourceIntegrationPage(schema, false, null, {}, { saved = it }, 1f, "Parent")
-            } }
+        val surface = Surfaces.tv
+        val scene = surface.scene(deterministicImages) {
+            surface.Themed {
+                TvSourceIntegrationPage(schema, false, null, {}, { saved = it }, surface.widthDp / 1920f, "Parent")
+            }
         }
         try {
             frames(scene)
