@@ -137,7 +137,11 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         replay = controller::replayPlayback,
         backToDetails = { controller.openDetailsFromPlayer(focusRelated = false) },
         moreLikeThis = if (hasRelated) ({ controller.openDetailsFromPlayer(focusRelated = true) }) else null,
-        nextEpisodeLoading = state.nextEpisodeLoading)
+        nextEpisodeLoading = state.nextEpisodeLoading,
+        sourcesOpen = state.playerSources, closeSources = controller::closePlayerSources,
+        sourcePicker = { PlayerSourcePicker(state, television, tablet = phone, browser = browser,
+            choose = controller::pickPlayerSource, close = controller::closePlayerSources, retry = controller::retryPlayerSources,
+            manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) })
 }
 
 internal fun SourceCandidate.failureName(): String {
