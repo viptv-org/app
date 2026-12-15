@@ -38,6 +38,7 @@ class LocalEngineTest {
         val directory = Files.createTempDirectory("viptv-addon-test")
         try {
             LocalEngine(directory.resolve("local.sqlite").toString(), MemorySecrets()).use { engine ->
+                engine.clearSeededAddons()
                 engine.installAddon("default", "https://example.com/manifest.json", """{"id":"test","name":"Movies","version":"1","resources":["catalog","meta"],"catalogs":[{"id":"top","type":"movie","name":"Popular"}]}""")
                 val plan = Json.parseToJsonElement(engine.planHome("default")).jsonObject
                 val request = plan.getValue("requests").jsonArray.single().jsonObject
@@ -57,7 +58,8 @@ class LocalEngineTest {
         try {
             LocalEngine(path,MemorySecrets()).use { engine ->
                 engine.createProfile("second","Second")
-                engine.recordProgress("default",0uL,card,30_000uL,100_000uL)
+                val rev = Json.decodeFromString<ProfileConfiguration>(engine.profile("default")).scope.revision.toULong()
+                engine.recordProgress("default",rev,card,30_000uL,100_000uL)
                 val home=Json.parseToJsonElement(engine.home("default")).jsonObject
                 assertEquals("Continue Watching",home.getValue("rows").jsonArray.single().jsonObject.getValue("title").jsonPrimitive.content)
                 assertEquals("2m left",home.getValue("rows").jsonArray.single().jsonObject.getValue("cards").jsonArray.single().jsonObject.getValue("subtitle").jsonPrimitive.content)
@@ -65,7 +67,8 @@ class LocalEngineTest {
             }
             LocalEngine(path,MemorySecrets()).use { engine ->
                 assertEquals(1,Json.parseToJsonElement(engine.history("default")).jsonArray.size)
-                engine.recordProgress("default",0uL,card,97_000uL,100_000uL)
+                val rev = Json.decodeFromString<ProfileConfiguration>(engine.profile("default")).scope.revision.toULong()
+                engine.recordProgress("default",rev,card,97_000uL,100_000uL)
                 assertEquals(0,Json.parseToJsonElement(engine.home("default")).jsonObject.getValue("rows").jsonArray.size)
             }
         } finally { directory.toFile().deleteRecursively() }

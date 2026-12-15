@@ -34,6 +34,8 @@ import org.viptv.app.components.TvAction
 import org.viptv.app.components.TitleLogo
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.PendingActionSpinner
+import org.viptv.app.components.hasTvMediaMetadata
+import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.features.home.CHOOSE_SOURCE_LABEL
 import org.viptv.app.features.sources.BEST_MATCH_MARKER
 import org.viptv.app.resources.Res
@@ -83,16 +85,25 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                     fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        Spacer(Modifier.height((if (series) 26 else 22).dp * scale))
-        TvDetailMetadata(card, scale)
-        Spacer(Modifier.height(20.dp * scale))
-        Box(Modifier.width(800.dp * scale).heightIn(min = 113.dp * scale)) {
-            card.description.providerText()?.let { Text(it, Modifier.allowsTruncation("TV title synopsis clamped to three lines"),
-                fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, color = Palette.body,
-                maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        val hasMetadata = card.hasTvMediaMetadata(includeRating = LocalShowRatings.current)
+        val description = card.description.providerText()
+        val hasStarring = card.heroStarring() != null
+        if (hasMetadata) {
+            Spacer(Modifier.height((if (series) 26 else 22).dp * scale))
+            TvDetailMetadata(card, scale)
         }
-        Spacer(Modifier.height(13.dp * scale))
-        HeroStarring(card, (22 * scale).sp, (30 * scale).sp, Modifier.width(800.dp * scale))
+        if (description != null) {
+            Spacer(Modifier.height(20.dp * scale))
+            Box(Modifier.width(800.dp * scale)) {
+                Text(description, Modifier.allowsTruncation("TV title synopsis clamped to three lines"),
+                    fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, color = Palette.body,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (hasStarring) {
+            Spacer(Modifier.height(13.dp * scale))
+            HeroStarring(card, (22 * scale).sp, (30 * scale).sp, Modifier.width(800.dp * scale))
+        }
         Spacer(Modifier.height(32.dp * scale))
         FlowRow(
             Modifier.padding(end = 96.dp * scale),
@@ -101,7 +112,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             TvAction(Modifier.widthIn(min = (if (extras.resume != null) 420 else 260).dp * scale).width(IntrinsicSize.Max).heightIn(min = 72.dp * scale)
-                .then(if (hold != null) Modifier.tvHold(onHold = hold) else Modifier)
+                .then(if (!actions.directPlay && hold != null) Modifier.tvHold(onHold = hold) else Modifier)
                 .focusProperties { if (down != null) this.down = down; left = FocusRequester.Cancel },
                 scale = scale, primary = true, ring = false, requester = first, activate = play,
                 contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start) { tint ->
@@ -128,7 +139,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
                     }
                 }
             }
-            if (chooseSource != null) {
+            if (!actions.directPlay && chooseSource != null) {
                 TvAction(
                     Modifier.heightIn(min = 72.dp * scale).semantics { contentDescription = CHOOSE_SOURCE_LABEL },
                     scale = scale,

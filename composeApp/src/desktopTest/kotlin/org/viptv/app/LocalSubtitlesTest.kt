@@ -38,7 +38,7 @@ class LocalSubtitlesTest {
             request.responseBody.use { it.write(body) }
         }
         server.start()
-        val connection = NativeLocalConnection(directory.resolve("qa.sqlite").toString(), Secrets(), platformClient())
+        val connection = NativeLocalConnection(directory.resolve("qa.sqlite").toString(), Secrets(), platformClient()).clearSeededAddons()
         try {
             val addon = connection.installAddon("default", "$origin/manifest.json").single()
             val card = Card(identity = MediaIdentity("tt123", "movie", emptyList()), provider_id = addon.id, title = "Fixture", badges = emptyList())

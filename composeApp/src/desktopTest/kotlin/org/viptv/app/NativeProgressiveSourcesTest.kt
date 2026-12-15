@@ -39,7 +39,7 @@ class NativeProgressiveSourcesTest {
             override fun put(key: String, value: String) { values[key] = value }
             override fun remove(key: String) { values.remove(key) }
         }
-        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client)
+        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client).clearSeededAddons()
         val providers = listOf("fast.example", "late.example").map { host ->
             val installed = local.engine.installAddon("default", "https://$host/manifest.json",
                 """{"id":"$host","name":"$host","version":"1","resources":["stream"],"types":["movie"]}""")

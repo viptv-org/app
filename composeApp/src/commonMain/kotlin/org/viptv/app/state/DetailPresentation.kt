@@ -19,6 +19,7 @@ internal fun Card.mergePresentation(painted: Card): Card = copy(
     logo = painted.logo ?: logo,
     metadata = bestMetadata(metadata, painted.metadata),
     badges = (painted.badges + badges).distinct(),
+    direct_play = direct_play || painted.direct_play,
 )
 
 private fun keepFirst(painted: String?, incoming: String?): String? =

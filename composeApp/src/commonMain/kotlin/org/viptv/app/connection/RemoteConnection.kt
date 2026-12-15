@@ -313,9 +313,13 @@ open class RemoteConnection(
         require(limit in 1..128)
         val parameters = mutableListOf<String>()
         if (offset != 0 || limit != 24) parameters += "offset=$offset&limit=$limit"
-        if (provider == "simkl" || provider == "stremio") parameters += "provider_id=$provider"
+        if (provider == "simkl" || provider == "stremio" || provider == "iptv") parameters += "provider_id=$provider"
         else provider?.removePrefix("addon:")?.takeIf { provider.startsWith("addon:") }?.toLongOrNull()?.takeIf { it > 0 }?.let {
             parameters += "provider_id=stremio&addon_id=$it"
+        } ?: provider?.removePrefix("iptv:")?.takeIf { provider.startsWith("iptv:") }?.let { raw ->
+            raw.toLongOrNull()?.takeIf { it > 0 && it.toString() == raw }?.let {
+                parameters += "provider_id=iptv"
+            }
         }
         expected?.metadata_origin?.let { origin ->
             parameters += "metadata_origin=${Json.encodeToString(origin).encodeURLParameter()}"

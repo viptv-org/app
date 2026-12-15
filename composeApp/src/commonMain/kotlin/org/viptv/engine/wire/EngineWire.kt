@@ -62,6 +62,7 @@ data class Card(
     val released_at_millis: Long? = null,
     val released_at_date: String? = null,
     val metadata_origin: MetadataOrigin? = null,
+    val direct_play: Boolean = false,
 )
 
 @Serializable

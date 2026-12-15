@@ -109,7 +109,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
                 item(key = "hero") {
                     val item = heroItem ?: value.item
                     if (phone) PhoneDetailHero(item, sources, save, saved, heroEpisode, sourcePreview = sourcePreview, chooseSource = chooseSource,
-                        playFromStart = playFromStart, downloadEpisodes = value.episodes, downloadSeason = selected?.number)
+                        playFromStart = playFromStart, downloadEpisodes = value.episodes, downloadSeason = selected?.number, busy = busy)
                     else Box(Modifier.padding(bottom = 20.dp)) {
                         DesktopDetailHero(item, sources, save, saved, playFromStart, chooseSource = chooseSource,
                             sourcePreview = sourcePreview, resumeEpisode = heroEpisode, downloadEpisodes = value.episodes, downloadSeason = selected?.number)
@@ -143,10 +143,14 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
                                     }
                                 }
                             }
+                            val openEpisode: (Card) -> Unit = { episode ->
+                                if (episode.direct_play || value.item.direct_play) sources(episode.copy(direct_play = true))
+                                else chooseSource(episode)
+                            }
                             if (phone) itemsIndexed(season.episodes, key = { _, episode -> episodeKey(episode) }) { index, episode ->
-                                DetailEpisodeCard(resume.shown(episode), true, { chooseSource(episode) }, Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(index, entrance.animate).graphicsLayer { alpha = reveal.value }, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
+                                DetailEpisodeCard(resume.shown(episode), true, { openEpisode(episode) }, Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(index, entrance.animate).graphicsLayer { alpha = reveal.value }, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
                             } else itemsIndexed(season.episodes, key = { _, episode -> episodeKey(episode) }) { index, episode ->
-                                DesktopEpisodeRow(resume.shown(episode), { chooseSource(episode) }, modifier = Modifier.padding(if (desktop) PaddingValues(start = 40.dp, end = 40.dp) else PaddingValues(horizontal = gutter)).listItemEntrance(index, entrance.animate).graphicsLayer { alpha = reveal.value }, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
+                                DesktopEpisodeRow(resume.shown(episode), { openEpisode(episode) }, modifier = Modifier.padding(if (desktop) PaddingValues(start = 40.dp, end = 40.dp) else PaddingValues(horizontal = gutter)).listItemEntrance(index, entrance.animate).graphicsLayer { alpha = reveal.value }, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
                             }
                         }
                         if (value.recommendations.isNotEmpty() && (!desktop && section == DetailSection.Related || desktop)) item(key = "related") {
@@ -219,6 +223,13 @@ private fun DetailUnavailable(error: String?, back: () -> Unit, retry: (() -> Un
 @Composable
 private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<Card>, previewSources: ((Card) -> Unit)?, cancelSourcesPreview: (() -> Unit)?) {
     val previewCard = remember(detail, continuing) { detail?.let { detailResume(it, continuing).heroEpisode(it) ?: it.item } } ?: return
+    if (detail?.item?.direct_play == true || previewCard.direct_play) {
+        DisposableEffect(previewCard.identity, previewCard.provider_id) {
+            cancelSourcesPreview?.invoke()
+            onDispose {}
+        }
+        return
+    }
     DisposableEffect(previewCard.identity, previewCard.provider_id, detail?.episodes?.isNotEmpty()) {
         previewSources?.invoke(previewCard)
         onDispose {}

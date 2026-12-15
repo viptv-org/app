@@ -36,7 +36,7 @@ class NativeAddonCommitTest {
                 if (failInventory) throw LocalFailure("Installed, but inventory could not refresh.")
                 return super.addons()
             }
-        }
+        }.also { it.clearSeededAddons() }
         val controller = ApplicationController(this); controller.local = native
         controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default")
         val results = mutableListOf<Boolean>()

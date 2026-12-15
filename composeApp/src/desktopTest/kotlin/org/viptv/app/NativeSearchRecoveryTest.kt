@@ -36,7 +36,7 @@ class NativeSearchRecoveryTest {
                 respond("private upstream body", HttpStatusCode.ServiceUnavailable)
             else respond("""{"metas":[{"id":"opaque","type":"movie","name":"Native result"}]}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
         }) { configureTransport() }
-        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), vault, client)
+        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), vault, client).clearSeededAddons()
         init {
             for ((host, name) in listOf("partial.example" to "Mixed provider", "broken.example" to "Offline provider")) {
                 local.engine.installAddon("default", "https://$host/manifest.json",
