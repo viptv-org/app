@@ -156,6 +156,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var restorePanel by remember(playbackKey) { mutableStateOf<PhonePlaybackPanel?>(null) }
     var ended by remember(playbackKey) { mutableStateOf(false) }
     val upNext = remember(playbackKey) { UpNextDismissal() }
+    var upNextOpenings by remember(playbackKey) { mutableIntStateOf(0) }
     var progressed by remember(playbackKey) { mutableStateOf(preview != null) }
     val episodesFocus = remember { FocusRequester() }; val nextFocus = remember { FocusRequester() }
     val episodes = if (input?.live != true) phonePlaybackEpisodes(title, tvExtras.episodes) else emptyList()
@@ -216,8 +217,34 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     LaunchedEffect(upNextDue, next, playEpisode != null, phonePanel, stopped) {
         if (upNextDue && seriesEpisode && next != null && playEpisode != null && phonePanel == null && !stopped) {
             showTracks = false; locked = false
-            nextChoice = next; phonePanel = PhonePlaybackPanel.Next
+            nextChoice = next; phonePanel = PhonePlaybackPanel.Next; upNextOpenings++
         }
+    }
+    val autoplay = nextEpisodeAutoplays(autoplayNext, title, input?.live == true)
+    val askStillWatching = rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey to upNextOpenings)
+    // The countdown's last tick can land in the frame that closes the panel: only an open panel plays.
+    fun playUpNext(candidate: Card) {
+        if (phonePanel == PhonePlaybackPanel.Next && latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey) &&
+            latestNext?.let(::cardLookupKey) == cardLookupKey(candidate)) {
+            upNext.dismiss(ended = true); phonePanel = null; latestNext?.let { latestPlayEpisode?.invoke(it) }
+        }
+    }
+    val upNextCountdown = rememberNextEpisodeCountdown(phonePanel == PhonePlaybackPanel.Next && autoplay && !askStillWatching, ended, upNextOpenings) {
+        nextChoice?.let { candidate -> stillWatching?.autoAdvanced(candidate); playUpNext(candidate) }
+    }
+    val latestUpNextCountdown by rememberUpdatedState(upNextCountdown)
+    val latestEnded by rememberUpdatedState(ended)
+    var wasPaused by remember { mutableStateOf(paused) }
+    LaunchedEffect(paused) {
+        if (paused && !wasPaused && !latestEnded) latestUpNextCountdown.cancel()
+        wasPaused = paused
+    }
+    val latestPlayNext by rememberUpdatedState(playNext)
+    val offersNext = seriesEpisode && nextEnabled
+    DisposableEffect(offersNext) {
+        val offer = { latestPlayNext() }
+        if (offersNext) PictureInPictureWindow.offerNext(offer)
+        onDispose { PictureInPictureWindow.withdrawNext(offer) }
     }
     LaunchedEffect(paused) { if (paused) visible = true }
     fun revealControls() { interaction++; visible = true }
@@ -657,19 +684,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         latestEpisodes.find { cardLookupKey(it) == cardLookupKey(selected) }?.let { phonePanel = null; latestPlayEpisode?.invoke(it) }
                     }
                 }, ::dismissPanel, controlInsets)
-                // The countdown's last tick can land in the frame that closes the panel: only an open panel plays.
                 if (phonePanel == PhonePlaybackPanel.Next) nextChoice?.let { candidate ->
-                    val playCandidate = {
-                        if (phonePanel == PhonePlaybackPanel.Next && latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey) &&
-                            latestNext?.let(::cardLookupKey) == cardLookupKey(candidate)) {
-                            upNext.dismiss(ended = true); phonePanel = null; latestNext?.let { latestPlayEpisode?.invoke(it) }
-                        }
-                    }
-                    val autoplay = nextEpisodeAutoplays(autoplayNext, title, input?.live == true)
-                    if (rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey))
-                        StillWatchingPrompt(show, candidate, playCandidate, latestClose, controlInsets)
-                    else PhoneNextEpisode(candidate, playCandidate, ::dismissPanel, controlInsets, autoplay, ended, reduceMotion,
-                        autoAdvanced = { stillWatching?.autoAdvanced(candidate) })
+                    if (askStillWatching) StillWatchingPrompt(show, candidate, { playUpNext(candidate) }, latestClose, controlInsets)
+                    else PhoneNextEpisode(candidate, { playUpNext(candidate) }, ::dismissPanel, controlInsets, upNextCountdown, reduceMotion)
                 }
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {
