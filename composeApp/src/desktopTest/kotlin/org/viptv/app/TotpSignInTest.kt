@@ -183,7 +183,7 @@ class TotpSignInTest {
             assertEquals("member", controller.pendingCodeUsername)
             assertNull(controller.username)
 
-            withTimeout(5_000) { while (controller.isBusy()) delay(5) }
+            awaitState(what = "the controller to go idle") { !controller.isBusy() }
             val wrong = CompletableDeferred<SignInCodeFailure?>()
             controller.verifyCode("000000") { wrong.complete(it) }
             assertEquals(CODE_INCORRECT, withTimeout(5_000) { wrong.await() }?.message)
@@ -191,7 +191,7 @@ class TotpSignInTest {
             assertEquals(1, server.codeBodies.size, "a wrong code is sent once, never retried after a refresh")
 
             server.codeReply = """{"csrf_token":"c"}""" to HttpStatusCode.OK
-            withTimeout(5_000) { while (controller.isBusy()) delay(5) }
+            awaitState(what = "the controller to go idle") { !controller.isBusy() }
             val right = CompletableDeferred<SignInCodeFailure?>()
             controller.verifyCode("123456") { right.complete(it) }
             assertNull(withTimeout(5_000) { right.await() })

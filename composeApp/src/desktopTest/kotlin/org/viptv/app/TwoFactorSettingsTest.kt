@@ -64,7 +64,7 @@ class TwoFactorSettingsTest {
     }) { configureTransport() }, browserMode = true)
 
     private suspend fun until(message: String, condition: () -> Boolean) {
-        withTimeoutOrNull(5_000) { while (!condition()) delay(10) } ?: fail("timed out waiting for $message")
+        awaitState(what = message, condition = condition)
     }
 
     private class Harness(val state: TwoFactorState, val confirmations: AccountConfirmations, val connection: RemoteConnection,
