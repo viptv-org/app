@@ -56,6 +56,15 @@ suspend fun awaitState(timeout: Duration = WAIT_TIMEOUT, what: String = "the exp
     withTimeoutOrNull(timeout) { while (!condition()) delay(5) } ?: fail("$what did not happen within $timeout")
 }
 
+suspend fun assertHolds(duration: Duration, what: String, condition: () -> Boolean) {
+    val end = TimeSource.Monotonic.markNow() + duration
+    while (!end.hasPassedNow()) {
+        if (!condition()) fail("$what stopped holding within $duration")
+        delay(5)
+    }
+    if (!condition()) fail("$what stopped holding within $duration")
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 fun ImageComposeScene.renderSettlingFrame(timeNanos: Long, index: Int, count: Int) {
     // An input handler can write state before the scene reports an invalidation.

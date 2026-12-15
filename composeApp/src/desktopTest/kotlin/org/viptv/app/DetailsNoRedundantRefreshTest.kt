@@ -261,6 +261,7 @@ class DetailsNoRedundantRefreshTest {
             controller.previewDetailSources(series)
             controller.previewDetailSources(episode(1, 1, progress = 0.25))
             awaitState(what = "the source preview going idle") { controller.sourcePreviewSession?.job?.isActive != true }
+            assertHolds(600.milliseconds, "a single source discovery") { harness.discovered.size == 1 }
 
             val after = controller.state.value.detailSourcePreview
             assertNotNull(after)
@@ -296,6 +297,7 @@ class DetailsNoRedundantRefreshTest {
             controller.previewDetailSources(episode(1, 2, progress = 0.35))
             awaitState(what = "the Episode 2 preview settling") {
                 controller.sourcePreviewSession?.job?.isActive != true && controller.state.value.detailSourcePreview?.settled == true }
+            assertHolds(600.milliseconds, "two source discoveries") { harness.discovered.size == 2 }
 
             val preview = controller.state.value.detailSourcePreview
             assertNotNull(preview)
