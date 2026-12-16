@@ -2,9 +2,13 @@ package org.viptv.app.images
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.Painter
 import coil3.Bitmap
 import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
+import coil3.compose.asPainter
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.transformations
 import coil3.size.Precision
@@ -19,8 +23,38 @@ internal expect fun trimLogoBitmap(input: Bitmap): Bitmap
 internal const val LOGO_MAX_WIDTH = 1024
 internal const val LOGO_MAX_HEIGHT = 384
 
-internal fun logoRequest(context: PlatformContext, url: String?, priority: ImagePriority = ImagePriority.Hero): ImageRequest =
-    ImageRequest.Builder(context).data(url).size(LOGO_MAX_WIDTH, LOGO_MAX_HEIGHT).precision(Precision.INEXACT).transformations(TrimLogo).priority(priority).build()
+internal fun logoMemoryCacheKey(
+    url: String,
+    width: Int = LOGO_MAX_WIDTH,
+    height: Int = LOGO_MAX_HEIGHT,
+): MemoryCache.Key = MemoryCache.Key("viptv-logo:$url:${width}x${height}:${TrimLogo.cacheKey}")
+
+internal fun logoRequest(
+    context: PlatformContext,
+    url: String?,
+    priority: ImagePriority = ImagePriority.Hero,
+    width: Int = LOGO_MAX_WIDTH,
+    height: Int = LOGO_MAX_HEIGHT,
+): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(url)
+        .size(width, height)
+        .precision(Precision.INEXACT)
+        .transformations(TrimLogo)
+        .priority(priority)
+        .apply { url?.takeIf { it.isNotBlank() }?.let { memoryCacheKey(logoMemoryCacheKey(it, width, height)) } }
+        .build()
+
+internal fun cachedLogoPainter(
+    context: PlatformContext,
+    url: String?,
+    width: Int = LOGO_MAX_WIDTH,
+    height: Int = LOGO_MAX_HEIGHT,
+): Painter? {
+    val clean = url?.takeIf { it.isNotBlank() } ?: return null
+    val cached = SingletonImageLoader.get(context).memoryCache?.get(logoMemoryCacheKey(clean, width, height)) ?: return null
+    return cached.image.asPainter(context)
+}
 
 @Composable
 internal fun rememberLogoRequest(url: String?, priority: ImagePriority = ImagePriority.Hero): ImageRequest {

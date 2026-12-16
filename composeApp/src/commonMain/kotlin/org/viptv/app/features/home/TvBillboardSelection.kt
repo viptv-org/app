@@ -46,7 +46,7 @@ internal fun rememberTvBillboardSelection(
                     (if (portraitNow) card.poster else card.landscape ?: card.poster)?.let {
                         ImageRequest.Builder(context).data(it).size(if (portraitNow) 280 else 1160, if (portraitNow) 420 else 620).build()
                     },
-                    card.logo?.let { org.viptv.app.images.logoRequest(context, it).newBuilder().size(420, 120).build() },
+                    card.logo?.let { org.viptv.app.images.logoRequest(context, it, width = 420, height = 120) },
                     if (portraitNow) softArtwork(card)?.let { ImageRequest.Builder(context).data(it).size(480, 155).build() } else null,
                 ).map { request -> async { SingletonImageLoader.get(context).execute(request) } }.awaitAll()
             }
