@@ -33,7 +33,13 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     pausedAfterOpen: Boolean = false, choice: SourceChoice = SourceChoice.None, retryFullCapacity: Boolean = false, localCopy: String? = null) {
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
-    updateState { next -> next.copy(playingSource = source, openingSource = source, playbackFailure = null, openFailure = null, playbackEnded = false) }
+    updateState { next ->
+        val screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player
+        next.copy(
+            screen = screen, playingSource = source, openingSource = source, openingStage = null,
+            playbackFailure = null, openFailure = null, playbackEnded = false, navForward = emptyList(),
+        )
+    }
     run {
         try {
             if (retryFullCapacity) retryingFullCapacity { openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice) }
@@ -344,24 +350,35 @@ internal fun ApplicationController.cancelPlaybackStall() {
 
 fun ApplicationController.closePlayer() {
     val returnTo = mutable.value.playerExit()
+    val live = mutable.value.playback?.live == true
     cancelDownloadGrace()
+    cancelSourceDetail()
     playingDetailJob?.cancel(); playingDetailJob = null
     sourcePreviewSession?.adopted = false
     cancelSeekReopen()
     cancelLiveRecovery()
     stopPlayerSources()
+    generation++
     job?.cancel()
     playbackSegmentsJob?.cancel()
     startDeadlineJob?.cancel(); startDeadlineJob = null
     clearBestMatchSession()
     playerIdle.closed()
-    val live = mutable.value.playback?.live == true
     liveSurf.stop()
     saveLeavingProgress()
     releasePlaybackSession()
     declaredFailure = null
-    updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, playerSources = false, error = null, playbackFailure = null, openFailure = null, playbackEnded = false, busy = false, openingSource = null, pendingAction = null) }
-    lastProgress=null
+    updateState { next ->
+        next.copy(
+            playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, playerSources = false,
+            error = null, playbackFailure = null, openFailure = null, playbackEnded = false, busy = false,
+            findingSources = false, openingSource = null, openingStage = null, playTapTitle = null,
+            detailFailure = null, detail = if (next.detailShell && returnTo != Screen.Details) null else next.detail,
+            detailShell = if (returnTo != Screen.Details) false else next.detailShell,
+            sourcesStartOver = false, pendingAction = null,
+        )
+    }
+    lastProgress = null
     afterPlayback(live)
     if (returnTo == Screen.Sources && mutable.value.pickerDownload != null && !sourcesDiscoveryComplete) retrySources()
 }

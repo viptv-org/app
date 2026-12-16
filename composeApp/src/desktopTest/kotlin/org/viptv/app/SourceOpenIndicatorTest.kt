@@ -78,18 +78,23 @@ class SourceOpenIndicatorTest {
             val selected = controller.state.value
             assertEquals(source, selected.playingSource, "the tapped source is acknowledged immediately")
             assertEquals(source, selected.openingSource, "and carries an opening state")
-            assertTrue(selected.busy, "the selector is busy while the source opens")
-            assertEquals(Screen.Sources, selected.screen, "the selector stays up during the open")
+            assertTrue(selected.busy, "the open is in flight")
+            assertEquals(Screen.Player, selected.screen, "picking a source opens the player immediately")
+            assertEquals(StartupStage.Opening, selected.startup?.stage, "showing opening progress on frame 1")
+            assertNull(selected.playback)
 
             host.gate.complete(Unit)
-            until("the player") { controller.state.value.screen == Screen.Player }
+            until("playback") { controller.state.value.playback != null }
             val playing = controller.state.value
+            assertEquals(Screen.Player, playing.screen)
             assertEquals(source, playing.openingSource, "the opening state holds through player startup")
+            assertEquals(StartupStage.Buffering, playing.startup?.stage)
             assertNotNull(playing.playback)
             assertFalse(playing.busy)
 
             controller.observePlaybackFor(playing.playback, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
             assertNull(controller.state.value.openingSource, "the first frame clears the opening state")
+            assertNull(controller.state.value.startup, "the first frame clears the startup screen")
             assertEquals(1, host.opens.get())
         } finally { host.close(controller) }
     }
@@ -101,7 +106,7 @@ class SourceOpenIndicatorTest {
             controller.playSource(source)
             controller.playSource(source)
             host.gate.complete(Unit)
-            until("the player") { controller.state.value.screen == Screen.Player }
+            until("the player") { controller.state.value.screen == Screen.Player && controller.state.value.playback != null }
             assertEquals(1, host.opens.get(), "a duplicate tap does not start a competing open")
             assertEquals(source, controller.state.value.playingSource)
         } finally { host.close(controller) }
@@ -112,11 +117,14 @@ class SourceOpenIndicatorTest {
         val controller = host.controller(this)
         try {
             controller.playSource(source)
+            assertEquals(Screen.Player, controller.state.value.screen)
             assertEquals(source.id, controller.state.value.pendingAction)
             controller.cancelPendingAction()
             val state = controller.state.value
+            assertEquals(Screen.Sources, state.screen)
             assertNull(state.pendingAction)
             assertNull(state.openingSource)
+            assertNull(state.startup)
             assertFalse(state.busy)
             host.gate.complete(Unit)
             delay(50)
@@ -130,10 +138,13 @@ class SourceOpenIndicatorTest {
         val controller = host.controller(this)
         try {
             controller.playSource(source)
+            assertEquals(Screen.Player, controller.state.value.screen)
             assertEquals(source, controller.state.value.openingSource)
-            controller.backSources()
+            controller.closePlayer()
             val state = controller.state.value
-            assertNull(state.openingSource, "leaving the selector clears the opening state")
+            assertEquals(Screen.Sources, state.screen, "Back during startup returns to the source list")
+            assertNull(state.openingSource, "cancelling startup clears the opening state")
+            assertNull(state.startup)
             assertFalse(state.busy)
             assertNull(state.playback)
 
@@ -155,9 +166,13 @@ class SourceOpenIndicatorTest {
             until("the failure") { controller.state.value.openFailure != null }
             val state = controller.state.value
             assertNull(state.openingSource, "a failure clears the opening state")
-            assertFalse(state.busy, "and re-enables the source rows")
-            assertEquals(Screen.Sources, state.screen)
+            assertNull(state.startup, "and clears the startup screen")
+            assertFalse(state.busy)
+            assertEquals(Screen.Player, state.screen, "the failure page stays on the player")
+            assertNotNull(state.playbackFailure)
             assertNull(state.playback)
+            controller.closePlayer()
+            assertEquals(Screen.Sources, controller.state.value.screen, "Back from the failure page returns to the source list")
         } finally { host.close(controller) }
     }
 }

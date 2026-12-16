@@ -13,7 +13,8 @@ internal fun ApplicationState.flowOrigin(): Screen =
 
 internal fun ApplicationState.playerExit(): Screen = when {
     playerReturn == Screen.Sources && sourceTitle != null -> Screen.Sources
-    playingTitleDetails() -> Screen.Details
+    playback != null && playingTitleDetails() -> Screen.Details
+    playerReturn == Screen.Details && detail != null -> Screen.Details
     playerReturn == Screen.Sources -> pickerExit()
     playerReturn in PLAYBACK_FLOW_SCREENS -> detailReturnScreen
     else -> playerReturn
@@ -46,6 +47,7 @@ internal fun ApplicationState.keepingPlaybackReturns(before: ApplicationState): 
 internal fun ApplicationController.loadPlayingDetail(card: Card) {
     val state = mutable.value
     if (state.playback?.live == true || state.detail?.takeIf { !state.detailShell }?.ownsCard(card) == true) return
+    if (sourceDetailJob?.isActive == true) return
     val profile = state.selectedProfile ?: return
     val remote = connection?.takeIf { !serverOffline() }
     val device = local

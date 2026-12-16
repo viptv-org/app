@@ -71,7 +71,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val isLive = state.live || rendering?.live == true || liveReconnecting || liveSurf?.playing != null ||
         (title?.isLiveCard() == true && state.duration == null)
     val reconnectLabel = liveReconnectingLabel(liveSurf?.view?.shown?.name ?: title?.title)
-    val opening = !reconnecting && startup != null && (rendering == null || state.buffering && !state.hasPresented)
+    val opening = !reconnecting && startup != null && (rendering == null || !state.hasPresented)
     val canHaveNext = title == null || title.identity.episode != null
     val hasNextEpisode = canHaveNext && extras.nextEpisode != null && playEpisode != null
     val showEnded = !stopped && !reconnecting && !opening && !isLive && state.ended && !state.showNext && !hasNextEpisode && !nextEpisodeLoading

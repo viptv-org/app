@@ -76,12 +76,12 @@ class SourceOpenFailureTest {
         return state
     }
 
-    private fun assertVisibleFailure(state: ApplicationState, message: String) {
-        assertEquals(Screen.Sources, state.screen, "the picker stays on screen")
+    private fun assertVisibleFailure(state: ApplicationState, message: String, expectedScreen: Screen = Screen.Player) {
+        assertEquals(expectedScreen, state.screen)
         assertEquals(OpenFailure("a", message), state.openFailure)
         assertNull(state.playback)
         assertNull(state.openingSource, "the opening status ends in the same step")
-        assertNull(state.error, "the failure is the picker's card, not a generic error line")
+        assertNull(state.error, "the failure is not a generic error line")
         assertFalse(state.busy)
         assertTrue("a" in state.failedSources(), "the row that failed is marked")
     }
@@ -102,7 +102,7 @@ class SourceOpenFailureTest {
             val only = sources.take(1)
             startBestMatch(RankedSources(only, interimSourceGroups(only)), only.first())
         }
-        assertVisibleFailure(state, undeliverable)
+        assertVisibleFailure(state, undeliverable, expectedScreen = Screen.Sources)
         assertTrue(state.bestMatch?.exhausted == true)
     }
 
