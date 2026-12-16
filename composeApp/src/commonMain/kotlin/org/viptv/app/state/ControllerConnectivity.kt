@@ -33,7 +33,8 @@ fun offlinePageScreen(screen: Screen): Boolean = screen != Screen.Downloads && s
 val ApplicationState.offlinePage: Boolean get() = offlineSession && offlinePageScreen(screen)
 
 internal fun ApplicationController.offlineCause(): OfflineCause =
-    if (downloadEngine?.network?.value == DownloadNetwork.None) OfflineCause.NoNetwork else OfflineCause.ServerUnreachable
+    if (downloadEngine?.let { it.network.value == DownloadNetwork.None && !it.serverAnswered.value } == true) OfflineCause.NoNetwork
+    else OfflineCause.ServerUnreachable
 
 internal fun ApplicationController.withConnectivity(state: ApplicationState): ApplicationState =
     state.copy(offline = serverOffline(state), offlineCause = offlineCause())

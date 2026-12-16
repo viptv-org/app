@@ -46,7 +46,7 @@ internal fun ApplicationController.startDownloads() {
     }
     scope.launch {
         combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
-            if (network != DownloadNetwork.None && !validated) engine.serverReachable(false)
+            if (!validated) engine.serverReachable(false)
             updateState { withConnectivity(it) }
             if (network != DownloadNetwork.None) {
                 if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
