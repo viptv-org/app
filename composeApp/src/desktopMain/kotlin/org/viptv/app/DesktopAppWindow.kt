@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -14,6 +15,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -26,6 +28,8 @@ import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
+import java.awt.Component
+import java.awt.Container
 import java.awt.Desktop
 import java.awt.Window as AwtWindow
 import org.viptv.app.theme.Palette
@@ -40,9 +44,23 @@ internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: 
         icon = painterResource("viptv-app-icon.png"),
         onPreviewKeyEvent = onPreviewKeyEvent,
         onKeyEvent = onKeyEvent) {
+        DisposableEffect(window) {
+            applyDesktopWindowBackground(window)
+            onDispose {}
+        }
         // A supporting window sits behind the pointer until it is activated; the activating press is consumed before Compose sees it.
         LaunchedEffect(window) { window.toFront(); window.requestFocus() }
         DesktopWindowFrame(framed) { content() }
+    }
+}
+
+internal fun applyDesktopWindowBackground(
+    root: Component,
+    color: java.awt.Color = java.awt.Color(Palette.background.toArgb(), false),
+) {
+    root.background = color
+    if (root is Container) {
+        root.components.forEach { applyDesktopWindowBackground(it, color) }
     }
 }
 
