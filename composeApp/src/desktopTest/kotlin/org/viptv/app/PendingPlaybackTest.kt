@@ -109,8 +109,9 @@ class PendingPlaybackTest {
             assertEquals(cardLookupKey(episode), controller.state.value.pendingAction)
             until("the source") { controller.state.value.sources.isNotEmpty() && !controller.state.value.busy }
             controller.playSource(controller.state.value.sources.first())
+            assertEquals(Screen.Player, controller.state.value.screen)
             assertEquals(stream.id, controller.state.value.pendingAction)
-            until("the player") { controller.state.value.screen == Screen.Player }
+            until("the player") { controller.state.value.screen == Screen.Player && controller.state.value.playback != null }
             assertNull(controller.state.value.pendingAction)
         } finally { host.close(controller) }
     }
@@ -130,7 +131,7 @@ class PendingPlaybackTest {
             host.releaseStreams.complete(Unit)
             until("the sources") { controller.state.value.sources.isNotEmpty() && !controller.state.value.busy }
             controller.playSource(controller.state.value.sources.first())
-            until("the player") { controller.state.value.screen == Screen.Player }
+            until("the player") { controller.state.value.screen == Screen.Player && controller.state.value.playback != null }
             assertEquals(1, host.streams().size)
             assertEquals(1, host.playbackRequests.size)
         } finally { host.close(controller) }

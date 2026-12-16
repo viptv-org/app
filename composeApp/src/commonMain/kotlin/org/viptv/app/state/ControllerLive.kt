@@ -149,28 +149,73 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
     }
 }
 
-fun ApplicationController.playLive(channel: String) = run {
+fun ApplicationController.playLive(channel: String) {
+    val card = mutable.value.liveChannel(channel)?.card
+    if (card == null) {
+        updateState { it.copy(error = "Choose an available channel first.") }
+        return
+    }
+    val profile = mutable.value.selectedProfile ?: return
+    val enterPlayer = !cast.state.value.connected || castBypass
     cancelLiveRecovery()
     livePlaybackChannel = channel
     liveFailoverTried.clear()
     liveGatewayFallback.clear()
     liveAutoFailover = true
     startLiveSurf(channel)
-    val operation = generation
     liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
-    val card = mutable.value.liveChannel(channel)?.card ?: throw LocalFailure("Choose an available channel first.")
-    val profile = requireNotNull(mutable.value.selectedProfile)
     sourceMemory.rememberChannel(profile, channel)
     cancelDetailSourcePreview()
     sourcesDiscoveryComplete = false
-    updateState { next -> next.copy(sourceReturnScreen = Screen.Live, detail = null, sourceTitle = card, sources = emptyList(), sourceProducers = emptyList(), sourceGroups = org.viptv.app.connection.SourceGroups(), findingSources = true, liveGuideLoading = false, sourcesForDownload = false, sourcesForCast = false) }
-    try {
-        val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
-        if (generation != operation) return@run
-        updateState { next -> next.copy(sources = sources, findingSources = false) }
-        val best = sources.firstOrNull() ?: throw LocalFailure("No playable streams found for this channel.")
-        playSource(best, forceGateway = false, choice = SourceChoice.None)
-    } finally { if (generation == operation) updateState { next -> next.copy(findingSources = false) } }
+    run(pending = { next ->
+        next.copy(
+            screen = if (enterPlayer) Screen.Player else next.screen,
+            sourceReturnScreen = Screen.Live,
+            detail = null,
+            sourceTitle = card,
+            sources = emptyList(),
+            sourceProducers = emptyList(),
+            sourceGroups = org.viptv.app.connection.SourceGroups(),
+            findingSources = true,
+            liveGuideLoading = false,
+            sourcesForDownload = false,
+            sourcesForCast = false,
+            playback = if (enterPlayer) null else next.playback,
+            playingSource = if (enterPlayer) null else next.playingSource,
+            openingSource = if (enterPlayer) null else next.openingSource,
+            openingStage = if (enterPlayer) null else next.openingStage,
+            presentation = if (enterPlayer) null else next.presentation,
+            playbackFailure = if (enterPlayer) null else next.playbackFailure,
+            openFailure = if (enterPlayer) null else next.openFailure,
+            playbackEnded = false,
+            playbackSegments = if (enterPlayer) PlaybackSegments() else next.playbackSegments,
+            navForward = emptyList(),
+        )
+    }) {
+        val operation = generation
+        try {
+            val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
+            if (generation != operation) return@run
+            updateState { next -> next.copy(sources = sources) }
+            val best = sources.firstOrNull()
+            if (best == null) {
+                if (enterPlayer && mutable.value.screen == Screen.Player && mutable.value.playback == null) {
+                    updateState { next -> next.copy(screen = Screen.Sources, findingSources = false, pendingAction = null) }
+                }
+                throw LocalFailure("No playable streams found for this channel.")
+            }
+            playSource(best, forceGateway = false, choice = SourceChoice.None)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (enterPlayer && generation == operation && mutable.value.screen == Screen.Player && mutable.value.playback == null) {
+                updateState { next -> next.copy(screen = Screen.Sources, findingSources = false, pendingAction = null) }
+            }
+            throw error
+        } finally {
+            if (generation == operation) updateState { next -> next.copy(findingSources = false) }
+        }
+    }
 }
 
 fun ApplicationController.chooseLiveSources(channel: String) = chooseLiveSources(channel, forCast = false)

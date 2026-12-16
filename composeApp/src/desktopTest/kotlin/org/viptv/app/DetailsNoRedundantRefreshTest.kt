@@ -183,7 +183,7 @@ class DetailsNoRedundantRefreshTest {
             awaitState { harness.discovered.isNotEmpty() }
 
             val during = controller.state.value
-            assertEquals(Screen.Details, during.screen, "remembered source starts quietly on Details")
+            assertEquals(Screen.Player, during.screen, "remembered source enters Screen.Player immediately")
             assertTrue(during.busy, "source discovery is running in the controller")
             assertFalse(during.detailsBusy(), "loaded details must not become busy/skeleton while selecting a source")
             assertNotNull(during.detail, "loaded details must remain intact")
@@ -243,7 +243,7 @@ class DetailsNoRedundantRefreshTest {
             assertEquals(Screen.Sources, controller.state.value.screen)
             assertEquals(1, harness.discovered.size)
             controller.playSource(initial.rows.first())
-            withTimeout(5_000) { controller.state.first { it.screen == Screen.Player } }
+            withTimeout(5_000) { controller.state.first { it.screen == Screen.Player && it.playback != null } }
 
             // DetailsScreen unmounts when Screen.Player mounts and calls releaseDetailSourcePreview().
             controller.releaseDetailSourcePreview()
@@ -286,7 +286,7 @@ class DetailsNoRedundantRefreshTest {
             withTimeout(5_000) { controller.state.first { !it.findingSources && it.sources.isNotEmpty() } }
             assertEquals(2, harness.discovered.size)
             controller.playSource(controller.state.value.sources.first())
-            withTimeout(5_000) { controller.state.first { it.screen == Screen.Player } }
+            withTimeout(5_000) { controller.state.first { it.screen == Screen.Player && it.playback != null } }
             controller.releaseDetailSourcePreview()
 
             controller.closePlayer()
@@ -344,7 +344,7 @@ class DetailsNoRedundantRefreshTest {
             // Select a source and enter Screen.Player (unmounting DetailsScreen just like App.kt does).
             controller.chooseSource(series)
             controller.playSource(controller.state.value.sources.first())
-            withTimeout(5_000) { controller.state.first { it.screen == Screen.Player } }
+            withTimeout(5_000) { controller.state.first { it.screen == Screen.Player && it.playback != null } }
             Snapshot.withMutableSnapshot { showDetails = false }
             repeat(4) { scene.render(frame++ * 16_666_667L).close() }
 

@@ -273,7 +273,8 @@ internal fun ApplicationController.updateState(change: (ApplicationState) -> App
         val titleChanged = before.sourceTitle?.let(::cardLookupKey) != raw.sourceTitle?.let(::cardLookupKey)
         val changed = if (titleChanged && raw.failedOpens == before.failedOpens && raw.failedOpens.isNotEmpty())
             raw.copy(failedOpens = emptyList()) else raw
-        val startup = startupProgress(changed.startup, changed.startupSignals(startupBuffered, presentedPlayback))
+        if (titleChanged) startupBuffered = null
+        val startup = startupProgress(if (titleChanged) null else changed.startup, changed.startupSignals(startupBuffered, presentedPlayback))
         val after = if (startup == changed.startup) changed else changed.copy(startup = startup)
         if (startup == null) startupBuffered = null
         CrashFacts.lastScreen = after.screen.name
