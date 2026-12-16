@@ -18,7 +18,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -144,17 +149,20 @@ internal fun FocusLazyVerticalGrid(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
+    entry: FocusRequester? = null,
     content: LazyGridScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val focus = if (LocalTvFocusAnchoring.current) remember(state, scope) { TvGridFocus(state, scope) } else null
+    val entered = if (entry == null) modifier
+        else modifier.focusRequester(entry).focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) focus?.enter() } }.focusGroup()
     val paddedContent = contentPadding.withPageBottomClearance()
     val phoneScroll = pagePhoneScroll()
     observePhoneScroll(state, phoneScroll)
     DisposableEffect(focus) { onDispose { focus?.cancel() } }
     TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout) {
         CompositionLocalProvider(LocalTvGridFocus provides focus, LocalVerticalPage provides true) {
-            val anchored = modifier.phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
+            val anchored = entered.phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
             }.pageEdgeFades(state, topEdgeFade, false)
             FoundationLazyVerticalGrid(columns, anchored,

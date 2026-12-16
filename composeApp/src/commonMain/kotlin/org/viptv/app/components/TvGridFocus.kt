@@ -45,6 +45,15 @@ internal class TvGridFocus(private val state: LazyGridState, private val scope: 
     }
     fun cancel() { generation++; motion?.cancel(); motion = null; pendingIndex = null; pendingSource = null }
 
+    fun enter(): Boolean {
+        val info = state.layoutInfo
+        val columns = info.maxSpan.coerceAtLeast(1)
+        val cards = info.visibleItemsInfo.filter { columns == 1 || it.span < columns }.sortedBy { it.index }
+        val first = (cards.firstOrNull { (if (info.reverseLayout) -it.offset.y else it.offset.y) >= 0 } ?: cards.firstOrNull()) ?: return false
+        val rowStart = first.index - first.index % columns
+        return listOf(rowStart, first.index).any { items[it]?.focus?.requestPlacedFocus() == true }
+    }
+
     fun move(index: Int, key: Key): Boolean {
         val delta = when (key) { Key.DirectionUp -> -1; Key.DirectionDown -> 1; else -> { cancel(); return false } }
         val info = state.layoutInfo
