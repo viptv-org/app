@@ -14,3 +14,5 @@ internal actual fun prioritizedNetworkFetcher(): Fetcher.Factory<Uri>? = null
 internal actual val nestedLazyPrefetch: Boolean = true
 
 internal actual fun imageMemoryCacheBytes(): Long = DefaultImageMemoryCacheBytes
+
+internal actual fun logImageFailure(line: String) { android.util.Log.w("VIPTV_IMAGE", line) }
