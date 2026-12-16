@@ -80,14 +80,14 @@ private suspend fun ApplicationController.restoreOrGoOffline(operation: Long, re
     val failure = early?.exceptionOrNull() as? Exception
     when {
         early == null -> startOffline(pending)
-        failure == null -> { connection = remote; accept(early.getOrThrow()); resumeNavigation() }
+        failure == null -> { connection = remote; downloadEngine?.serverReachable(true); accept(early.getOrThrow()); resumeNavigation() }
         failure.rejectsSavedSession() -> { remote.close(); rejectSavedSession(failure) }
         else -> { remote.close(); startOffline() }
     }
 }
 
 private suspend fun ApplicationController.serverAnswers(remote: RemoteConnection): Boolean =
-    downloadEngine?.network?.value != org.viptv.app.downloads.DownloadNetwork.None && remote.probeHealth(healthProbeTimeoutMillis)
+    remote.probeHealth(healthProbeTimeoutMillis)
 
 private fun ApplicationController.rejectSavedSession(failure: Exception) {
     val expired = failure is RemoteFailure && failure.sessionExpired
@@ -175,13 +175,23 @@ internal fun ApplicationController.startOffline(pending: PendingRestore? = null)
         var failures = 0
         var inFlight = pending
         while (offlineStart) {
-            if (failures > 0) withTimeoutOrNull(reconnectDelay(failures)) { reconnectWake.receive() }
-            if (inFlight == null) downloadEngine?.network?.first { it != org.viptv.app.downloads.DownloadNetwork.None }
+            val woken = failures > 0 && withTimeoutOrNull(reconnectDelay(failures)) { reconnectWake.receive() } != null
+            if (inFlight == null && !woken) awaitNetworkOrWake()
             if (!offlineStart || connection != null || local != null) { inFlight?.let { it.result.cancel(); it.remote.close() }; return@launch }
             if (reconnectOnce(inFlight)) return@launch
             inFlight = null
             failures++
         }
+    }
+}
+
+private suspend fun ApplicationController.awaitNetworkOrWake() {
+    val network = downloadEngine?.network ?: return
+    if (network.value != org.viptv.app.downloads.DownloadNetwork.None) return
+    coroutineScope {
+        val returned = async { network.first { it != org.viptv.app.downloads.DownloadNetwork.None } }
+        kotlinx.coroutines.selects.select { returned.onAwait { }; reconnectWake.onReceive { } }
+        returned.cancel()
     }
 }
 
@@ -209,6 +219,7 @@ private suspend fun ApplicationController.reconnectOnce(pending: PendingRestore?
     if (!offlineStart || connection != null || local != null) { remote.close(); return true }
     offlineStart = false
     connection = remote
+    downloadEngine?.serverReachable(true)
     val landing = offlineLanding
     val screen = mutable.value.screen.takeIf { restored.selected != null && !landing }
     accept(restored, screen)
