@@ -53,6 +53,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import org.viptv.app.LocalBrowserPlayerFullscreenHost
 import org.viptv.app.components.LocalActivationKeys
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.hiddenPointerIcon
@@ -391,6 +392,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val activationKeys = LocalActivationKeys.current
     val keyboardFocusVisible = isKeyboardFocusVisible()
     val playerKeys = LocalDesktopPlayerKeyHost.current
+    val browserFullscreenHost = LocalBrowserPlayerFullscreenHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
     val reconnecting = liveReconnecting && !stopped
     val controlsShown = visible && !locked && phonePanel == null && !showEnded && sync == null && startup == null && !(phone && showTracks || stopped)
@@ -534,6 +536,18 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             playerKeys.requestFocus = null
         }
     }
+    val latestBrowserFullscreenShortcut by rememberUpdatedState<() -> Boolean>({
+        if (!phone && toggleFullscreen != null && !modalOverlayOpen && !locked) {
+            toggleFullscreen()
+            revealControls()
+            true
+        } else false
+    })
+    DisposableEffect(browserFullscreenHost, desktopShortcuts, phone) {
+        if (browserFullscreenHost == null || desktopShortcuts || phone) return@DisposableEffect onDispose { }
+        browserFullscreenHost.toggleFromShortcut = { latestBrowserFullscreenShortcut() }
+        onDispose { browserFullscreenHost.toggleFromShortcut = null }
+    }
     val controlsHovered = controlsShown && (topHovered || bottomHovered || pointerOverControls)
     val hasPlayback = input != null || playbackActive
     val shouldAutoHide = visible && !sourcesOpen && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
@@ -625,16 +639,23 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     Key.ChannelUp, Key.PageUp -> if (liveSurf != null && !modalOverlayOpen && !locked) { liveSurf.step(1); interaction++; true } else false
                     Key.ChannelDown, Key.PageDown -> if (liveSurf != null && !modalOverlayOpen && !locked) { liveSurf.step(-1); interaction++; true } else false
                     Key.LastChannel -> if (liveSurf != null && !modalOverlayOpen && !locked) { liveSurf.last(); interaction++; true } else false
-                    Key.Escape -> {
+                    Key.Escape -> if (menuOpen) false else {
                         if (phone) latestPhoneBack()
                         else if (sync != null) sync = null
                         else if (showTracks) { showTracks = false; visible = true }
                         else if (phonePanel != null) dismissPanel()
                         else if (showEnded) latestBackToDetails()
-                        else if (fullscreen && toggleFullscreen != null) toggleFullscreen()
+                        else if (fullscreen && toggleFullscreen != null) { toggleFullscreen(); revealControls() }
                         else close()
                         true
                     }
+                    Key.F -> if (!phone && toggleFullscreen != null && !modalOverlayOpen && !locked &&
+                        !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && !event.isShiftPressed) {
+                        browserFullscreenHost?.markComposeHandled()
+                        toggleFullscreen()
+                        revealControls()
+                        true
+                    } else false
                     Key.Spacebar -> if (activationKeys && !controlsFocused && !showEnded) { if (!stopped) { visible = true; interaction++; toggle() }; true } else false
                     Key.MediaPlayPause -> if (activationKeys && !showEnded) { if (!stopped) { visible = true; interaction++; toggle() }; true } else false
                     Key.MediaFastForward -> if (activationKeys && !showEnded) { seek(position + MediaSkipMillis); true } else false

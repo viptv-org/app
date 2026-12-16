@@ -51,7 +51,10 @@ class StartupProgressTest {
     }
 
     @Test fun theLineUnderTheArtIsTheStagesOwn() {
+        assertEquals("Loading title details…", assertNotNull(startupProgress(null, StartupSignals(resolvingDetails = true, discovering = true))).status)
+        assertEquals("Tuning channel…", assertNotNull(startupProgress(null, StartupSignals(discovering = true, live = true))).status)
         assertEquals("Finding sources", assertNotNull(startupProgress(null, StartupSignals(discovering = true))).status)
+        assertEquals("Checking sources (3 found)…", assertNotNull(startupProgress(null, StartupSignals(discovering = true, sourcesArrived = true, sourceCount = 3))).status)
         assertEquals("Still checking sources", assertNotNull(startupProgress(null, StartupSignals(discovering = true, sourcesArrived = true))).status)
         assertEquals("Opening Torrentio 1080p…", assertNotNull(startupProgress(null, StartupSignals(opening = true, openingStage = "Opening Torrentio 1080p…"))).status)
         assertEquals("Opening stream…", assertNotNull(startupProgress(null, StartupSignals(opening = true))).status)

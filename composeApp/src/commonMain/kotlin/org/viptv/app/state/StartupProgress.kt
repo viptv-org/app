@@ -10,8 +10,11 @@ data class StartupProgress(val stage: StartupStage, val fill: Float, val status:
 
 // Every value here is a signal the app already has; nothing is estimated.
 internal data class StartupSignals(
+    val resolvingDetails: Boolean = false,
     val discovering: Boolean = false,
     val sourcesArrived: Boolean = false,
+    val sourceCount: Int = 0,
+    val live: Boolean = false,
     val opening: Boolean = false,
     val openingStage: String? = null,
     val sourceLabel: String? = null,
@@ -19,7 +22,7 @@ internal data class StartupSignals(
     val bufferedFraction: Float? = null,
     val presented: Boolean = false,
 ) {
-    val inFlight: Boolean get() = !presented && (discovering || opening || buffering)
+    val inFlight: Boolean get() = !presented && (resolvingDetails || discovering || opening || buffering)
 }
 
 // Where discovery hands over to the source opening, and the source opening to buffering. Discovery
@@ -28,8 +31,13 @@ private const val OPENING_START = 1f / 3f
 private const val BUFFERING_START = 2f / 3f
 
 internal fun ApplicationState.startupSignals(bufferedFraction: Float?, presented: PresentedPlayback?): StartupSignals = StartupSignals(
+    resolvingDetails = findingSources && error == null && detailFailure == null &&
+        playTapTitle != null && (detail == null || detailShell) && sources.isEmpty() && sourceProducers.isEmpty() &&
+        !(sourceTitle?.identity?.episode != null && sourceTitle.metadata_origin != null),
     discovering = findingSources,
     sourcesArrived = sources.isNotEmpty(),
+    sourceCount = sources.size,
+    live = sourceTitle?.isLiveCard() == true,
     opening = openingSource != null && !(playback != null && presentation == null),
     openingStage = openingStage,
     sourceLabel = openingSource?.label ?: playingSource?.label,
@@ -62,8 +70,16 @@ internal fun startupProgress(previous: StartupProgress?, signals: StartupSignals
         stage = stage,
         fill = fill,
         status = when (stage) {
-            StartupStage.Discovery -> if (signals.sourcesArrived) "Still checking sources" else "Finding sources"
-            StartupStage.Opening -> signals.openingStage ?: signals.sourceLabel?.let { "Opening $it…" } ?: "Opening stream…"
+            StartupStage.Discovery -> when {
+                signals.resolvingDetails -> "Loading title details…"
+                signals.live -> "Tuning channel…"
+                signals.sourceCount > 0 -> "Checking sources (${signals.sourceCount} found)…"
+                signals.sourcesArrived -> "Still checking sources"
+                else -> "Finding sources"
+            }
+            StartupStage.Opening -> signals.openingStage?.takeIf { it.isNotBlank() }
+                ?: signals.sourceLabel?.takeIf { it.isNotBlank() }?.let { "Opening $it…" }
+                ?: "Opening stream…"
             StartupStage.Buffering -> "Buffering…"
         },
     )

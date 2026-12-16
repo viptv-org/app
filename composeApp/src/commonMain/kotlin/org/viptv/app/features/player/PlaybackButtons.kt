@@ -124,7 +124,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 episodesIcon()
                 if (streams != null) streamsAction(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-                tracksAction(); speedAction(); PlaybackFitFill(fill, toggleFill)
+                tracksAction(); speedAction(); PlaybackFitFill(fill, toggleFill); fullscreenAction()
             }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (live) { previousChannelAction(); playPause(); nextChannelAction() }

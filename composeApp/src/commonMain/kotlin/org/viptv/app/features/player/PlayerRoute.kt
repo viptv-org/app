@@ -43,8 +43,22 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     val preferences = current.input?.preferences ?: state.preferences?.preferences
     val title = state.sourceTitle?.let { card ->
         val episode = card.identity.episode
-        if (episode != null && detail != null) card.copy(title = detail.item.title,
-            subtitle = "S${episode.seasonNumber()} E${episode.episode} · ${card.title}") else card
+        val summary = state.summaryCards[card.parent_identity?.id ?: card.identity.id]
+        val detailItem = detail?.item?.takeIf { episode != null || sameLookupIdentity(it.identity, card.identity) }
+        val logo = card.logo ?: detailItem?.logo ?: summary?.logo
+        val landscape = card.landscape ?: detailItem?.landscape ?: summary?.landscape
+        val poster = card.poster ?: detailItem?.poster ?: summary?.poster
+        if (episode != null && detail != null) card.copy(
+            title = detail.item.title,
+            subtitle = "S${episode.seasonNumber()} E${episode.episode} · ${card.title}",
+            logo = logo,
+            landscape = landscape,
+            poster = poster,
+        ) else if (logo != card.logo || landscape != card.landscape || poster != card.poster) card.copy(
+            logo = logo,
+            landscape = landscape,
+            poster = poster,
+        ) else card
     }
     LaunchedEffect(state.sourceTitle) { controller.stillWatching.playing(state.sourceTitle) }
     IdlePlayerClose(controller.playerIdle, state.paused, presented = state.presentation != null,
@@ -85,7 +99,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
         PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, title, episodes, nextEpisode, fallback, current, preferences, devicePlayback, show, surf,
             liveChannel = activeLiveChannel,
             controlsVisibleChanged = { nonTvControlsVisible = it },
-            close = if (guideable && !guideOpen && !state.liveReconnecting && state.playbackFailure == null) ({ guideOpen = true }) else controller::closePlayer, guide = guide,
+            close = if (guideable && !guideOpen && !state.liveReconnecting && state.playbackFailure == null && state.startup == null && current.input != null) ({ guideOpen = true }) else controller::closePlayer, guide = guide,
             openGuide = if (guideable) ({ guideOpen = true }) else null)
     }
 }

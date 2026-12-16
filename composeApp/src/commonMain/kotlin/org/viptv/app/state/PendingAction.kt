@@ -26,7 +26,10 @@ internal fun ApplicationController.cancelPendingAction() {
     sourceDetailJob?.cancel(); sourceDetailJob = null
     generation++
     job?.cancel()
-    updateState { it.copy(pendingAction = null, findingSources = false, openingSource = null, busy = false) }
+    updateState { state ->
+        val screen = if (state.screen == Screen.Player && state.playback == null) state.playerExit() else state.screen
+        state.copy(screen = screen, pendingAction = null, findingSources = false, openingSource = null, openingStage = null, playTapTitle = null, busy = false)
+    }
 }
 
 internal fun ApplicationController.clearPendingAction() {

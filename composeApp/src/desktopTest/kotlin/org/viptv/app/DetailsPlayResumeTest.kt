@@ -194,7 +194,8 @@ class DetailsPlayResumeTest {
             controller.local = gatedDevice
 
             controller.playTitle(movie)
-            assertEquals(Screen.Details, controller.state.value.screen, "Play in best-match mode stays off Screen.Sources while resolving")
+            assertEquals(Screen.Player, controller.state.value.screen, "Play in best-match mode enters Screen.Player immediately while resolving")
+            assertNotNull(controller.state.value.startup)
             assertTrue(controller.state.value.findingSources)
 
             hold.complete(Unit)
