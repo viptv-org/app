@@ -164,6 +164,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var liveRecoveryJob: Job? = null
     internal val liveFailoverTried = mutableSetOf<String>()
     internal val liveGatewayFallback = mutableSetOf<String>()
+    internal var gatewayFallbackCause: GatewayFallbackCause? = null
     internal var liveAutoFailover = false
     internal var playbackWaiting = false
     internal var sourceChoice = SourceChoice.None

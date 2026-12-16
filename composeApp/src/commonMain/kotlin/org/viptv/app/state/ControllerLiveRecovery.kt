@@ -3,6 +3,8 @@ package org.viptv.app.state
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.NATIVE_TORRENT_FAILURE
+import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.engine.wire.Card
@@ -45,6 +47,7 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         cancelPlaybackStall()
         val record = playbackFailureRecord(origin, input, operation, status)
         reportPlaybackFailure(if (detail != null) record.copy(detail = detail) else record)
+        gatewayFallbackCause = GatewayFallbackCause(source.id, origin.failure)
         openSource(source, forceGateway = true, pausedAfterOpen = state.paused, choice = SourceChoice.None)
         return true
     }
@@ -99,6 +102,23 @@ internal fun ApplicationController.recoverLive(origin: PlaybackFailureOrigin, in
         if (now.playingSource?.id != source.id || now.playbackFailure != null || liveRecovery?.sourceId != source.id) return@launch
         openSource(source, forceGateway = useGateway || source.id in liveGatewayFallback, pausedAfterOpen = now.paused)
     }
+    return true
+}
+
+internal class GatewayFallbackCause(val sourceId: String, val failure: PlaybackFailure)
+
+internal const val GATEWAY_REQUIRED = "gateway_required"
+
+internal fun ApplicationController.failBehindMissingGateway(source: SourceCandidate, error: Exception): Boolean {
+    val cause = gatewayFallbackCause?.takeIf { it.sourceId == source.id } ?: return false
+    if ((error as? RemoteFailure)?.code != GATEWAY_REQUIRED) return false
+    if (mutable.value.bestMatch?.playingId == source.id && !firstFrameSeen) return false
+    gatewayFallbackCause = null
+    liveGatewayFallback.remove(source.id)
+    cancelLiveRecovery()
+    sourceChoice = SourceChoice.None
+    updateState { it.copy(playbackFailure = cause.failure, openFailure = null, openingSource = null, pendingAction = null,
+        failedOpens = (it.failedOpens + source.id).distinct()) }
     return true
 }
 
