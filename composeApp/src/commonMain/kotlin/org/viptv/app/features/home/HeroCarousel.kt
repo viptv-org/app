@@ -46,6 +46,17 @@ internal class HeroProgress {
     }
 }
 
+private suspend fun awaitArtworkWait() {
+    var elapsed = 0L
+    var last = withFrameMillis { it }
+    while (elapsed < HeroArtworkWaitMillis) {
+        delay(HeroArtworkWaitMillis - elapsed)
+        val now = withFrameMillis { it }
+        elapsed += (now - last).coerceAtLeast(0)
+        last = now
+    }
+}
+
 /** A slide's eight-second interval starts once its artwork has decoded, failed, or waited [HeroArtworkWaitMillis]. */
 @Composable
 internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey: Any?, parkAfterPass: Boolean = false): HeroCarousel {
@@ -63,7 +74,7 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
     LaunchedEffect(key) { if (key != null) { anchor = key; index = active } }
     val artwork = card?.landscape ?: card?.poster
     var ready by remember(scopeKey, artwork) { mutableStateOf(artwork == null) }
-    LaunchedEffect(scopeKey, artwork) { if (!ready) { org.viptv.app.components.frameDelay(HeroArtworkWaitMillis); ready = true } }
+    LaunchedEffect(scopeKey, artwork, ready) { if (!ready) { awaitArtworkWait(); ready = true } }
     val progress = remember(scopeKey) { HeroProgress() }
     val context = LocalPlatformContext.current
     LaunchedEffect(progress, key) { progress.bind(key) }
