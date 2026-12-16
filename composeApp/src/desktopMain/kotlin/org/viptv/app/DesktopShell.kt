@@ -30,6 +30,7 @@ internal fun DesktopShell(
     controls: DesktopWindowControls,
     localDatabase: String? = null,
     manageControllerLifecycle: Boolean = true,
+    defaultServer: String = "",
     titleBarArea: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
     val state by controller.state.collectAsState()
@@ -56,6 +57,7 @@ internal fun DesktopShell(
                 Box(Modifier.weight(1f)) {
                     App(localDatabase = localDatabase, desktopChrome = true, desktopMenuOpen = menuOpen, providedController = controller,
                         manageControllerLifecycle = manageControllerLifecycle, entryBackChanged = globalBack.routeBackChanged,
+                        defaultServer = defaultServer,
                         desktopFullscreen = controls.fullscreen, toggleDesktopFullscreen = controls.toggleFullscreen)
                     if (state.screen == Screen.Home && state.error == ServerUnreachableMessage && !offlineDismissed) DesktopOfflineBar(
                         retry = controller::refresh,
