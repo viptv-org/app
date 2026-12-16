@@ -9,7 +9,6 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -34,11 +33,9 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val libass = if (LibassAvailability.available) Media3Libass(cleanedSubtitles, input.diagnostics, input.stats) else null
     private val subtitleParsers = libass?.parsers ?: cleanedSubtitles
     private val extractors = DefaultExtractorsFactory().setSubtitleParserFactory(subtitleParsers).let { libass?.extractors(it) ?: it }
+    // A torrent read can wait for peers well past Media3's 8 s default.
     private val sourceFactory = DefaultMediaSourceFactory(
-        androidx.media3.datasource.DefaultDataSource.Factory(context,
-            DefaultHttpDataSource.Factory().setDefaultRequestProperties(input.headers)
-                // A torrent read can wait for peers well past Media3's 8 s default.
-                .apply { if (input.localTorrent) setReadTimeoutMs(LOCAL_TORRENT_READ_TIMEOUT_MS) }), extractors)
+        media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }), extractors)
         .setSubtitleParserFactory(subtitleParsers)
     private var reportedHiddenEvents = 0
     val player: ExoPlayer = ExoPlayer.Builder(context, Media3SubtitleRenderersFactory(context, input.offsets, subtitleCapture::set)
