@@ -3,13 +3,17 @@ package org.viptv.app.features.home
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.TitleLogo
+import org.viptv.app.components.TvHeroTitleScaleCap
+import org.viptv.app.components.textScaleCapped
 import org.viptv.app.components.TvMediaMetadata
 import org.viptv.app.components.allowsTruncation
 import org.viptv.app.theme.Palette
@@ -21,8 +25,10 @@ internal fun TvHeroSummary(card: Card, scale: Float) {
         TitleLogo(card.logo, card.title, Modifier.heightIn(min = 160.dp * scale).width(800.dp * scale),
             contentAlignment = Alignment.BottomStart, logoAlignment = Alignment.BottomStart,
             logoModifier = Modifier.height(160.dp * scale).width(410.dp * scale)) {
-            Text(card.title, fontSize = (48 * scale).sp, lineHeight = (56 * scale).sp, fontWeight = FontWeight.Bold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            CompositionLocalProvider(LocalDensity provides textScaleCapped(TvHeroTitleScaleCap)) {
+                Text(card.title, fontSize = (48 * scale).sp, lineHeight = (56 * scale).sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
         Spacer(Modifier.height(28.dp * scale))
         TvMediaMetadata(card, scale)

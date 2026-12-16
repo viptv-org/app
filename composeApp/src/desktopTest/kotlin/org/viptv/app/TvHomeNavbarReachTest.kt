@@ -1,11 +1,8 @@
 package org.viptv.app
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -15,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -30,8 +26,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.home.TvHomeScreen
-import org.viptv.app.theme.Palette
-import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.*
 import kotlin.test.*
 
@@ -81,11 +75,9 @@ class TvHomeNavbarReachTest {
 
     private fun assertNavbarReachable(snapshot: HomeSnapshot) = onEdt {
         var frame = 0L
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
+        val scene = surface.scene(deterministicImages) { surface.Themed {
             focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-            Box(Modifier.fillMaxSize().background(Palette.background)) {
-                TvHomeScreen(snapshot, open = {}, play = {}, retry = {}, navigate = {}, profile = Profile("12", "Parent", null), busy = false)
-            }
+            TvHomeScreen(snapshot, open = {}, play = {}, retry = {}, navigate = {}, profile = Profile("12", "Parent", null), busy = false)
         } }
         fun render(n: Int = 6) = repeat(n) { scene.renderSettlingFrame(frame++ * 16_666_667L, it, n) }
         suspend fun settle(what: String, condition: () -> Boolean) { repeat(4) { render(10) }; frame = scene.awaitRender(from = frame, what = what, condition = condition) }
@@ -119,10 +111,11 @@ class TvHomeNavbarReachTest {
             val c = bitmap.getColor(x, y)
             if ((c shr 16 and 0xff) > 200 && (c shr 8 and 0xff) > 200 && (c and 0xff) > 200) bright++
         }
-        assertTrue(bright > 200, "The hero title '$title' must be drawn while its logo is loading or failed; $bright bright pixels")
+        assertTrue(bright > 400, "The hero title '$title' must be drawn while its logo is loading or failed; $bright bright pixels")
         val play = nodes(scene).firstOrNull { text(it) == "Play" }?.boundsInRoot ?: fail("The hero has no Play action")
-        assertTrue(play.width > 0f && play.top >= 0f && play.bottom <= 1080f, "The hero's Play action must sit on screen, got $play")
+        assertTrue(play.width > 0f && play.top >= 0f && play.bottom <= surface.height, "The hero's Play action must sit on screen, got $play")
     }
 
+    private val surface = Surfaces.tv
     private val navbar = setOf("Search", "Home", "Movies", "Series", "Live", "Calendar", "My List")
 }
