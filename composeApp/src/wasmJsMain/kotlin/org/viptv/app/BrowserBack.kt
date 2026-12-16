@@ -8,6 +8,7 @@ import kotlinx.browser.document
 import kotlinx.browser.window
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.state.ApplicationController
+import org.viptv.app.state.Screen
 import org.w3c.dom.PopStateEvent
 import org.w3c.dom.events.Event
 import org.w3c.dom.events.KeyboardEvent
@@ -19,12 +20,29 @@ internal fun BrowserApp() {
     val controller = remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
     val back = remember(controller) { GlobalBack(controller) }
     val state by controller.state.collectAsState()
+    val fullscreen = rememberBrowserFullscreen()
+    val fullscreenHost = remember { BrowserPlayerFullscreenHost() }
     // Escape that the focused content and any open dialog or menu let pass.
     NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = back.canGoBack(state),
-        onBackCompleted = back::back)
+        onBackCompleted = { if (!fullscreen.consumeRecentExternalExit()) back.back() })
     BrowserHistory(controller, back)
-    BodyEscape(back)
-    App(browser = true, providedController = controller, entryBackChanged = back.routeBackChanged)
+    BodyEscape(back, fullscreen)
+    val inPlayer = state.screen == Screen.Player
+    BrowserPlayerFullscreenEffects(
+        inPlayer = inPlayer,
+        shortcutAllowed = inPlayer && state.householdPinTitle == null,
+        fullscreen = fullscreen,
+        host = fullscreenHost,
+    )
+    CompositionLocalProvider(LocalBrowserPlayerFullscreenHost provides fullscreenHost) {
+        App(
+            browser = true,
+            providedController = controller,
+            entryBackChanged = back.routeBackChanged,
+            browserFullscreen = fullscreen.active,
+            toggleBrowserFullscreen = fullscreen.toggle,
+        )
+    }
 }
 
 @Composable
@@ -47,11 +65,16 @@ private fun BrowserHistory(controller: ApplicationController, back: GlobalBack) 
 
 // Before a click or Tab moves DOM focus into Compose, keys reach the page: Escape there takes the same Back.
 @Composable
-private fun BodyEscape(back: GlobalBack) {
-    DisposableEffect(back) {
+private fun BodyEscape(back: GlobalBack, fullscreen: BrowserFullscreenController) {
+    DisposableEffect(back, fullscreen) {
         val listener: (Event) -> Unit = { event ->
-            if (event is KeyboardEvent && event.key == "Escape" && !event.defaultPrevented && document.activeElement == document.body) {
-                event.preventDefault(); back.back()
+            if (event is KeyboardEvent && event.key == "Escape") {
+                if (fullscreen.consumeExitEscapeKeyUp()) {
+                    event.preventDefault()
+                } else if (!event.defaultPrevented && document.activeElement == document.body) {
+                    event.preventDefault()
+                    back.back()
+                }
             }
         }
         window.addEventListener("keyup", listener)
