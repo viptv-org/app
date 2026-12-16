@@ -11,6 +11,7 @@ class TvCardNameScanTest {
 
     private val focusGatedDraw = Regex("""drawWithContent\s*\{\s*if\s*\([^)]*focus""")
     private val logoBranch = Regex("""logo\s*[=!]=\s*null""")
+    private val artwork = Regex("""\b(AsyncImage|ImageWithFallback|rememberFallbackImage)\(""")
 
     private val focusGatedDrawAllowed = mapOf(
         "features/home/TvCatalogCard.kt" to "CardPlayBadge: the play badge is a focus affordance, not a name",
@@ -63,7 +64,7 @@ class TvCardNameScanTest {
     @Test fun everyTvArtworkCarriesAName() {
         val found = tvSources().filter { file ->
             val text = file.readText()
-            text.contains("AsyncImage(") && !text.contains("TvCardName(") && !text.contains("TvCatalogCard(")
+            artwork.containsMatchIn(text) && !text.contains("TvCardName(") && !text.contains("TvCatalogCard(")
         }.map(::path).toSet()
         assertEquals(emptySet(), found - artWithoutCardName.keys,
             "TV artwork goes through TvCatalogCard or TvCardName, or the allowlist says where its name is drawn")
