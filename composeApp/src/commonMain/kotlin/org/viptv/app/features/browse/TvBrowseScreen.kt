@@ -84,7 +84,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                             down = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else gridFocus)
                     }
                 }
-                Spacer(Modifier.height(40.dp * scale))
+                Spacer(Modifier.height(64.dp * scale))
                 if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) {
                     val catalogState = if (pageState == ListPageState.Failed) catalogFailureState(label, error, otherCatalog = false)
                         else catalogEmptyState(label, source, catalogNoun(query.type), applied, otherCatalog = false)
@@ -127,7 +127,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                                             if (index < 7) up = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else chromeFocus
                                             if (index % 7 == 6) { if (rtl) left = FocusRequester.Cancel else right = FocusRequester.Cancel }
                                         },
-                                    {}, { restore.mark(key, index); open(it) }, focusedCaptions = true)
+                                    {}, { restore.mark(key, index); open(it) })
                             }
                             if (selected.isNotEmpty() && !busy && pageError != null) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                                 ListEndFooter(failed = true, retry = more, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)

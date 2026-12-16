@@ -14,7 +14,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.viptv.app.features.home.MediaCard
+import org.viptv.app.features.home.TvCatalogCard
 import org.viptv.engine.wire.Card
 
 @Composable
@@ -32,9 +32,8 @@ internal fun TvRecommendationShelf(parent: Card, cards: List<Card>, scale: Float
             if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) { up(); true } else false
         }, contentPadding = PaddingValues(start = 96.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             itemsIndexed(visible, key = { _, card -> card.provider_id + ":" + card.identity.kind + ":" + card.identity.id }) { index, card ->
-                MediaCard(card, (232 * scale).toInt(), portrait = true, showLabels = false, open = open, onFocus = { focused() },
-                    cornerRadius = 12.dp * scale, focusWidth = 3.dp * scale, watchedBadgeSize = 34.dp * scale, scale = scale,
-                    modifier = if (index == 0 && first != null) Modifier.focusRequester(first) else Modifier)
+                TvCatalogCard(card, scale, portrait = true, if (index == 0 && first != null) Modifier.focusRequester(first) else Modifier,
+                    focused = { focused() }, open = open)
             }
         }
 

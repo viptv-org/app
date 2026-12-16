@@ -62,7 +62,7 @@ class ProviderMarkupUiTest {
         Surface("DesktopEpisodeRow", 1200, 800, false) { DesktopEpisodeRow(card, play = {}) },
         Surface("TvEpisodeCard", 960, 720, true) { TvEpisodeCard(card, 1f, play = {}, onFocus = {}, requester = null, up = focus) },
         Surface("TvHeroSummary", 1920, 1080, true) { TvHeroSummary(card, 1f) },
-        Surface("TvBrowseSummary", 1920, 1080, true) { TvBrowseSummary(card, 1f) },
+        Surface("TvBrowseSummary", 1920, 1080, true) { TvBrowseSummary(card, 1f, maxBottom = androidx.compose.ui.unit.Dp(491.2f)) },
         Surface("DesktopHero", 1280, 800, false) { DesktopHero(card, open = {}, play = {}) },
         Surface("TabletHero", 1024, 768, false) { TabletHero(card, open = {}, play = {}, navigate = {}, save = {}, saved = false) },
         Surface("LivePreview", 1200, 800, false) {
