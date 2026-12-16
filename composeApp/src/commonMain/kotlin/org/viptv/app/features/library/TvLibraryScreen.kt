@@ -201,13 +201,13 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                     LazyVerticalGrid(GridCells.Fixed(columns), (if (saved) Modifier.width(1720.dp * scale) else Modifier.fillMaxWidth())
                         .weight(1f).focusGroup(),
                         state = grid,
+                        entry = gridFocus,
                         horizontalArrangement = Arrangement.spacedBy((if (saved) 16f else CONTINUE_GAP).dp * scale),
                         verticalArrangement = Arrangement.spacedBy((if (saved) 22f else 16f).dp * scale),
                         contentPadding = PaddingValues(top = if (saved) 0.dp else 8.dp * scale, bottom = 8.dp * scale)) {
                         if (saved) itemsIndexed(visible, key = { _, card -> cardLookupKey(card) }) { index, card ->
                             val key = cardLookupKey(card)
                             TvCatalogCard(card, scale, true, Modifier.tvGridItem(index)
-                                .then(if (index == 0) Modifier.focusRequester(gridFocus) else Modifier)
                                 .pageAnchor(restore, key, index, target = anchored == index)
                                 .focusProperties {
                                     if (index < LIBRARY_COLUMNS) up = aboveBody
@@ -217,7 +217,6 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                             val activate = continueWatchingActivation(section?.play ?: {}, open)
                             itemsIndexed(continueCards, key = { _, card -> cardLookupKey(card) }, contentType = { _, _ -> "wide" }) { index, card ->
                                 TvCatalogCard(card, scale, false, Modifier.tvGridItem(index)
-                                    .then(if (index == 0) Modifier.focusRequester(gridFocus) else Modifier)
                                     .pageAnchor(restore, cardLookupKey(card), index, target = anchored == index)
                                     .focusProperties {
                                         if (index < CONTINUE_COLUMNS) up = segmentEntry

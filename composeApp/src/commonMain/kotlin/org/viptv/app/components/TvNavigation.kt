@@ -43,7 +43,9 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
             }
         }.focusGroup()) {
         LaunchedEffect(selected) {
-            if (selected in listOf(Screen.Movies, Screen.Series, Screen.Anime, Screen.Live, Screen.Calendar, Screen.Library, Screen.History)) initial.requestFocus()
+            val restoring = tabFocus?.restoring?.also { tabFocus.restoring = null }
+            if (selected in listOf(Screen.Movies, Screen.Series, Screen.Anime, Screen.Live, Screen.Calendar, Screen.Library, Screen.History) &&
+                restoring?.await() != true) initial.requestPlacedFocus()
             tabFocus?.settle()
         }
         var menu by remember { mutableStateOf(false) }

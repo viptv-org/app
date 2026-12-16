@@ -114,6 +114,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                         }
 
                         LazyVerticalGrid(GridCells.Fixed(7), Modifier.width(1720.dp * scale).weight(1f), state = grid,
+                            entry = gridFocus,
                             horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
                             verticalArrangement = Arrangement.spacedBy(36.dp * scale),
                             contentPadding = PaddingValues(bottom = 96.dp * scale)) {
@@ -121,7 +122,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                                 val key = cardLookupKey(card)
                                 TvCatalogCard(card, scale, true,
                                     Modifier.tvGridItem(index)
-                                        .then(if (index == 0) Modifier.focusRequester(gridFocus).then(if (controls == null) tabPage.topControls() else Modifier) else Modifier)
+                                        .then(if (index == 0 && controls == null) tabPage.topControls() else Modifier)
                                         .pageAnchor(restore, key, index, target = anchored == index)
                                         .focusProperties {
                                             if (index < 7) up = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else chromeFocus

@@ -8,6 +8,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +21,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
 @Stable
@@ -75,16 +78,32 @@ internal fun PageRestore(list: LazyListState, restore: PageRestoreState, claimOn
 private fun RestorePage(restore: PageRestoreState, claimOnEntry: Boolean, stayOnNav: Boolean, target: () -> Int?, place: suspend (Int) -> Unit) {
     val latest = rememberUpdatedState(target)
     val input = LocalInputModeManager.current
+    val tab = LocalTvTabFocus.current
+    // The navigation's entry focus waits on this, so it must be in place before effects run.
+    val restored = remember(restore) {
+        CompletableDeferred<Boolean>().also { if (tab != null && !stayOnNav && restore.lastKey != null) tab.restoring = it }
+    }
     LaunchedEffect(restore) {
-        val index = snapshotFlow { latest.value() }.first { it != null } ?: return@LaunchedEffect
-        place(index)
-        if (stayOnNav) return@LaunchedEffect
-        val claims = claimOnEntry || (restore.lastKey != null && input.inputMode == InputMode.Keyboard)
-        if (!claims) return@LaunchedEffect
-        input.requestInputMode(InputMode.Keyboard)
-        repeat(30) {
-            if (runCatching { restore.focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-            withFrameNanos { }
+        val deadline = launch { frameDelay(RESTORE_CLAIM_MILLIS); restored.complete(false) }
+        try {
+            val index = snapshotFlow { latest.value() }.first { it != null } ?: return@LaunchedEffect
+            place(index)
+            if (stayOnNav) return@LaunchedEffect
+            val claims = claimOnEntry || (restore.lastKey != null && input.inputMode == InputMode.Keyboard)
+            if (!claims) return@LaunchedEffect
+            input.requestInputMode(InputMode.Keyboard)
+            val start = withFrameNanos { it }
+            var claimed = false
+            while (!claimed && withFrameNanos { it } - start < RESTORE_CLAIM_MILLIS * 1_000_000L) {
+                claimed = runCatching { restore.focus.requestFocus() }.getOrDefault(false)
+            }
+            restored.complete(claimed)
+        } finally {
+            deadline.cancel()
+            restored.complete(false)
+            if (tab?.restoring === restored) tab.restoring = null
         }
     }
 }
+
+private const val RESTORE_CLAIM_MILLIS = 3_000L
