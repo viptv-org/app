@@ -83,9 +83,9 @@ class TvBackFocusTest {
         Key.DirectionUp to Key.DirectionDown, Key.DirectionDown to Key.DirectionUp)
 
     class Tab(val name: String, val nav: Screen?, val tab: String?, val opens: List<Open>, val directions: List<Pair<Key, Key>>,
-        val reach: Shell.(Open) -> Unit, val content: @Composable (open: (Card) -> Unit, reloaded: Boolean) -> Unit)
+        val controlRows: Int? = null, val reach: Shell.(Open) -> Unit, val content: @Composable (open: (Card) -> Unit, reloaded: Boolean) -> Unit)
 
-    private fun browse(screen: Screen, label: String) = Tab(label, screen, label, listOf(Open.Select, Open.Info), everyDirection, {
+    private fun browse(screen: Screen, label: String) = Tab(label, screen, label, listOf(Open.Select, Open.Info), everyDirection, 1, {
         press(Key.DirectionDown); press(Key.DirectionDown)
         repeat(5) { press(Key.DirectionDown) }
         press(Key.DirectionRight); press(Key.DirectionRight)
@@ -110,7 +110,7 @@ class TvBackFocusTest {
         browse(Screen.Movies, "Movies"),
         browse(Screen.Series, "Series"),
         browse(Screen.Anime, "Anime"),
-        Tab("My List", Screen.Library, "My List", listOf(Open.Select, Open.Info), everyDirection, {
+        Tab("My List", Screen.Library, "My List", listOf(Open.Select, Open.Info), everyDirection, 2, {
             press(Key.DirectionDown); press(Key.DirectionDown); press(Key.DirectionDown)
             repeat(5) { press(Key.DirectionDown) }
             press(Key.DirectionRight); press(Key.DirectionRight)
@@ -119,21 +119,21 @@ class TvBackFocusTest {
             TvLibraryScreen(if (reloaded) cards.reversed() else cards, true, open, {}, remove = {})
         },
         Tab("Calendar", Screen.Calendar, "Calendar", listOf(Open.Select),
-            listOf(Key.DirectionUp to Key.DirectionDown, Key.DirectionDown to Key.DirectionUp), {
+            listOf(Key.DirectionUp to Key.DirectionDown, Key.DirectionDown to Key.DirectionUp), null, {
             press(Key.DirectionDown)
             repeat(12) { press(Key.DirectionDown) }
         }) { open, reloaded ->
             TvCalendarScreen(PreviewTvCalendar.days, if (reloaded) shows.reversed() else shows, open, {}, controls = true)
         },
         Tab("Live", Screen.Live, "Live", listOf(Open.Select),
-            listOf(Key.DirectionUp to Key.DirectionDown, Key.DirectionDown to Key.DirectionUp), {
+            listOf(Key.DirectionUp to Key.DirectionDown, Key.DirectionDown to Key.DirectionUp), null, {
             press(Key.DirectionDown); press(Key.DirectionDown)
             repeat(20) { press(Key.DirectionDown, frames = 4) }
         }) { open, reloaded ->
             TvLiveScreen(if (reloaded) channels.reversed() else channels, 30, { open(it.card) }, groupLabels = mapOf("news" to "News"),
                 groupChanged = {}, searchChanged = {})
         },
-        Tab("Search", Screen.Search, null, listOf(Open.Select), everyDirection, {
+        Tab("Search", Screen.Search, null, listOf(Open.Select), everyDirection, null, {
             focusFirst("Title 0")
             press(Key.DirectionDown)
             repeat(3) { press(Key.DirectionRight) }
@@ -142,7 +142,7 @@ class TvBackFocusTest {
             TvSearchScreen("title", rows.flatMap { it.cards }, emptyList(), false, null, {}, open, { it("title") },
                 searchRows = if (reloaded) rows.map { it.copy(cards = it.cards.reversed()) } else rows)
         },
-        Tab("Home", null, null, listOf(Open.Select, Open.Info, Open.Hero), everyDirection, { how ->
+        Tab("Home", null, null, listOf(Open.Select, Open.Info, Open.Hero), everyDirection, null, { how ->
             if (how == Open.Hero) { focusFirst("More info"); return@Tab }
             focusFirst("Title 0")
             press(Key.DirectionDown); press(Key.DirectionDown)
@@ -187,7 +187,9 @@ class TvBackFocusTest {
                 shell.focusNav(label)
                 shell.press(Key.DirectionDown)
                 assertFalse(shell.inNavigation(), "$case: Down from the $label tab leaves the navigation, got '${shell.focusedText()}'")
-                repeat(3) { if (shell.focusedTitle() == null) shell.press(Key.DirectionDown) }
+                val rows = tab.controlRows
+                if (rows == null) repeat(3) { if (shell.focusedTitle() == null) shell.press(Key.DirectionDown) }
+                else repeat(rows) { shell.press(Key.DirectionDown) }
                 assertNotNull(shell.focusedTitle(), "$case: Down from the tab and top controls reaches the content, got '${shell.focusedText()}'")
             }
         }
