@@ -212,7 +212,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                                 .focusProperties {
                                     if (index < LIBRARY_COLUMNS) up = aboveBody
                                     if (index % LIBRARY_COLUMNS == LIBRARY_COLUMNS - 1) { if (rtl) left = FocusRequester.Cancel else right = FocusRequester.Cancel }
-                                }, { lastFocused = it }, { restore.mark(key, index); open(it) }, focusedCaptions = true)
+                                }, { lastFocused = it }, { restore.mark(key, index); open(it) })
                         } else {
                             val activate = continueWatchingActivation(section?.play ?: {}, open)
                             itemsIndexed(continueCards, key = { _, card -> cardLookupKey(card) }, contentType = { _, _ -> "wide" }) { index, card ->

@@ -163,7 +163,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
         val density = androidx.compose.ui.platform.LocalDensity.current
         val shelfSlot = maxOf((40 + 12 + 255.2f * 1.5f + 76).dp * scale, with(density) { measuredShelfHeight.toDp() })
-        val listTop = (maxHeight - 24.dp * scale - shelfSlot).coerceAtLeast(0.dp)
+        val listTop = (maxHeight - 54.dp * scale - shelfSlot).coerceAtLeast(0.dp)
         val firstShelf = visibleRows.firstOrNull()
         val firstArtHeight = if (firstShelf?.id == "continue") 422.4f * 9f / 16f else 255.2f * 1.5f
         val firstHeight = if (firstShelfHeight > 0) with(density) { firstShelfHeight.toDp() }
@@ -209,7 +209,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                 if (card != null) {
                     TvHomeVisibility(browsing && settled != null, scale, 0, 220) {
                         org.viptv.app.components.FadeThrough(card, contentKey = { it.identity }) {
-                            TvBrowseSummary(it, scale)
+                            TvBrowseSummary(it, scale, maxBottom = listTop - 24.dp * scale)
                         }
                     }
                     TvHomeVisibility(!browsing, scale, -12, 220, retain = true, focusEnabled = { !browsing }) {
@@ -242,7 +242,8 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                                     rowAlpha = alpha,
                                     onHeightChange = { if (it > measuredShelfHeight) measuredShelfHeight = it; if (index == 0) firstShelfHeight = it },
                                     play = play, state = shelfState,
-                                    seeAllFor = seeAllFor, openSeeAll = openSeeAll)
+                                    seeAllFor = seeAllFor, openSeeAll = openSeeAll,
+                                    modifier = Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = true))
                             }
                         }
                     }

@@ -21,7 +21,9 @@ import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import org.jetbrains.skia.Bitmap
 import org.viptv.app.components.TopNavigation
-import org.viptv.app.connection.DetailFocus
+import org.viptv.app.connection.DiscoveryCatalog
+import org.viptv.app.connection.DiscoveryControls
+import org.viptv.app.connection.FeatureAvailability
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.browse.TvBrowseScreen
 import org.viptv.app.features.continuewatching.ContinueWatchingPage
@@ -70,6 +72,13 @@ internal object TvCardFixtures {
 
     val profile = Profile("12", "Parent", null)
 
+    private val genre = QueryControl("genre", "Genre", ControlKind.SINGLECHOICE, false,
+        listOf("Action", "Comedy", "Drama", "Horror").map { Choice(it.lowercase(), it) })
+    private val popular = DiscoveryCatalog("top", "Popular", "movie", "c1", controls = listOf(genre), connection_name = "Cinemeta")
+    val controls = DiscoveryControls("stremio", listOf("movie"), emptyList(), catalogs = listOf(popular),
+        discovery = FeatureAvailability("Available"), search = FeatureAvailability("Available"),
+        filters = FeatureAvailability("Available"), calendar = FeatureAvailability("Unsupported"))
+
     const val SYNOPSIS = "The Platt family bands together to navigate their new surroundings after a cosmic event transports their " +
         "neighborhood to someplace unknown, where every road leads back to the same quiet street and the same locked door."
 
@@ -101,7 +110,7 @@ internal object TvCardPages {
     }
 
     @Composable private fun Browse(blank: Boolean) = Tab(Screen.Movies) {
-        TvBrowseScreen(TvCardFixtures.posters(blank), false, {})
+        TvBrowseScreen(TvCardFixtures.posters(blank), false, {}, controls = TvCardFixtures.controls)
     }
 
     @Composable private fun Saved(blank: Boolean) = Tab(Screen.Library) {
@@ -115,7 +124,7 @@ internal object TvCardPages {
 
     @Composable private fun Details(blank: Boolean) = Box(Modifier.fillMaxSize().background(Palette.background)) {
         TvDetailsScreen(TvCardFixtures.detail(blank), busy = false, error = null, sources = {},
-            extras = TvDetailExtras(recommendations = TvCardFixtures.posters(blank)), focus = DetailFocus(related = true))
+            extras = TvDetailExtras(recommendations = TvCardFixtures.posters(blank)))
     }
 
     val all = listOf(
@@ -127,7 +136,7 @@ internal object TvCardPages {
         TvCardPage("my-list-card0", { TvCardFixtures.posters(it)[0] }) { Saved(it) },
         TvCardPage("continue-watching", null) { Continue(it) },
         TvCardPage("continue-watching-card0", { TvCardFixtures.wide(it)[0] }) { Continue(it) },
-        TvCardPage("details", null) { Details(it) },
+        TvCardPage("details", { TvCardFixtures.posters(it)[0] }) { Details(it) },
     )
 }
 

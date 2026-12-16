@@ -46,8 +46,11 @@ class TvCardNamesUiTest {
                 failures += "$where: '${card.description.substringBefore(", ")}' draws no name under its art" +
                     (if (card.focused) " (focused)" else " (unfocused)")
             for (portrait in listOf(true, false)) {
-                val sizes = named.cards.filter { it.portrait == portrait }.map { it.position.width.roundTo() to it.position.height.roundTo() }.toSet()
-                if (sizes.size > 1) failures += "$where: focus changed a ${if (portrait) "portrait" else "landscape"} card's bounds: $sizes"
+                val kind = named.cards.filter { it.portrait == portrait }
+                val wide = (kind.maxOfOrNull { it.position.width } ?: 0f) - (kind.minOfOrNull { it.position.width } ?: 0f)
+                val tall = (kind.maxOfOrNull { it.position.height } ?: 0f) - (kind.minOfOrNull { it.position.height } ?: 0f)
+                if (wide > 1f || tall > 1f) failures += "$where: focus changed a ${if (portrait) "portrait" else "landscape"} card's bounds: " +
+                    kind.map { "${it.position.size}${if (it.focused) " focused" else ""}" }.toSet()
             }
         }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))

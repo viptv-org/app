@@ -61,7 +61,7 @@ import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.NextEpisode
-import org.viptv.app.components.allowsTruncation
+import org.viptv.app.components.TvCardName
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -69,7 +69,7 @@ import org.viptv.app.connection.seasonNumber
 
 @Composable
 internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier: Modifier = Modifier,
-    focused: (Card) -> Unit, open: (Card) -> Unit, showFocus: Boolean = true, focusedCaptions: Boolean = false,
+    focused: (Card) -> Unit, open: (Card) -> Unit, showFocus: Boolean = true,
     onUp: (() -> Unit)? = null, artworkWidth: androidx.compose.ui.unit.Dp? = null,
     info: (Card) -> Unit = open) {
     val focus = remember { mutableStateOf(false) }
@@ -144,10 +144,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                 }
             }
         }
-        // The caption box holds one meta line; a third clips into the row below.
-        if (!portrait || focusedCaptions) Box(Modifier.fillMaxWidth().heightIn(min = 76.dp * scale)) {
-            CardCaptions(card, states, focus, portrait, focusedCaptions, scale, logoShown = logo.loaded)
-        }
+        CardCaptions(card, states, focus, scale)
         MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
         if (menu && menuOpen) {
             Popup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }, properties = PopupProperties(focusable = true)) {
@@ -261,27 +258,17 @@ private fun CardPlayBadge(focus: State<Boolean>, showFocus: Boolean, scale: Floa
 }
 
 @Composable
-private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>, portrait: Boolean, focusedCaptions: Boolean, scale: Float,
-    logoShown: Boolean) {
-    // Keep the caption text composed and skip its draw while hidden, so focus changes never re-lay-out text.
-    val focused = focus.value
-    Column(Modifier.drawWithContent { if (!portrait || focus.value) drawContent() }
-        .padding(top = 14.dp * scale), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-        if (portrait || !logoShown) {
-            Text(card.title, Modifier.fillMaxWidth().allowsTruncation("media title under fixed-width TV card"),
-                fontSize = (24 * scale).sp, lineHeight = (29 * scale).sp, color = if (portrait || focused) Palette.text else Palette.body,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>, scale: Float) {
+    val hasMeta = states.metaText != null || states.metaLabel != null || states.certification != null
+    TvCardName(card.title, focus, scale, meta = if (!hasMeta) null else ({
+        states.metaText?.let {
+            Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-            states.metaText?.let {
-                Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
-                    color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            states.metaLabel?.let {
-                Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
-                    color = Palette.secondary, maxLines = 1)
-            }
-            states.certification?.let { TvMediaBadge(it, scale) }
+        states.metaLabel?.let {
+            Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                color = Palette.secondary, maxLines = 1)
         }
-    }
+        states.certification?.let { TvMediaBadge(it, scale) }
+    }))
 }

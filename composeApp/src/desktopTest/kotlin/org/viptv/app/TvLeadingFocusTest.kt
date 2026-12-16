@@ -329,7 +329,7 @@ class TvLeadingFocusTest {
                 val bounds = f.focused().boundsInRoot
                 near(96f * scale, bounds.left)
                 near((if (wide) 422.4f else 255.2f) * scale, bounds.width)
-                near((1080f - 24f) * scale, bounds.bottom, "complete shelf bottom")
+                near((1080f - 54f) * scale, bounds.bottom, "complete shelf bottom")
                 near((if (wide) 422.4f * 9f / 16f else 255.2f * 1.5f) * scale, bounds.height - 76f * scale, "art aspect ratio")
                 assertTrue(bounds.top >= (516 + 24) * scale, "art must clear upper-right poster")
                 assertTrue(f.nodes().filter { label(it) == "Heading 1" }.all { it.boundsInRoot.isEmpty || it.boundsInRoot.top >= 1080f * scale }, "next heading is visible")

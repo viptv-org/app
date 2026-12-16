@@ -62,8 +62,8 @@ class WatchedBadgeUiTest {
         val watched = card("tt1", listOf("Watched"), progress = 0.5)
         val scene = ImageComposeScene(600, 560, Density(1f)) { ViptvTheme(true) {
             Row(Modifier.fillMaxSize().background(Palette.background).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                TvCatalogCard(watched, 1f, true, focused = {}, open = {}, focusedCaptions = true)
-                TvCatalogCard(card("tt2", emptyList()), 1f, true, focused = {}, open = {}, focusedCaptions = true)
+                TvCatalogCard(watched, 1f, true, focused = {}, open = {})
+                TvCatalogCard(card("tt2", emptyList()), 1f, true, focused = {}, open = {})
             }
         } }
         try {
