@@ -314,8 +314,8 @@ internal fun AvatarTile(uri: String?, label: String, marked: Boolean, enabled: B
         ImageWithFallback(uri, null, Modifier.fillMaxSize().background(Color(0xFF0E0E10))
             .then(if (marked) Modifier.border(3.dp * metrics.scale, Palette.accent, shape) else Modifier),
             contentScale = ContentScale.Crop, alpha = if (enabled) 1f else .45f) {
-            Text(label, Modifier.padding(size / 12), color = if (enabled) Palette.secondary else Palette.tertiary,
-                fontSize = metrics.body, lineHeight = metrics.body * 1.25f, fontWeight = FontWeight.SemiBold,
+            Text(label, Modifier.padding(size / 16), color = if (enabled) Palette.secondary else Palette.tertiary,
+                fontSize = (size.value / 8).sp, lineHeight = (size.value / 8 * 1.25f).sp, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (marked) Box(Modifier.align(Alignment.TopEnd).padding(size / 16).size(size / 4.5f)
