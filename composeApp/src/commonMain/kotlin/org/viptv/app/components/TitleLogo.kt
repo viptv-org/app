@@ -31,10 +31,9 @@ internal fun TitleLogo(
     contentScale: ContentScale = ContentScale.Fit,
     logoAlignment: Alignment = Alignment.CenterStart,
     logoKeepsItsShape: Boolean = false,
-    priority: org.viptv.app.images.ImagePriority = org.viptv.app.images.ImagePriority.Hero,
     titleContent: @Composable BoxScope.() -> Unit,
 ) {
-    val request = logo?.let { rememberLogoRequest(it, priority) }
+    val request = logo?.let { rememberLogoRequest(it) }
     val painter = rememberAsyncImagePainter(request)
     val state by painter.state.collectAsState()
     val ready = request != null && state is AsyncImagePainter.State.Success

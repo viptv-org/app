@@ -1,6 +1,5 @@
 package org.viptv.app.features.home
 
-import org.viptv.app.components.TitleLogo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -130,13 +129,9 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                 TvWatchProgress(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(start = 3.dp * scale, end = 3.dp * scale, bottom = 3.dp * scale).height(5.dp * scale), scale)
             }
-            if (!portrait && card.logo != null) TitleLogo(card.logo, card.title,
+            if (!portrait && card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible), card.title,
                 Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale),
-                contentAlignment = Alignment.BottomStart, logoAlignment = Alignment.BottomStart, logoModifier = Modifier.fillMaxSize(),
-                priority = org.viptv.app.images.ImagePriority.Visible) {
-                Text(card.title, fontSize = (22 * scale).sp, lineHeight = (26 * scale).sp, color = Palette.text,
-                    fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+                contentScale = ContentScale.Fit, alignment = Alignment.BottomStart)
             CardFocusRing(focus, showFocus, scale, Modifier.matchParentSize())
             if (!portrait && !card.isPlayPending()) CardPlayBadge(focus, showFocus, scale, Modifier.align(Alignment.Center))
             if (card.isPlayPending()) {
