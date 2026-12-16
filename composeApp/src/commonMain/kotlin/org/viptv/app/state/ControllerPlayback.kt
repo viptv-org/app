@@ -33,6 +33,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     pausedAfterOpen: Boolean = false, choice: SourceChoice = SourceChoice.None, retryFullCapacity: Boolean = false, localCopy: String? = null) {
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
+    if (!forceGateway) gatewayFallbackCause = null
     updateState { next ->
         val screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player
         next.copy(
@@ -50,6 +51,7 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
             val remote = error as? RemoteFailure
             if (remote?.sessionExpired != true &&
                 recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
+            if (forceGateway && failBehindMissingGateway(source, error)) return@run
             if (localCopy != null && downloadsOnline()) {
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null)) return@run
