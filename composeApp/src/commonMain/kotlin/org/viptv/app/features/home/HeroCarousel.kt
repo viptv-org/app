@@ -63,7 +63,7 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
     LaunchedEffect(key) { if (key != null) { anchor = key; index = active } }
     val artwork = card?.landscape ?: card?.poster
     var ready by remember(scopeKey, artwork) { mutableStateOf(artwork == null) }
-    LaunchedEffect(scopeKey, artwork) { if (!ready) { delay(HeroArtworkWaitMillis); ready = true } }
+    LaunchedEffect(scopeKey, artwork) { if (!ready) { org.viptv.app.components.frameDelay(HeroArtworkWaitMillis); ready = true } }
     val progress = remember(scopeKey) { HeroProgress() }
     val context = LocalPlatformContext.current
     LaunchedEffect(progress, key) { progress.bind(key) }

@@ -49,7 +49,7 @@ import kotlin.test.assertTrue
 @TestTimeout(120)
 class ImageFallbackSitesTest {
     @get:Rule val uiThread = UiThreadRule()
-    @get:Rule val failingImages = DeterministicImageLoaderRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val dead = "https://images.example/dead.png"
     private val avatars = "https://avatars.example"

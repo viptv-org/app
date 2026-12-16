@@ -19,7 +19,7 @@ import kotlin.test.*
 @TestTimeout(90)
 class HeroFailedArtworkTest {
     @get:Rule val uiThread = UiThreadRule()
-    @get:Rule val failingImages = DeterministicImageLoaderRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private fun card(id: String) = Card(MediaIdentity(id, "movie", emptyList()), provider_id = "fixture", title = "Card $id",
         badges = emptyList(), landscape = "https://images.example/$id.jpg")
