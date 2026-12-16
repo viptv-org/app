@@ -103,7 +103,7 @@ internal class DownloadEngine(
     private val probing = mutableSetOf<String>()
     private val answered = MutableStateFlow(false)
     val serverAnswered: StateFlow<Boolean> = answered.asStateFlow()
-    val online: Boolean get() = network.value != DownloadNetwork.None && (validated.value || answered.value)
+    val online: Boolean get() = answered.value || (network.value != DownloadNetwork.None && validated.value)
 
     override val items: StateFlow<List<DownloadItem>> = itemFlow.asStateFlow()
     override val storage: StateFlow<DownloadStorage> = storageFlow.asStateFlow()
@@ -319,8 +319,7 @@ internal class DownloadEngine(
     }
 
     private fun allowed(settings: DownloadSettings): Boolean = if (!online) false else when (network.value) {
-        DownloadNetwork.None -> false
-        DownloadNetwork.Metered -> !settings.wifiOnly
+        DownloadNetwork.None, DownloadNetwork.Metered -> !settings.wifiOnly
         DownloadNetwork.Unmetered -> true
     }
 
