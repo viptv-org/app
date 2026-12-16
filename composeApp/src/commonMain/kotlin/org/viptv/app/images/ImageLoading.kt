@@ -11,6 +11,9 @@ import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
+import coil3.network.ConnectivityChecker
+import coil3.network.ktor3.KtorNetworkFetcherFactory
+import io.ktor.client.HttpClient
 import okio.Path
 
 internal expect fun imageCacheDirectory(context: PlatformContext): Path?
@@ -20,6 +23,12 @@ internal expect fun prioritizedNetworkFetcher(): Fetcher.Factory<Uri>?
 internal expect val nestedLazyPrefetch: Boolean
 
 internal expect fun imageMemoryCacheBytes(): Long
+
+internal expect fun logImageFailure(line: String)
+
+// Coil's platform check reads an always-on VPN without INTERNET capability (Android 8) as offline and never fetches.
+internal fun artworkNetworkFetcher(httpClient: () -> HttpClient = { HttpClient() }) =
+    KtorNetworkFetcherFactory(httpClient = httpClient, connectivityChecker = { ConnectivityChecker.ONLINE })
 
 internal const val DefaultImageMemoryCacheBytes = 64L * 1024 * 1024
 
@@ -36,14 +45,15 @@ internal fun ConfigureImageLoading(diagnostics: ((String) -> Unit)? = null) {
     }
 }
 
-private fun buildImageLoader(context: PlatformContext, diagnostics: ((String) -> Unit)?): ImageLoader =
+internal fun buildImageLoader(context: PlatformContext, diagnostics: ((String) -> Unit)?,
+    networkFetcher: Fetcher.Factory<Uri> = prioritizedNetworkFetcher() ?: artworkNetworkFetcher()): ImageLoader =
     ImageLoader.Builder(context)
         .components {
             add(PublicArtworkMapper()); add(DriveLetterFileUriMapper())
-            prioritizedNetworkFetcher()?.let { add(it, Uri::class) }
+            add(networkFetcher, Uri::class)
         }
         .eventListenerFactory(object : EventListener.Factory {
-            override fun create(request: ImageRequest): EventListener = diagnostics?.let { ImageDiagnostics(it) } ?: EventListener.NONE
+            override fun create(request: ImageRequest): EventListener = diagnostics?.let { ImageDiagnostics(it) } ?: ImageFailureLog
         })
         .memoryCache { MemoryCache.Builder().maxSizeBytes(imageMemoryCacheBytes()).build() }
         .diskCache {
