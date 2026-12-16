@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.ImageWithFallback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,7 +14,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
@@ -38,9 +38,10 @@ internal fun LiveChannelRow(channel: LiveChannel, now: Int?, watch: () -> Unit, 
             Surface(Modifier.width(64.dp).height(48.dp), shape = RoundedCornerShape(10.dp), color = Palette.surface) {
                 Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     val art = channel.card.landscape ?: channel.card.poster
-                    if (art != null) AsyncImage(art, null, Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Fit)
-                    else liveChannelMonogram(channel.card.title)?.let {
-                        Text(it, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+                    ImageWithFallback(art, null, Modifier.weight(1f).fillMaxWidth()) {
+                        liveChannelMonogram(channel.card.title)?.let {
+                            Text(it, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+                        }
                     }
                     channel.number?.let { Text(it, fontSize = 10.sp, lineHeight = 14.sp, color = Palette.secondary) }
                 }

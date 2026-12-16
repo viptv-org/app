@@ -45,7 +45,8 @@ internal fun PhoneHero(card: Card, play: (Card) -> Unit, save: (Card) -> Unit, s
         Box(Modifier.fillMaxSize()) {
             val art = (card.landscape ?: card.poster)?.takeIf { it.isNotBlank() }
             if (art == null) HeroArtworkFallback(Modifier.fillMaxSize())
-            else BufferedArtwork(art, Modifier.fillMaxSize(), onReady = { carousel?.artworkReady(it) })
+            else BufferedArtwork(art, Modifier.fillMaxSize(), onReady = { carousel?.artworkReady(it) },
+                onError = { url, _ -> carousel?.artworkReady(url) })
             Box(Modifier.fillMaxSize().background(Scrim.phoneHero))
         }
         Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally,

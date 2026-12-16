@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.ImageWithFallback
 import org.viptv.app.components.rememberPageListState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -44,7 +45,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Layers
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.SlidersHorizontal
@@ -744,7 +744,7 @@ private fun PhoneGuideRuler(
 }
 
 @Composable
-private fun PhoneGuideLogoCell(channel: LiveChannel, playing: Boolean, width: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PhoneGuideLogoCell(channel: LiveChannel, playing: Boolean, width: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     val art = channel.card.logo ?: channel.card.landscape ?: channel.card.poster
     val description = listOfNotNull(channel.number, channel.name).joinToString(" ")
@@ -760,26 +760,17 @@ private fun PhoneGuideLogoCell(channel: LiveChannel, playing: Boolean, width: Dp
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (art != null) {
-            AsyncImage(
-                art,
-                null,
-                Modifier.fillMaxWidth().weight(1f),
-                contentScale = ContentScale.Fit,
+        ImageWithFallback(art, null, Modifier.fillMaxWidth().weight(1f)) {
+            Text(
+                channel.name,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (channel.emptySlot || channel.isOffline()) Palette.tertiary else Palette.text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
-        } else {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text(
-                    channel.name,
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (channel.emptySlot || channel.isOffline()) Palette.tertiary else Palette.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-            }
         }
         channel.number?.let { number ->
             Row(
