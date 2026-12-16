@@ -22,10 +22,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Stable
 internal class PageRestoreState internal constructor() {
@@ -86,7 +84,7 @@ private fun RestorePage(restore: PageRestoreState, claimOnEntry: Boolean, stayOn
         CompletableDeferred<Boolean>().also { if (tab != null && !stayOnNav && restore.lastKey != null) tab.restoring = it }
     }
     LaunchedEffect(restore) {
-        val deadline = launch { delay(RESTORE_CLAIM_MILLIS); restored.complete(false) }
+        val deadline = launch { frameDelay(RESTORE_CLAIM_MILLIS); restored.complete(false) }
         try {
             val index = snapshotFlow { latest.value() }.first { it != null } ?: return@LaunchedEffect
             place(index)
@@ -94,9 +92,11 @@ private fun RestorePage(restore: PageRestoreState, claimOnEntry: Boolean, stayOn
             val claims = claimOnEntry || (restore.lastKey != null && input.inputMode == InputMode.Keyboard)
             if (!claims) return@LaunchedEffect
             input.requestInputMode(InputMode.Keyboard)
-            val claimed = withTimeoutOrNull(RESTORE_CLAIM_MILLIS) {
-                while (!runCatching { restore.focus.requestFocus() }.getOrDefault(false)) withFrameNanos { }
-            } != null
+            val start = withFrameNanos { it }
+            var claimed = false
+            while (!claimed && withFrameNanos { it } - start < RESTORE_CLAIM_MILLIS * 1_000_000L) {
+                claimed = runCatching { restore.focus.requestFocus() }.getOrDefault(false)
+            }
             restored.complete(claimed)
         } finally {
             deadline.cancel()
