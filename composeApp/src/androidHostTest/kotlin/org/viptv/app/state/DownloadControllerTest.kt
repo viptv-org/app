@@ -249,7 +249,12 @@ class DownloadControllerTest {
         assertEquals(HttpMethod.Post, resumeRequest.first.method)
         assertEquals(setOf("card"), Json.parseToJsonElement(resumeRequest.second).jsonObject.keys)
         assertTrue(requests.none { it.first.url.encodedPath.endsWith("/history") })
+        withTimeout(10_000) { app.state.first { it.detail?.ownsCard(episodes[0]) == true && !it.detailShell } }
         app.closePlayer()
+        assertEquals(Screen.Sources, app.state.value.screen)
+        app.navigateBack()
+        assertEquals(Screen.Details, app.state.value.screen)
+        app.navigateBack()
         assertEquals(Screen.Home, app.state.value.screen)
 
         app.playDownload(downloadId("12", episodes[0]), startOver = true)
@@ -389,7 +394,10 @@ class DownloadControllerTest {
         assertEquals(listOf<Long?>(420_000), opened.toList())
         assertEquals(stream, streaming.playingSource)
         assertEquals(null, streaming.playbackFailure)
+        withTimeout(10_000) { app.state.first { it.detail?.ownsCard(episodes[0]) == true && !it.detailShell } }
         app.closePlayer()
+        assertEquals(Screen.Details, app.state.value.screen)
+        app.navigateBack()
         assertEquals(Screen.Home, app.state.value.screen)
     }
 
