@@ -20,6 +20,8 @@ import org.viptv.app.state.SourceMemory
 import org.viptv.app.state.closeForExit
 
 fun main() {
+    // Suppress AWT's native resize background erase so expanding the window never flashes white.
+    System.setProperty("sun.awt.noerasebackground", "true")
     SourceMemory.useDeviceStorage()
     if (System.getenv("VIPTV_MPV_SMOKE_TEST") != null) { org.viptv.app.player.mpv.verifyPackagedMpv(); return }
     if (System.getenv("VIPTV_TORRENT_SMOKE_TEST") != null) { verifyPackagedTorrentRuntime(); return }
