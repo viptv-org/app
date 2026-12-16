@@ -1,5 +1,6 @@
 package org.viptv.app.features.entry
 
+import org.viptv.app.components.ImageWithFallback
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.background
@@ -43,13 +44,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.TvAction
@@ -300,7 +301,7 @@ private fun WorldChip(name: String, selected: Boolean, metrics: AvatarPickerMetr
 }
 
 @Composable
-private fun AvatarTile(uri: String?, label: String, marked: Boolean, enabled: Boolean, size: Dp, metrics: AvatarPickerMetrics,
+internal fun AvatarTile(uri: String?, label: String, marked: Boolean, enabled: Boolean, size: Dp, metrics: AvatarPickerMetrics,
     modifier: Modifier, pick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val radius = minOf(metrics.tileRadius, size / 5)
@@ -310,9 +311,13 @@ private fun AvatarTile(uri: String?, label: String, marked: Boolean, enabled: Bo
         .semantics { contentDescription = label }
         .pointerSelectable(marked, enabled = enabled, role = Role.RadioButton, onClick = pick)
         .tvCardFocusOutline(focused, radius, metrics.scale, width = 4.dp)) {
-        AsyncImage(uri, null, Modifier.fillMaxSize().background(Color(0xFF0E0E10))
+        ImageWithFallback(uri, null, Modifier.fillMaxSize().background(Color(0xFF0E0E10))
             .then(if (marked) Modifier.border(3.dp * metrics.scale, Palette.accent, shape) else Modifier),
-            contentScale = ContentScale.Crop, alpha = if (enabled) 1f else .45f)
+            contentScale = ContentScale.Crop, alpha = if (enabled) 1f else .45f) {
+            Text(label, Modifier.padding(size / 12), color = if (enabled) Palette.secondary else Palette.tertiary,
+                fontSize = metrics.body, lineHeight = metrics.body * 1.25f, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
         if (marked) Box(Modifier.align(Alignment.TopEnd).padding(size / 16).size(size / 4.5f)
             .clip(CircleShape).background(Palette.accent), contentAlignment = Alignment.Center) {
             Icon(Lucide.Check, null, Modifier.fillMaxSize(.66f), tint = Palette.background)

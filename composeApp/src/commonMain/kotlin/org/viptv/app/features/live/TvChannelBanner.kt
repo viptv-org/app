@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.ImageWithFallback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -18,7 +19,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.viptv.app.components.LiveRed
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.viptvDisplayFamily
@@ -51,8 +51,9 @@ private val LogoTile = Color(0xFF26262A)
 internal fun LiveChannelLogo(channel: LiveSurfChannel, width: Dp, height: Dp, radius: Dp, padding: Dp, monogram: TextUnit) {
     Box(Modifier.size(width, height).clip(RoundedCornerShape(radius)).background(LogoTile), contentAlignment = Alignment.Center) {
         val art = channel.channel.card.logo ?: channel.channel.card.poster
-        if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().padding(padding), contentScale = ContentScale.Fit)
-        else Text(liveChannelMonogram(channel.channel.card.title) ?: "TV", fontSize = monogram, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+        ImageWithFallback(art, null, Modifier.fillMaxSize(), Modifier.fillMaxSize().padding(padding)) {
+            Text(liveChannelMonogram(channel.channel.card.title) ?: "TV", fontSize = monogram, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+        }
     }
 }
 

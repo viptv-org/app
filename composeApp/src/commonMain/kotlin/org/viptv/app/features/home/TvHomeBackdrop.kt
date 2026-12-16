@@ -32,7 +32,7 @@ internal fun TvHomeBackdrop(card: Card?, browsing: Boolean, portrait: Boolean = 
             alpha = 1f; translationY = -12.dp.toPx() * scale * motion.value
             clip = true; compositingStrategy = CompositingStrategy.Auto
         }.drawWithContent { if (motion.value < 1f) drawContent() }) {
-            BufferedArtwork(hero?.landscape ?: hero?.poster, Modifier.fillMaxSize(), onReady = heroReady)
+            BufferedArtwork(hero?.landscape ?: hero?.poster, Modifier.fillMaxSize(), onReady = heroReady, onError = { url, _ -> heroReady(url) })
             Box(Modifier.fillMaxSize().background(Scrim.tvHeroWide))
             Box(Modifier.fillMaxSize().background(Scrim.tvHeroTall))
         }

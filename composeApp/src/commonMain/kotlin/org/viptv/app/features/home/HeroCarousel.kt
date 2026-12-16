@@ -14,6 +14,7 @@ internal data class HeroCarousel(val card: Card?, val index: Int, val count: Int
     val progress: HeroProgress, val artworkReady: (String?) -> Unit)
 
 private const val SlideMillis = 8000L
+internal const val HeroArtworkWaitMillis = 6000L
 
 @Stable
 internal class HeroProgress {
@@ -45,7 +46,7 @@ internal class HeroProgress {
     }
 }
 
-/** Artwork must be decoded before its eight-second display interval starts. */
+/** A slide's eight-second interval starts once its artwork has decoded, failed, or waited [HeroArtworkWaitMillis]. */
 @Composable
 internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey: Any?, parkAfterPass: Boolean = false): HeroCarousel {
     var epoch by remember(scopeKey) { mutableIntStateOf(0) }
@@ -62,6 +63,7 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
     LaunchedEffect(key) { if (key != null) { anchor = key; index = active } }
     val artwork = card?.landscape ?: card?.poster
     var ready by remember(scopeKey, artwork) { mutableStateOf(artwork == null) }
+    LaunchedEffect(scopeKey, artwork) { if (!ready) { delay(HeroArtworkWaitMillis); ready = true } }
     val progress = remember(scopeKey) { HeroProgress() }
     val context = LocalPlatformContext.current
     LaunchedEffect(progress, key) { progress.bind(key) }

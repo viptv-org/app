@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.ImageWithFallback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -21,7 +22,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.viptv.app.components.FavouriteStar
 import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.LiveRed
@@ -106,9 +106,10 @@ internal fun LiveGuideLogo(channel: LiveChannel, width: Dp = liveGuideMetrics.lo
     monogram: TextUnit = LocalLiveGuideType.current.monogram, fill: Color = Palette.raised) {
     Box(Modifier.size(width, height).clip(RoundedCornerShape(6.dp)).background(fill), contentAlignment = Alignment.Center) {
         val art = channel.card.logo ?: channel.card.landscape ?: channel.card.poster
-        if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().padding(4.dp), contentScale = ContentScale.Fit)
-        else Text(liveChannelMonogram(channel.card.title) ?: "TV", fontSize = monogram, lineHeight = monogram * 1.2f,
-            fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+        ImageWithFallback(art, null, Modifier.fillMaxSize(), Modifier.fillMaxSize().padding(4.dp)) {
+            Text(liveChannelMonogram(channel.card.title) ?: "TV", fontSize = monogram, lineHeight = monogram * 1.2f,
+                fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+        }
     }
 }
 

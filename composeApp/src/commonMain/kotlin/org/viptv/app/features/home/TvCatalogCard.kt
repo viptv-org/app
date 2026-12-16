@@ -34,6 +34,8 @@ import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ArtFailure
+import org.viptv.app.components.rememberFallbackImage
+import androidx.compose.foundation.Image
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.LiveBadge
 import org.viptv.app.components.LocalListRemoval
@@ -82,6 +84,8 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     val showRatings = LocalShowRatings.current
     val states = remember(card, nextEpisode, showRatings) { TvCardStates.of(card, nextEpisode, showRatings) }
     val description = remember(card, states) { cardDescription(card, states) }
+    val logoRequest = org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible)
+    val logo = rememberFallbackImage(logoRequest.takeIf { !portrait && card.logo != null })
     Column(modifier.width(artworkWidth ?: (if (portrait) 232 else 384).dp * scale)
         .tvHold(enabled = menu, onHold = { menuOpen = true })
         // Clearing semantics also drops the focusable node's own properties, so the focus state is restated here.
@@ -129,9 +133,9 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                 TvWatchProgress(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(start = 3.dp * scale, end = 3.dp * scale, bottom = 3.dp * scale).height(5.dp * scale), scale)
             }
-            if (!portrait && card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible), card.title,
+            logo.painter?.let { Image(it, card.title,
                 Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale),
-                contentScale = ContentScale.Fit, alignment = Alignment.BottomStart)
+                contentScale = ContentScale.Fit, alignment = Alignment.BottomStart) }
             CardFocusRing(focus, showFocus, scale, Modifier.matchParentSize())
             if (!portrait && !card.isPlayPending()) CardPlayBadge(focus, showFocus, scale, Modifier.align(Alignment.Center))
             if (card.isPlayPending()) {
@@ -142,7 +146,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
         }
         // The caption box holds one meta line; a third clips into the row below.
         if (!portrait || focusedCaptions) Box(Modifier.fillMaxWidth().heightIn(min = 76.dp * scale)) {
-            CardCaptions(card, states, focus, portrait, focusedCaptions, scale)
+            CardCaptions(card, states, focus, portrait, focusedCaptions, scale, logoShown = logo.loaded)
         }
         MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
         if (menu && menuOpen) {
@@ -257,12 +261,13 @@ private fun CardPlayBadge(focus: State<Boolean>, showFocus: Boolean, scale: Floa
 }
 
 @Composable
-private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>, portrait: Boolean, focusedCaptions: Boolean, scale: Float) {
+private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>, portrait: Boolean, focusedCaptions: Boolean, scale: Float,
+    logoShown: Boolean) {
     // Keep the caption text composed and skip its draw while hidden, so focus changes never re-lay-out text.
     val focused = focus.value
     Column(Modifier.drawWithContent { if (!portrait || focus.value) drawContent() }
         .padding(top = 14.dp * scale), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-        if (portrait || card.logo == null) {
+        if (portrait || !logoShown) {
             Text(card.title, Modifier.fillMaxWidth().allowsTruncation("media title under fixed-width TV card"),
                 fontSize = (24 * scale).sp, lineHeight = (29 * scale).sp, color = if (portrait || focused) Palette.text else Palette.body,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

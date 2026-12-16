@@ -1,5 +1,6 @@
 package org.viptv.app.features.search
 
+import org.viptv.app.components.ImageWithFallback
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -22,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.Font
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.bricolage
@@ -43,11 +43,13 @@ internal fun TvSearchChannel(card: Card, scale: Float, open: (Card) -> Unit, onF
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { open(card) }) {
         Box(Modifier.fillMaxWidth().heightIn(min = 200.dp * scale).clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFF1D2230), Color(0xFF121318)))), contentAlignment = Alignment.Center) {
-            if (card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible), card.title, Modifier.size(140.dp * scale), contentScale = ContentScale.Fit)
-            else Box(Modifier.matchParentSize().padding(top = 56.dp * scale), contentAlignment = Alignment.Center) {
-                Text(card.title, fontSize = (56 * scale).sp, lineHeight = (67 * scale).sp, letterSpacing = (-1.12f * scale).sp,
-                    fontFamily = FontFamily(Font(Res.font.bricolage, FontWeight.ExtraBold)), fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val logo = org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible)
+            ImageWithFallback(logo.takeIf { card.logo != null }, card.title, Modifier.matchParentSize(), Modifier.size(140.dp * scale)) {
+                Box(Modifier.matchParentSize().padding(top = 56.dp * scale), contentAlignment = Alignment.Center) {
+                    Text(card.title, fontSize = (56 * scale).sp, lineHeight = (67 * scale).sp, letterSpacing = (-1.12f * scale).sp,
+                        fontFamily = FontFamily(Font(Res.font.bricolage, FontWeight.ExtraBold)), fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             LiveBadge(Modifier.align(Alignment.TopStart).padding(12.dp * scale), scale, television = true)
             if (frame > 0f) Box(Modifier.matchParentSize().border(3.dp * scale, Color.White.copy(alpha = frame), shape))

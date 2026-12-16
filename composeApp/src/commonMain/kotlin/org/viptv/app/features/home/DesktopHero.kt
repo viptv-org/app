@@ -66,7 +66,7 @@ private fun HeroArtwork(card: Card, modifier: Modifier, height: Dp?, carousel: H
     val framed = if (height != null) modifier.height(height) else modifier.aspectRatio(16f / 9)
     if (heroArt == null) HeroArtworkFallback(framed) else BufferedArtwork(heroArt,
         framed.clip(RoundedCornerShape(12.dp)).background(Palette.surface).testTag(HERO_ARTWORK_TAG),
-        onReady = { carousel?.artworkReady(it) })
+        onReady = { carousel?.artworkReady(it) }, onError = { url, _ -> carousel?.artworkReady(url) })
 }
 
 @Composable

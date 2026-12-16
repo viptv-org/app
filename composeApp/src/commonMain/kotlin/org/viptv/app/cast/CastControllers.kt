@@ -1,5 +1,6 @@
 package org.viptv.app.cast
 
+import org.viptv.app.components.ImageWithFallback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,9 +48,10 @@ internal fun OnTvLabel(modifier: Modifier = Modifier) {
 internal fun CastArt(target: CastTarget, size: Dp, radius: Dp) {
     Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(Palette.raised), contentAlignment = Alignment.Center) {
         val art = target.art
-        if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().padding(if (target.live) size / 8 else 0.dp),
-            contentScale = if (target.live) ContentScale.Fit else ContentScale.Crop)
-        else Text(target.card.title.take(1).uppercase(), fontSize = (size.value / 2.4f).sp, fontWeight = FontWeight.Bold, color = Palette.secondary)
+        ImageWithFallback(art, null, Modifier.fillMaxSize(), Modifier.fillMaxSize().padding(if (target.live) size / 8 else 0.dp),
+            contentScale = if (target.live) ContentScale.Fit else ContentScale.Crop) {
+            Text(target.card.title.take(1).uppercase(), fontSize = (size.value / 2.4f).sp, fontWeight = FontWeight.Bold, color = Palette.secondary)
+        }
     }
 }
 

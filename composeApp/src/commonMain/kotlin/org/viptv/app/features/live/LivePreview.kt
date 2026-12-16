@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.ImageWithFallback
 import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.foundation.background
@@ -19,7 +20,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
@@ -47,8 +47,9 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
     val favoritePending = mutations.isPending(favoriteTarget)
     if (phone) {
         Box(Modifier.fillMaxWidth().heightIn(min = 196.dp).pointerClickable(onClick = watch).clip(RoundedCornerShape(12.dp)).background(Palette.surface)) {
-            if (programArt != null) AsyncImage(programArt, channel.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-            else if (logoArt != null) AsyncImage(logoArt, channel.name, Modifier.align(Alignment.TopEnd).padding(16.dp).size(112.dp, 64.dp), contentScale = ContentScale.Fit)
+            ImageWithFallback(programArt, channel.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) {
+                ImageWithFallback(logoArt, channel.name, Modifier.align(Alignment.TopEnd).padding(16.dp).size(112.dp, 64.dp)) {}
+            }
             Box(Modifier.matchParentSize().background(Scrim.phoneLivePreview))
             Column(Modifier.fillMaxWidth().heightIn(min = 196.dp)
                 .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -78,16 +79,9 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
         val tileFrame = Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp))
         if (tile != null) {
             tile(Modifier.panelAction(focus).then(tileFrame))
-        } else if (programArt != null) {
-            AsyncImage(programArt, channel.name, Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         } else {
-            Box(
-                Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp)).background(Palette.surface),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (logoArt != null) {
-                    AsyncImage(logoArt, channel.name, Modifier.fillMaxSize().padding(24.dp), contentScale = ContentScale.Fit)
-                } else {
+            ImageWithFallback(programArt, channel.name, tileFrame.background(Palette.surface), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) {
+                ImageWithFallback(logoArt, channel.name, Modifier.fillMaxSize(), Modifier.fillMaxSize().padding(24.dp)) {
                     Text(
                         liveChannelMonogram(channel.card.title) ?: "TV",
                         fontSize = 28.sp,
