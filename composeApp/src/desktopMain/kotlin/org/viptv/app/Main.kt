@@ -86,7 +86,7 @@ private fun launchApplication() = application {
     }
 }
 
-private fun desktopDataDirectory(): String = when {
+internal fun desktopDataDirectory(): String = when {
     System.getProperty("os.name").startsWith("Windows") -> System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home")
     System.getProperty("os.name").startsWith("Mac") -> System.getProperty("user.home") + "/Library/Application Support"
     else -> System.getenv("XDG_DATA_HOME") ?: System.getProperty("user.home") + "/.local/share"
