@@ -175,7 +175,7 @@ private fun RowMessageCard(width: Int, portrait: Boolean, retry: () -> Unit) {
 }
 
 @Composable
-private fun CarouselArrow(forward: Boolean, enabled: Boolean, move: () -> Unit) {
+internal fun CarouselArrow(forward: Boolean, enabled: Boolean, move: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(Modifier
         .onFocusChanged { focused = it.isFocused }

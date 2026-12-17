@@ -73,7 +73,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
         val unique = results.distinctBy(::searchCardKey).filter { it.matchesSearchFilter(filters) }
         val titles = unique.filter { it.identity.kind !in listOf("channel", "tv") }
         val channels = if (searchRows.isEmpty()) unique.filter { it.identity.kind in listOf("channel", "tv") } else emptyList()
-        val groups = if (searchRows.isNotEmpty()) searchResultGroups(searchRows, filters) else searchGroups(titles, addons)
+        val groups = if (searchRows.isNotEmpty()) searchResultGroups(searchRows, filters, addons) else searchGroups(titles, addons)
         val hasResults = if (searchRows.isNotEmpty()) groups.any { it.cards.isNotEmpty() } else unique.isNotEmpty()
         val firstResultGroup = groups.indexOfFirst { it.cards.isNotEmpty() }
         val showResults: () -> Unit = { submit(); keyboard?.hide(); resultsRequested = true }

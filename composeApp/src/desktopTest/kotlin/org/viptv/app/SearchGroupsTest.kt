@@ -131,21 +131,72 @@ class SearchGroupsTest {
         assertFalse(answering.failed)
     }
 
-    @Test fun catalogBackedRowsUseCleanTypeHeadingsInsteadOfCatalogNames() {
+    private fun addon(id: String, name: String, plugin: String = "stremio") =
+        IntegrationConnection(id, plugin, "account", name = name, enabled = true, revision = 1, capabilities = emptyList())
+
+    @Test fun catalogBackedRowsFormatTypeAddonAndCatalogHeaders() {
+        val addons = listOf(
+            addon("addon:1", "Cinemeta"),
+            addon("addon:2", "AIOMetadata"),
+        )
         val rows = listOf(
             SearchResultRow("addon:1:movie:popular", "Popular Movies", "stremio", addon_id = 1, cards = listOf(card("addon:1", "movie"))),
             SearchResultRow("addon:1:series:popular", "Popular Series", "stremio", addon_id = 1, cards = listOf(card("addon:1", "series"))),
+            SearchResultRow("addon:2:movie:movies-search", "Movies Search", "stremio", addon_id = 2, cards = listOf(card("addon:2", "movie"))),
+            SearchResultRow("addon:2:series:series-search", "Series Search", "stremio", addon_id = 2, cards = listOf(card("addon:2", "series"))),
             SearchResultRow("addon:1:anime:popular", "Popular Anime", "stremio", addon_id = 1, cards = listOf(card("addon:1", "series").copy(category = "anime"))),
             SearchResultRow("addon:1:channel:popular", "Popular Channels", "stremio", addon_id = 1, cards = listOf(card("addon:1", "channel"))),
         )
-        assertEquals(listOf("Movies", "Series", "Anime", "Channels"), searchResultGroups(rows).map { it.label })
+        assertEquals(
+            listOf(
+                "Movie - Cinemeta: Popular",
+                "Series - Cinemeta: Popular",
+                "Movie - AIOMetadata: Movies Search",
+                "Series - AIOMetadata: Series Search",
+                "Anime - Cinemeta: Popular",
+                "Live TV - Cinemeta: Popular",
+            ),
+            searchResultGroups(rows, addons = addons).map { it.label },
+        )
     }
 
-    @Test fun catalogTitleFallbackAlsoUsesTypeHeadingsWithoutRenamingProviders() {
-        assertEquals("Movies", searchRowLabel(SearchResultRow("popular-movies", "Popular Movies", "stremio")))
-        assertEquals("Series", searchRowLabel(SearchResultRow("popular-series", "Popular Series", "stremio")))
+    @Test fun blankOrRedundantCatalogNamesCollapseToTypeAndAddon() {
+        val addons = listOf(addon("addon:1", "Cinemeta"))
+        assertEquals("Movie - Cinemeta", searchRowLabel(SearchResultRow("addon:1:movie:default", "Movies", "stremio", addon_id = 1), addons))
+        assertEquals("Movie - Cinemeta", searchRowLabel(SearchResultRow("addon:1:movie:default", "", "stremio", addon_id = 1), addons))
+        assertEquals("Movie - Cinemeta", searchRowLabel(SearchResultRow("addon:1:movie:default", "Cinemeta", "stremio", addon_id = 1), addons))
+        assertEquals("Movie - Cinemeta", searchRowLabel(SearchResultRow("addon:1:movie:default", "Cinemeta Movies", "stremio", addon_id = 1), addons))
+        assertEquals("Movie - Cinemeta", searchRowLabel(SearchResultRow("local:search:addon:1:movie:0", "Cinemeta · Movies", "addon:1"), addons))
+        assertEquals("Series - Cinemeta", searchRowLabel(SearchResultRow("local:search:addon:1:series:0", "Cinemeta · Series", "addon:1")))
+        assertEquals("Movie - Cinemeta: Popular", searchRowLabel(SearchResultRow("addon:1:movie:top", "Popular Movies · Cinemeta", "stremio", addon_id = 1)))
+    }
+
+    @Test fun iptvAndLiveTvCatalogRowsFormatCleanHeaders() {
+        val addons = listOf(
+            addon("iptv:1", "My IPTV", plugin = "iptv"),
+            addon("xtream:2", "StreamMax", plugin = "xtream"),
+        )
+        assertEquals("Live TV - My IPTV: Sports", searchRowLabel(SearchResultRow("iptv:1:live:sports", "Sports", "iptv:1"), addons))
+        assertEquals("Live TV - My IPTV", searchRowLabel(SearchResultRow("iptv:1:live", "Live TV", "iptv:1"), addons))
+        assertEquals("VOD - My IPTV: Action", searchRowLabel(SearchResultRow("iptv:1:vod:action", "Action VOD", "iptv:1"), addons))
+        assertEquals("VOD - My IPTV", searchRowLabel(SearchResultRow("iptv:1:vod", "VOD", "iptv:1"), addons))
+        assertEquals("Series - My IPTV: Drama", searchRowLabel(SearchResultRow("iptv:1:series:drama", "Drama Series", "iptv:1"), addons))
+        assertEquals("VOD - StreamMax: 4K Movies", searchRowLabel(SearchResultRow("xtream:2:vod:4k", "4K Movies", "xtream:2"), addons))
+        assertEquals("Live TV - IPTV", searchRowLabel(SearchResultRow("iptv:1:live", "Live TV", "iptv:1")))
+    }
+
+    @Test fun catalogFallbackWithoutAddonsAndPlainProvidersStayReadable() {
+        assertEquals("Movie: Popular", searchRowLabel(SearchResultRow("addon:1:movie:popular", "Popular Movies", "stremio", addon_id = 1)))
+        assertEquals("Series: Popular", searchRowLabel(SearchResultRow("addon:1:series:popular", "Popular Series", "stremio", addon_id = 1)))
         assertEquals("Simkl Anime", searchRowLabel(SearchResultRow("anime", "Simkl Anime", "simkl")))
         assertEquals("Mixed provider · Movies", searchRowLabel(SearchResultRow("mixed-provider", "Mixed provider · Movies", "addon:1")))
+    }
+
+    @Test fun liveKindCardsMatchChannelsSearchFilter() {
+        val liveCard = card("iptv:1", "live")
+        assertEquals("channel", liveCard.searchCategory())
+        assertTrue(liveCard.matchesSearchFilter(setOf("Channels")))
+        assertFalse(liveCard.matchesSearchFilter(setOf("Movies")))
     }
 
     @Test fun episodeCoordinatesDoNotCollide() {
