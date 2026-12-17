@@ -33,7 +33,6 @@ import org.viptv.app.state.submitSearch
 import uniffi.viptv_core.SecretStore
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -43,7 +42,7 @@ import kotlin.test.assertTrue
 class DesktopKeychainIsolationTest {
     private class RecordingVault(private val failAll: Boolean = false) : SecretStore {
         val values = ConcurrentHashMap<String, String>()
-        val calls = CopyOnWriteArrayList<String>()
+        val calls = EngineRequests<String>()
 
         override fun get(key: String): String? {
             calls += "get:$key"
@@ -218,7 +217,7 @@ class DesktopKeychainIsolationTest {
     fun cancelledNavigationSaveDoesNotWriteAfterReadCompletes() = runBlocking {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        val writes = CopyOnWriteArrayList<String>()
+        val writes = EngineRequests<String>()
         val preferences = object : SessionPreferenceStore {
             override fun get(key: String): String? {
                 entered.complete(Unit)
