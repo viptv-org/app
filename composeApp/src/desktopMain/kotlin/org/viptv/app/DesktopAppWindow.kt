@@ -45,8 +45,11 @@ internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: 
         onPreviewKeyEvent = onPreviewKeyEvent,
         onKeyEvent = onKeyEvent) {
         DisposableEffect(window) {
-            applyDesktopWindowBackground(window)
-            onDispose {}
+            val disposeBacking = installDesktopWindowResizeBacking(
+                window = window,
+                color = java.awt.Color(Palette.background.toArgb(), false),
+            )
+            onDispose { disposeBacking() }
         }
         // A supporting window sits behind the pointer until it is activated; the activating press is consumed before Compose sees it.
         LaunchedEffect(window) { window.toFront(); window.requestFocus() }
@@ -58,7 +61,9 @@ internal fun applyDesktopWindowBackground(
     root: Component,
     color: java.awt.Color = java.awt.Color(Palette.background.toArgb(), false),
 ) {
-    root.background = color
+    if (!root.isBackgroundSet || root.background != color) {
+        root.background = color
+    }
     if (root is Container) {
         root.components.forEach { applyDesktopWindowBackground(it, color) }
     }
