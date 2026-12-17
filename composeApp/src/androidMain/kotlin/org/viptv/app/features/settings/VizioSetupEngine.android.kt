@@ -17,10 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import org.viptv.app.smartcast.MdnsDiscovery
 import org.viptv.app.smartcast.NativeSmartCast
@@ -31,32 +28,9 @@ import org.viptv.app.smartcast.SsdpDiscovery
 import org.viptv.app.smartcast.smartCastDeviceId
 import org.viptv.app.smartcast.smartCastDeviceName
 import org.viptv.engine.wire.VizioControllerOutputKind
-import org.viptv.engine.wire.VizioFailureKind
 import org.viptv.engine.wire.VizioPairingChallenge
 
 internal actual fun vizioSetupEngine(context: PlatformContext): VizioSetupEngine? = AndroidVizioSetupEngine(context)
-
-internal fun vizioChallenge(result: Map<String, JsonElement>?): VizioPairingChallenge? {
-    val challengeType = (result?.get("challengeType") as? JsonPrimitive)?.wholeNumber() ?: return null
-    val token = (result?.get("token") as? JsonPrimitive)?.wholeNumber() ?: return null
-    if (challengeType !in 0..65535L || token !in 0..4294967295L) return null
-    return VizioPairingChallenge(challengeType.toInt(), token)
-}
-
-private fun JsonPrimitive.wholeNumber(): Long? {
-    val value = doubleOrNull ?: return null
-    val long = value.toLong()
-    return if (long.toDouble() == value) long else null
-}
-
-internal fun vizioFinishResult(kind: VizioControllerOutputKind, failure: VizioFailureKind?): VizioPairResult = when (kind) {
-    VizioControllerOutputKind.COMPLETE -> VizioPairResult.Paired
-    VizioControllerOutputKind.ERROR -> when (failure) {
-        VizioFailureKind.AUTHENTICATION, VizioFailureKind.INVALIDPARAMETER -> VizioPairResult.Rejected
-        else -> VizioPairResult.Failed
-    }
-    else -> VizioPairResult.Failed
-}
 
 internal class AndroidVizioSetupEngine(
     private val context: Context,
@@ -133,7 +107,7 @@ internal class AndroidVizioSetupEngine(
 
     private suspend fun ssdpHosts(): List<String> {
         val wifi = wifiNetwork() ?: return emptyList()
-        return ssdp.hosts(wifi.network, "${wifi.subnet}.255")
+        return ssdp.hosts("${wifi.subnet}.255") { socket -> wifi.network.bindSocket(socket) }
     }
 
     private class WifiLink(val network: Network, val subnet: String)
