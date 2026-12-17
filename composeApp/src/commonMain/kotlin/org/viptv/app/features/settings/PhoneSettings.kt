@@ -25,19 +25,18 @@ import org.viptv.app.components.IconButton
 internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, notice: String?,
     profiles: () -> Unit, addons: () -> Unit, leave: () -> Unit, back: () -> Unit, account: (() -> Unit)? = null, devices: (() -> Unit)? = null, stremioImport: (() -> Unit)? = null, preferences: ((String) -> Unit)? = null, parental: (() -> Unit)? = null, information: ((String) -> Unit)? = null, addDevice: (() -> Unit)? = null,
     householdPin: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null, deleteAccount: (() -> Unit)? = null,
-    profilePage: (() -> Unit)? = null, linkedServices: (() -> Unit)? = null, gateways: (() -> Unit)? = null,
+    profilePage: (() -> Unit)? = null, gateways: (() -> Unit)? = null,
     vodMatches: (() -> Unit)? = null, downloads: (() -> Unit)? = null, watchOnTv: Boolean = false, watchOnTvValue: String = "Off", openWatchOnTv: (() -> Unit)? = null,
     listState: LazyListState = rememberPageListState(), accountNote: String? = null) {
     val available = availableRows(parental != null, stremioImport != null, preferences != null, account != null,
         devices != null, addDevice != null, information = information != null,
         householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
-        deleteAccount = deleteAccount != null, linkedServices = linkedServices != null,
+        deleteAccount = deleteAccount != null,
         gateways = gateways != null, vodMatches = vodMatches != null,
         watchOnTv = watchOnTv, downloads = downloads != null)
     val open: (SettingsRow) -> Unit = { row ->
         when (row) {
             SettingsRow.Profile -> profilePage?.invoke()
-            SettingsRow.LinkedServices -> linkedServices?.invoke()
             SettingsRow.ParentalControls -> parental?.invoke()
             SettingsRow.ImportFromStremio -> stremioImport?.invoke()
             SettingsRow.Playback, SettingsRow.SubtitlesAudio -> preferences?.invoke(row.key)

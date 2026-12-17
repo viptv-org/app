@@ -61,8 +61,6 @@ class SettingsPageTitleTest {
         "Devices & sessions" to { AccountDevicesScreen(null, false, null, {}, DeviceCommands(), compact = true, back = {}) },
         "Profile" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
             initialSection = "Profile", profilePage = { _ -> Text("content") }) },
-        "Linked services" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
-            initialSection = "Linked services", linkedServices = { _ -> Text("content") }) },
         "Parental controls" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
             initialSection = "Parental controls", parental = { Text("content") }) },
         "Playback" to { SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
@@ -116,7 +114,7 @@ class SettingsPageTitleTest {
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
                 information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
                 deleteAccount = {}, profilePage = {},
-                linkedServices = {}, gateways = {}, vodMatches = {}, watchOnTv = true, openWatchOnTv = {})
+                gateways = {}, vodMatches = {}, watchOnTv = true, openWatchOnTv = {})
         }
         try {
             frames(scene)

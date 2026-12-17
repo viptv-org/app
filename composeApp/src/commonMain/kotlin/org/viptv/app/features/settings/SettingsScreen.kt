@@ -53,7 +53,6 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
     tvDevicePlayback: DevicePlaybackState? = null,
     desktop: Boolean = false, profilePage: (@Composable (SettingsLayout) -> Unit)? = null,
     profileTitles: (@Composable (Boolean) -> Unit)? = null, profileTitlesBack: (() -> Unit)? = null,
-    linkedServices: (@Composable (Boolean) -> Unit)? = null,
     tvProfilePage: (@Composable (androidx.compose.ui.focus.FocusRequester, androidx.compose.ui.focus.FocusRequester, Float, (TvSettingsSection) -> Unit) -> Unit)? = null,
     tvProfileTitles: (@Composable (androidx.compose.ui.focus.FocusRequester, androidx.compose.ui.focus.FocusRequester, Float) -> Unit)? = null,
     tvDevices: (@Composable (androidx.compose.ui.focus.FocusRequester, androidx.compose.ui.focus.FocusRequester, Float, () -> Unit) -> Unit)? = null,
@@ -123,7 +122,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
         val rows = availableRows(parental != null, stremioImport != null, preferences != null || sectionPreferences != null,
             account != null, devices != null, addDevice != null, information = true,
             householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
-            deleteAccount = deleteAccount != null, linkedServices = linkedServices != null,
+            deleteAccount = deleteAccount != null,
             gateways = gateways != null, vodMatches = vodMatches != null,
             watchOnTv = watchOnTv, downloads = downloads != null)
         val root = initialSection.takeIf { returnToPlayer != null }
@@ -149,7 +148,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
             Box(Modifier.weight(1f, fill = !webAccount).then(if (webAccount) Modifier.widthIn(max = 760.dp) else Modifier)) {
                 when {
                     compact && section == null -> PhoneSettings(profile, addons.size, local, sessionNotice, profiles,
-                        { open("Add-ons") }, { leaving = true }, back = leaveSettings, account = account?.let { { open("Account") } }, devices = devices?.let { { open("Devices") } }, stremioImport = stremioImport?.let { { open(stremioImportSection) } }, preferences = if (preferences != null || sectionPreferences != null) ({ open(it) }) else null, parental = parental?.let { { open("Parental controls") } }, information = { open(it) }, addDevice = addDevice?.let { { open(addDeviceSection) } }, householdPin = householdPin?.let { { open("Household PIN") } }, sourceIntegrations = if (sourceIntegrations != null) ({ open("Source integrations") }) else null, gateways = if (gateways != null) ({ open("Gateways") }) else null, deleteAccount = deleteAccount?.let { { open("Delete account") } }, profilePage = profilePage?.let { { open("Profile") } }, linkedServices = linkedServices?.let { { open("Linked services") } }, vodMatches = vodMatches?.let { { open("VOD matches") } }, downloads = downloads?.let { { open(downloadsSection) } }, watchOnTv = watchOnTv, watchOnTvValue = watchOnTvValue, openWatchOnTv = if (watchOnTvSettings != null) ({ open("Watch on TV") }) else null, listState = listState, accountNote = accountNote)
+                        { open("Add-ons") }, { leaving = true }, back = leaveSettings, account = account?.let { { open("Account") } }, devices = devices?.let { { open("Devices") } }, stremioImport = stremioImport?.let { { open(stremioImportSection) } }, preferences = if (preferences != null || sectionPreferences != null) ({ open(it) }) else null, parental = parental?.let { { open("Parental controls") } }, information = { open(it) }, addDevice = addDevice?.let { { open(addDeviceSection) } }, householdPin = householdPin?.let { { open("Household PIN") } }, sourceIntegrations = if (sourceIntegrations != null) ({ open("Source integrations") }) else null, gateways = if (gateways != null) ({ open("Gateways") }) else null, deleteAccount = deleteAccount?.let { { open("Delete account") } }, profilePage = profilePage?.let { { open("Profile") } }, vodMatches = vodMatches?.let { { open("VOD matches") } }, downloads = downloads?.let { { open(downloadsSection) } }, watchOnTv = watchOnTv, watchOnTvValue = watchOnTvValue, openWatchOnTv = if (watchOnTvSettings != null) ({ open("Watch on TV") }) else null, listState = listState, accountNote = accountNote)
                     (section ?: "Add-ons") == "Add-ons" -> AddonSettings(local, addons, enabledAddonIds, busy, error,
                         sessionNotice, install, toggle, remove, if (compact) back else null,
                         managementAvailable = addonsManageable,
@@ -171,7 +170,6 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                         useDetailsSheet = layout == SettingsLayout.Phone || layout == SettingsLayout.Tablet)
                     section == "Profile" && profileTitles != null -> SettingsDetailContent(compact, profileTitlesBack ?: back) { profileTitles(compact) }
                     section == "Profile" && profilePage != null -> SettingsDetailContent(compact, back, title = "Profile") { profilePage(layout) }
-                    section == "Linked services" && linkedServices != null -> SettingsDetailContent(compact, back, title = "Linked services") { linkedServices(compact) }
                     section == "Parental controls" && parental != null -> SettingsDetailContent(compact, parentalBack ?: back, title = if (parentalBack == null) "Parental controls" else null, content = parental)
                     section == "Account" && account != null -> SettingsDetailContent(compact, back, title = accountSecurityTitle, content = account)
                     section == newRecoveryCodeSection && recoveryCode != null -> SettingsDetailContent(compact, recoveryCodeBack ?: back, title = saveRecoveryCodeTitle) { recoveryCode(compact) }

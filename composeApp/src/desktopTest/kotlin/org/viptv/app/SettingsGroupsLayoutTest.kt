@@ -38,7 +38,7 @@ class SettingsGroupsLayoutTest {
     // The rail and the list compose only what fits, so the scene is taller than any layout's rows.
     private val sceneHeight = 4000
 
-    private val profileRows = listOf("Profile", "Linked services", "Parental controls", "Import from Stremio")
+    private val profileRows = listOf("Profile", "Parental controls", "Import from Stremio")
     private val playbackRows = listOf("Playback", "Subtitles & audio")
     private val aboutHelpRows = listOf("About", "Help")
 
@@ -56,7 +56,7 @@ class SettingsGroupsLayoutTest {
             SettingsGroup.ThisDevice to listOf("Downloads"),
             SettingsGroup.AboutHelp to aboutHelpRows)),
         Layout(Kind.Desktop, 1440, devices = false, stremio = false, downloads = false, rows = listOf(
-            SettingsGroup.Profile to listOf("Profile", "Linked services", "Parental controls"),
+            SettingsGroup.Profile to listOf("Profile", "Parental controls"),
             SettingsGroup.Playback to playbackRows,
             SettingsGroup.Account to listOf("Account & security", "Household PIN", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Sign out", "Delete account"),
             SettingsGroup.AboutHelp to aboutHelpRows)),
@@ -108,6 +108,8 @@ class SettingsGroupsLayoutTest {
                 for (label in knownLabels - expected) {
                     assertTrue(clickable.none { rowOf(it) == label }, "$name: $label has no page here and must be absent")
                 }
+                assertTrue(clickable.none { text(it).contains("Linked services", ignoreCase = true) || text(it).contains("Simkl", ignoreCase = true) },
+                    "$name: Linked services / Simkl must not appear in Settings")
                 if (layout.kind == Kind.Web) assertTrue(nodes.any { text(it) == "Settings" }, "the web rail is titled Settings")
             } finally { scene.close() }
         }
@@ -148,7 +150,6 @@ class SettingsGroupsLayoutTest {
                     deleteAccount = { _ -> Text("delete account page") },
                     sourceIntegrations = { _, _, _ -> Text("source integrations page") },
                     devices = if (layout.devices) ({ _, _ -> }) else null,
-                    linkedServices = { _ -> Text("linked services page") },
                     vodMatches = { _ -> Text("vod matches page") },
                     desktop = layout.kind == Kind.Desktop, browser = layout.kind == Kind.Web)
             }

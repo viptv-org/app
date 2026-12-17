@@ -137,7 +137,7 @@ class BottomClearanceUiTest {
             PhoneSettings(null, 0, false, null, profiles = {}, addons = {}, leave = {}, back = {},
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
                 information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
-                deleteAccount = {}, profilePage = {}, linkedServices = {})
+                deleteAccount = {}, profilePage = {})
         })
         add(Case("Settings › Account") { AccountSecurityScreen(AccountIdentity("1", "viewer", "Viewer", "owner"), false, null, {}, null) })
         add(Case("Settings › Profile") {
