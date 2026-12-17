@@ -129,6 +129,7 @@ open class RemoteConnection(
     private var refreshVersion = 0L
     var persistenceWarning: String? = null
         private set
+    internal val persistedSession: Boolean get() = storedRefreshToken != null
     internal var requiredAudioIndexSupported = false
         private set
     internal var heartbeatStatsRejected = false
@@ -141,7 +142,7 @@ open class RemoteConnection(
         clientDeviceId = clientDeviceId,
         adopt = { value ->
             if (!active()) throw CancellationException("Pairing cancelled")
-            authSession { installDeviceTokens(value, persist = false) }
+            authSession { installDeviceTokens(value, persist = false, replaceOwnership = true) }
             val result = bootstrap()
             if (!active()) throw CancellationException("Pairing cancelled")
             authSession { persistDeviceToken(requireNotNull(refreshToken)) }
@@ -169,7 +170,7 @@ open class RemoteConnection(
     }
 
     private suspend fun finishSignIn(result: JsonElement): Bootstrap {
-        if (!browser) authSession { installDeviceTokens(result.jsonObject) }
+        if (!browser) authSession { installDeviceTokens(result.jsonObject, replaceOwnership = true) }
         csrf = result.jsonObject["csrf_token"]?.jsonPrimitive?.contentOrNull
         return bootstrap()
     }
@@ -214,7 +215,7 @@ open class RemoteConnection(
                 putDeviceIdentity(clientDeviceId())
             }).jsonObject
             val kit = recoveryKit(response, recovered = false)
-            authSession { installDeviceTokens(response) }
+            authSession { installDeviceTokens(response, replaceOwnership = true) }
             return kit
         }
         val response = requestJson("/api/auth/register", HttpMethod.Post, buildJsonObject {
@@ -585,10 +586,11 @@ open class RemoteConnection(
         return if (code == "rate_limited") "Too many attempts. Try again in $seconds s." else generic
     }
 
-    private suspend fun installDeviceTokens(value: JsonObject, persist: Boolean = true) {
+    private suspend fun installDeviceTokens(value: JsonObject, persist: Boolean = true, replaceOwnership: Boolean = false) {
         val nextAccess = value["access_token"]?.jsonPrimitive?.contentOrNull ?: throw RemoteFailure(502, "The server did not provide a device session.")
         val nextRefresh = value["refresh_token"]?.jsonPrimitive?.contentOrNull ?: throw RemoteFailure(502, "The server did not provide a refresh token.")
         val nextSessionId = value["session_id"]?.jsonPrimitive?.contentOrNull
+        if (replaceOwnership) storedRefreshToken = null
         if (persist) persistDeviceToken(nextRefresh, nextSessionId)
         accessToken = nextAccess
         refreshToken = nextRefresh
@@ -607,6 +609,7 @@ open class RemoteConnection(
     }
 
     private suspend fun clearStoredSession(token: String?, priorToken: String? = null) {
+        if (storedRefreshToken == null) return
         val saved = (sessionStore.savedConnection() as? SavedConnection.Remote)?.session ?: return
         if (remoteOriginOrNull(saved.origin) == origin &&
             (saved.refreshToken == token || saved.refreshToken == priorToken ||
@@ -614,16 +617,13 @@ open class RemoteConnection(
     }
 
     private suspend fun adoptStoredRotation() {
+        if (storedRefreshToken == null) return
         val stored = try { sessionStore.savedConnection() }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) {
-            if (storedRefreshToken == null) return
             throw LocalFailure("Secure storage is unavailable. Try again.")
         }
-        if (stored == SavedConnection.None) {
-            if (storedRefreshToken != null) throw LocalFailure("The saved connection changed. Choose your connection again.")
-            return
-        }
+        if (stored == SavedConnection.None) throw LocalFailure("The saved connection changed. Choose your connection again.")
         val saved = (stored as? SavedConnection.Remote)?.session
             ?: throw LocalFailure("The saved connection changed. Choose your connection again.")
         if (remoteOriginOrNull(saved.origin) != origin) throw LocalFailure("The saved connection changed. Choose your connection again.")
@@ -635,7 +635,7 @@ open class RemoteConnection(
     }
 
     // A sent rotation may already have consumed its one-use token: wait until its replacement is installed and persisted.
-    private suspend fun refreshDevice(timeoutMillis: Long? = null) = withContext(NonCancellable) {
+    private suspend fun refreshDevice(timeoutMillis: Long? = null, persist: Boolean = true) = withContext(NonCancellable) {
         try {
             withTimeout(timeoutMillis ?: 20_000) {
                 adoptStoredRotation()
@@ -649,7 +649,7 @@ open class RemoteConnection(
                     catch (_: Exception) { }
                     throw sessionExpired()
                 }
-                installDeviceTokens(decode(response).jsonObject)
+                installDeviceTokens(decode(response).jsonObject, persist = persist && (storedRefreshToken != null || persistenceWarning == null))
             }
         } catch (error: TimeoutCancellationException) {
             // A timeout is not navigation cancellation: the one-use token may already be consumed, so report it.
@@ -678,7 +678,7 @@ open class RemoteConnection(
                 val priorToken = refreshToken
                 try {
                     withTimeout(timeoutMillis) {
-                        if (browser) refreshBrowser(timeoutMillis) else if (refreshToken != null) refreshDevice(timeoutMillis)
+                        if (browser) refreshBrowser(timeoutMillis) else if (refreshToken != null) refreshDevice(timeoutMillis, persist = storedRefreshToken != null)
                         refreshVersion++
                         decode(send("/api/auth/logout", HttpMethod.Post, buildJsonObject {}, accessToken, csrf, timeoutMillis))
                     }

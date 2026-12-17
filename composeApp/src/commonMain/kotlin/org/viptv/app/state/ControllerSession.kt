@@ -355,11 +355,14 @@ fun ApplicationController.cancelSignInCode() {
 }
 
 private suspend fun ApplicationController.acceptSignIn(bootstrap: Bootstrap) {
-    try { withNativeSessionStoreLock(sessionStore) {
-        if (sessionStore.savedConnection() == SavedConnection.Local) sessionStore.clear()
-    } }
-    catch (error: CancellationException) { throw error }
-    catch (_: Exception) { }
+    val remote = connection
+    if (remote == null || (!remote.persistedSession && remote.persistenceWarning == null)) {
+        try { withNativeSessionStoreLock(sessionStore) {
+            if (sessionStore.savedConnection() == SavedConnection.Local) sessionStore.clear()
+        } }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { }
+    }
     accept(bootstrap)
 }
 
