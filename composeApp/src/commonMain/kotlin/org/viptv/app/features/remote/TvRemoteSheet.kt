@@ -39,6 +39,7 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerHoldable
+import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.rememberVizioSetupEngine
 import org.viptv.app.theme.Palette
@@ -64,6 +65,7 @@ internal fun TvRemoteOverlay(
     onForgetDevice: (VizioTv) -> Unit = {},
     onAddDevice: () -> Unit = {},
     onUpdateDevice: (VizioTv) -> Unit = {},
+    setupEngine: VizioSetupEngine? = null,
     engineFactory: (() -> VizioRemoteEngine?)? = null,
 ) {
     val context = LocalPlatformContext.current
@@ -74,9 +76,9 @@ internal fun TvRemoteOverlay(
         controller.open()
         onDispose { controller.close() }
     }
-    val setup = rememberVizioSetupEngine()
-    LaunchedEffect(tv.origin) {
-        val found = runCatching { setup?.probe(tv.origin) }.getOrNull()
+    val resolvedSetup = setupEngine ?: if (engineFactory == null) rememberVizioSetupEngine() else null
+    LaunchedEffect(tv.origin, resolvedSetup) {
+        val found = runCatching { resolvedSetup?.probe(tv.origin) }.getOrNull()
         if (found != null && found != tv) onUpdateDevice(found)
     }
     var pickerOpen by remember { mutableStateOf(false) }

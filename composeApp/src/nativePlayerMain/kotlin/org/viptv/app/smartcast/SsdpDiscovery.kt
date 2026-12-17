@@ -1,6 +1,5 @@
 package org.viptv.app.smartcast
 
-import android.net.Network
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -21,11 +20,11 @@ internal class SsdpDiscovery(
         "urn:dial-multiscreen-org:service:dial:1",
     ),
 ) {
-    suspend fun hosts(network: Network?, broadcast: String?): List<String> = withContext(Dispatchers.IO) {
+    suspend fun hosts(broadcast: String?, bindSocket: ((DatagramSocket) -> Unit)? = null): List<String> = withContext(Dispatchers.IO) {
         val found = LinkedHashSet<String>()
         DatagramSocket().use { socket ->
             socket.soTimeout = receiveSliceMillis
-            network?.let { runCatching { it.bindSocket(socket) } }
+            bindSocket?.let { bind -> runCatching { bind(socket) } }
             socket.broadcast = true
             for (target in targets) send(socket, target, broadcast)
             val deadline = System.nanoTime() + timeoutMillis * 1_000_000

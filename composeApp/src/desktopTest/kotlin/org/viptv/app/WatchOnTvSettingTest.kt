@@ -72,8 +72,8 @@ class WatchOnTvSettingTest {
         assertEquals("Den", watchOnTvValue(WatchOnTvState(store).value))
     }
 
-    @Test fun desktopNeverOffersWatchOnTv() {
-        assertFalse(watchOnTvAvailable(PlatformContext.INSTANCE), "Desktop, like iOS and web, has no Watch on TV row")
+    @Test fun desktopOffersWatchOnTv() {
+        assertTrue(watchOnTvAvailable(PlatformContext.INSTANCE), "Desktop offers Watch on TV")
     }
 
     @Test fun phoneRowShowsTheCopyAndValueOnlyWhenAvailable() {

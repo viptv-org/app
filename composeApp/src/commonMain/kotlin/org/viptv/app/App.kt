@@ -115,7 +115,7 @@ fun App(
     val textScale = tvTextScale(tvDisplay.value)
     val fitScreen = fitToScreen(tvDisplay.value)
     val localMode = state.localMode
-    val watchOnTvState = rememberWatchOnTvState()
+    val watchOnTvState = LocalWatchOnTv.current ?: rememberWatchOnTvState()
     val watchOnTvPlatform = rememberWatchOnTvAvailable()
     var remoteOpen by remember { mutableStateOf(false) }
     val castState by controller.cast.state.collectAsState()

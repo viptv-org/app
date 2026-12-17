@@ -1,0 +1,290 @@
+package org.viptv.app
+
+import coil3.PlatformContext
+import java.util.UUID
+import java.util.prefs.Preferences
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.viptv.app.features.remote.DesktopVizioRemoteEngine
+import org.viptv.app.features.remote.vizioRemoteEngine
+import org.viptv.app.features.settings.DesktopInterfaceAddress
+import org.viptv.app.features.settings.DesktopVizioSetupEngine
+import org.viptv.app.features.settings.VizioNoLocalNetwork
+import org.viptv.app.features.settings.VizioPairResult
+import org.viptv.app.features.settings.VizioTv
+import org.viptv.app.features.settings.desktopLocalSubnets
+import org.viptv.app.features.settings.vizioSetupEngine
+import org.viptv.app.smartcast.DesktopSmartCastTokenStore
+import org.viptv.app.smartcast.SmartCastClient
+import org.viptv.app.smartcast.SmartCastCredentialStore
+import org.viptv.app.smartcast.SmartCastDiscovery
+import org.viptv.app.smartcast.SmartCastDriver
+import org.viptv.app.smartcast.SmartCastExchange
+import org.viptv.app.smartcast.SmartCastHttpResponse
+import org.viptv.app.smartcast.SmartCastNative
+import org.viptv.app.smartcast.SmartCastTransport
+import org.viptv.app.smartcast.VizioCandidatesResult
+import org.viptv.app.smartcast.VizioRequestResult
+import org.viptv.app.smartcast.VizioResponseResult
+import org.viptv.app.smartcast.desktopSmartCastDeviceId
+import org.viptv.app.smartcast.desktopSmartCastDeviceName
+import org.viptv.engine.wire.VizioControllerOutput
+import org.viptv.engine.wire.VizioControllerOutputKind
+import org.viptv.engine.wire.VizioDiscoveryCandidate
+import org.viptv.engine.wire.VizioFailure
+import org.viptv.engine.wire.VizioFailureKind
+import org.viptv.engine.wire.VizioHttpMethod
+import org.viptv.engine.wire.VizioPairingChallenge
+import org.viptv.engine.wire.VizioPlatformSupport
+import org.viptv.engine.wire.VizioRequest
+import org.viptv.engine.wire.VizioTransportSupport
+import uniffi.viptv_core.SecretStore
+import kotlin.test.*
+
+class DesktopVizioEngineTest {
+    private val origin = "https://192.168.1.20:7345"
+    private val tv = VizioTv("Living Room", origin, "V4K55X-0804")
+    private val pinHex = "ab".repeat(32)
+
+    private class MemorySecrets : SecretStore {
+        val entries = mutableMapOf<String, String>()
+        override fun get(key: String): String? = entries[key]
+        override fun put(key: String, value: String) { entries[key] = value }
+        override fun remove(key: String) { entries.remove(key) }
+    }
+
+    private class FakeDriver(responses: List<VizioControllerOutput>) : SmartCastDriver {
+        private val queue = ArrayDeque(responses)
+        val started = mutableListOf<Pair<String, String>>()
+        var credentialValue: String? = null
+        var closed = false
+
+        override fun start(operation: String, input: String): VizioControllerOutput {
+            started += operation to input
+            return queue.removeFirst()
+        }
+
+        override fun resolve(requestId: UInt, status: Int, body: String): VizioControllerOutput = queue.removeFirst()
+        override fun reject(requestId: UInt): VizioControllerOutput = queue.removeFirst()
+        override fun cancel() = Unit
+        override fun credential(): String? = credentialValue
+        override fun clearCredential() { credentialValue = null }
+        override fun close() { closed = true }
+    }
+
+    private class FakeExchange(
+        override val observedFingerprint: String? = null,
+        private val respond: (VizioRequest) -> SmartCastHttpResponse = { SmartCastHttpResponse(200, "{}") },
+    ) : SmartCastExchange {
+        override suspend fun execute(request: VizioRequest): SmartCastHttpResponse = respond(request)
+    }
+
+    private class FakeNative(private val candidatesBySubnet: Map<String, List<VizioDiscoveryCandidate>>) : SmartCastNative {
+        override fun discoveryCandidates(subnet: String): VizioCandidatesResult =
+            VizioCandidatesResult.Ok(candidatesBySubnet[subnet].orEmpty())
+        override fun deviceinfoName(body: String): String = "Vizio TV"
+        override fun platformSupport(platform: String) = VizioPlatformSupport(true, VizioTransportSupport.NATIVE, "ok")
+        override fun planRequest(operation: String, input: String) =
+            VizioRequestResult.Err(VizioFailure(VizioFailureKind.INVALIDINPUT, "unused", false, null))
+        override fun parseResponse(status: Int, body: String, allowStatusless: Boolean) =
+            VizioResponseResult.Err(VizioFailure(VizioFailureKind.INVALIDINPUT, "unused", false, null))
+    }
+
+    private fun complete(result: Map<String, JsonElement>? = null, credentialChanged: Boolean = false) =
+        VizioControllerOutput(VizioControllerOutputKind.COMPLETE, null, null, result, null, credentialChanged)
+
+    private fun error(kind: VizioFailureKind) = VizioControllerOutput(
+        VizioControllerOutputKind.ERROR, null, null, null,
+        VizioFailure(kind, "failed", false, null), false,
+    )
+
+    @Test fun desktopProvidesSetupAndRemoteEngines() {
+        assertNotNull(vizioSetupEngine(PlatformContext.INSTANCE), "Desktop provides a Vizio setup engine")
+        val remote = vizioRemoteEngine(PlatformContext.INSTANCE, origin)
+        assertNotNull(remote, "Desktop provides a Vizio remote engine")
+        remote.close()
+    }
+
+    @Test fun desktopLocalSubnetsPreferPhysicalLanAndFilterInvalidAddresses() {
+        val subnets = desktopLocalSubnets(sequenceOf(
+            DesktopInterfaceAddress("lo", "127.0.0.1"),
+            DesktopInterfaceAddress("eth0", "169.254.10.2"),
+            DesktopInterfaceAddress("eth0", "8.8.8.8"),
+            DesktopInterfaceAddress("docker0", "172.17.0.1"),
+            DesktopInterfaceAddress("tailscale0", "100.64.0.1"),
+            DesktopInterfaceAddress("wlp2s0", "192.168.1.42"),
+            DesktopInterfaceAddress("enp3s0", "192.168.1.99"),
+            DesktopInterfaceAddress("enp4s0", "10.0.5.12"),
+        ))
+        assertEquals(listOf("192.168.1", "10.0.5"), subnets)
+
+        val fallbackOnly = desktopLocalSubnets(sequenceOf(
+            DesktopInterfaceAddress("docker0", "172.17.0.1"),
+            DesktopInterfaceAddress("br-abc", "172.18.0.1"),
+        ))
+        assertEquals(listOf("172.17.0", "172.18.0"), fallbackOnly)
+
+        val none = desktopLocalSubnets(sequenceOf(
+            DesktopInterfaceAddress("lo", "127.0.0.1"),
+            DesktopInterfaceAddress("wan0", "203.0.113.5"),
+        ))
+        assertEquals(emptyList(), none)
+    }
+
+    @Test fun desktopSmartCastTokenStoreRoundTripsValidatesAndClears() {
+        val secrets = MemorySecrets()
+        val store = DesktopSmartCastTokenStore { secrets }
+
+        assertNull(store.loadToken(origin))
+        assertNull(store.loadCertificatePin(origin))
+
+        store.saveToken(origin, "auth-token-123")
+        store.saveCertificatePin(origin, pinHex)
+
+        assertEquals("auth-token-123", store.loadToken(origin))
+        assertEquals(pinHex, store.loadCertificatePin(origin))
+        assertTrue(secrets.entries.keys.none { it.contains(origin) }, "Keys hash the TV origin")
+
+        assertFailsWith<IllegalArgumentException> { store.saveToken(origin, "") }
+        assertFailsWith<IllegalArgumentException> { store.saveToken(origin, "bad\ntoken") }
+        assertFailsWith<IllegalArgumentException> { store.saveCertificatePin(origin, "not-a-sha256") }
+
+        store.clear(origin)
+        assertNull(store.loadToken(origin))
+        assertNull(store.loadCertificatePin(origin))
+    }
+
+    @Test fun desktopSmartCastDeviceIdPersistsOneStableUuid() {
+        val node = Preferences.userRoot().node("org/viptv/app/test/smartcast-${UUID.randomUUID()}")
+        try {
+            val first = desktopSmartCastDeviceId(node)
+            val second = desktopSmartCastDeviceId(node)
+            assertEquals(first, second)
+            assertNotNull(runCatching { UUID.fromString(first) }.getOrNull())
+        } finally {
+            runCatching { node.removeNode() }
+        }
+    }
+
+    @Test fun setupEngineSearchThrowsWithoutLocalNetworkAndDeduplicatesAcrossSubnets() = runTest {
+        val noNet = DesktopVizioSetupEngine(
+            injectedDiscovery = SmartCastDiscovery(FakeNative(emptyMap()), probeOrigin = { null }),
+            localSubnets = { emptyList() },
+        )
+        assertFailsWith<VizioNoLocalNetwork> { noNet.search(16) {} }
+
+        val candidates = mapOf(
+            "192.168.1" to listOf(
+                VizioDiscoveryCandidate("192.168.1.20:7345", 7345),
+                VizioDiscoveryCandidate("192.168.1.21:7345", 7345),
+            ),
+            "10.0.5" to listOf(
+                VizioDiscoveryCandidate("10.0.5.30:7345", 7345),
+            ),
+        )
+        val discovery = SmartCastDiscovery(FakeNative(candidates), probeOrigin = { probed ->
+            VizioTv("TV-${probed.substringAfterLast('.')}", probed)
+        })
+        val engine = DesktopVizioSetupEngine(
+            injectedDiscovery = discovery,
+            localSubnets = { listOf("192.168.1", "10.0.5") },
+        )
+        val found = mutableListOf<VizioTv>()
+        engine.search(limit = 2) { found += it }
+        assertEquals(2, found.size)
+        assertEquals(2, found.map { it.origin }.distinct().size)
+
+        val probed = engine.probe("192.168.1.20")
+        assertNotNull(probed)
+        assertEquals("https://192.168.1.20:7345", probed.origin)
+    }
+
+    @Test fun setupEnginePairsAndCancelsUsingSharedSmartCastClient() = runTest {
+        val secrets = MemorySecrets()
+        val tokenStore = DesktopSmartCastTokenStore { secrets }
+        val drivers = mutableListOf<FakeDriver>()
+        val createdDeviceNames = mutableListOf<String>()
+        val createdDeviceIds = mutableListOf<String>()
+        val nextDriver = ArrayDeque<FakeDriver>()
+
+        fun makeClient(tvOrigin: String, deviceId: String, deviceName: String, store: SmartCastCredentialStore): SmartCastClient {
+            createdDeviceIds += deviceId
+            createdDeviceNames += deviceName
+            val driver = nextDriver.removeFirst()
+            drivers += driver
+            return SmartCastClient(tvOrigin, FakeExchange(observedFingerprint = pinHex), driver, store)
+        }
+
+        val engine = DesktopVizioSetupEngine(
+            injectedDiscovery = SmartCastDiscovery(FakeNative(emptyMap()), probeOrigin = { null }),
+            tokens = tokenStore,
+            deviceIdProvider = { "desktop-test-id" },
+            clientFactory = ::makeClient,
+        )
+
+        // beginPair succeeds
+        nextDriver += FakeDriver(listOf(complete(buildJsonObject { put("challengeType", 1); put("token", 777L) })))
+        val challenge = engine.beginPair(tv)
+        assertEquals(VizioPairingChallenge(1, 777L), challenge)
+        assertTrue(drivers.last().closed)
+        assertEquals(listOf("beginPair" to "{}"), drivers.last().started)
+
+        // finishPair succeeds and persists token + certificate pin
+        val finishDriver = FakeDriver(listOf(complete(credentialChanged = true))).apply { credentialValue = "paired-token" }
+        nextDriver += finishDriver
+        val paired = engine.finishPair(tv, requireNotNull(challenge), "1234")
+        assertEquals(VizioPairResult.Paired, paired)
+        assertTrue(finishDriver.closed)
+        assertEquals("paired-token", tokenStore.loadToken(origin))
+        assertEquals(pinHex, tokenStore.loadCertificatePin(origin))
+
+        // finishPair rejected on wrong PIN
+        nextDriver += FakeDriver(listOf(error(VizioFailureKind.INVALIDPARAMETER)))
+        assertEquals(VizioPairResult.Rejected, engine.finishPair(tv, challenge, "0000"))
+
+        // finishPair failed on transport error
+        nextDriver += FakeDriver(listOf(error(VizioFailureKind.TRANSPORT)))
+        assertEquals(VizioPairResult.Failed, engine.finishPair(tv, challenge, "9999"))
+
+        // cancelPair closes client
+        val cancelDriver = FakeDriver(listOf(complete()))
+        nextDriver += cancelDriver
+        engine.cancelPair(tv)
+        assertTrue(cancelDriver.closed)
+        assertEquals(listOf("cancelPair" to "{}"), cancelDriver.started)
+
+        assertTrue(createdDeviceIds.all { it == "desktop-test-id" })
+        assertTrue(createdDeviceNames.all { it == desktopSmartCastDeviceName })
+    }
+
+    @Test fun remoteEngineForwardsOperationsAndClosesClient() = runTest {
+        val driver = FakeDriver(listOf(complete(), complete()))
+        val store = DesktopSmartCastTokenStore { MemorySecrets() }
+        val client = SmartCastClient(origin, FakeExchange(), driver, store)
+        val remote = DesktopVizioRemoteEngine(client)
+
+        assertEquals(VizioControllerOutputKind.COMPLETE, remote.run("pingAuth", JsonObject(emptyMap())).kind)
+        val keyInput = buildJsonObject { put("key", "OK") }
+        assertEquals(VizioControllerOutputKind.COMPLETE, remote.run("key", keyInput).kind)
+        assertEquals(listOf("pingAuth" to "{}", "key" to """{"key":"OK"}"""), driver.started)
+
+        remote.close()
+        assertTrue(driver.closed)
+    }
+
+    @Test fun smartCastTransportGuardsOriginAndSchemeOnDesktop() = runTest {
+        val transport = SmartCastTransport(origin)
+        assertEquals("https://192.168.1.20:7345", SmartCastTransport.canonicalOrigin("192.168.1.20"))
+        assertEquals("https://192.168.1.20:9000", SmartCastTransport.canonicalOrigin("192.168.1.20:9000"))
+        assertFailsWith<IllegalArgumentException> {
+            transport.execute(VizioRequest(VizioHttpMethod.GET, "https://192.168.1.21:7345/ping", emptyMap(), null, 1_000, 1024))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            transport.execute(VizioRequest(VizioHttpMethod.GET, "http://192.168.1.20:7345/ping", emptyMap(), null, 1_000, 1024))
+        }
+    }
+}

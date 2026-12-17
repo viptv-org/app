@@ -12,14 +12,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-interface SmartCastCredentialStore {
-    fun loadToken(tvOrigin: String): String?
-    fun loadCertificatePin(tvOrigin: String): String?
-    fun saveToken(tvOrigin: String, token: String)
-    fun saveCertificatePin(tvOrigin: String, pin: String)
-    fun clear(tvOrigin: String)
-}
-
 class SmartCastTokenStore internal constructor(
     private val preferences: SharedPreferences,
     private val keyProvider: () -> SecretKey,
