@@ -29,7 +29,6 @@ class AccountIdentityTest {
             controller.refreshAccounts(); controller.job!!.join()
             assertEquals(listOf("/api/auth/me"), requests)
             assertEquals("viewer", controller.state.value.accountIdentity?.username)
-            assertNull(controller.state.value.simkl)
             assertFalse(remote.accountManagementEnabled)
         } finally { remote.close() }
     }
@@ -51,7 +50,7 @@ class AccountIdentityTest {
             controller.refreshAccountIdentity(); controller.job!!.join()
             assertEquals("viewer", controller.state.value.accountIdentity?.username); assertNull(controller.state.value.error)
             assertEquals(listOf("/api/auth/me", "/api/auth/me"), paths)
-            assertNull(controller.state.value.simkl); assertNull(controller.state.value.accountDevices)
+            assertNull(controller.state.value.accountDevices)
         } finally { remote.close() }
     }
 

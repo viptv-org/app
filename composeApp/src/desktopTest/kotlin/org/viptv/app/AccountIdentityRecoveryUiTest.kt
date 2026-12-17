@@ -39,7 +39,7 @@ class AccountIdentityRecoveryUiTest {
             identity = identity?.copy(role = "owner"); frames(scene)
             assertTrue(nodes(scene).any { text(it) == "Role Owner" })
             assertFalse(nodes(scene).any { text(it) in listOf("Link Simkl", "Unlink Simkl") },
-                "linked services live under the profile, not the account")
+                "account security never shows Simkl linking")
         } finally { scene.close() }
     }
 

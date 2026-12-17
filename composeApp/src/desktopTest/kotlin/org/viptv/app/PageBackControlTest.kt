@@ -122,7 +122,7 @@ class PageBackControlTest {
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
                 information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
                 deleteAccount = {}, profilePage = {},
-                linkedServices = {}, gateways = {}, vodMatches = {}, watchOnTv = true, openWatchOnTv = {})
+                gateways = {}, vodMatches = {}, watchOnTv = true, openWatchOnTv = {})
         }
         try {
             frames(scene)
