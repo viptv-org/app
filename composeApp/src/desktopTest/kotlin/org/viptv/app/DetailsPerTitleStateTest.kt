@@ -100,9 +100,9 @@ class DetailsPerTitleStateTest {
         fun scrolled() = assertNotNull(scrollable(), "$name: the page scrolls: ${shownTexts()}")
             .config[SemanticsProperties.VerticalScrollAxisRange].value()
         fun click(text: String) {
-            val target = assertNotNull(merged().firstOrNull { it.config.contains(SemanticsActions.OnClick) && text in texts(it) },
-                "$name: \"$text\" is clickable: ${shownTexts()}")
-            assertTrue(target.config[SemanticsActions.OnClick].action!!.invoke(), "$name: \"$text\" took the tap")
+            frame = scene.clickWhenReady(what = "$name: a clickable '$text'", from = frame, click = { target ->
+                assertTrue(target.config[SemanticsActions.OnClick].action!!.invoke(), "$name: \"$text\" took the tap")
+            }) { merged().firstOrNull { it.config.contains(SemanticsActions.OnClick) && text in texts(it) } }
         }
         fun scrollDown(by: Float) {
             val target = assertNotNull(scrollable(), "$name: the page scrolls")

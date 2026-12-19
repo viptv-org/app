@@ -111,8 +111,7 @@ class TvPasskeyFollowupsUiTest {
         }
         fun clickable(label: String) = action(label) != null
         fun click(label: String) {
-            val node = assertNotNull(action(label), "No clickable \"$label\": ${texts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) { action(label) }
             frames()
         }
         fun await(what: String, condition: () -> Boolean) {

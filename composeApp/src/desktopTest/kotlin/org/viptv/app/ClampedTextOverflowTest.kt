@@ -84,7 +84,7 @@ class ClampedTextOverflowTest {
         SurfaceCase("live hero description") { text ->
             phoneScene(400, 320) {
                 LivePreview(LiveChannel(channel("Channel One")), LiveProgram("p", "Programme", 0, 120, description = text), 30,
-                    phone = false, watch = {}, favourite = null)
+                    watch = {}, favourite = null)
             }
         },
         SurfaceCase("tablet hero description") { text ->

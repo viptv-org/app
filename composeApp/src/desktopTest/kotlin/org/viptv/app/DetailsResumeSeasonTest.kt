@@ -132,10 +132,10 @@ class DetailsResumeSeasonTest {
             assertEquals(Screen.Details, controller.state.value.screen)
         }
         fun tapContinueCard() {
-            val node = nodes().firstOrNull { candidate -> candidate.config.contains(SemanticsActions.OnClick) &&
-                flatten(candidate).any { text(it).contains("Mushoku Tensei") } }
-            assertNotNull(node, "the Continue Watching card is clickable: ${nodes().map(::text).filter { it.isNotBlank() }}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "the Continue Watching card", from = frame) {
+                nodes().firstOrNull { candidate -> candidate.config.contains(SemanticsActions.OnClick) &&
+                    flatten(candidate).any { text(it).contains("Mushoku Tensei") } }
+            }
         }
         override fun close() {
             scene.close(); controller.job?.cancel(); scope.cancel(); remote.close()

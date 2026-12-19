@@ -115,8 +115,9 @@ class TvPreferenceRowsUiTest {
         frames(scene)
     }
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } ?: fail("no '$label' in ${nodes(scene).map(::text).filter(String::isNotBlank)}")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        clock = scene.clickWhenReady(what = "a clickable '$label'", from = clock / FRAME_NANOS) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        } * FRAME_NANOS
     }
     private fun capture(scene: ImageComposeScene, name: String) { System.getenv("VIPTV_PREFERENCES_CAPTURE_DIR")?.let { path ->
         File(path).mkdirs(); scene.render(4_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }

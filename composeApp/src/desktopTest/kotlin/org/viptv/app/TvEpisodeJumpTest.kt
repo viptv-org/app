@@ -141,8 +141,9 @@ class TvEpisodeJumpTest {
         fun chip() = nodes().singleOrNull { EPISODE_JUMP_CHIP_DESCRIPTION in description(it) }
         fun seasonPill(season: Long) = nodes().singleOrNull { text(it) == "Season $season" && it.config.contains(SemanticsActions.OnClick) }
         fun click(label: String) {
-            nodes().single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-                .config[SemanticsActions.OnClick].action!!.invoke()
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+                nodes().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+            }
             frames()
         }
         fun entryField() = nodes().singleOrNull { EPISODE_JUMP_FIELD_LABEL in description(it) && it.config.contains(SemanticsActions.OnClick) }

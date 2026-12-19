@@ -78,6 +78,8 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 modeSummary = modeSummary,
                 chooseSources = chooseSources,
                 restore = restore,
+                video = video,
+                resume = resume,
             )
             return@BoxWithConstraints
         }
@@ -157,7 +159,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                     noticeRetry?.let { retry -> TextButton(retry, enabled = !busy) { Text("Retry") } }
                 }
             }
-            if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram ?: channel.current(now), now, false,
+            if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram ?: channel.current(now), now,
                 { watch(channel) }, favoriteChanged?.let { save -> { save(channel) } }, if (start != null) ({ fullGuide = true }) else null,
                 chooseSources = chooseSources?.let { pick -> { pick(channel) } }) }
             if (fullGuide) TextButton(onClick = { fullGuide = false }) { Text("Show preview") }

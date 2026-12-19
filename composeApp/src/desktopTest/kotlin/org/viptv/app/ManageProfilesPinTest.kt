@@ -169,11 +169,12 @@ class ManageProfilesPinTest {
             render()
         }
         fun click(label: String) {
-            val node = nodes().firstOrNull { node ->
-                val held = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
-                (held == label || held.startsWith("$label ")) && node.config.contains(SemanticsActions.OnClick)
-            } ?: fail("no clickable '$label' in ${texts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+                nodes().firstOrNull { node ->
+                    val held = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
+                    (held == label || held.startsWith("$label ")) && node.config.contains(SemanticsActions.OnClick)
+                }
+            }
             render()
         }
         override fun close() { scene.close(); scope.cancel(); remote.close() }

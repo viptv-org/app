@@ -167,7 +167,8 @@ class TvXtreamConnectionsFocusTest {
         frames(scene)
     }
     private suspend fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).first { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        clock = scene.clickWhenReady(what = "a clickable '$label'", from = clock / FRAME_NANOS) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        } * FRAME_NANOS
     }
 }

@@ -45,11 +45,12 @@ class BackArrowsUiTest {
         fun render() = repeat(12) { scene.render(frame++ * 16_666_667L).close() }
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun clickBack() {
-            val node = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.firstOrNull {
-                it.config.contains(SemanticsActions.OnClick) && (it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Back") == true ||
-                    it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "Back" } == true)
+            frame = scene.clickWhenReady(what = "a back arrow on ${controller.state.value.screen}", from = frame) {
+                scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.firstOrNull {
+                    it.config.contains(SemanticsActions.OnClick) && (it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Back") == true ||
+                        it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "Back" } == true)
+                }
             }
-            assertNotNull(node, "no back arrow on ${controller.state.value.screen}").config[SemanticsActions.OnClick].action!!.invoke()
             render()
         }
         fun androidBack() {

@@ -91,14 +91,13 @@ class TvProfileDialogsTest {
         fun dialogTitle() = dialog().firstOrNull { text(it).isNotEmpty() && !it.config.contains(SemanticsActions.OnClick) }
         fun action(label: String) = dialog().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
         fun click(label: String) {
-            val node = nodes().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$label' in ${nodes().map(::text).filter(String::isNotBlank)}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+                nodes().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+            }
             render()
         }
         fun clickDialog(label: String) {
-            val node = action(label) ?: fail("no dialog control '$label'")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a dialog control '$label'", from = frame) { action(label) }
             render()
         }
         fun type(value: String) {

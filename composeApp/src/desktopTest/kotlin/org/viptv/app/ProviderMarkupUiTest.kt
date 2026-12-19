@@ -66,7 +66,7 @@ class ProviderMarkupUiTest {
         Surface("DesktopHero", 1280, 800, false) { DesktopHero(card, open = {}, play = {}) },
         Surface("TabletHero", 1024, 768, false) { TabletHero(card, open = {}, play = {}, navigate = {}, save = {}, saved = false) },
         Surface("LivePreview", 1200, 800, false) {
-            LivePreview(channel, program, 30, phone = false, watch = {}, favourite = null)
+            LivePreview(channel, program, 30, watch = {}, favourite = null)
         },
         Surface("TvCalendarPreview", 1920, 1080, true) {
             TvCalendarPreview(entry, action = null, scale = 1f, requester = requester, left = null, up = focus, open = {}, watch = {})

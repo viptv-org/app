@@ -67,14 +67,13 @@ class TvParentalDialogsTest {
             .firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::text).orEmpty()
         fun action(label: String) = dialog().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
         fun click(label: String) {
-            val node = nodes().firstOrNull { text(it).startsWith(label) && it.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$label' in ${nodes().map(::text).filter(String::isNotBlank)}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+                nodes().firstOrNull { text(it).startsWith(label) && it.config.contains(SemanticsActions.OnClick) }
+            }
             frames()
         }
         fun clickDialog(label: String) {
-            val node = action(label) ?: fail("no dialog control '$label' in ${dialogTexts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a dialog control '$label'", from = frame) { action(label) }
             frames()
         }
         fun type(index: Int, value: String) {

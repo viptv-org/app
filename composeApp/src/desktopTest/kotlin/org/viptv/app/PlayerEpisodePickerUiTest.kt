@@ -197,7 +197,10 @@ class PlayerEpisodePickerUiTest {
         fun clickable() = nodes().filter { it.config.contains(SemanticsActions.OnClick) }
         fun row(number: Long) = clickable().single { Regex("""(^| )$number\. Episode $number( |$)""").containsMatchIn(text(it)) }
         fun click(label: String) {
-            assertTrue(clickable().single { text(it) == label }.config[SemanticsActions.OnClick].action!!.invoke(), label); frames()
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$label'", from = time / FRAME_NANOS, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), label)
+            }) { clickable().firstOrNull { text(it) == label } } * FRAME_NANOS)
+            frames()
         }
         fun progress(node: SemanticsNode) = flatten(node).firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current }
         fun scrollTo(index: Int) {

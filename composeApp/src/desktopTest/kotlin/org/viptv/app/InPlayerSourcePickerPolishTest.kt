@@ -102,8 +102,7 @@ class InPlayerSourcePickerPolishTest {
         }
 
         fun click(value: String) {
-            val node = assertNotNull(clickable(value), "${surface.name}: no clickable \"$value\"")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "${surface.name}: a clickable '$value'", from = frame) { clickable(value) }
             frames()
         }
 

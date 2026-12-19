@@ -70,20 +70,6 @@ class LiveChannelEmblemTest {
         } finally { scene.close() }
     }
 
-    @Test fun thePhoneHeroPrintsTheChannelNameOnceWhenNoProgrammeIsScheduled() {
-        val channel = LiveChannel(channel(title = "LAT | Animal Planet HD"), id = "one", connectionId = "m3u:1")
-        val scene = ImageComposeScene(390, 400, Density(1f)) {
-            ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                ConfigureImageLoading()
-                LivePreview(channel, null, null, phone = true, watch = {}, favourite = null)
-            } }
-        }
-        try {
-            val texts = texts(scene)
-            assertEquals(1, occurrences(texts, "LAT | Animal Planet HD"), "the hero names the channel in its eyebrow only: $texts")
-        } finally { scene.close() }
-    }
-
     private fun row(channel: LiveChannel) = ImageComposeScene(400, 120, Density(1f)) {
         ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             ConfigureImageLoading()

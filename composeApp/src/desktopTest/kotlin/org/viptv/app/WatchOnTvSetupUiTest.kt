@@ -211,8 +211,9 @@ class WatchOnTvSetupUiTest {
             node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
         }
         fun click(value: String) {
-            val node = assertNotNull(action(value), "No clickable \"$value\"")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click \"$value\"")
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click \"$value\"")
+            }) { action(value) }
             frames()
         }
         fun await(what: String, condition: () -> Boolean) {
