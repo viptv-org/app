@@ -124,6 +124,8 @@ jobs:
         run: python3 -m unittest discover -s tools/tests -p 'test_android_native.py'
       - name: Release signing seam tests
         run: python3 -m unittest discover -s tools/tests -p 'test_android_signing.py'
+      - name: Reflective constructor check tests
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_reflective_constructors.py'
       - name: Apply cache verification scenario
         shell: bash
         run: |
