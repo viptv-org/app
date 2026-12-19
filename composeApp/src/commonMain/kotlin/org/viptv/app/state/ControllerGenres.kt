@@ -21,6 +21,19 @@ fun ApplicationController.loadHomeGenres() {
     if (state.homeGenres.let { it != null && it.profile == profile && it.home == home && it.homeRevision == revision }) return
     val device = local
     val remote = connection
+    val summary = if (device == null) remote?.v4DiscoverySummary else null
+    if (summary != null && summary.homeGenres.isNotEmpty()) {
+        val choices = summary.homeGenres.map { g ->
+            GenreChoice(label = g, query = org.viptv.app.connection.BrowseQuery(type = HOME_GENRE_TYPE, genre = g))
+        }
+        updateState { next ->
+            next.copy(
+                homeGenres = HomeGenres(profile, home, revision, choices),
+                discoveryMediaTypes = summary.mediaTypes.takeIf { it.isNotEmpty() } ?: next.discoveryMediaTypes,
+            )
+        }
+        return
+    }
     scope.launch {
         val controls = try {
             device?.discoveryControls(profile, HOME_GENRE_TYPE) ?: remote?.discoveryControls(HOME_GENRE_TYPE) ?: return@launch
