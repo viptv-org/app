@@ -163,7 +163,7 @@ class DesktopFullscreenTest {
         action(scene, label).config.getOrNull(SemanticsProperties.ToggleableState)
 
     private fun click(scene: ImageComposeScene, label: String) {
-        assertTrue(action(scene, label).config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") { actionOrNull(scene, label) }
     }
 
     private fun focus(scene: ImageComposeScene, label: String) {

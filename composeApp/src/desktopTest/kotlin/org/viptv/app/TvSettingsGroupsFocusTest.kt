@@ -165,8 +165,8 @@ class TvSettingsGroupsFocusTest {
         frames(scene)
     }
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-            ?: fail("no '$label' in ${nodes(scene).map(::text).filter(String::isNotBlank)}")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        clock = scene.clickWhenReady(what = "a clickable '$label'", from = clock / FRAME_NANOS) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        } * FRAME_NANOS
     }
 }

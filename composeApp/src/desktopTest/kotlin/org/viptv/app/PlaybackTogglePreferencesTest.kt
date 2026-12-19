@@ -84,7 +84,8 @@ class PlaybackTogglePreferencesTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 }

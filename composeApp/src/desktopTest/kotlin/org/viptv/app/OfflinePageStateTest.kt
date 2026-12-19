@@ -188,8 +188,9 @@ class OfflinePageStateTest {
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun texts(scene: ImageComposeScene) = nodes(scene).map(::text)
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } ?: fail("no '$label' in ${texts(scene)}")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 
     private class BookFiles(private var book: String?) : DownloadFiles {

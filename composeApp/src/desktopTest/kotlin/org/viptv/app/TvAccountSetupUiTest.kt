@@ -404,6 +404,8 @@ class TvAccountSetupUiTest {
     private fun clickable(scene: ImageComposeScene, label: String) =
         nodes(scene).first { flatten(it).any { child -> text(child) == label } && it.config.contains(SemanticsActions.OnClick) }
     private fun click(scene: ImageComposeScene, label: String) {
-        assertTrue(clickable(scene, label).config[SemanticsActions.OnClick].action!!.invoke(), "click '$label'")
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { flatten(it).any { child -> text(child) == label } && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 }

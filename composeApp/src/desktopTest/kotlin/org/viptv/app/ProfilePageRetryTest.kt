@@ -90,9 +90,10 @@ class ProfilePageRetryTest {
         fun texts() = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString("|") { text -> text.text } }
         fun shows(value: String) = nodes().any { labelled(it, value) }
         fun click(value: String) {
-            val node = nodes().firstOrNull { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$value' in ${nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { text -> text.text } }}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); render()
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) }
+            }
+            render()
         }
         override fun close() { scene.close(); scope.cancel(); remote.close() }
     }

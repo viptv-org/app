@@ -117,7 +117,11 @@ class DeleteAccountUiTest {
     private fun primary(scene: ImageComposeScene) = nodes(scene).last { text(it) == "Delete account" && it.config.contains(SemanticsActions.OnClick) }
     private fun clickable(scene: ImageComposeScene, label: String) =
         nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } ?: fail("no clickable '$label'")
-    private fun click(scene: ImageComposeScene, label: String) { assertTrue(clickable(scene, label).config[SemanticsActions.OnClick].action!!.invoke()) }
+    private fun click(scene: ImageComposeScene, label: String) {
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
+    }
     private fun type(scene: ImageComposeScene, index: Int, value: String) {
         val target = nodes(scene).filter { it.config.contains(SemanticsActions.SetText) }.getOrNull(index) ?: fail("no field $index")
         assertTrue(target.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)))

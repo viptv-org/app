@@ -329,13 +329,15 @@ class TvRemoteSheetUiTest {
         }
         fun center(value: String) = assertNotNull(action(value), "No clickable \"$value\" in ${texts()}").boundsInRoot.center
         fun click(value: String) {
-            val node = assertNotNull(action(value), "No clickable \"$value\" in ${texts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click \"$value\"")
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click \"$value\"")
+            }) { action(value) }
             frames()
         }
         fun clickContent(value: String) {
-            val node = assertNotNull(contentAction(value), "No clickable content \"$value\" in ${contents()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click content \"$value\"")
+            frame = scene.clickWhenReady(what = "clickable content '$value'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click content \"$value\"")
+            }) { contentAction(value) }
             frames()
         }
         fun await(what: String, condition: () -> Boolean) {

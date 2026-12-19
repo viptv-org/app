@@ -160,7 +160,7 @@ class SourceIntegrationFormUiTest {
     }
 
     private fun clickCheckbox(scene: ImageComposeScene, index: Int) {
-        assertTrue(checkboxes(scene)[index].config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "checkbox $index") { checkboxes(scene).getOrNull(index) }
     }
 
     private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }

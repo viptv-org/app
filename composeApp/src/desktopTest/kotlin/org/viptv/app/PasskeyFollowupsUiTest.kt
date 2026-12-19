@@ -261,9 +261,9 @@ class PasskeyFollowupsUiTest {
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
         fun clickable(value: String) = nodes().any { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) }
         fun click(value: String) {
-            val node = assertNotNull(nodes().lastOrNull { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) },
-                "No clickable \"$value\": ${texts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().lastOrNull { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) }
+            }
             frames()
         }
         fun type(label: String, value: String) {

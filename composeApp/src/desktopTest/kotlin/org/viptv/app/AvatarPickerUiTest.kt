@@ -111,8 +111,11 @@ class AvatarPickerUiTest {
     private fun tiles(s: ImageComposeScene) = nodes(s).filter { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton }
     private fun focused(s: ImageComposeScene) = nodes(s).single { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.contains(SemanticsActions.OnClick) }
     private fun click(s: ImageComposeScene, label: String) {
-        val node = nodes(s).first { (text(it) == label || text(it.parentOrSelfClickable()) == label) && it.parentOrSelfClickable().config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.parentOrSelfClickable().config[SemanticsActions.OnClick].action!!.invoke())
+        s.clickWhenReady(what = "a clickable '$label'", click = { node ->
+            assertTrue(node.parentOrSelfClickable().config[SemanticsActions.OnClick].action!!.invoke())
+        }) {
+            nodes(s).firstOrNull { (text(it) == label || text(it.parentOrSelfClickable()) == label) && it.parentOrSelfClickable().config.contains(SemanticsActions.OnClick) }
+        }
     }
     private fun SemanticsNode.parentOrSelfClickable(): SemanticsNode =
         if (config.contains(SemanticsActions.OnClick)) this else parent?.parentOrSelfClickable() ?: this

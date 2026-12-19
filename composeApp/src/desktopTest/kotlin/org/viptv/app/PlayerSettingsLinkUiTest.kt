@@ -50,8 +50,7 @@ class PlayerSettingsLinkUiTest {
     private fun clickable(scene: ImageComposeScene, value: String) = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) }
         .firstOrNull { node -> label(node) == value || flatten(node).any { label(it) == value } }
     private fun click(scene: ImageComposeScene, value: String) {
-        val node = assertNotNull(clickable(scene, value), "No clickable \"$value\"")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) { clickable(scene, value) }
     }
     private fun shows(scene: ImageComposeScene, value: String) = nodes(scene).any { label(it) == value }
     private fun capture(scene: ImageComposeScene, name: String) {

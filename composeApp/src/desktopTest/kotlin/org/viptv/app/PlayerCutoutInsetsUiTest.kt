@@ -109,9 +109,10 @@ class PlayerCutoutInsetsUiTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).first { (text(it) == label || it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true) &&
-            it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { (text(it) == label || it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true) &&
+                it.config.contains(SemanticsActions.OnClick) }
+        }
     }
     private fun capture(scene: ImageComposeScene, name: String) {
         System.getenv("VIPTV_PHONE_PLAYER_CAPTURE_DIR")?.let { path ->

@@ -299,13 +299,15 @@ class TvAddonTrackingUiTest {
     private fun clickable(scene: ImageComposeScene, label: String) =
         merged(scene).last { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = clickable(scene, label)
-        assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { node ->
+            assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
+            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        }) { merged(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } }
     }
     private fun clickContaining(scene: ImageComposeScene, substring: String) {
-        val node = merged(scene).first { text(it).contains(substring) && it.config.contains(SemanticsActions.OnClick) }
-        assertFalse(node.config.contains(SemanticsProperties.Disabled), "$substring is disabled")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        frame = scene.clickWhenReady(what = "a clickable containing '$substring'", from = frame, click = { node ->
+            assertFalse(node.config.contains(SemanticsProperties.Disabled), "$substring is disabled")
+            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        }) { merged(scene).firstOrNull { text(it).contains(substring) && it.config.contains(SemanticsActions.OnClick) } }
     }
 }

@@ -233,8 +233,10 @@ class PlayerStatePerPlaybackUiTest {
         fun label(node: SemanticsNode) = text(node).ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
         fun hasText(value: String) = nodes().any { text(it) == value }
         fun click(value: String) {
-            val action = nodes().filter { label(it) == value && it.config.contains(SemanticsActions.OnClick) }.maxBy { it.boundsInWindow.top }
-            assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke()); frames()
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
+                nodes().filter { label(it) == value && it.config.contains(SemanticsActions.OnClick) }.maxByOrNull { it.boundsInWindow.top }
+            } * FRAME_NANOS)
+            frames()
         }
         fun capture(step: String) {
             val path = System.getenv("VIPTV_PLAYBACK_SEQUENCE_DIR") ?: return

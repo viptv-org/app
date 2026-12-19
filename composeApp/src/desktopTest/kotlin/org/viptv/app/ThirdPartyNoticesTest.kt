@@ -40,9 +40,11 @@ class ThirdPartyNoticesTest {
         fun shows(value: String) = nodes().any { value in text(it) }
         fun showsSoon(value: String) = runCatching { frame = scene.renderUntil(from = frame, what = value) { shows(value) } }.isSuccess
         fun click(value: String) {
-            val node = nodes().first { it.config.contains(SemanticsActions.OnClick) && (value in text(it) ||
-                it.children.any { child -> value in text(child) }) }
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); render()
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && (value in text(it) ||
+                    it.children.any { child -> value in text(child) }) }
+            }
+            render()
         }
         fun capture(name: String) {
             val dir = System.getenv("VIPTV_NOTICES_CAPTURE_DIR") ?: return

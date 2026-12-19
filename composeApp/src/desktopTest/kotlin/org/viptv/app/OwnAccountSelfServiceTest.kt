@@ -143,10 +143,11 @@ class OwnAccountSelfServiceTest {
         fun count(value: String) = texts().count { it == value }
         fun toggles() = nodes().filter { it.config.getOrNull(SemanticsProperties.ToggleableState) != null }
         fun click(value: String) {
-            val node = nodes().firstOrNull { text(it) == value && it.config.contains(SemanticsActions.OnClick) }
-                ?: nodes().firstOrNull { node -> text(node) == value }?.let { label -> nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.contains(label.boundsInRoot.center) } }
-                ?: fail("no clickable '$value' in ${texts()}")
-            node.config[SemanticsActions.OnClick].action!!.invoke(); render()
+            clock = scene.clickWhenReady(what = "a clickable '$value'", from = clock / FRAME_NANOS) {
+                nodes().firstOrNull { text(it) == value && it.config.contains(SemanticsActions.OnClick) }
+                    ?: nodes().firstOrNull { node -> text(node) == value }?.let { label -> nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.contains(label.boundsInRoot.center) } }
+            } * FRAME_NANOS
+            render()
         }
         override fun close() = scene.close()
     }

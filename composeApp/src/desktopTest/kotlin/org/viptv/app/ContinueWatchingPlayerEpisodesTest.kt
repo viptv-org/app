@@ -211,7 +211,7 @@ class ContinueWatchingPlayerEpisodesTest {
             PlayerScreen(null, true, {}, {}, {}, title = title, phone = true,
                 tvExtras = TvPlaybackExtras(episodes = episodes, nextEpisode = next), playEpisode = { played += it })
         } }
-        var frame = 0
+        var frame = 0L
         fun frames() = repeat(16) { scene.render(frame++ * 16_666_667L).close() }
         fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
@@ -219,7 +219,12 @@ class ContinueWatchingPlayerEpisodesTest {
         fun button(label: String) = nodes().single {
             text(it) == label && it.config.contains(SemanticsActions.OnClick)
         }
-        fun click(label: String) { assertTrue(button(label).config[SemanticsActions.OnClick].action!!.invoke(), label); frames() }
+        fun click(label: String) {
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), label)
+            }) { nodes().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } }
+            frames()
+        }
         try {
             frames()
             assertFalse(button("Episodes").config.contains(SemanticsProperties.Disabled), "Episodes is enabled")

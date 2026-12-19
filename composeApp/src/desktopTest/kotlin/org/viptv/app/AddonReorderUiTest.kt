@@ -61,7 +61,9 @@ class AddonReorderUiTest {
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ").trim()
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
         fun node(name: String) = nodes().firstOrNull { label(it) == name }
-        fun click(name: String) = assertTrue(requireNotNull(node(name)) { "no $name" }.config[SemanticsActions.OnClick].action!!.invoke(), "click $name")
+        fun click(name: String) {
+            frame = scene.clickWhenReady(what = "a clickable '$name'", from = frame) { node(name) }
+        }
         fun enabled(name: String) = !requireNotNull(node(name)) { "no $name" }.config.contains(SemanticsProperties.Disabled)
         fun focused() = nodes().lastOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::label)
         suspend fun press(key: Key) {

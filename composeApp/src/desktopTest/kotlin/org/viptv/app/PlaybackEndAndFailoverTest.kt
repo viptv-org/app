@@ -423,7 +423,8 @@ class PlaybackEndAndFailoverTest {
     private fun subtree(node: SemanticsNode): List<String> = flatten(node).map(::text).filter { it.isNotEmpty() }
     private fun hasText(scene: ImageComposeScene, value: String) = nodes(scene).any { text(it) == value }
     private fun click(scene: ImageComposeScene, value: String) {
-        val action = nodes(scene).single { label(it) == value && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$value'") {
+            nodes(scene).firstOrNull { label(it) == value && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 }

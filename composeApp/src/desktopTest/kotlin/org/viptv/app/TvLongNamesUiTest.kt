@@ -117,7 +117,7 @@ class TvLongNamesUiTest {
         Case("live-preview", focus = false) {
             LiveCanvas {
                 Box(Modifier.padding(96.dp).width(900.dp)) {
-                    LivePreview(guideChannel(longChannel), LiveProgram("p", longProgramme, 0, 600), 30, phone = false, watch = {}, favourite = null)
+                    LivePreview(guideChannel(longChannel), LiveProgram("p", longProgramme, 0, 600), 30, watch = {}, favourite = null)
                 }
             }
         },
