@@ -293,7 +293,7 @@ class HomeRecoveryUiTest {
         text(it) == "Cached title" && it.config.getOrNull(SemanticsProperties.Focused) == true
     }
     private fun navigationSearchFocused(scene: ImageComposeScene) = nodes(scene).any {
-        it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Search") == true &&
+        text(it) == "Search" &&
             it.config.getOrNull(SemanticsProperties.Focused) == true
     }
     private fun action(scene: ImageComposeScene, label: String) = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
