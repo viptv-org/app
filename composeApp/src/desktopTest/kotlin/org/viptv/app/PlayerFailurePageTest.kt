@@ -251,8 +251,9 @@ class PlayerFailurePageTest {
     private fun label(node: SemanticsNode) = text(node).ifEmpty {
         node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty() }
     private fun click(scene: ImageComposeScene, label: String) {
-        val action = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
     private inline fun <T> ImageComposeScene.use(block: (ImageComposeScene) -> T): T = try { block(this) } finally { close() }
 }

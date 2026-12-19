@@ -70,17 +70,20 @@ class ProfilePageTest {
             values(node).any { it == label || it.startsWith("$label ") }
         }
         fun click(label: String) {
-            click(nodes(), label)
+            click(scene, label)
             render()
         }
         fun clickLast(label: String) {
-            val matches = nodes().filter { text(it) == label && it.config.contains(SemanticsActions.OnClick) }.reversed()
-            for (node in matches) {
-                node.config[SemanticsActions.OnClick].action!!.invoke()
-                render()
-                if (calls.isNotEmpty()) return
-            }
-            fail("no '$label' changed anything")
+            val next = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { _ ->
+                val matches = nodes().filter { text(it) == label && it.config.contains(SemanticsActions.OnClick) }.reversed()
+                for (node in matches) {
+                    node.config[SemanticsActions.OnClick].action!!.invoke()
+                    render()
+                    if (calls.isNotEmpty()) return@clickWhenReady
+                }
+                fail("no '$label' changed anything")
+            }) { nodes().lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } }
+            frame = maxOf(frame, next)
         }
         fun type(value: String) {
             val field = nodes().firstOrNull { it.config.contains(SemanticsActions.SetText) } ?: fail("no text field")
@@ -97,11 +100,11 @@ class ProfilePageTest {
         node.config.getOrNull(SemanticsProperties.EditableText)?.let { add(it.text) }
     }
 
-    private fun click(nodes: List<SemanticsNode>, label: String) {
-        val node = nodes.firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-            ?: nodes.firstOrNull { text(it).startsWith("$label ") && it.config.contains(SemanticsActions.OnClick) }
-            ?: fail("no clickable '$label' in ${nodes.map(::text).filter(String::isNotBlank)}")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+    private fun click(scene: ImageComposeScene, label: String) {
+        frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+                ?: nodes(scene).firstOrNull { text(it).startsWith("$label ") && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 
     @Test fun renamingSavesAndAFailedSaveKeepsTheDialogOpenWithTheTypedValue() {
@@ -179,12 +182,12 @@ class ProfilePageTest {
         }
         try {
             render(scene)
-            click(nodes(scene), "PG-13"); render(scene)
-            click(nodes(scene), "TV-14"); render(scene)
+            click(scene, "PG-13"); render(scene)
+            click(scene, "TV-14"); render(scene)
             nodes(scene).single {
                 it.config.contains(SemanticsProperties.ToggleableState) && it.config.contains(SemanticsActions.OnClick)
             }.config[SemanticsActions.OnClick].action!!.invoke(); render(scene)
-            click(nodes(scene), "Save")
+            click(scene, "Save")
             assertEquals(Triple("PG-13", "TV-14", true), saved)
         } finally { scene.close() }
     }

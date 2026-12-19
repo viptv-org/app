@@ -63,7 +63,14 @@ class ContinueWatchingActivationTest {
             it.children.any { child -> label(child).contains(title) })
     }
     private fun tap(scene: ImageComposeScene, title: String) {
-        assertTrue(clickable(scene, title).config[SemanticsActions.OnClick].action?.invoke() == true, "$title is not activatable")
+        scene.clickWhenReady(what = "the '$title' card", click = { node ->
+            assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$title is not activatable")
+        }) {
+            nodes(scene).firstOrNull {
+                it.config.contains(SemanticsActions.OnClick) && (label(it).contains(title) ||
+                    it.children.any { child -> label(child).contains(title) })
+            }
+        }
     }
 
     @Test fun phoneDesktopAndWebContinueWatchingCardsPlayInsteadOfOpeningDetails() = onEdt {

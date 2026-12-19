@@ -264,7 +264,9 @@ class SearchableSelectTest {
             frames(10)
         }
         fun click(label: String) {
-            assertTrue(row(label).config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+                options().firstOrNull { this.label(it) == label }
+            }
             frames(30)
         }
         fun key(key: Key, frames: Int = 30) {

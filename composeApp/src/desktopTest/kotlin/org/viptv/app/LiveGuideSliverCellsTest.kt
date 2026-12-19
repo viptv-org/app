@@ -123,9 +123,9 @@ class LiveGuideSliverCellsTest {
         }
 
         fun click(label: String) {
-            until("$label to appear") { nodes().any { text(it) == label && it.config.getOrNull(SemanticsActions.OnClick) != null } }
-            nodes().first { text(it) == label && it.config.getOrNull(SemanticsActions.OnClick) != null }
-                .config[SemanticsActions.OnClick].action!!.invoke()
+            frame = scene.clickWhenReady(what = "$label to appear", from = frame) {
+                nodes().firstOrNull { text(it) == label && it.config.getOrNull(SemanticsActions.OnClick) != null }
+            }
             frames()
         }
 

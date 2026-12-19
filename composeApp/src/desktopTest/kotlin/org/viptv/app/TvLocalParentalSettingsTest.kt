@@ -66,9 +66,9 @@ class TvLocalParentalSettingsTest {
         fun shows(value: String) = nodes().any { text(it).startsWith(value) }
         fun focusedText() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::text).orEmpty()
         fun click(value: String) {
-            val node = nodes().firstOrNull { text(it).startsWith(value) && it.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$value' in ${nodes().map(::text).filter(String::isNotBlank)}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { text(it).startsWith(value) && it.config.contains(SemanticsActions.OnClick) }
+            }
             frames()
         }
         fun activate() {

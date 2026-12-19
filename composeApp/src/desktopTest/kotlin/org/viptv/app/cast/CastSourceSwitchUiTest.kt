@@ -25,6 +25,7 @@ import org.viptv.app.App
 import org.viptv.app.DeterministicImageLoaderRule
 import org.viptv.app.EngineRequests
 import org.viptv.app.UiThreadRule
+import org.viptv.app.clickWhenReady
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.preview.PreviewData
@@ -168,10 +169,9 @@ class CastSourceSwitchUiTest {
         fun shows(label: String) = nodes().any { text(it).contains(label) }
         fun pane(name: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == name }
         fun click(label: String) {
-            fun find() = nodes().lastOrNull { node -> node.config.contains(SemanticsActions.OnClick) && text(node).contains(label) }
-            until("a clickable '$label'") { find() != null }
-            val target = find() ?: fail("no clickable node matching '$label': ${nodes().map(::text).filter { it.isNotBlank() }.take(40)}")
-            assertTrue(target.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable node matching '$label'", from = frame) {
+                nodes().lastOrNull { node -> node.config.contains(SemanticsActions.OnClick) && text(node).contains(label) }
+            }
             frames(4)
         }
         fun key(key: Key) {

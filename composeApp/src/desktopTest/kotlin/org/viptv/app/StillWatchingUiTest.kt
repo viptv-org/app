@@ -247,7 +247,12 @@ class StillWatchingUiTest {
         fun hasText(value: String) = nodes().any { text(it) == value }
         private fun action(value: String) = nodes().single { node ->
             (text(node) == value || node.children.any { text(it) == value }) && node.config.contains(SemanticsActions.OnClick) }
-        fun click(value: String) { assertTrue(action(value).config[SemanticsActions.OnClick].action!!.invoke()); frames() }
+        fun click(value: String) {
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
+                nodes().firstOrNull { node -> (text(node) == value || node.children.any { text(it) == value }) && node.config.contains(SemanticsActions.OnClick) }
+            } * FRAME_NANOS)
+            frames()
+        }
         fun focused(value: String) = action(value).config.getOrNull(SemanticsProperties.Focused) == true
         fun capture(file: File) {
             file.parentFile.mkdirs()

@@ -58,11 +58,12 @@ class PhoneSignInBackTest {
     }
 
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).first {
-            it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == label } == true &&
-                it.config.contains(SemanticsActions.OnClick)
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == label } == true &&
+                    it.config.contains(SemanticsActions.OnClick)
+            }
         }
-        node.config[SemanticsActions.OnClick].action!!.invoke()
     }
 
     @Test fun phoneSignInSubStepsKeepTheSingleSharedBackArrow() {

@@ -152,8 +152,9 @@ class HomeHeaderControlsUiTest {
     }
     private fun frames(scene: ImageComposeScene, count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
     private fun click(scene: ImageComposeScene, label: String, prefix: Boolean = false) {
-        val node = nodes(scene).first { (if (prefix) text(it).startsWith(label) else text(it) == label) && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+            nodes(scene).firstOrNull { (if (prefix) text(it).startsWith(label) else text(it) == label) && it.config.contains(SemanticsActions.OnClick) }
+        }
         frames(scene, 40)
     }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }

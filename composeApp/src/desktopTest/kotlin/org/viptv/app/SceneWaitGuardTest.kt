@@ -53,4 +53,56 @@ class SceneWaitGuardTest {
         val found = offenders { _, line -> pollLoop.containsMatchIn(line) }
         assertEquals(emptyList(), found, "Poll with awaitState so every wait shares WAIT_TIMEOUT")
     }
+
+    private fun clickHelpersThatDoNotWait(): List<String> {
+        val files = root.walkTopDown().filter {
+            it.extension == "kt" && it.name != "SceneWaitGuardTest.kt" && it.name != "RenderUntil.kt"
+        }
+        return files.toList().flatMap { file ->
+            val text = file.readText()
+            val found = mutableListOf<String>()
+            for (match in Regex("""\bfun\s+(?:<[^>]+>\s*)?(\w+)\s*\(""").findAll(text)) {
+                val name = match.groupValues[1]
+                if (!name.contains("click", ignoreCase = true) && !name.contains("tap", ignoreCase = true)) continue
+                if (text.substring(maxOf(0, match.range.first - 160), match.range.first).contains("@Test")) continue
+                val open = text.indexOf('(', match.range.first)
+                var depth = 0
+                var close = open
+                while (close < text.length) {
+                    if (text[close] == '(') depth++
+                    if (text[close] == ')') { depth--; if (depth == 0) break }
+                    close++
+                }
+                val params = text.substring(open + 1, close)
+                if (Regex(""":\s*SemanticsNode\??\b""").containsMatchIn(params)) continue
+                var brace = close + 1
+                while (brace < text.length && text[brace] != '{' && text[brace] != '=' && text[brace] != '\n') brace++
+                val body = if (brace < text.length && text[brace] == '{') {
+                    var d = 1
+                    var end = brace + 1
+                    while (end < text.length && d > 0) {
+                        if (text[end] == '{') d++
+                        if (text[end] == '}') d--
+                        end++
+                    }
+                    text.substring(brace, end)
+                } else {
+                    val end = text.indexOf('\n', close)
+                    text.substring(close + 1, if (end == -1) text.length else end)
+                }
+                if ("OnClick" !in body) continue
+                if (".invoke(" !in body && "sendPointerEvent" !in body) continue
+                if ("clickWhenReady(" in body) continue
+                val line = text.count { it == '\n' } - text.substring(match.range.first).count { it == '\n' } + 1
+                found += "${file.path}:$line: $name"
+            }
+            found
+        }.sorted()
+    }
+
+    @Test fun clickHelpersWaitForTheirTarget() {
+        val found = clickHelpersThatDoNotWait()
+        assertEquals(emptyList(), found,
+            "A click helper must wait for its target with clickWhenReady; a single lookup fails before the frame composes it")
+    }
 }

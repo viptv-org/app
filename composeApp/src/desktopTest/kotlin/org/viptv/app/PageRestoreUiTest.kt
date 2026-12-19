@@ -426,8 +426,9 @@ class PageRestoreUiTest {
     }
 
     private fun click(scene: ImageComposeScene, text: String) {
-        val node = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && label(it).contains(text) }
-        assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
+        frame = scene.clickWhenReady(what = "a clickable '$text'", from = frame, click = { node ->
+            assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
+        }) { nodes(scene).firstOrNull { it.config.contains(SemanticsActions.OnClick) && label(it).contains(text) } }
         frames(scene)
     }
 

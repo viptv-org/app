@@ -60,8 +60,9 @@ class HistoryCorrectionUiTest {
     private fun texts(scene: ImageComposeScene): List<String> = nodes(scene).map(::label)
 
     private fun click(scene: ImageComposeScene, text: String) {
-        val node = nodes(scene).first { label(it).contains(text) && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
+        frame = scene.clickWhenReady(what = "a clickable '$text'", from = frame, click = { node ->
+            assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
+        }) { nodes(scene).firstOrNull { label(it).contains(text) && it.config.contains(SemanticsActions.OnClick) } }
         frames(scene)
     }
 

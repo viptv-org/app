@@ -98,10 +98,9 @@ class BrowseBackRestoreRenderTest {
         }
 
         fun clickCard(n: Int) {
-            until("Browse $n on screen") { cardOnScreen(n) }
-            val node = nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && "Browse $n" in text(it) }
-                ?: fail("no card Browse $n on screen: ${nodes().map(::text).filter { it.contains("Browse ") }}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Browse $n is clickable")
+            frame = scene.clickWhenReady(what = "Browse $n card on screen", from = frame) {
+                nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && "Browse $n" in text(it) }
+            }
         }
 
         fun capture(name: String) = scene.render(frame++ * 16_666_667L).use { image ->
