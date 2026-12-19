@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -15,7 +16,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -108,8 +116,11 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
         val scrolls = rowWidth > rowAvailable
         val scrollState = rememberScrollState()
         val ringRoom = tvRingReach(scale)
-        val rowPlacement = if (scrolls) Modifier.offset(rowStart - ringRoom, 38.dp * scale)
-            .widthIn(max = rowAvailable + ringRoom * 2f).horizontalScroll(scrollState).padding(horizontal = ringRoom)
+        val fade = if (scrolls) TvBarEdgeFade * scale else 0.dp
+        // The fade's offscreen layer clips to its bounds, so the ring's vertical reach is padded inside it.
+        val rowPlacement = if (scrolls) Modifier.offset(rowStart - ringRoom, 38.dp * scale - ringRoom)
+            .widthIn(max = rowAvailable + ringRoom * 2f).edgeFade(scrollState, fade).horizontalScroll(scrollState)
+            .padding(horizontal = ringRoom, vertical = ringRoom)
         else Modifier.offset(rowStart, 38.dp * scale)
         TvFocusScroll(horizontal = true) { Row(rowPlacement.heightIn(min = 56.dp * scale).focusGroup(),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(rowGap)) {
@@ -117,7 +128,7 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
                 left = androidx.compose.ui.focus.FocusRequester.Cancel
                 right = navFocus[1]
                 up = topStop
-            }, leading = { tint -> Icon(Lucide.Search, null, Modifier.size(glyph), tint = tint) }) { navigate(Screen.Search) }
+            }, edgeRoom = fade, leading = { tint -> Icon(Lucide.Search, null, Modifier.size(glyph), tint = tint) }) { navigate(Screen.Search) }
             destinations.forEachIndexed { index, destination ->
                 val current = destination.screen == selected
                 TvBarItem(destination.label, scale, (if (current) Modifier.focusRequester(initial).onFocusChanged { tabFocus?.tabFocused = it.isFocused } else Modifier)
@@ -126,7 +137,7 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
                         left = navFocus[index]
                         right = if (index == destinations.lastIndex) profileFocus else navFocus[index + 2]
                         up = topStop
-                    }, selected = current) {
+                    }, selected = current, edgeRoom = fade) {
                     if (!current) tabFocus?.chose(destination.screen)
                     navigate(destination.screen)
                 }
@@ -153,19 +164,33 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
 private const val TvBarGlyph = 30f
 private val TvBarLeadingGap = 10.dp
 private val TvBarAvatar = 48.dp
+private val TvBarEdgeFade = 96.dp
+
+private fun Modifier.edgeFade(state: ScrollState, width: Dp): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val w = width.toPx()
+        val start = (state.value / w).coerceIn(0f, 1f)
+        val end = ((state.maxValue - state.value) / w).coerceIn(0f, 1f)
+        if (start > 0f) drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 1f - start), 1f to Color.Black, startX = 0f, endX = w),
+            size = Size(w, size.height), blendMode = BlendMode.DstIn)
+        if (end > 0f) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Black.copy(alpha = 1f - end), startX = size.width - w, endX = size.width),
+            topLeft = Offset(size.width - w, 0f), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+    }
 private val TvBarNameMax = 240.dp
 
 @Composable
 private fun TvBarItem(label: String, scale: Float, modifier: Modifier, selected: Boolean = false, description: String? = null,
-    labelMax: Dp = Dp.Unspecified, leading: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
+    labelMax: Dp = Dp.Unspecified, edgeRoom: Dp = 0.dp, leading: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp * scale)
     val color = if (selected || focused) Palette.text else Palette.body
     val inView = remember { BringIntoViewRequester() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val ring = with(LocalDensity.current) { tvRingReach(scale).toPx() }
+    val room = with(LocalDensity.current) { ring + edgeRoom.toPx() }
     LaunchedEffect(focused, size) {
-        if (focused && size != IntSize.Zero) inView.bringIntoView(Rect(-ring, -ring, size.width + ring, size.height + ring))
+        if (focused && size != IntSize.Zero) inView.bringIntoView(Rect(-room, -ring, size.width + room, size.height + ring))
     }
     Box(modifier.then(if (selected) Modifier.width(IntrinsicSize.Max) else Modifier).heightIn(min = 56.dp * scale)
         .bringIntoViewRequester(inView).onSizeChanged { size = it }
