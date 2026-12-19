@@ -48,6 +48,28 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     if (!append) rememberNavigation(query)
     val profile = requireNotNull(mutable.value.selectedProfile)
     val controls = if (mutable.value.browseQuery.type.equals(query.type, ignoreCase = true) && mutable.value.browseQuery.genre == query.genre) mutable.value.browseControls else null
+    // Fast 1-RTT API v4 Browse path: fetches controls (if ETag missed) + first page in ONE request!
+    val remote = connection
+    if (local == null && remote != null && remote.v4Supported && !append && controls == null && query.search == null) {
+        val unified = remote.browseV4(profile, query)
+        val scoped = unified.controls
+        if (scoped != null) {
+            val types = scoped.availableTypes()
+            cancelDiscoveryMediaTypesRefresh()
+            if (scoped.discovery.availability != "Available") {
+                updateState { next -> next.copy(browseQuery = query, browseControls = scoped, discoveryMediaTypes = types,
+                    browseCards = emptyList(), browseNext = null, browseFailures = emptyList(),
+                    error = ServerMessages.human(scoped.discovery.message, "Configure a browsing integration for this profile.")) }
+                return
+            }
+            val selected = query.withDefaultCatalog(scoped).withRequiredDefaults(scoped)
+            if (selected != query) rememberNavigation(selected)
+            updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
+                browseCards = unified.page.cards.distinctBy(::cardLookupKey), browseNext = unified.page.next_cursor,
+                browseFor = next.screen, browseFailures = unified.page.failures, browsePageError = null) }
+            return
+        }
+    }
     val initialControls = controls ?: (local?.discoveryControls(profile, query.type) ?: requireNotNull(connection).discoveryControls(query.type, query.genre))
     val available = initialControls.availableTypes()
     val resolvedQuery = if (!append && mutable.value.screen == Screen.Discover && available.isNotEmpty() &&

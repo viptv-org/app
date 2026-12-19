@@ -65,6 +65,8 @@ import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import kotlin.math.abs
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -76,6 +78,27 @@ import kotlin.test.assertTrue
 class DesktopPlayerShortcutsTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
+
+    private var savedPlaybackRecord: String? = null
+
+    @BeforeTest
+    fun resetDevicePlaybackVolume() {
+        val store = org.viptv.app.features.settings.deviceRecordStore(
+            coil3.PlatformContext.INSTANCE,
+            org.viptv.app.features.settings.DeviceRecord.Playback,
+        )
+        savedPlaybackRecord = store.read()
+        store.write("{}")
+    }
+
+    @AfterTest
+    fun restoreDevicePlaybackVolume() {
+        val store = org.viptv.app.features.settings.deviceRecordStore(
+            coil3.PlatformContext.INSTANCE,
+            org.viptv.app.features.settings.DeviceRecord.Playback,
+        )
+        store.write(savedPlaybackRecord ?: "{}")
+    }
 
     private val movie = Card(
         MediaIdentity("shortcut-movie", "movie", emptyList()),

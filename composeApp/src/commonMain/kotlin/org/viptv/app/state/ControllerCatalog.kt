@@ -265,10 +265,17 @@ fun ApplicationController.open(card: Card) {
 private suspend fun ApplicationController.readDetail(card: Card, navigation: Long) {
     val profile = requireNotNull(mutable.value.selectedProfile)
     val device = local
+    val remote = connection
+    var deferredRecs = false
     val read = try {
         readCurrentPage(navigation) {
             val onDevice = device?.detail(profile, card)
-            if (onDevice != null) DetailRead(onDevice) else requireNotNull(connection).detailRead(card)
+            if (onDevice != null) DetailRead(onDevice)
+            else if (remote != null && remote.v4Supported) {
+                val res = remote.detailV4(profile, card)
+                deferredRecs = res.recommendationsDeferred
+                res.detail
+            } else requireNotNull(remote).detailRead(card)
         } ?: return
     } catch (error: RemoteFailure) {
         val unresolved = error.titleNeedsSearch ?: throw error
@@ -281,6 +288,21 @@ private suspend fun ApplicationController.readDetail(card: Card, navigation: Lon
             ?: card.identity.episode?.let { coordinates -> DetailFocus(coordinates.season, coordinates.episode) },
         pendingDetailSeason = null, detailShell = false, detailFailures = read.detail.failures) }
     rememberNavigation()
+    // Load external recommendations asynchronously so opening a movie/show never blocks on Simkl/discovery.
+    if (deferredRecs && device == null && remote != null) {
+        scope.launch {
+            try {
+                val recs = remote.detailRecommendationsV4(profile, card)
+                if (navigationGeneration != navigation || connection !== remote || recs.isEmpty()) return@launch
+                updateState { state ->
+                    val current = state.detail ?: return@updateState state
+                    if (current.recommendations.isNotEmpty()) state
+                    else state.copy(detail = current.copy(recommendations = recs))
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) { }
+        }
+    }
 }
 
 internal fun org.viptv.engine.wire.DetailSnapshot.withOpenedProgress(card: Card): org.viptv.engine.wire.DetailSnapshot {

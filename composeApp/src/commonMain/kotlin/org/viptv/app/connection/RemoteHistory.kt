@@ -29,6 +29,7 @@ private fun HistoryItem.display(): HistoryDisplay =
         position, duration, watched, resume_active, completion_only, watch_date_known)
 
 internal suspend fun RemoteConnection.history(profile: String): List<HistoryDisplay> {
+    if (v4Supported) return historyV4(profile)
     val codec = Json { ignoreUnknownKeys = true }
     val result = mutableListOf<HistoryDisplay>()
     var offset = 0
