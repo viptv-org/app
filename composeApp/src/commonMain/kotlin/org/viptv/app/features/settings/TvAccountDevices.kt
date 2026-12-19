@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.connection.AccountDevices
 import org.viptv.app.connection.cleanDeviceName
@@ -153,20 +154,21 @@ private fun TvDeviceSkeleton(scale: Float) {
 @Composable
 private fun TvAccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean, scale: Float, requester: FocusRequester,
     left: FocusRequester, enabled: Boolean, open: () -> Unit) {
+    var rowFocused by remember { mutableStateOf(false) }
     TvAction(Modifier.fillMaxWidth().height(120.dp * scale), scale, ring = false, left = left, requester = requester,
-        background = TvRowFill, cornerRadius = 14.dp * scale, keepFocus = true, enabled = true,
+        background = TvRowFill, cornerRadius = 14.dp * scale, keepFocus = true, enabled = true, onFocusedChanged = { rowFocused = it },
         contentPadding = PaddingValues(horizontal = 28.dp * scale), arrangement = Arrangement.Start,
         activate = { if (enabled) open() }) { ink ->
         val focused = ink == Palette.background
         DeviceIconTile(device, 40.dp * scale, ink, ink.copy(alpha = .1f))
         Spacer(Modifier.width(20.dp * scale))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-            Text(device.displayName(), color = ink, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
+            Text(device.displayName(), Modifier.readsInFull(rowFocused), color = ink, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val detail = if (focused) Color(0xFF4A4945) else Palette.secondary
-            Text(device.platformLine(), color = detail, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+            Text(device.platformLine(), Modifier.readsInFull(rowFocused), color = detail, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(device.activityLine(now, clock24).joinToString(" · "), color = detail, fontSize = (20 * scale).sp,
+            Text(device.activityLine(now, clock24).joinToString(" · "), Modifier.readsInFull(rowFocused), color = detail, fontSize = (20 * scale).sp,
                 lineHeight = (26 * scale).sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

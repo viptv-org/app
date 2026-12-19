@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -39,6 +40,7 @@ import org.viptv.app.components.TextButton
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerHoldable
+import org.viptv.app.components.readsInFull
 import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.rememberVizioSetupEngine
@@ -157,15 +159,16 @@ private fun RemotePage(
 
 @Composable
 private fun RemoteHeader(tv: VizioTv, controller: TvRemoteController, onDevices: () -> Unit, dismiss: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton({ dismiss() }, Modifier.size(40.dp)) {
             Icon(Lucide.ArrowLeft, "Close remote", Modifier.size(22.dp), tint = Palette.text)
         }
-        Column(Modifier.weight(1f).pointerClickable(onClickLabel = "Choose TV") { onDevices() }
+        Column(Modifier.weight(1f).onFocusChanged { focused = it.hasFocus }.pointerClickable(onClickLabel = "Choose TV") { onDevices() }
             .padding(horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ClampedText(tv.name, Modifier.weight(1f, fill = false), maxLines = 1,
+                ClampedText(tv.name, Modifier.weight(1f, fill = false).readsInFull(focused), maxLines = 1,
                     fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Palette.text)
                 Icon(Lucide.ChevronRight, null, Modifier.size(20.dp), tint = Palette.secondary)
             }
