@@ -38,18 +38,18 @@ class TvEpisodeShelfTitleTest {
     private val title = "The Longest Running Television Series That Anyone Has Ever Made Keeps Going And Going Past The Second Line Until It Stops"
     private val overflowTitle = (1..40).joinToString(" ") { "chapter".plus(it) }
 
-    @Test fun aDeadLogoKeepsTheTitleVisibleAndItNeverCutsAGlyph() = runBlocking {
+    @Test fun aLogoNeverStandsInForTheTitleAndItNeverCutsAGlyph() = runBlocking {
         withDeadLogo { logo ->
             withScene(logo) { scene ->
                 settle(scene, logo)
-                assertTrue(logo.requests() > 0, "the logo must actually be requested to prove it is dead")
+                assertEquals(0, logo.requests(), "the header draws the title as text and never loads the logo")
                 val node = titleNode(scene, logo.card())
                 val layout = layout(node)
                 assertTrue(layout.lineCount in 1..2, "the title stays within two complete lines, got ${layout.lineCount}")
                 assertLineFits(layout)
                 assertTitleGeometry(layout, node)
                 scene.render(3_000_000_000L).use { shot ->
-                    assertTrue(textInk(Bitmap.makeFromImage(shot), node) > 40, "the dead logo never blanks the title text")
+                    assertTrue(textInk(Bitmap.makeFromImage(shot), node) > 40, "the title text is drawn")
                 }
             }
         }
@@ -136,8 +136,8 @@ class TvEpisodeShelfTitleTest {
     }
 
     private suspend fun settle(scene: ImageComposeScene, logo: DeadLogo) {
-        val frame = scene.awaitRender(what = "the dead logo failing") { logo.requests() > 0 && logo.failures.get() > 0 }
-        scene.awaitRender(from = frame, what = "the shelf settling after the failure") { !scene.hasInvalidations() }
+        val frame = scene.awaitRender(what = "the shelf title") { unmerged(scene).any { text(it) == logo.title } }
+        scene.awaitRender(from = frame, what = "the shelf settling") { !scene.hasInvalidations() }
     }
 
     private fun titleNode(scene: ImageComposeScene, card: Card): SemanticsNode = unmerged(scene).single {

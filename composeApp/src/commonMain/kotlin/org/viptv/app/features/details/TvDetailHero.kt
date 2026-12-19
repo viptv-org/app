@@ -65,24 +65,27 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
     val mutations = LocalPendingMutation.current
     val mutationTarget = saveTarget(card)
     val failure = mutations.failure(mutationTarget)
-    var saveFocused by remember(card.identity) { mutableStateOf(false) }
-    var restartFocused by remember(card.identity) { mutableStateOf(false) }
     org.viptv.app.components.TvRequestedFocus(first, card.identity, requestInitialFocus)
     Column(Modifier.fillMaxWidth().heightIn(min = 816.dp * scale).clipToBounds().padding(start = 96.dp * scale).onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown && downAction != null) {
             downAction(); true
         } else false
     }) {
-        Spacer(Modifier.height((if (series) 250 else 220).dp * scale))
+        val logo = !card.logo.isNullOrBlank()
+        Spacer(Modifier.height(((if (series) 250 else 220) - if (logo) 56 else 0).dp * scale))
         Box(Modifier.width(800.dp * scale).heightIn(min = (if (series) 134 else 190).dp * scale), contentAlignment = Alignment.BottomStart) {
             TitleLogo(card.logo, card.title,
                 Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.BottomStart,
                 logoModifier = Modifier.width((if (series) 460 else 260).dp * scale).height((if (series) 134 else 190).dp * scale),
                 logoAlignment = Alignment.BottomStart) {
-                Text(card.title, fontSize = (52 * scale).sp, lineHeight = (60 * scale).sp,
+                if (!logo) Text(card.title, fontSize = (52 * scale).sp, lineHeight = (60 * scale).sp,
                     fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+        }
+        if (logo) {
+            Spacer(Modifier.height(12.dp * scale))
+            TvDetailTitleText(card.title, scale, Modifier.width(800.dp * scale))
         }
         val hasMetadata = card.hasTvMediaMetadata(includeRating = LocalShowRatings.current)
         val description = card.description?.ifBlank { null }
@@ -161,54 +164,30 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
             }
             if (failure != null) TvRetryAction(mutationTarget, scale, Modifier.heightIn(min = 72.dp * scale))
             else TvAction(
-                modifier = (if (saveFocused) Modifier.heightIn(min = 72.dp * scale) else Modifier.size(72.dp * scale))
-                    .saveActionName(actions.saved),
+                modifier = Modifier.heightIn(min = 72.dp * scale).saveActionName(actions.saved),
                 scale = scale,
                 cornerRadius = 36.dp * scale,
                 ring = false,
                 activate = save,
-                contentPadding = if (saveFocused) PaddingValues(horizontal = 24.dp * scale) else PaddingValues(0.dp),
-                onFocusedChanged = { saveFocused = it },
+                contentPadding = PaddingValues(horizontal = 24.dp * scale),
             ) { ink ->
                 if (actions.savePending) MutationSpinner(30.dp, scale = scale, strokeWidth = 3.dp)
                 else Icon(if (actions.saved) Lucide.Check else Lucide.Plus, null, Modifier.size(30.dp * scale), ink)
-                if (saveFocused) {
-                    Spacer(Modifier.width(12.dp * scale))
-                    Text(
-                        if (actions.savePending) "Saving…" else actions.saveLabel,
-                        color = ink,
-                        fontSize = (24 * scale).sp,
-                        lineHeight = (30 * scale).sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                Spacer(Modifier.width(12.dp * scale))
+                TvHeroActionLabel(if (actions.savePending) "Saving…" else actions.saveLabel, ink, scale)
             }
             if (actions.restartTarget != null && restart != null) {
                 TvAction(
-                    modifier = (if (restartFocused) Modifier.heightIn(min = 72.dp * scale) else Modifier.size(72.dp * scale))
-                        .semantics { contentDescription = RESTART_LABEL },
+                    modifier = Modifier.heightIn(min = 72.dp * scale).semantics { contentDescription = RESTART_LABEL },
                     scale = scale,
                     cornerRadius = 36.dp * scale,
                     ring = false,
                     activate = restart,
-                    contentPadding = if (restartFocused) PaddingValues(horizontal = 24.dp * scale) else PaddingValues(0.dp),
-                    onFocusedChanged = { restartFocused = it },
+                    contentPadding = PaddingValues(horizontal = 24.dp * scale),
                 ) { ink ->
                     Icon(Lucide.RotateCcw, null, Modifier.size(30.dp * scale), ink)
-                    if (restartFocused) {
-                        Spacer(Modifier.width(12.dp * scale))
-                        Text(
-                            RESTART_LABEL,
-                            color = ink,
-                            fontSize = (24 * scale).sp,
-                            lineHeight = (30 * scale).sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                    Spacer(Modifier.width(12.dp * scale))
+                    TvHeroActionLabel(RESTART_LABEL, ink, scale)
                 }
             }
         }
@@ -217,4 +196,10 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
             MutationFailure(mutationTarget, Modifier.width(800.dp * scale), scale = scale * 1.7f, retry = false)
         }
     }
+}
+
+@Composable
+private fun TvHeroActionLabel(label: String, ink: androidx.compose.ui.graphics.Color, scale: Float) {
+    Text(label, color = ink, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Bold,
+        maxLines = 1, softWrap = false)
 }

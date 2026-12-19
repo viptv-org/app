@@ -182,7 +182,8 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                             TvRecommendationShelf(detail.item, extras.recommendations, scale, open,
                                 focused = { focusRow(TvDetailRow.Recommendations) },
                                 up = { if (detail.episodes.isEmpty()) returnHero() else focusEpisodes() },
-                                first = relatedFocus)
+                                first = relatedFocus, pinned = activeRow == TvDetailRow.Recommendations,
+                                pinnedHeight = maxHeight - 96.dp * scale)
                         }
                     }
                 }
