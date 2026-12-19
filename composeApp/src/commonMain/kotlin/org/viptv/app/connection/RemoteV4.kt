@@ -55,7 +55,17 @@ internal data class V4HomeRowsResult(
 private val v4Json = Json { ignoreUnknownKeys = true }
 
 internal fun hydrateV4IdentityJson(raw: JsonObject): JsonObject = buildJsonObject {
-    for ((k, v) in raw) put(k, v)
+    for ((k, v) in raw) {
+        if (k == "episode" && v is JsonObject) {
+            put(k, buildJsonObject {
+                // Compact v4 identities omit the default "aired" order.
+                if ("order" !in v) put("order", "aired")
+                for ((ek, ev) in v) put(ek, ev)
+            })
+        } else {
+            put(k, v)
+        }
+    }
     if ("ids" !in raw) put("ids", JsonArray(emptyList()))
 }
 
