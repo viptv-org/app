@@ -43,6 +43,7 @@ import org.viptv.app.components.tvHold
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.components.tvRowInk
+import org.viptv.app.components.readsInFull
 import org.viptv.engine.wire.SourceCandidate
 
 private val TvQualitySize = 30.sp
@@ -94,7 +95,7 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-                        Text(source.providerLabel(), Modifier.weight(1f, fill = false), fontSize = (TvNameSize.value * scale).sp, lineHeight = (TvNameLine.value * scale).sp,
+                        Text(source.providerLabel(), Modifier.weight(1f, fill = false).readsInFull(focused), fontSize = (TvNameSize.value * scale).sp, lineHeight = (TvNameLine.value * scale).sp,
                             fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         source.cacheStatus()?.let { SourceCacheChip(it, ink, (16 * scale).sp, (14 * scale).dp, (9 * scale).dp, (4 * scale).dp, (6 * scale).dp, (5 * scale).dp) }
                         if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(ink.badgeFill(ink.highlight), RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),

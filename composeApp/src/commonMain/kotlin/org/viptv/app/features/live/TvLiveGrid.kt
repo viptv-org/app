@@ -32,6 +32,7 @@ import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.readsInFull
 import com.composables.icons.lucide.Layers
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Play
@@ -77,7 +78,8 @@ internal val TvGuideOk = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume: () -> Unit, video: (@Composable (Modifier) -> Unit)?,
     modifier: Modifier = Modifier, short: Boolean = false) {
     val shape = RoundedCornerShape(12.dp)
-    Box(modifier.focusRequester(requester).background(if (video == null) Color.Black else Color.Transparent)
+    var focused by remember { mutableStateOf(false) }
+    Box(modifier.focusRequester(requester).onFocusChanged { focused = it.isFocused }.background(if (video == null) Color.Black else Color.Transparent)
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = resume, shape = shape)
         .onPreviewKeyEvent { event -> if (event.key in TvGuideOk) { if (event.type == KeyEventType.KeyDown) resume(); true } else false }
         .focusable()) {
@@ -87,7 +89,7 @@ internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f))))
             .padding(if (tv) 10.dp else 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(7.dp).background(TvGuidePlaying, CircleShape))
-            Text(if (short) "Playing" else listOfNotNull("Playing ·", playing.number, playing.name).joinToString(" "), fontSize = type.ruler, lineHeight = type.rulerLine,
+            Text(if (short) "Playing" else listOfNotNull("Playing ·", playing.number, playing.name).joinToString(" "), Modifier.readsInFull(focused), fontSize = type.ruler, lineHeight = type.rulerLine,
                 fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = if (tv) 1 else 2, overflow = TextOverflow.Ellipsis)
         }
     }

@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.FavouriteStar
-import org.viptv.app.components.allowsTruncation
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.pointerClickable
@@ -151,7 +151,7 @@ private fun LiveGuideChannelName(channel: LiveChannel, lit: Boolean, lines: Int,
     val type = LocalLiveGuideType.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val detail = channel.category?.takeIf { it.isNotBlank() }
-        Text(channel.name, fontSize = type.name, lineHeight = type.nameLine, fontWeight = FontWeight.SemiBold,
+        Text(channel.name, Modifier.readsInFull(lit && lines == 1), fontSize = type.name, lineHeight = type.nameLine, fontWeight = FontWeight.SemiBold,
             maxLines = lines, overflow = TextOverflow.Ellipsis,
             color = when { lit -> Palette.background; channel.isOffline() || channel.emptySlot -> Palette.tertiary; else -> Palette.text })
         val badges = channel.hasMetaBadges()
@@ -159,7 +159,7 @@ private fun LiveGuideChannelName(channel: LiveChannel, lit: Boolean, lines: Int,
             star?.invoke()
             if (badges) LiveChannelMetaBadges(channel)
             else detail?.let { cat ->
-                Text(cat, fontSize = type.meta, lineHeight = type.metaLine, color = if (lit) LitSecondary else Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(cat, Modifier.readsInFull(lit), fontSize = type.meta, lineHeight = type.metaLine, color = if (lit) LitSecondary else Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -198,7 +198,7 @@ internal fun LiveGuideProgrammeBlock(program: LiveProgram, mark: LiveGuideMark, 
             .padding(start = 12.dp + inset, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (clipped) Text("‹", fontSize = type.title, lineHeight = type.titleLine, color = if (lit) LitSecondary else Palette.tertiary)
-                Text(program.title, Modifier.weight(1f, false).allowsTruncation("EPG programme title clamped to time slot"), fontSize = type.title, lineHeight = type.titleLine, fontWeight = FontWeight.SemiBold,
+                Text(program.title, Modifier.weight(1f, false).readsInFull(lit), fontSize = type.title, lineHeight = type.titleLine, fontWeight = FontWeight.SemiBold,
                     color = if (lit) Palette.background else Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 program.flag?.let { LiveGuideFlag(it, lit) }
             }
@@ -232,10 +232,10 @@ internal fun LiveGuideLiveBlock(channel: LiveChannel, mark: LiveGuideMark, modif
                     Text("Live", fontSize = type.live, fontWeight = FontWeight.SemiBold, color = if (lit) Palette.background else Palette.text, maxLines = 1, softWrap = false)
                     detail?.let {
                         Text("·", fontSize = type.live, color = if (lit) LitSecondary else Palette.tertiary)
-                        Text(it, fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(it, Modifier.readsInFull(lit), fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
-                    Text(LiveNothingScheduled, fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(LiveNothingScheduled, Modifier.readsInFull(lit), fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
