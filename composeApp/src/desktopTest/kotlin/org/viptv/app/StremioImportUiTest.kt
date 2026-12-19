@@ -556,7 +556,10 @@ class StremioImportUiTest {
         fun setText(label: String, value: String) { field(label).config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)); frames(6) }
         fun described(value: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true }
         fun describedState(value: String) = requireNotNull(described(value)) { "Missing $value" }.config[SemanticsProperties.ToggleableState]
-        fun clickDescription(value: String) { assertTrue(requireNotNull(described(value)).config[SemanticsActions.OnClick].action!!.invoke()); frames(10) }
+        fun clickDescription(value: String) {
+            frame = scene.clickWhenReady(what = "a clickable description '$value'", from = frame) { described(value) }
+            frames(10)
+        }
         private fun clickable(label: String, button: Boolean) = nodes().filter { node ->
             node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true &&
                 (!button || node.config.getOrNull(SemanticsProperties.Role) == Role.Button)
@@ -578,9 +581,11 @@ class StremioImportUiTest {
         fun toggleState(label: String) = clickableOrFail(label, false).config[SemanticsProperties.ToggleableState]
         fun disabled(label: String, button: Boolean = false) = clickableOrFail(label, button).config.contains(SemanticsProperties.Disabled)
         fun click(label: String, button: Boolean = false) {
-            val node = clickableOrFail(label, button)
-            assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); frames(10)
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { node ->
+                assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            }) { clickable(label, button) }
+            frames(10)
         }
         fun progressOrNull() = nodes().firstOrNull { it.config.contains(SemanticsProperties.ProgressBarRangeInfo) }
         fun progress() = requireNotNull(progressOrNull()) { "Missing progress bar" }

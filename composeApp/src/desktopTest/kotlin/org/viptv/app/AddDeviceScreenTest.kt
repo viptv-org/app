@@ -102,8 +102,7 @@ class AddDeviceScreenTest {
             node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true && node.config.contains(SemanticsProperties.Disabled)
         }
         fun click(value: String) {
-            val node = assertNotNull(action(value), "No clickable \"$value\"")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) { action(value) }
             frames()
         }
         fun await(what: String, condition: () -> Boolean) {

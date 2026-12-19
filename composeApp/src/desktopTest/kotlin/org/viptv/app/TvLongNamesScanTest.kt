@@ -11,6 +11,7 @@ class TvLongNamesScanTest {
         "components/TvTextField.kt: placeholder" to "a hint inside an empty field, not a name",
         "features/home/MediaCard.kt: chip" to "a short badge on the art",
         "features/live/LivePreview.kt: listOfNotNull(channel.number, channel.name).joinToString(\" · \")" to "the phone preview line; the TV panel's line reads in full",
+        "features/live/LivePreview.kt: timeLine" to "the phone panel's time line; the TV panel's line reads in full",
         "features/remote/TvDevicePicker.kt: device.name" to "remote device row, pending conversion",
         "features/remote/TvDevicePicker.kt: if (offline) \"Offline\" else device.model ?: device.origin.removePrefix(\"https://\").substringBefore(\":\")" to "remote device row, pending conversion",
         "features/remote/TvDevicePicker.kt: value" to "remote device row, pending conversion",

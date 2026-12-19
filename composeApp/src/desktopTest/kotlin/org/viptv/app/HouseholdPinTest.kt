@@ -104,7 +104,11 @@ class HouseholdPinTest {
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun clickable(scene: ImageComposeScene, label: String) =
         assertNotNull(nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }, "no clickable '$label'")
-    private fun click(scene: ImageComposeScene, label: String) { assertTrue(clickable(scene, label).config[SemanticsActions.OnClick].action!!.invoke()) }
+    private fun click(scene: ImageComposeScene, label: String) {
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
+    }
     private fun type(scene: ImageComposeScene, index: Int, value: String) {
         val field = nodes(scene).filter { it.config.contains(SemanticsActions.SetText) }.getOrNull(index)
             ?: fail("no field $index")

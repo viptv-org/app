@@ -71,8 +71,11 @@ class ContinueWatchingCaughtUpTest {
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }).joinToString(" ")
 
     private fun tap(scene: ImageComposeScene, card: Card) {
-        val node = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && label(it).contains(card.title) }
-        assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "${card.title} is not activatable")
+        scene.clickWhenReady(what = "the '${card.title}' card", click = { node ->
+            assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "${card.title} is not activatable")
+        }) {
+            nodes(scene).firstOrNull { it.config.contains(SemanticsActions.OnClick) && label(it).contains(card.title) }
+        }
     }
 
     @Test fun phoneDesktopAndWebCatchUpCardsAreLabelledAndOpenDetails() = onEdt {

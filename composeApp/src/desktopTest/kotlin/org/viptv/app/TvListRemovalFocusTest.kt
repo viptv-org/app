@@ -156,12 +156,14 @@ class TvListRemovalFocusTest {
         private fun subtree(node: SemanticsNode): String = flatten(node).map(::text).filter { it.isNotBlank() }.joinToString(" ")
 
         fun click(label: String) {
-            val node = nodes().filter { it.config.contains(SemanticsActions.OnClick) }
-                .firstOrNull { text(it) == label }
-                ?: nodes().filter { it.config.contains(SemanticsActions.OnClick) && subtree(it).trim() == label }
-                    .minByOrNull { flatten(it).size }
-            assertNotNull(node, "$label is on screen")
-            node.config[SemanticsActions.OnClick].action?.invoke()
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { node ->
+                node.config[SemanticsActions.OnClick].action?.invoke()
+            }) {
+                nodes().filter { it.config.contains(SemanticsActions.OnClick) }
+                    .firstOrNull { text(it) == label }
+                    ?: nodes().filter { it.config.contains(SemanticsActions.OnClick) && subtree(it).trim() == label }
+                        .minByOrNull { flatten(it).size }
+            }
             frames()
         }
 

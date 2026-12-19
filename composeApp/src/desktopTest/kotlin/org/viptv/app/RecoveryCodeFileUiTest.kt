@@ -95,10 +95,10 @@ class RecoveryCodeFileUiTest {
         fun has(value: String) = nodes().any { value in texts(it) }
         fun disabled(value: String) = nodes().any { value in texts(it) && it.config.contains(SemanticsProperties.Disabled) }
         fun click(value: String, expectClick: Boolean = true) {
-            val node = nodes().lastOrNull { value in texts(it) && it.config.contains(SemanticsActions.OnClick) }
-            assertNotNull(node, "No clickable \"$value\"")
-            val clicked = node.config[SemanticsActions.OnClick].action!!.invoke()
-            if (expectClick) assertTrue(clicked)
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame, click = { node ->
+                val clicked = node.config[SemanticsActions.OnClick].action!!.invoke()
+                if (expectClick) assertTrue(clicked)
+            }) { nodes().lastOrNull { value in texts(it) && it.config.contains(SemanticsActions.OnClick) } }
             frames()
         }
         override fun close() = scene.close()

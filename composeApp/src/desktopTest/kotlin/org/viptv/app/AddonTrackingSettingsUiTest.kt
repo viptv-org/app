@@ -397,25 +397,31 @@ class AddonTrackingSettingsUiTest {
     private fun action(scene: ImageComposeScene, label: String) =
         nodes(scene).last { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = action(scene, label)
-        assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'", click = { node ->
+            assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
+            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        }) { nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } }
     }
     private fun clickToggle(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).first { text(it).contains(label) && it.config.contains(SemanticsActions.OnClick) }
-        assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'", click = { node ->
+            assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
+            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        }) { nodes(scene).firstOrNull { text(it).contains(label) && it.config.contains(SemanticsActions.OnClick) } }
     }
     private fun clickDescription(scene: ImageComposeScene, description: String) {
-        val node = nodes(scene).first {
-            it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(description) == true &&
-                it.config.contains(SemanticsActions.OnClick)
+        scene.clickWhenReady(what = "a clickable description '$description'", click = { node ->
+            assertFalse(node.config.contains(SemanticsProperties.Disabled), "$description is disabled")
+            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        }) {
+            nodes(scene).firstOrNull {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(description) == true &&
+                    it.config.contains(SemanticsActions.OnClick)
+            }
         }
-        assertFalse(node.config.contains(SemanticsProperties.Disabled), "$description is disabled")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
     }
     private fun clickRowContaining(scene: ImageComposeScene, substring: String) {
-        val node = nodes(scene).first { text(it).contains(substring) && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable row containing '$substring'") {
+            nodes(scene).firstOrNull { text(it).contains(substring) && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 }

@@ -118,12 +118,13 @@ class AccountDevicesUiTest {
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun text(node: SemanticsNode) = if (node.config.contains(SemanticsProperties.Text)) node.config[SemanticsProperties.Text].joinToString(" ") { it.text } else ""
         fun click(label: String, repeats: Int = 1) {
-            val node = nodes().last { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-            val at = node.boundsInRoot.center
-            repeat(repeats) {
-                scene.sendPointerEvent(PointerEventType.Press,at)
-                scene.sendPointerEvent(PointerEventType.Release,at)
-            }
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { node ->
+                val at = node.boundsInRoot.center
+                repeat(repeats) {
+                    scene.sendPointerEvent(PointerEventType.Press, at)
+                    scene.sendPointerEvent(PointerEventType.Release, at)
+                }
+            }) { nodes().lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } }
             frames(12)
         }
         fun capture(variant: String) {

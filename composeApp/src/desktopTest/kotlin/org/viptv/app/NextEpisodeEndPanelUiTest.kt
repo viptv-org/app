@@ -414,7 +414,12 @@ class NextEpisodeEndPanelUiTest {
         fun ring() = nodes().firstNotNullOfOrNull { node ->
             node.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.takeIf { it.range == 0f..1f }?.current }
         fun action(value: String) = nodes().single { label(it) == value && it.config.contains(SemanticsActions.OnClick) }
-        fun click(value: String) { assertTrue(action(value).config[SemanticsActions.OnClick].action!!.invoke()); frames() }
+        fun click(value: String) {
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
+                nodes().firstOrNull { label(it) == value && it.config.contains(SemanticsActions.OnClick) }
+            } * FRAME_NANOS)
+            frames()
+        }
         private fun composite(still: SkiaImage? = null): SkiaImage {
             val surface = Surface.makeRasterN32Premul(width, height)
             if (still == null) surface.canvas.clear(frameColor.toArgb()) else {

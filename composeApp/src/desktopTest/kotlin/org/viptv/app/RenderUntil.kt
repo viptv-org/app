@@ -3,8 +3,11 @@ package org.viptv.app
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -25,6 +28,24 @@ fun ImageComposeScene.renderUntil(timeout: Duration = WAIT_TIMEOUT, from: Long =
         if (deadline.hasPassedNow()) fail("the scene did not reach $what within $timeout")
         Thread.yield()
     }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+fun ImageComposeScene.clickWhenReady(
+    what: String,
+    timeout: Duration = WAIT_TIMEOUT,
+    from: Long = 0L,
+    click: (SemanticsNode) -> Unit = { node ->
+        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), what)
+    },
+    find: () -> SemanticsNode?,
+): Long {
+    var target: SemanticsNode? = null
+    val frame = renderUntil(timeout = timeout, from = from, what = what) {
+        find().also { target = it } != null
+    }
+    click(checkNotNull(target))
+    return frame
 }
 
 @OptIn(ExperimentalComposeUiApi::class)

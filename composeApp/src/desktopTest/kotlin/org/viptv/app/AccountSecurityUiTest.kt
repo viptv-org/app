@@ -581,9 +581,9 @@ class AccountSecurityUiTest {
             nodes().lastOrNull { labelled(it, value) }?.config?.getOrNull(SemanticsProperties.ToggleableState)
         fun disabled(value: String) = nodes().any { labelled(it, value) && it.config.contains(SemanticsProperties.Disabled) }
         fun click(value: String) {
-            val node = assertNotNull(nodes().lastOrNull { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) },
-                "No clickable \"$value\": ${texts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().lastOrNull { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) }
+            }
             frames()
         }
         private fun field(label: String) = assertNotNull(nodes().lastOrNull { node ->

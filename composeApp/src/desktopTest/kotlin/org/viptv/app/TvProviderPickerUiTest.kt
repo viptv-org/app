@@ -71,19 +71,21 @@ class TvProviderPickerUiTest {
     }
 
     private fun clickProvider(scene: ImageComposeScene, label: String) {
-        val labelNode = nodes(scene).firstOrNull { text(it) == label }
-        val tile = nodes(scene).first { node ->
-            node.config.contains(SemanticsActions.OnClick) && (
-                text(node).contains(label) ||
-                labelNode?.let { node.boundsInRoot.contains(it.boundsInRoot.center) } == true
-            )
+        scene.clickWhenReady(what = "provider '$label'") {
+            val labelNode = nodes(scene).firstOrNull { text(it) == label }
+            nodes(scene).firstOrNull { node ->
+                node.config.contains(SemanticsActions.OnClick) && (
+                    text(node).contains(label) ||
+                    labelNode?.let { node.boundsInRoot.contains(it.boundsInRoot.center) } == true
+                )
+            }
         }
-        assertTrue(tile.config[SemanticsActions.OnClick].action!!.invoke())
     }
 
     private fun clickAction(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).last { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 
     private fun frames(scene: ImageComposeScene) = repeat(16) { scene.render(it * 16_666_667L).close() }

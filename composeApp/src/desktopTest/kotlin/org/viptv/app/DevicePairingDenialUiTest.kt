@@ -111,8 +111,8 @@ class DevicePairingDenialUiTest {
             flatten(it).any { child -> label(child).any { text -> text == value } } }
         fun focused(value: String) = action(value)?.config?.getOrNull(SemanticsProperties.Focused) == true
         fun click(value: String) {
-            val node = assertNotNull(action(value), "No clickable \"$value\"")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); frames(20)
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) { action(value) }
+            frames(20)
         }
         fun await(what: String, condition: () -> Boolean) {
             frame = scene.renderUntil(timeout = 10.seconds, from = frame, what = what, condition = condition)

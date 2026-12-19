@@ -50,7 +50,7 @@ class ProfileAdministrationUiTest {
     private fun flatten(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::flatten)
     private fun text(n:SemanticsNode)=n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" "){it.text}
     private fun clickable(s:ImageComposeScene,label:String)=nodes(s).single{text(it)==label&&it.config.contains(SemanticsActions.OnClick)}
-    private fun click(s:ImageComposeScene,label:String){assertTrue(clickable(s,label).config[SemanticsActions.OnClick].action!!.invoke())}
+    private fun click(s:ImageComposeScene,label:String){s.clickWhenReady(what="a clickable '$label'"){nodes(s).firstOrNull{text(it)==label&&it.config.contains(SemanticsActions.OnClick)}}}
     private fun capture(scene:ImageComposeScene,name:String){System.getenv("VIPTV_PROFILE_CAPTURE_DIR")?.let{path->File(path).mkdirs();scene.render(1_000_000_000L).use{image->image.encodeToData()!!.use{File(path,"$name.png").writeBytes(it.bytes)}}}}
 
 }

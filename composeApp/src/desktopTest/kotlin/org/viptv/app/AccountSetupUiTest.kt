@@ -133,7 +133,8 @@ class AccountSetupUiTest {
     private fun focusedLabel(s: ImageComposeScene) = focused(s)?.let { node -> label(node).ifEmpty { flatten(node).map(::label).firstOrNull { it.isNotEmpty() }.orEmpty() } }
     private fun focusedText(s: ImageComposeScene) = focused(s)?.let { node -> flatten(node).map(::text).firstOrNull { it.isNotEmpty() } }
     private fun click(s: ImageComposeScene, label: String) {
-        val node = nodes(s).first { flatten(it).any { child -> text(child) == label } && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        s.clickWhenReady(what = "a clickable '$label'") {
+            nodes(s).firstOrNull { flatten(it).any { child -> text(child) == label } && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 }

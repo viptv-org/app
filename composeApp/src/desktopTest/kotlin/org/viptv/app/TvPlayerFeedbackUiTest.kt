@@ -79,7 +79,9 @@ class TvPlayerFeedbackUiTest {
         fun label(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
             .ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
         fun action(value: String) = nodes().singleOrNull { label(it) == value && it.config.contains(SemanticsActions.OnClick) }
-        fun click(value: String) { assertTrue(assertNotNull(action(value), "$value is drawn").config[SemanticsActions.OnClick].action!!.invoke()) }
+        fun click(value: String) {
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) { action(value) } * FRAME_NANOS)
+        }
         fun focused() = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::label)
         override fun close() = scene.close()
     }

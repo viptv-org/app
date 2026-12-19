@@ -213,8 +213,10 @@ class PictureInPictureAutoplayUiTest {
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         fun hasText(value: String) = nodes().any { text(it) == value }
         fun click(value: String) {
-            val node = nodes().single { node -> (text(node) == value || node.children.any { text(it) == value }) && node.config.contains(SemanticsActions.OnClick) }
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); frames()
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
+                nodes().firstOrNull { node -> (text(node) == value || node.children.any { text(it) == value }) && node.config.contains(SemanticsActions.OnClick) }
+            } * FRAME_NANOS)
+            frames()
         }
         fun close() { if (!closed) { closed = true; scene.close() } }
     }

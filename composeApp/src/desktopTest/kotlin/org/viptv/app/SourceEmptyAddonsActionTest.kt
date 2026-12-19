@@ -46,13 +46,16 @@ class SourceEmptyAddonsActionTest {
     private fun texts(scene: ImageComposeScene): List<String> = nodes(scene).map(::label)
 
     private fun click(scene: ImageComposeScene, text: String) {
-        val candidates = nodes(scene).filter {
-            it.config.contains(SemanticsActions.OnClick) && (label(it).contains(text) || it.children.any { child -> label(child).contains(text) })
+        frame = scene.clickWhenReady(what = "a clickable '$text'", from = frame, click = { node ->
+            assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
+        }) {
+            val candidates = nodes(scene).filter {
+                it.config.contains(SemanticsActions.OnClick) && (label(it).contains(text) || it.children.any { child -> label(child).contains(text) })
+            }
+            candidates.firstOrNull { candidate ->
+                candidate.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
+            } ?: candidates.firstOrNull()
         }
-        val node = candidates.firstOrNull { candidate ->
-            candidate.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
-        } ?: candidates.first()
-        assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
         frames(scene)
     }
 

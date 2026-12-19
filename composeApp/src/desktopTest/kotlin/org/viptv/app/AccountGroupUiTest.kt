@@ -89,5 +89,9 @@ class AccountGroupUiTest {
         return held == label || held.startsWith("$label ") ||
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
     }
-    private fun click(scene: ImageComposeScene, label: String) { assertTrue(clickable(scene, label).config[SemanticsActions.OnClick].action!!.invoke()) }
+    private fun click(scene: ImageComposeScene, label: String) {
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { labelled(it, label) && it.config.contains(SemanticsActions.OnClick) }
+        }
+    }
 }
