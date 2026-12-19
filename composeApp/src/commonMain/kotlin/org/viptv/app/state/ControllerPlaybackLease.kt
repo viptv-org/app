@@ -95,7 +95,7 @@ private suspend fun ApplicationController.freshLiveCandidate(source: SourceCandi
     val profile = mutable.value.selectedProfile ?: return null
     val channel = livePlaybackChannel ?: return null
     val remote = connection ?: return null
-    val fresh = remote.liveSources(profile, channel)
+    val fresh = liveSourcesOf(remote, null, profile, channel)
     return fresh.firstOrNull { it.id == source.id }
         ?: fresh.firstOrNull { it.provider_id == source.provider_id }
         ?: fresh.firstOrNull()

@@ -128,13 +128,20 @@ fun ApplicationController.showLiveGuide(channel: String, force: Boolean = false)
             if (!force && ready != null && ready.availability != Availability.TEMPORARILYUNAVAILABLE &&
                 liveGuideFetchedAt[channel]?.elapsedNow()?.let { it < 5.minutes } == true) return@launch
             updateState { next -> next.copy(liveGuideLoading = true) }
-            val fetched = try { context.device?.liveGuide(context.profile, channel) ?: requireNotNull(context.remote).liveGuide(context.profile, channel) }
+            val fetched = try { liveGuideOf(context.remote, context.device, context.profile, channel) }
             catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 if (error is RemoteFailure && error.status == 401 && ownsLive(context) && liveGuideRequest == request) {
                     run { throw error }; return@launch
                 }
-                LiveGuide(channel_id = channel, programs = emptyList(), availability = Availability.TEMPORARILYUNAVAILABLE, reason = "Could not load the program guide.")
+                if (error is RemoteFailure && error.channelNotFound) {
+                    if (ownsLive(context) && generation == operation && liveGuideRequest == request) {
+                        updateState { it.copy(error = error.message, errorCode = error.code) }
+                    }
+                    return@launch
+                }
+                val reason = if (error is RemoteFailure && error.liveChannelsWarming) error.message else "Could not load the program guide."
+                LiveGuide(channel_id = channel, programs = emptyList(), availability = Availability.TEMPORARILYUNAVAILABLE, reason = reason)
             }
             val guide = if (fetched.channel_id != channel) LiveGuide(channel_id = channel, programs = emptyList(), availability = Availability.TEMPORARILYUNAVAILABLE, reason = "Could not load the program guide.")
                 else if (fetched.availability == Availability.AVAILABLE && fetched.programs.isEmpty() && fetched.reason == null)
@@ -194,7 +201,7 @@ fun ApplicationController.playLive(channel: String) {
     }) {
         val operation = generation
         try {
-            val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
+            val sources = liveSourcesOf(connection, local, profile, channel)
             if (generation != operation) return@run
             updateState { next -> next.copy(sources = sources) }
             val best = sources.firstOrNull()
@@ -250,7 +257,7 @@ internal fun ApplicationController.chooseLiveSources(channel: String, forCast: B
         )
     }
     try {
-        val sources = local?.liveSources(profile, channel) ?: requireNotNull(connection).liveSources(profile, channel)
+        val sources = liveSourcesOf(connection, local, profile, channel)
         if (generation == operation) updateState { next -> next.copy(sources = sources) }
     } finally { if (generation == operation) updateState { next -> next.copy(findingSources = false) } }
 }

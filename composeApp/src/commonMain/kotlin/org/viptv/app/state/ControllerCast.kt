@@ -7,7 +7,6 @@ import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RemoteFailure
 import org.viptv.app.connection.deviceDisplayName
 import org.viptv.app.connection.recordProgress
-import org.viptv.app.connection.liveSources
 import org.viptv.app.connection.openPlayback
 import org.viptv.app.features.live.liveClock
 import org.viptv.app.features.live.liveTimeAt
@@ -48,7 +47,8 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
     override suspend fun channelSource(target: CastTarget): SourceCandidate? {
         val channel = target.channelId ?: return target.source
         val remote = app.connection ?: throw IllegalStateException("Casting needs a VIPTV server.")
-        val sources = remote.liveSources(requireNotNull(profileId), channel)
+        val profile = requireNotNull(profileId)
+        val sources = app.liveSourcesOf(remote, app.local, profile, channel)
         if (sources.isEmpty()) throw IllegalStateException("This channel has no source.")
         return app.successorSource(target.card, sources)
     }
