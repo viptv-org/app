@@ -25,7 +25,7 @@ class LiveWarmingTest {
         availability = Availability.AVAILABLE))
 
     private inner class Fixture(scope: CoroutineScope, scheduler: TestCoroutineScheduler, answer: suspend (HttpRequestData, Int) -> Pair<HttpStatusCode, String>) {
-        val paths = mutableListOf<String>()
+        val paths = EngineRequests<String>()
         private var count = 0
         val store = object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
