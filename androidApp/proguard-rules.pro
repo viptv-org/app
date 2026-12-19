@@ -6,5 +6,7 @@
 -dontwarn java.awt.GraphicsEnvironment
 -dontwarn java.awt.HeadlessException
 -dontwarn java.awt.Window
+# Firebase ComponentDiscovery creates ML Kit's registrars by reflection; R8 full mode keeps only the class.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
 # The torrent runtime's JNI bridge binds this exact class and native method name.
 -keep class org.playbackgateway.runtime.NativeRuntime { *; }

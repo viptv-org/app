@@ -174,6 +174,20 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     }
 }
 
+listOf("qa", "release").forEach { variant ->
+    val capitalized = variant.replaceFirstChar(Char::uppercase)
+    val check = tasks.register<Exec>("check${capitalized}ReflectiveConstructors") {
+        group = "verification"
+        dependsOn("minify${capitalized}WithR8")
+        workingDir(rootProject.projectDir)
+        val manifest = layout.buildDirectory.file("intermediates/merged_manifest/$variant/process${capitalized}MainManifest/AndroidManifest.xml")
+        val seeds = layout.buildDirectory.file("outputs/mapping/$variant/seeds.txt")
+        inputs.files(manifest, seeds, rootProject.file("tools/check_reflective_constructors.py"))
+        commandLine("python3", "tools/check_reflective_constructors.py", manifest.get().asFile.path, seeds.get().asFile.path)
+    }
+    tasks.matching { it.name == "assemble$capitalized" }.configureEach { dependsOn(check) }
+}
+
 // Guard: the debug APK packages exactly the selected ABIs (all shipped ABIs without viptv.abis).
 val checkDebugApkAbis by tasks.registering(Exec::class) {
     group = "verification"
