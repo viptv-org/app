@@ -535,6 +535,38 @@ class PhoneLiveGridUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun aLongFavouriteNameReadsInFullInTheChannelColumn() {
+        val rows = acceptanceChannels.map { if (it.id == "msg") it.copy(qualityLabel = "FHD") else it }
+        for ((width, height) in listOf(390 to 844, 844 to 390)) {
+            val scene = phoneScene(width, height) {
+                LiveScreen(channels = rows, television = false, start = 0, now = 24, watch = {}, favoriteChanged = {})
+            }
+            try {
+                scene.renderUntil(what = "the phone grid at ${width}x$height") { texts(scene).contains("Channel") }
+                val cell = channelCell(scene, "MSG Sportsnet 2").boundsInRoot
+                val name = unmergedNodes(scene).single { nodeText(it) == "MSG Sportsnet 2" && it.boundsInRoot.right <= cell.right + 1f }
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                assertTrue(name.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+                val layout = layouts.single()
+                val drawn = (0 until layout.lineCount).maxOf(layout::getLineRight)
+                assertTrue(drawn <= name.boundsInRoot.width + 0.5f, "MSG Sportsnet 2 needs $drawn of ${name.boundsInRoot.width} at ${width}x$height")
+                assertTrue((0 until layout.lineCount).none(layout::isLineEllipsized), "MSG Sportsnet 2 is ellipsized at ${width}x$height")
+                val badge = unmergedNodes(scene).first { nodeText(it) == "FHD" && it.boundsInRoot.right <= cell.right + 1f }.boundsInRoot
+                assertTrue(badge.top >= name.boundsInRoot.bottom - 1f, "the badge line sits under the name at ${width}x$height")
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun theLandscapeStripTileReadsPlayingAlone() {
+        val scene = phoneScene(width = 844, height = 390) {
+            LiveScreen(channels = acceptanceChannels, television = false, start = 0, now = 24, watch = {}, playing = acceptanceChannels[3])
+        }
+        try {
+            scene.renderUntil(what = "the landscape strip") { texts(scene).contains("Playing") }
+            assertTrue(texts(scene).none { it.startsWith("Playing ·") }, "the strip tile drops the channel: ${texts(scene)}")
+        } finally { scene.close() }
+    }
+
     @Test fun capturePhoneRendersWhenRequested() {
         val dir = System.getenv("VIPTV_PHONE_LIVE_CAPTURE_DIR")?.let(::File) ?: return
         dir.mkdirs()

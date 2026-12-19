@@ -175,10 +175,10 @@ internal fun PhoneLiveScreen(
                 else selection?.let { picked ->
                     val channel = picked.channel
                     Box(Modifier.padding(horizontal = gutter)) {
-                        LivePreview(channel, picked.programme, now, phone = false, watch = { restore.mark(channel.key(), visible.indexOf(channel)); tune(channel) },
+                        LivePreview(channel, picked.programme, now, watch = { restore.mark(channel.key(), visible.indexOf(channel)); tune(channel) },
                             favourite = favoriteChanged?.let { save -> { save(channel) } }, guide = { fullGuide = true },
                             chooseSources = chooseSources?.let { pick -> { pick(channel) } },
-                            tile = playing?.let { on -> { modifier -> TvGuideTile(on, remember { FocusRequester() }, resume, video, modifier) } },
+                            tile = playing?.let { on -> { modifier -> TvGuideTile(on, remember { FocusRequester() }, resume, video, modifier, short = landscape) } },
                             layout = if (landscape) LivePanelLayout.Strip else LivePanelLayout.Stacked)
                     }
                 }

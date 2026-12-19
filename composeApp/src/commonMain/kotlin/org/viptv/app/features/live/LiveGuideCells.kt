@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -16,9 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -42,6 +46,9 @@ internal val LiveGuideHeaderHeight = 34.dp
 internal const val LiveGuideSpan = LiveGridSpan
 private val TileShape = RoundedCornerShape(8.dp)
 private val LitSecondary = Color(0xFF4A4945)
+private val LiveBlockDot = 7.dp
+private val LiveBlockGap = 8.dp
+private val LiveBlockDetailMin = 48.dp
 
 @Immutable
 internal class LiveGuideType(
@@ -140,16 +147,20 @@ internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, mod
 }
 
 @Composable
-private fun LiveGuideChannelName(channel: LiveChannel, lit: Boolean, lines: Int, modifier: Modifier) {
+private fun LiveGuideChannelName(channel: LiveChannel, lit: Boolean, lines: Int, modifier: Modifier, star: (@Composable () -> Unit)? = null) {
     val type = LocalLiveGuideType.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val detail = channel.category?.takeIf { it.isNotBlank() }
         Text(channel.name, fontSize = type.name, lineHeight = type.nameLine, fontWeight = FontWeight.SemiBold,
             maxLines = lines, overflow = TextOverflow.Ellipsis,
             color = when { lit -> Palette.background; channel.isOffline() || channel.emptySlot -> Palette.tertiary; else -> Palette.text })
-        if (channel.hasMetaBadges()) LiveChannelMetaBadges(channel)
-        else detail?.let { cat ->
-            Text(cat, fontSize = type.meta, lineHeight = type.metaLine, color = if (lit) LitSecondary else Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val badges = channel.hasMetaBadges()
+        if (star != null || badges || detail != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            star?.invoke()
+            if (badges) LiveChannelMetaBadges(channel)
+            else detail?.let { cat ->
+                Text(cat, fontSize = type.meta, lineHeight = type.metaLine, color = if (lit) LitSecondary else Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -171,8 +182,8 @@ private fun LiveGuideCompactChannelCell(channel: LiveChannel, mark: LiveGuideMar
                         color = when { playing -> if (lit) Color(0xFF1F5FA8) else TvGuidePlaying; lit -> LitSecondary; else -> Palette.secondary })
                 }
             }
-            LiveGuideChannelName(channel, lit, 2, Modifier.weight(1f))
-            if (channel.favorite) FavouriteStar(true, 11.dp, if (lit) Palette.background else Palette.accent)
+            LiveGuideChannelName(channel, lit, 2, Modifier.weight(1f),
+                star = if (channel.favorite) { { FavouriteStar(true, 11.dp, if (lit) Palette.background else Palette.accent) } } else null)
         }
     }
 }
@@ -202,17 +213,30 @@ internal fun LiveGuideLiveBlock(channel: LiveChannel, mark: LiveGuideMark, modif
     val lit = mark == LiveGuideMark.Lit
     val type = LocalLiveGuideType.current
     OwnFocusTreatment {
-        Row(modifier.guideTile(mark, Palette.surface).pointerClickable(shape = TileShape, onClick = onClick).padding(start = 14.dp + inset, end = 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!channel.emptySlot) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(LiveRed))
-                Text("Live", fontSize = type.live, fontWeight = FontWeight.SemiBold, color = if (lit) Palette.background else Palette.text, maxLines = 1)
-                channel.category?.takeIf { it.isNotBlank() }?.let {
-                    Text("·", fontSize = type.live, color = if (lit) LitSecondary else Palette.tertiary)
-                    Text(it, fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BoxWithConstraints(modifier.guideTile(mark, Palette.surface).pointerClickable(shape = TileShape, onClick = onClick).padding(start = 14.dp + inset, end = 14.dp),
+            contentAlignment = Alignment.CenterStart) {
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val style = LocalTextStyle.current.merge(TextStyle(fontSize = type.live))
+            val detail = channel.category?.takeIf { it.isNotBlank() }?.takeIf { category ->
+                with(density) {
+                    val gap = LiveBlockGap.roundToPx()
+                    val needed = LiveBlockDot.roundToPx() + gap + measurer.measure("Live", style.merge(TextStyle(fontWeight = FontWeight.SemiBold))).size.width +
+                        gap + measurer.measure("·", style).size.width + gap + minOf(measurer.measure(category, style).size.width, LiveBlockDetailMin.roundToPx())
+                    needed <= constraints.maxWidth
                 }
-            } else {
-                Text(LiveNothingScheduled, fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LiveBlockGap)) {
+                if (!channel.emptySlot) {
+                    Box(Modifier.size(LiveBlockDot).clip(CircleShape).background(LiveRed))
+                    Text("Live", fontSize = type.live, fontWeight = FontWeight.SemiBold, color = if (lit) Palette.background else Palette.text, maxLines = 1, softWrap = false)
+                    detail?.let {
+                        Text("·", fontSize = type.live, color = if (lit) LitSecondary else Palette.tertiary)
+                        Text(it, fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else {
+                    Text(LiveNothingScheduled, fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

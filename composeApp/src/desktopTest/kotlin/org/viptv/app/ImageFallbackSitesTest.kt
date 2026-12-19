@@ -31,6 +31,7 @@ import org.viptv.app.features.live.LiveChannelLogo
 import org.viptv.app.features.live.LiveChannelRow
 import org.viptv.app.features.live.LiveGuideLogo
 import org.viptv.app.features.live.LivePreview
+import org.viptv.app.features.live.LivePanelLayout
 import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.live.LiveSurfChannel
 import org.viptv.app.features.live.LiveGuideChannelCell
@@ -85,16 +86,16 @@ class ImageFallbackSitesTest {
         Site("live preview, desktop", false, listOf(monogram)) { logo ->
             Box(Modifier.width(1000.dp)) {
                 val program = LiveProgram("p", "Evening Bulletin", 0, 60, artwork = logo)
-                LivePreview(channel(null).copy(programs = listOf(program)), program, 0, phone = false, watch = {}, favourite = null)
+                LivePreview(channel(null).copy(programs = listOf(program)), program, 0, watch = {}, favourite = null)
             }
         },
         Site("live preview, desktop logo", false, listOf(monogram)) { logo ->
-            Box(Modifier.width(1000.dp)) { LivePreview(channel(logo), null, null, phone = false, watch = {}, favourite = null) }
+            Box(Modifier.width(1000.dp)) { LivePreview(channel(logo), null, null, watch = {}, favourite = null) }
         },
-        Site("live preview, phone", false, emptyList()) { logo ->
+        Site("live panel, phone", false, listOf(monogram)) { logo ->
             Box(Modifier.width(390.dp)) {
                 val program = LiveProgram("p", "Evening Bulletin", 0, 60, artwork = logo)
-                LivePreview(channel(dead).copy(programs = listOf(program)), program, 0, phone = true, watch = {}, favourite = null)
+                LivePreview(channel(null).copy(programs = listOf(program)), program, 0, watch = {}, favourite = null, layout = LivePanelLayout.Stacked)
             }
         },
         Site("cast art", false, listOf("N")) { art -> CastArt(CastTarget(card("Northern Lights", landscape = art)), 64.dp, 8.dp) },

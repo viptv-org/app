@@ -20,7 +20,6 @@ internal object Scrim {
     val liveEmptyTall = Brush.verticalGradient(0f to ground(0f), .4f to ground(.35f), 1f to ground(.9f))
     val liveEmptyPhone = Brush.verticalGradient(0f to ground(0f), .45f to ground(.3f), .8f to ground(.86f), 1f to Palette.background)
 
-    val phoneLivePreview = Brush.verticalGradient(0f to Color.Transparent, .34f to Color.Transparent, .52f to ground(.9f), 1f to ground(.97f))
     val tvLivePreview = Brush.verticalGradient(0f to Color.Transparent, .58f to Color.Transparent, .82f to ground(.9f), 1f to ground(.97f))
 
     val pageBackdrop = Brush.verticalGradient(0f to ground(.3f), .55f to ground(.78f), 1f to Palette.background)

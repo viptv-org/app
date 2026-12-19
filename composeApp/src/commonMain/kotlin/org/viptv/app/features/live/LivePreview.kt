@@ -27,11 +27,8 @@ import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.theme.Palette
-import org.viptv.app.theme.Scrim
-import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.FavouriteStar
-import org.viptv.app.components.LiveBadge
 import org.viptv.app.components.Button
 import org.viptv.app.components.MutationFailure
 import org.viptv.app.components.LocalPendingMutation
@@ -39,43 +36,15 @@ import org.viptv.app.components.MutationSpinner
 import org.viptv.app.state.liveFavoriteTarget
 
 @Composable
-internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?, phone: Boolean, watch: () -> Unit, favourite: (() -> Unit)?, guide: (() -> Unit)? = null, chooseSources: (() -> Unit)? = null,
+internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?, watch: () -> Unit, favourite: (() -> Unit)?, guide: (() -> Unit)? = null, chooseSources: (() -> Unit)? = null,
     tile: (@Composable (Modifier) -> Unit)? = null, focus: LivePanelFocus? = null, layout: LivePanelLayout = LivePanelLayout.Wide) {
     val programArt = program?.artwork
     val logoArt = channel.card.logo ?: channel.card.landscape ?: channel.card.poster
-    val art = programArt ?: logoArt
     val mutations = LocalPendingMutation.current
     val favoriteTarget = liveFavoriteTarget(channel.id)
     val favoritePending = mutations.isPending(favoriteTarget)
     if (layout != LivePanelLayout.Wide) {
         LivePhonePanel(channel, program, now, layout, watch, favourite, guide, chooseSources, tile)
-    } else if (phone) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 196.dp).pointerClickable(onClick = watch).clip(RoundedCornerShape(12.dp)).background(Palette.surface)) {
-            ImageWithFallback(programArt, channel.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) {
-                ImageWithFallback(logoArt, channel.name, Modifier.align(Alignment.TopEnd).padding(16.dp).size(112.dp, 64.dp)) {}
-            }
-            Box(Modifier.matchParentSize().background(Scrim.phoneLivePreview))
-            Column(Modifier.fillMaxWidth().heightIn(min = 196.dp)
-                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            if (program == null || liveFraming(program, now) == LiveFraming.OnAir) LiveBadge() else Spacer(Modifier.height(19.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), Modifier.weight(1f, fill = false),
-                        fontSize = 12.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    LiveChannelMetaBadges(channel)
-                }
-                (program?.title ?: channel.card.subtitle)?.let {
-                    Text(it, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-                val status = program?.let { liveStatus(it, now) }
-                if (program != null && status != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (liveFraming(program, now) == LiveFraming.OnAir) LinearProgressIndicator(progress = { liveProgress(program, now) },
-                        modifier = Modifier.width(90.dp).height(3.dp), color = Palette.text, trackColor = Palette.raised)
-                    Text(status, fontSize = 11.sp, color = Palette.secondary)
-                }
-            }
-            }
-        }
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
     val type = LocalLiveGuideType.current
     val imageWidth = (maxWidth * 0.28f).coerceIn(200.dp, 320.dp)

@@ -108,7 +108,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                 if (panel && selected != null) {
                     val programme = (target.block as? LiveGridProgramme)?.program ?: selected.current(now)
                     val tune: () -> Unit = { if (selected.id == playing?.id) resume() else watch(selected) }
-                    LivePreview(selected, programme, now, phone = false, watch = tune, favourite = favoriteChanged?.let { save -> { save(selected) } },
+                    LivePreview(selected, programme, now, watch = tune, favourite = favoriteChanged?.let { save -> { save(selected) } },
                         guide = { fullGuide = true }, chooseSources = chooseSources?.let { pick -> { pick(selected) } },
                         tile = playing?.let { on -> { modifier -> TvGuideTile(on, tileFocus, resume, video, modifier) } },
                         focus = LivePanelFocus(watchFocus, chip, gridFocus.takeIf { hasRows }))
