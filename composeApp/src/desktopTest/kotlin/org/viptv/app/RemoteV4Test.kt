@@ -16,7 +16,7 @@ class RemoteV4Test {
 
     @Test
     fun v4BootRestoresInSingleRttAndSupportsDeltaSyncBrowseAndDetail() = runBlocking {
-        val paths = mutableListOf<String>()
+        val paths = EngineRequests<String>()
         val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
         val bootPayload = """
             {
@@ -143,6 +143,36 @@ class RemoteV4Test {
         val det = remote.detailV4("5", b1.page.cards.first())
         assertTrue(det.recommendationsDeferred)
         assertEquals("Thor", det.detail.detail.item.title)
+        remote.close()
+    }
+
+    @Test
+    fun aBackendWithoutV4RestoresThroughTheLegacyRoutesAndIsProbedOnce() = runBlocking {
+        val paths = EngineRequests<String>()
+        val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+        val client = HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            paths += "${request.method.value} $path"
+            when (path) {
+                "/api/auth/device/refresh" -> respond(
+                    """{"access_token":"acc-2","refresh_token":"ref-2","session_id":"s1"}""", HttpStatusCode.OK, jsonHeaders)
+                "/api/bootstrap" -> respond(
+                    """{"identity":{"profiles":[{"id":"5","name":"Main"}],"profile_id":"5"},"home":null}""", HttpStatusCode.OK, jsonHeaders)
+                else -> respond("""{"error":"API route not found"}""", HttpStatusCode.NotFound, jsonHeaders)
+            }
+        }) { configureTransport() }
+
+        val store = MemorySessionStore(SavedRemoteSession("https://watch.example", "ref-1", "s1"))
+        val remote = RemoteConnection("https://watch.example", store, client, browserMode = false, preferV4 = true)
+        val boot = remote.restore(store.saved!!)
+        remote.bootstrap()
+
+        assertEquals(
+            listOf("POST /api/v4/boot", "POST /api/auth/device/refresh", "GET /api/bootstrap", "GET /api/bootstrap"),
+            paths.snapshot())
+        assertFalse(remote.v4Supported)
+        assertEquals("5", boot.selected)
+        assertEquals("ref-2", store.saved?.refreshToken)
         remote.close()
     }
 }
