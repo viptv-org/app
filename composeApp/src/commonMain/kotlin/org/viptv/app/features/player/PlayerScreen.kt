@@ -145,8 +145,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val bottomHovered by bottomControlsHover.collectIsHoveredAsState()
     val pointerTracker = remember { PlayerPointerTracker() }
     val pointerActivity = remember { MutableStateFlow(0L) }
-    var volume by remember { mutableStateOf(1f) }
-    var unmutedVolume by remember { mutableStateOf(1f) }
+    val devicePlayback = org.viptv.app.features.settings.rememberDevicePlaybackState()
+    var volume by remember { mutableStateOf(devicePlayback.value.volume.coerceIn(0f, 1f)) }
+    var unmutedVolume by remember { mutableStateOf(devicePlayback.value.unmutedVolume.coerceIn(0.05f, 1f)) }
     var subtitleSize by remember { mutableStateOf(1f) }
     var speed by remember { mutableStateOf(1.0) }
     var controlError by remember(playbackKey) { mutableStateOf<String?>(null) }
@@ -305,6 +306,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         val clamped = value.coerceIn(0f, 1f)
         volume = clamped
         if (clamped > 0f) unmutedVolume = clamped
+        devicePlayback.setVolume(clamped, unmutedVolume)
         send(PlayerCommand.Volume(clamped))
     }
     fun adjustVolume(delta: Float) {
@@ -575,9 +577,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        if (rendering != null && !stopped) PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
-            if (input === rendering) { applyFact(fact); observe(fact) }
-        }, commands)
+        if (rendering != null && !stopped) {
+            rendering.initialVolume = volume
+            PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
+                if (input === rendering) { applyFact(fact); observe(fact) }
+            }, commands)
+        }
         if (!pictureInPicture) {
             PlayerOverlayHost(Modifier.fillMaxSize()
                 .onGloballyPositioned { pointerTracker.rootOrigin = it.positionInRoot() }
