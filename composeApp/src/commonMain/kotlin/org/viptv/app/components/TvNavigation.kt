@@ -2,8 +2,10 @@ package org.viptv.app.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,7 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
@@ -22,11 +26,13 @@ import org.viptv.app.state.Screen
 import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
+import org.viptv.app.theme.viptvDisplayFamily
 
 @Composable
 internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = maxWidth / 1920.dp
+        val width = maxWidth
         val destinations = desktopDestinations.filter { it.screen !in listOf(Screen.Discover, Screen.History) && (it.screen != Screen.Anime || LocalAnimeAvailable.current) }
         val tabFocus = LocalTvTabFocus.current
         val initial = tabFocus?.tab ?: remember { FocusRequester() }
@@ -49,7 +55,28 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
             tabFocus?.settle()
         }
         var menu by remember { mutableStateOf(false) }
-        Box(Modifier.offset(96.dp * scale, 44.dp * scale)) {
+        val density = LocalDensity.current
+        val textMeasurer = rememberTextMeasurer()
+        val tabStyle = LocalTextStyle.current.copy(fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold)
+        val brandStyle = LocalTextStyle.current.copy(fontSize = (32 * scale).sp, lineHeight = (32 * scale).sp,
+            fontWeight = FontWeight.ExtraBold, fontFamily = viptvDisplayFamily(), letterSpacing = (-1.28f * scale).sp)
+        val tabPadding = 36.dp * scale
+        val rowGap = 8.dp * scale
+        val rowWidth = destinations.fold(56.dp * scale + rowGap * destinations.size.toFloat()) { total, destination ->
+            val label = with(density) { textMeasurer.measure(destination.label, style = tabStyle, maxLines = 1, softWrap = false).size.width.toDp() }
+            total + label + tabPadding
+        }
+        val brandWidth = 56.dp * scale + with(density) {
+            textMeasurer.measure("VIPTV", style = brandStyle, maxLines = 1, softWrap = false).size.width.toDp()
+        }
+        val avatarLeft = width - 152.dp * scale
+        val rowEnd = avatarLeft - 16.dp * scale
+        val defaultRowStart = 300.dp * scale
+        val brandStart = 96.dp * scale
+        val showBrand = brandStart + brandWidth + 16.dp * scale <= defaultRowStart && defaultRowStart + rowWidth <= rowEnd
+        val rowStart = if (showBrand) defaultRowStart else brandStart
+        val rowAvailable = (rowEnd - rowStart).coerceAtLeast(0.dp)
+        if (showBrand) Box(Modifier.offset(brandStart, 44.dp * scale)) {
             Brand(44.dp * scale, (32 * scale).sp, 12.dp * scale, (-1.28f * scale).sp, (32 * scale).sp)
         }
         // One focus target per item, chained left/right: Compose's 2D search would otherwise drop from the nav into a card below.
@@ -64,8 +91,9 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
             } else snapshotFlow { banner.focused.value }.collect { bannerHadFocus = it }
         }
         val profileFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-        Row(Modifier.offset(300.dp * scale, 38.dp * scale).heightIn(min = 56.dp * scale).focusGroup(),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
+        TvFocusScroll(horizontal = true) { Row(Modifier.offset(rowStart, 38.dp * scale).widthIn(max = rowAvailable)
+            .horizontalScroll(rememberScrollState()).heightIn(min = 56.dp * scale).focusGroup(),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(rowGap)) {
             var searchFocused by remember { mutableStateOf(false) }
             // IconButton clips to a circle, so the ring is drawn by a wrapper outside that clip; its own focus layer would be a second ring.
             Box(Modifier.size(56.dp * scale).tvFocusOutline(searchFocused, 28.dp * scale, scale, width = 3.dp)) { OwnFocusTreatment {
@@ -104,7 +132,7 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
                         .fillMaxWidth().height(3.dp * scale).background(Palette.text, RoundedCornerShape(2.dp * scale)))
                 }
             }
-        }
+        } }
         Box(Modifier.align(Alignment.TopEnd).padding(end = 96.dp * scale, top = 38.dp * scale)) {
             var profileFocused by remember { mutableStateOf(false) }
             Box(Modifier.size(56.dp * scale).tvFocusOutline(profileFocused, 28.dp * scale, scale, width = 3.dp)) { OwnFocusTreatment {
