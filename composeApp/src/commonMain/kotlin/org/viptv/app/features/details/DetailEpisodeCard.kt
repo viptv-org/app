@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
+import org.viptv.app.components.ArtWatchedBadge
 import org.viptv.app.components.GoneArtwork
 import org.viptv.app.components.isGoneArtwork
 import org.viptv.app.components.pointerClickable
@@ -52,7 +53,7 @@ internal fun DetailEpisodeCard(episode: Card, phone: Boolean, play: (Card) -> Un
             EpisodeCaption(episode, Modifier.fillMaxWidth(), false, playing, comingUp, showAirDate, stateCaption)
         }
         episode.description?.ifBlank { null }?.let {
-            Text(it, Modifier.allowsTruncation("episode synopsis clamped to two lines"), color = Palette.secondary, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(it, Modifier.allowsTruncation("episode synopsis clamped to one line"), color = Palette.secondary, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     if (showUpcoming) EpisodeUpcomingDialog(episode, { showUpcoming = false })
@@ -67,7 +68,6 @@ private fun EpisodeCaption(episode: Card, modifier: Modifier, phone: Boolean, pl
             color = if (comingUp) Palette.secondary else Color.Unspecified,
             maxLines = if (phone) 2 else 1, overflow = TextOverflow.Ellipsis)
         if (playing) Text(NOW_PLAYING, color = Palette.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        if (episode.watchedEpisode()) EpisodeWatchedPill(television = false)
         val caption = if (phone && stateCaption) episode.phoneCaption() ?: episode.subtitle else episode.subtitle
         caption?.let { Text(it, fontSize = 13.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         if (showAirDate) EpisodeAirDateLine(episode, comingUp)
@@ -86,6 +86,7 @@ private fun EpisodeArtwork(episode: Card, modifier: Modifier, comingUp: Boolean)
         if (art != null && !GoneArtwork.contains(art)) AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
             onError = { error -> if (error.result.throwable.isGoneArtwork()) GoneArtwork.record(art) })
         EpisodeFillerTag(episode)
+        if (episode.watchedEpisode()) ArtWatchedBadge(Modifier.matchParentSize())
         if (episode.isPlayPending()) {
             PendingActionSpinner(Modifier.size(30.dp), size = 30.dp, strokeWidth = 3.dp, color = Palette.text)
         } else if (!comingUp) Box(Modifier.size(30.dp).background(Palette.background.copy(alpha = .55f), CircleShape)

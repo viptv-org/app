@@ -77,6 +77,7 @@ internal fun DesktopTitleBar(
     submit: () -> Unit = {},
 ) {
     val simple = state.screen in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit)
+    val player = state.screen == Screen.Player
     val barHeight = if (simple) 40.dp else 48.dp
     var query by remember { mutableStateOf("") }
     LaunchedEffect(state.searchTerm) { query = state.searchTerm }
@@ -107,7 +108,7 @@ internal fun DesktopTitleBar(
                 if (!mac && !narrow) { Spacer(Modifier.width(4.dp)); DesktopBrand() }
             }
         }
-        if (!simple) {
+        if (!simple && !player) {
             if (narrow) {
                 ChromeButton(ChromeIcon.Search, "Search", Palette.text, { navigate(Screen.Search) },
                     Modifier.align(Alignment.Center))

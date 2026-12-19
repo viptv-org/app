@@ -9,8 +9,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,11 +66,25 @@ internal fun PhoneSwitch(checked: Boolean, enabled: Boolean, change: ((Boolean) 
 @Composable
 internal fun PhonePreferenceSegments(values: List<Pair<String, String>>, selected: String, enabled: Boolean,
     modifier: Modifier = Modifier, choose: (String) -> Unit) {
+    // Equal-weight segments squeeze longer labels until they touch the pill edge.
+    // Measure the labels so each segment gets its text plus the minimum M3 padding.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labelStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    val labelPadding = with(density) { 12.dp.roundToPx() } * 2
+    val widths = values.map { (_, label) ->
+        measurer.measure(label, labelStyle, maxLines = 1, softWrap = false).size.width + labelPadding
+    }
+    val total = widths.sum().coerceAtLeast(1)
     Row(modifier.fillMaxWidth().height(40.dp).background(Color(0xFF272727), RoundedCornerShape(20.dp)).selectableGroup().padding(4.dp)) {
-        values.forEach { (value, label) ->
-            Box(Modifier.weight(1f).fillMaxHeight().background(if (selected == value) Palette.background else Color.Transparent, RoundedCornerShape(16.dp))
-                .pointerSelectable(selected == value, enabled = enabled, role = Role.RadioButton, onClick = { choose(value) }, shape = RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (selected == value) Palette.text else Palette.secondary)
+        values.forEachIndexed { index, (value, label) ->
+            val active = selected == value
+            Box(Modifier.weight(widths[index].toFloat() / total).fillMaxHeight()
+                .background(if (active) Palette.text else Color.Transparent, RoundedCornerShape(16.dp))
+                .pointerSelectable(active, enabled = enabled, role = Role.RadioButton, onClick = { choose(value) }, shape = RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center) {
+                Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (active) Palette.background else Palette.secondary, maxLines = 1, softWrap = false)
             }
         }
     }
