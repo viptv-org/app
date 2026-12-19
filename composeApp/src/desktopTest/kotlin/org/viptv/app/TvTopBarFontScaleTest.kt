@@ -59,12 +59,27 @@ class TvTopBarFontScaleTest {
         })
     }
 
-    private fun topBar(scale: Float, screen: Screen): Page {
+    @Test fun everyTopBarControlNamesItselfInVisibleText() {
+        val failures = mutableMapOf<String, List<String>>()
+        val profiles = listOf(org.viptv.app.connection.Profile("12", "Parent", null), null)
+        for (scale in listOf(1f, 1.3f, 2f)) for (profile in profiles) {
+            topBar(scale, Screen.Home, profile).use { page ->
+                page.settle()
+                val problems = page.unlabelledControls(profile?.name ?: "Profile")
+                if (problems.isNotEmpty()) failures["${profile?.name ?: "no profile"} @${scale}x"] = problems
+            }
+        }
+        assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { (where, found) ->
+            "$where: ${found.joinToString("; ")}"
+        })
+    }
+
+    private fun topBar(scale: Float, screen: Screen, profile: org.viptv.app.connection.Profile? = org.viptv.app.connection.Profile("12", "Parent", null)): Page {
         val surface = Surfaces.tv
         val scene = ImageComposeScene(surface.width, surface.height, Density(surface.density, scale)) {
             ViptvTheme(true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    TvNavigation(screen, org.viptv.app.connection.Profile("12", "Parent", null)) {}
+                    TvNavigation(screen, profile) {}
                 }
             }
         }
@@ -119,6 +134,18 @@ class TvTopBarFontScaleTest {
         }
 
         private var frame = 0L
+
+        fun unlabelledControls(profileLabel: String): List<String> {
+            val controls = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
+                .filter { it.config.contains(SemanticsActions.OnClick) && it.boundsInRoot.top < 200f }
+            if (controls.isEmpty()) return listOf("no top bar controls")
+            val problems = controls.filter { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().none { it.text.isNotBlank() } }
+                .map { "${text(it).ifBlank { "a control" }} at ${it.boundsInRoot} shows no text" }.toMutableList()
+            val labels = controls.map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } }
+            if (labels.none { it == "Search" }) problems += "no control reads 'Search'"
+            if (labels.none { profileLabel in it }) problems += "no control shows the profile name '$profileLabel'"
+            return problems
+        }
 
         fun problems(labels: List<String>): List<String> {
             val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
