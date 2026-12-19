@@ -15,6 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -24,6 +27,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,9 +106,20 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                         SubtitleSettings(draft, apply, setSize, setBackground, row = false) { dialog = it }
                     }
                 } else Column(Modifier.weight(1f, fill = false).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(Modifier.weight(1f, fill = false).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        AudioColumn(tracks.audio, select, if (tracks.audio.size <= 1 && audioSync == null) Modifier else Modifier.weight(1f), pendingAudio = pendingAudio, audioError = audioError, retryAudio = retryAudio, footer = audioSync)
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Palette.raised))
+                    var audioWidth by remember { mutableStateOf<Float?>(null) }
+                    val dividerGap = with(LocalDensity.current) { 8.dp.toPx() }
+                    Row(Modifier.weight(1f, fill = false).fillMaxWidth()
+                        .drawWithContent {
+                            drawContent()
+                            audioWidth?.let { width ->
+                                drawRect(Palette.raised, Offset(width + dividerGap, 0f),
+                                    Size(1.dp.toPx(), size.height))
+                            }
+                        }, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        AudioColumn(tracks.audio, select,
+                            (if (tracks.audio.size <= 1 && audioSync == null) Modifier else Modifier.weight(1f))
+                                .onGloballyPositioned { audioWidth = it.size.width.toFloat() },
+                            pendingAudio = pendingAudio, audioError = audioError, retryAudio = retryAudio, footer = audioSync)
                         SubtitlesColumn(tracks.subtitles, select, Modifier.weight(1.4f), pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = retrySubtitle, footer = subtitleSyncRow)
                     }
                     HorizontalDivider(color = Palette.raised)
