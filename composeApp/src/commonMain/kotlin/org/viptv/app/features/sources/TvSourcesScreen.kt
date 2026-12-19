@@ -1,5 +1,6 @@
 package org.viptv.app.features.sources
 
+import org.viptv.app.components.withFrameTimeoutOrNull
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
@@ -33,7 +34,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.*
-import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.ScrollEdge
 import org.viptv.app.components.scrollEdgeFade
@@ -101,7 +101,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
             val failureFocus = remember { FocusRequester() }
             LaunchedEffect(failure) {
                 if (failure == null) return@LaunchedEffect
-                withTimeoutOrNull(1500) { while (!failureFocus.requestPlacedFocus()) withFrameNanos { } }
+                withFrameTimeoutOrNull(1500) { while (!failureFocus.requestPlacedFocus()) withFrameNanos { } }
             }
             LaunchedEffect(rows.firstOrNull()?.source?.id, error, failed) {
                 if (rows.isEmpty()) return@LaunchedEffect
@@ -115,7 +115,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                 }
                 // scrollToItem remeasures now and throws while this frame's composition is still applying.
                 if (!shown) listState.requestScrollToItem(index)
-                withTimeoutOrNull(1500) {
+                withFrameTimeoutOrNull(1500) {
                     while (true) {
                         val requester = rowFocus[target.id]
                         if (requester != null && requester.requestPlacedFocus()) break

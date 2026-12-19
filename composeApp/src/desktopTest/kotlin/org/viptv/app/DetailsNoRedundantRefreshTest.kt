@@ -234,7 +234,7 @@ class DetailsNoRedundantRefreshTest {
         val controller = harness.controller
         try {
             controller.previewDetailSources(series)
-            val initial = withTimeout(5_000) { controller.state.first { it.detailSourcePreview?.settled == true } }.detailSourcePreview!!
+            val initial = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.detailSourcePreview?.settled == true } }.detailSourcePreview!!
             assertEquals(listOf("ep1-a", "ep1-b"), initial.rows.map { it.id })
             assertEquals(1, harness.discovered.size)
 
@@ -243,7 +243,7 @@ class DetailsNoRedundantRefreshTest {
             assertEquals(Screen.Sources, controller.state.value.screen)
             assertEquals(1, harness.discovered.size)
             controller.playSource(initial.rows.first())
-            withTimeout(5_000) { controller.state.first { it.screen == Screen.Player && it.playback != null } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.screen == Screen.Player && it.playback != null } }
 
             // DetailsScreen unmounts when Screen.Player mounts and calls releaseDetailSourcePreview().
             controller.releaseDetailSourcePreview()
@@ -278,15 +278,15 @@ class DetailsNoRedundantRefreshTest {
         val controller = harness.controller
         try {
             controller.previewDetailSources(series)
-            withTimeout(5_000) { controller.state.first { it.detailSourcePreview?.settled == true } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.detailSourcePreview?.settled == true } }
             assertEquals(1, harness.discovered.size)
 
             // Choose Episode 2, wait for discovery to finish, play it, then return to Details.
             controller.chooseSource(episode(1, 2))
-            withTimeout(5_000) { controller.state.first { !it.findingSources && it.sources.isNotEmpty() } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.findingSources && it.sources.isNotEmpty() } }
             assertEquals(2, harness.discovered.size)
             controller.playSource(controller.state.value.sources.first())
-            withTimeout(5_000) { controller.state.first { it.screen == Screen.Player && it.playback != null } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.screen == Screen.Player && it.playback != null } }
             controller.releaseDetailSourcePreview()
 
             controller.closePlayer()
@@ -336,7 +336,7 @@ class DetailsNoRedundantRefreshTest {
         }
         try {
             repeat(6) { scene.render(frame++ * 16_666_667L).close() }
-            withTimeout(5_000) { controller.state.first { it.detailSourcePreview?.settled == true } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.detailSourcePreview?.settled == true } }
             repeat(6) { scene.render(frame++ * 16_666_667L).close() }
             assertTrue("LordStreams · Best match" in scene.allTexts(), "pill initially populated: ${scene.allTexts()}")
             assertEquals(1, harness.discovered.size)
@@ -344,7 +344,7 @@ class DetailsNoRedundantRefreshTest {
             // Select a source and enter Screen.Player (unmounting DetailsScreen just like App.kt does).
             controller.chooseSource(series)
             controller.playSource(controller.state.value.sources.first())
-            withTimeout(5_000) { controller.state.first { it.screen == Screen.Player && it.playback != null } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.screen == Screen.Player && it.playback != null } }
             Snapshot.withMutableSnapshot { showDetails = false }
             repeat(4) { scene.render(frame++ * 16_666_667L).close() }
 
@@ -372,7 +372,7 @@ class DetailsNoRedundantRefreshTest {
         val controller = harness.controller
         try {
             controller.previewDetailSources(series)
-            withTimeout(5_000) { controller.state.first { it.detailSourcePreview?.settled == true } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.detailSourcePreview?.settled == true } }
             assertNotNull(controller.state.value.detailSourcePreview)
 
             // Opening a different title cancels the previous title's preview.
@@ -380,14 +380,14 @@ class DetailsNoRedundantRefreshTest {
             assertNull(controller.state.value.detailSourcePreview, "opening another title clears the old source preview")
 
             // Wait for otherSeries detail, set a preview, then pop detailHistory back to series.
-            withTimeout(5_000) { controller.state.first { !it.busy } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
             controller.previewDetailSources(otherSeries)
             controller.backDetails()
             assertNull(controller.state.value.detailSourcePreview, "popping detailHistory clears the leaving title's preview")
 
             // Leaving Details to Home cancels the preview.
             controller.previewDetailSources(series)
-            withTimeout(5_000) { controller.state.first { it.detailSourcePreview?.settled == true } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.detailSourcePreview?.settled == true } }
             controller.navigate(Screen.Home)
             controller.releaseDetailSourcePreview()
             assertNull(controller.state.value.detailSourcePreview, "navigating away from Details cancels the preview")

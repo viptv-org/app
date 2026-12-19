@@ -86,7 +86,7 @@ class ProfileHomeSkeletonTest {
             selectedProfile = "1", home = home("1", "Profile one title"))
         try {
             controller.selectProfile("2")
-            withTimeout(2000) { bootstrapped.await() }
+            withTimeout(WAIT_TIMEOUT) { bootstrapped.await() }
             val pending = controller.state.value
             assertEquals(Screen.Home, pending.screen, "the profile switch shows Home before the bootstrap returns")
             assertNull(pending.home, "the previous profile's content is dropped when Home appears")
@@ -94,7 +94,7 @@ class ProfileHomeSkeletonTest {
             assertTrue(pending.busy, "the skeleton lasts until the bootstrap returns")
 
             gate.complete(Unit)
-            withTimeout(5000) { controller.state.first { !it.busy } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
             assertEquals("2", controller.state.value.selectedProfile)
             assertNull(controller.state.value.profileToOpen)
             assertEquals(home("2", "Profile two title"), controller.state.value.home)
@@ -122,14 +122,14 @@ class ProfileHomeSkeletonTest {
             profiles = listOf(Profile("2", "Two", null)), selectedProfile = null)
         try {
             controller.selectProfile("2")
-            withTimeout(5000) { controller.state.first { !it.busy } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
             assertEquals(Screen.Home, controller.state.value.screen)
             assertNull(controller.state.value.home)
             assertEquals("2", controller.state.value.profileToOpen)
             assertTrue(controller.state.value.error.orEmpty().isNotEmpty(), "the failed switch lands on Home with an error")
 
             controller.refresh()
-            withTimeout(5000) { controller.state.first { !it.busy && it.home != null } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy && it.home != null } }
             assertEquals("2", controller.state.value.selectedProfile)
             assertEquals(2, bootstraps, "retry re-selects the same profile and re-bootstraps")
             assertNull(controller.state.value.error)

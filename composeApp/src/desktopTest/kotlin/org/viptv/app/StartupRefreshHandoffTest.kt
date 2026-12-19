@@ -84,13 +84,13 @@ class StartupRefreshHandoffTest {
         })
         val rotation = async { runCatching { old.restore(requireNotNull(saved)) } }
         try {
-            withTimeout(2000) { saving.await() }
+            withTimeout(WAIT_TIMEOUT) { saving.await() }
             captureRead = true
             controller.restore()
-            withTimeout(2000) { reread.await() }
+            withTimeout(WAIT_TIMEOUT) { reread.await() }
             old.close()
             release.complete(Unit)
-            withTimeout(2000) { rotation.await(); requireNotNull(controller.job).join() }
+            withTimeout(WAIT_TIMEOUT) { rotation.await(); requireNotNull(controller.job).join() }
             assertEquals(listOf("r1", "r2"), tokens)
             assertEquals("r3", saved?.refreshToken)
             assertNull(controller.state.value.error)

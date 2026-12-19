@@ -166,7 +166,7 @@ class EpisodeWatchedProgressTest {
         engine.queueProgress(OfflineProgress("C", card(16), STALE, DURATION, ended = false, atMillis = now - 3_600_000))
         holdEpisode = 15
         play(16)
-        withTimeout(5_000) { held.await() }
+        withTimeout(WAIT_TIMEOUT) { held.await() }
         at(1_427_772)
         controller.observePlayback(PlayerFact.Status("Ended"))
         release.complete(Unit)

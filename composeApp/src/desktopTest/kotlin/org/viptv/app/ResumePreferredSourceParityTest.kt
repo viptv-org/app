@@ -33,7 +33,7 @@ class ResumePreferredSourceParityTest {
         override fun write(value: String) { raw = value }
     }
 
-    private suspend fun settle(controller: ApplicationController) = withTimeout(5_000) {
+    private suspend fun settle(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) {
         while (true) {
             controller.sourceDetailJob?.join()
             val job = controller.job ?: return@withTimeout
@@ -175,7 +175,7 @@ class ResumePreferredSourceParityTest {
             // 3. If the preferred source fails before first frame, expansion sends exclude_preferred_source=true
             //    and walks server source_reuse_ids order ("fallback-reuse") even though ranked.rows lists "fallback-high" first.
             controller.observePlaybackFor(controller.state.value.playback, PlayerFact.Failed)
-            val recovered = withTimeout(5_000) { controller.state.first { it.playback?.id == "pb-fallback-reuse" } }
+            val recovered = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback?.id == "pb-fallback-reuse" } }
             assertEquals("fallback-reuse", recovered.playingSource?.id)
             assertEquals(3, streamRequests.size)
             assertEquals(true, streamRequests.last()["exclude_preferred_source"]?.jsonPrimitive?.boolean)
@@ -390,7 +390,7 @@ class ResumePreferredSourceParityTest {
             )
 
             controller.playTitle(movie)
-            withTimeout(5_000) { firstBatchRanked.await() }
+            withTimeout(WAIT_TIMEOUT) { firstBatchRanked.await() }
             delay(50)
             // Legacy server stripped source_reuse_ready; non-preferred batch must NOT start early.
             assertTrue(opened.isEmpty(), "must wait for preferred source instead of starting non-preferred early batch")

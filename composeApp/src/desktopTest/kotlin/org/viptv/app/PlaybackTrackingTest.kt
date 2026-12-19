@@ -29,7 +29,7 @@ class PlaybackTrackingTest {
         val received = CompletableDeferred<PlaybackEvent>()
         val tracker = PlaybackTracking(scope, { event, _, _, _ -> received.complete(event); Unit })
         tracker.transition(PlaybackEvent.Stop, PlayerFact.Progress(12, 100))?.join()
-        assertEquals(PlaybackEvent.Stop, withTimeout(1_000) { received.await() })
+        assertEquals(PlaybackEvent.Stop, withTimeout(WAIT_TIMEOUT) { received.await() })
     }
 
 }

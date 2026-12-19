@@ -4,15 +4,20 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.fetchLocalCatalogRows
 import kotlin.test.*
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 
 class LocalCatalogRequestsTest {
     @Test fun queuedRequestsShareOneDeadlineInsteadOfSerialTimeoutWaves() = runBlocking {
         val requests = JsonArray((0 until 12).map { buildJsonObject {
             put("id", "row-$it"); put("url", "https://example.invalid/$it")
         } })
-        val results = kotlinx.coroutines.withTimeout(1000) {
-            fetchLocalCatalogRows(requests, timeoutMillis = 150) { kotlinx.coroutines.awaitCancellation() }
+        val (results, elapsed) = measureTimedValue {
+            kotlinx.coroutines.withTimeout(WAIT_TIMEOUT) {
+                fetchLocalCatalogRows(requests, timeoutMillis = 150) { kotlinx.coroutines.awaitCancellation() }
+            }
         }
+        assertTrue(elapsed < 1.seconds, "12 queued rows share one 150 ms deadline, not twelve: $elapsed")
         assertEquals(12, results.size)
         assertTrue(results.all { "body" !in it.jsonObject })
     }

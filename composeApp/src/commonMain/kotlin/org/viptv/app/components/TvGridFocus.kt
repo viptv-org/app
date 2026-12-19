@@ -81,7 +81,7 @@ internal class TvGridFocus(private val state: LazyGridState, private val scope: 
         pendingIndex = target; pendingSource = index
         motion = scope.launch {
             try {
-                withTimeoutOrNull(1500) {
+                withFrameTimeoutOrNull(1500) {
                     coroutineScope {
                         val reveal = launch { source.reveal.bringIntoView(destination) }
                         try {

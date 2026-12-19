@@ -335,11 +335,12 @@ class InstantPlayerStartupTest {
     }
 
     @Test fun noMatchDiscoveryAndDetailsFailureFallBackSmoothlyToSources() = runBlocking<Unit> {
-        val noMatch = LocalHarness(firstBatch = emptyList(), finalBatch = emptyList())
+        val noMatch = LocalHarness(firstBatchGate = CompletableDeferred(), firstBatch = emptyList(), finalBatch = emptyList())
         val noMatchController = noMatch.controller(screen = Screen.Home, selection = "best", withDetail = detail)
         try {
             noMatchController.playTitle(episode)
             assertEquals(Screen.Player, noMatchController.state.value.screen)
+            noMatch.firstBatchGate.complete(Unit)
             awaitState(what = "fallback to Sources") {
                 noMatchController.state.value.screen == Screen.Sources && !noMatchController.state.value.findingSources
             }
@@ -349,11 +350,12 @@ class InstantPlayerStartupTest {
             noMatch.close(noMatchController)
         }
 
-        val failedDetails = LocalHarness(failDetails = true)
+        val failedDetails = LocalHarness(detailGate = CompletableDeferred(), failDetails = true)
         val failedController = failedDetails.controller(screen = Screen.Home, selection = "best")
         try {
             failedController.playTitle(unscopedResume)
             assertEquals(Screen.Player, failedController.state.value.screen)
+            failedDetails.detailGate.complete(Unit)
             awaitState(what = "details failure fallback to Sources") {
                 failedController.state.value.screen == Screen.Sources && failedController.state.value.error != null
             }

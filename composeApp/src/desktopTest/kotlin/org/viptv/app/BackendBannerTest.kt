@@ -122,12 +122,12 @@ class BackendBannerTest {
 
         controller.retryConnection()
         assertTrue(controller.state.value.offlineRetrying, "Retry reads Checking… at once")
-        withTimeout(5_000) { controller.state.first { !it.offlineRetrying } }
+        withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.offlineRetrying } }
         assertTrue(controller.state.value.backendBannerShown, "A server that still does not answer keeps the banner")
 
         dead = false
         controller.retryConnection()
-        withTimeout(5_000) { controller.state.first { it.backendUnreachableSince == null && !it.offlineRetrying } }
+        withTimeout(WAIT_TIMEOUT) { controller.state.first { it.backendUnreachableSince == null && !it.offlineRetrying } }
         assertTrue("/api/health" in server.paths.toList(), "Retry asks the server now instead of waiting for the backoff")
         controller.connection?.close()
     }
