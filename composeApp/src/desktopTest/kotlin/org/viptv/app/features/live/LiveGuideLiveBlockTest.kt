@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
+import org.viptv.app.DeterministicImageLoaderRule
 import org.viptv.app.UiThreadRule
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -25,6 +26,7 @@ import kotlin.test.*
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class LiveGuideLiveBlockTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val channel = LiveChannel(
         Card(MediaIdentity("bbc", "live", emptyList()), provider_id = "xtream:1", title = "BBC World News", badges = emptyList()),
