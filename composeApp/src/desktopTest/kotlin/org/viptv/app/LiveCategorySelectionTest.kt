@@ -148,7 +148,7 @@ class LiveCategorySelectionTest {
                 val texts = texts(scene)
                 assertFalse(texts.any { it.startsWith("No channels here yet") }, "$name: the category is not empty: $texts")
                 assertTrue(texts.any { it.contains("FS1") }, "$name: both channels show: $texts")
-                assertTrue(texts.any { if (surface == Surfaces.phone) it.contains("USA SPORTS") else it == "Group: USA SPORTS" }, "$name: the group filter names the category: $texts")
+                assertTrue(texts.any { it == "Group: USA SPORTS" }, "$name: the group filter names the category: $texts")
                 capture(scene, "live-category-$name")
             } finally { scene.close(); f.close() }
         }
@@ -194,24 +194,12 @@ class LiveCategorySelectionTest {
         }
     }
 
-    private fun groupChipSelected(surface: TestSurface, scene: ImageComposeScene): Boolean =
-        if (!surface.television && surface.compact) {
-            nodes(scene).firstOrNull { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == "USA SPORTS" }
-                ?.config?.getOrNull(SemanticsProperties.Selected) == true
-        } else nodes(scene).any { text(it) == "Group: USA SPORTS" }
+    private fun groupChipSelected(surface: TestSurface, scene: ImageComposeScene): Boolean = nodes(scene).any { text(it) == "Group: USA SPORTS" }
 
     private fun assertGroupChip(surface: TestSurface, scene: ImageComposeScene, selected: Boolean) {
-        when {
-            !surface.television && surface.compact -> {
-                val chip = nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == "USA SPORTS" }
-                assertEquals(selected, chip.config.getOrNull(SemanticsProperties.Selected), "${surface.name}: the group chip stays selected")
-            }
-            else -> assertTrue(nodes(scene).any { text(it) == "Group: USA SPORTS" }, "${surface.name}: the group filter names the category")
-        }
+        assertEquals(selected, nodes(scene).any { text(it) == "Group: USA SPORTS" }, "${surface.name}: the group filter names the category")
     }
 
-    private fun tab(scene: ImageComposeScene, label: String) =
-        nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == label }
 
     private fun control(scene: ImageComposeScene, label: String) =
         nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == label }

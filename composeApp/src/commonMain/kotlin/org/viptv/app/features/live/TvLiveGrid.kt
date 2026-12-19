@@ -82,11 +82,13 @@ internal fun TvGuideTile(playing: LiveChannel, requester: FocusRequester, resume
         .onPreviewKeyEvent { event -> if (event.key in TvGuideOk) { if (event.type == KeyEventType.KeyDown) resume(); true } else false }
         .focusable()) {
         video?.invoke(Modifier.fillMaxSize())
+        val type = LocalLiveGuideType.current
+        val tv = type == LiveGuideType.Tv
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f))))
-            .padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            .padding(if (tv) 10.dp else 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(7.dp).background(TvGuidePlaying, CircleShape))
-            Text(listOfNotNull("Playing ·", playing.number, playing.name).joinToString(" "), fontSize = LiveGuideType.Tv.ruler, lineHeight = LiveGuideType.Tv.rulerLine,
-                fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull("Playing ·", playing.number, playing.name).joinToString(" "), fontSize = type.ruler, lineHeight = type.rulerLine,
+                fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = if (tv) 1 else 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

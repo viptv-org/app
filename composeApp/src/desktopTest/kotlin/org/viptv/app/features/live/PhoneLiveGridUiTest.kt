@@ -147,7 +147,32 @@ class PhoneLiveGridUiTest {
         frame = renderUntil(from = frame, what = what, condition = condition)
     }
 
-    @Test fun rendersAcceptanceRowsHeaderChipsStickyColumnAndRuler() {
+    private fun dropdown(scene: ImageComposeScene, label: String) = nodes(scene).single {
+        it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && nodeText(it) == label
+    }
+
+    private fun pick(scene: ImageComposeScene, label: String) {
+        val row = nodes(scene).single {
+            it.config.getOrNull(SemanticsProperties.Role) in listOf(Role.RadioButton, Role.Checkbox) && nodeText(it).startsWith(label)
+        }
+        assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
+    }
+
+    private fun channelCell(scene: ImageComposeScene, name: String) = nodes(scene).first {
+        it.config.contains(SemanticsActions.OnClick) &&
+            it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.contains(name) } == true
+    }
+
+    private fun rowBlocks(scene: ImageComposeScene, name: String): List<SemanticsNode> {
+        val cell = channelCell(scene, name)
+        return nodes(scene).filter {
+            it.config.contains(SemanticsActions.OnClick) &&
+                abs(it.boundsInRoot.top - cell.boundsInRoot.top) < 2f &&
+                it.boundsInRoot.left > cell.boundsInRoot.right
+        }.sortedBy { it.boundsInRoot.left }
+    }
+
+    @Test fun rendersControlsPanelNamedChannelColumnAndAcceptanceRows() {
         val scene = phoneScene {
             LiveScreen(
                 channels = acceptanceChannels,
@@ -158,141 +183,140 @@ class PhoneLiveGridUiTest {
                 groupLabels = mapOf("sports" to "Sports", "news" to "News"),
                 groupChanged = {},
                 favoritesFilter = {},
+                favoriteChanged = {},
                 searchChanged = {},
+                organize = {},
             )
         }
         try {
-            scene.renderUntil(what = "the phone grid") { texts(scene).contains("Today") }
+            scene.renderUntil(what = "the phone grid") { texts(scene).contains("Channel") }
             val allTexts = texts(scene)
-            assertTrue("Live" in allTexts, "header shows Live: $allTexts")
-            assertTrue("7 channels" in allTexts, "header shows channel count: $allTexts")
-            val tabLabels = nodes(scene)
-                .filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
-                .map(::nodeText)
-            assertEquals(listOf("All", "Favourites", "Recent", "Sports", "News"), tabLabels)
-            assertTrue("Today" in allTexts, "ruler starts with Today")
+            assertTrue(nodes(scene).any { it.config.contains(SemanticsActions.SetText) }, "Search channels field")
+            dropdown(scene, "Group: All")
+            assertTrue("Favourites" in allTexts && "Organize" in allTexts, "Favourites and Organize chips: $allTexts")
+            assertTrue(nodes(scene).none { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }, "no chip strip of tabs")
+            assertFalse(allTexts.any { it.endsWith(" channels") && it.first().isDigit() }, "no channel count header: $allTexts")
+            assertTrue("3625 · CBS News" in allTexts, "panel names the selected channel: $allTexts")
+            assertTrue("Watch" in allTexts && "Full guide" in allTexts, "panel actions: $allTexts")
+            assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Favourite channel") == true },
+                "the star carries Favourite channel")
+
+            val column = channelCell(scene, "MSG Sportsnet 2").boundsInRoot
+            assertTrue(column.width in 120f..160f, "channel column is about 140 wide: $column")
+            for (name in listOf("CBS News", "MSG Sportsnet 2", "BBC World News", "NESN", "FOX Sports", "Local 5")) {
+                val label = unmergedNodes(scene).firstOrNull { nodeText(it) == name && it.boundsInRoot.right <= column.right + 1f }
+                assertNotNull(label, "$name is written in the channel column")
+            }
+
             assertTrue("‹" in allTexts, "programme started before window begins with ‹")
-            assertTrue("The Daily Report" in allTexts)
-            assertTrue("Outside the Fame" in allTexts)
-            assertTrue("2:30 – 3:00" in allTexts, "NESN shows 2:30 – 3:00 under the now line: $allTexts")
             assertTrue("PWHL Hockey : Seattle Torrent at San Jose Sea Lions" in allTexts)
-            assertTrue("LIVE" in allTexts, "LIVE badge follows title")
-            assertTrue("NEW" in allTexts, "NEW badge follows title")
+            assertTrue("LIVE" in allTexts && "NEW" in allTexts, "LIVE and NEW flags")
             assertTrue("Nothing scheduled" in allTexts, "empty event slot reads Nothing scheduled")
             assertTrue(allTexts.none { it.contains("Program information unavailable") })
 
-            val msgLogo = nodes(scene).first {
-                it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.contains("MSG Sportsnet 2") } == true
-            }
-            assertEquals(72f, msgLogo.boundsInRoot.width, 1.5f, "sticky logo column is 72dp wide")
-            assertEquals(56f, msgLogo.boundsInRoot.height, 1.5f, "rows are 56dp tall")
-
-            val bbcRow = nodes(scene).first {
-                it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.contains("BBC World News") } == true
-            }
-            val bbcBlocks = nodes(scene).filter {
-                it.config.contains(SemanticsActions.OnClick) &&
-                    abs(it.boundsInRoot.top - bbcRow.boundsInRoot.top) < 2f &&
-                    it.boundsInRoot.left > bbcRow.boundsInRoot.right
-            }.sortedBy { it.boundsInRoot.left }
-            assertTrue(bbcBlocks.size >= 2, "BBC World News has a Live gap block before its 2:45 programme")
-            assertTrue(nodeText(bbcBlocks[0]).contains("Live"), "BBC World News starts with a Live block: ${nodeText(bbcBlocks[0])}")
-            assertTrue(nodeText(bbcBlocks[1]).contains("BBC World News"), "BBC World News follows after 2:45: ${nodeText(bbcBlocks[1])}")
-
-            val msgBlocks = nodes(scene).filter {
-                it.config.contains(SemanticsActions.OnClick) &&
-                    abs(it.boundsInRoot.top - msgLogo.boundsInRoot.top) < 2f &&
-                    it.boundsInRoot.left > msgLogo.boundsInRoot.right
-            }
-            assertEquals(1, msgBlocks.size, "MSG Sportsnet 2 has one Live block across the window")
-            assertTrue(nodeText(msgBlocks.single()).let { it.contains("Live") && it.contains("Sports") }, "MSG reads Live · Sports")
-
-            val gapRow = nodes(scene).first {
-                it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.contains("FOX Sports") } == true
-            }
-            val gapBlocks = nodes(scene).filter {
-                it.config.contains(SemanticsActions.OnClick) &&
-                    abs(it.boundsInRoot.top - gapRow.boundsInRoot.top) < 2f &&
-                    it.boundsInRoot.left > gapRow.boundsInRoot.right
-            }.sortedBy { it.boundsInRoot.left }
-            assertEquals(2, gapBlocks.size, "a 2-minute gap is absorbed by the block before")
-            assertTrue(nodeText(gapBlocks[0]).contains("The Floor"))
-            assertFalse(nodeText(gapBlocks[0]).contains("Live"))
-            assertTrue(nodeText(gapBlocks[1]).contains("99 to Beat"))
-
-            val trailRow = nodes(scene).first {
-                it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.contains("Local 5") } == true
-            }
-            val trailBlocks = nodes(scene).filter {
-                it.config.contains(SemanticsActions.OnClick) &&
-                    abs(it.boundsInRoot.top - trailRow.boundsInRoot.top) < 2f &&
-                    it.boundsInRoot.left > trailRow.boundsInRoot.right
-            }.sortedBy { it.boundsInRoot.left }
-            assertEquals(2, trailBlocks.size, "trailing gap after 3:00 is a Live block")
-            assertTrue(nodeText(trailBlocks[0]).contains("Early Bulletin"))
-            assertTrue(nodeText(trailBlocks[1]).let { it.contains("Live") && it.contains("Boston, MA") })
+            val bbc = rowBlocks(scene, "BBC World News")
+            assertTrue(nodeText(bbc[0]).contains("Live"), "BBC starts with a Live block: ${nodeText(bbc[0])}")
+            assertTrue(nodeText(bbc[1]).contains("BBC World News") && nodeText(bbc[1]).contains("2:45"), "title over start time: ${nodeText(bbc[1])}")
+            val msg = rowBlocks(scene, "MSG Sportsnet 2")
+            assertEquals(1, msg.size, "MSG Sportsnet 2 has one Live block across the window")
+            assertTrue(nodeText(msg.single()).let { it.contains("Live") && it.contains("Sports") })
+            val gap = rowBlocks(scene, "FOX Sports")
+            assertEquals(2, gap.size, "a 2-minute gap is absorbed by the block before")
+            val trail = rowBlocks(scene, "Local 5")
+            assertEquals(2, trail.size, "trailing gap after 3:00 is a Live block")
+            assertTrue(nodeText(trail[1]).let { it.contains("Live") && it.contains("Boston, MA") })
         } finally { scene.close() }
     }
 
-    @Test fun tappingLogoOnNowOrLivePlaysWhileLaterProgrammeOpensDetails() {
-        val watched = mutableListOf<String>()
+    @Test fun groupSelectionHoldsThroughTheServerAnswer() {
+        var group by mutableStateOf<String?>(null)
+        var labels by mutableStateOf(mapOf("sports" to "Sports", "news" to "News"))
+        var rows by mutableStateOf(acceptanceChannels)
         val scene = phoneScene {
             LiveScreen(
-                channels = acceptanceChannels,
+                channels = rows,
                 television = false,
                 start = 0,
                 now = 24,
-                watch = { watched += it.id },
-                favoriteChanged = {},
+                watch = {},
+                groupLabels = labels,
+                groupChanged = { group = it },
+                group = group,
+                favoritesFilter = {},
             )
         }
         try {
-            scene.renderUntil(what = "the phone grid") { texts(scene).contains("Outside the Fame") }
+            scene.renderUntil(what = "the phone grid") { texts(scene).contains("Channel") }
+            assertTrue(dropdown(scene, "Group: All").config[SemanticsActions.OnClick].action!!.invoke())
+            scene.renderUntil(what = "the group sheet") { nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton } }
+            pick(scene, "Sports")
+            scene.render(frame++ * 16_666_667L).close()
+            dropdown(scene, "Group: Sports")
+            assertEquals("sports", group)
 
-            val nesnLogo = nodes(scene).first {
-                it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.contains("NESN") } == true &&
-                    it.config.contains(SemanticsActions.OnClick)
-            }
-            nesnLogo.config[SemanticsActions.OnClick].action!!.invoke()
-            frames(scene)
-            assertEquals(listOf("nesn"), watched, "tapping logo plays channel")
+            rows = acceptanceChannels.filter { it.groupId == "sports" }
+            labels = emptyMap()
+            frames(scene, 20)
+            dropdown(scene, "Group: Sports")
+            assertFalse(texts(scene).contains("CBS News"), "news channels left with the group")
 
-            val onNow = nodes(scene).first {
-                it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("Outside the Fame")
-            }
-            onNow.config[SemanticsActions.OnClick].action!!.invoke()
-            frames(scene)
-            assertEquals(listOf("nesn", "nesn"), watched, "tapping on-now programme plays channel")
+            rows = rows.map { it.copy() }
+            frames(scene, 20)
+            dropdown(scene, "Group: Sports")
+        } finally { scene.close() }
+    }
 
-            val msgLogo = nodes(scene).first {
-                it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.contains("MSG Sportsnet 2") } == true
-            }
-            val msgLiveBlock = nodes(scene).first {
-                it.config.contains(SemanticsActions.OnClick) &&
-                    abs(it.boundsInRoot.top - msgLogo.boundsInRoot.top) < 2f &&
-                    it.boundsInRoot.left > msgLogo.boundsInRoot.right
-            }
-            msgLiveBlock.config[SemanticsActions.OnClick].action!!.invoke()
-            frames(scene)
-            assertEquals(listOf("nesn", "nesn", "msg"), watched, "tapping Live block plays channel")
+    @Test fun thePanelFollowsTheTappedRowInTheSameFrame() {
+        val watched = mutableListOf<String>()
+        val scene = phoneScene {
+            LiveScreen(channels = acceptanceChannels, television = false, start = 0, now = 24, watch = { watched += it.id }, favoriteChanged = {})
+        }
+        try {
+            scene.renderUntil(what = "the phone grid") { texts(scene).contains("3625 · CBS News") }
+            channelCell(scene, "NESN").config[SemanticsActions.OnClick].action!!.invoke()
+            scene.render(frame++ * 16_666_667L).close()
+            assertTrue("3778 · NESN" in texts(scene), "panel shows NESN in the next frame: ${texts(scene)}")
+            assertTrue(texts(scene).count { it == "Outside the Fame" } >= 2, "panel and grid both show the programme on now")
+            assertEquals(emptyList(), watched, "the first tap selects, it does not play")
 
-            val later = nodes(scene).first {
-                it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("PWHL Hockey")
-            }
-            later.config[SemanticsActions.OnClick].action!!.invoke()
-            scene.renderUntil(what = "programme detail sheet") {
-                texts(scene).any { it.contains("Live pro women's hockey.") }
-            }
-            assertEquals(listOf("nesn", "nesn", "msg"), watched, "tapping later programme opens details instead of playing")
-            assertTrue(texts(scene).contains("Watch"), "detail sheet offers Watch")
-            assertTrue(texts(scene).contains("Favourite channel"), "detail sheet offers Favourite channel")
+            nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("PWHL Hockey") }
+                .config[SemanticsActions.OnClick].action!!.invoke()
+            scene.render(frame++ * 16_666_667L).close()
+            assertTrue(texts(scene).any { it.startsWith("Starts at") }, "a later programme shows when it starts: ${texts(scene)}")
+            assertEquals(emptyList(), watched, "a later programme never plays")
 
-            val watchButton = nodes(scene).first {
-                it.config.contains(SemanticsActions.OnClick) && nodeText(it) == "Watch"
-            }
-            watchButton.config[SemanticsActions.OnClick].action!!.invoke()
-            frames(scene)
-            assertEquals(listOf("nesn", "nesn", "msg", "nesn"), watched, "Watch in details plays the channel")
+            channelCell(scene, "MSG Sportsnet 2").config[SemanticsActions.OnClick].action!!.invoke()
+            scene.render(frame++ * 16_666_667L).close()
+            assertTrue("3760 · MSG Sportsnet 2" in texts(scene))
+            assertTrue("No programme guide for this channel" in texts(scene), "a channel without guide says so: ${texts(scene)}")
+        } finally { scene.close() }
+    }
+
+    @Test fun watchAndASecondTapOnTheSelectedRowPlay() {
+        val watched = mutableListOf<String>()
+        val scene = phoneScene {
+            LiveScreen(channels = acceptanceChannels, television = false, start = 0, now = 24, watch = { watched += it.id }, favoriteChanged = {})
+        }
+        try {
+            scene.renderUntil(what = "the phone grid") { texts(scene).contains("3625 · CBS News") }
+            nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it) == "Watch" }
+                .config[SemanticsActions.OnClick].action!!.invoke()
+            assertEquals(listOf("cbs"), watched, "Watch plays the selected channel")
+
+            channelCell(scene, "NESN").config[SemanticsActions.OnClick].action!!.invoke()
+            frames(scene, 2)
+            channelCell(scene, "NESN").config[SemanticsActions.OnClick].action!!.invoke()
+            assertEquals(listOf("cbs", "nesn"), watched, "a second tap on the selected channel plays it")
+
+            nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("Outside the Fame") && it.boundsInRoot.left > 100f &&
+                it.config.contains(SemanticsActions.RequestFocus) }.config[SemanticsActions.OnClick].action!!.invoke()
+            assertEquals(listOf("cbs", "nesn", "nesn"), watched, "the selected row's block on now plays")
+
+            rowBlocks(scene, "MSG Sportsnet 2").single().config[SemanticsActions.OnClick].action!!.invoke()
+            frames(scene, 2)
+            assertEquals(listOf("cbs", "nesn", "nesn"), watched, "another row's Live block selects first")
+            rowBlocks(scene, "MSG Sportsnet 2").single().config[SemanticsActions.OnClick].action!!.invoke()
+            assertEquals(listOf("cbs", "nesn", "nesn", "msg"), watched, "then plays")
         } finally { scene.close() }
     }
 
@@ -307,7 +331,7 @@ class PhoneLiveGridUiTest {
             )
         }
         try {
-            scene.renderUntil(what = "the phone grid") { texts(scene).contains("Today") }
+            scene.renderUntil(what = "the phone grid") { texts(scene).contains("Channel") }
             assertFalse(texts(scene).contains("Jump to now"), "Jump to now is hidden while now line is visible")
 
             val rulerScroll = nodes(scene).single { it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideTimelineTag }
@@ -401,8 +425,8 @@ class PhoneLiveGridUiTest {
         }
         try {
             scene.waitFor(what = "NESN row") { texts(scene).contains("Outside the Fame") }
-            val onNowBounds = nodes(scene).first { nodeText(it).contains("Outside the Fame") }.boundsInRoot
-            val laterBounds = nodes(scene).first { nodeText(it).contains("PWHL Hockey") }.boundsInRoot
+            val onNowBounds = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("Outside the Fame") }.boundsInRoot
+            val laterBounds = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("PWHL Hockey") }.boundsInRoot
             scene.render(frame++ * 16_666_667L).use { image ->
                 Bitmap.makeFromImage(image).use { bmp ->
                     val onNowColor = bmp.getColor((onNowBounds.left + 8f).toInt(), (onNowBounds.bottom - 4f).toInt())
@@ -450,7 +474,7 @@ class PhoneLiveGridUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun recentChipListsRecentChannelsNewestFirst() {
+    @Test fun recentGroupListsRecentChannelsNewestFirst() {
         var recentAsked = 0
         val scene = phoneScene {
             LiveScreen(
@@ -459,27 +483,29 @@ class PhoneLiveGridUiTest {
                 start = 0,
                 now = 24,
                 watch = {},
+                groupLabels = mapOf("sports" to "Sports"),
+                groupChanged = {},
                 recent = listOf("far", "nesn"),
                 recentChannels = listOf(channel("far", "9001", "Far Away TV", "Elsewhere")),
                 recentWanted = { recentAsked++ },
             )
         }
         try {
-            scene.renderUntil(what = "the phone grid") { texts(scene).contains("Recent") }
-            val recentTab = nodes(scene).single {
-                it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && nodeText(it) == "Recent"
-            }
-            recentTab.config[SemanticsActions.OnClick].action!!.invoke()
+            scene.renderUntil(what = "the phone grid") { texts(scene).contains("Channel") }
+            assertTrue(dropdown(scene, "Group: All").config[SemanticsActions.OnClick].action!!.invoke())
+            scene.renderUntil(what = "the group sheet") { nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton } }
+            pick(scene, "Recent")
             scene.renderUntil(what = "Recent channels") {
                 texts(scene).contains("Far Away TV") && !texts(scene).contains("MSG Sportsnet 2")
             }
+            dropdown(scene, "Group: Recent")
             assertEquals(1, recentAsked)
             val shown = texts(scene)
-            assertTrue(shown.indexOf("Far Away TV") < shown.indexOf("NESN"), "newest first: $shown")
+            assertTrue(shown.indexOf("Far Away TV") < shown.lastIndexOf("NESN"), "newest first: $shown")
         } finally { scene.close() }
     }
 
-    @Test fun landscapePhoneUsesTheGridLayoutWithoutCramping() {
+    @Test fun landscapePutsControlsOnOneLineAndThePanelInAStrip() {
         val scene = phoneScene(width = 844, height = 390) {
             LiveScreen(
                 channels = acceptanceChannels,
@@ -490,15 +516,22 @@ class PhoneLiveGridUiTest {
                 groupLabels = mapOf("sports" to "Sports", "news" to "News"),
                 groupChanged = {},
                 favoritesFilter = {},
+                favoriteChanged = {},
                 searchChanged = {},
             )
         }
         try {
-            scene.renderUntil(what = "landscape phone grid") { texts(scene).contains("Today") }
-            val allTexts = texts(scene)
-            assertTrue("Today" in allTexts, "landscape uses phone time grid")
-            assertTrue("Outside the Fame" in allTexts)
-            assertFalse(allTexts.contains("Full guide"), "landscape phone never renders desktop Full guide button")
+            scene.renderUntil(what = "landscape phone grid") { texts(scene).contains("Channel") }
+            val search = nodes(scene).first { it.config.contains(SemanticsActions.SetText) }.boundsInRoot
+            val group = dropdown(scene, "Group: All").boundsInRoot
+            assertTrue(abs(search.center.y - group.center.y) < 12f, "search and chips share a line: $search / $group")
+            val watch = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it) == "Watch" }.boundsInRoot
+            val channelLine = unmergedNodes(scene).first { nodeText(it) == "3625 · CBS News" }.boundsInRoot
+            assertTrue(abs(watch.center.y - channelLine.center.y) < 24f, "the panel is one strip: $watch / $channelLine")
+            val header = unmergedNodes(scene).first { nodeText(it) == "Channel" }.boundsInRoot
+            assertTrue(header.top < 160f, "the grid keeps most of the height: $header")
+            val cell = channelCell(scene, "CBS News").boundsInRoot
+            assertTrue(cell.width in 160f..200f, "landscape channel column is about 180 wide: $cell")
         } finally { scene.close() }
     }
 
@@ -529,10 +562,12 @@ class PhoneLiveGridUiTest {
                     sourceChanged = {},
                     searchChanged = {},
                     playing = rows.firstOrNull(),
+                    favoriteChanged = {},
+                    organize = {},
                 )
             }
             try {
-                scene.waitFor(what = name) { texts(scene).contains("Today") }
+                scene.waitFor(what = name) { texts(scene).contains("Channel") }
                 frames(scene, 10)
                 scene.render(frame++ * 16_666_667L).use { image ->
                     image.encodeToData()!!.use { File(dir, "$name.png").writeBytes(it.bytes) }

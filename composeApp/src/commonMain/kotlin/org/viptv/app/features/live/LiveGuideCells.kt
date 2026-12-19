@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -115,11 +117,12 @@ internal fun LiveGuideLogo(channel: LiveChannel, width: Dp = liveGuideMetrics.lo
 
 @Composable
 internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, modifier: Modifier = Modifier, playing: Boolean = false,
-    numberWidth: Dp = liveGuideMetrics.numberWidth, width: Dp = liveGuideMetrics.channelWidth, onClick: () -> Unit,
+    numberWidth: Dp = liveGuideMetrics.numberWidth, width: Dp = liveGuideMetrics.channelWidth, compact: Boolean = false, onClick: () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {}) {
     val lit = mark == LiveGuideMark.Lit
     val type = LocalLiveGuideType.current
     val metrics = liveGuideMetrics
+    if (compact) return LiveGuideCompactChannelCell(channel, mark, modifier, playing, width, onClick)
     OwnFocusTreatment {
         Row(modifier.width(width).height(LiveGuideRowHeight).guideTile(mark, Palette.surface)
             .pointerClickable(shape = TileShape, onClick = onClick).padding(horizontal = metrics.cellPadding),
@@ -129,14 +132,7 @@ internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, mod
                     color = when { playing -> if (lit) Color(0xFF1F5FA8) else TvGuidePlaying; lit -> LitSecondary; else -> Palette.secondary })
             }
             LiveGuideLogo(channel)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(channel.name, fontSize = type.name, lineHeight = type.nameLine, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = when { lit -> Palette.background; channel.isOffline() || channel.emptySlot -> Palette.tertiary; else -> Palette.text })
-                if (channel.hasMetaBadges()) LiveChannelMetaBadges(channel)
-                else channel.category?.takeIf { it.isNotBlank() }?.let { cat ->
-                    Text(cat, fontSize = type.meta, lineHeight = type.metaLine, color = if (lit) LitSecondary else Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            LiveGuideChannelName(channel, lit, 1, Modifier.weight(1f))
             if (channel.favorite) FavouriteStar(true, metrics.star, if (lit) Palette.background else Palette.text)
             trailing()
         }
@@ -144,12 +140,51 @@ internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, mod
 }
 
 @Composable
-internal fun LiveGuideProgrammeBlock(program: LiveProgram, mark: LiveGuideMark, onNow: Boolean, modifier: Modifier, clipped: Boolean = false, onClick: () -> Unit) {
+private fun LiveGuideChannelName(channel: LiveChannel, lit: Boolean, lines: Int, modifier: Modifier) {
+    val type = LocalLiveGuideType.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val detail = channel.category?.takeIf { it.isNotBlank() }
+        Text(channel.name, fontSize = type.name, lineHeight = type.nameLine, fontWeight = FontWeight.SemiBold,
+            maxLines = lines, overflow = TextOverflow.Ellipsis,
+            color = when { lit -> Palette.background; channel.isOffline() || channel.emptySlot -> Palette.tertiary; else -> Palette.text })
+        if (channel.hasMetaBadges()) LiveChannelMetaBadges(channel)
+        else detail?.let { cat ->
+            Text(cat, fontSize = type.meta, lineHeight = type.metaLine, color = if (lit) LitSecondary else Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun LiveGuideCompactChannelCell(channel: LiveChannel, mark: LiveGuideMark, modifier: Modifier, playing: Boolean, width: Dp, onClick: () -> Unit) {
+    val lit = mark == LiveGuideMark.Lit
+    val type = LocalLiveGuideType.current
+    val description = listOfNotNull(channel.number, channel.name).joinToString(" ")
+    OwnFocusTreatment {
+        Row(modifier.width(width).height(LiveGuideRowHeight).guideTile(mark, Palette.surface)
+            .semantics { contentDescription = description }
+            .pointerClickable(shape = TileShape, onClick = onClick).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LiveGuideLogo(channel, 36.dp, 24.dp, 9.sp)
+                channel.number?.let {
+                    Text(it, fontSize = type.meta, lineHeight = type.metaLine, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                        color = when { playing -> if (lit) Color(0xFF1F5FA8) else TvGuidePlaying; lit -> LitSecondary; else -> Palette.secondary })
+                }
+            }
+            LiveGuideChannelName(channel, lit, 2, Modifier.weight(1f))
+            if (channel.favorite) FavouriteStar(true, 11.dp, if (lit) Palette.background else Palette.accent)
+        }
+    }
+}
+
+@Composable
+internal fun LiveGuideProgrammeBlock(program: LiveProgram, mark: LiveGuideMark, onNow: Boolean, modifier: Modifier, clipped: Boolean = false,
+    inset: Dp = 0.dp, onClick: () -> Unit) {
     val lit = mark == LiveGuideMark.Lit
     val type = LocalLiveGuideType.current
     OwnFocusTreatment {
         Column(modifier.guideTile(mark, if (onNow) Palette.raised else Palette.surface).pointerClickable(shape = TileShape, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+            .padding(start = 12.dp + inset, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (clipped) Text("‹", fontSize = type.title, lineHeight = type.titleLine, color = if (lit) LitSecondary else Palette.tertiary)
                 Text(program.title, Modifier.weight(1f, false).allowsTruncation("EPG programme title clamped to time slot"), fontSize = type.title, lineHeight = type.titleLine, fontWeight = FontWeight.SemiBold,
@@ -163,11 +198,11 @@ internal fun LiveGuideProgrammeBlock(program: LiveProgram, mark: LiveGuideMark, 
 }
 
 @Composable
-internal fun LiveGuideLiveBlock(channel: LiveChannel, mark: LiveGuideMark, modifier: Modifier, onClick: () -> Unit) {
+internal fun LiveGuideLiveBlock(channel: LiveChannel, mark: LiveGuideMark, modifier: Modifier, inset: Dp = 0.dp, onClick: () -> Unit) {
     val lit = mark == LiveGuideMark.Lit
     val type = LocalLiveGuideType.current
     OwnFocusTreatment {
-        Row(modifier.guideTile(mark, Palette.surface).pointerClickable(shape = TileShape, onClick = onClick).padding(horizontal = 14.dp),
+        Row(modifier.guideTile(mark, Palette.surface).pointerClickable(shape = TileShape, onClick = onClick).padding(start = 14.dp + inset, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!channel.emptySlot) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(LiveRed))

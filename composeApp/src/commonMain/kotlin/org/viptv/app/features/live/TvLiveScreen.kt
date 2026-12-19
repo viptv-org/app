@@ -46,17 +46,10 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     restore: PageRestoreState = rememberPageRestore("live"),
     organize: (() -> Unit)? = null, modeSummary: LiveModeSummary? = null,
     chooseSources: ((LiveChannel) -> Unit)? = null) {
-    var category by rememberLiveCategory(groupChanged != null, group, selectedSource)
-    var recentOnly by remember { mutableStateOf(false) }
-    val chooseSource: ((String?) -> Unit)? = sourceChanged?.let { change -> { id -> category = AllGroups; recentOnly = false; change(id) } }
-    val groups = liveCategoryChips(if (groupLabels.isNotEmpty()) groupLabels else categories.distinct().associateWith { it }, category, channels)
-    val activeCategory = if (groupChanged != null) category else category.takeIf { it == AllGroups || it in groups } ?: AllGroups
-    val draft = searchChanged?.let { rememberLiveSearchDraft(search, it) }
-    val filtered = channels.filter { (!favoritesOnly || it.favorite) && (groupChanged != null || activeCategory == AllGroups || (it.groupId ?: it.category) == activeCategory) && draft?.matches(it) != false }
-    val visible = if (recentOnly) recent.mapNotNull { id -> filtered.find { it.id == id } ?: recentChannels.find { channel -> channel.id == id &&
-        (selectedSource == null || channel.connectionId == selectedSource) && (!favoritesOnly || channel.favorite) &&
-        channel.card.title.contains(search.trim(), ignoreCase = true) && draft?.matches(channel) != false } } else filtered
-    LaunchedEffect(recentOnly, recent) { if (recentOnly) recentWanted() }
+    val controls = rememberLiveControls(channels, groupLabels, categories, groupChanged, group, favoritesOnly, favoritesFilter,
+        selectedSource, sourceChanged, spread, search, searchChanged, recent, recentChannels, recentWanted)
+    val visible = controls.visible
+    val draft = controls.draft
     val grid = remember { TvLiveGridState() }
     grid.preferred = restore.lastKey ?: (playing?.id ?: recent.firstOrNull())?.let { id -> visible.find { it.id == id }?.key() }
     grid.key?.let { key -> SideEffect { restore.mark(key, visible.indexOfFirst { it.key() == key }.coerceAtLeast(0)) } }
@@ -76,17 +69,6 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
     LaunchedEffect(hasRows) {
         if (hasRows && !navEntry) gridFocus.claim()
     }
-    fun reset() { if (favoritesOnly || activeCategory != AllGroups) groupChanged?.invoke(null); category = AllGroups }
-    val groupChoices = mapOf(LiveRecentGroup to "Recent") + groups
-    val chosenGroup = if (recentOnly) LiveRecentGroup else activeCategory.takeUnless { it == AllGroups }
-    val chooseGroup: (String?) -> Unit = { id ->
-        when (id) {
-            LiveRecentGroup -> { recentOnly = true; reset() }
-            null -> { recentOnly = false; reset() }
-            else -> { recentOnly = false; category = id; groupChanged?.invoke(id) }
-        }
-    }
-    val favourites = favoritesFilter?.takeUnless { spread.showsChannelRows() }?.let { filter -> { recentOnly = false; filter() } }
     BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) navEntry = false }.tvTabPage(tabPage) {
         if (grid.focused) {
             grid.top = 0; fullGuide = false
@@ -118,8 +100,8 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                 } }.focusGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(tabPage.topControls().focusGroup(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     if (searchable) TvLiveSearchField(draft, .55f, Modifier.width(460.dp), requester = searchField, down = chip)
-                    LiveFilters(groupChoices, chosenGroup, chooseGroup, favoritesOnly, favourites, { recentOnly = false; reset() },
-                        sources, selectedSource, chooseSource, organize = organize, bleed = false, entry = chip,
+                    LiveFilters(controls.groupChoices, controls.chosenGroup, controls.chooseGroup, favoritesOnly, controls.favourites, controls.reset,
+                        sources, selectedSource, controls.chooseSource, organize = organize, bleed = false, entry = chip,
                         down = down, up = tab, left = searchField.takeIf { searchable })
                 }
                 statusNotice?.let { message -> TvLiveNotice(message, noticeRetry, busy, LiveTvControlScale) }
@@ -139,9 +121,7 @@ internal fun TvLiveScreen(channels: List<LiveChannel>, now: Int?, watch: (LiveCh
                         spread == LiveSpread.NoChannels -> LiveNoChannels(true, LiveTvControlScale, false, noChannelsReason, noChannelsRetry, sourceIntegrations, empty, integrationsFocus)
                         visible.isEmpty() && (draft?.typing == true || spread.awaitsChannels(busy)) -> LiveChannelSkeletons(false, 1f, false)
                         visible.isEmpty() && search.isNotBlank() && draft != null -> LiveSearchEmpty(true, LiveTvControlScale, false, Modifier.fillMaxSize(), draft::clear)
-                        visible.isEmpty() -> LiveFilteredEmpty(true, LiveTvControlScale, false, favoritesOnly, busy, sources[selectedSource]) {
-                            recentOnly = false; reset()
-                        }
+                        visible.isEmpty() -> LiveFilteredEmpty(true, LiveTvControlScale, false, favoritesOnly, busy, sources[selectedSource], controls.reset)
                         else -> TvGuideGrid(visible, grid, minute, playing?.id, gridFocus, chip, watch, resume, { fullGuide = false; watchWanted++ }, favoriteChanged,
                             guidesWanted, more, busy, pageError, Modifier.fillMaxSize(), chooseSources = chooseSources)
                     }

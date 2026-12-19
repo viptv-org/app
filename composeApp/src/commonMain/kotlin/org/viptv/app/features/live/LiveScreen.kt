@@ -78,6 +78,8 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 modeSummary = modeSummary,
                 chooseSources = chooseSources,
                 restore = restore,
+                video = video,
+                resume = resume,
             )
             return@BoxWithConstraints
         }
