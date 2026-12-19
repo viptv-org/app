@@ -52,7 +52,7 @@ class ReleaseOffsetsMemoryTest {
         suspend fun play(card: Card, source: SourceCandidate): PlaybackInput {
             controller.updateState { it.copy(sourceTitle = card, sources = listOf(source)) }
             controller.playSource(source)
-            return withTimeout(5_000) {
+            return withTimeout(WAIT_TIMEOUT) {
                 while (controller.state.value.playback?.id != source.id) delay(10)
                 requireNotNull(controller.state.value.playback)
             }

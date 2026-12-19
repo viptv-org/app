@@ -63,7 +63,7 @@ class DetailReadPublicationTest {
             val (controller, scope) = controllerFor(MockEngine { request -> answer(request) })
             try {
                 controller.playTitle(tapped())
-                withTimeoutOrNull(2_000) { while (controller.state.value.detail == null) delay(1) }
+                withTimeoutOrNull(WAIT_TIMEOUT) { while (controller.state.value.detail == null) delay(1) }
                 val state = controller.state.value
                 if (state.detail == null) lost++
                 assertEquals(Screen.Sources, state.screen, "round $round: the tap opens the selector")

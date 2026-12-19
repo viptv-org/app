@@ -49,7 +49,7 @@ class DetailSourcePreviewTest {
     }
 
     private suspend fun ApplicationController.settledPreview(): DetailSourcePreview =
-        withTimeout(5_000) { state.first { it.detailSourcePreview?.settled == true } }.detailSourcePreview!!
+        withTimeout(WAIT_TIMEOUT) { state.first { it.detailSourcePreview?.settled == true } }.detailSourcePreview!!
 
     @Test fun aSeriesTitlePreviewsSourcesForItsRouterChosenEpisode() = runBlocking<Unit> {
         val unwatched = Harness(episodes = listOf(episode(1, 1), episode(1, 2)))
@@ -119,7 +119,7 @@ class DetailSourcePreviewTest {
             assertEquals(Screen.Sources, controller.state.value.screen)
             assertTrue(controller.state.value.findingSources, "The picker shows the adopted discovery still running")
             release.complete(Unit)
-            val shown = withTimeout(5_000) { controller.state.first { !it.findingSources && it.sources.isNotEmpty() } }
+            val shown = withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.findingSources && it.sources.isNotEmpty() } }
             assertEquals(listOf("a", "b"), shown.sources.map { it.id })
             assertEquals(1, harness.discovered.size, "The running preview is the picker's only discovery")
         } finally { harness.close() }
@@ -132,7 +132,7 @@ class DetailSourcePreviewTest {
             controller.previewDetailSources(series)
             controller.settledPreview()
             controller.chooseSource(series)
-            withTimeout(5_000) { controller.state.first { !it.findingSources } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.findingSources } }
             assertEquals(2, harness.discovered.size, "An empty preview leaves the picker its own attempt")
             assertEquals(Screen.Sources, controller.state.value.screen)
         } finally { harness.close() }
@@ -147,7 +147,7 @@ class DetailSourcePreviewTest {
             assertTrue(preview.failed)
             assertTrue(preview.rows.isEmpty())
             controller.chooseSource(series)
-            withTimeout(5_000) { controller.state.first { !it.findingSources } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.findingSources } }
             assertEquals(2, harness.discovered.size, "A failure without rows is retried in the picker")
         } finally { harness.close() }
     }

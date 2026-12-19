@@ -32,7 +32,7 @@ class LocalConnectionRestoreTest {
         val controller = ApplicationController(this, store, localFactory = { device(it, vault) })
         try {
             controller.useLocal(path); val entering = requireNotNull(controller.job)
-            withTimeout(2000) { entered.await() }
+            withTimeout(WAIT_TIMEOUT) { entered.await() }
             assertTrue(controller.state.value.busy, "A fast profile click must not cancel saving the local connection")
             assertEquals(Screen.Connect, controller.state.value.screen)
             controller.selectProfile("default")
@@ -103,7 +103,7 @@ class LocalConnectionRestoreTest {
         val controller = ApplicationController(this, store, localFactory = { slow })
         try {
             controller.restore(path); val restoring = requireNotNull(controller.job)
-            withTimeout(2000) { entered.await() }
+            withTimeout(WAIT_TIMEOUT) { entered.await() }
             controller.disconnect(); release.complete(Unit); restoring.join()
             assertEquals(Screen.Connect, controller.state.value.screen)
             assertTrue(controller.state.value.profiles.isEmpty()); assertNull(controller.local)

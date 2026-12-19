@@ -99,7 +99,7 @@ class DetailsStagedLoadTest {
             stages += requireNotNull(slots(controller.state.value.detail))
 
             detailGate.complete(Unit)
-            withTimeout(5000) { controller.state.first { !it.busy } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
             assertFalse(controller.state.value.detailShell, "the full read replaces the shell")
             stages += requireNotNull(slots(controller.state.value.detail))
 
@@ -107,7 +107,7 @@ class DetailsStagedLoadTest {
             assertNotNull(cursor, "the detail asks for another episode page")
             controller.detailPage(cursor!!)
             pageGate.complete(Unit)
-            withTimeout(5000) { controller.state.first { it.detailLoadingOffset == null && it.detail?.episodes?.size == 4 } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.detailLoadingOffset == null && it.detail?.episodes?.size == 4 } }
             stages += requireNotNull(slots(controller.state.value.detail))
 
             val titles = stages.map { it.title }

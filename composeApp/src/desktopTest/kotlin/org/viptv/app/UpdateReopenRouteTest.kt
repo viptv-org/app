@@ -56,7 +56,7 @@ class UpdateReopenRouteTest {
         val route = try {
             before.restore(); requireNotNull(before.job).join()
             before.open(series)
-            withTimeout(2000) { before.state.first { it.screen == Screen.Details && !it.detailShell && it.detail != null } }
+            withTimeout(WAIT_TIMEOUT) { before.state.first { it.screen == Screen.Details && !it.detailShell && it.detail != null } }
             before.detailSeasonPicked(series, 2)
             requireNotNull(before.reopenRoute())
         } finally { before.disconnect() }
@@ -65,7 +65,7 @@ class UpdateReopenRouteTest {
         try {
             updated.reopenAfterUpdate(route)
             updated.restore(); requireNotNull(updated.job).join()
-            val shown = withTimeout(2000) { updated.state.first { it.screen == Screen.Details && it.detail?.item?.identity?.id == "show" } }
+            val shown = withTimeout(WAIT_TIMEOUT) { updated.state.first { it.screen == Screen.Details && it.detail?.item?.identity?.id == "show" } }
             assertEquals(DetailFocus(2), shown.detailFocus)
         } finally { updated.disconnect() }
 
@@ -115,7 +115,7 @@ class UpdateReopenRouteTest {
             try {
                 controller.reopenAfterUpdate(Json.encodeToString(ReopenRoute.serializer(), ReopenRoute("p1", record)))
                 controller.restore(); requireNotNull(controller.job).join()
-                withTimeout(2000) { controller.state.first(check) }
+                withTimeout(WAIT_TIMEOUT) { controller.state.first(check) }
             } finally { controller.disconnect() }
         }
     }
@@ -128,7 +128,7 @@ class UpdateReopenRouteTest {
             controller.mutable.value = controller.state.value.copy(screen = Screen.Downloads, navBack = emptyList())
             controller.reopenAfterUpdate(route)
             assertTrue(controller.resumeReopen())
-            withTimeout(2000) { controller.state.first { it.screen == Screen.Search && it.searchTerm == "dune" } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.screen == Screen.Search && it.searchTerm == "dune" } }
 
             controller.mutable.value = controller.state.value.copy(screen = Screen.Downloads,
                 navBack = listOf(BackEntry(Screen.Home)))

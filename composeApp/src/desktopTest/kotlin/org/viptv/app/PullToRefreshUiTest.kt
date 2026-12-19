@@ -103,7 +103,7 @@ class PullToRefreshUiTest {
             frames(30)
         }
         suspend fun await(description: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 5_000_000_000L
+            val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
             while (!condition()) {
                 if (System.nanoTime() > deadline) fail("$description timed out; texts=" + nodes().map(::text).filter(String::isNotBlank))
                 frames(1)

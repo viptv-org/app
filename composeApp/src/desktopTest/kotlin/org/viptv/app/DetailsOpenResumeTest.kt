@@ -50,7 +50,7 @@ class DetailsOpenResumeTest {
             assertEquals(0.4, controller.state.value.detail?.item?.progress, "the shell keeps the tapped card's progress")
             assertTrue(controller.state.value.detailShell)
             gate.complete(Unit)
-            withTimeout(5_000) { controller.state.first { !it.busy } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
             val resolved = controller.state.value
             assertEquals(0.4, resolved.detail?.item?.progress, "the sparse movie detail keeps Resume")
             assertEquals("Resume", heroPlayLabel(resolved.detail?.item))
@@ -70,7 +70,7 @@ class DetailsOpenResumeTest {
         try {
             controller.open(resumeCard)
             gate.complete(Unit)
-            withTimeout(5_000) { controller.state.first { !it.busy } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
             val loaded = controller.state.value.detail ?: fail("a detail loaded")
             val hero = detailResume(loaded, continuing = emptyList()).heroEpisode(loaded)
             assertNotNull(hero, "the sparse on-page detail still resolves the tapped episode")

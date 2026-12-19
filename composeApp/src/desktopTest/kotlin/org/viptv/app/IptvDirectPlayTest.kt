@@ -196,7 +196,7 @@ class IptvDirectPlayTest {
         val harness = DirectPlayHarness(DetailSnapshot(iptvMovie, episodes = emptyList()), sourceSelection = "ask")
         try {
             harness.controller.playTitle(iptvMovie)
-            val playing = withTimeout(5_000) { harness.controller.state.first { it.screen == Screen.Player && it.playback != null } }
+            val playing = withTimeout(WAIT_TIMEOUT) { harness.controller.state.first { it.screen == Screen.Player && it.playback != null } }
             assertEquals("direct-1", playing.playback?.id)
             assertEquals(listOf("direct-1"), harness.opened)
             assertEquals(listOf(iptvMovie), harness.discovered)
@@ -210,7 +210,7 @@ class IptvDirectPlayTest {
         val playHarness = DirectPlayHarness(detail, sourceSelection = "ask")
         try {
             playHarness.controller.playTitle(iptvSeries)
-            val playing = withTimeout(5_000) { playHarness.controller.state.first { it.screen == Screen.Player && it.playback != null } }
+            val playing = withTimeout(WAIT_TIMEOUT) { playHarness.controller.state.first { it.screen == Screen.Player && it.playback != null } }
             assertEquals("direct-1", playing.playback?.id)
             assertEquals(listOf(iptvEpisode), playHarness.discovered)
         } finally {
@@ -220,7 +220,7 @@ class IptvDirectPlayTest {
         val episodeTapHarness = DirectPlayHarness(detail, sourceSelection = "ask")
         try {
             episodeTapHarness.controller.chooseSource(iptvEpisode)
-            val playing = withTimeout(5_000) { episodeTapHarness.controller.state.first { it.screen == Screen.Player && it.playback != null } }
+            val playing = withTimeout(WAIT_TIMEOUT) { episodeTapHarness.controller.state.first { it.screen == Screen.Player && it.playback != null } }
             assertEquals("direct-1", playing.playback?.id)
             assertEquals(listOf(iptvEpisode), episodeTapHarness.discovered)
         } finally {
@@ -230,7 +230,7 @@ class IptvDirectPlayTest {
         val playerEpisodeHarness = DirectPlayHarness(detail, sourceSelection = "ask")
         try {
             playerEpisodeHarness.controller.playEpisode(iptvEpisode)
-            val playing = withTimeout(5_000) { playerEpisodeHarness.controller.state.first { it.screen == Screen.Player && it.playback != null } }
+            val playing = withTimeout(WAIT_TIMEOUT) { playerEpisodeHarness.controller.state.first { it.screen == Screen.Player && it.playback != null } }
             assertEquals("direct-1", playing.playback?.id)
         } finally {
             playerEpisodeHarness.close()
@@ -283,11 +283,11 @@ class IptvDirectPlayTest {
         }
         try {
             controller.previewDetailSources(stremioMovie)
-            val preview = withTimeout(5_000) { controller.state.first { it.detailSourcePreview?.settled == true } }.detailSourcePreview
+            val preview = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.detailSourcePreview?.settled == true } }.detailSourcePreview
             assertEquals(listOf("s1"), preview?.rows?.map { it.id })
 
             controller.playTitle(stremioMovie)
-            val shown = withTimeout(5_000) { controller.state.first { it.screen == Screen.Sources && !it.findingSources } }
+            val shown = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.screen == Screen.Sources && !it.findingSources } }
             assertEquals(Screen.Sources, shown.screen)
             assertTrue(opened.isEmpty())
         } finally {

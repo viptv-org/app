@@ -108,7 +108,7 @@ class PullToRefreshTest {
     @Test fun aFailedPullKeepsTheShownDataAndEndsWithoutAnError() = runBlocking<Unit> {
         val server = Server { path -> if (path == "/api/bootstrap") json("{}", HttpStatusCode.InternalServerError) else error("Unexpected $path") }
         val controller = controller(server)
-        assertNotNull(withTimeoutOrNull(5_000) { controller.pullToRefresh() }, "The pull ends, so the indicator ends")
+        assertNotNull(withTimeoutOrNull(WAIT_TIMEOUT) { controller.pullToRefresh() }, "The pull ends, so the indicator ends")
         assertSame(shown, controller.state.value.home)
         assertEquals(Screen.Home, controller.state.value.screen)
         assertNull(controller.state.value.error); assertFalse(controller.state.value.busy)

@@ -33,7 +33,7 @@ class PageRequestOwnershipTest {
         try {
             when (action) { "details" -> controller.open(card); "play" -> controller.playTitle(card); else -> controller.navigate(Screen.History) }
             val pending = requireNotNull(if (action == "play") controller.sourceDetailJob else controller.job)
-            withTimeout(2000) { entered.await() }
+            withTimeout(WAIT_TIMEOUT) { entered.await() }
             controller.navigate(Screen.Search); controller.navigate(Screen.Home)
             assertFalse(controller.state.value.busy, "Leaving a page immediately releases its loading UI")
             release.complete(Unit); pending.join(); controller.job?.join()

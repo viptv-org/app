@@ -59,8 +59,8 @@ class BestMatchesDiscoveryTest {
         Discovery(it, listOf(row("a", 720), row("cam", 2160, "cam"), row("b", 1080)),
             listOf(row("c", 480), row("d", 360), row("e", 240), row("best", 2160)))
     }) { controller, fake ->
-        withTimeout(5000) { fake.firstRanked.await() }
-        val early = withTimeout(5000) { controller.state.first { it.sources.isNotEmpty() } }
+        withTimeout(WAIT_TIMEOUT) { fake.firstRanked.await() }
+        val early = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.sources.isNotEmpty() } }
         assertEquals(listOf("b", "a", "cam"), early.sources.map { it.id })
         assertEquals(SourceGroups(listOf("b", "a"), "b"), early.sourceGroups)
         assertTrue(fake.opened.isEmpty())
@@ -100,7 +100,7 @@ class BestMatchesDiscoveryTest {
     @Test fun aFailedRankingPreservesAvailableRowsAndPreventsAutomaticPlayback() = discover("best", {
         Discovery(it, listOf(row("a", 720), row("b", 1080)), listOf(row("best", 2160)), rankingFails = { it > 1 })
     }) { controller, fake ->
-        withTimeout(5000) { fake.firstRanked.await() }
+        withTimeout(WAIT_TIMEOUT) { fake.firstRanked.await() }
         fake.release.complete(Unit); settle(controller)
         assertEquals(listOf("b", "a", "best"), controller.state.value.sources.map { it.id })
         assertEquals(SourceGroups(), controller.state.value.sourceGroups)
@@ -119,7 +119,7 @@ class BestMatchesDiscoveryTest {
     @Test fun theFirstCoreReadyTargetStartsWithoutWaitingForTheSlowProvider() = discover("best", {
         Discovery(it, listOf(row("a", 720), row("good", 1080)), listOf(row("later", 2160)), fullyMatches = { true })
     }) { controller, fake ->
-        withTimeout(5000) { controller.state.first { it.playback != null } }
+        withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
         assertFalse(fake.release.isCompleted)
         assertEquals(listOf("good"), fake.opened)
         fake.release.complete(Unit); settle(controller)
@@ -129,7 +129,7 @@ class BestMatchesDiscoveryTest {
     @Test fun closingBeforeReadinessPreventsTheAutomaticStart() = discover("best", {
         Discovery(it, listOf(row("a", 720)), listOf(row("best", 1080)), fullyMatches = { it >= 2 })
     }) { controller, fake ->
-        withTimeout(5000) { fake.firstRanked.await() }
+        withTimeout(WAIT_TIMEOUT) { fake.firstRanked.await() }
         assertTrue(fake.opened.isEmpty())
         controller.backSources(); fake.release.complete(Unit); settle(controller)
         assertTrue(fake.opened.isEmpty())
@@ -140,7 +140,7 @@ class BestMatchesDiscoveryTest {
     @Test fun manualSelectionBeforeReadinessPlaysOnlyTheChosenSource() = discover("best", {
         Discovery(it, listOf(row("a", 720), row("good", 1080)), listOf(row("best", 2160)), fullyMatches = { it >= 2 })
     }) { controller, fake ->
-        val chosen = withTimeout(5000) { controller.state.first { it.sources.isNotEmpty() } }.sources.first { it.id == "a" }
+        val chosen = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.sources.isNotEmpty() } }.sources.first { it.id == "a" }
         controller.playSource(chosen); fake.release.complete(Unit); settle(controller)
         assertEquals(listOf("a"), fake.opened)
     }
@@ -148,7 +148,7 @@ class BestMatchesDiscoveryTest {
     @Test fun scrollingBeforeReadinessKeepsTheUpdatedPickerWithoutStartingPlayback() = discover("best", {
         Discovery(it, listOf(row("a", 720)), listOf(row("best", 1080)), fullyMatches = { it >= 2 })
     }) { controller, fake ->
-        withTimeout(5000) { fake.firstRanked.await() }
+        withTimeout(WAIT_TIMEOUT) { fake.firstRanked.await() }
         controller.markSourcesScrolled(); fake.release.complete(Unit); settle(controller)
         assertEquals(listOf("best", "a"), controller.state.value.sources.map { it.id })
         assertTrue(fake.opened.isEmpty())

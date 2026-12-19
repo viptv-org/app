@@ -96,7 +96,7 @@ class NextEpisodePlaybackTest {
         assertEquals(Screen.Player, pressed.screen, "Next keeps the player on screen in the same frame")
         assertEquals(StartupStage.Discovery, pressed.startup?.stage, "Startup progress shows at once")
         assertEquals(episode(25), pressed.sourceTitle)
-        withTimeout(5_000) { device.listening.await() }
+        withTimeout(WAIT_TIMEOUT) { device.listening.await() }
         assertEquals(Screen.Player, controller.state.value.screen, "Resolving sources never opens the picker")
         device.releasing.complete(Unit)
         settle(controller)
@@ -114,7 +114,7 @@ class NextEpisodePlaybackTest {
         controller.bestMatchGraceMillis = 400
         controller.mutable.value = controller.mutable.value.copy(preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best", max_quality_height = preferred)))
         controller.playEpisode(episode(25))
-        withTimeout(5_000) { device.listening.await() }
+        withTimeout(WAIT_TIMEOUT) { device.listening.await() }
     }
 
     @Test fun anInstantMatchStartsAfterTheGraceWithoutWaitingForASlowAddon() = transition("best", rows = instantRows, holdSources = true) { controller, device ->
@@ -193,7 +193,7 @@ class NextEpisodePlaybackTest {
 
     @Test fun backingOutOfTheTransitionPlaysNothing() = transition("best", holdSources = true) { controller, device ->
         controller.playEpisode(episode(25))
-        withTimeout(5_000) { device.listening.await() }
+        withTimeout(WAIT_TIMEOUT) { device.listening.await() }
         controller.closePlayer()
         device.releasing.complete(Unit)
         settle(controller)

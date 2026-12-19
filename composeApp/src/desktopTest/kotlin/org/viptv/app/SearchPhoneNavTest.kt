@@ -178,7 +178,7 @@ class SearchPhoneNavTest {
             .config[SemanticsActions.OnClick].action!!.invoke(), "the Search button is clickable")
 
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 5_000_000_000L
+            val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
             while (!condition()) {
                 check(System.nanoTime() < deadline) { "timed out waiting for $what (screen=${controller.state.value.screen})" }
                 frames(2)

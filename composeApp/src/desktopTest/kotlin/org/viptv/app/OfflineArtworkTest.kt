@@ -107,7 +107,7 @@ class OfflineArtworkTest {
 
             val coldOffline = controller(DownloadNetwork.None)
             coldOffline.restore()
-            withTimeout(5_000) { coldOffline.state.first { it.screen == Screen.Downloads && it.offline && it.lastProfile != null } }
+            withTimeout(WAIT_TIMEOUT) { coldOffline.state.first { it.screen == Screen.Downloads && it.offline && it.lastProfile != null } }
             val midSession = controller(DownloadNetwork.None)
             midSession.mutable.value = ApplicationState(screen = Screen.Profiles, selectedProfile = me.id, profiles = listOf(me, other), offline = true)
             for (layout in Layouts) {

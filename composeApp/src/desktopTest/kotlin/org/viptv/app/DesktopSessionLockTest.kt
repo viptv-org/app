@@ -38,7 +38,7 @@ class DesktopSessionLockTest {
                 DesktopRemoteSessionStore(unused, Path.of(directory.resolve("first.path").readText())).withSessionLock { entered = true }
             }
             assertFailsWith<TimeoutCancellationException> { withTimeout(200) { waiter.await() } }
-            withTimeout(2000) { waiter.cancelAndJoin() }
+            withTimeout(WAIT_TIMEOUT) { waiter.cancelAndJoin() }
             assertFalse(entered, "Cancelled lock acquisition must not enter the credential transaction")
             second = start("second")
             awaitFile("second.attempted")

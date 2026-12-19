@@ -81,17 +81,16 @@ class BrowseBackRestoreRenderTest {
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
 
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 5_000_000_000L
-            while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what (screen=${controller.state.value.screen})" }
-                frames(2)
-            }
+            frame = scene.renderUntil(from = frame, what = "$what (screen=${controller.state.value.screen})", condition = condition)
         }
 
-        fun scrollDown() {
-            val scroll = nodes().filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
-                .maxByOrNull { it.boundsInRoot.height } ?: fail("no vertical scroller: ${nodes().map(::text)}")
-            repeat(3) { scroll.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 1000f); frames(6) }
+        private fun scroller() = nodes().filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+            .maxByOrNull { it.boundsInRoot.height }
+
+        fun scrollDown() = repeat(3) {
+            until("a vertical scroller") { scroller() != null }
+            val scroll = scroller() ?: fail("no vertical scroller: ${nodes().map(::text)}")
+            scroll.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 1000f); frames(6)
         }
 
         fun cardOnScreen(n: Int) = nodes().any {
@@ -99,6 +98,7 @@ class BrowseBackRestoreRenderTest {
         }
 
         fun clickCard(n: Int) {
+            until("Browse $n on screen") { cardOnScreen(n) }
             val node = nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && "Browse $n" in text(it) }
                 ?: fail("no card Browse $n on screen: ${nodes().map(::text).filter { it.contains("Browse ") }}")
             assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Browse $n is clickable")
@@ -121,7 +121,9 @@ class BrowseBackRestoreRenderTest {
         app.controller.navigate(Screen.Discover)
         app.until("Browse loads") { app.controller.state.value.browseCards.isNotEmpty() && !app.controller.state.value.busy }
         app.controller.browseFilter("genre", "Comedy")
-        app.until("genre applies") { app.controller.state.value.browseQuery.genre == "Comedy" && !app.controller.state.value.busy }
+        app.until("genre applies") {
+            app.controller.state.value.browseQuery.genre == "Comedy" && !app.controller.state.value.busy && app.cardOnScreen(1)
+        }
         app.scrollDown()
         assertTrue(app.cardOnScreen(8), "scrolling reaches a later card: ${app.nodes().map(app::text).filter { it.contains("Browse ") }}")
         app.capture("browse-before-details")
@@ -129,7 +131,9 @@ class BrowseBackRestoreRenderTest {
         app.clickCard(8)
         app.until("Details opens") { app.controller.state.value.screen == Screen.Details }
         app.controller.navigateBack()
-        app.until("Browse returns") { app.controller.state.value.screen == Screen.Discover && !app.controller.state.value.busy }
+        app.until("Browse returns") {
+            app.controller.state.value.screen == Screen.Discover && !app.controller.state.value.busy && app.cardOnScreen(8)
+        }
 
         assertEquals("Comedy", app.controller.state.value.browseQuery.genre, "the genre filter survives Back")
         assertTrue(app.cardOnScreen(8), "the scrolled card is still on screen after Back")

@@ -74,7 +74,7 @@ class DesktopNavigationRestoreTest {
         })
         try {
             second.restore(); requireNotNull(second.job).join(); second.navigationRestoreJob?.join()
-            withTimeout(2000) { second.state.first { it.browseControls != null } }
+            withTimeout(WAIT_TIMEOUT) { second.state.first { it.browseControls != null } }
             assertEquals(Screen.Discover, second.state.value.screen)
             assertEquals("movie", second.state.value.browseQuery.type)
             assertEquals("Drama", second.state.value.browseQuery.genre)
@@ -91,7 +91,7 @@ class DesktopNavigationRestoreTest {
         })
         try {
             controller.restore(); requireNotNull(controller.job).join(); controller.navigationRestoreJob?.join()
-            withTimeout(2000) { controller.state.first { it.screen == Screen.Home } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.screen == Screen.Home } }
             assertTrue("/api/meta/movie/gone" in requests)
             assertNull(controller.state.value.detail)
             assertNull(controller.state.value.error)
