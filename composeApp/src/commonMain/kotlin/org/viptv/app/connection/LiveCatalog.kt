@@ -1,6 +1,9 @@
 package org.viptv.app.connection
 
 import io.ktor.http.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.*
 import org.viptv.engine.wire.LiveGuide
 import org.viptv.engine.wire.LivePage
@@ -20,19 +23,37 @@ suspend fun RemoteConnection.liveChannels(profile: String, query: LiveQuery): Li
     return liveCodec.decodeFromJsonElement(call("/api/profiles/${profile.encodeURLPathPart()}/live/channels?${parameters.joinToString("&")}"))
 }
 
+internal class LiveGuideLookup(val guides: Map<String, LiveGuide>, val failures: Map<String, RemoteFailure> = emptyMap())
+
 internal fun interface LiveGuideSource {
-    suspend fun guides(profile: String, channels: List<String>): Map<String, LiveGuide>
+    suspend fun guides(profile: String, channels: List<String>): LiveGuideLookup
 }
 
+private const val LiveGuideConcurrency = 4
+
+private class ChannelGuide(val channel: String, val guide: LiveGuide? = null, val failure: RemoteFailure? = null)
+
 internal fun perChannelLiveGuides(remote: RemoteConnection?, device: LocalConnection?) = LiveGuideSource { profile, channels ->
-    buildMap {
-        for (channel in channels) {
-            val guide = try { device?.liveGuide(profile, channel) ?: remote?.liveGuide(profile, channel) ?: continue }
-                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch (_: Exception) { continue }
-            if (guide.channel_id == channel) put(channel, guide)
-        }
+    val permits = Semaphore(LiveGuideConcurrency)
+    val results = coroutineScope {
+        channels.map { channel ->
+            async {
+                permits.withPermit {
+                    try {
+                        val fetched = retryLiveWarming { device?.liveGuide(profile, channel) ?: remote?.liveGuide(profile, channel) }
+                        ChannelGuide(channel, fetched)
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: RemoteFailure) {
+                        if (failure.status == 401) throw failure
+                        ChannelGuide(channel, failure = failure)
+                    } catch (_: Exception) { ChannelGuide(channel) }
+                }
+            }
+        }.awaitAll()
     }
+    val guides = results.mapNotNull { result -> result.guide?.takeIf { it.channel_id == result.channel }?.let { result.channel to it } }.toMap()
+    val failures = results.mapNotNull { result -> result.failure?.let { result.channel to it } }.toMap()
+    LiveGuideLookup(guides, failures)
 }
 
 suspend fun RemoteConnection.liveGuide(profile: String, channel: String): LiveGuide =

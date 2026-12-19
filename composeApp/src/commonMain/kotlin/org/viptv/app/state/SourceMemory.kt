@@ -165,6 +165,13 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
         persist()
     }
 
+    fun forgetChannel(profile: String, channel: String) {
+        val recent = recentChannels(profile).filterNot { it == channel }
+        if (recent == recentChannels(profile)) return
+        record = record.copy(recentChannels = record.recentChannels + (profile to recent))
+        persist()
+    }
+
     fun rememberAffinity(profile: String, providerId: String) {
         val provider = providerId.trim().takeIf { it.isNotEmpty() && it.length <= MAX_AFFINITY_LENGTH && it.none(Char::isISOControl) }
             ?: return
