@@ -103,8 +103,10 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                 } else Column(Modifier.weight(1f, fill = false).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(Modifier.weight(1f, fill = false).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         AudioColumn(tracks.audio, select, if (tracks.audio.size <= 1 && audioSync == null) Modifier else Modifier.weight(1f), pendingAudio = pendingAudio, audioError = audioError, retryAudio = retryAudio, footer = audioSync)
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Palette.raised))
                         SubtitlesColumn(tracks.subtitles, select, Modifier.weight(1.4f), pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = retrySubtitle, footer = subtitleSyncRow)
                     }
+                    HorizontalDivider(color = Palette.raised)
                     SubtitleSettings(draft, apply, setSize, setBackground, row = true) { dialog = it }
                 }
                 if (!showTiming && timing?.providerSelected == true) PlaybackTrackRow(subtitleTimingLabel(timing), null, false) { showTiming = true }

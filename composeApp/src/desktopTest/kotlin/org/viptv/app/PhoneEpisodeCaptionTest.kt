@@ -48,12 +48,14 @@ class PhoneEpisodeCaptionTest {
         }
     }
 
-    @Test fun aWatchedEpisodeKeepsItsPillAndDropsTheDuplicateState() = onEdt {
+    @Test fun aWatchedEpisodeShowsTheArtworkBadgeAndDropsTheDuplicateState() = onEdt {
         val detail = DetailSnapshot(series, episodes = listOf(episode(1, watched = true)))
         Page(detail).use { page ->
-            page.settle("the watched pill") { page.texts().contains("Watched") }
+            page.settle("the watched badge") { page.watchedBadges() == 1 }
             val texts = page.texts()
-            assertTrue(texts.contains("Watched"), "the watched pill stays: $texts")
+            assertEquals(1, page.watchedBadges(), "the watched badge sits on the artwork")
+            assertTrue(texts.contains("44m"), "the caption shows the duration: $texts")
+            assertFalse(texts.contains("Watched"), "the state is not repeated inline: $texts")
             assertFalse(texts.contains("44m · Watched"), "the state is not printed twice: $texts")
         }
     }
@@ -90,6 +92,8 @@ class PhoneEpisodeCaptionTest {
         }
         fun texts() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
             .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+        fun watchedBadges() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+            .count { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Watched") }
         override fun close() = scene.close()
     }
 }

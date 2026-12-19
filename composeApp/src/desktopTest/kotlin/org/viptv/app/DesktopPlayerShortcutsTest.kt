@@ -222,6 +222,31 @@ class DesktopPlayerShortcutsTest {
             stepFrames(6)
         }
 
+        fun doubleClick(at: Offset) {
+            scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Mouse, timeMillis = timeNanos / 1_000_000L)
+            stepFrames(1)
+            scene.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Mouse, timeMillis = timeNanos / 1_000_000L)
+            // First tap up -> second tap down must clear ViewConfiguration.doubleTapMinTimeMillis.
+            stepFrames(6)
+            scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Mouse, timeMillis = timeNanos / 1_000_000L)
+            stepFrames(1)
+            scene.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Mouse, timeMillis = timeNanos / 1_000_000L)
+            stepFrames(6)
+        }
+
+        // combinedClickable delays onClick by the real double-tap timeout to distinguish a
+        // double-click; keep rendering real frames until the click settles.
+        fun awaitUntil(millis: Long = 1_000, condition: () -> Boolean): Boolean {
+            val deadline = System.nanoTime() + millis * 1_000_000L
+            while (System.nanoTime() < deadline) {
+                stepFrames(1)
+                if (condition()) return true
+                Thread.sleep(5)
+            }
+            stepFrames(1)
+            return condition()
+        }
+
         fun controlsVisible(): Boolean = nodes().any {
             it.config.getOrNull(SemanticsProperties.TestTag) == PlayerChromeTag
         }
@@ -230,6 +255,10 @@ class DesktopPlayerShortcutsTest {
 
         fun hasContentDescription(label: String): Boolean = nodes().any {
             it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+        }
+
+        fun hasClickLabel(label: String): Boolean = nodes().any {
+            it.config.getOrNull(SemanticsActions.OnClick)?.label == label
         }
 
         fun controlBounds(label: String) = control(label).boundsInRoot
@@ -641,7 +670,7 @@ class DesktopPlayerShortcutsTest {
         }
     }
 
-    @Test fun desktopShellTitleBarSearchFieldDoesNotTriggerPlayerShortcutsAndEscapeReturnsFocus() {
+    @Test fun desktopPlayerHidesTitleBarSearchAndKeepsPlayerShortcuts() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val controller = ApplicationController(scope, object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
@@ -691,31 +720,48 @@ class DesktopPlayerShortcutsTest {
             }
             step()
 
-            val searchField = assertNotNull(
-                nodes().firstOrNull { it.config.contains(SemanticsActions.SetText) },
-                "title bar search field should be present in windowed playback",
+            assertTrue(
+                nodes().none { it.config.contains(SemanticsActions.SetText) },
+                "playback hides the title-bar search field so typing does not compete with player input",
             )
-            assertTrue(searchField.config[SemanticsActions.RequestFocus].action!!.invoke())
-            step()
-            assertTrue(keyHost.textInputFocused, "key host tracks focused title bar search input")
+            assertFalse(keyHost.textInputFocused, "playback must not mark a title-bar text input as focused")
 
             send(Key.K)
+            assertTrue(controller.state.value.paused, "K pauses playback on the player screen")
             send(Key.Spacebar)
+            assertFalse(controller.state.value.paused, "Space toggles playback on the player screen")
             send(Key.F)
-            assertFalse(controller.state.value.paused, "typing while title bar search is focused must not pause playback")
-            assertFalse(placement.fullscreen, "typing F while title bar search is focused must not toggle fullscreen")
-
-            send(Key.Escape)
-            assertFalse(keyHost.textInputFocused, "Esc dismisses search focus")
-            assertEquals(Screen.Player, controller.state.value.screen, "Esc from empty search stays on player")
-
-            send(Key.K)
-            assertTrue(controller.state.value.paused, "K pauses playback once search focus is dismissed")
-            send(Key.F)
-            assertTrue(placement.fullscreen, "F toggles fullscreen once search focus is dismissed")
+            assertTrue(placement.fullscreen, "F toggles fullscreen on the player screen")
         } finally {
             scene.close()
             scope.cancel()
+        }
+    }
+
+    @Test fun desktopSingleClickTogglesPlaybackAndDoubleClickTogglesFullscreen() {
+        DesktopPlayerHarness(initialPaused = false).use { player ->
+            player.startPlaying()
+            val surface = Offset(640f, 360f)
+            assertTrue(player.hasClickLabel("Pause"),
+                "the desktop video surface exposes its play/pause click action")
+
+            player.click(surface)
+            assertTrue(player.awaitUntil { player.paused }, "a single click on the video pauses playback")
+            assertEquals(1, player.toggles)
+            assertTrue(player.controlsVisible(), "pausing keeps controls visible")
+            player.advance(pointerControlsAutoHideMillis * 2)
+            assertTrue(player.controlsVisible(), "paused playback keeps controls visible past the idle timeout")
+
+            player.click(surface)
+            assertTrue(player.awaitUntil { !player.paused }, "a second single click resumes playback")
+            assertEquals(2, player.toggles)
+
+            player.doubleClick(surface)
+            player.advance(350)
+            assertTrue(player.fullscreen, "double-clicking the video toggles fullscreen")
+            assertEquals(1, player.fullscreenToggles)
+            assertEquals(2, player.toggles, "double-clicking the video does not also toggle playback")
+            assertFalse(player.paused)
         }
     }
 
