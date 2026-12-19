@@ -380,6 +380,43 @@ class AddonTrackingSettingsUiTest {
         }
     }
 
+    @Test fun phoneDetailsSheetOpensWithWatchActivityActionsAndClose() = onEdt {
+        val addons = listOf(
+            IntegrationConnection("addon:1", "stremio", "1", null, "Active Tracker", true, 1, listOf(Capability.TRACKING)),
+        )
+        val scene = Surfaces.phone.scene(deterministicImages) {
+            Surfaces.phone.Themed {
+                AddonSettings(
+                    local = false,
+                    addons = addons,
+                    enabledAddonIds = setOf("addon:1"),
+                    busy = false,
+                    error = null,
+                    sessionNotice = null,
+                    install = {},
+                    toggle = { _, _ -> },
+                    remove = {},
+                    addonTracking = mapOf("addon:1" to trackingStatus(AddonTrackingState.Active)),
+                    setTrackingConsent = { _, _, _ -> },
+                    configurableAddons = setOf("addon:1"),
+                )
+            }
+        }
+        try {
+            frames(scene)
+            clickRowContaining(scene, "Active Tracker")
+            frames(scene, 40)
+            assertTrue(hasText(scene, WATCH_ACTIVITY_HEADING))
+            assertTrue(hasText(scene, "Reconfigure"))
+            assertTrue(hasText(scene, "Remove"))
+            assertTrue(nodes(scene).any {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Close Active Tracker") == true
+            })
+        } finally {
+            scene.close()
+        }
+    }
+
     private suspend fun frames(scene: ImageComposeScene, count: Int = 18) = repeat(count) {
         frameTime += 16_666_667L
         scene.render(frameTime).close()

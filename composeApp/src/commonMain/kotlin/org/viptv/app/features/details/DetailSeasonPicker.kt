@@ -58,7 +58,7 @@ internal fun DetailSeasonPicker(seasons: List<DetailSeason>, selected: DetailSea
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
     }
     PhoneSheet(visible = phone && open, title = "Seasons", dismiss = { open = false },
-        touch = !LocalPointerHover.current, closeLabel = "Close seasons") {
+        touch = !LocalPointerHover.current, closeLabel = "Close seasons", scrollContent = false) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 430.dp), contentPadding = PaddingValues(bottom = 24.dp), topEdgeFade = false) {
             items(seasons, key = { it.number?.toString() ?: "unknown" }) { season ->
                 val active = season.number == selected.number

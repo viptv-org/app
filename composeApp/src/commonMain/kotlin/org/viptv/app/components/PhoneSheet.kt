@@ -46,6 +46,7 @@ internal fun PhoneSheet(
     closeEnabled: Boolean = true,
     closeLabel: String = "Close",
     dragEnabled: Boolean = true,
+    scrollContent: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val leave: FiniteAnimationSpec<Float> = motionSpec(tween(Motion.leave, easing = Motion.exit))
@@ -78,7 +79,8 @@ internal fun PhoneSheet(
                         AccessibleIconButton(Lucide.X, closeLabel, dismiss, enabled = closeEnabled)
                     }
                 }
-                Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
+                Column(Modifier.fillMaxWidth().weight(1f, fill = false)
+                    .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)) { content() }
             }
         }
     }
