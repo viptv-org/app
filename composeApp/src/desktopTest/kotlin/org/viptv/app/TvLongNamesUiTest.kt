@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -72,7 +73,7 @@ import androidx.compose.ui.unit.sp
 @TestTimeout(300)
 class TvLongNamesUiTest {
     @get:Rule val uiThread = UiThreadRule()
-    @get:Rule val images = DeterministicImageLoaderRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class Case(val name: String, val focus: Boolean, val content: @Composable BoxScope.(FocusRequester) -> Unit)
 
@@ -96,20 +97,25 @@ class TvLongNamesUiTest {
         org.viptv.engine.wire.LiveProgram("p", longProgramme, start_millis = origin - 20 * 60_000L, end_millis = origin + 100 * 60_000L),
         org.viptv.engine.wire.LiveProgram("n", "Match of the Day Extended Highlights and Analysis Special", start_millis = origin + 100 * 60_000L, end_millis = origin + 160 * 60_000L))
 
+    @Composable private fun LiveCanvas(content: @Composable () -> Unit) {
+        val outer = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(outer.density * S, outer.fontScale), LocalLiveGuideType provides LiveGuideType.Tv, content = content)
+    }
+
     private val surfaces: List<Case> = listOf(
         Case("guide-channel", focus = false) {
-            CompositionLocalProvider(LocalLiveGuideType provides LiveGuideType.Tv) {
+            LiveCanvas {
                 LiveGuideChannelCell(guideChannel(longChannel), LiveGuideMark.Lit, Modifier.padding(96.dp), onClick = {})
             }
         },
         Case("guide-programme", focus = false) {
-            CompositionLocalProvider(LocalLiveGuideType provides LiveGuideType.Tv) {
+            LiveCanvas {
                 LiveGuideProgrammeBlock(LiveProgram("p", longProgramme, 0, 60), LiveGuideMark.Lit, onNow = true,
                     Modifier.padding(96.dp).width(420.dp).height(LiveGuideRowHeight), onClick = {})
             }
         },
         Case("live-preview", focus = false) {
-            CompositionLocalProvider(LocalLiveGuideType provides LiveGuideType.Tv) {
+            LiveCanvas {
                 Box(Modifier.padding(96.dp).width(900.dp)) {
                     LivePreview(guideChannel(longChannel), LiveProgram("p", longProgramme, 0, 600), 30, phone = false, watch = {}, favourite = null)
                 }
@@ -117,53 +123,53 @@ class TvLongNamesUiTest {
         },
         Case("channel-banner", focus = false) {
             TvChannelBanner(surf(145, longChannel), surf(802, "TSN+ 7 · 2026 Global Lacrosse Games: Canada vs USA"),
-                bannerProgrammes, nowMillis, 1f, Modifier.align(Alignment.BottomCenter))
+                bannerProgrammes, nowMillis, S, Modifier.align(Alignment.BottomCenter))
         },
         Case("calendar-row", focus = true) { requester ->
-            Box(Modifier.padding(96.dp).width(1100.dp)) {
+            Box(Modifier.padding(48.dp).width(550.dp)) {
                 TvCalendarRow(CalendarEntry("c", "Mon", "9:00 PM", card("s", longTitle, type = "series"), subtitle = "S2 E4 · $longEpisode"),
-                    1f, selected = false, first = requester, up = null, right = remember { FocusRequester() }, focus = {}, open = {}, nowMillis = nowMillis)
+                    S, selected = false, first = requester, up = null, right = remember { FocusRequester() }, focus = {}, open = {}, nowMillis = nowMillis)
             }
         },
         Case("search-card", focus = true) { requester ->
-            Box(Modifier.padding(96.dp)) {
-                MediaCard(card("m", longTitle, subtitle = "2026 · A subtitle long enough to need the marquee too"), 212, portrait = true, showLabels = true, labelScale = 1.7f, open = {},
+            Box(Modifier.padding(48.dp)) {
+                MediaCard(card("m", longTitle, subtitle = "2026 · A subtitle long enough to need the marquee too"), (212 * S).toInt(), portrait = true, showLabels = true, labelScale = S * 1.7f, open = {},
                     modifier = Modifier.focusRequester(requester))
             }
         },
         Case("search-channel", focus = true) { requester ->
-            Box(Modifier.padding(96.dp).focusRequester(requester)) {
-                TvSearchChannel(card("ch", longChannel, subtitle = longProgramme, type = "channel"), 1f, open = {})
+            Box(Modifier.padding(48.dp).focusRequester(requester)) {
+                TvSearchChannel(card("ch", longChannel, subtitle = longProgramme, type = "channel"), S, open = {})
             }
         },
         Case("player-controls", focus = true) { requester ->
             val state = remember { TvPlayerState(null, emptyList(), TvPlayerScene.Controls, card("t", longTitle, subtitle = "S2 E4 · $longEpisode", type = "series")) }
             TvPlayerControls(state, card("t", longTitle, subtitle = "S2 E4 · $longEpisode", type = "series"),
-                TvPlaybackExtras(sourceQuality = "2160p Dolby Vision HDR10+ Atmos Remux", endTime = "11:42 PM", nextEpisode = card("e5", longEpisode, type = "series")), 1f,
+                TvPlaybackExtras(sourceQuality = "2160p Dolby Vision HDR10+ Atmos Remux", endTime = "11:42 PM", nextEpisode = card("e5", longEpisode, type = "series")), S,
                 remember { FocusRequester() }, remember { FocusRequester() }, requester, paused = false, toggle = {}, previewCommand = null,
                 chooseSources = {}, playEpisode = {})
         },
         Case("player-startup", focus = false) {
             StartupProgressScreen(StartupProgress(StartupStage.entries.first(), .4f, "Finding the best source for $longTitle"), card("t", longTitle),
-                artWidth = 640.dp, artMaxHeight = 420.dp, titleSize = 44.sp, statusSize = 30.sp, statusGap = 56.dp, backdrop = true, cancelHint = true)
+                artWidth = 640.dp * S, artMaxHeight = 420.dp * S, titleSize = (44 * S).sp, statusSize = (30 * S).sp, statusGap = 56.dp * S, backdrop = true, cancelHint = true)
         },
         Case("player-buffer", focus = false) {
-            TvPlayerBuffer(card("t", longTitle), TvPlaybackExtras(sourceLabel = longSource, sourceQuality = "2160p"), 1f)
+            TvPlayerBuffer(card("t", longTitle), TvPlaybackExtras(sourceLabel = longSource, sourceQuality = "2160p"), S)
         },
         Case("episode-card", focus = true) { requester ->
-            Box(Modifier.padding(96.dp)) {
-                TvEpisodeCard(card("e", longEpisode, type = "series"), 1f, {}, {}, requester, remember { FocusRequester() })
+            Box(Modifier.padding(48.dp)) {
+                TvEpisodeCard(card("e", longEpisode, type = "series"), S, {}, {}, requester, remember { FocusRequester() })
             }
         },
         Case("source-row", focus = true) { requester ->
-            Box(Modifier.padding(96.dp).width(1400.dp)) {
+            Box(Modifier.padding(48.dp).width(700.dp)) {
                 TvSourceRow(SourceCandidate("s1", "addon:1", longSource, detail = "[Torrentio] 4K", quality_height = 2160,
-                    presentation = SourcePresentation(provider_name = longSource, source_id = "Torrentio")), TvSourceInfo("2160p"), 1f, requester, true, {})
+                    presentation = SourcePresentation(provider_name = longSource, source_id = "Torrentio")), TvSourceInfo("2160p"), S, requester, true, {})
             }
         },
     )
 
-    private fun scene(surface: Case, reduced: Boolean): ImageComposeScene = ImageComposeScene(1920, 1080, Density(1f)) {
+    private fun scene(surface: Case, reduced: Boolean): ImageComposeScene = ImageComposeScene(1920, 1080, Density(2f)) {
         ViptvTheme(television = true) {
             CompositionLocalProvider(LocalReducedMotion provides reduced) {
                 Surface(Modifier.fillMaxSize(), color = Palette.background) {
@@ -237,6 +243,7 @@ class TvLongNamesUiTest {
     }
 
     private companion object {
+        const val S = .5f
         const val FRAME = 16_666_667L
         const val MARQUEE_EARLY = 3_000_000_000L
         const val MARQUEE_LATE = 4_500_000_000L
