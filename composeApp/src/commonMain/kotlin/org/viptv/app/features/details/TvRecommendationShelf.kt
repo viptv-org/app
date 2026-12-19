@@ -12,6 +12,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.features.home.TvCatalogCard
@@ -19,24 +20,23 @@ import org.viptv.engine.wire.Card
 
 @Composable
 internal fun TvRecommendationShelf(parent: Card, cards: List<Card>, scale: Float, open: (Card) -> Unit, focused: () -> Unit,
-    up: () -> Unit = {}, first: FocusRequester? = null) {
+    up: () -> Unit = {}, first: FocusRequester? = null, pinned: Boolean = false, pinnedHeight: Dp = 0.dp) {
     val visible = cards.distinctBy { Triple(it.provider_id, it.identity.kind, it.identity.id) }
     val rows = rememberDetailListState(parent)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().heightIn(min = if (pinned) pinnedHeight else 0.dp)) {
+        if (pinned) TvDetailSectionHeader(parent.title, scale)
+        Column(Modifier.padding(top = 20.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+            Text(RELATED_HEADING, Modifier.padding(start = 96.dp * scale), fontSize = (30 * scale).sp,
+                lineHeight = (36 * scale).sp, letterSpacing = (-0.3f * scale).sp, fontWeight = FontWeight.SemiBold)
 
-    Column(Modifier.padding(top = 20.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-        Text(RELATED_HEADING, Modifier.padding(start = 96.dp * scale), fontSize = (30 * scale).sp,
-            lineHeight = (36 * scale).sp, letterSpacing = (-0.3f * scale).sp, fontWeight = FontWeight.SemiBold)
-
-        LazyRow(state = rows, modifier = Modifier.focusRestorer().focusGroup().onPreviewKeyEvent {
-            if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) { up(); true } else false
-        }, contentPadding = PaddingValues(start = 96.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-            itemsIndexed(visible, key = { _, card -> card.provider_id + ":" + card.identity.kind + ":" + card.identity.id }) { index, card ->
-                TvCatalogCard(card, scale, portrait = true, if (index == 0 && first != null) Modifier.focusRequester(first) else Modifier,
-                    focused = { focused() }, open = open)
+            LazyRow(state = rows, modifier = Modifier.focusRestorer().focusGroup().onPreviewKeyEvent {
+                if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) { up(); true } else false
+            }, contentPadding = PaddingValues(start = 96.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+                itemsIndexed(visible, key = { _, card -> card.provider_id + ":" + card.identity.kind + ":" + card.identity.id }) { index, card ->
+                    TvCatalogCard(card, scale, portrait = true, if (index == 0 && first != null) Modifier.focusRequester(first) else Modifier,
+                        focused = { focused() }, open = open)
+                }
             }
         }
-
-    }
     }
 }
