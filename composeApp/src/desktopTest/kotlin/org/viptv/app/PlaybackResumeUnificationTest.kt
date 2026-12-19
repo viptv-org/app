@@ -359,7 +359,7 @@ class PlaybackResumeUnificationTest {
             )
 
             controller.playDownload(id)
-            withTimeout(5_000) { controller.state.first { it.playback != null } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             controller.observePlayback(PlayerFact.Progress(position, duration))
             controller.closePlayer()
             controller.progressJob?.join()
@@ -387,14 +387,14 @@ class PlaybackResumeUnificationTest {
             assertHeroInAllLayouts(updatedDetail, updatedContinuing, "Resume S1 E1", ep1.identity, expectRestart = true)
 
             controller.playDownload(id)
-            val onlineDownload = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val onlineDownload = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(position, onlineDownload.playback!!.positionMillis)
             controller.closePlayer()
             controller.progressJob?.join()
 
             network.value = DownloadNetwork.None
             controller.playDownload(id)
-            val offlineDownload = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val offlineDownload = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(position, offlineDownload.playback!!.positionMillis)
             controller.closePlayer()
             controller.progressJob?.join()
@@ -407,7 +407,7 @@ class PlaybackResumeUnificationTest {
                 sources = listOf(source),
             )
             controller.playSource(source)
-            val onlineStream = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val onlineStream = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(position, onlineStream.playback!!.positionMillis)
         }
     }
@@ -434,7 +434,7 @@ class PlaybackResumeUnificationTest {
             )
 
             controller.playDownload(id)
-            withTimeout(5_000) { controller.state.first { it.playback != null } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             controller.observePlayback(PlayerFact.Progress(atThreshold, duration))
             controller.closePlayer()
             controller.progressJob?.join()
@@ -462,7 +462,7 @@ class PlaybackResumeUnificationTest {
 
             network.value = DownloadNetwork.None
             controller.playDownload(id)
-            val replay = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val replay = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(0L, replay.playback!!.positionMillis)
         }
     }
@@ -493,7 +493,7 @@ class PlaybackResumeUnificationTest {
         ) { controller, _, _, _, _, _ ->
             controller.mutable.value = ApplicationState(screen = Screen.Downloads, selectedProfile = "12")
             controller.playDownload(downloadId("12", episode(1, 1)))
-            val playing = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(0L, playing.playback!!.positionMillis)
         }
     }
@@ -565,7 +565,7 @@ class PlaybackResumeUnificationTest {
             val id = downloadId("12", ep1)
             controller.mutable.value = ApplicationState(screen = Screen.Downloads, selectedProfile = "12")
             controller.playDownload(id)
-            val firstOpen = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val firstOpen = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(0L, firstOpen.playback!!.positionMillis)
 
             controller.observePlayback(PlayerFact.Progress(60_000L, duration))
@@ -577,7 +577,7 @@ class PlaybackResumeUnificationTest {
             assertEquals(60_000L, record.positionMillis)
 
             controller.playDownload(id)
-            val resumed = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val resumed = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(60_000L, resumed.playback!!.positionMillis)
         }
     }

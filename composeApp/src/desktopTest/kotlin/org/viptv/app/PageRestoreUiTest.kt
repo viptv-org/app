@@ -408,7 +408,7 @@ class PageRestoreUiTest {
             ?.let { Regex("Show \\d+").find(it)?.value }
 
     private fun focusOn(scene: ImageComposeScene, title: String) {
-        val deadline = System.nanoTime() + 5_000_000_000L
+        val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
         while (!nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && label(it).contains(title) }) {
             check(System.nanoTime() < deadline) {
                 "focus never reached $title; it is ${nodes(scene).filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.map(::label)}"

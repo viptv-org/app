@@ -71,7 +71,7 @@ class RemoteSessionConcurrencyTest {
             store.saving = CompletableDeferred(); store.release = CompletableDeferred()
             expired = true
             val cancelled = launch { remote.bootstrap() }
-            withTimeout(2_000) { store.saving!!.await() }
+            withTimeout(WAIT_TIMEOUT) { store.saving!!.await() }
             cancelled.cancel()
             store.release!!.complete(Unit)
             cancelled.join()
@@ -99,7 +99,7 @@ class RemoteSessionConcurrencyTest {
             old.login("old", "password")
             store.saving = CompletableDeferred(); store.release = CompletableDeferred(); expired = true
             val refreshing = launch { old.bootstrap() }
-            withTimeout(2_000) { store.saving!!.await() }
+            withTimeout(WAIT_TIMEOUT) { store.saving!!.await() }
             old.close()
             val signingIn = async { replacement.login("new", "password") }
             yield()
@@ -132,10 +132,10 @@ class RemoteSessionConcurrencyTest {
             controller.mutable.value = ApplicationState(screen = Screen.Profiles)
             controller.signOut()
             val signingOut = requireNotNull(controller.job)
-            withTimeout(2_000) { started.await() }
+            withTimeout(WAIT_TIMEOUT) { started.await() }
             signingOut.cancel()
             release.complete(Unit)
-            withTimeout(2_000) { signingOut.join() }
+            withTimeout(WAIT_TIMEOUT) { signingOut.join() }
             assertNull(controller.connection)
             assertNull(store.saved)
             assertEquals(ApplicationState(), controller.state.value)
@@ -165,7 +165,7 @@ class RemoteSessionConcurrencyTest {
             store.saving = CompletableDeferred(); store.release = CompletableDeferred(); expired = true
             controller.connection = remote
             val hydration = launch { remote.bootstrap() }
-            withTimeout(2_000) { store.saving!!.await() }
+            withTimeout(WAIT_TIMEOUT) { store.saving!!.await() }
             controller.useLocal("fixture.sqlite")
             yield()
             assertFalse(localOpened)

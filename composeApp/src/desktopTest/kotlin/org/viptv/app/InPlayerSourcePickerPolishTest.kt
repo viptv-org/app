@@ -81,7 +81,7 @@ class InPlayerSourcePickerPolishTest {
         }
 
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 8_000_000_000L
+            val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
             while (!condition()) {
                 check(System.nanoTime() < deadline) { "${surface.name}: timed out waiting for $what; focused=${focusedLabel()}" }
                 frames(2)

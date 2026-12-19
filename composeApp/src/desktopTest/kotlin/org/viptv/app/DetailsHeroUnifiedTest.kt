@@ -453,7 +453,7 @@ class DetailsHeroUnifiedTest {
                 assertTrue(PENDING_PLAYBACK_LABEL in descriptions, "$mode: Play button shows pending spinner: $descriptions")
 
                 detailGate.complete(Unit)
-                withTimeout(5_000) { controller.state.first { !it.detailShell && it.detail?.episodes?.isNotEmpty() == true } }
+                withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.detailShell && it.detail?.episodes?.isNotEmpty() == true } }
                 assertFalse(controller.state.value.detailShell, "$mode: full detail replaces the shell once loaded")
                 sourceGate.complete(Unit)
             } finally {

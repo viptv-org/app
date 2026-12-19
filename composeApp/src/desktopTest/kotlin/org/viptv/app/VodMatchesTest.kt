@@ -39,14 +39,14 @@ class VodMatchesTest {
         """{"items":[{"id":1,"name":"Home Xtream","enabled":true},{"id":3,"name":"Second host","enabled":true}],"next_cursor":null}"""
 
     private suspend fun await(what: String, predicate: () -> Boolean) {
-        withTimeout(5_000) {
+        withTimeout(WAIT_TIMEOUT) {
             while (!predicate()) delay(10)
         }
         check(predicate()) { "timed out waiting for $what" }
     }
 
     private suspend fun ApplicationController.awaitState(what: String, predicate: (ApplicationState) -> Boolean): ApplicationState =
-        withTimeout(5_000) { state.first(predicate) }.also { check(predicate(it)) { "unexpected state after $what" } }
+        withTimeout(WAIT_TIMEOUT) { state.first(predicate) }.also { check(predicate(it)) { "unexpected state after $what" } }
 
     @Test fun providerTypeAndSearchChangesSendTheFilteredRequest() = runBlocking<Unit> {
         val requests = EngineRequests<Url>()

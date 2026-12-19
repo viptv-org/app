@@ -58,9 +58,9 @@ class NextEpisodeControllerTest {
         val controller = ApplicationController(this, store); controller.connection = remote
         controller.prepare(input(), episode(24))
         try {
-            controller.loadNextEpisode(); val oldJob = controller.nextEpisodeJob!!; withTimeout(2_000) { started.await() }
+            controller.loadNextEpisode(); val oldJob = controller.nextEpisodeJob!!; withTimeout(WAIT_TIMEOUT) { started.await() }
             val replacement = input("replacement", "other"); controller.prepare(replacement, episode(2), "other")
-            controller.loadNextEpisode(); withTimeout(2_000) { controller.nextEpisodeJob!!.join() }
+            controller.loadNextEpisode(); withTimeout(WAIT_TIMEOUT) { controller.nextEpisodeJob!!.join() }
             release.complete(Unit); oldJob.join()
             assertEquals("episode-3", controller.state.value.nextEpisode?.identity?.id)
             assertSame(replacement, controller.state.value.playback); assertEquals("other", controller.state.value.selectedProfile)
@@ -104,7 +104,7 @@ class NextEpisodeControllerTest {
         }
         val controller = fixture.controller(); controller.local = local; controller.prepare(input(), episode(24))
         try {
-            controller.loadNextEpisode(); withTimeout(5_000) { controller.nextEpisodeJob!!.join() }
+            controller.loadNextEpisode(); withTimeout(WAIT_TIMEOUT) { controller.nextEpisodeJob!!.join() }
             assertEquals(1, pages); assertEquals("episode-25", controller.state.value.nextEpisode?.identity?.id)
             assertNull(controller.state.value.error)
         } finally { fixture.close(controller) }
@@ -117,8 +117,8 @@ class NextEpisodeControllerTest {
         val lane = CoroutineScope(coroutineContext + SupervisorJob())
         val controller = ApplicationController(lane, store); controller.connection = remote; controller.prepare(input(), episode(24))
         try {
-            controller.loadNextEpisode(); val pending = controller.nextEpisodeJob!!; withTimeout(2_000) { started.await() }
-            controller.closePlayer(); withTimeout(2_000) { pending.join() }
+            controller.loadNextEpisode(); val pending = controller.nextEpisodeJob!!; withTimeout(WAIT_TIMEOUT) { started.await() }
+            controller.closePlayer(); withTimeout(WAIT_TIMEOUT) { pending.join() }
             assertNull(controller.state.value.nextEpisode); assertFalse(controller.state.value.nextEpisodeLoading)
             assertEquals(Screen.Details, controller.state.value.screen)
         } finally { controller.cancelNextEpisode(); lane.cancel(); remote.close() }

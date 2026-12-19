@@ -275,7 +275,7 @@ class HomeRecoveryUiTest {
         scene.render((start + it) * 16_666_667L).close(); delay(4)
     }
     private suspend fun awaitState(scene: ImageComposeScene, description: String, start: Int, condition: () -> Boolean): Int {
-        val deadline = System.nanoTime() + 2_000_000_000L
+        val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
         var frame = start
         do {
             check(EventQueue.isDispatchThread())

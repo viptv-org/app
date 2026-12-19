@@ -25,12 +25,12 @@ class StartupCancellationTest {
         val controller = ApplicationController(scope, store, remoteFactory = { _, _ -> created++; error("Canceled restore opened transport") })
         try {
             controller.restore(); val restoring = requireNotNull(controller.job)
-            withTimeout(2000) { reading.await() }
+            withTimeout(WAIT_TIMEOUT) { reading.await() }
             controller.disconnect()
             assertEquals(Screen.Connect, controller.state.value.screen)
             assertFalse(controller.state.value.starting)
             release.complete(Unit)
-            withTimeout(2000) { restoring.join() }
+            withTimeout(WAIT_TIMEOUT) { restoring.join() }
             assertEquals(0, created)
             assertNull(controller.state.value.home)
             assertTrue(controller.state.value.profiles.isEmpty())
@@ -60,12 +60,12 @@ class StartupCancellationTest {
         val controller = ApplicationController(scope, store, remoteFactory = { _, _ -> remote })
         try {
             controller.restore(); val restoring = requireNotNull(controller.job)
-            withTimeout(2000) { saving.await() }
+            withTimeout(WAIT_TIMEOUT) { saving.await() }
             controller.disconnect()
             assertEquals(Screen.Connect, controller.state.value.screen)
             assertFalse(controller.state.value.starting)
             release.complete(Unit)
-            withTimeout(2000) { restoring.join(); remote.retire() }
+            withTimeout(WAIT_TIMEOUT) { restoring.join(); remote.retire() }
             assertEquals("fixture-r2", saved.refreshToken)
             assertEquals(1, refreshes)
             assertEquals(0, bootstraps)

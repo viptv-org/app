@@ -115,7 +115,7 @@ class OfflineSignOutTest {
         assertNull(store.saved)
         assertEquals(1, store.clears)
         assertFailsWith<CancellationException> { remote.bootstrap() }
-        withTimeout(2_000) { client.coroutineContext.job.join() }
+        withTimeout(WAIT_TIMEOUT) { client.coroutineContext.job.join() }
         assertFalse(client.isActive)
     }
 
@@ -168,7 +168,7 @@ class OfflineSignOutTest {
             assertNull(controller.connection)
             assertEquals(listOf("POST /api/auth/logout"), paths)
             assertFailsWith<CancellationException> { remote.bootstrap() }
-            withTimeout(2_000) { client.coroutineContext.job.join() }
+            withTimeout(WAIT_TIMEOUT) { client.coroutineContext.job.join() }
             assertFalse(client.isActive)
         } finally { controller.disconnect() }
     }
@@ -211,7 +211,7 @@ class OfflineSignOutTest {
 
             val started = System.nanoTime()
             hangingRefresh.controller.signOut()
-            withTimeout(2_000) { requireNotNull(hangingRefresh.controller.job).join() }
+            withTimeout(WAIT_TIMEOUT) { requireNotNull(hangingRefresh.controller.job).join() }
             val elapsedMillis = (System.nanoTime() - started) / 1_000_000
 
             assertTrue(elapsedMillis < 2_000, "sign-out hung for ${elapsedMillis}ms")
@@ -226,7 +226,7 @@ class OfflineSignOutTest {
 
             val started = System.nanoTime()
             hangingLogout.controller.signOut()
-            withTimeout(2_000) { requireNotNull(hangingLogout.controller.job).join() }
+            withTimeout(WAIT_TIMEOUT) { requireNotNull(hangingLogout.controller.job).join() }
             val elapsedMillis = (System.nanoTime() - started) / 1_000_000
 
             assertTrue(elapsedMillis < 2_000, "sign-out hung for ${elapsedMillis}ms")
@@ -346,7 +346,7 @@ class OfflineSignOutTest {
             }) { configureTransport() }
             val remote = RemoteConnection("https://watch.example", store, client, browserMode = true)
             try {
-                withTimeout(2_000) { remote.signOut(timeoutMillis = 150L) }
+                withTimeout(WAIT_TIMEOUT) { remote.signOut(timeoutMillis = 150L) }
                 assertNull(store.saved)
                 assertEquals(1, store.clears)
             } finally { remote.close() }

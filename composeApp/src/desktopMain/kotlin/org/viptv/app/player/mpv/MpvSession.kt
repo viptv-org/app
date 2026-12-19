@@ -36,7 +36,7 @@ internal class MpvSession(input: PlaybackInput) {
     private val closing = AtomicBoolean(false)
     private var loaded = false
     @Volatile private var error: Int? = null
-    val state = MutableStateFlow(MpvState())
+    val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f)))
     @Volatile var presentationAllowed = false
     val closed = CompletableDeferred<Unit>()
     val rendererReady = CompletableDeferred<Unit>()
@@ -61,6 +61,7 @@ internal class MpvSession(input: PlaybackInput) {
             option("config", "no"); option("terminal", "no"); option("input-default-bindings", "no")
             option("load-scripts", "no"); option("osc", "no"); option("ytdl", "no")
             option("vo", "libmpv"); option("pause", "yes"); option("keep-open", "yes")
+            option("volume", (input.initialVolume.coerceIn(0f, 1f) * 100f).toString())
             option("hwdec", "auto-safe"); option("network-timeout", "30")
             option("cache", "yes"); option("cache-pause-initial", "no")
             option("demuxer-max-bytes", (64L shl 20).toString()); option("demuxer-max-back-bytes", (16L shl 20).toString())

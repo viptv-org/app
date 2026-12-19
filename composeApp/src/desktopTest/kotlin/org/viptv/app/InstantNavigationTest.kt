@@ -95,11 +95,11 @@ class InstantNavigationTest {
         }
         try {
             controller.navigate(Screen.Movies)
-            assertTrue(withTimeout(2_000) { discovery.receive() }.contains("type=movie"))
+            assertTrue(withTimeout(WAIT_TIMEOUT) { discovery.receive() }.contains("type=movie"))
             controller.navigate(Screen.Series)
             assertEquals(Screen.Series, controller.state.value.screen)
             assertTrue(controller.state.value.browseCards.isEmpty())
-            assertTrue(withTimeout(2_000) { discovery.receive() }.contains("type=series"),
+            assertTrue(withTimeout(WAIT_TIMEOUT) { discovery.receive() }.contains("type=series"),
                 "the Series request starts although the Movies request never answered")
         } finally { owned.cancel() }
     }
@@ -117,7 +117,7 @@ class InstantNavigationTest {
             assertEquals(other, now.profileToOpen)
             assertTrue(now.busy)
 
-            withTimeout(5_000) { controller.job!!.join() }
+            withTimeout(WAIT_TIMEOUT) { controller.job!!.join() }
             val after = controller.state.value
             assertEquals(Screen.Profiles, after.screen, "a rejected switch returns to the profile picker")
             assertEquals(PreviewData.home, after.home)

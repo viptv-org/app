@@ -494,6 +494,16 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
     startupFailures = 0
     startSnapshot(value)
     val switchesProfile = value.selected != null && value.selected != mutable.value.selectedProfile
+    val summary = if (local == null) connection?.v4DiscoverySummary else null
+    val summaryTypes = summary?.mediaTypes?.takeIf { it.isNotEmpty() }
+    val summaryGenres = if (summary != null && value.selected != null && value.home != null && summary.homeGenres.isNotEmpty()) {
+        HomeGenres(
+            profile = value.selected,
+            home = value.home.scope,
+            homeRevision = value.home.revision,
+            choices = summary.homeGenres.map { g -> GenreChoice(label = g, query = BrowseQuery(type = "movie", genre = g)) },
+        )
+    } else null
     mutable.value = ApplicationState(screen = screen ?: if (value.selected == null) Screen.Profiles else Screen.Home, busy = busy,
         profiles = value.profiles, profileManagement = value.profileManagement, selectedProfile = value.selected, home = value.home,
         localMode = local != null, sessionNotice = connection?.persistenceWarning,
@@ -501,10 +511,31 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         manageIntegrations = connection?.integrationManagementEnabled, manageOwnAccount = connection?.ownAccountManagementReported,
         accountRole = connection?.accountRole ?: "member",
         plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
+        discoveryMediaTypes = summaryTypes, homeGenres = summaryGenres,
         profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
-    if (switchesProfile) value.selected?.let { startBrowsingConfiguration(it) }
+    if (switchesProfile && summaryTypes == null) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
     adoptSnapshot(value)
+    // Lazily load below-the-fold home rows after first paint when booted via API v4.
+    val remote = connection
+    val profileId = value.selected
+    val nextOffset = remote?.v4NextRowOffset
+    if (local == null && remote != null && remote.v4Supported && profileId != null && nextOffset != null) {
+        scope.launch {
+            try {
+                val more = remote.homeRowsV4(profileId, nextOffset)
+                if (connection !== remote || mutable.value.selectedProfile != profileId) return@launch
+                updateState { state ->
+                    val currentHome = state.home ?: return@updateState state
+                    val existing = currentHome.rows.mapTo(mutableSetOf()) { it.id }
+                    val appended = more.rows.filterNot { it.id in existing }
+                    if (appended.isEmpty()) state
+                    else state.copy(home = currentHome.copy(rows = currentHome.rows + appended, complete = more.complete))
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) { }
+        }
+    }
     refreshCastSender()
 }
 

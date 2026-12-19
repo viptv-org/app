@@ -29,6 +29,7 @@ class Freshness(internal val time: TimeSource = TimeSource.Monotonic, private va
         revisions?.let(::adopt)
     }
     fun adopt(revisions: Revisions) { baseline = revisions }
+    fun knownRevisions(): Revisions? = baseline
 
     fun reset() {
         supported = true; requested = null; finished = null; builtAt = null; baseline = null

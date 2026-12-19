@@ -179,14 +179,14 @@ class TotpSignInTest {
         try {
             val asked = CompletableDeferred<Unit>()
             controller.signIn("member", "password", onCode = { asked.complete(Unit) }) { fail("expected the code step, got $it") }
-            withTimeout(5_000) { asked.await() }
+            withTimeout(WAIT_TIMEOUT) { asked.await() }
             assertEquals("member", controller.pendingCodeUsername)
             assertNull(controller.username)
 
             awaitState(what = "the controller to go idle") { !controller.isBusy() }
             val wrong = CompletableDeferred<SignInCodeFailure?>()
             controller.verifyCode("000000") { wrong.complete(it) }
-            assertEquals(CODE_INCORRECT, withTimeout(5_000) { wrong.await() }?.message)
+            assertEquals(CODE_INCORRECT, withTimeout(WAIT_TIMEOUT) { wrong.await() }?.message)
             assertEquals("member", controller.pendingCodeUsername)
             assertEquals(1, server.codeBodies.size, "a wrong code is sent once, never retried after a refresh")
 
@@ -194,7 +194,7 @@ class TotpSignInTest {
             awaitState(what = "the controller to go idle") { !controller.isBusy() }
             val right = CompletableDeferred<SignInCodeFailure?>()
             controller.verifyCode("123456") { right.complete(it) }
-            assertNull(withTimeout(5_000) { right.await() })
+            assertNull(withTimeout(WAIT_TIMEOUT) { right.await() })
             assertEquals("member", controller.username)
             assertNull(controller.pendingCodeUsername)
         } finally { controller.reset(); scope.cancel() }

@@ -91,7 +91,7 @@ class DetailsInstantShellTest {
             assertEquals(1, reads, "one meta read per open")
 
             gate.complete(Unit)
-            withTimeout(5000) { controller.state.first { !it.busy } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
             val loaded = controller.state.value
             assertFalse(loaded.detailShell)
             assertEquals(1, loaded.detail?.episodes?.size)

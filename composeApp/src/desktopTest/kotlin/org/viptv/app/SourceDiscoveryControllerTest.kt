@@ -118,7 +118,7 @@ class SourceDiscoveryControllerTest {
             controller.chooseSource(title)
             pending.await()
             assertEquals(first, controller.state.value.sourceTitle)
-            withTimeout(5000) { controller.state.first { it.sources.isNotEmpty() } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.sources.isNotEmpty() } }
             assertEquals(listOf("early"), controller.state.value.sources.map { it.id })
             assertTrue(controller.state.value.findingSources)
             assertEquals(Screen.Sources, controller.state.value.screen)
@@ -226,7 +226,7 @@ class SourceDiscoveryControllerTest {
             sourceIntegrations = SourceIntegrationSnapshot(connections = listOf(addon("vsources:3", "VIPTV Sources"))))
         try {
             controller.chooseSource(title.copy(identity = title.identity.copy(kind = "movie")))
-            withTimeout(5000) { controller.state.first { it.sources.isNotEmpty() } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.sources.isNotEmpty() } }
             assertEquals(listOf("addon:1"), controller.state.value.sourceProducers.map { it.providerId }, "a producer is observed as soon as it answers")
             assertEquals(listOf("Torrentio"), controller.state.value.sourceProducers.map { it.label }, "installed add-ons use their configured name")
             assertTrue(controller.state.value.findingSources)

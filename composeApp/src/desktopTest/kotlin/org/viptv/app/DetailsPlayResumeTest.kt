@@ -112,7 +112,7 @@ class DetailsPlayResumeTest {
         metadata = CardMetadata(year = 2025, runtime_minutes = 100),
     )
 
-    private suspend fun settle(controller: ApplicationController) = withTimeout(5_000) {
+    private suspend fun settle(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) {
         while (true) {
             controller.sourceDetailJob?.join()
             val job = controller.job ?: break
@@ -121,7 +121,7 @@ class DetailsPlayResumeTest {
         }
     }
 
-    private suspend fun settleQuiet(controller: ApplicationController) = withTimeout(5_000) {
+    private suspend fun settleQuiet(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) {
         while (true) {
             controller.progressJob?.join()
             val quiet = controller.quietJob ?: return@withTimeout

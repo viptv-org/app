@@ -112,6 +112,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         override fun onVolumeChanged(volume: Float) = properties()
     }
     init {
+        player.volume = input.initialVolume.coerceIn(0f, 1f)
         libass?.attach(player)
         input.offsets.supports(audio = true, subtitles = true)
         if (systemControls) AndroidMediaSessions.publish(application, mediaSession.session)

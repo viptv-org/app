@@ -49,7 +49,7 @@ class BestMatchFallbackTest {
             preferences = PreferencesSnapshot(preferences = preferences))
         try {
             controller.playTitle(movie)
-            withTimeout(5000) { controller.state.first { it.playback != null } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             check(controller, fake)
         } finally {
             fixture.close(controller)
@@ -58,7 +58,7 @@ class BestMatchFallbackTest {
     }
 
     private suspend fun awaitPlayback(controller: ApplicationController, id: String) =
-        withTimeout(5000) { controller.state.first { it.playingSource?.id == id && it.playback?.id == id } }
+        withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playingSource?.id == id && it.playback?.id == id } }
 
     @Test fun anAdmissionFailureBeforeThePlayerOpensFallsBackWithinTheAttemptLimit() = runTest {
         val fixture = LocalSetupFixture()
@@ -78,7 +78,7 @@ class BestMatchFallbackTest {
             sourceTitle = movie, sources = rows, preferences = PreferencesSnapshot())
         try {
             controller.startBestMatch(RankedSources(rows, interimSourceGroups(rows)), rows.first())
-            withTimeout(5_000) { controller.state.first { it.playback?.id == "b" } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback?.id == "b" } }
             assertEquals(listOf("a", "b"), opened)
             assertEquals(2, controller.state.value.bestMatch?.attempts)
         } finally { fixture.close(controller); scope.cancel() }
@@ -100,7 +100,7 @@ class BestMatchFallbackTest {
             sourceTitle = movie, sources = rows, preferences = PreferencesSnapshot())
         try {
             controller.startBestMatch(RankedSources(rows, interimSourceGroups(rows)), rows.first(), startOver = true)
-            val fallback = withTimeout(5_000) { controller.state.first { it.playback?.id == "b" } }
+            val fallback = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback?.id == "b" } }
             assertTrue(fallback.playback!!.startChosen, "the fallback keeps the start-over its Best match was opened with")
         } finally { fixture.close(controller); scope.cancel() }
     }
@@ -153,7 +153,7 @@ class BestMatchFallbackTest {
             controller.observePlayback(PlayerFact.Failed)
             awaitPlayback(controller, "c")
             controller.observePlayback(PlayerFact.Failed)
-            withTimeout(5000) { controller.state.first { it.screen == Screen.Sources } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.screen == Screen.Sources } }
             val state = controller.state.value
             assertNull(state.playback)
             assertNull(state.error)
@@ -206,7 +206,7 @@ class BestMatchFallbackTest {
 
     @Test fun noFirstFrameWithinTheStartupDeadlineFailsTheStart() =
         fallback(listOf(row("a"), row("b")), startDeadlineMillis = 120) { controller, fake ->
-            withTimeout(5000) { controller.state.first { it.fallbackNotice != null } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.fallbackNotice != null } }
             assertEquals("This source did not start. Trying the next best source…", controller.state.value.fallbackNotice?.message)
             awaitPlayback(controller, "b")
             assertEquals(listOf("a", "b"), fake.opened)
@@ -284,10 +284,10 @@ class BestMatchFallbackTest {
             preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
         try {
             controller.playTitle(movie)
-            withTimeout(5000) { controller.state.first { it.playback?.id == "a" } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback?.id == "a" } }
             controller.observePlayback(PlayerFact.Progress(123_456, 800_000))
             controller.playNextSource()
-            val switched = withTimeout(5000) { controller.state.first { it.playback?.id == "b" } }
+            val switched = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback?.id == "b" } }
             assertEquals(listOf("open:a", "save:123456", "open:b"), events)
             assertEquals(123_456L, switched.playback!!.positionMillis, "The next source resumes from the live position")
         } finally {

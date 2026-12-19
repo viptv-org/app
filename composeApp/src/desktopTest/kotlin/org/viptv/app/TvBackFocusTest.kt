@@ -231,7 +231,7 @@ class TvBackFocusTest {
         fun focusedTitle(): String? = Regex("Title \\d+").find(focusedText())?.value
 
         private fun awaitFrames(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 5_000_000_000L
+            val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
             while (!condition()) {
                 check(System.nanoTime() < deadline) { "$what never happened; focus is on '${focusedText()}'" }
                 frames(2); Thread.sleep(10)

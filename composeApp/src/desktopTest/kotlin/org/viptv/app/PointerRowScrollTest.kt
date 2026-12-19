@@ -47,7 +47,7 @@ class PointerRowScrollTest {
             }
             var last = position()
             var still = 0
-            val deadline = System.nanoTime() + 5_000_000_000L
+            val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
             while (still < 30 && System.nanoTime() < deadline) {
                 frames(1)
                 val now = position()

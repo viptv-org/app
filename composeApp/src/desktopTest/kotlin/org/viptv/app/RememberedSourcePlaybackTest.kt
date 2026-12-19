@@ -57,7 +57,7 @@ class RememberedSourcePlaybackTest {
         fun close() = fixture.close(controller)
     }
 
-    private suspend fun settle(controller: ApplicationController) = withTimeout(5_000) {
+    private suspend fun settle(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) {
         while (true) {
             controller.sourceDetailJob?.join()
             val job = controller.job ?: return@withTimeout

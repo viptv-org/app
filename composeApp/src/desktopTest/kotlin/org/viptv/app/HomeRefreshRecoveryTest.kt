@@ -26,7 +26,7 @@ class HomeRefreshRecoveryTest {
         controller.local = local
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "default", home = cached, localMode = true)
         try {
-            controller.refresh(); withTimeout(2000) { entered.await() }
+            controller.refresh(); withTimeout(WAIT_TIMEOUT) { entered.await() }
             assertTrue(controller.state.value.busy)
             assertEquals(cached, controller.state.value.home, "Prepared plans must not discard the last usable shelves")
             release.complete(Unit); controller.job?.join()
@@ -49,7 +49,7 @@ class HomeRefreshRecoveryTest {
         val controller = fixture.controller { local }; controller.local = local
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "default", home = cached, localMode = true, searchTerm = "retained query")
         try {
-            controller.refresh(); withTimeout(2000) { entered.await() }; controller.navigate(Screen.Search)
+            controller.refresh(); withTimeout(WAIT_TIMEOUT) { entered.await() }; controller.navigate(Screen.Search)
             release.complete(Unit); controller.job?.join()
             assertEquals(Screen.Search, controller.state.value.screen)
             assertEquals("retained query", controller.state.value.searchTerm)
@@ -68,7 +68,7 @@ class HomeRefreshRecoveryTest {
         val controller = fixture.controller { local }; controller.local = local
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "default", home = cached, localMode = true)
         try {
-            controller.refresh(); val refreshing = requireNotNull(controller.job); withTimeout(2000) { entered.await() }
+            controller.refresh(); val refreshing = requireNotNull(controller.job); withTimeout(WAIT_TIMEOUT) { entered.await() }
             controller.disconnect(); release.complete(Unit); refreshing.join()
             assertEquals(Screen.Connect, controller.state.value.screen); assertNull(controller.state.value.home)
             assertNull(controller.state.value.selectedProfile); assertFalse(controller.state.value.busy)

@@ -104,7 +104,7 @@ class NativePublicMetadataDelegationTest {
             val original = fixture.card(); fixture.holdMetadata = true
             val result = async { runCatching { fixture.local.sources("default", original) } }
             try {
-                withTimeout(3000) { fixture.metadataStarted.await() }
+                withTimeout(WAIT_TIMEOUT) { fixture.metadataStarted.await() }
                 fixture.local.setAddonEnabled("default", fixture.searchId, false)
                 fixture.releaseMetadata.complete(Unit)
                 assertTrue(result.await().isFailure)

@@ -88,6 +88,7 @@ open class RemoteConnection(
     browserMode: Boolean = browserOrigin() != null,
     internal open val workerDispatcher: CoroutineDispatcher? = null,
     private val clientDeviceId: () -> String? = { ClientDeviceId.value },
+    private val preferV4: Boolean = client == null,
 ) {
     private val codec = Json { ignoreUnknownKeys = true }
     private val browser = browserMode
@@ -253,23 +254,36 @@ open class RemoteConnection(
 
     private suspend fun restoreSession(currentSession: suspend () -> SavedRemoteSession): Bootstrap {
         check(!browser)
-        authSession {
+        val v4Result = authSession {
             val saved = currentSession()
             currentCoroutineContext().ensureActive()
             ensureOpen()
-            if (refreshToken != null && refreshToken != saved.refreshToken) return@authSession
-            refreshToken = saved.refreshToken
-            sessionId = saved.sessionId
-            storedRefreshToken = saved.refreshToken
+            if (refreshToken == null || refreshToken == saved.refreshToken) {
+                refreshToken = saved.refreshToken
+                sessionId = saved.sessionId
+                storedRefreshToken = saved.refreshToken
+            }
+            // Try 1-RTT POST /api/v4/boot (inline token rotation + home shell) first!
+            val booted = tryBootV4(inlineRefreshToken = refreshToken)
+            if (booted != null) {
+                refreshVersion++
+                return@authSession booted
+            }
             refreshDevice()
             refreshVersion++
+            null
         }
         currentCoroutineContext().ensureActive()
-        return bootstrap()
+        return v4Result ?: bootstrap()
     }
 
     suspend fun restoreBrowser(): Bootstrap? {
         if (!browser) return null
+        // Try 1-RTT POST /api/v4/boot using browser cookies first (kills 4-RTT status -> status -> refresh -> bootstrap)!
+        val booted = try { tryBootV4(inlineRefreshToken = null) }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { null }
+        if (booted != null) return booted
         val status = requestJson("/api/auth/status").jsonObject
         registrationEnabled = status["registration_enabled"]?.jsonPrimitive?.booleanOrNull != false
         if (status["authenticated"]?.jsonPrimitive?.booleanOrNull != true) return null
@@ -286,8 +300,128 @@ open class RemoteConnection(
     internal var providerAffinitySupported = true
     internal val reuseAudioLanguages = mutableMapOf<String, String?>()
     internal val directAdmissions = mutableMapOf<String, Boolean>()
+    internal var v4Supported = false
+    private var v4Capability: Boolean? = null
+    internal var v4DiscoverySummary: V4DiscoverySummary? = null
+    internal var v4ContinueHasMore: Boolean? = null
+    internal var v4NextRowOffset: Int? = null
+    internal val v4ControlsCache = mutableMapOf<String, Pair<String, DiscoveryControls>>()
+
+    internal suspend fun <T> runWorker(block: suspend () -> T): T = withWorker(block)
+
+    private suspend fun tryBootV4(inlineRefreshToken: String?): Bootstrap? {
+        if (!preferV4 || v4Capability == false) return null
+        val accessEpoch = accountAccessEpoch
+        val body = buildJsonObject {
+            put("client", if (browser) "web" else "desktop")
+            put("initial_rows", 4)
+            put("cards_per_row", 12)
+            if (!browser && inlineRefreshToken != null) {
+                put("refresh_token", inlineRefreshToken)
+            }
+        }
+        val response = send("/api/v4/boot", HttpMethod.Post, body, accessToken, csrf)
+        if (response.status == HttpStatusCode.NotFound || response.status == HttpStatusCode.MethodNotAllowed) {
+            v4Capability = false
+            return null
+        }
+        if (response.status == HttpStatusCode.Unauthorized && inlineRefreshToken != null && !browser) {
+            accessToken = null; refreshToken = null
+            try { clearStoredSession(inlineRefreshToken) }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { }
+            throw sessionExpired()
+        }
+        if (response.status == HttpStatusCode.Unauthorized) {
+            // Let standard auth/refresh flow handle expired access token when no inline refresh was sent.
+            return null
+        }
+        val value = decode(response).jsonObject
+        if (value["contract_version"]?.jsonPrimitive?.intOrNull != 4) {
+            v4Capability = false
+            return null
+        }
+        v4Capability = true
+        v4Supported = true
+        (value["tokens"] as? JsonObject)?.let { tokensObj ->
+            if (!browser && (tokensObj["access_token"] != null || tokensObj["refresh_token"] != null)) {
+                installDeviceTokens(tokensObj, persist = storedRefreshToken != null || persistenceWarning == null)
+            } else {
+                csrf = tokensObj["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
+            }
+        }
+        return withWorker {
+            preferredSourceDiscoverySupported = value["preferred_source_discovery_supported"]?.jsonPrimitive?.booleanOrNull == true
+            sourceReuseSupported = preferredSourceDiscoverySupported
+            castAppId = castReceiverAppId(value["cast"])
+            reuseAudioLanguages.clear()
+            providerAffinitySupported = true
+            requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
+                ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
+            val identity = value.getValue("identity").jsonObject
+            csrf = identity["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
+            val capabilities = (identity["account_capabilities"] as? JsonObject)
+                ?: (value["capabilities"] as? JsonObject)
+                ?: (identity["capabilities"] as? JsonObject)
+            if (accessEpoch == accountAccessEpoch) {
+                if (capabilities != null) recordAccountAccess(
+                    capabilities["manage_account"]?.jsonPrimitive?.booleanOrNull,
+                    identity["role"]?.jsonPrimitive?.contentOrNull ?: "unknown",
+                    capabilities["manage_integrations"]?.jsonPrimitive?.booleanOrNull,
+                    identityRead = true,
+                    manageOwnAccount = capabilities["manage_own_account"]?.jsonPrimitive?.booleanOrNull,
+                ) else {
+                    integrationManagementEnabled = null; ownAccountManagement = null
+                }
+            }
+            val profiles = identity["profiles"]?.jsonArray.orEmpty().map {
+                val p = it.jsonObject
+                Profile(p.getValue("id").jsonPrimitive.content, p.getValue("name").jsonPrimitive.content, p["avatar"]?.jsonPrimitive?.contentOrNull,
+                    p["locked"]?.jsonPrimitive?.booleanOrNull ?: false, p["avatar_id"]?.jsonPrimitive?.contentOrNull,
+                    avatarStyle = p["avatar_style"]?.jsonPrimitive?.contentOrNull, avatarChoice = p["avatar_choice"]?.jsonPrimitive?.intOrNull,
+                    avatarUrl = serverPath(p["avatar_url"]?.jsonPrimitive?.contentOrNull, origin))
+            }
+            val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
+            val resolvedProfiles = management?.cards() ?: profiles
+            val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            val hydratedHomePair = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins) }
+            val home = hydratedHomePair?.first
+            v4NextRowOffset = hydratedHomePair?.second
+            v4DiscoverySummary = parseV4DiscoverySummary(value["discovery_summary"])
+            v4ContinueHasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull
+            val savedIdentities = parseSavedIdsToIdentities(value["saved_ids"])
+            val favCards = home?.rows?.find { it.id == "favorites" }?.cards
+            val revLong = home?.revision ?: 0L
+            val membership = if ("saved_ids" in value) {
+                org.viptv.engine.wire.LibraryMembershipSnapshot(
+                    identities = savedIdentities,
+                    revision = revLong,
+                    complete = true,
+                )
+            } else null
+            Bootstrap(
+                profiles = resolvedProfiles,
+                selected = identity["profile_id"]?.jsonPrimitive?.contentOrNull,
+                home = home,
+                profileManagement = management,
+                plugins = value["integrations"]?.let { codec.decodeFromJsonElement(it) } ?: emptyList(),
+                library = favCards,
+                preferences = value["preferences"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<PreferencesSnapshot>(it) },
+                libraryMembership = membership,
+                libraryImport = value["library_import"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
+                continuation = null,
+                revisions = parseRevisions(value["revisions"]),
+                profileSetup = profileSetupNeed(identity, resolvedProfiles, management),
+            )
+        }
+    }
 
     suspend fun bootstrap(): Bootstrap {
+        tryBootV4(inlineRefreshToken = null)?.let { return it }
+        v4Supported = false
+        v4DiscoverySummary = null
+        v4ContinueHasMore = null
+        v4NextRowOffset = null
         val accessEpoch = accountAccessEpoch
         val value = call("/api/bootstrap").jsonObject
         return withWorker {
