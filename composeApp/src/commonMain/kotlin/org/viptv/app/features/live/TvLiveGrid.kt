@@ -277,7 +277,7 @@ private fun tvGuideNumberWidth(rows: List<LiveChannel>): Dp {
     val size = LocalLiveGuideType.current.number
     val floor = liveGuideMetrics.numberWidth
     val base = LocalTextStyle.current
-    val style = base.merge(androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = FontWeight.Medium))
+    val style = liveGuideNumberStyle(base, LocalLiveGuideType.current)
     return remember(measurer, density, numbers, size, floor, base) {
         val widest = numbers.maxOfOrNull { measurer.measure(it, style, softWrap = false).size.width } ?: 0
         maxOf(floor, with(density) { widest.toDp() } + 1.dp)

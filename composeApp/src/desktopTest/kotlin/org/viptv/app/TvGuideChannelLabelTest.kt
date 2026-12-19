@@ -3,6 +3,7 @@
 package org.viptv.app
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -14,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
@@ -52,10 +52,11 @@ class TvGuideChannelLabelTest {
             val numbers = page.nodes().filter { page.text(it) in channels.map { it.number } && it.boundsInRoot.top > grid }
             assertEquals(channels.size, numbers.size, "every channel label draws its number")
             val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f, fontScale), LayoutDirection.Ltr)
+            val numberStyle = liveGuideNumberStyle(page.baseStyle, LiveGuideType.Tv)
             for (node in numbers) {
                 val lines = node.boundsInRoot.height / (16f * fontScale)
                 assertTrue(lines < 1.6f, "channel number ${page.text(node)} wraps onto ${"%.1f".format(lines)} lines")
-                val needed = measurer.measure(page.text(node), TextStyle(fontSize = LiveGuideType.Tv.number, fontWeight = FontWeight.Medium), softWrap = false).size.width
+                val needed = measurer.measure(page.text(node), numberStyle, softWrap = false).size.width
                 assertTrue(node.boundsInRoot.width >= needed, "channel number ${page.text(node)} is cut off: " +
                     "${node.boundsInRoot.width} px column for $needed px of digits")
             }
@@ -74,8 +75,13 @@ class TvGuideChannelLabelTest {
 
     private class Page(fontScale: Float = 1f, content: @Composable () -> Unit) : AutoCloseable {
         private var frame = 0L
+        private var themeStyle: TextStyle? = null
+        val baseStyle: TextStyle get() = requireNotNull(themeStyle) { "the page has not composed its theme" }
         private val scene = ImageComposeScene(1920, 1080, Density(1f, fontScale)) {
-            ViptvTheme(television = true) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
+            ViptvTheme(television = true) {
+                themeStyle = LocalTextStyle.current
+                Surface(Modifier.fillMaxSize(), color = Palette.background) { content() }
+            }
         }.also { s -> repeat(30) { s.render(frame++ * 16_666_667L).close() } }
 
         fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
