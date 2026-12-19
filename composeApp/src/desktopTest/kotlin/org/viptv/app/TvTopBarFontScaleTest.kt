@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.test.*
 import org.junit.Rule
 import org.viptv.app.components.TvNavigation
@@ -42,6 +44,21 @@ class TvTopBarFontScaleTest {
         })
     }
 
+    @Test fun theFocusedLastTabKeepsItsRingAtEveryFontScale() {
+        val failures = mutableMapOf<String, List<String>>()
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            topBar(scale, Screen.Library).use { page ->
+                page.settle()
+                page.settleFocus()
+                val problems = page.ringProblems("My List")
+                if (problems.isNotEmpty()) failures["Library @${scale}x"] = problems
+            }
+        }
+        assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { (where, found) ->
+            "$where: ${found.joinToString("; ")}"
+        })
+    }
+
     private fun topBar(scale: Float, screen: Screen): Page {
         val surface = Surfaces.tv
         val scene = ImageComposeScene(surface.width, surface.height, Density(surface.density, scale)) {
@@ -60,6 +77,45 @@ class TvTopBarFontScaleTest {
                 scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.any { text(it) == "My List" }
             }
             repeat(4) { scene.render((frame++ + 1) * FRAME_NANOS).close() }
+        }
+
+        fun settleFocus() {
+            scene.renderUntil(from = frame, what = "the last tab to take focus") {
+                scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
+                    .any { it.config.getOrNull(SemanticsProperties.Focused) == true }
+            }
+            repeat(4) { scene.render((frame++ + 1) * FRAME_NANOS).close() }
+        }
+
+        fun ringProblems(label: String): List<String> {
+            val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
+            val textNode = nodes.firstOrNull { text(it) == label } ?: return listOf("no '$label' text")
+            val tab = generateSequence(textNode.parent) { it.parent }.firstOrNull { it.config.contains(SemanticsActions.OnClick) }
+                ?: return listOf("no '$label' tab")
+            val bounds = tab.boundsInRoot
+            val image = scene.render((frame++) * FRAME_NANOS)
+            try {
+                val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(image)
+                val y = bounds.center.y.roundToInt()
+                val rightStart = floor(bounds.right).toInt() + 1
+                val rightEdge = (rightStart..rightStart + 8).any { x ->
+                    (-1..1).any { dy ->
+                        val c = bitmap.getColor(x, y + dy)
+                        (c shr 16 and 0xff) > 180 && (c shr 8 and 0xff) > 180 && (c and 0xff) > 180
+                    }
+                }
+                val leftStart = floor(bounds.left).toInt() - 1
+                val leftEdge = (leftStart - 8..leftStart).any { x ->
+                    (-1..1).any { dy ->
+                        val c = bitmap.getColor(x, y + dy)
+                        (c shr 16 and 0xff) > 180 && (c shr 8 and 0xff) > 180 && (c and 0xff) > 180
+                    }
+                }
+                return buildList {
+                    if (!rightEdge) add("'$label' focus ring is clipped at the right edge of $bounds")
+                    if (!leftEdge) add("'$label' focus ring is clipped at the left edge of $bounds")
+                }
+            } finally { image.close() }
         }
 
         private var frame = 0L

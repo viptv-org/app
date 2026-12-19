@@ -91,8 +91,13 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
             } else snapshotFlow { banner.focused.value }.collect { bannerHadFocus = it }
         }
         val profileFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-        TvFocusScroll(horizontal = true) { Row(Modifier.offset(rowStart, 38.dp * scale).widthIn(max = rowAvailable)
-            .horizontalScroll(rememberScrollState()).heightIn(min = 56.dp * scale).focusGroup(),
+        val scrolls = rowWidth > rowAvailable
+        val scrollState = rememberScrollState()
+        val ringRoom = tvRingReach(scale)
+        val rowPlacement = if (scrolls) Modifier.offset(rowStart - ringRoom, 38.dp * scale)
+            .widthIn(max = rowAvailable + ringRoom * 2f).horizontalScroll(scrollState).padding(horizontal = ringRoom)
+        else Modifier.offset(rowStart, 38.dp * scale)
+        TvFocusScroll(horizontal = true) { Row(rowPlacement.heightIn(min = 56.dp * scale).focusGroup(),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(rowGap)) {
             var searchFocused by remember { mutableStateOf(false) }
             // IconButton clips to a circle, so the ring is drawn by a wrapper outside that clip; its own focus layer would be a second ring.
