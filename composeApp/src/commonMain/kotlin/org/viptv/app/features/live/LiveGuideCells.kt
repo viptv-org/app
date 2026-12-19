@@ -68,6 +68,9 @@ internal class LiveGuideType(
 
 internal val LocalLiveGuideType = staticCompositionLocalOf { LiveGuideType.Web }
 
+internal fun liveGuideNumberStyle(base: TextStyle, type: LiveGuideType): TextStyle =
+    base.merge(TextStyle(fontSize = type.number, fontWeight = FontWeight.Medium))
+
 @Immutable
 internal class LiveGuideMetrics(growth: Float, monogramGrowth: Float) {
     val channelWidth: Dp = LiveGuideChannelWidth * growth
@@ -130,12 +133,13 @@ internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, mod
     val type = LocalLiveGuideType.current
     val metrics = liveGuideMetrics
     if (compact) return LiveGuideCompactChannelCell(channel, mark, modifier, playing, width, onClick)
+    val numberStyle = liveGuideNumberStyle(LocalTextStyle.current, type)
     OwnFocusTreatment {
         Row(modifier.width(width).height(LiveGuideRowHeight).guideTile(mark, Palette.surface)
             .pointerClickable(shape = TileShape, onClick = onClick).padding(horizontal = metrics.cellPadding),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.cellPadding)) {
             channel.number?.let {
-                Text(it, Modifier.widthIn(min = numberWidth), fontSize = type.number, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                Text(it, Modifier.widthIn(min = numberWidth), style = numberStyle, maxLines = 1, softWrap = false,
                     color = when { playing -> if (lit) Color(0xFF1F5FA8) else TvGuidePlaying; lit -> LitSecondary; else -> Palette.secondary })
             }
             LiveGuideLogo(channel)

@@ -574,7 +574,7 @@ private fun SelectField(text: String, placeholder: String, icon: ImageVector?, m
         icon?.let { Icon(it, null, Modifier.size(if (metrics.tv) 22.dp * metrics.scale else 15.dp), tint = Palette.tertiary) }
         val size = if (metrics.tv) (22 * metrics.scale).sp else 14.sp
         AppBasicTextField(text, change, modifier.weight(1f), label = placeholder, interactionSource = interaction,
-            textStyle = TextStyle(color = Palette.text, fontSize = size), cursorBrush = SolidColor(Palette.accent),
+            textStyle = LocalTextStyle.current.merge(TextStyle(color = Palette.text, fontSize = size)), cursorBrush = SolidColor(Palette.accent),
             keyboardOptions = keyboard, keyboardActions = actions,
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {

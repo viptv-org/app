@@ -132,7 +132,7 @@ internal fun AppBasicTextField(
     modifier: Modifier = Modifier,
     label: String,
     enabled: Boolean = true,
-    textStyle: TextStyle = TextStyle.Default,
+    textStyle: TextStyle = LocalTextStyle.current,
     cursorBrush: Brush = SolidColor(Color.Black),
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +37,7 @@ internal fun SearchField(term: String, query: (String) -> Unit, modifier: Modifi
     val focus = remember { FocusRequester() }
     if (autoFocus) LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
     AppBasicTextField(term, query, modifier = modifier.fillMaxWidth().height(44.dp).then(if (autoFocus) Modifier.focusRequester(focus) else Modifier), label = label,
-        textStyle = TextStyle(color = Palette.text, fontSize = 16.sp), cursorBrush = SolidColor(Palette.accent),
+        textStyle = LocalTextStyle.current.merge(TextStyle(color = Palette.text, fontSize = 16.sp)), cursorBrush = SolidColor(Palette.accent),
         keyboardOptions = if (onSubmit != null) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,
         keyboardActions = if (onSubmit != null) KeyboardActions(onSearch = { onSubmit() }, onDone = { onSubmit() }) else KeyboardActions.Default,
         decorationBox = { input ->

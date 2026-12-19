@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -517,7 +518,7 @@ private fun VizioPinBoxes(value: String, enabled: Boolean, error: Boolean, chang
         AppBasicTextField(
             value = value,
             onValueChange = { raw -> changed(raw.filter(Char::isDigit).take(4)) },
-            textStyle = TextStyle(Color.Transparent, fontSize = 1.sp),
+            textStyle = LocalTextStyle.current.merge(TextStyle(Color.Transparent, fontSize = 1.sp)),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             label = "PIN",
             autocomplete = "one-time-code",

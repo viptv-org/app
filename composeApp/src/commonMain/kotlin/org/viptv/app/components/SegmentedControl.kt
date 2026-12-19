@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,7 +45,7 @@ internal fun SegmentedControl(labels: List<String>, selected: Int, select: (Int)
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
             val pad = with(density) { insetDp.roundToPx() } * 2
-            val style = TextStyle(fontSize = textSize, fontWeight = FontWeight.SemiBold)
+            val style = LocalTextStyle.current.merge(TextStyle(fontSize = textSize, fontWeight = FontWeight.SemiBold))
             val widths = labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width + pad }
             val total = widths.sum().coerceAtLeast(1)
             widths.map { it.toFloat() / total }
