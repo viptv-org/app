@@ -93,8 +93,7 @@ class LiveUiTest {
                 val texts = nodes(scene).map(::text)
                 assertTrue(texts.contains(line), "${width}px ${if (television) "TV" else "app"} shows the filtered-empty line")
                 assertTrue(texts.contains("All channels"), "${width}px keeps the All channels recovery")
-                assertTrue(nodes(scene).any { if (!television && width < 640) it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == "News"
-                    else it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == "Group: All" }, "${width}px keeps the chips")
+                assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == "Group: All" }, "${width}px keeps the chips")
                 assertFalse(texts.contains("Manage add-ons"), "${width}px retires Manage add-ons from Live")
                 assertFalse(texts.contains("No channels are available for this profile."), "${width}px retires the profile-empty line")
                 capture(scene, "${if (television) "tv" else if (width == 390) "phone" else "desktop"}-live-empty-category")
@@ -142,16 +141,9 @@ class LiveUiTest {
             }
             try {
                 frames(scene)
-                if (!television && width < 640) {
-                    val favorites = nodes(scene).single { text(it) == "Favourites" && it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
-                    assertEquals(true, favorites.config.getOrNull(SemanticsProperties.Selected), "${width}px: Favourites renders on")
-                    assertTrue(nodes(scene).single { text(it) == "All" && it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
-                        .config[SemanticsActions.OnClick].action!!.invoke())
-                } else {
-                    val favorites = nodes(scene).single { text(it) == "Favourites" && it.config.contains(SemanticsProperties.ToggleableState) }
-                    assertEquals(ToggleableState.On, favorites.config[SemanticsProperties.ToggleableState], "${width}px: Favourites renders on")
-                    assertTrue(clickable(scene, "Clear").config[SemanticsActions.OnClick].action!!.invoke())
-                }
+                val favorites = nodes(scene).single { text(it) == "Favourites" && it.config.contains(SemanticsProperties.ToggleableState) }
+                assertEquals(ToggleableState.On, favorites.config[SemanticsProperties.ToggleableState], "${width}px: Favourites renders on")
+                assertTrue(clickable(scene, "Clear").config[SemanticsActions.OnClick].action!!.invoke())
                 assertEquals(1, resets, "${width}px: Clear resets the filter")
                 capture(scene, "${if (television) "tv" else if (width == 390) "phone" else "desktop"}-live-favourites")
             } finally { scene.close() }
@@ -619,7 +611,7 @@ class LiveUiTest {
                 frames(scene)
                 val labels = nodes(scene).map(::text)
                 assertTrue(labels.any { it == "No channels match your search." }, "$width px: copy.md's search line; texts=$labels")
-                assertTrue(labels.any { if (!television && width < 640) it == "All" else it.startsWith("Group:") }, "$width px: the filter row stays visible")
+                assertTrue(labels.any { it.startsWith("Group:") }, "$width px: the filter row stays visible")
                 assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.TestTag) == PAGE_STATE_TAG },
                     "$width px: the empty search is the shared page state block")
                 assertTrue(clickable(scene, "Clear search").config[SemanticsActions.OnClick].action!!.invoke())
