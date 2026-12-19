@@ -21,6 +21,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     val video = remember(input.id) { (document.createElement("video") as HTMLVideoElement).apply {
         controls = false
         preload = "auto"
+        volume = input.initialVolume.coerceIn(0f, 1f).toDouble()
         style.width = "100%"; style.height = "100%"; style.objectFit = if (fill) "cover" else "contain"
         setAttribute("playsinline", "")
     } }

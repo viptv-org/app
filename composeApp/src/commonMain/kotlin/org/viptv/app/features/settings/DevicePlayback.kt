@@ -9,6 +9,8 @@ import kotlinx.serialization.json.Json
 internal data class DevicePlaybackPreferences(
     val autoplayNext: Boolean = true,
     val stillWatchingEpisodes: Int = org.viptv.app.features.player.StillWatchingDefaultEpisodes,
+    val volume: Float = 1f,
+    val unmutedVolume: Float = 1f,
 )
 
 // A newer build may add fields; an older one must not throw the record away.
@@ -16,6 +18,12 @@ private val playbackJson = Json { ignoreUnknownKeys = true; encodeDefaults = tru
 
 internal fun decodeDevicePlayback(raw: String?): DevicePlaybackPreferences = raw
     ?.let { runCatching { playbackJson.decodeFromString(DevicePlaybackPreferences.serializer(), it) }.getOrNull() }
+    ?.let {
+        it.copy(
+            volume = it.volume.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 1f,
+            unmutedVolume = it.unmutedVolume.takeIf(Float::isFinite)?.coerceIn(0.05f, 1f) ?: 1f,
+        )
+    }
     ?: DevicePlaybackPreferences()
 
 @Stable
@@ -25,6 +33,13 @@ internal class DevicePlaybackState(private val store: DeviceRecordStore) {
 
     fun setAutoplayNext(enabled: Boolean) = change(value.copy(autoplayNext = enabled))
     fun setStillWatchingEpisodes(episodes: Int) = change(value.copy(stillWatchingEpisodes = episodes))
+    fun setVolume(volume: Float, unmutedVolume: Float = value.unmutedVolume) {
+        val clamped = volume.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 1f
+        val restored = (if (clamped > 0f) clamped else unmutedVolume)
+            .takeIf(Float::isFinite)?.coerceIn(0.05f, 1f) ?: 1f
+        if (value.volume == clamped && value.unmutedVolume == restored) return
+        change(value.copy(volume = clamped, unmutedVolume = restored))
+    }
 
     fun change(next: DevicePlaybackPreferences) {
         value = next
