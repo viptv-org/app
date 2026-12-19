@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -504,8 +505,9 @@ private fun PhoneLiveGrid(
     val density = LocalDensity.current
     val bottomClearance = LocalBottomClearance.current
     val measurer = rememberTextMeasurer()
-    val todayStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
-    val logoWidth = remember(measurer, density) {
+    val base = LocalTextStyle.current
+    val todayStyle = base.merge(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold))
+    val logoWidth = remember(measurer, density, base) {
         val todayWidth = with(density) { measurer.measure("Today", todayStyle, softWrap = false).size.width.toDp() }
         maxOf(PhoneGuideLogoWidth, todayWidth + 16.dp)
     }
@@ -655,10 +657,11 @@ private fun PhoneGuideRuler(
 ) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val tickStyle = TextStyle(fontSize = 11.sp, lineHeight = 14.sp)
-    val nowStyle = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+    val base = LocalTextStyle.current
+    val tickStyle = base.merge(TextStyle(fontSize = 11.sp, lineHeight = 14.sp))
+    val nowStyle = base.merge(TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold))
     val nowLabel = if (nowInRange && now != null) liveTime(now) else null
-    val nowTagWidth = remember(measurer, density, nowLabel) {
+    val nowTagWidth = remember(measurer, density, nowLabel, base) {
         val measured = nowLabel?.let {
             with(density) { measurer.measure(it, nowStyle, softWrap = false).size.width.toDp() }
         } ?: 0.dp

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +47,8 @@ class PageMatrixTest {
     @Test fun noPageTruncatesTextUnlessExplicitlyAllowed() = assertNone(Invariant.NoEllipsis, "unallowed truncated texts")
 
     @Test fun everyTvPageHonorsTheTvCanvasScale() = assertNone(Invariant.TvScale, "TV scale violations")
+
+    @Test fun noPageDrawsTextWithoutAFontFamily() = assertNone(Invariant.FontFamily, "texts without a font family")
 
     @Test fun ellipsizedTextWithoutAllowanceFailsTheCheck() {
         val problems = inspect(Surfaces.phone) { surface ->
@@ -132,7 +135,7 @@ class PageMatrixTest {
         assertTrue(failures.isEmpty(), failures.joinToString("\n", prefix = "${failures.size} $what:\n"))
     }
 
-    private enum class Invariant { TextFits, OnScreen, NoEllipsis, TvScale }
+    private enum class Invariant { TextFits, OnScreen, NoEllipsis, TvScale, FontFamily }
 
     private class Render(val surface: TestSurface, val page: CatalogPage, val problems: Map<Invariant, List<String>>)
 
@@ -228,6 +231,10 @@ class PageMatrixTest {
         val truncated = (0 until layout.lineCount).any { layout.isLineEllipsized(it) } || layout.multiParagraph.didExceedMaxLines
         if (truncated && text.config.getOrNull(TruncationReasonKey).isNullOrBlank()) {
             found += Invariant.NoEllipsis to "$name is truncated without allowsTruncation (${layout.lineCount}/${layout.layoutInput.maxLines} lines, ${layout.layoutInput.overflow})"
+        }
+        val family = layout.layoutInput.style.fontFamily
+        if (family == null || family == FontFamily.Default) {
+            found += Invariant.FontFamily to "$name draws in the platform default font"
         }
         if (surface.television) {
             val fontPx = layout.fontPx()

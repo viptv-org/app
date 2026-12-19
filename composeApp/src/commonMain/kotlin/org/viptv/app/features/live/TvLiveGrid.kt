@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -273,8 +274,9 @@ private fun tvGuideNumberWidth(rows: List<LiveChannel>): Dp {
     val numbers = rows.mapNotNull { it.number }.distinct()
     val size = LocalLiveGuideType.current.number
     val floor = liveGuideMetrics.numberWidth
-    return remember(measurer, density, numbers, size, floor) {
-        val style = androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = FontWeight.Medium)
+    val base = LocalTextStyle.current
+    val style = base.merge(androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = FontWeight.Medium))
+    return remember(measurer, density, numbers, size, floor, base) {
         val widest = numbers.maxOfOrNull { measurer.measure(it, style, softWrap = false).size.width } ?: 0
         maxOf(floor, with(density) { widest.toDp() } + 1.dp)
     }

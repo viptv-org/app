@@ -81,6 +81,6 @@ private fun TvSubtitlePreview(prefs: TvSettingsPreferences, scale: Float) {
         Text("I didn’t hear you come in.", Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp * scale)
             .background(if (prefs.subtitleBackground == "Box") Color(backgroundColor) else Color.Transparent).padding(horizontal = 10.dp * scale),
             color = Color(prefs.subtitleColor), fontSize = (font * scale).sp, lineHeight = ((font + 8 * ratio) * scale).sp, fontWeight = FontWeight.SemiBold,
-            style = TextStyle(shadow = if (prefs.subtitleBackground == "Shadow") Shadow(Color.Black, Offset(2f, 2f), 4f) else null))
+            style = LocalTextStyle.current.merge(TextStyle(shadow = if (prefs.subtitleBackground == "Shadow") Shadow(Color.Black, Offset(2f, 2f), 4f) else null)))
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -177,7 +178,7 @@ private fun TvCreateAccountPhoneBoard(scale: Float, session: TvPairingSession?, 
 private fun FittedSingleLine(text: String, full: Float, lineHeight: Float, track: Float, weight: FontWeight, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
         val density = LocalDensity.current
-        val measured = rememberTextMeasurer().measure(text, TextStyle(fontSize = full.sp, letterSpacing = track.sp, fontWeight = weight),
+        val measured = rememberTextMeasurer().measure(text, LocalTextStyle.current.merge(TextStyle(fontSize = full.sp, letterSpacing = track.sp, fontWeight = weight)),
             softWrap = false, constraints = Constraints()).size.width
         val available = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val fitted = if (measured > available) full * (available / measured) else full
