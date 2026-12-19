@@ -1,5 +1,6 @@
 package org.viptv.app.features.calendar
 
+import org.viptv.app.components.withFrameTimeoutOrNull
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
@@ -11,7 +12,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -124,7 +124,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                 if (index >= 0 && offset > 0 && !list.canScrollForward) index to offset else null
             }.filterNotNull().collect { (index, short) ->
                 agendaTail += short
-                withTimeoutOrNull(1_000) { snapshotFlow { list.canScrollForward }.first { it } }
+                withFrameTimeoutOrNull(1_000) { snapshotFlow { list.canScrollForward }.first { it } }
                 list.scrollToItem(index)
             }
         }
