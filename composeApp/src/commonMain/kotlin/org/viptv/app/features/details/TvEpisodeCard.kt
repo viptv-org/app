@@ -31,6 +31,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
+import org.viptv.app.components.readsInFull
 
 @Composable
 internal fun TvEpisodeCard(card: Card, scale: Float, play: (Card) -> Unit, onFocus: () -> Unit, requester: FocusRequester?, up: FocusRequester,
@@ -75,7 +76,7 @@ internal fun TvEpisodeCard(card: Card, scale: Float, play: (Card) -> Unit, onFoc
         }
         Spacer(Modifier.height(14.dp * scale))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-            Text(card.identity.episode?.let { "${it.episode}. ${card.title}" } ?: card.title, Modifier.weight(1f, fill = false),
+            Text(card.identity.episode?.let { "${it.episode}. ${card.title}" } ?: card.title, Modifier.weight(1f, fill = false).readsInFull(focused),
                 color = if (comingUp) Palette.secondary else if (focused) Palette.text else Palette.body,
                 fontSize = (24 * scale).sp, lineHeight = (29 * scale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (card.watchedEpisode()) EpisodeWatchedPill(television = true, scale = scale)

@@ -28,6 +28,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.ClampedText
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.FavouriteStar
 import org.viptv.app.components.LiveBadge
 import org.viptv.app.components.Button
@@ -74,6 +75,7 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
         }
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
     val type = LocalLiveGuideType.current
+    val television = type == LiveGuideType.Tv
     val imageWidth = (maxWidth * 0.28f).coerceIn(200.dp, 320.dp)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
         val tileFrame = Modifier.width(imageWidth).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp))
@@ -94,12 +96,12 @@ internal fun LivePreview(channel: LiveChannel, program: LiveProgram?, now: Int?,
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), Modifier.weight(1f, fill = false),
+                Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), Modifier.weight(1f, fill = false).readsInFull(television),
                     fontSize = type.panelChannel, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 LiveChannelMetaBadges(channel)
             }
             (program?.title ?: channel.card.subtitle)?.let {
-                Text(it, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(it, Modifier.readsInFull(television), fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             program?.let {
                 Text("${liveTime(it.start)} – ${liveTime(it.end, period = true)}${liveRangeStatus(it, now)}", fontSize = type.panelBody, color = Palette.body)

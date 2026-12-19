@@ -30,6 +30,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.LiveBadge
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.readsInFull
 
 @Composable
 internal fun TvSearchChannel(card: Card, scale: Float, open: (Card) -> Unit, onFocus: () -> Unit = {}, last: Boolean = false,
@@ -46,7 +47,7 @@ internal fun TvSearchChannel(card: Card, scale: Float, open: (Card) -> Unit, onF
             val logo = org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible)
             ImageWithFallback(logo.takeIf { card.logo != null }, card.title, Modifier.matchParentSize(), Modifier.size(140.dp * scale)) {
                 Box(Modifier.matchParentSize().padding(top = 56.dp * scale), contentAlignment = Alignment.Center) {
-                    Text(card.title, fontSize = (56 * scale).sp, lineHeight = (67 * scale).sp, letterSpacing = (-1.12f * scale).sp,
+                    Text(card.title, Modifier.readsInFull(focused), fontSize = (56 * scale).sp, lineHeight = (67 * scale).sp, letterSpacing = (-1.12f * scale).sp,
                         fontFamily = FontFamily(Font(Res.font.bricolage, FontWeight.ExtraBold)), fontWeight = FontWeight.ExtraBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -54,9 +55,9 @@ internal fun TvSearchChannel(card: Card, scale: Float, open: (Card) -> Unit, onF
             LiveBadge(Modifier.align(Alignment.TopStart).padding(12.dp * scale), scale, television = true)
             if (frame > 0f) Box(Modifier.matchParentSize().border(3.dp * scale, Color.White.copy(alpha = frame), shape))
         }
-        Text(card.title, Modifier.padding(top = 12.dp * scale), fontSize = (22 * scale).sp, lineHeight = (26 * scale).sp,
+        Text(card.title, Modifier.padding(top = 12.dp * scale).readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (26 * scale).sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        card.subtitle?.let { Text(it, Modifier.padding(top = 4.dp * scale), fontSize = (20 * scale).sp,
+        card.subtitle?.let { Text(it, Modifier.padding(top = 4.dp * scale).readsInFull(focused), fontSize = (20 * scale).sp,
             lineHeight = (26 * scale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }

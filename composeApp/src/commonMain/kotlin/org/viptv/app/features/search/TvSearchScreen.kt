@@ -27,6 +27,7 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvPagePadding
 import org.viptv.app.components.bleedHorizontally
@@ -136,12 +137,13 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 Spacer(Modifier.height(20.dp * scale))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     suggestions.forEach { suggestion ->
-                        TvAction(Modifier.heightIn(min = 56.dp * scale), scale, ring = false, cornerRadius = 28.dp * scale,
+                        var focused by remember { mutableStateOf(false) }
+                        TvAction(Modifier.heightIn(min = 56.dp * scale).widthIn(max = 640.dp * scale).onFocusChanged { focused = it.isFocused }, scale, ring = false, cornerRadius = 28.dp * scale,
                             background = Color.White.copy(alpha = .09f), contentPadding = PaddingValues(horizontal = 22.dp * scale),
                             activate = { query(suggestion) }) { tint ->
                             Icon(Lucide.Search, null, Modifier.size(22.dp * scale), tint)
                             Spacer(Modifier.width(10.dp * scale))
-                            Text(suggestion, color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
+                            Text(suggestion, Modifier.readsInFull(focused), color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -265,12 +267,13 @@ private fun TvSearchSectionHeading(text: String, modifier: Modifier, scale: Floa
 
 @Composable
 private fun TvSearchTermRow(term: String, scale: Float, requester: FocusRequester, field: FocusRequester, run: () -> Unit) {
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, requester = requester,
+    var focused by remember { mutableStateOf(false) }
+    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).onFocusChanged { focused = it.isFocused }, scale, requester = requester,
         background = Color.White.copy(alpha = .06f), cornerRadius = 12.dp * scale, left = field, arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 32.dp * scale), activate = run) { tint ->
         Icon(Lucide.Search, null, Modifier.size(24.dp * scale), tint)
         Spacer(Modifier.width(18.dp * scale))
-        Text(term, color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
+        Text(term, Modifier.readsInFull(focused), color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
