@@ -290,7 +290,12 @@ class SkipSegmentsUiTest {
         fun label(node: SemanticsNode) = text(node).ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
         fun hasText(value: String) = nodes().any { text(it) == value }
         fun action(value: String) = nodes().single { label(it) == value && it.config.contains(SemanticsActions.OnClick) }
-        fun click(value: String) { assertTrue(action(value).config[SemanticsActions.OnClick].action!!.invoke()); frames() }
+        fun click(value: String) {
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
+                nodes().firstOrNull { label(it) == value && it.config.contains(SemanticsActions.OnClick) }
+            } * FRAME_NANOS)
+            frames()
+        }
         fun close() = scene.close()
     }
 }

@@ -196,9 +196,9 @@ class DrawerKeyboardTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) && it.boundsInWindow.height > 0f }
-            ?: fail("no clickable '$label'")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        frameTime = scene.clickWhenReady(what = "a clickable '$label'", from = frameTime / FRAME_NANOS) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) && it.boundsInWindow.height > 0f }
+        } * FRAME_NANOS
     }
     private fun capture(scene: ImageComposeScene, name: String) {
         val dir = System.getenv("VIPTV_DRAWER_KEYBOARD_CAPTURE_DIR") ?: return

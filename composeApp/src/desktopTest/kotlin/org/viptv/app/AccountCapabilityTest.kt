@@ -82,9 +82,10 @@ class AccountCapabilityTest {
         fun shows(value: String) = nodes().any { holds(it, value) }
         fun texts() = nodes().flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
         fun click(value: String) {
-            val node = nodes().firstOrNull { holds(it, value) && it.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$value'")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); render()
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { holds(it, value) && it.config.contains(SemanticsActions.OnClick) }
+            }
+            render()
         }
 
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

@@ -72,20 +72,26 @@ class DesktopVizioWiringUiTest {
         fun hasDescription(value: String) = value in descriptions()
 
         fun clickText(value: String) {
-            val node = nodes().firstOrNull {
-                it.config.contains(SemanticsActions.OnClick) &&
-                    it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == value } == true
-            } ?: fail("No clickable text \"$value\" in ${texts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Failed to click \"$value\"")
+            frame = scene.clickWhenReady(what = "clickable text '$value'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Failed to click \"$value\"")
+            }) {
+                nodes().firstOrNull {
+                    it.config.contains(SemanticsActions.OnClick) &&
+                        it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == value } == true
+                }
+            }
             frames()
         }
 
         fun clickDescription(value: String) {
-            val node = nodes().firstOrNull {
-                it.config.contains(SemanticsActions.OnClick) &&
-                    it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true
-            } ?: fail("No clickable description \"$value\" in ${descriptions()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Failed to click \"$value\"")
+            frame = scene.clickWhenReady(what = "clickable description '$value'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Failed to click \"$value\"")
+            }) {
+                nodes().firstOrNull {
+                    it.config.contains(SemanticsActions.OnClick) &&
+                        it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true
+                }
+            }
             frames()
         }
 

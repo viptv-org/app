@@ -168,10 +168,11 @@ class DeviceApprovalPageTest {
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }
         fun has(value: String) = value in texts()
         fun click(value: String) {
-            val target = nodes().firstOrNull { node ->
-                node.config.contains(SemanticsActions.OnClick) && subtree(node).contains(value)
-            } ?: fail("no clickable \"$value\" — ${texts()}")
-            assertTrue(target.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { node ->
+                    node.config.contains(SemanticsActions.OnClick) && subtree(node).contains(value)
+                }
+            }
             frames()
         }
         fun type(index: Int, value: String) {

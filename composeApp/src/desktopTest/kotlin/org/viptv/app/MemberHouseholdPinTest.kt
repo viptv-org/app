@@ -167,10 +167,9 @@ class MemberHouseholdPinTest {
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
         fun shows(value: String) = value in texts()
         fun click(value: String) {
-            fun target() = nodes().firstOrNull { node -> labelled(node, value) && node.config.contains(SemanticsActions.OnClick) }
-            waitFor("a clickable '$value'") { target() != null }
-            val node = target() ?: fail("no clickable '$value' in ${texts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { node -> labelled(node, value) && node.config.contains(SemanticsActions.OnClick) }
+            }
             render()
         }
         private fun labelled(node: SemanticsNode, value: String): Boolean {

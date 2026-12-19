@@ -220,8 +220,9 @@ class ProfileMenuUiTest {
     private fun actions(scene: ImageComposeScene) = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) && text(it) in listOf("Downloads", "Switch profile", "Settings") }
         .sortedBy { it.boundsInRoot.top }.map(::text)
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
         frames(scene, 40)
     }
     private fun key(scene: ImageComposeScene, key: Key) {

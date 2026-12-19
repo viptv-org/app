@@ -137,14 +137,15 @@ class WebPreferencesSettingsTest {
             frames(10)
         }
         fun click(label: String) {
-            val option = options().singleOrNull { optionLabel(it) == label } ?: fail("no option '$label' in ${options().map(::optionLabel)}")
-            assertTrue(option.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "an option '$label'", from = frame) {
+                options().firstOrNull { optionLabel(it) == label }
+            }
             frames(30)
         }
         fun clickText(label: String) {
-            val node = nodes().singleOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$label'")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+                nodes().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+            }
             frames(30)
         }
         override fun close() = scene.close()

@@ -142,9 +142,9 @@ class AddDeviceAccessTest {
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
         fun shows(value: String) = value in texts()
         fun click(value: String) {
-            val node = nodes().firstOrNull { node -> text(node) == value && node.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$value' in ${texts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { node -> text(node) == value && node.config.contains(SemanticsActions.OnClick) }
+            }
             render()
         }
         fun capture(file: File) = scene.render(40 * 16_666_667L).use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }

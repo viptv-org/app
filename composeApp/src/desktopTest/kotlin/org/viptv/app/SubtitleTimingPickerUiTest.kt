@@ -37,7 +37,7 @@ class SubtitleTimingPickerUiTest {
         node.config.contains(SemanticsActions.OnClick) && flatten(node).any { text(it) == label }
     }
     private fun click(scene: ImageComposeScene, label: String) {
-        assertTrue(assertNotNull(button(scene, label), label).config[SemanticsActions.OnClick].action!!.invoke())
+        frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) { button(scene, label) }
     }
 
     @Test fun compactPickerKeepsDefaultOffAndManualControlsFreezeAcceptedTiming() {

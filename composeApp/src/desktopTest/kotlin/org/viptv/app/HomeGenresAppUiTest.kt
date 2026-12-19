@@ -69,8 +69,10 @@ class HomeGenresAppUiTest {
             while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what" }; frames(2) }
         }
         fun click(label: String) {
-            val node = nodes().first { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); frames(30)
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+                nodes().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+            }
+            frames(30)
         }
         fun save(name: String) {
             val dir = capture ?: return

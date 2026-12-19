@@ -32,8 +32,7 @@ class AudioSubtitlesPanelUiTest {
     private fun clickable(scene: ImageComposeScene, value: String) = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) }
         .firstOrNull { node -> texts(node).contains(value) || flatten(node).any { texts(it).contains(value) } }
     private fun click(scene: ImageComposeScene, value: String) {
-        val node = assertNotNull(clickable(scene, value), "No clickable \"$value\"")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$value'") { clickable(scene, value) }
     }
     private fun shows(scene: ImageComposeScene, value: String) = nodes(scene).any { texts(it).contains(value) }
 
