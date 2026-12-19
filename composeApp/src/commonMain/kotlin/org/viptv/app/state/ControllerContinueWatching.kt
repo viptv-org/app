@@ -40,6 +40,7 @@ fun ApplicationController.checkContinueWatching() {
     if (local != null) return
     val home = state.home ?: return
     val loaded = state.continueWatching?.profile == profile
+    if (!loaded && remote.v4ContinueHasMore == false) return
     if (!loaded && (home.continueRow()?.cards?.size ?: 0) < HOME_CONTINUE_ROW_CAP) return
     val check = ContinueCheck(profile, home.scope.owner(), home.revision)
     if (continueChecked == check) return
