@@ -168,9 +168,9 @@ class CastSourceSwitchUiTest {
         fun shows(label: String) = nodes().any { text(it).contains(label) }
         fun pane(name: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == name }
         fun click(label: String) {
-            val target = nodes().lastOrNull { node ->
-                node.config.contains(SemanticsActions.OnClick) && text(node).contains(label)
-            } ?: fail("no clickable node matching '$label': ${nodes().map(::text).filter { it.isNotBlank() }.take(40)}")
+            fun find() = nodes().lastOrNull { node -> node.config.contains(SemanticsActions.OnClick) && text(node).contains(label) }
+            until("a clickable '$label'") { find() != null }
+            val target = find() ?: fail("no clickable node matching '$label': ${nodes().map(::text).filter { it.isNotBlank() }.take(40)}")
             assertTrue(target.config[SemanticsActions.OnClick].action!!.invoke())
             frames(4)
         }

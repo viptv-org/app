@@ -70,9 +70,7 @@ class MemberHouseholdPinTest {
         Host(role = "member", manageOwnAccount = true).use { ui ->
             ui.render()
             ui.click("Household PIN")
-            ui.waitFor("the household status loads") { ui.controller.state.value.parentSettings != null }
-            assertTrue(ui.shows("Change PIN"), "a member sets its own PIN: ${ui.texts()}")
-            assertTrue(ui.shows("Remove PIN"))
+            ui.waitFor("a member sets its own PIN") { ui.shows("Change PIN") && ui.shows("Remove PIN") }
             assertFalse(ui.shows("Only the account owner can change household settings."))
         }
     }
@@ -81,8 +79,7 @@ class MemberHouseholdPinTest {
         Host(role = "member", manageOwnAccount = false, lockedKids = true).use { ui ->
             ui.render()
             ui.click("Household PIN")
-            ui.waitFor("the household status loads") { ui.controller.state.value.parentSettings != null }
-            assertTrue(ui.shows("Unlock parental controls"), "the PIN prompt stays reachable: ${ui.texts()}")
+            ui.waitFor("the PIN prompt stays reachable") { ui.shows("Unlock parental controls") }
             for (action in listOf("Change PIN", "Set PIN", "Remove PIN"))
                 assertFalse(ui.shows(action), "a locked kids profile cannot write: $action")
             assertFalse(ui.shows("Only the account owner can change household settings."))
@@ -170,8 +167,9 @@ class MemberHouseholdPinTest {
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
         fun shows(value: String) = value in texts()
         fun click(value: String) {
-            val node = nodes().firstOrNull { node -> labelled(node, value) && node.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$value' in ${texts()}")
+            fun target() = nodes().firstOrNull { node -> labelled(node, value) && node.config.contains(SemanticsActions.OnClick) }
+            waitFor("a clickable '$value'") { target() != null }
+            val node = target() ?: fail("no clickable '$value' in ${texts()}")
             assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
             render()
         }
