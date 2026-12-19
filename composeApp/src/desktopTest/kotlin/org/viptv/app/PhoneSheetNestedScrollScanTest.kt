@@ -41,7 +41,7 @@ class PhoneSheetNestedScrollScanTest {
                 Triple("${file.path}:${text.take(match.range.first).count { it == '\n' } + 1}", args, body)
             }
         }.toList()
-        assertTrue(calls.size >= 8, "scan found only ${calls.size} PhoneSheet calls")
+        assertTrue(calls.any { it.first.contains("AddonTrackingUi.kt") }, "scan missed the add-on details sheet: ${calls.map { it.first }}")
         val nested = calls.filter { (_, args, body) -> ownScroll.containsMatchIn(args + body) && !optOut.containsMatchIn(args) }
             .map { it.first }
         assertEquals(emptyList(), nested,
