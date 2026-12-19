@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.FavouriteStar
-import org.viptv.app.components.allowsTruncation
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.pointerClickable
@@ -130,11 +130,11 @@ internal fun LiveGuideChannelCell(channel: LiveChannel, mark: LiveGuideMark, mod
             }
             LiveGuideLogo(channel)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(channel.name, fontSize = type.name, lineHeight = type.nameLine, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(channel.name, Modifier.readsInFull(lit), fontSize = type.name, lineHeight = type.nameLine, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = when { lit -> Palette.background; channel.isOffline() || channel.emptySlot -> Palette.tertiary; else -> Palette.text })
                 if (channel.hasMetaBadges()) LiveChannelMetaBadges(channel)
                 else channel.category?.takeIf { it.isNotBlank() }?.let { cat ->
-                    Text(cat, fontSize = type.meta, lineHeight = type.metaLine, color = if (lit) LitSecondary else Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cat, Modifier.readsInFull(lit), fontSize = type.meta, lineHeight = type.metaLine, color = if (lit) LitSecondary else Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (channel.favorite) FavouriteStar(true, metrics.star, if (lit) Palette.background else Palette.text)
@@ -152,7 +152,7 @@ internal fun LiveGuideProgrammeBlock(program: LiveProgram, mark: LiveGuideMark, 
             .padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (clipped) Text("‹", fontSize = type.title, lineHeight = type.titleLine, color = if (lit) LitSecondary else Palette.tertiary)
-                Text(program.title, Modifier.weight(1f, false).allowsTruncation("EPG programme title clamped to time slot"), fontSize = type.title, lineHeight = type.titleLine, fontWeight = FontWeight.SemiBold,
+                Text(program.title, Modifier.weight(1f, false).readsInFull(lit), fontSize = type.title, lineHeight = type.titleLine, fontWeight = FontWeight.SemiBold,
                     color = if (lit) Palette.background else Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 program.flag?.let { LiveGuideFlag(it, lit) }
             }
@@ -174,10 +174,10 @@ internal fun LiveGuideLiveBlock(channel: LiveChannel, mark: LiveGuideMark, modif
                 Text("Live", fontSize = type.live, fontWeight = FontWeight.SemiBold, color = if (lit) Palette.background else Palette.text, maxLines = 1)
                 channel.category?.takeIf { it.isNotBlank() }?.let {
                     Text("·", fontSize = type.live, color = if (lit) LitSecondary else Palette.tertiary)
-                    Text(it, fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(it, Modifier.readsInFull(lit), fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
-                Text(LiveNothingScheduled, fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(LiveNothingScheduled, Modifier.readsInFull(lit), fontSize = type.live, color = if (lit) LitSecondary else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

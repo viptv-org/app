@@ -62,6 +62,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.NextEpisode
 import org.viptv.app.components.TvCardName
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -262,7 +263,7 @@ private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>
     val hasMeta = states.metaText != null || states.metaLabel != null || states.certification != null
     TvCardName(card.title, focus, scale, meta = if (!hasMeta) null else ({
         states.metaText?.let {
-            Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+            Text(it, Modifier.readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
                 color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         states.metaLabel?.let {

@@ -87,6 +87,20 @@ class TvChannelBannerUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun aShortNameShowsWholeWhenTheLineHasRoom() {
+        for (surface in listOf(Surfaces.tv, Surfaces.tvLargeText)) {
+            val scene = surface.scene(images) {
+                surface.Themed { Box(Modifier.fillMaxSize()) {
+                    TvChannelBanner(channel(3760, "MSG Sportsnet 2"), channel(7, "TSN 7"), listOf(programme), now, 1f, Modifier.align(Alignment.BottomCenter))
+                } }
+            }
+            try {
+                scene.renderUntil(what = "the banner") { runCatching { bounds(scene) { it == "MSG Sportsnet 2" } }.isSuccess }
+                assertTrue(whole(scene) { it == "MSG Sportsnet 2" }, "$surface: the name is laid out whole beside its detail")
+            } finally { scene.close() }
+        }
+    }
+
     @Test fun theProgressRowKeepsEveryLabelWhole() {
         check(Surfaces.tv)
         check(Surfaces.tvLargeText)

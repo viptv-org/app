@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.TvLoadingIndicator
@@ -26,7 +27,7 @@ internal fun BoxScope.TvPlayerBuffer(title: Card?, extras: TvPlaybackExtras, sca
     LaunchedEffect(Unit) { frameDelay(200); opacity.animateTo(1f, fade) }
     if (opacity.value == 0f) return
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value }.background(Color.Black.copy(alpha = .55f)))
-    Column(Modifier.align(Alignment.Center).graphicsLayer { alpha = opacity.value }, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.align(Alignment.Center).padding(horizontal = 96.dp * scale).graphicsLayer { alpha = opacity.value }, horizontalAlignment = Alignment.CenterHorizontally) {
         TvLoadingIndicator(Modifier.size(72.dp * scale), scale)
         Spacer(Modifier.height(26.dp * scale))
         Text("Starting playback", color = Palette.text, fontSize = (30 * scale).sp,
@@ -35,6 +36,6 @@ internal fun BoxScope.TvPlayerBuffer(title: Card?, extras: TvPlaybackExtras, sca
         val sourcePart = listOfNotNull(extras.sourceLabel, extras.sourceQuality).joinToString(" · ").takeIf { it.isNotEmpty() }
         val parts = listOfNotNull(title?.title, title?.identity?.episode?.let { "S${it.seasonNumber()} E${it.episode}" }, sourcePart)
         Text(extras.bufferLabel ?: parts.joinToString(" · "),
-            fontSize = (24 * scale).sp, lineHeight = (34.8f * scale).sp, color = Palette.secondary)
+            fontSize = (24 * scale).sp, lineHeight = (34.8f * scale).sp, color = Palette.secondary, textAlign = TextAlign.Center)
     }
 }
