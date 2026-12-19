@@ -668,13 +668,36 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else -> if (sync == null && !visible && !locked && !showEnded) { visible = true; interaction++; true } else false
                 }
             }) {
+                val surfaceClickLabel = sync?.let { "Close ${syncTitle(it)}" } ?: when {
+                    desktopShortcuts -> if (paused) "Play" else "Pause"
+                    visible -> "Hide controls"
+                    else -> "Show controls"
+                }
                 Box(Modifier.fillMaxSize()
                     .then(if (surfaceCursor != null) Modifier.pointerHoverIcon(surfaceCursor, overrideDescendants = true) else Modifier)
                     .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                         enabled = !locked && !stopped && !showEnded && startup == null,
-                        onClickLabel = sync?.let { "Close ${syncTitle(it)}" } ?: if (visible) "Hide controls" else "Show controls") {
+                        onClickLabel = surfaceClickLabel,
+                        onDoubleClick = if (desktopShortcuts && toggleFullscreen != null) ({
+                            toggleFullscreen?.invoke()
+                            visible = true
+                            interaction++
+                        }) else null) {
                         if (desktopShortcuts && !playerHasFocus) playerFocus.requestPlacedFocus()
-                        if (sync != null) sync = null else visible = !visible; interaction++ })
+                        when {
+                            sync != null -> sync = null
+                            // Desktop viewers expect a click on the picture to play/pause; double-click is fullscreen.
+                            desktopShortcuts -> {
+                                if (!visible) visible = true
+                                interaction++
+                                toggle()
+                            }
+                            else -> {
+                                visible = !visible
+                                interaction++
+                            }
+                        }
+                    })
                 if (locked) FilledIconButton(onClick = { locked = false; visible = true; interaction++ },
                     modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)).padding(start = 32.dp).size(56.dp)) {
                     Icon(Lucide.LockKeyholeOpen, "Unlock controls", Modifier.size(24.dp))

@@ -4,7 +4,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
+import org.viptv.engine.wire.Card
 import kotlin.test.*
 
 class RemoteV4Test {
@@ -144,6 +146,22 @@ class RemoteV4Test {
         assertTrue(det.recommendationsDeferred)
         assertEquals("Thor", det.detail.detail.item.title)
         remote.close()
+    }
+
+
+    @Test
+    fun compactV4EpisodeIdentityWithoutOrderDecodesAsAired() {
+        val compact = Json.parseToJsonElement(
+            """{"identity":{"id":"tt1:3:9","kind":"series","episode":{"season":3,"episode":9}},"provider_id":"stremio","title":"Episode 9"}"""
+        ).jsonObject
+        val card = Json { ignoreUnknownKeys = true }.decodeFromJsonElement<Card>(
+            hydrateV4CardJson(compact, emptyList())
+        )
+        assertEquals("aired", card.identity.episode?.order)
+        assertEquals(3L, card.identity.episode?.season)
+        assertEquals(9L, card.identity.episode?.episode)
+        assertEquals(emptyList(), card.identity.ids)
+        assertEquals(emptyList(), card.badges)
     }
 
     @Test

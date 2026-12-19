@@ -29,6 +29,7 @@ import org.viptv.app.components.Motion
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.DropdownMenuItem
+import org.viptv.app.components.hoverFill
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.pressScale
 
@@ -140,11 +141,12 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
 @Composable
 internal fun PlaybackFullscreen(fullscreen: Boolean, toggle: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
+    val container = hoverFill(interaction, if (fullscreen) Palette.accent.copy(alpha = 0.16f) else Color.Transparent)
     Box(
         Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(if (fullscreen) Palette.accent.copy(alpha = 0.16f) else Color.Transparent)
+            .background(container)
             .pressScale(interaction, Motion.control)
             .pointerToggleable(fullscreen, interaction, null, shape = CircleShape, onValueChange = { toggle() }),
         contentAlignment = Alignment.Center,
@@ -157,12 +159,13 @@ internal fun PlaybackFullscreen(fullscreen: Boolean, toggle: () -> Unit) {
 @Composable
 internal fun PlaybackFitFill(fill: Boolean, toggle: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
+    val container = hoverFill(interaction, if (fill) Palette.accent.copy(alpha = 0.16f) else Color.Transparent)
     Box(
         Modifier
             .heightIn(min = 44.dp)
             .widthIn(min = 44.dp)
             .clip(CircleShape)
-            .background(if (fill) Palette.accent.copy(alpha = 0.16f) else Color.Transparent)
+            .background(container)
             .pressScale(interaction, Motion.control)
             .pointerToggleable(fill, interaction, null, shape = CircleShape, onValueChange = { toggle() })
             .padding(horizontal = 12.dp, vertical = 8.dp)
