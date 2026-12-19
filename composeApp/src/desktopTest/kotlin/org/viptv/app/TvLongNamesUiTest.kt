@@ -486,6 +486,16 @@ class TvLongNamesUiTest {
                     val clipped = layout.lineCount == 1 && node.boundsInRoot.width > 0f && layout.multiParagraph.intrinsics.maxIntrinsicWidth > node.boundsInRoot.width + 1f
                     if (clipped && !early.differs(late, node.boundsInRoot)) failures += "$name is cut off and does not scroll"
                 }
+                if (surface.name == "source-integrations-xtream") {
+                    for (text in listOf("Default live", "XXX filtered")) {
+                        val label = nodes.firstOrNull { it.label() == text }
+                        val layout = label?.layout()
+                        if (label == null || layout == null) failures += "${surface.name}: trailing $text label missing"
+                        else if (layout.lineCount != 1) failures += "${surface.name}: trailing $text label wraps over ${layout.lineCount} lines"
+                        else if (label.boundsInRoot.width + 1f < layout.multiParagraph.intrinsics.maxIntrinsicWidth)
+                            failures += "${surface.name}: trailing $text label squeezed to ${label.boundsInRoot.width} wide"
+                    }
+                }
             } finally { scene.close() }
         }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))

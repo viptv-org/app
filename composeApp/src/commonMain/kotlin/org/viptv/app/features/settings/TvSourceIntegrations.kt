@@ -82,7 +82,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
                         Spacer(Modifier.width(20.dp * scale))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-                                Text(connection.name, Modifier.readsInFull(focused), color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold,
+                                Text(connection.name, Modifier.weight(1f).readsInFull(focused), color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (defaultLive == connection.id) Text("Default live", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp)
                                 if (connection.filterAdult) Text("XXX filtered", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp)
