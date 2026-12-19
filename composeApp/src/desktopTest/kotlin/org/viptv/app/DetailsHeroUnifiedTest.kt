@@ -310,27 +310,16 @@ class DetailsHeroUnifiedTest {
         }
     }
 
-    @Test fun tvIconButtonsShowLabelsWhenFocusedAndStayCompactWhenUnfocused() = onEdt {
+    @Test fun tvHeroActionsShowTheirLabelsWhetherOrNotTheyAreFocused() = onEdt {
         Page(layouts.first { it.television }, resumingDetail, saved = false).use { page ->
             page.settle()
-            assertFalse("Add to My List" in page.allTexts(), "unfocused My List icon hides its visible label")
-            assertFalse(RESTART_LABEL in page.allTexts(), "unfocused Restart icon hides its visible label")
-
-            // Initial focus is on Play -> Right moves to Best match -> Right moves to My List.
-            page.press(Key.DirectionRight)
-            page.settle()
-            page.press(Key.DirectionRight)
-            page.settle()
-            assertTrue("Add to My List" in page.allTexts(),
-                "focused TV My List button shows visible label: ${page.allTexts()}")
-            assertFalse(RESTART_LABEL in page.allTexts(), "unfocused Restart stays compact")
-
-            // Right moves to Restart.
-            page.press(Key.DirectionRight)
-            page.settle()
-            assertTrue(RESTART_LABEL in page.allTexts(),
-                "focused TV Restart button shows visible label: ${page.allTexts()}")
-            assertFalse("Add to My List" in page.allTexts(), "blurred My List collapses back to icon")
+            val labels = listOf("Add to My List", RESTART_LABEL)
+            assertTrue(labels.all { it in page.allTexts() }, "unfocused TV actions show their labels: ${page.allTexts()}")
+            repeat(3) {
+                page.press(Key.DirectionRight)
+                page.settle()
+                assertTrue(labels.all { it in page.allTexts() }, "moving focus keeps every TV action label: ${page.allTexts()}")
+            }
         }
     }
 
