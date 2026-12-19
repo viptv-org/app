@@ -22,6 +22,7 @@ import com.composables.icons.lucide.*
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
 import org.viptv.app.connection.XtreamConnection
@@ -72,23 +73,24 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
                 val list = connections.orEmpty()
                 list.forEachIndexed { index, connection ->
                     val requester = if (index == 0) first else null
+                    var focused by remember { mutableStateOf(false) }
                     TvAction(Modifier.fillMaxWidth().heightIn(min = 110.dp * scale), scale, requester = requester,
                         left = sidebar, ring = false, background = Palette.surface,
                         arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
-                        enabled = !busy, activate = { openId = connection.id }) { tint ->
+                        enabled = !busy, onFocusedChanged = { focused = it }, activate = { openId = connection.id }) { tint ->
                         Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)
                         Spacer(Modifier.width(20.dp * scale))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-                                Text(connection.name, color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold,
+                                Text(connection.name, Modifier.readsInFull(focused), color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (defaultLive == connection.id) Text("Default live", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp)
                                 if (connection.filterAdult) Text("XXX filtered", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp)
                             }
                             Text(xtreamStatusLabel(connection) + " · " + xtreamScopeSummary(connection.scopes),
-                                color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Modifier.readsInFull(focused), color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             xtreamCountsLabel(connection.refresh.counts)?.let {
-                                Text(it, color = tint.copy(alpha = 0.65f), fontSize = (18 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(it, Modifier.readsInFull(focused), color = tint.copy(alpha = 0.65f), fontSize = (18 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Icon(Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)

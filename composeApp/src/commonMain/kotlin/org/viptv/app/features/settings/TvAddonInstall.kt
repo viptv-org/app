@@ -26,6 +26,7 @@ import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.connection.AddonInstallConsent
 import org.viptv.app.connection.AddonInstallPreview
@@ -248,6 +249,7 @@ private fun AddonPreviewCard(name: String, host: String, scale: Float) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
             Text(
                 name,
+                Modifier.readsInFull(true),
                 fontSize = (30 * scale).sp,
                 lineHeight = (36 * scale).sp,
                 fontWeight = FontWeight.Bold,

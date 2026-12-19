@@ -44,6 +44,7 @@ import org.viptv.app.components.PopoverMenuItem
 import org.viptv.app.components.listPageState
 import org.viptv.app.features.settings.TvConfirmDialog
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.tvFocusOutline
@@ -143,7 +144,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 val target = lastFocused ?: lines.filterIsInstance<HistoryLine.Entry>().firstOrNull()?.display
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp * scale, bottom = 96.dp * scale),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-                    Text(target?.entry?.card?.title?.let { "“$it”" }.orEmpty(), Modifier.weight(1f), color = Palette.secondary,
+                    Text(target?.entry?.card?.title?.let { "“$it”" }.orEmpty(), Modifier.weight(1f).readsInFull(true), color = Palette.secondary,
                         fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TvAction(Modifier.heightIn(min = 64.dp * scale).width(360.dp * scale), scale, requester = actionsFocus,
                         enabled = target != null, activate = {
@@ -221,12 +222,12 @@ private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean
                 AsyncImage(card.landscape ?: card.poster, card.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-                Text(card.title, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
+                Text(card.title, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
                     color = if (focused) Palette.background else Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(entry.watchStateLine(), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
+                Text(entry.watchStateLine(), Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
                     color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 entry.importedNote()?.let { note ->
-                    Text(note, fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
+                    Text(note, Modifier.readsInFull(focused), fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
                         color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

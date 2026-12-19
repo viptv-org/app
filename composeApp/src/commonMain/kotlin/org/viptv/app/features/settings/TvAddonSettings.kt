@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.components.tvHold
@@ -118,6 +119,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                         val tracking = addonTracking[addon.id]?.takeIf { it.tracking }
                         val rowRequester = remember(addon.id) { rowRequesters.getOrPut(addon.id) { FocusRequester() } }
                         val canHold = (manage || profileChanges || tracking != null) && !busy
+                        var focused by remember { mutableStateOf(false) }
                         TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale)
                             .tvHold(enabled = canHold) { managingId = addon.id }
                             .focusProperties { left = sidebar }
@@ -126,6 +128,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                                 else if (index == 0) Modifier.focusRequester(initial) else Modifier)
                             .then(if (addon.id == moved) Modifier.focusRequester(movedFocus) else Modifier)
                             .semantics { if (profileChanges) { role = Role.Switch; toggleableState = if (addon.id in enabled) ToggleableState.On else ToggleableState.Off } }, scale, ring = false, enabled = !busy && !pending, keepFocus = true,
+                            onFocusedChanged = { focused = it },
                             background = Color(0xFF191919), arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale, vertical = 14.dp * scale),
                             activate = { if (profileChanges && addon.enabled && addon.capabilities.isNotEmpty()) toggle(addon.id, addon.id !in enabled) }) { tint ->
                             AddonLogoTile(logos[addon.id], Modifier.size(60.dp * scale).clip(RoundedCornerShape(14.dp * scale))
@@ -142,7 +145,7 @@ internal fun TvAddonSettings(addons: List<IntegrationConnection>, enabled: Set<S
                                     AddonTrackingBadge(tracking, television = true, scale = scale)
                                 }
                                 Text(info[addon.id]?.subtitle ?: if (!addon.enabled) "Disabled for this account" else addon.providesSummary(),
-                                    color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Modifier.readsInFull(focused), color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (profileChanges) {
                                 if (pending) MutationSpinner(28.dp, scale = scale, strokeWidth = 3.dp, color = tint)

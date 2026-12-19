@@ -17,6 +17,7 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import org.viptv.app.components.Brand
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.resources.Res
 import org.viptv.app.theme.Palette
 import com.composables.icons.lucide.*
@@ -64,15 +65,16 @@ internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount
 @Composable
 internal fun TvEntryOption(scale: Float, title: String, subtitle: String?, requester: FocusRequester?, activate: () -> Unit,
     icon: @Composable (androidx.compose.ui.graphics.Color) -> Unit) {
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale), scale, requester = requester, activate = activate,
+    var focused by remember { mutableStateOf(false) }
+    TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale), scale, requester = requester, onFocusedChanged = { focused = it }, activate = activate,
         contentPadding = PaddingValues(horizontal = 32.dp * scale), arrangement = Arrangement.Start,
         cornerRadius = 16.dp * scale, background = Color.White.copy(alpha = .07f)) { tint ->
         icon(tint)
         Spacer(Modifier.width(26.dp * scale))
         Column {
-            Text(title, color = tint, fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp, fontWeight = FontWeight.Bold,
+            Text(title, Modifier.readsInFull(focused), color = tint, fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            subtitle?.let { Text(it, color = if (tint == Palette.background) Color(0xFF4A4945) else Palette.secondary,
+            subtitle?.let { Text(it, Modifier.readsInFull(focused), color = if (tint == Palette.background) Color(0xFF4A4945) else Palette.secondary,
                 fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

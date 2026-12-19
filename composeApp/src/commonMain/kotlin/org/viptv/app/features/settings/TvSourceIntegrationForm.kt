@@ -36,6 +36,7 @@ import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Tv
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvPagePadding
 import org.viptv.app.components.tvFocusOutline
@@ -167,7 +168,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                                         if (chosen) Icon(Lucide.Check, null, Modifier.size((18 * scale).dp).align(Alignment.Center), tint = Palette.background)
                                     }
                                     Column(Modifier.weight(1f)) {
-                                        Text(provider.label, fontSize = (21 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(provider.label, Modifier.readsInFull(focused), fontSize = (21 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
                                             Text(info.category.label, fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp,
                                                 color = if (info.category == SourceProviderCategory.Anime) Palette.tertiary else Palette.secondary)
@@ -249,7 +250,8 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
     val configured = schema.connection_id != null
     val available = schema.runtime_enabled
     val ready = available && schema.state == "Ready"
-    Column(Modifier.fillMaxWidth().heightIn(min = 160.dp * scale).graphicsLayer { this.alpha = alpha }
+    var focused by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { focused = it.hasFocus }.graphicsLayer { this.alpha = alpha }
         .clip(RoundedCornerShape(16.dp * scale))
         .background(if (available) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.03f))
         .padding(start = 28.dp * scale, end = 28.dp * scale, top = 24.dp * scale, bottom = 20.dp * scale),
@@ -261,9 +263,9 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
             }
             Spacer(Modifier.width(24.dp * scale))
             Column(Modifier.weight(1f)) {
-                Text(schema.name, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(schema.name, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp * scale))
-                Text(sourceIntegrationRole(schema.plugin_id), color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
+                Text(sourceIntegrationRole(schema.plugin_id), Modifier.readsInFull(focused), color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
@@ -296,7 +298,7 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
                     Text("Saved", fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, color = Palette.body)
                 }
             }
-            Text(sourceIntegrationDetail(schema), Modifier.weight(1f), color = Palette.secondary, fontSize = (22 * scale).sp,
+            Text(sourceIntegrationDetail(schema), Modifier.weight(1f).readsInFull(focused), color = Palette.secondary, fontSize = (22 * scale).sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (available && canManage) {
                 if (configured) {
