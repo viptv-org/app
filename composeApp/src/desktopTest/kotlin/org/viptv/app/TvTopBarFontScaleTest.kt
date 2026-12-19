@@ -59,6 +59,32 @@ class TvTopBarFontScaleTest {
         })
     }
 
+    @Test fun aScrollingRowFadesItemsAtItsEdgesInsteadOfCuttingThem() {
+        val long = org.viptv.app.connection.Profile("13", "Grandma Josephine", null)
+        val failures = mutableMapOf<String, List<String>>()
+        for ((screen, profile) in listOf(Screen.Home to null, Screen.Library to long, Screen.Calendar to long)) {
+            topBar(2f, screen, profile).use { page ->
+                page.settle()
+                if (screen != Screen.Home) page.settleFocus()
+                val problems = page.edgeProblems()
+                if (problems.isNotEmpty()) failures["${screen.name} ${profile?.name ?: "no profile"} @2.0x"] = problems
+            }
+        }
+        assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { (where, found) ->
+            "$where: ${found.joinToString("; ")}"
+        })
+    }
+
+    @Test fun aFocusedTabInsideAScrollingRowStaysClearOfTheFade() {
+        val long = org.viptv.app.connection.Profile("13", "Grandma Josephine", null)
+        topBar(2f, Screen.Calendar, long).use { page ->
+            page.settle()
+            page.settleFocus()
+            val problems = page.ringProblems("Calendar", bright = 235)
+            assertTrue(problems.isEmpty(), problems.joinToString("; "))
+        }
+    }
+
     @Test fun everyTopBarControlNamesItselfInVisibleText() {
         val failures = mutableMapOf<String, List<String>>()
         val profiles = listOf(org.viptv.app.connection.Profile("12", "Parent", null), null)
@@ -102,7 +128,27 @@ class TvTopBarFontScaleTest {
             repeat(4) { scene.render((frame++ + 1) * FRAME_NANOS).close() }
         }
 
-        fun ringProblems(label: String): List<String> {
+        fun edgeProblems(): List<String> {
+            val viewport = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
+                .firstOrNull { it.config.contains(SemanticsProperties.HorizontalScrollAxisRange) && it.boundsInRoot.top < 200f }
+                ?.boundsInRoot ?: return listOf("the tab row does not scroll")
+            val image = scene.render((frame++) * FRAME_NANOS)
+            try {
+                val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(image)
+                fun brightest(x: Int) = (viewport.top.roundToInt() until viewport.bottom.roundToInt()).maxOf { y ->
+                    val c = bitmap.getColor(x, y)
+                    maxOf(c shr 16 and 0xff, c shr 8 and 0xff, c and 0xff)
+                }
+                return buildList {
+                    val left = brightest(floor(viewport.left).toInt() + 1)
+                    val right = brightest(floor(viewport.right).toInt() - 2)
+                    if (left > 90) add("an item is cut at the left edge of $viewport (brightness $left)")
+                    if (right > 90) add("an item is cut at the right edge of $viewport (brightness $right)")
+                }
+            } finally { image.close() }
+        }
+
+        fun ringProblems(label: String, bright: Int = 180): List<String> {
             val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }
             val textNode = nodes.firstOrNull { text(it) == label } ?: return listOf("no '$label' text")
             val tab = generateSequence(textNode.parent) { it.parent }.firstOrNull { it.config.contains(SemanticsActions.OnClick) }
@@ -116,14 +162,14 @@ class TvTopBarFontScaleTest {
                 val rightEdge = (rightStart..rightStart + 8).any { x ->
                     (-1..1).any { dy ->
                         val c = bitmap.getColor(x, y + dy)
-                        (c shr 16 and 0xff) > 180 && (c shr 8 and 0xff) > 180 && (c and 0xff) > 180
+                        (c shr 16 and 0xff) > bright && (c shr 8 and 0xff) > bright && (c and 0xff) > bright
                     }
                 }
                 val leftStart = floor(bounds.left).toInt() - 1
                 val leftEdge = (leftStart - 8..leftStart).any { x ->
                     (-1..1).any { dy ->
                         val c = bitmap.getColor(x, y + dy)
-                        (c shr 16 and 0xff) > 180 && (c shr 8 and 0xff) > 180 && (c and 0xff) > 180
+                        (c shr 16 and 0xff) > bright && (c shr 8 and 0xff) > bright && (c and 0xff) > bright
                     }
                 }
                 return buildList {
