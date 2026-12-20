@@ -140,9 +140,7 @@ class LiveCategorySelectionTest {
                     assertTrue(nodes(scene).first { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton && text(it).startsWith("USA SPORTS") }
                         .config[SemanticsActions.OnClick].action!!.invoke())
                 } else f.controller.filterLive("iptv:17::6")
-                scene.renderUntil(what = "$name: the category's channels") {
-                    f.controller.state.value.liveQuery.group_id == "iptv:17::6" && !texts(scene).any { it.contains("CNN") }
-                }
+                scene.renderUntil(what = "$name: the category's channels") { categoryLoaded(f, scene) }
                 f.controller.refreshLive()
                 scene.renderUntil(what = "$name: the reload") { texts(scene).any { it.contains("ESPN") } }
                 val texts = texts(scene)
@@ -173,9 +171,7 @@ class LiveCategorySelectionTest {
                     assertTrue(nodes(scene).first { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton && text(it).startsWith("USA SPORTS") }
                         .config[SemanticsActions.OnClick].action!!.invoke())
                 } else f.controller.filterLive("iptv:17::6")
-                scene.renderUntil(what = "${surface.name}: the category's channels") {
-                    f.controller.state.value.liveQuery.group_id == "iptv:17::6" && !texts(scene).any { it.contains("CNN") }
-                }
+                scene.renderUntil(what = "${surface.name}: the category's channels") { categoryLoaded(f, scene) }
                 scene.renderUntil(what = "${surface.name}: the selected group chip") { groupChipSelected(surface, scene) }
                 assertGroupChip(surface, scene, selected = true)
 
@@ -192,6 +188,12 @@ class LiveCategorySelectionTest {
                 assertGroupChip(surface, scene, selected = true)
             } finally { scene.close(); f.close() }
         }
+    }
+
+    private fun categoryLoaded(f: Fixture, scene: ImageComposeScene): Boolean {
+        val texts = texts(scene)
+        return f.controller.state.value.liveQuery.group_id == "iptv:17::6" && f.controller.job?.isActive != true &&
+            texts.any { it.contains("ESPN") } && texts.any { it.contains("FS1") } && texts.none { it.contains("CNN") }
     }
 
     private fun groupChipSelected(surface: TestSurface, scene: ImageComposeScene): Boolean = nodes(scene).any { text(it) == "Group: USA SPORTS" }

@@ -41,11 +41,12 @@ import org.viptv.app.downloads.downloadId
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import java.io.IOException
-import java.util.Collections
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import org.viptv.app.WAIT_TIMEOUT
+import org.viptv.app.EngineRequests
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26])
@@ -53,7 +54,7 @@ class VpnNetworkOfflineTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val connectivity get() = context.getSystemService(ConnectivityManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val requests = Collections.synchronizedList(mutableListOf<String>())
+    private val requests = EngineRequests<String>()
     @Volatile private var serverUp = true
     private val store = object : RemoteSessionStore {
         override suspend fun read() = SavedRemoteSession("https://watch.example", "r1")
@@ -127,7 +128,7 @@ class VpnNetworkOfflineTest {
         underlyingWifi()
         val app = controller()
         app.restore()
-        val home = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.starting } }
+        val home = withTimeout(WAIT_TIMEOUT) { app.state.first { it.selectedProfile == "12" && !it.starting } }
         assertEquals(Screen.Home, home.screen)
         assertFalse(home.offlineSession)
     }
@@ -138,12 +139,12 @@ class VpnNetworkOfflineTest {
         val app = controller()
         assertEquals(DownloadNetwork.None, app.downloadEngine!!.network.value)
         app.restore()
-        val offline = withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
+        val offline = withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
         assertTrue(offline.offline)
 
         serverUp = true
         app.retryConnection()
-        val restored = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.offline } }
+        val restored = withTimeout(WAIT_TIMEOUT) { app.state.first { it.selectedProfile == "12" && !it.offline } }
         assertEquals(Screen.Home, restored.screen, "a server that answers overrides the platform's network state")
         assertFalse(restored.offlineSession)
         assertTrue(app.downloadsOnline())

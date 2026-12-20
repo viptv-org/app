@@ -6,7 +6,7 @@ import kotlin.test.*
 // #924's ParentRequiredStateTest threw ConcurrentModificationException because its MockEngine handler appended to an
 // ArrayList while the test thread iterated it: record what the engine saw in EngineRequests, never a plain list.
 class EngineRequestRecorderScanTest {
-    private val tests = File("src/desktopTest/kotlin")
+    private val roots = listOf(File("src/desktopTest/kotlin"), File("src/androidHostTest/kotlin"))
     private val typeArguments = """<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>"""
 
     private val plainList = Regex(
@@ -20,7 +20,7 @@ class EngineRequestRecorderScanTest {
     private val requestUse = Regex("""\b(?:request|req)\.(?:url|method|body|headers|attributes)\b""")
 
     @Test fun noFileReachesForItsOwnThreadSafeRecorder() {
-        assertTrue(tests.isDirectory, "run from the composeApp module: ${tests.absolutePath}")
+        assertTrue(roots.all { it.isDirectory }, "run from the composeApp module: ${File(".").absolutePath}")
         assertEquals(emptyList(), adHoc().filter { it !in dispatcherObservation },
             "record what the MockEngine handler saw in EngineRequests<…>, not in a CopyOnWriteArrayList, ConcurrentLinkedQueue or synchronizedList")
     }
@@ -31,13 +31,13 @@ class EngineRequestRecorderScanTest {
     }
 
     @Test fun noFileWrapsItsAppendsInSynchronized() {
-        assertTrue(tests.isDirectory, "run from the composeApp module: ${tests.absolutePath}")
+        assertTrue(roots.all { it.isDirectory }, "run from the composeApp module: ${File(".").absolutePath}")
         assertEquals(emptyList(), synchronizedAppends(),
             "EngineRequests is already safe to append to from the engine thread; drop the synchronized(…) wrapper")
     }
 
     @Test fun theEngineThreadNeverAppendsToTheListTheTestReads() {
-        assertTrue(tests.isDirectory, "run from the composeApp module: ${tests.absolutePath}")
+        assertTrue(roots.all { it.isDirectory }, "run from the composeApp module: ${File(".").absolutePath}")
         assertEquals(emptyList(), recorders(),
             "record what the MockEngine handler saw in EngineRequests<…>, not in a plain list the engine thread appends to")
     }
@@ -54,15 +54,15 @@ class EngineRequestRecorderScanTest {
     // Records which thread ran a dispatch, not what the engine answered: the test asserts the work left the main thread.
     private val dispatcherObservation = setOf("RemoteDecodeOffMainTest.kt: runThreads")
 
-    private fun sources(): List<File> = tests.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+    private fun sources(): List<File> = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
 
-    private fun adHoc(): List<String> = sources().filter { it.name != "EngineRequests.kt" }.flatMap { file ->
+    private fun adHoc(): List<String> = sources().flatMap { file ->
         val code = masked(file.readText())
         if (!code.contains("MockEngine")) return@flatMap emptyList()
         adHocThreadSafe.findAll(code).map { "${file.name}: ${it.groupValues[1]}" }.toList()
     }
 
-    private fun synchronizedAppends(): List<String> = sources().filter { it.name != "EngineRequests.kt" }.flatMap { file ->
+    private fun synchronizedAppends(): List<String> = sources().flatMap { file ->
         val code = masked(file.readText())
         if (!code.contains("MockEngine")) return@flatMap emptyList()
         synchronizedAppend.findAll(code).map { "${file.name}: ${it.groupValues[1]}" }.toList()

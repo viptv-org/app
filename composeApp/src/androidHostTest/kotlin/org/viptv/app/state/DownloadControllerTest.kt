@@ -51,15 +51,17 @@ import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.EpisodeSeason
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
-import java.util.Collections
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import org.viptv.app.awaitState
+import org.viptv.app.WAIT_TIMEOUT
+import org.viptv.app.EngineRequests
 
 class DownloadControllerTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val network = MutableStateFlow(DownloadNetwork.None)
-    private val requests = Collections.synchronizedList(mutableListOf<Pair<HttpRequestData, String>>())
+    private val requests = EngineRequests<Pair<HttpRequestData, String>>()
     private var storeReads = 0
     private val store = object : RemoteSessionStore {
         override suspend fun read(): SavedRemoteSession? { storeReads++; return null }
@@ -126,7 +128,7 @@ class DownloadControllerTest {
         assertTrue(progressWrites().isEmpty())
 
         network.value = DownloadNetwork.Unmetered
-        withTimeout(10_000) { while (engine.pendingProgress().isNotEmpty()) kotlinx.coroutines.delay(10) }
+        awaitState(what = "the offline progress synced") { engine.pendingProgress().isEmpty() }
         val sent = Json.parseToJsonElement(progressWrites().single()).jsonObject
         assertEquals(600_000, sent.getValue("record").jsonObject.getValue("position_millis").jsonPrimitive.long)
 
@@ -144,7 +146,7 @@ class DownloadControllerTest {
         app.state.first { it.playback != null }
         app.observePlayback(PlayerFact.Progress(990_000, 1_000_000))
         app.saveProgress(true)
-        withTimeout(10_000) { engine.items.first { items -> items.size == 3 } }
+        withTimeout(WAIT_TIMEOUT) { engine.items.first { items -> items.size == 3 } }
         assertEquals(listOf("Episode 1", "Episode 2", "Episode 3"), engine.items.value.map { it.card.title })
         assertTrue(engine.records().filter { it.id != id }.all { it.smart })
         assertTrue(engine.record(id)?.watchedAtMillis != null)
@@ -188,7 +190,7 @@ class DownloadControllerTest {
         val match = stored.copy(id = "row-1")
         val other = SourceCandidate("row-2", "addon", "Show 720p")
         app.updateState { it.copy(screen = Screen.Sources, sourceTitle = episodes[0], sources = listOf(other, match)) }
-        val marked = withTimeout(10_000) { app.state.first { it.downloadedSources.isNotEmpty() } }
+        val marked = withTimeout(WAIT_TIMEOUT) { app.state.first { it.downloadedSources.isNotEmpty() } }
         assertEquals(mapOf("row-1" to downloadId("12", episodes[0])), marked.downloadedSources)
         assertEquals(emptyMap(), marked.downloadableSources)
         app.playSource(match)
@@ -202,7 +204,7 @@ class DownloadControllerTest {
         val picked = SourceCandidate("d", "addon", "Show 1080p", binge_group = "group-a")
         app.updateState { it.copy(screen = Screen.Sources, sourceReturnScreen = Screen.Details, sourceTitle = episodes[1],
             sources = listOf(torrent, picked), sourcesForDownload = true) }
-        val blocked = withTimeout(10_000) { app.state.first { it.downloadableSources.isNotEmpty() } }
+        val blocked = withTimeout(WAIT_TIMEOUT) { app.state.first { it.downloadableSources.isNotEmpty() } }
         assertEquals(mapOf("t" to org.viptv.app.downloads.DOWNLOAD_TORRENT_ONLY, "d" to null), blocked.downloadableSources)
         app.playSource(torrent)
         assertEquals(null, engine.record(downloadId("12", episodes[1])))
@@ -231,7 +233,7 @@ class DownloadControllerTest {
         val app = signedIn(engine)
         val picked = SourceCandidate("d", "addon", "Show 1080p", binge_group = "group-a")
         app.downloadSeason(Card(series, provider_id = "catalog", title = "Show", badges = emptyList()), 1, picked)
-        withTimeout(10_000) { engine.items.first { it.size == 4 } }
+        withTimeout(WAIT_TIMEOUT) { engine.items.first { it.size == 4 } }
         assertTrue(engine.records().all { it.release == picked && !it.pinned })
     }
 
@@ -249,7 +251,7 @@ class DownloadControllerTest {
         assertEquals(HttpMethod.Post, resumeRequest.first.method)
         assertEquals(setOf("card"), Json.parseToJsonElement(resumeRequest.second).jsonObject.keys)
         assertTrue(requests.none { it.first.url.encodedPath.endsWith("/history") })
-        withTimeout(10_000) { app.state.first { it.detail?.ownsCard(episodes[0]) == true && !it.detailShell } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.detail?.ownsCard(episodes[0]) == true && !it.detailShell } }
         app.closePlayer()
         assertEquals(Screen.Sources, app.state.value.screen)
         app.navigateBack()
@@ -292,7 +294,7 @@ class DownloadControllerTest {
         val app = signedIn(engine)
         val id = downloadId("12", episodes[0])
         app.playDownload(id)
-        val online = withTimeout(10_000) { app.state.first { it.playbackSegments.of(it.playback).isNotEmpty() } }
+        val online = withTimeout(WAIT_TIMEOUT) { app.state.first { it.playbackSegments.of(it.playback).isNotEmpty() } }
         assertEquals(listOf(TvSkipKind.Intro, TvSkipKind.Credits), online.playbackSegments.of(online.playback).map { it.kind })
         val sent = Json.parseToJsonElement(requests.last { it.first.url.encodedPath == "/api/segments" }.second).jsonObject
         assertEquals(setOf("card"), sent.keys)
@@ -302,7 +304,7 @@ class DownloadControllerTest {
         network.value = DownloadNetwork.None
         segmentsAnswer = HttpStatusCode.TooManyRequests to """{"error":"x","error_code":"segments_rate_limited"}"""
         app.playDownload(id)
-        val offline = withTimeout(10_000) { app.state.first { it.playback != null && it.playbackSegments.of(it.playback).isNotEmpty() } }
+        val offline = withTimeout(WAIT_TIMEOUT) { app.state.first { it.playback != null && it.playbackSegments.of(it.playback).isNotEmpty() } }
         assertEquals(listOf(TvSkipKind.Intro, TvSkipKind.Credits), offline.playbackSegments.of(offline.playback).map { it.kind })
         assertTrue(offline.playbackSegments.of(offline.playback).last().mixed)
     }
@@ -312,7 +314,7 @@ class DownloadControllerTest {
         val engine = engine(MemoryFiles(), completed(episodes[0]))
         signedIn(engine)
         network.value = DownloadNetwork.Unmetered
-        withTimeout(10_000) { while (engine.record(downloadId("12", episodes[0]))?.segments == null) kotlinx.coroutines.delay(10) }
+        awaitState(what = "the segments stored") { engine.record(downloadId("12", episodes[0]))?.segments != null }
         assertEquals("recap", engine.record(downloadId("12", episodes[0]))!!.segments!!.single().kind)
     }
 
@@ -321,13 +323,13 @@ class DownloadControllerTest {
         network.value = DownloadNetwork.Unmetered
         val app = signedIn(engine)
         app.playDownload(downloadId("12", episodes[0]))
-        withTimeout(10_000) { app.state.first { it.nextEpisode == episodes[1] } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.nextEpisode == episodes[1] } }
         app.playEpisode(episodes[1])
-        val second = withTimeout(10_000) { app.state.first { it.playback != null && it.sourceTitle == episodes[1] } }
+        val second = withTimeout(WAIT_TIMEOUT) { app.state.first { it.playback != null && it.sourceTitle == episodes[1] } }
         assertTrue(second.playback!!.uri.startsWith("file://"))
-        withTimeout(10_000) { app.state.first { it.nextEpisode == episodes[2] } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.nextEpisode == episodes[2] } }
         app.playEpisode(episodes[2])
-        val third = withTimeout(10_000) { app.state.first { it.sourceTitle == episodes[2] } }
+        val third = withTimeout(WAIT_TIMEOUT) { app.state.first { it.sourceTitle == episodes[2] } }
         assertTrue(third.playback?.uri?.startsWith("file://") != true)
         assertEquals(null, third.playback)
     }
@@ -340,7 +342,7 @@ class DownloadControllerTest {
         val input = app.state.first { it.playback != null }.playback!!
         app.observePlayback(PlayerFact.Progress(200_000, 1_000_000))
         app.observePlaybackFor(input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
-        withTimeout(10_000) { while (events().isEmpty()) kotlinx.coroutines.delay(10) }
+        awaitState(what = "a playback event") { events().isNotEmpty() }
         val start = Json.parseToJsonElement(events().first()).jsonObject
         assertEquals("start", start.getValue("event").jsonPrimitive.content)
         app.saveProgress(false)?.join()
@@ -355,13 +357,13 @@ class DownloadControllerTest {
         val app = signedIn(engine)
         app.playDownload(downloadId("12", episodes[0]))
         val input = app.state.first { it.playback != null }.playback!!
-        val offered = withTimeout(10_000) { app.state.first { it.nextEpisode != null } }
+        val offered = withTimeout(WAIT_TIMEOUT) { app.state.first { it.nextEpisode != null } }
         assertEquals(episodes[2], offered.nextEpisode)
         assertEquals(listOf(episodes[0], episodes[2]), offered.downloadedEpisodes(episodes[0]))
         assertEquals(episodes[2], org.viptv.app.features.player.nextEpisodeAfter(episodes[0], offered.downloadedEpisodes(episodes[0])))
         app.observePlaybackFor(input, PlayerFact.Status("Ended"))
         app.playEpisode(offered.nextEpisode!!)
-        val next = withTimeout(10_000) { app.state.first { it.playback != null && it.sourceTitle == episodes[2] } }
+        val next = withTimeout(WAIT_TIMEOUT) { app.state.first { it.playback != null && it.sourceTitle == episodes[2] } }
         assertTrue(next.playback!!.uri.startsWith("file://"))
         assertTrue(requests.none { it.first.url.encodedPath.startsWith("/api/sources") || it.first.url.encodedPath == "/api/playback" })
     }
@@ -378,7 +380,7 @@ class DownloadControllerTest {
             assertEquals(episodes[0], card)
             PreparedNextSource(stream, org.viptv.app.connection.RankedSources(listOf(stream), bestMatchFullyMatches = true))
         }
-        val opened = Collections.synchronizedList(mutableListOf<Long?>())
+        val opened = EngineRequests<Long?>()
         app.leaseOpener = PlaybackLeaseOpener { remote, source, profile, _, position, _ ->
             opened += position
             org.viptv.app.connection.RemotePlaybackLease(org.viptv.app.player.PlaybackInput("lease-1", "https://cdn.test/${source.id}.m3u8",
@@ -388,13 +390,13 @@ class DownloadControllerTest {
         val local = app.state.first { it.playback != null }.playback!!
         app.observePlaybackFor(local, PlayerFact.Progress(420_000, 1_000_000))
         app.observePlaybackFor(local, PlayerFact.Failed)
-        val notice = withTimeout(10_000) { app.state.first { it.fallbackNotice != null } }
+        val notice = withTimeout(WAIT_TIMEOUT) { app.state.first { it.fallbackNotice != null } }
         assertEquals(stream, notice.fallbackNotice!!.next)
-        val streaming = withTimeout(10_000) { app.state.first { it.playback?.id == "lease-1" } }
+        val streaming = withTimeout(WAIT_TIMEOUT) { app.state.first { it.playback?.id == "lease-1" } }
         assertEquals(listOf<Long?>(420_000), opened.toList())
         assertEquals(stream, streaming.playingSource)
         assertEquals(null, streaming.playbackFailure)
-        withTimeout(10_000) { app.state.first { it.detail?.ownsCard(episodes[0]) == true && !it.detailShell } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.detail?.ownsCard(episodes[0]) == true && !it.detailShell } }
         app.closePlayer()
         assertEquals(Screen.Details, app.state.value.screen)
         app.navigateBack()
@@ -414,13 +416,9 @@ class DownloadControllerTest {
         assertTrue(failed.playback!!.uri.startsWith("file://"))
     }
 
-    private fun events() = synchronized(requests) {
-        requests.filter { it.first.url.encodedPath == "/api/profiles/12/playback-events" }.map { it.second }
-    }
+    private fun events() = requests.filter { it.first.url.encodedPath == "/api/profiles/12/playback-events" }.map { it.second }
 
-    private fun progressWrites() = synchronized(requests) {
-        requests.filter { it.first.url.encodedPath == "/api/profiles/12/progress" }.map { it.second }
-    }
+    private fun progressWrites() = requests.filter { it.first.url.encodedPath == "/api/profiles/12/progress" }.map { it.second }
 
     private fun signedIn(engine: DownloadEngine) = ApplicationController(scope, store, downloads = engine).also {
         it.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)

@@ -20,6 +20,7 @@ class AnimeSubtitleTracksMpvTest {
         val session = MpvSession(PlaybackInput("anime", file.path, preferences = ProfilePreferences(preferred_subtitle_language = "en")))
         try {
             session.property("vo", "null")
+            session.property("ao", "null")
             session.command("loadfile", file.path, "replace")
             val state = withTimeout(20_000) { session.state.first { it.loaded && it.subtitles.size == 2 } }
             assertEquals(listOf("Signs & Songs · English", "Full Subtitles · English"), state.subtitles.map { it.label })
