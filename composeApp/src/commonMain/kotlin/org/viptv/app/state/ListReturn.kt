@@ -2,16 +2,36 @@ package org.viptv.app.state
 
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.update
+import org.viptv.app.connection.BrowseQuery
+import org.viptv.app.connection.firstPage
 import org.viptv.app.features.library.sameList
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.LibrarySnapshot
+import org.viptv.engine.wire.LiveChannel
+import org.viptv.engine.wire.LivePage
+import org.viptv.engine.wire.LiveQuery
 
 private val BROWSE_LISTS = setOf(Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime)
+private const val SHOWN_LISTS_PER_PROFILE = 8
 
-internal class ShownList(val profile: String?, val restore: (ApplicationState) -> ApplicationState)
+internal sealed interface ShownList { val profile: String? }
+internal data class ShownLive(override val profile: String?, val query: LiveQuery, val favoritesOnly: Boolean, val page: LivePage) : ShownList
+internal data class ShownLibrary(override val profile: String?, val page: LibrarySnapshot) : ShownList
+internal data class ShownBrowse(override val profile: String?, val screen: Screen, val query: BrowseQuery, val cards: List<Card>, val next: String?) : ShownList
+
+private fun ShownList.sameList(other: ShownList): Boolean = profile == other.profile && when (this) {
+    is ShownLive -> other is ShownLive && query == other.query && favoritesOnly == other.favoritesOnly
+    is ShownLibrary -> other is ShownLibrary && page.query.sameList(other.page.query)
+    is ShownBrowse -> other is ShownBrowse && screen == other.screen && query == other.query
+}
 
 internal class ShownLists {
-    private val lists = atomic(emptyMap<Screen, ShownList>())
-    fun remember(screen: Screen, list: ShownList) = lists.update { it + (screen to list) }
-    fun forProfile(screen: Screen, profile: String?): ShownList? = lists.value[screen]?.takeIf { it.profile == profile }
+    private val lists = atomic(emptyList<ShownList>())
+    fun remember(list: ShownList) = lists.update { all ->
+        val kept = all.filterNot { it.sameList(list) }
+        listOf(list) + kept.filter { it.profile == list.profile }.take(SHOWN_LISTS_PER_PROFILE - 1) + kept.filter { it.profile != list.profile }
+    }
+    fun of(profile: String?): List<ShownList> = lists.value.filter { it.profile == profile }
 }
 
 internal fun ApplicationState.listAwaiting(screen: Screen): Boolean = when (screen) {
@@ -22,34 +42,55 @@ internal fun ApplicationState.listAwaiting(screen: Screen): Boolean = when (scre
 }
 
 private fun ApplicationState.shownList(): ShownList? {
-    val screen = screen
     if (listAwaiting(screen)) return null
     return when (screen) {
-        Screen.Live -> livePage?.takeIf { it.channels.isNotEmpty() }?.let { page ->
-            ShownList(selectedProfile) { if (it.livePage?.channels.isNullOrEmpty()) it.copy(livePage = page) else it }
-        }
-        Screen.Library -> libraryPage?.takeIf { it.cards.isNotEmpty() }?.let { page ->
-            ShownList(selectedProfile) { if (it.libraryPage?.cards.isNullOrEmpty()) it.copy(libraryPage = page) else it }
-        }
-        in BROWSE_LISTS -> browseCards.takeIf { it.isNotEmpty() }?.let { cards ->
-            val next = browseNext
-            ShownList(selectedProfile) { if (it.browseCards.isEmpty()) it.copy(browseCards = cards, browseNext = next) else it }
-        }
+        Screen.Live -> livePage?.takeIf { it.channels.isNotEmpty() }?.let { ShownLive(selectedProfile, liveQuery.copy(offset = 0), liveFavoritesOnly, it) }
+        Screen.Library -> libraryPage?.takeIf { it.cards.isNotEmpty() }?.let { ShownLibrary(selectedProfile, it) }
+        in BROWSE_LISTS -> browseCards.takeIf { it.isNotEmpty() }?.let { ShownBrowse(selectedProfile, screen, browseQuery.firstPage(), it, browseNext) }
         else -> null
     }
 }
 
-internal fun ApplicationController.rememberShownList() {
-    val state = mutable.value
-    state.shownList()?.let { shownLists.remember(state.screen, it) }
+private fun ApplicationState.matchesLiveFilter(channel: LiveChannel): Boolean {
+    val query = liveQuery
+    return (query.group_id == null || channel.group_id == query.group_id || query.group_id in channel.group_ids) &&
+        (query.connection_id == null || channel.connection_id == query.connection_id) &&
+        (query.search == null || channel.card.title.contains(query.search, ignoreCase = true)) &&
+        (!liveFavoritesOnly || isLiveFavorite(channel.id))
 }
 
-// A list whose load was cancelled by leaving it shows its last rows and reloads in place on every way back.
+// Rows drawn under a filter always belong to it: the query's own rows, else remembered rows it keeps, else placeholders.
+private fun ApplicationState.withShownRows(shown: List<ShownList>): ApplicationState = when (screen) {
+    Screen.Live -> {
+        val lives = shown.filterIsInstance<ShownLive>()
+        val exact = lives.firstOrNull { it.query == liveQuery.copy(offset = 0) && it.favoritesOnly == liveFavoritesOnly }
+        val latest = lives.firstOrNull()
+        when {
+            livePage?.channels?.isNotEmpty() == true -> this
+            exact != null -> copy(livePage = exact.page)
+            latest != null -> copy(livePage = (livePage ?: latest.page).copy(
+                channels = latest.page.channels.filter(::matchesLiveFilter), next_cursor = null))
+            else -> this
+        }
+    }
+    Screen.Library -> shown.filterIsInstance<ShownLibrary>().firstOrNull { it.page.query.sameList(libraryQuery) }
+        ?.takeIf { libraryPage?.cards.isNullOrEmpty() }?.let { copy(libraryPage = it.page) } ?: this
+    in BROWSE_LISTS -> shown.filterIsInstance<ShownBrowse>().firstOrNull { it.screen == screen && it.query == browseQuery.firstPage() }
+        ?.takeIf { browseCards.isEmpty() }?.let { copy(browseCards = it.cards, browseNext = it.next) } ?: this
+    else -> this
+}
+
+internal fun ApplicationController.rememberShownList() {
+    mutable.value.shownList()?.let(shownLists::remember)
+}
+
+// A list whose load was cancelled by leaving it shows rows that match its filter and reloads in place on every way back.
 internal fun ApplicationController.resumeAwaitingList() {
     val state = mutable.value
     val screen = state.screen
     if (!state.listAwaiting(screen) || job?.isActive == true) return
-    shownLists.forProfile(screen, state.selectedProfile)?.let { shown -> updateState { if (it.screen == screen) shown.restore(it) else it } }
+    val shown = shownLists.of(state.selectedProfile)
+    updateState { if (it.screen == screen) it.withShownRows(shown) else it }
     when (screen) {
         Screen.Live -> run { loadLive(mutable.value.liveQuery.copy(offset = 0)) }
         Screen.Library -> run { loadLibraryPage() }

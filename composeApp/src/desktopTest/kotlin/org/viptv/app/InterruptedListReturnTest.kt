@@ -40,13 +40,16 @@ class InterruptedListReturnTest {
                         "catalogs":[{"id":"top","name":"Top","type":"movie"}],"discovery":{"availability":"Available"},
                         "search":{"availability":"Available"},"filters":{"availability":"Available"},
                         "calendar":{"availability":"Unsupported"}}"""
-                path == "/api/discover" -> """{"cards":[${(1..3).joinToString(",") { card("browse-$it", "Browse $it") }}],"complete":true}"""
+                path == "/api/discover" -> {
+                    val genre = request.url.parameters["genre"] ?: "all"
+                    """{"cards":[${(1..3).joinToString(",") { card("$genre-$it", "$genre $it") }}],"complete":true}"""
+                }
                 path.startsWith("/api/meta/") -> """{"item":${card("browse-1", "Browse 1")},"episodes":[]}"""
                 path.startsWith("/api/profiles/p1/library") -> {
                     val show = request.url.parameters["show"] ?: "all"
                     """{"scope":{"connection_id":"c","account_id":"a","profile_id":"p1","revision":1},"revision":1,
                         "query":{"source":"favorites","offset":0,"limit":100,"sort":"last_watched","show":"$show","type":"all"},
-                        "cards":[${card("browse-1", "Browse 1")}],"complete":true,"availability":"Available","sources":[],"controls":[],"statistics":[]}"""
+                        "cards":[${card("$show-1", "$show 1")}],"complete":true,"availability":"Available","sources":[],"controls":[],"statistics":[]}"""
                 }
                 else -> """{}"""
             }
@@ -56,30 +59,40 @@ class InterruptedListReturnTest {
 
     private val opened = Card(MediaIdentity("browse-1", "movie", emptyList()), provider_id = "addon:1", title = "Browse 1", badges = emptyList())
 
-    private class Case(val screen: Screen, val list: String, val change: (ApplicationController) -> Unit, val rows: (ApplicationState) -> Int)
-
-    private val cases = listOf(
-        Case(Screen.Discover, "/api/discover", { it.browseFilter("genre", "Comedy") }, { it.browseCards.size }),
-        Case(Screen.Movies, "/api/discover", { it.browseFilter("genre", "Comedy") }, { it.browseCards.size }),
-        Case(Screen.Library, "/api/profiles/p1/library", { it.libraryQuery(defaultLibraryQuery().copy(show = "unwatched")) },
-            { it.libraryPage?.cards?.size ?: 0 }),
+    private class Case(
+        val screen: Screen, val list: String, val change: (ApplicationController, String) -> Unit,
+        val filter: (ApplicationState) -> String, val rows: (ApplicationState) -> List<String>, val choices: Pair<String, String>,
     )
 
-    @Test fun everyListShowsItsRowsAtOnceAndReloadsWhenLeavingInterruptedItsLoad() = runBlocking<Unit> {
-        for (case in cases) {
+    private val cases = listOf(
+        Case(Screen.Discover, "/api/discover", { c, genre -> c.browseFilter("genre", genre) }, { it.browseQuery.genre ?: "all" },
+            { s -> s.browseCards.map { it.identity.id } }, "Comedy" to "Drama"),
+        Case(Screen.Movies, "/api/discover", { c, genre -> c.browseFilter("genre", genre) }, { it.browseQuery.genre ?: "all" },
+            { s -> s.browseCards.map { it.identity.id } }, "Comedy" to "Drama"),
+        Case(Screen.Library, "/api/profiles/p1/library", { c, show -> c.libraryQuery(defaultLibraryQuery().copy(show = show)) },
+            { it.libraryQuery.show }, { s -> s.libraryPage?.cards.orEmpty().map { it.identity.id } }, "unwatched" to "watched"),
+    )
+
+    @Test fun everyListShowsOnlyRowsOfItsFilterAndReloadsWhenLeavingInterruptedItsLoad() = runBlocking<Unit> {
+        for (case in cases) for (remembered in listOf(false, true)) {
             val server = Server()
             val controller = ApplicationController(this, MemoryStore(), remoteFactory = { origin, storage ->
                 RemoteConnection(origin, storage, server.client, browserMode = false)
             })
-            val name = case.screen.name
+            val name = "${case.screen.name}/${if (remembered) "remembered" else "new"}"
+            val (wanted, other) = case.choices
             try {
                 controller.restore(); requireNotNull(controller.job).join()
                 controller.navigate(case.screen); requireNotNull(controller.job).join()
-                assertTrue(case.rows(controller.state.value) > 0, "$name: the list loads")
+                assertTrue(case.rows(controller.state.value).isNotEmpty(), "$name: the list loads")
+                if (remembered) {
+                    case.change(controller, wanted); requireNotNull(controller.job).join()
+                    case.change(controller, other); requireNotNull(controller.job).join()
+                }
 
                 val held = CompletableDeferred<Unit>().also { server.held = it }
                 val sent = server.requests.count { it.startsWith(case.list) }
-                case.change(controller)
+                case.change(controller, wanted)
                 awaitState(what = "$name: the changed list request") { server.requests.count { it.startsWith(case.list) } > sent }
                 controller.open(opened)
                 awaitState(what = "$name: the title opens") { controller.state.value.screen == Screen.Details }
@@ -87,13 +100,18 @@ class InterruptedListReturnTest {
                 controller.navigateBack()
                 val back = controller.state.value
                 assertEquals(case.screen, back.screen, "$name: Back returns to the list")
-                assertTrue(case.rows(back) > 0, "$name: Back shows the last rows at once, never an empty list")
+                assertEquals(wanted, case.filter(back), "$name: Back keeps the chosen filter")
+                val rows = case.rows(back)
+                assertTrue(rows.all { it.startsWith("$wanted-") }, "$name: every row belongs to the visible filter: $rows")
+                if (remembered) assertTrue(rows.isNotEmpty(), "$name: the filter's remembered rows show at once")
+                else assertTrue(rows.isEmpty() && back.busy, "$name: placeholders until the filter loads: $rows")
 
                 held.complete(Unit)
                 awaitState(what = "$name: the interrupted list reloads in place") {
                     !controller.state.value.listAwaiting(case.screen) && controller.job?.isActive != true
                 }
-                assertTrue(case.rows(controller.state.value) > 0, "$name: the reloaded rows show")
+                val loaded = case.rows(controller.state.value)
+                assertTrue(loaded.isNotEmpty() && loaded.all { it.startsWith("$wanted-") }, "$name: the reloaded rows show: $loaded")
             } finally { server.held?.complete(Unit); controller.disconnect() }
         }
     }
