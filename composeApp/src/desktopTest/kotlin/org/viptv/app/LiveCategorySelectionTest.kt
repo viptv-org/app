@@ -10,6 +10,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,6 +70,7 @@ class LiveCategorySelectionTest {
 
     private inner class Fixture(val connections: List<IntegrationConnection> = allConnections) {
         val queries = EngineRequests<Parameters>()
+        @Volatile var filteredHeld: CompletableDeferred<Unit>? = null
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private fun MockRequestHandleScope.json(body: String) =
             respond(ByteReadChannel(body), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
@@ -77,6 +79,7 @@ class LiveCategorySelectionTest {
             when {
                 path.endsWith("/live/channels") -> {
                     queries += request.url.parameters
+                    if (request.url.parameters["group_id"] != null) filteredHeld?.await()
                     json(Json.encodeToString(page(connections, request.url.parameters["connection_id"], request.url.parameters["group_id"])))
                 }
                 path.endsWith("/favorites") -> json("""{"channel_ids":[]}""")
@@ -190,6 +193,42 @@ class LiveCategorySelectionTest {
         }
     }
 
+    @Test fun everyLayoutShowsRowsAtOnceAndReloadsWhenBackFromThePlayerInterruptsALiveLoad() {
+        for (surface in listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.web, Surfaces.tv)) {
+            val f = Fixture()
+            val scene = surface.scene(deterministicImages) {
+                surface.Themed {
+                    ConfigureImageLoading()
+                    val state by f.controller.state.collectAsState()
+                    if (state.screen == Screen.Live) LiveRoute(state, f.controller, surface.television)
+                    else Box(Modifier.fillMaxSize())
+                }
+            }
+            try {
+                var frame = scene.renderUntil(what = "${surface.name}: the guide") { texts(scene).any { it.contains("CNN") } }
+                val held = CompletableDeferred<Unit>().also { f.filteredHeld = it }
+                f.controller.filterLive("iptv:17::6")
+                frame = scene.renderUntil(from = frame, what = "${surface.name}: the group request") { f.queries.any { it["group_id"] == "iptv:17::6" } }
+
+                f.controller.mutable.value = f.controller.state.value.copy(screen = Screen.Player, playerReturn = Screen.Live)
+                frame = scene.renderUntil(from = frame, what = "${surface.name}: the player") { f.controller.state.value.screen == Screen.Player }
+                f.controller.navigateBack()
+                scene.render(frame++ * FRAME_NANOS).close()
+                val instant = texts(scene)
+                capture(scene, "live-back-interrupted-${surface.name}-instant", frame)
+                assertEquals(Screen.Live, f.controller.state.value.screen)
+                assertTrue(instant.any { it.contains("ESPN") }, "${surface.name}: Back shows the last rows at once: $instant")
+                assertFalse(instant.any { it.startsWith("No channels here yet") }, "${surface.name}: never an empty list: $instant")
+
+                held.complete(Unit)
+                frame = scene.renderUntil(from = frame, what = "${surface.name}: the group reloaded in place") { categoryLoaded(f, scene) }
+                assertEquals("iptv:17::6", f.controller.state.value.liveQuery.group_id, "${surface.name}: Back keeps the chosen group")
+                scene.renderUntil(from = frame, what = "${surface.name}: the group chip after the reload") { groupChipSelected(surface, scene) }
+                capture(scene, "live-back-interrupted-${surface.name}-loaded", frame)
+            } finally { f.filteredHeld?.complete(Unit); scene.close(); f.close() }
+        }
+    }
+
     private fun categoryLoaded(f: Fixture, scene: ImageComposeScene): Boolean {
         val texts = texts(scene)
         return f.controller.state.value.liveQuery.group_id == "iptv:17::6" && f.controller.job?.isActive != true &&
@@ -209,9 +248,9 @@ class LiveCategorySelectionTest {
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
-    private fun capture(scene: ImageComposeScene, name: String) {
+    private fun capture(scene: ImageComposeScene, name: String, frame: Long = 1_000_000_000L / FRAME_NANOS) {
         val directory = System.getenv("VIPTV_LIVE_CAPTURE_DIR") ?: return
         File(directory).mkdirs()
-        scene.render(1_000_000_000L).use { image -> image.encodeToData()!!.use { File(directory, "$name.png").writeBytes(it.bytes) } }
+        scene.render(frame * FRAME_NANOS).use { image -> image.encodeToData()!!.use { File(directory, "$name.png").writeBytes(it.bytes) } }
     }
 }

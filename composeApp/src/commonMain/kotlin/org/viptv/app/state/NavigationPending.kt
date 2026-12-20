@@ -11,7 +11,7 @@ internal fun ApplicationState.awaitingBrowseTab(tab: Screen, type: String): Appl
     if (browseFor == tab && browseQuery.type.equals(type, ignoreCase = true)) this else awaitingBrowse()
 
 internal fun ApplicationState.awaitingLive(query: LiveQuery): ApplicationState =
-    copy(liveQuery = query, livePage = livePage?.copy(channels = emptyList(), next_cursor = null), livePageError = null)
+    copy(liveQuery = query, livePage = livePage?.copy(channels = emptyList(), next_cursor = null), livePageError = null, liveAwaiting = true)
 
 internal fun ApplicationState.awaitingLibrary(query: LibraryQuery): ApplicationState {
     val page = libraryPage
