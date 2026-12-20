@@ -56,9 +56,9 @@ internal fun ApplicationController.startDownloads() {
         }
     }
     scope.launch {
-        engine.serverAnswered.collect { answered ->
+        engine.serverAnswerChanges.collect {
             updateState { withConnectivity(it) }
-            if (answered) syncOfflineProgress()
+            if (engine.serverAnswered.value) syncOfflineProgress()
         }
     }
     scope.launch {

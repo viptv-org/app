@@ -11,6 +11,7 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -103,6 +104,9 @@ internal class DownloadEngine(
     private val probing = mutableSetOf<String>()
     private val answered = MutableStateFlow(false)
     val serverAnswered: StateFlow<Boolean> = answered.asStateFlow()
+    private val answerChanges = MutableStateFlow(0L)
+    // A collector of serverAnswered can miss a quick false-then-true flip; this count never repeats.
+    val serverAnswerChanges: StateFlow<Long> = answerChanges.asStateFlow()
     val online: Boolean get() = answered.value || (network.value != DownloadNetwork.None && validated.value)
 
     override val items: StateFlow<List<DownloadItem>> = itemFlow.asStateFlow()
@@ -147,7 +151,9 @@ internal class DownloadEngine(
 
     fun wakeUp() { wake.trySend(Unit); fetchPendingSubtitles() }
 
-    fun serverReachable(reachable: Boolean) { answered.value = reachable }
+    fun serverReachable(reachable: Boolean) {
+        if (answered.compareAndSet(!reachable, reachable)) answerChanges.update { it + 1 }
+    }
 
     fun records(): List<DownloadRecord> = synchronized(lock) { book.records }
 
