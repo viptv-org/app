@@ -47,6 +47,12 @@ cache diagnostics and the full-suite command.
 - Wait for asynchronous controller work with `scene.renderUntil { … }`
   (`composeApp/src/desktopTest/kotlin/org/viptv/app/RenderUntil.kt`), never a fixed
   frame count; fixed counts are only for animations, which need the frame clock.
+- Desktop and host tests share `WAIT_TIMEOUT`, `awaitState` and `EngineRequests` from
+  `composeApp/src/commonTest`. Wait for the loaded result, never the pending state a
+  controller `run` sets at once: leaving the screen cancels that job. Assert a timing
+  claim as a lower bound measured from the event it counts from, never as "nothing yet"
+  after a `delay`. Record what another thread sees in `EngineRequests`.
+  `SceneWaitGuardTest` and `EngineRequestRecorderScanTest` scan both test source sets.
 - `.github/workflows/app-checks.yml` runs the same tasks on every PR into
   `edge` and `main` and on pushes to `edge`; it clones `playback-gateway` for the
   desktop torrent resource and uploads failed `desktopTest` reports.

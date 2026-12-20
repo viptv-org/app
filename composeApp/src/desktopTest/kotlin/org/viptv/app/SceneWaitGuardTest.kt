@@ -8,6 +8,7 @@ class SceneWaitGuardTest {
     @get:Rule val uiThread = UiThreadRule()
 
     private val root = File("src/desktopTest/kotlin")
+    private val hostRoots = listOf(root, File("src/androidHostTest/kotlin"))
     private val sleep = Regex("""(?:^|[;{])\s*(?:delay|Thread\.sleep)\(([\d_]+)L?\)""")
     private val fakeLatency = Regex("""MockEngine|createContext|= \{""")
     private val framesAfterCondition = Regex("""if \(\w+\(\)\)\s*\{\s*\w+\(\d+\)\s*;?\s*return""")
@@ -16,9 +17,9 @@ class SceneWaitGuardTest {
     private val literalDeadline = Regex("""nanoTime\(\) \+ ([\d_]+)L?""")
     private val provesAbsence = Regex("""assertFailsWith|assertNull\(withTimeoutOrNull""")
 
-    private fun offenders(rule: (text: String, line: String) -> Boolean): List<String> {
-        assertTrue(root.isDirectory, "run from composeApp: ${File(".").absolutePath}")
-        return root.walkTopDown().filter { it.extension == "kt" && it.name != "SceneWaitGuardTest.kt" }.flatMap { file ->
+    private fun offenders(roots: List<File> = listOf(root), rule: (text: String, line: String) -> Boolean): List<String> {
+        assertTrue(roots.all { it.isDirectory }, "run from composeApp: ${File(".").absolutePath}")
+        return roots.asSequence().flatMap { it.walkTopDown() }.filter { it.extension == "kt" && it.name != "SceneWaitGuardTest.kt" }.flatMap { file ->
             val text = file.readText()
             text.lines().mapIndexedNotNull { index, line -> "${file.path}:${index + 1}: ${line.trim()}".takeIf { rule(text, line) } }
         }.sorted().toList()
@@ -40,7 +41,7 @@ class SceneWaitGuardTest {
 
     @Test fun waitsNeverUndercutTheSharedDeadline() {
         val limit = WAIT_TIMEOUT.inWholeMilliseconds
-        val found = offenders { _, line ->
+        val found = offenders(hostRoots) { _, line ->
             !provesAbsence.containsMatchIn(line) && (
                 literalTimeout.findAll(line).any { it.groupValues[1].replace("_", "").toLong() < limit } ||
                     literalDeadline.findAll(line).any { it.groupValues[1].replace("_", "").toLong() / 1_000_000 in 1_000 until limit })
@@ -50,7 +51,7 @@ class SceneWaitGuardTest {
     }
 
     @Test fun pollingGoesThroughTheSharedDeadline() {
-        val found = offenders { _, line -> pollLoop.containsMatchIn(line) }
+        val found = offenders(hostRoots) { _, line -> pollLoop.containsMatchIn(line) }
         assertEquals(emptyList(), found, "Poll with awaitState so every wait shares WAIT_TIMEOUT")
     }
 

@@ -6,16 +6,12 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 const val FRAME_NANOS = 16_666_667L
-
-val WAIT_TIMEOUT: Duration = 10.seconds
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun ImageComposeScene.renderUntil(timeout: Duration = WAIT_TIMEOUT, from: Long = 0L, what: String = "the expected state",
@@ -71,19 +67,6 @@ suspend fun ImageComposeScene.renderFor(duration: Duration, from: Long = 0L): Lo
     }
     render(frame++ * FRAME_NANOS).close()
     return frame
-}
-
-suspend fun awaitState(timeout: Duration = WAIT_TIMEOUT, what: String = "the expected state", condition: () -> Boolean) {
-    withTimeoutOrNull(timeout) { while (!condition()) delay(5) } ?: fail("$what did not happen within $timeout")
-}
-
-suspend fun assertHolds(duration: Duration, what: String, condition: () -> Boolean) {
-    val end = TimeSource.Monotonic.markNow() + duration
-    while (!end.hasPassedNow()) {
-        if (!condition()) fail("$what stopped holding within $duration")
-        delay(5)
-    }
-    if (!condition()) fail("$what stopped holding within $duration")
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
