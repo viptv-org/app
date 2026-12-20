@@ -30,11 +30,14 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.viptv.app.awaitState
+import org.viptv.app.WAIT_TIMEOUT
+import org.viptv.app.EngineRequests
 
 class DownloadEngineTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val payload = ByteArray(300_000) { (it % 251).toByte() }
-    private val requests = Collections.synchronizedList(mutableListOf<HttpRequestData>())
+    private val requests = EngineRequests<HttpRequestData>()
     private val network = MutableStateFlow(DownloadNetwork.Unmetered)
     private val validated = MutableStateFlow(true)
     private var now = 1_000_000L
@@ -181,7 +184,7 @@ class DownloadEngineTest {
 
     @Test fun anExplicitSourceIsResolvedAsGiven() = runBlocking<Unit> {
         val picked = source.copy(id = "picked", label = "Show.S01E01.720p.Other", source_fingerprint = "fp-picked")
-        val seen = Collections.synchronizedList(mutableListOf<DownloadRecord>())
+        val seen = EngineRequests<DownloadRecord>()
         val engine = engineResolving(MemoryFiles(), { record -> seen += record; url(1).let { DownloadResolution(record.source!!, it.url, it.headers, it.mimeType, it.sizeBytes) } }) {
             serve(it.headers[HttpHeaders.Range])
         }
@@ -211,7 +214,7 @@ class DownloadEngineTest {
         gate.complete(Unit)
         val done = engine.awaitState(id, DownloadState.Completed)
         assertEquals("Show.S01E01.2160p", done.sourceLabel)
-        withTimeout(10_000) { while (files.size(oldFile) > 0) kotlinx.coroutines.delay(10) }
+        awaitState(what = "the old file removed") { files.size(oldFile) == 0L }
         assertContentEquals(payload, files.bytes(engine.record(id)!!.fileName))
         assertNull(engine.record(id)!!.previous)
     }
@@ -226,7 +229,7 @@ class DownloadEngineTest {
         engine.awaitState(id, DownloadState.Completed)
         val oldFile = engine.record(id)!!.fileName
         engine.replaceSource(id, source.copy(id = "s2", label = "Other", source_fingerprint = "fp-2"))
-        val restored = withTimeout(10_000) { engine.items.first { list -> list.any { it.id == id && it.state == DownloadState.Completed && it.failure != null } } }
+        val restored = withTimeout(WAIT_TIMEOUT) { engine.items.first { list -> list.any { it.id == id && it.state == DownloadState.Completed && it.failure != null } } }
             .first { it.id == id }
         assertEquals(source.label, restored.sourceLabel)
         assertEquals(oldFile, engine.record(id)!!.fileName)
@@ -236,18 +239,18 @@ class DownloadEngineTest {
 
     @Test fun subtitlesAreFetchedAndStoredOnCompletion() = runBlocking<Unit> {
         val files = MemoryFiles()
-        val calls = Collections.synchronizedList(mutableListOf<String>())
+        val calls = EngineRequests<String>()
         val engine = engine(files, { url(1) }) { serve(it.headers[HttpHeaders.Range]) }
         engine.subtitleFetcher = subtitles(calls)
         val id = engine.enqueue(listOf(DownloadRequest("p", episode(1), "Show"))).single()
-        val item = withTimeout(10_000) { engine.items.first { list -> list.any { it.id == id && it.tracks.isNotEmpty() } } }.first { it.id == id }
+        val item = withTimeout(WAIT_TIMEOUT) { engine.items.first { list -> list.any { it.id == id && it.tracks.isNotEmpty() } } }.first { it.id == id }
         assertEquals(listOf(DownloadTrack("subtitle", "en", "English", embedded = false)), item.tracks)
         assertTrue(engine.subtitleBytes(id, "os-en")!!.decodeToString().contains("Hi"))
         assertEquals(listOf(id), calls.toList())
     }
 
     @Test fun theSubtitleSettingTurnsFetchingOff() = runBlocking<Unit> {
-        val calls = Collections.synchronizedList(mutableListOf<String>())
+        val calls = EngineRequests<String>()
         val engine = engine(MemoryFiles(), { url(1) }) { serve(it.headers[HttpHeaders.Range]) }
         engine.updateSettings(DownloadSettings(downloadSubtitles = false))
         engine.subtitleFetcher = subtitles(calls)
@@ -258,17 +261,17 @@ class DownloadEngineTest {
         assertTrue(calls.isEmpty())
         assertTrue(engine.record(id)!!.subtitles.isEmpty())
         engine.updateSettings(DownloadSettings(downloadSubtitles = true))
-        withTimeout(10_000) { while (engine.record(id)?.subtitlesFetched != true) kotlinx.coroutines.delay(10) }
+        awaitState(what = "the subtitles fetched") { engine.record(id)?.subtitlesFetched == true }
         assertEquals(listOf(id), calls.toList())
     }
 
     @Test fun theTrackProbeFillsTracks() = runBlocking<Unit> {
-        val probed = Collections.synchronizedList(mutableListOf<String>())
+        val probed = EngineRequests<String>()
         val probe = DownloadProbe { path -> probed += path
             listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("audio", "eng", null, true), DownloadTrack("subtitle", "eng", null, true)) }
         val engine = engine(MemoryFiles(), { url(1) }, probe = probe) { serve(it.headers[HttpHeaders.Range]) }
         val id = engine.enqueue(listOf(DownloadRequest("p", movie(), null))).single()
-        val item = withTimeout(10_000) { engine.items.first { list -> list.any { it.id == id && it.tracks.size == 3 } } }.first { it.id == id }
+        val item = withTimeout(WAIT_TIMEOUT) { engine.items.first { list -> list.any { it.id == id && it.tracks.size == 3 } } }.first { it.id == id }
         assertEquals(listOf("jpn", "eng"), item.tracks.filter { it.kind == "audio" }.map { it.language })
         assertEquals(listOf("/downloads/${engine.record(id)!!.fileName}"), probed.toList())
         assertEquals("mp4", item.format)
@@ -279,10 +282,10 @@ class DownloadEngineTest {
         val old = DownloadRecord(downloadId("p", movie()), "p", movie(), state = DownloadState.Completed, bytesDone = 10, bytesTotal = 10, addedAtMillis = 1)
         files.write(old.fileName, ByteArray(10))
         files.writeBook(kotlinx.serialization.json.Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(old))))
-        val probed = Collections.synchronizedList(mutableListOf<String>())
+        val probed = EngineRequests<String>()
         val probe = DownloadProbe { path -> probed += path; listOf(DownloadTrack("audio", "jpn", null, true)) }
         val engine = engine(files, { url(1) }, probe = probe) { serve(it.headers[HttpHeaders.Range]) }
-        val item = withTimeout(10_000) { engine.items.first { list -> list.any { it.id == old.id && it.tracks.isNotEmpty() } } }.first { it.id == old.id }
+        val item = withTimeout(WAIT_TIMEOUT) { engine.items.first { list -> list.any { it.id == old.id && it.tracks.isNotEmpty() } } }.first { it.id == old.id }
         assertEquals(listOf(DownloadTrack("audio", "jpn", null, true)), item.tracks)
         engine.probeIfMissing(old.id)
         kotlinx.coroutines.delay(100)
@@ -290,7 +293,7 @@ class DownloadEngineTest {
 
         val silent = DownloadRecord(downloadId("p", episode(1)), "p", episode(1), state = DownloadState.Completed, bytesDone = 10, bytesTotal = 10, addedAtMillis = 1)
         val laterFiles = MemoryFiles().also { it.write(silent.fileName, ByteArray(10)); it.writeBook(kotlinx.serialization.json.Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(silent.copy(probed = true))))) }
-        val calls = Collections.synchronizedList(mutableListOf<String>())
+        val calls = EngineRequests<String>()
         val later = engine(laterFiles, { url(1) }, probe = DownloadProbe { calls += it; emptyList() }) { serve(it.headers[HttpHeaders.Range]) }
         later.probeIfMissing(silent.id)
         kotlinx.coroutines.delay(100)
@@ -327,7 +330,7 @@ class DownloadEngineTest {
     }
 
     private suspend fun DownloadEngine.awaitState(id: String, state: DownloadState): DownloadItem =
-        withTimeout(10_000) { items.first { list -> list.any { it.id == id && it.state == state } } }.first { it.id == id }
+        withTimeout(WAIT_TIMEOUT) { items.first { list -> list.any { it.id == id && it.state == state } } }.first { it.id == id }
 
     private val source = SourceCandidate("s1", "addon", "Show.S01E01.1080p", quality_height = 1080, delivery = "http",
         source_fingerprint = "fp", presentation = SourcePresentation(size_bytes = payload.size.toLong()))

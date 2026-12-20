@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,11 +37,13 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import java.io.IOException
-import java.util.Collections
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.viptv.app.awaitState
+import org.viptv.app.WAIT_TIMEOUT
+import org.viptv.app.EngineRequests
 
 class OfflineStartupTest {
     private enum class Server { Up, Down, Hanging, Expired, Slow }
@@ -48,8 +51,9 @@ class OfflineStartupTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val network = MutableStateFlow(DownloadNetwork.Unmetered)
     private val validated = MutableStateFlow(true)
-    private val requests = Collections.synchronizedList(mutableListOf<String>())
+    private val requests = EngineRequests<String>()
     @Volatile private var server = Server.Up
+    @Volatile private var healthHeld: CompletableDeferred<Unit>? = null
     private val store = object : RemoteSessionStore {
         override suspend fun read() = SavedRemoteSession("https://watch.example", "r1")
         override suspend fun save(session: SavedRemoteSession) = Unit
@@ -64,6 +68,7 @@ class OfflineStartupTest {
         val path = request.url.encodedPath
         requests += path
         val json = headersOf(HttpHeaders.ContentType, "application/json")
+        if (path == "/api/health") healthHeld?.await()
         if (server == Server.Slow && path != "/api/health") delay(600)
         when (server) {
             Server.Down -> throw IOException("connection refused")
@@ -84,7 +89,7 @@ class OfflineStartupTest {
         server = Server.Down
         val app = controller()
         app.restore()
-        val offline = withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
+        val offline = withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
         assertTrue(offline.offline, "the offline banner shows")
         assertEquals(OfflineCause.ServerUnreachable, offline.offlineCause, "a working network reads as the server, not offline")
         assertNull(offline.error, "a connectivity failure never reads as signed out")
@@ -92,7 +97,7 @@ class OfflineStartupTest {
         assertFalse(app.downloadsOnline())
 
         server = Server.Up
-        val restored = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.offline } }
+        val restored = withTimeout(WAIT_TIMEOUT) { app.state.first { it.selectedProfile == "12" && !it.offline } }
         assertEquals(Screen.Home, restored.screen, "a viewer who never left the offline landing goes where they meant to")
         assertFalse(restored.offlineSession)
         assertTrue(app.downloadsOnline())
@@ -103,7 +108,7 @@ class OfflineStartupTest {
         server = Server.Down
         val app = controller()
         app.restore()
-        withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
         requests.clear()
         app.navigate(Screen.Library)
         delay(200)
@@ -113,18 +118,18 @@ class OfflineStartupTest {
         assertTrue(requests.none { it.contains("library") }, "nothing asks the server for the page: $requests")
 
         server = Server.Up
-        val restored = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.offline } }
+        val restored = withTimeout(WAIT_TIMEOUT) { app.state.first { it.selectedProfile == "12" && !it.offline } }
         assertEquals(Screen.Library, restored.screen, "the page the viewer chose stays")
-        withTimeout(5_000) { while (requests.none { it.contains("library") }) delay(10) }
+        awaitState(what = "the library request") { requests.any { it.contains("library") } }
     }
 
     @Test fun aSlowServerThatAnswersNeverStartsOffline() = runBlocking<Unit> {
         server = Server.Slow
         val app = controller(offlineStartMillis = 200)
-        val seen = Collections.synchronizedList(mutableListOf<ApplicationState>())
+        val seen = EngineRequests<ApplicationState>()
         val watch = scope.launch { app.state.collect { seen += it } }
         app.restore()
-        val home = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.starting } }
+        val home = withTimeout(WAIT_TIMEOUT) { app.state.first { it.selectedProfile == "12" && !it.starting } }
         watch.cancel()
         assertEquals(Screen.Home, home.screen)
         assertTrue(seen.none { it.screen == Screen.Downloads || it.offlineSession }, "no offline flash on a slow start")
@@ -136,15 +141,17 @@ class OfflineStartupTest {
         val app = ApplicationController(scope, store, remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },
             reconnectDelays = listOf(60_000L), downloads = engine())
         app.restore()
-        withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
         delay(200)
 
         server = Server.Up
+        val held = CompletableDeferred<Unit>().also { healthHeld = it }
         app.retryConnection()
         assertTrue(app.state.value.offlineRetrying, "Retry shows Checking… at once")
-        val restored = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.offline } }
+        held.complete(Unit)
+        val restored = withTimeout(WAIT_TIMEOUT) { app.state.first { it.selectedProfile == "12" && !it.offline } }
         assertEquals(Screen.Home, restored.screen)
-        withTimeout(5_000) { app.state.first { !it.offlineRetrying } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offlineRetrying } }
     }
 
     @Test fun aServerThatNeverAnswersOpensDownloadsWithinTheStartLimit() = runBlocking<Unit> {
@@ -152,7 +159,7 @@ class OfflineStartupTest {
         val app = controller(offlineStartMillis = 300)
         val started = System.nanoTime()
         app.restore()
-        withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting && it.offline } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Downloads && !it.starting && it.offline } }
         assertTrue((System.nanoTime() - started) / 1_000_000 < 3_000, "start-up never waits for the request timeout")
         assertNull(app.connection, "the stalled restore is released")
     }
@@ -161,7 +168,7 @@ class OfflineStartupTest {
         server = Server.Expired
         val app = controller()
         app.restore()
-        val state = withTimeout(5_000) { app.state.first { it.error != null } }
+        val state = withTimeout(WAIT_TIMEOUT) { app.state.first { it.error != null } }
         assertEquals(Screen.Connect, state.screen)
         assertEquals("Session expired. Sign in again.", state.error)
         assertFalse(state.startupRetryable)
@@ -171,19 +178,19 @@ class OfflineStartupTest {
         server = Server.Down
         val app = controller()
         app.restore()
-        withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Downloads && !it.starting } }
         app.playDownload(downloadId("12", episodes[0]))
-        withTimeout(5_000) { app.state.first { it.playback != null } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.playback != null } }
 
         server = Server.Up
         app.retryStartup()
-        withTimeout(5_000) { while (requests.count { it == "/api/bootstrap" } == 0) delay(10) }
+        awaitState(what = "the bootstrap request") { "/api/bootstrap" in requests }
         delay(200)
         assertEquals(Screen.Player, app.state.value.screen, "a reachable server never interrupts local playback")
         assertNull(app.connection)
 
         app.closePlayer()
-        val restored = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" } }
+        val restored = withTimeout(WAIT_TIMEOUT) { app.state.first { it.selectedProfile == "12" } }
         assertEquals(Screen.Downloads, restored.screen)
     }
 
@@ -193,14 +200,14 @@ class OfflineStartupTest {
             remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },
             reconnectDelays = listOf(50L), downloads = DownloadEngine(MemoryFiles(), client, network, scope))
         app.restore()
-        withTimeout(5_000) { while (requests.count { it == "/api/auth/device/refresh" } < 3) delay(10) }
+        awaitState(what = "three refresh attempts") { requests.count { it == "/api/auth/device/refresh" } >= 3 }
         repeat(20) {
             val state = app.state.value
             assertTrue(startupUnreachable(state, browser = false) || state.starting, "never the sign-in screen: $state")
             delay(10)
         }
         server = Server.Up
-        val restored = withTimeout(5_000) { app.state.first { it.screen == Screen.Home } }
+        val restored = withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Home } }
         assertEquals("12", restored.selectedProfile)
         assertTrue(requests.none { it.contains("login") })
     }
@@ -210,7 +217,7 @@ class OfflineStartupTest {
         val app = ApplicationController(scope, store, remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },
             reconnectDelays = listOf(20L), downloads = DownloadEngine(MemoryFiles(), client, network, scope))
         app.restore()
-        try { withTimeout(5_000) { app.state.first { it.error != null } } }
+        try { withTimeout(WAIT_TIMEOUT) { app.state.first { it.error != null } } }
         catch (error: kotlinx.coroutines.TimeoutCancellationException) { throw AssertionError("${app.state.value} $requests", error) }
         delay(200)
         assertEquals(1, requests.count { it == "/api/auth/device/refresh" })
@@ -223,7 +230,7 @@ class OfflineStartupTest {
         app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
         server = Server.Down
         app.backendOutcome(false)
-        withTimeout(5_000) { app.state.first { it.offline } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.offline } }
         assertFalse(app.downloadsOnline())
 
         requests.clear()
@@ -232,15 +239,15 @@ class OfflineStartupTest {
         assertNull(app.state.value.pendingAction, "no spinner waits for the server")
 
         app.playTitle(episodes[0])
-        val playing = withTimeout(5_000) { app.state.first { it.playback != null } }
+        val playing = withTimeout(WAIT_TIMEOUT) { app.state.first { it.playback != null } }
         assertTrue(playing.playback!!.uri.startsWith("file://"))
         delay(200)
         assertTrue(requests.none { it.startsWith("/api/profiles") || it == "/api/segments" || it == "/api/playback" || it == "/api/resume" },
             "a downloaded title plays without server calls: $requests")
 
         server = Server.Up
-        app.connection!!.probeHealth(1_000)
-        withTimeout(5_000) { app.state.first { !it.offline } }
+        app.connection!!.probeHealth(WAIT_TIMEOUT.inWholeMilliseconds)
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offline } }
         assertTrue(app.downloadsOnline())
     }
 
@@ -248,9 +255,9 @@ class OfflineStartupTest {
         validated.value = false
         val app = controller()
         app.restore()
-        val home = withTimeout(5_000) { app.state.first { it.selectedProfile == "12" && !it.starting } }
+        val home = withTimeout(WAIT_TIMEOUT) { app.state.first { it.selectedProfile == "12" && !it.starting } }
         assertNull(home.error)
-        withTimeout(5_000) { app.state.first { !it.offline } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offline } }
         assertTrue(app.downloadsOnline(), "sync and downloads run against the reachable server")
         assertTrue(app.downloadEngine!!.online)
     }
@@ -261,7 +268,7 @@ class OfflineStartupTest {
         val app = controller()
         val started = System.nanoTime()
         app.restore()
-        val offline = withTimeout(5_000) { app.state.first { it.screen == Screen.Downloads && !it.starting && it.offline } }
+        val offline = withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Downloads && !it.starting && it.offline } }
         assertTrue((System.nanoTime() - started) / 1_000_000 < 3_000, "offline without waiting for the start limit")
         assertNull(offline.error)
         assertFalse(app.downloadsOnline())
@@ -271,11 +278,11 @@ class OfflineStartupTest {
         val app = controller()
         app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
         app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
-        withTimeout(5_000) { app.state.first { !it.offline } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offline } }
 
         server = Server.Down
         validated.value = false
-        withTimeout(1_000) { app.state.first { it.offline } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.offline } }
         assertFalse(app.downloadsOnline())
         assertFalse(app.downloadEngine!!.online)
     }
@@ -284,13 +291,15 @@ class OfflineStartupTest {
         val app = controller()
         app.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
         app.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
-        validated.value = false
+        server = Server.Down
         network.value = DownloadNetwork.None
-        withTimeout(1_000) { app.state.first { it.offline } }
+        validated.value = false
+        withTimeout(WAIT_TIMEOUT) { app.state.first { it.offline } }
 
         requests.clear()
+        server = Server.Up
         network.value = DownloadNetwork.Unmetered
-        withTimeout(2_000) { app.state.first { !it.offline } }
+        withTimeout(WAIT_TIMEOUT) { app.state.first { !it.offline } }
         assertFalse(validated.value, "Android has not revalidated yet")
         assertTrue("/api/health" in requests)
         assertTrue(app.downloadsOnline())
@@ -303,7 +312,7 @@ class OfflineStartupTest {
     private fun engine(): DownloadEngine {
         val files = MemoryFiles()
         val record = DownloadRecord(downloadId("12", episodes[0]), "12", episodes[0], "Show", DownloadState.Completed,
-            bytesDone = 10, bytesTotal = 10, url = "https://cdn.test/1", addedAtMillis = 1)
+            bytesDone = 10, bytesTotal = 10, url = "https://cdn.test/1", addedAtMillis = 1, segments = emptyList(), subtitlesFetched = true)
         files.write(record.fileName, ByteArray(10))
         files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(record))))
         return DownloadEngine(files, client, network, scope, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10, validated = validated)

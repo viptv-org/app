@@ -29,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import org.viptv.app.EngineRequests
 
 /** app#64: a fake feed on loopback, the real Android download, verification and PackageInstaller session. */
 @RunWith(RobolectricTestRunner::class)
@@ -37,7 +38,7 @@ class AndroidAppUpdateTest {
     private val application = RuntimeEnvironment.getApplication()
     private val apk = Random(64).nextBytes(300_000)
     private var feedSha = sha(apk)
-    private val ranges = mutableListOf<String?>()
+    private val ranges = EngineRequests<String?>()
     /** Bytes the next APK response sends before dropping the connection; null sends all. */
     private var cutAfter: Int? = null
     private lateinit var server: HttpServer
@@ -54,7 +55,7 @@ class AndroidAppUpdateTest {
         }
         server.createContext("/updates/android/viptv-999999.apk") { exchange ->
             val range = exchange.requestHeaders.getFirst("Range")
-            synchronized(ranges) { ranges += range }
+            ranges += range
             val start = range?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
             exchange.sendResponseHeaders(if (start > 0) 206 else 200, (apk.size - start).toLong())
             val cut = cutAfter.also { cutAfter = null }
@@ -92,7 +93,7 @@ class AndroidAppUpdateTest {
         updater.foreground(playing = false)
         val available = assertIs<UpdateStatus.Available>(awaitStatus(updater) { it is UpdateStatus.Available || it is UpdateStatus.Failed })
         assertEquals("http://127.0.0.1:${server.address.port}/updates/android/viptv-999999.apk", available.feed.url)
-        assertTrue(synchronized(ranges) { ranges.isEmpty() }, "A check makes no APK request")
+        assertTrue(ranges.isEmpty(), "A check makes no APK request")
 
         shadowOf(application.packageManager).setCanRequestPackageInstalls(true)
         // Every status the Updating screen would show, in order (app#139). The history is read only once the
