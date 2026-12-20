@@ -10,6 +10,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,6 +70,7 @@ class LiveCategorySelectionTest {
 
     private inner class Fixture(val connections: List<IntegrationConnection> = allConnections) {
         val queries = EngineRequests<Parameters>()
+        @Volatile var filteredHeld: CompletableDeferred<Unit>? = null
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private fun MockRequestHandleScope.json(body: String) =
             respond(ByteReadChannel(body), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
@@ -77,6 +79,7 @@ class LiveCategorySelectionTest {
             when {
                 path.endsWith("/live/channels") -> {
                     queries += request.url.parameters
+                    if (request.url.parameters["group_id"] != null) filteredHeld?.await()
                     json(Json.encodeToString(page(connections, request.url.parameters["connection_id"], request.url.parameters["group_id"])))
                 }
                 path.endsWith("/favorites") -> json("""{"channel_ids":[]}""")
@@ -190,6 +193,76 @@ class LiveCategorySelectionTest {
         }
     }
 
+    private enum class Remembered { AllChannels, TheSameGroup, OnlyOtherGroups }
+
+    @Test fun everyLayoutBackFromThePlayerDuringALiveLoadShowsOnlyTheGroupsRowsWithoutMovingControls() {
+        for (remembered in Remembered.entries)
+            for (surface in listOf(Surfaces.phone, Surfaces.tablet, Surfaces.desktop1280, Surfaces.web, Surfaces.tv)) backDuringLoad(surface, remembered)
+    }
+
+    private fun backDuringLoad(surface: TestSurface, remembered: Remembered) {
+        val name = "${surface.name}/${remembered.name}"
+        val f = Fixture()
+        val scene = surface.scene(deterministicImages) {
+            surface.Themed {
+                ConfigureImageLoading()
+                val state by f.controller.state.collectAsState()
+                if (state.screen == Screen.Live) LiveRoute(state, f.controller, surface.television)
+                else Box(Modifier.fillMaxSize())
+            }
+        }
+        try {
+            f.controller.refreshLive(); f.settle()
+            when (remembered) {
+                Remembered.AllChannels -> Unit
+                Remembered.TheSameGroup -> { f.controller.filterLive(SPORTS); f.settle(); f.controller.filterLive(NEWS); f.settle() }
+                Remembered.OnlyOtherGroups -> { f.controller.filterLive(NEWS); f.settle() }
+            }
+            var frame = scene.renderUntil(what = "$name: the guide") { texts(scene).any { it.contains("CNN") } }
+            val held = CompletableDeferred<Unit>().also { f.filteredHeld = it }
+            val asked = f.queries.count { it["group_id"] == SPORTS }
+            f.controller.filterLive(SPORTS)
+            frame = scene.renderUntil(from = frame, what = "$name: the group request") { f.queries.count { it["group_id"] == SPORTS } > asked }
+
+            f.controller.mutable.value = f.controller.state.value.copy(screen = Screen.Player, playerReturn = Screen.Live)
+            frame = scene.renderUntil(from = frame, what = "$name: the player") { f.controller.state.value.screen == Screen.Player }
+            f.controller.navigateBack()
+            scene.render(frame++ * FRAME_NANOS).close()
+            val instant = texts(scene)
+            val instantControls = controlBounds(scene)
+            capture(scene, "live-back-${remembered.name}-${surface.name}-instant", frame)
+            assertEquals(Screen.Live, f.controller.state.value.screen)
+            assertTrue(instant.contains("Group: USA SPORTS"), "$name: the chip names the group: $instant")
+            assertTrue(instant.none { it.contains("CNN") || it.contains("HBO") }, "$name: every row belongs to the group: $instant")
+            assertFalse(instant.any { it.startsWith("No channels here yet") }, "$name: never an empty list: $instant")
+            if (remembered == Remembered.OnlyOtherGroups) assertTrue(instant.none { it.contains("ESPN") }, "$name: placeholders until the group loads: $instant")
+            else assertTrue(instant.any { it.contains("ESPN") } && instant.any { it.contains("FS1") }, "$name: the group's rows show at once: $instant")
+
+            held.complete(Unit)
+            frame = scene.renderUntil(from = frame, what = "$name: the group reloaded in place") { categoryLoaded(f, scene) }
+            frame = scene.renderUntil(from = frame, what = "$name: the group chip after the reload") { groupChipSelected(surface, scene) }
+            val loadedControls = controlBounds(scene)
+            capture(scene, "live-back-${remembered.name}-${surface.name}-loaded", frame)
+            val compared = if (remembered == Remembered.OnlyOtherGroups) FILTER_CONTROLS else FILTER_CONTROLS + CHANNEL_ACTIONS
+            assertTrue(loadedControls.keys.containsAll(listOf("Group: USA SPORTS", "Favourite channel").filter { it in compared }),
+                "$name: the compared controls are on screen: ${loadedControls.keys}")
+            assertEquals(loadedControls.filterKeys { it in compared }, instantControls.filterKeys { it in compared },
+                "$name: no chip or action moves when the rows refresh")
+        } finally { f.filteredHeld?.complete(Unit); scene.close(); f.close() }
+    }
+
+    private fun controlBounds(scene: ImageComposeScene): Map<String, androidx.compose.ui.geometry.Rect> =
+        nodes(scene).filter { label(it) in FILTER_CONTROLS + CHANNEL_ACTIONS }.groupBy(::label).mapValues { (_, found) -> found.first().boundsInRoot }
+
+    private fun label(node: SemanticsNode) = text(node).ifBlank { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty() }
+
+    private companion object {
+        const val SPORTS = "iptv:17::6"
+        const val NEWS = "iptv:17::2"
+        val FILTER_CONTROLS = setOf("Group: USA SPORTS", "Source: All sources", "Favourites", "Organize", "Clear")
+        val CHANNEL_ACTIONS = setOf("Watch", "Favourite channel", "Full guide")
+    }
+
     private fun categoryLoaded(f: Fixture, scene: ImageComposeScene): Boolean {
         val texts = texts(scene)
         return f.controller.state.value.liveQuery.group_id == "iptv:17::6" && f.controller.job?.isActive != true &&
@@ -209,9 +282,9 @@ class LiveCategorySelectionTest {
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
-    private fun capture(scene: ImageComposeScene, name: String) {
+    private fun capture(scene: ImageComposeScene, name: String, frame: Long = 1_000_000_000L / FRAME_NANOS) {
         val directory = System.getenv("VIPTV_LIVE_CAPTURE_DIR") ?: return
         File(directory).mkdirs()
-        scene.render(1_000_000_000L).use { image -> image.encodeToData()!!.use { File(directory, "$name.png").writeBytes(it.bytes) } }
+        scene.render(frame * FRAME_NANOS).use { image -> image.encodeToData()!!.use { File(directory, "$name.png").writeBytes(it.bytes) } }
     }
 }

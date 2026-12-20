@@ -111,6 +111,7 @@ private fun ApplicationController.recoverBackEntryLoads(screen: Screen, browse: 
     if (!skip && screen == Screen.ContinueWatching) loadContinueWatching(navigation)
     if (!skip && screen == Screen.Calendar && connection != null) run { loadCalendar() }
     if (!skip && screen == Screen.History) loadHistory(navigation)
+    if (skip) resumeAwaitingList()
 }
 
 internal fun ApplicationController.loadHistory(navigation: Long = navigationGeneration) {
@@ -152,6 +153,7 @@ fun ApplicationController.backSources() {
             sourcesForDownload = false, sourcesForCast = false,
             pendingAction = null, error = state.error.takeIf { awaitingTitle }, detailRetryable = if (awaitingTitle) state.detailRetryable else true)
     }
+    resumeAwaitingList()
     rememberNavigation()
 }
 
