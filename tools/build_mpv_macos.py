@@ -18,9 +18,9 @@ FLOOR_FILE = ROOT / "tools/macos-deployment-target.txt"
 BUILD_ROOT = ROOT / "build/mpv-macos"
 
 SOURCES = [
-    {"name": "freetype", "version": "2.13.3", "filename": "freetype-2.13.3.tar.gz",
-     "url": "https://github.com/freetype/freetype/archive/refs/tags/VER-2-13-3.tar.gz",
-     "sha256": "bc5c898e4756d373e0d991bab053036c5eb2aa7c0d5c67e8662ddc6da40c4103"},
+    {"name": "freetype", "version": "2.13.3", "filename": "freetype-2.13.3.tar.xz",
+     "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz",
+     "sha256": "0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289"},
     {"name": "fribidi", "version": "1.0.18", "filename": "fribidi-1.0.18.tar.xz",
      "url": "https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
      "sha256": "1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f"},

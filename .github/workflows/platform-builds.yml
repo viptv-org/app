@@ -15,6 +15,10 @@ on:
         type: choice
         options: [none, cold, kotlin, native, corrupt]
         default: none
+      mpv_probe:
+        description: Probe the macOS mpv source build only
+        type: boolean
+        default: false
   push:
     branches: [main, experiment/kmp-v2]
 permissions:
@@ -24,8 +28,37 @@ concurrency:
   group: kmp-platforms-${{ inputs.android_only && github.run_id || github.ref }}
   cancel-in-progress: ${{ !inputs.android_only }}
 jobs:
+  mpv-probe:
+    if: ${{ inputs.mpv_probe }}
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install macOS native build tools
+        timeout-minutes: 12
+        run: brew install meson ninja pkgconf autoconf automake libtool
+      - name: Build the macOS mpv runtime
+        run: python3 tools/build_mpv_macos.py
+      - name: Report built minos
+        run: |
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'tools')
+          import check_macos_min_version as c
+          prefix = Path('build/mpv-macos/prefix')
+          for path in sorted((prefix / 'lib').glob('*.dylib')):
+              if path.is_symlink(): continue
+              for entry in c.parse_macho(path.read_bytes()):
+                  print(f"{c.version_text(entry['encoded']):<8} {entry['arch']:<8} {path.name}")
+          PY
+          otool -L build/mpv-macos/prefix/lib/libmpv.2.dylib
+          ls build/mpv-macos/prefix/lib build/mpv-macos/prefix/licenses
   desktop:
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && !inputs.mpv_probe }}
     strategy:
       fail-fast: false
       matrix:
@@ -139,6 +172,7 @@ jobs:
           path: composeApp/build/compose/binaries/main/*/*
           if-no-files-found: error
   android:
+    if: ${{ !inputs.mpv_probe }}
     uses: ./.github/workflows/android-release.yml
     secrets:
       ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
@@ -149,7 +183,7 @@ jobs:
       default_server: ${{ inputs.default_server || '' }}
       cache_experiment: ${{ inputs.cache_experiment || 'none' }}
   web:
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && !inputs.mpv_probe }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
