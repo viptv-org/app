@@ -21,11 +21,16 @@ xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" "$app"
 launched=$(xcrun simctl launch "$udid" "$bundle_id")
 pid=${launched##*: }
-sleep 15
-if ! ps -p "$pid" >/dev/null; then
-  xcrun simctl spawn "$udid" log show --last 2m --style compact --predicate 'process == "VIPTVApp"' >&2 || true
-  exit 1
-fi
+sleep 20
 mkdir -p "$(dirname "$out")"
 xcrun simctl io "$udid" screenshot "$out"
+alive=0
+ps -p "$pid" >/dev/null 2>&1 && alive=1
+xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -q "$bundle_id" && alive=1
+if [[ "$alive" -ne 1 ]]; then
+  echo "VIPTVApp is not running after launch (pid $pid)" >&2
+  xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'process == "VIPTVApp"' >&2 || true
+  find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'VIPTVApp*' -mmin -10 -exec head -c 8000 {} \; >&2 2>/dev/null || true
+  exit 1
+fi
 printf '%s\n' "$out"

@@ -132,6 +132,7 @@ jobs:
       - name: Launch simulator app and capture screenshot
         run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/simulator.png
       - name: Upload simulator screenshot
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ios-simulator-screenshot
