@@ -248,16 +248,31 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
     inputs.file(javaHome.map { file("$it/release") }).withPathSensitivity(PathSensitivity.NONE)
 }
 
+// The same git-derived version as androidApp (docs/APP_UPDATES.md); the desktop updater reads it from the launcher's options.
+fun desktopGitOutput(vararg args: String): String? = try {
+    providers.exec { commandLine("git", *args); workingDir = rootDir; isIgnoreExitValue = true }
+        .standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
+} catch (_: Exception) { null }
+val desktopCommitCount = desktopGitOutput("rev-list", "--count", "HEAD")?.toIntOrNull()
+val desktopCommitSha = desktopGitOutput("rev-parse", "--short=7", "HEAD")
+val desktopVersionCode = 1000 + (desktopCommitCount ?: 0)
+val desktopVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
+val desktopUpdateFeed = providers.gradleProperty("viptv.updateFeed").orNull.orEmpty()
+require(desktopUpdateFeed.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(desktopUpdateFeed)) {
+    "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
+
 compose.resources { publicResClass = true; packageOfResClass = "org.viptv.app.resources" }
 compose.desktop {
     application {
         mainClass = "org.viptv.app.MainKt"
+        jvmArgs += listOf("-Dviptv.version.code=$desktopVersionCode", "-Dviptv.version.name=$desktopVersionName")
+        if (desktopUpdateFeed.isNotEmpty()) jvmArgs += "-Dviptv.update.feed=$desktopUpdateFeed"
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "VIPTV-Experiment"
-            packageVersion = "0.1.0"
+            packageVersion = "0.1.${desktopCommitCount ?: 0}"
             macOS {
-                packageVersion = "1.0.0"
+                packageVersion = "1.0.${desktopCommitCount ?: 0}"
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.icns"))
             }
             windows {

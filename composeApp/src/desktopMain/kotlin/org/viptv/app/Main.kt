@@ -11,6 +11,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Dimension
+import java.io.File
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.player.DesktopPlayerKeyHost
@@ -18,6 +19,14 @@ import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.SourceMemory
 import org.viptv.app.state.closeForExit
+import org.viptv.app.state.reopenAfterUpdate
+import org.viptv.app.state.reopenRoute
+import org.viptv.app.updates.AppWithUpdates
+import org.viptv.app.updates.DesktopExitHost
+import org.viptv.app.updates.DesktopUpdateEffects
+import org.viptv.app.updates.desktopUpdates
+import org.viptv.app.updates.updatePromptAllowed
+import org.viptv.app.updates.updateServerOrigin
 
 fun main() {
     // Suppress AWT's native resize background erase so expanding the window never flashes white.
@@ -46,6 +55,13 @@ private fun launchApplication() = application {
         }
     }
     val playerKeys = remember { DesktopPlayerKeyHost() }
+    val updates = remember {
+        desktopUpdates(scope, File(desktopDataDirectory(), "viptv-experiment"), DesktopExitHost(controller, ::exitApplication),
+            serverOrigin = controller::updateServerOrigin)?.also { found ->
+            found.updater.currentRoute = controller::reopenRoute
+            found.updater.takeReopenRoute()?.let(controller::reopenAfterUpdate)
+        }
+    }
     DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible,
         onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
@@ -76,11 +92,15 @@ private fun launchApplication() = application {
         }
         val controls = DesktopWindowControls(minimize = { windowState.isMinimized = true }, maximize = maximize,
             close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen)
+        updates?.let { DesktopUpdateEffects(it, controller, window) }
+        val state by controller.state.collectAsState()
         CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {
             org.viptv.app.player.mpv.MpvWindow(window) {
-                DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",
-                    defaultServer = remember { desktopDefaultServer() },
-                    titleBarArea = { bar -> DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })
+                AppWithUpdates(updates?.updater, television = false, promptAllowed = state.let { controller.updatePromptAllowed() }) {
+                    DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",
+                        defaultServer = remember { desktopDefaultServer() },
+                        titleBarArea = { bar -> DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })
+                }
             }
         }
     }

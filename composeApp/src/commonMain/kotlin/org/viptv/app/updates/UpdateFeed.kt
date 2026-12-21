@@ -15,15 +15,18 @@ data class UpdateFeed(
     val size: Long,
     val notes: String? = null,
     @SerialName("min_supported_version_code") val minSupportedVersionCode: Long? = null,
+    val kind: String? = null,
 )
 
 class UpdateFeedException(message: String, val missing: Boolean = false) : Exception(message)
 
-fun updateFeedUrl(serverOrigin: String?, override: String?): String? =
+fun updateFeedUrl(serverOrigin: String?, override: String?, path: String = UPDATE_FEED_PATH): String? =
     override?.trim()?.takeIf { it.isNotEmpty() } ?: serverOrigin?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
-        ?.let { "$it$UPDATE_FEED_PATH" }
+        ?.let { "$it$path" }
 
 const val UPDATE_FEED_PATH = "/updates/android/update.json"
+
+fun desktopUpdateFeedPath(slug: String) = "/updates/desktop/$slug/update.json"
 
 private const val MAX_APK_BYTES = 1L shl 30
 private val sha256Hex = Regex("[0-9a-fA-F]{64}")

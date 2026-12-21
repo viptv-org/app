@@ -34,6 +34,7 @@ data class AppUpdateState(
     val snoozed: Set<Long> = emptySet(),
     val required: Boolean = false,
     val updatedTo: String? = null,
+    val rolledBackFrom: String? = null,
 )
 
 enum class InstallResult { Success, Cancelled, Failed }
@@ -64,6 +65,7 @@ interface AppUpdatePlatform {
     fun openReopenPermissionScreen(): Boolean
     var reopenStepDone: Boolean
     var reopenRoute: SavedReopenRoute?
+    val installCopy: UpdateInstallCopy get() = AndroidInstallCopy
     suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit = {}, result: (InstallResult) -> Unit)
 }
 
@@ -97,6 +99,7 @@ class AppUpdater(
         set(value) { mutable.update { it.copy(status = value) } }
 
     val relaunchesAfterUpdate: Boolean get() = platform.relaunchesAfterUpdate
+    val installCopy: UpdateInstallCopy get() = platform.installCopy
 
     var currentRoute: () -> String? = { null }
 
@@ -232,7 +235,7 @@ class AppUpdater(
                         }
                         InstallResult.Failed -> {
                             platform.reopenRoute = null
-                            status = UpdateStatus.Failed("Android didn't install the update.", feed, installAttempt = true)
+                            status = UpdateStatus.Failed(platform.installCopy.failure, feed, installAttempt = true)
                         }
                     }
                 }
@@ -247,7 +250,7 @@ class AppUpdater(
             } catch (error: Exception) {
                 platform.reopenRoute = null
                 status = if (error is UpdateVerificationException) UpdateStatus.Failed(DOWNLOAD_DAMAGED_MESSAGE, feed, downloadAttempt = true)
-                    else UpdateStatus.Failed("Android didn't install the update.", feed, installAttempt = true)
+                    else UpdateStatus.Failed(platform.installCopy.failure, feed, installAttempt = true)
             }
         }
     }
@@ -259,6 +262,15 @@ class AppUpdater(
         notice = scope.launch {
             delay(UPDATE_NOTICE_MILLIS)
             mutable.update { it.copy(updatedTo = null) }
+        }
+    }
+
+    fun announceRolledBack(versionName: String, versionCode: Long) {
+        mutable.update { it.copy(rolledBackFrom = versionName, snoozed = it.snoozed + versionCode) }
+        notice?.cancel()
+        notice = scope.launch {
+            delay(UPDATE_NOTICE_MILLIS)
+            mutable.update { it.copy(rolledBackFrom = null) }
         }
     }
 

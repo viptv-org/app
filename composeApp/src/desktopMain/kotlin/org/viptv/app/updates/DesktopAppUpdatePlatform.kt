@@ -1,0 +1,108 @@
+package org.viptv.app.updates
+
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+
+internal data class DesktopBuild(val versionCode: Long, val versionName: String, val feedOverride: String?) {
+    companion object {
+        fun current(): DesktopBuild? {
+            val code = System.getProperty("viptv.version.code")?.toLongOrNull() ?: return null
+            return DesktopBuild(code, System.getProperty("viptv.version.name").orEmpty().ifBlank { code.toString() },
+                System.getProperty("viptv.update.feed")?.takeIf { it.isNotBlank() })
+        }
+    }
+}
+
+internal class DesktopAppUpdatePlatform(
+    private val build: DesktopBuild,
+    val install: DesktopInstall,
+    private val files: DesktopUpdateFiles,
+    private val installer: DesktopInstaller,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : AppUpdatePlatform {
+    private val downloads = UpdateDownloads(File(files.directory, "updates")) { install.extension }
+
+    override val installedVersionCode get() = build.versionCode
+    override val installedVersionName get() = build.versionName
+    override fun nowMillis() = clock()
+
+    override var lastCheckMillis: Long?
+        get() = files.read("last_check")?.toLongOrNull()
+        set(value) = files.write("last_check", value?.toString())
+
+    override suspend fun fetchFeed(url: String): String {
+        val text = downloads.fetchFeed(url)
+        val feed = parseUpdateFeed(text, url)
+        if (feed.kind != install.kind) throw UpdateFeedException("Feed kind ${feed.kind} is not ${install.kind}")
+        return text
+    }
+
+    override suspend fun download(feed: UpdateFeed, progress: (bytes: Long) -> Unit) = downloads.download(feed, progress)
+    override suspend fun hasVerifiedDownload(feed: UpdateFeed) = downloads.hasVerifiedDownload(feed)
+    override fun deleteDownloads(keep: UpdateFeed?) = downloads.deleteDownloads(keep)
+
+    override fun canInstall() = true
+    override fun hasInstallPermissionScreen() = false
+    override fun openInstallPermissionScreen() = false
+    override val relaunchesAfterUpdate get() = install.relaunches
+    override fun hasReopenPermissionScreen() = false
+    override fun openReopenPermissionScreen() = false
+    override var reopenStepDone: Boolean
+        get() = true
+        set(_) = Unit
+
+    override var reopenRoute: SavedReopenRoute?
+        get() {
+            val route = files.read("reopen_route") ?: return null
+            return SavedReopenRoute(files.read("reopen_route_version")?.toLongOrNull() ?: -1, route)
+        }
+        set(value) {
+            files.write("reopen_route_version", value?.versionCode?.toString())
+            files.write("reopen_route", value?.route)
+        }
+
+    override val installCopy get() = install.copy
+
+    override suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit, result: (InstallResult) -> Unit) =
+        installer.install(downloads.requireVerified(feed), feed, progress, result)
+
+    fun feedUrl(serverOrigin: String?): String? = updateFeedUrl(serverOrigin, build.feedOverride, desktopUpdateFeedPath(install.slug))
+
+    fun started(updater: AppUpdater, rolledBack: String? = System.getenv(ROLLED_BACK_ENV)) {
+        val pending = files.pending
+        when {
+            pending != null && pending.to == build.versionCode -> {
+                files.pending = null
+                updater.announceUpdated(build.versionName)
+                (install as? DesktopInstall.LinuxArchive)?.let { pruneVersions(it, setOf(pending.to, pending.from)) }
+            }
+            pending != null && pending.from == build.versionCode -> files.pending = null
+        }
+        (install as? DesktopInstall.MacDmg)?.let { mac ->
+            mac.bundle.parent?.resolve(".${mac.bundle.fileName}.old")?.toFile()?.deleteRecursively()
+        }
+        rolledBack?.split(':', limit = 2)?.takeIf { it.size == 2 }?.let { (code, name) ->
+            code.toLongOrNull()?.let { updater.announceRolledBack(name, it) }
+        }
+    }
+}
+
+internal class DesktopUpdates(val updater: AppUpdater, val platform: DesktopAppUpdatePlatform)
+
+internal fun desktopUpdates(
+    scope: CoroutineScope,
+    dataDirectory: File,
+    host: DesktopUpdateHost,
+    serverOrigin: () -> String?,
+    build: DesktopBuild? = DesktopBuild.current(),
+    appPath: String? = System.getProperty("jpackage.app-path"),
+): DesktopUpdates? {
+    build ?: return null
+    val install = detectDesktopInstall(desktopOs(), desktopArch(), appPath) ?: return null
+    val files = DesktopUpdateFiles(dataDirectory)
+    val context = DesktopInstallContext(JvmDesktopSystem(File(dataDirectory, "update.log")), host, files, scope,
+        build.versionCode, build.versionName)
+    val platform = DesktopAppUpdatePlatform(build, install, files, desktopInstaller(install, context))
+    val updater = AppUpdater(platform, scope) { platform.feedUrl(serverOrigin()) }
+    return DesktopUpdates(updater, platform)
+}
