@@ -38,7 +38,9 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }), extractors)
         .setSubtitleParserFactory(subtitleParsers)
     private var reportedHiddenEvents = 0
-    val player: ExoPlayer = ExoPlayer.Builder(context, media3RendererFactory(context, input.offsets, subtitleCapture::set))
+    @Volatile private var speed = 1f
+    val player: ExoPlayer = ExoPlayer.Builder(context, media3RendererFactory(context, input.offsets, { speed }, subtitleCapture::set))
+        .setTrackSelector(media3TrackSelector(context))
         .setMediaSourceFactory(sourceFactory)
         .build()
     private val subtitleAnalysis = AndroidSubtitleSyncWorker(scope, input.subtitleSync, subtitleCapture::get, subtitleDelivery, input.diagnostics)
@@ -93,7 +95,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             input.subtitleSync.discontinuity()
             input.diagnostics?.invoke("discontinuity_reason=$reason discontinuity_old_ms=${oldPosition.positionMs} discontinuity_new_ms=${newPosition.positionMs}")
         }
-        override fun onTracksChanged(value: Tracks) { subtitles.audioChanged(); tracks.changed(); subtitles.autoSelect(input.providerSubtitles.value) }
+        override fun onTracksChanged(value: Tracks) { subtitles.audioChanged(); tracks.changed(); tracks.holdAudio(); subtitles.autoSelect(input.providerSubtitles.value) }
         override fun onPlayerError(error: PlaybackException) {
             val detail = media3FailureDetail(error)
             val summary = listOfNotNull(detail.code, detail.status?.let { "status=$it" }, detail.detail).joinToString(" ")
@@ -107,7 +109,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             input.failureDetail = detail
             emit(if (media3DecodeFailure(error)) PlayerFact.Undecodable else PlayerFact.Failed)
         }
-        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = properties()
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) { speed = playbackParameters.speed; properties() }
         override fun onVolumeChanged(volume: Float) = properties()
     }
     init {
@@ -139,6 +141,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
                 decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) { audioDecoder = decoderName; input.stats.decoders(null, decoderName) }
             override fun onVideoDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
                 decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) { videoDecoder = decoderName; input.stats.decoders(decoderName, null) }
+            override fun onAudioSinkError(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                audioSinkError: Exception) { input.diagnostics?.invoke("audio_sink_error=${audioSinkError.javaClass.simpleName}") }
             override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
                 droppedFrames: Int, elapsedMs: Long) = input.stats.droppedFrames(droppedFrames)
             override fun onBandwidthEstimate(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,

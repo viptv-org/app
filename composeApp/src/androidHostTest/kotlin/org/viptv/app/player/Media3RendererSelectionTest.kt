@@ -24,7 +24,7 @@ import kotlin.test.*
 class Media3RendererSelectionTest {
     private fun renderers(): List<androidx.media3.exoplayer.Renderer> {
         val factory = media3RendererFactory(RuntimeEnvironment.getApplication(),
-            PlaybackOffsets(TimingOffsets(), SubtitleSyncSession())) { }
+            PlaybackOffsets(TimingOffsets(), SubtitleSyncSession()), { 1f }) { }
         return factory.createRenderers(Handler(Looper.getMainLooper()), noop(), noop(), noop(), noop()).toList()
     }
 
