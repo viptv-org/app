@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_NAME = "VIPTV"
@@ -61,7 +62,10 @@ def main():
             "--resource-dir", str(ROOT / "packaging/windows"),
         ]
     with (output / "jpackage.log").open("w") as log:
-        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
+        result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT)
+    if result.returncode:
+        sys.stderr.write((output / "jpackage.log").read_text(errors="replace"))
+        raise SystemExit(result.returncode)
 
 
 if __name__ == "__main__":
