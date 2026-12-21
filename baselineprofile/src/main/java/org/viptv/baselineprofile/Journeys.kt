@@ -47,7 +47,7 @@ internal fun UiDevice.waitForLabel(label: String, timeout: Long = 15_000): UiObj
 internal fun UiDevice.hierarchy(): String {
     val out = ByteArrayOutputStream()
     runCatching { dumpWindowHierarchy(out) }
-    return out.toString().take(6_000)
+    return out.toString().replace(Regex("<node[^>]*content-desc=\"\"[^>]*text=\"\"[^>]*/?>|<node[^>]*text=\"\"[^>]*content-desc=\"\"[^>]*/?>"), "").takeLast(8_000)
 }
 
 internal fun UiDevice.clickLabel(label: String, timeout: Long = 15_000) {
@@ -112,13 +112,28 @@ internal fun UiDevice.openFocusedCard(patterns: List<String>, rows: Int = 12, co
     error("No focused card matching $patterns (last='${focusedDescription()}')\n${hierarchy()}")
 }
 
+internal fun UiDevice.openCard(patterns: List<String>, rows: Int = 8) {
+    repeat(rows) {
+        for (pattern in patterns) {
+            val card = findObject(By.descContains(pattern).clickable(true)) ?: findObject(By.descContains(pattern)) ?: continue
+            if (runCatching { card.click() }.isSuccess) {
+                Journeys.sleep(500)
+                return
+            }
+        }
+        pressKeyCode(KeyEvent.KEYCODE_DPAD_DOWN)
+        Journeys.sleep(450)
+    }
+    openFocusedCard(patterns)
+}
+
 internal fun UiDevice.waitForHome(timeout: Long = 20_000) {
     waitForLabel("Continue Watching", timeout)
 }
 
 internal fun tvHomeToPlayer(device: UiDevice) {
     device.waitForHome()
-    device.openFocusedCard(listOf("The Whisper Man", "Weapons", "The Invite"))
+    device.openCard(listOf("The Whisper Man", "Weapons", "The Invite"))
     device.clickLabel("Play", 20_000)
     device.waitForLabel("Choose a source", 20_000)
     device.clickLabel("Torrentio", 20_000)

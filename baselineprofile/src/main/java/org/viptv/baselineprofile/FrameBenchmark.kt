@@ -30,7 +30,7 @@ class FrameBenchmark {
         repeat(8) { device.pressKeyCode(KeyEvent.KEYCODE_DPAD_RIGHT); Journeys.sleep(180) }
         repeat(8) { device.pressKeyCode(KeyEvent.KEYCODE_DPAD_LEFT); Journeys.sleep(180) }
         repeat(3) { device.pressKeyCode(KeyEvent.KEYCODE_DPAD_UP); Journeys.sleep(450) }
-        device.openFocusedCard(listOf("The Whisper Man", "Weapons", "The Invite"))
+        device.openCard(listOf("The Whisper Man", "Weapons", "The Invite"))
         device.clickLabel("Play", 20_000)
         device.waitForLabel("Choose a source", 20_000)
         repeat(4) { device.pressKeyCode(KeyEvent.KEYCODE_DPAD_DOWN); Journeys.sleep(300) }
