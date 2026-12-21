@@ -121,6 +121,7 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
     var page by remember { mutableStateOf(paging.pageOf(opening.choice)) }
     var active by remember { mutableStateOf((opening.choice - 1) % layout.pageSize) }
     var pagerNext by remember { mutableStateOf(true) }
+    var focusedTile by remember { mutableStateOf<Int?>(null) }
     var focusTo by remember { mutableStateOf(if (focusOnOpen) AvatarFocus.Grid else null) }
     var focusSerial by remember { mutableIntStateOf(0) }
     val requestFocusTarget: (AvatarFocus) -> Unit = { target -> focusTo = target; focusSerial++ }
@@ -203,9 +204,9 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
                     row.forEachIndexed { columnIndex, choice ->
                         val index = rowIndex * layout.columns + columnIndex
                         val avatar = AvatarPick(world.style, choice)
-                        AvatarTile(catalog.avatarUri(world.style, choice), "${world.name} $choice", avatar == marked, enabled, size, metrics,
+                        AvatarTile(catalog.avatarUri(world.style, choice), world.label(choice), avatar == marked, enabled, size, metrics,
                             Modifier.focusRequester(tiles[index]).focusProperties { canFocus = index == tile }
-                                .onFocusChanged { if (it.isFocused) active = index }.then(escapeKeys)
+                                .onFocusChanged { if (it.isFocused) { active = index; focusedTile = index } else if (focusedTile == index) focusedTile = null }.then(escapeKeys)
                                 .onPreviewKeyEvent { event ->
                                     event.type == KeyEventType.KeyDown && gridKey(event, index, choices.size, layout.columns, paging.pages > 1,
                                         move = { active = it; requestFocusTarget(AvatarFocus.Grid) },
@@ -232,8 +233,9 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
         }
         PickerButton("Previous", layout, metrics, enabled = paging.pages > 1,
             modifier = Modifier.focusRequester(previous).focusProperties { canFocus = !pagerNext }.then(pagerKeys)) { turnByButton(false) }
-        Text("${world.name} · ${page + 1} / ${paging.pages}", Modifier.weight(1f), color = Palette.secondary,
-            fontSize = metrics.body, lineHeight = metrics.body * 1.3f, textAlign = TextAlign.Center)
+        val focusedName = focusedTile?.let(choices::getOrNull)?.let(world::characterName)
+        Text("${focusedName ?: world.name} · ${page + 1} / ${paging.pages}", Modifier.weight(1f), color = Palette.secondary,
+            fontSize = metrics.body, lineHeight = metrics.body * 1.3f, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
         PickerButton("Next", layout, metrics, enabled = paging.pages > 1,
             modifier = Modifier.focusRequester(next).focusProperties { canFocus = pagerNext }.then(pagerKeys)) { turnByButton(true) }
     }

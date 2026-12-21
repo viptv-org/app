@@ -78,6 +78,24 @@ class AvatarPickerUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun characterTilesCarryTheirNameAndTheFocusedOneNamesThePager() {
+        val mickey = Profile("kid", "Kid", null, avatarStyle = "disney", avatarChoice = 1)
+        val tv = picker(1920, 1080, mickey, AvatarPickerLayout.Television)
+        try {
+            frames(tv)
+            assertEquals("Mickey Mouse", label(focused(tv)))
+            assertTrue(nodes(tv).any { text(it) == "Mickey Mouse · 1 / 1" })
+            click(tv, "Creatures"); frames(tv, 20)
+            assertTrue(nodes(tv).any { text(it) == "Creatures · 1 / 3" })
+        } finally { tv.close() }
+        val phone = picker(390, 844, mickey, AvatarPickerLayout.Phone)
+        try {
+            frames(phone)
+            assertEquals("Mickey Mouse", label(tiles(phone).first()))
+            assertTrue(nodes(phone).any { text(it) == "Disney favorites · 1 / 1" })
+        } finally { phone.close() }
+    }
+
     @Test fun televisionStartsOnThePinFieldWhileALocalLockDisablesTheGrid() {
         val scene = picker(1920, 1080, saved.copy(locked = true), AvatarPickerLayout.Television)
         try {

@@ -20,6 +20,24 @@ class AvatarCatalogTest {
         assertEquals("Creatures", catalog.world("critters")?.name)
     }
 
+    @Test fun characterNamesLabelTheirTilesAndGeneratedWorldsKeepTheirPosition() {
+        val parsed = parseAvatarCatalog("""{"per_category": 2, "categories": [
+            {"style": "heroes", "name": "Heroes", "items": [
+                {"name": "Mickey Mouse", "local": "pkg:/images/avatar-characters/heroes-1.png"},
+                {"local": "pkg:/images/avatar-characters/heroes-2.png"},
+                {"name": "  ", "local": "pkg:/images/avatar-characters/heroes-3.png"}]},
+            {"style": "bots", "name": "Robots"}]}""")
+        val heroes = parsed.world("heroes")!!
+        assertEquals("Mickey Mouse", heroes.characterName(1))
+        assertEquals(listOf("Mickey Mouse", "Heroes 2", "Heroes 3"), (1..3).map(heroes::label))
+        assertEquals("files/avatars/avatar-characters/heroes-1.png", heroes.paths.first())
+        val bots = parsed.world("bots")!!
+        assertNull(bots.characterName(1))
+        assertEquals(listOf("Robots 1", "Robots 2"), (1..2).map(bots::label))
+        assertEquals("Mickey Mouse", catalog.world("disney")?.label(1))
+        assertEquals("Creatures 1", catalog.world("critters")?.label(1))
+    }
+
     @Test fun choicesResolveToBundledFilesAndRejectPositionsOutsideTheirWorld() {
         assertEquals("files/avatars/avatar-catalog/critters-1.png", catalog.avatarPath("critters", 1))
         assertEquals("files/avatars/avatar-catalog/notionists-48.png", catalog.avatarPath("notionists", 48))
