@@ -33,6 +33,9 @@ internal object MacObjectiveC {
         fun sel_registerName(name: String): Pointer
         fun objc_autoreleasePoolPush(): Pointer
         fun objc_autoreleasePoolPop(pool: Pointer)
+        fun objc_initWeak(location: Pointer, value: Pointer): Pointer?
+        fun objc_loadWeak(location: Pointer): Pointer?
+        fun objc_destroyWeak(location: Pointer)
     }
 
     fun interface MainWork : Callback {
@@ -114,6 +117,16 @@ internal object MacObjectiveC {
             return block()
         } finally {
             runtime.objc_autoreleasePoolPop(pool)
+        }
+    }
+
+    fun survives(value: Pointer, action: () -> Unit): Boolean = Memory(Native.POINTER_SIZE.toLong()).use { weak ->
+        runtime.objc_initWeak(weak, value)
+        try {
+            action()
+            runtime.objc_loadWeak(weak) == value
+        } finally {
+            runtime.objc_destroyWeak(weak)
         }
     }
 
@@ -256,13 +269,23 @@ internal class MacMediaSession {
         val eventPosition = if (command == DesktopMediaCommand.ChangePosition) {
             MacObjectiveC.messageDouble(event, "positionTime")?.takeIf { it.isFinite() }?.let { (it * 1000.0).roundToLong() }
         } else null
-        return dispatchRemoteCommandLocked(command, eventPosition)
+        val seekPhase = if (MacObjectiveC.messageBool(event, "isKindOfClass:", MacObjectiveC.classNamed("MPSeekCommandEvent"))) {
+            MediaSeekPhase.of(MacObjectiveC.messageLong(event, "type"))
+        } else null
+        return dispatchRemoteCommandLocked(command, eventPosition, seekPhase)
     }
 
-    @Synchronized internal fun dispatchRemoteCommand(command: DesktopMediaCommand, eventPositionMillis: Long?): Long =
-        dispatchRemoteCommandLocked(command, eventPositionMillis)
+    @Synchronized internal fun dispatchRemoteCommand(
+        command: DesktopMediaCommand,
+        eventPositionMillis: Long?,
+        seekPhase: MediaSeekPhase? = null,
+    ): Long = dispatchRemoteCommandLocked(command, eventPositionMillis, seekPhase)
 
-    private fun dispatchRemoteCommandLocked(command: DesktopMediaCommand, eventPositionMillis: Long?): Long {
+    private fun dispatchRemoteCommandLocked(
+        command: DesktopMediaCommand,
+        eventPositionMillis: Long?,
+        seekPhase: MediaSeekPhase?,
+    ): Long {
         if (released) return StatusNoActionableNowPlayingItem
         val state = lastState ?: return StatusNoActionableNowPlayingItem
         val intent = mediaCommandIntent(
@@ -272,9 +295,11 @@ internal class MacMediaSession {
             durationMillis = state.position?.durationMillis,
             eventPositionMillis = eventPositionMillis,
             actions = state.actions,
+            seekPhase = seekPhase,
         ) ?: return StatusCommandFailed
         val callbacks = callbacks ?: return StatusNoActionableNowPlayingItem
         when (intent) {
+            DesktopMediaIntent.Ignore -> Unit
             DesktopMediaIntent.Play -> callbacks.play()
             DesktopMediaIntent.Pause -> callbacks.pause()
             is DesktopMediaIntent.SeekTo -> callbacks.seekTo(intent.positionMillis)
@@ -347,36 +372,40 @@ internal class MacMediaSession {
 
     private fun replaceArtwork(url: String?, bytes: ByteArray?, width: Double, height: Double) {
         val oldItem = artworkItem
-        val oldImage = artworkImage
         artworkUrl = url
         artworkItem = null
-        artworkImage = null
-        shownArtwork = null
-        if (url != null && bytes != null && bytes.isNotEmpty()) {
-            MacObjectiveC.autorelease {
-                val data = MacObjectiveC.data(bytes) ?: return@autorelease
-                val image = MacObjectiveC.message(
-                    MacObjectiveC.message(MacObjectiveC.classNamed("NSImage"), "alloc"), "initWithData:", data)
-                    ?: return@autorelease
-                shownArtwork = image
-                val size = MediaPlayerSize.ByValue().apply {
-                    this.width = width
-                    this.height = height
-                }
-                val item = MacObjectiveC.message(
-                    MacObjectiveC.message(MacObjectiveC.classNamed("MPMediaItemArtwork"), "alloc"),
-                    "initWithBoundsSize:requestHandler:", size, artworkBlock)
-                if (item != null) {
-                    artworkImage = image
-                    artworkItem = item
-                } else {
-                    shownArtwork = null
-                    MacObjectiveC.release(image)
-                }
+        MacObjectiveC.autorelease {
+            val image = if (url != null && bytes != null && bytes.isNotEmpty()) createImage(bytes) else null
+            showArtwork(image)
+            if (image != null) {
+                artworkItem = createArtworkItem(width, height)
+                if (artworkItem == null) showArtwork(null)
             }
         }
         MacObjectiveC.release(oldItem)
+    }
+
+    private fun showArtwork(image: Pointer?) = synchronized(artworkLock) {
+        val oldImage = artworkImage
+        artworkImage = image
+        if (image != null || shownArtwork == oldImage) shownArtwork = image
         MacObjectiveC.release(oldImage)
+    }
+
+    private fun createImage(bytes: ByteArray): Pointer? {
+        val data = MacObjectiveC.data(bytes) ?: return null
+        return MacObjectiveC.message(
+            MacObjectiveC.message(MacObjectiveC.classNamed("NSImage"), "alloc"), "initWithData:", data)
+    }
+
+    private fun createArtworkItem(width: Double, height: Double): Pointer? {
+        val size = MediaPlayerSize.ByValue().apply {
+            this.width = width
+            this.height = height
+        }
+        return MacObjectiveC.message(
+            MacObjectiveC.message(MacObjectiveC.classNamed("MPMediaItemArtwork"), "alloc"),
+            "initWithBoundsSize:requestHandler:", size, artworkBlock)
     }
 
     private fun reportFailure(failure: Throwable) {
@@ -392,12 +421,18 @@ internal class MacMediaSession {
         const val MediaTypeVideo = 2L
 
         @Volatile private var current: MacMediaSession? = null
-        @Volatile private var shownArtwork: Pointer? = null
+        // MediaPlayer calls the artwork handler on any thread: never hold this lock while waiting on the main thread.
+        private val artworkLock = Any()
+        private var shownArtwork: Pointer? = null
 
         private val commandCallback = RemoteCommandBlock { _, event ->
             current?.handleRemoteCommand(event) ?: StatusCommandFailed
         }
-        private val artworkCallback = ArtworkBlock { _, _ -> shownArtwork }
+        private val artworkCallback = ArtworkBlock { _, _ ->
+            synchronized(artworkLock) {
+                shownArtwork?.let { MacObjectiveC.message(MacObjectiveC.message(it, "retain"), "autorelease") }
+            }
+        }
         private val commandBlock: Pointer by lazy { globalBlock(commandCallback) }
         private val artworkBlock: Pointer by lazy { globalBlock(artworkCallback) }
         private val retainedBlocks = mutableListOf<Any>()

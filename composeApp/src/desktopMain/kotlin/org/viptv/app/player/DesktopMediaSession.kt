@@ -18,7 +18,17 @@ internal enum class DesktopMediaCommand(val selector: String) {
     SeekBackward("seekBackwardCommand"),
 }
 
+internal enum class MediaSeekPhase(val rawValue: Long) {
+    Begin(0),
+    End(1);
+
+    companion object {
+        fun of(rawValue: Long?): MediaSeekPhase? = entries.firstOrNull { it.rawValue == rawValue }
+    }
+}
+
 internal sealed interface DesktopMediaIntent {
+    data object Ignore : DesktopMediaIntent
     data object Play : DesktopMediaIntent
     data object Pause : DesktopMediaIntent
     data class SeekTo(val positionMillis: Long) : DesktopMediaIntent
@@ -58,12 +68,18 @@ internal fun mediaCommandIntent(
     durationMillis: Long?,
     eventPositionMillis: Long?,
     actions: Set<MediaSessionAction>,
+    seekPhase: MediaSeekPhase? = null,
 ): DesktopMediaIntent? {
     if (command !in enabledMediaCommands(actions)) return null
     fun seekTarget(millis: Long): DesktopMediaIntent.SeekTo {
         val forward = millis.coerceAtLeast(0L)
         val bounded = if (durationMillis != null && durationMillis > 0L) forward.coerceAtMost(durationMillis) else forward
         return DesktopMediaIntent.SeekTo(bounded)
+    }
+    fun heldSeek(stepMillis: Long): DesktopMediaIntent? = when (seekPhase) {
+        MediaSeekPhase.Begin -> seekTarget(positionMillis + stepMillis)
+        MediaSeekPhase.End -> DesktopMediaIntent.Ignore
+        null -> null
     }
     return when (command) {
         DesktopMediaCommand.Play -> DesktopMediaIntent.Play
@@ -72,8 +88,8 @@ internal fun mediaCommandIntent(
         DesktopMediaCommand.NextTrack -> DesktopMediaIntent.Next
         DesktopMediaCommand.PreviousTrack -> DesktopMediaIntent.Previous
         DesktopMediaCommand.ChangePosition -> eventPositionMillis?.let(::seekTarget)
-        DesktopMediaCommand.SeekForward -> seekTarget(positionMillis + DesktopMediaSeekStepMillis)
-        DesktopMediaCommand.SeekBackward -> seekTarget(positionMillis - DesktopMediaSeekStepMillis)
+        DesktopMediaCommand.SeekForward -> heldSeek(DesktopMediaSeekStepMillis)
+        DesktopMediaCommand.SeekBackward -> heldSeek(-DesktopMediaSeekStepMillis)
     }
 }
 

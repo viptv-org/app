@@ -82,6 +82,7 @@ private fun runSmoke() {
         check(published.artworkImage) { "artwork request handler did not return an NSImage" }
         check(published.playbackState == 1L) { "playbackState was ${published.playbackState}" }
         checkArtworkBlock(session)
+        checkArtworkOutlivesReplacement(session)
 
         check(commandEnabled("playCommand")) { "playCommand was disabled" }
         check(commandEnabled("pauseCommand")) { "pauseCommand was disabled" }
@@ -102,6 +103,13 @@ private fun runSmoke() {
         check(calls == listOf("pause", "seek:45000", "next", "previous", "play", "pause", "seek:120000")) {
             "calls were $calls"
         }
+        calls.clear()
+        for (command in listOf(DesktopMediaCommand.SeekForward, DesktopMediaCommand.SeekBackward)) {
+            for (phase in MediaSeekPhase.entries) {
+                check(session.dispatchRemoteCommand(command, null, phase) == StatusSuccess) { "$command $phase failed" }
+            }
+        }
+        check(calls == listOf("seek:40000", "seek:20000")) { "held seek calls were $calls" }
 
         session.update(paused, callbacks)
         val pausedInfo = readNowPlaying()
@@ -136,13 +144,35 @@ private fun runSmoke() {
     }
 }
 
-private fun checkArtworkBlock(session: MacMediaSession) {
+private fun checkArtworkBlock(session: MacMediaSession) = MacObjectiveC.autorelease {
+    checkIsImage(requestArtwork(session))
+}
+
+private fun checkArtworkOutlivesReplacement(session: MacMediaSession) = MacObjectiveC.autorelease {
+    val png = Base64.getDecoder().decode(SmokePngBase64)
+    // An unpublished URL keeps MediaPlayer from holding its own reference to the image.
+    session.setArtwork(MediaSessionArtwork("https://media.example/first.png"), png)
+    val first = checkNotNull(requestArtwork(session)) { "artwork block returned no image" }
+    val alive = MacObjectiveC.survives(first) {
+        session.setArtwork(MediaSessionArtwork("https://media.example/second.png"), png)
+    }
+    check(alive) { "replacing the artwork freed an image the handler had returned" }
+    checkIsImage(first)
+    val second = requestArtwork(session)
+    checkIsImage(second)
+    check(second != first) { "artwork block kept returning the replaced image" }
+}
+
+private fun requestArtwork(session: MacMediaSession): Pointer? {
     val block = session.artworkHandlerBlock()
     val size = MediaPlayerSize.ByValue().apply {
         width = 64.0
         height = 96.0
     }
-    val image = Function.getFunction(block.getPointer(16)).invoke(Pointer::class.java, arrayOf(block, size)) as? Pointer
+    return Function.getFunction(block.getPointer(16)).invoke(Pointer::class.java, arrayOf(block, size)) as? Pointer
+}
+
+private fun checkIsImage(image: Pointer?) {
     check(image != null) { "artwork block returned no image" }
     check(MacObjectiveC.messageBool(image, "isKindOfClass:", MacObjectiveC.classNamed("NSImage"))) {
         "artwork block did not return an NSImage"
