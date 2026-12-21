@@ -17,6 +17,7 @@ BASELINE_VARIANTS = {"amd64", "x86-64", "x86-64-baseline", "baseline"}
 FORBIDDEN_MPV_LIBRARIES = {
     "ld-linux-x86-64.so.2", "libc.so.6", "libm.so.6", "libmvec.so.1", "libpthread.so.0",
     "libdl.so.2", "librt.so.1", "libresolv.so.2", "libutil.so.1", "libanl.so.1",
+    "libstdc++.so.6", "libgcc_s.so.1",
     "libdbus-1.so.3", "libsystemd.so.0", "libgnutls.so.30", "libpulse.so.0", "libpipewire-0.3.so.0",
     "libasound.so.2", "libjack.so.0", "libsdl2-2.0.so.0", "libudev.so.1",
     "libGL.so.1", "libEGL.so.1", "libGLX.so.0", "libOpenGL.so.0", "libGLdispatch.so.0",

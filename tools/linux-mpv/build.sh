@@ -143,7 +143,7 @@ stage="$work/stage"
 mkdir -p "$stage"
 cp -L "$PREFIX/lib/libmpv.so.2" "$stage/libmpv.so.2"
 
-host_lib='^(linux-vdso.*|ld-linux.*|lib(c|m|mvec|pthread|dl|rt|resolv|util|nsl|anl|BrokenLocale|crypt|nss_[^.]+)\.so.*|lib(asound|dbus-1|gnutls|systemd|pulse|pipewire-0\.3|jack|sdl2|udev|GL|EGL|GLX|GLESv[12]|GLESv1_CM|OpenGL|GLdispatch|vulkan|drm|gbm|va|va-drm|va-x11|va-wayland|vdpau|X11|Xau|Xdmcp|Xext|Xpresent|Xrandr|Xss|Xv|Xfixes|Xi|Xrender|Xtst|Xcursor|xcb[^.]*|xkbcommon)\.so.*)$'
+host_lib='^(linux-vdso.*|ld-linux.*|lib(c|m|mvec|pthread|dl|rt|resolv|util|nsl|anl|BrokenLocale|crypt|nss_[^.]+|stdc\+\+|gcc_s)\.so.*|lib(asound|dbus-1|gnutls|systemd|pulse|pipewire-0\.3|jack|sdl2|udev|GL|EGL|GLX|GLESv[12]|GLESv1_CM|OpenGL|GLdispatch|vulkan|drm|gbm|va|va-drm|va-x11|va-wayland|vdpau|X11|Xau|Xdmcp|Xext|Xpresent|Xrandr|Xss|Xv|Xfixes|Xi|Xrender|Xtst|Xcursor|xcb[^.]*|xkbcommon)\.so.*)$'
 
 resolve() {
   local name=$1 path
