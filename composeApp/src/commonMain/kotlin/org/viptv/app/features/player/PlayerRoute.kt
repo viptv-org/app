@@ -155,7 +155,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         sourcesOpen = state.playerSources, closeSources = controller::closePlayerSources,
         sourcePicker = { PlayerSourcePicker(state, television, tablet = phone, browser = browser,
             choose = controller::pickPlayerSource, close = controller::closePlayerSources, retry = controller::retryPlayerSources,
-            manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) })
+            manageAddons = controller::openPlayerAddons, configureSource = controller::configureSource) },
+        mediaCard = state.sourceTitle)
 }
 
 internal fun SourceCandidate.failureName(): String {

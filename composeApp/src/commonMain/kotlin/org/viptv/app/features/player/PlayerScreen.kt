@@ -93,7 +93,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     backToDetails: (() -> Unit)? = null,
     moreLikeThis: (() -> Unit)? = null,
     nextEpisodeLoading: Boolean = false,
-    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}) {
+    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
@@ -190,6 +190,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val openEpisodes = if (seriesEpisode) ({ phonePanel = PhonePlaybackPanel.Episodes; interaction++; Unit }) else null
     val nextEnabled = next != null && playEpisode != null
     val hasNextEpisode = seriesEpisode && next != null && playEpisode != null
+    val previousEpisode = if (seriesEpisode && playEpisode != null) previousEpisodeBefore(title, episodes) else null
     val showEnded = !stopped && !liveReconnecting && startup == null && !isLive && ended && phonePanel == null && !hasNextEpisode && !nextEpisodeLoading
     val latestEpisodes by rememberUpdatedState(episodes)
     val latestNext by rememberUpdatedState(next)
@@ -414,6 +415,42 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             liveSurf.hideBanner()
         }
     }
+    val sessionCard = mediaCard ?: title
+    val liveCard = displayedLiveChannel?.channel?.card
+    val sessionMetadata = remember(sessionCard, title, show, isLive, liveCard, displayedLiveChannel?.name, input?.title) {
+        mediaSessionMetadata(
+            card = if (isLive) liveCard ?: sessionCard else sessionCard,
+            artwork = if (isLive) liveCard ?: title else title ?: sessionCard,
+            show = show,
+            liveChannel = if (isLive) displayedLiveChannel?.name else null,
+            fallbackTitle = input?.title,
+        )
+    }
+    val sessionNext = if (isLive) nextChannel != null else hasNextEpisode
+    val sessionPrevious = if (isLive) previousChannel != null else previousEpisode != null
+    val mediaState = remember(sessionMetadata, isLive, ended, stopped, paused, position / 1000, duration, speed, chrome.showsSeek, sessionNext, sessionPrevious) {
+        mediaSessionState(MediaSessionSnapshot(
+            metadata = sessionMetadata,
+            live = isLive,
+            ended = ended,
+            stopped = stopped,
+            paused = paused,
+            positionMillis = position / 1000 * 1000,
+            durationMillis = duration,
+            playbackRate = speed,
+            seekable = chrome.showsSeek,
+            next = sessionNext,
+            previous = sessionPrevious,
+        ))
+    }
+    PlayerMediaSession(
+        state = mediaState,
+        onPlay = { if (paused && !stopped) toggle() },
+        onPause = { if (!paused) toggle() },
+        onSeek = { millis -> seekTo(millis, reveal = false) },
+        onNext = { if (isLive) nextChannel?.invoke() else playNext() },
+        onPrevious = { if (isLive) previousChannel?.invoke() else previousEpisode?.let { playEpisode?.invoke(it) } },
+    )
     DisposableEffect(Unit) { onDispose { controlsVisibleChanged(false) } }
     val latestModalOverlayOpen by rememberUpdatedState(modalOverlayOpen)
     LaunchedEffect(desktopShortcuts, controlsFocused, keyboardFocusVisible, modalOverlayOpen) {
