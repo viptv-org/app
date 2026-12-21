@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CADisableMinimumFrameDurationOnPhone</key>
+    <true/>
     <key>CFBundleDisplayName</key>
     <string>VIPTV</string>
     <key>CFBundleExecutable</key>
@@ -38,6 +40,8 @@
             </dict>
         </dict>
     </dict>
+    <key>UILaunchScreen</key>
+    <dict/>
     <key>UIDeviceFamily</key>
     <array>
         <integer>1</integer>
