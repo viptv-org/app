@@ -119,9 +119,8 @@ internal actual fun PlayerMediaSession(state: MediaSessionState?, onPlay: () -> 
         (wanted - registered).forEach { if (installMediaSessionAction(it.id, handlers.getValue(it))) registered.add(it) }
     }
     val position = state?.position
-    val bucket = position?.let { it.copy(positionMillis = it.positionMillis / 1000L * 1000L) }
-    LaunchedEffect(bucket, state?.playing) {
-        val current = bucket ?: return@LaunchedEffect
+    LaunchedEffect(position?.positionMillis?.div(1000L), position?.durationMillis, position?.playbackRate, state?.playing) {
+        val current = position ?: return@LaunchedEffect
         setMediaSessionPositionState(current.positionMillis / 1000.0, current.durationMillis / 1000.0, current.playbackRate)
     }
 }

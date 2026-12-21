@@ -428,21 +428,19 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     val sessionNext = if (isLive) nextChannel != null else hasNextEpisode
     val sessionPrevious = if (isLive) previousChannel != null else previousEpisode != null
-    val mediaState = remember(sessionMetadata, isLive, ended, stopped, paused, position / 1000, duration, speed, chrome.showsSeek, sessionNext, sessionPrevious) {
-        mediaSessionState(MediaSessionSnapshot(
-            metadata = sessionMetadata,
-            live = isLive,
-            ended = ended,
-            stopped = stopped,
-            paused = paused,
-            positionMillis = position / 1000 * 1000,
-            durationMillis = duration,
-            playbackRate = speed,
-            seekable = chrome.showsSeek,
-            next = sessionNext,
-            previous = sessionPrevious,
-        ))
-    }
+    val mediaState = mediaSessionState(MediaSessionSnapshot(
+        metadata = sessionMetadata,
+        live = isLive,
+        ended = ended,
+        stopped = stopped,
+        paused = paused,
+        positionMillis = position,
+        durationMillis = duration,
+        playbackRate = speed,
+        seekable = chrome.showsSeek,
+        next = sessionNext,
+        previous = sessionPrevious,
+    ))
     PlayerMediaSession(
         state = mediaState,
         onPlay = { if (paused && !stopped) toggle() },
