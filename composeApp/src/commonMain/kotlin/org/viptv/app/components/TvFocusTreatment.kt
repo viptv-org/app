@@ -25,10 +25,12 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.composed
 import org.viptv.app.theme.Palette
+import org.viptv.app.theme.variantFocus
 
 internal fun Modifier.tvFocusOutline(focused: Boolean, radius: Dp, scale: Float = 1f,
-    width: Dp = 4.dp, darkGap: Dp = 0.dp): Modifier = if (!focused) this else drawWithContent {
+    width: Dp = 4.dp, darkGap: Dp = 0.dp): Modifier = if (!focused) this else composed { variantFocus(true, radius) }.drawWithContent {
     drawContent()
     val w = width.toPx() * scale
     val g = darkGap.toPx() * scale

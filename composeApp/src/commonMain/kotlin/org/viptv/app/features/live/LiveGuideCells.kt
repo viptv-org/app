@@ -35,6 +35,9 @@ import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.theme.LocalTvTextScale
 import org.viptv.app.theme.Palette
+import org.viptv.app.theme.focusRingColor
+import org.viptv.app.theme.focusRingWidth
+import org.viptv.app.theme.liftedFill
 
 internal val TvGuidePlaying = Color(0xFF9AC7FF)
 private val LiveGuideChannelWidth = 276.dp
@@ -94,11 +97,15 @@ internal val liveGuideMetrics: LiveGuideMetrics
 internal enum class LiveGuideMark { None, Ringed, Lit }
 
 @Composable
-private fun LiveGuideMark.fill(rest: Color) = when (this) { LiveGuideMark.Lit -> Palette.text; LiveGuideMark.Ringed -> Palette.raised; LiveGuideMark.None -> rest }
+private fun LiveGuideMark.fill(rest: Color) = when (this) {
+    LiveGuideMark.Lit -> Palette.text
+    LiveGuideMark.Ringed -> Palette.raised.liftedFill(org.viptv.app.theme.LocalAccentVariant.current)
+    LiveGuideMark.None -> rest
+}
 
 @Composable
 private fun Modifier.guideTile(mark: LiveGuideMark, rest: Color): Modifier = clip(TileShape).background(mark.fill(rest))
-    .then(if (mark == LiveGuideMark.Ringed) Modifier.border(1.5.dp, Palette.accent, TileShape) else Modifier)
+    .then(if (mark == LiveGuideMark.Ringed) Modifier.border(focusRingWidth, focusRingColor, TileShape) else Modifier)
 
 @Composable
 internal fun LiveGuideHeader(start: Int, unit: Dp, channelWidth: Dp, modifier: Modifier = Modifier) {
