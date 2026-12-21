@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
 private val PhoneGuideGap = 4.dp
 private val PhoneGuideColumnWidth = 56.dp
 private val PhoneGuideLandscapeColumnWidth = 64.dp
-private val PhoneGuideBlockHeight = 48.dp
+private val PhoneGuideBlockMinHeight = 48.dp
 private val PhoneGuideRowEstimate = 72.dp
 private val PhoneGuideRowShape = RoundedCornerShape(10.dp)
 private val PhoneGuideRulerHeight = 30.dp
@@ -308,6 +308,8 @@ private fun PhoneLiveGrid(
         val gridLimit = maxOf(contentLimit, minimumSpan)
         val timelineTotalWidth = PhoneGuideMinuteWidth * gridLimit
         val rulerHeight = maxOf(PhoneGuideRulerHeight, with(density) { 20.sp.toDp() } + 8.dp)
+        val type = LocalLiveGuideType.current
+        val blockHeight = maxOf(PhoneGuideBlockMinHeight, with(density) { type.titleLine.toDp() + type.timeLine.toDp() } + 16.dp)
         val timelineViewportPx = with(density) { timelineViewportWidth.toPx() }
         val nowOffsetPx = now?.let { with(density) { (PhoneGuideMinuteWidth * (it - origin)).toPx() } }
         val nowInRange = now != null && now in origin until origin + gridLimit
@@ -376,7 +378,7 @@ private fun PhoneLiveGrid(
                                 scrollPx = { horizontalScroll.value },
                                 scrollDp = scrollDp,
                                 onActivate = { block -> onTap(channel, index, block) },
-                                modifier = Modifier.fillMaxWidth().height(PhoneGuideBlockHeight),
+                                modifier = Modifier.fillMaxWidth().height(blockHeight),
                             )
                         }
                     }
@@ -416,6 +418,11 @@ private fun PhoneGuideRuler(
     val measurer = rememberTextMeasurer()
     val base = LocalTextStyle.current
     val tickStyle = base.merge(TextStyle(fontSize = 11.sp, lineHeight = 14.sp))
+    val headerFit = remember(measurer, density, base, columnWidth) {
+        val wanted = measurer.measure("Channel", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)), softWrap = false).size.width
+        val room = with(density) { (columnWidth - 6.dp).toPx() }
+        minOf(1f, room / wanted.coerceAtLeast(1))
+    }
     val nowStyle = base.merge(TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold))
     val nowLabel = if (nowInRange && now != null) liveTime(now) else null
     val nowTagWidth = remember(measurer, density, nowLabel, base) {
@@ -435,8 +442,8 @@ private fun PhoneGuideRuler(
             Text(
                 "Channel",
                 Modifier.padding(start = 4.dp),
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
+                fontSize = 10.sp * headerFit,
+                lineHeight = 14.sp * headerFit,
                 fontWeight = FontWeight.SemiBold,
                 color = Palette.secondary,
                 maxLines = 1,
