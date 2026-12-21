@@ -193,6 +193,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val hasNextEpisode = seriesEpisode && next != null && playEpisode != null
     val previousEpisode = if (seriesEpisode && playEpisode != null) previousEpisodeBefore(title, episodes) else null
     val showEnded = !stopped && !liveReconnecting && startup == null && !isLive && ended && phonePanel == null && !hasNextEpisode && !nextEpisodeLoading
+    KeepDisplayAwake(playbackKeepsScreenAwake(rendering != null, paused || input == null, ended, stopped))
     val latestEpisodes by rememberUpdatedState(episodes)
     val latestNext by rememberUpdatedState(next)
     val latestPlayEpisode by rememberUpdatedState(playEpisode)

@@ -45,7 +45,6 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
         val slateWarm = remember { AtomicBoolean(false) }
         val candidates by input.providerSubtitles.collectAsState()
         val state by session.state.collectAsState()
-        KeepDisplayAwake(opened && playbackKeepsDisplayAwake(paused, state.status))
         DisposableEffect(renderer) {
             renderer.start()
             onDispose {

@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
-import org.viptv.app.player.PlaybackKeepAwake
+import org.viptv.app.player.playbackAwakeKeeper
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Screen
 import org.viptv.app.state.SourceMemory
@@ -73,7 +73,7 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
         DesktopGracefulExit(controller, scope, 3_000,
             windowClose = { updates?.updater.windowClose() },
             awaitInstall = { updates?.updater?.state?.first { !showUpdatingScreen(it.status) } },
-            hide = { visible = false; PlaybackKeepAwake.desktop.releaseAll() },
+            hide = { visible = false; playbackAwakeKeeper().releaseAll() },
             exit = { exitApplication() }).also(created)
     }
     val requestClose = gracefulExit::requestClose
