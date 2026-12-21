@@ -12,9 +12,6 @@ internal interface PlaybackAwakeBackend {
     fun release()
 }
 
-internal fun playbackKeepsDisplayAwake(paused: Boolean, status: String): Boolean =
-    !paused && (status == "Playing" || status == "Buffering")
-
 internal fun playbackKeepsScreenAwake(
     hasSurface: Boolean,
     paused: Boolean,
