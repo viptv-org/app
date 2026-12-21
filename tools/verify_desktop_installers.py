@@ -176,12 +176,12 @@ function Get-Rows([string]$sql, [string[]]$fields) {
 }
 $properties = @{}
 foreach ($row in Get-Rows 'SELECT Property, Value FROM Property' @('Property', 'Value')) { $properties[$row.Property] = $row.Value }
-$shortcuts = Get-Rows 'SELECT Shortcut, Directory_, Name, Target FROM Shortcut' @('Shortcut', 'Directory_', 'Name', 'Target')
-$directories = Get-Rows 'SELECT Directory, Directory_Parent, DefaultDir FROM Directory' @('Directory', 'Directory_Parent', 'DefaultDir')
+$shortcuts = @(Get-Rows 'SELECT Shortcut, Directory_, Name, Target FROM Shortcut' @('Shortcut', 'Directory_', 'Name', 'Target'))
+$directories = @(Get-Rows 'SELECT Directory, Directory_Parent, DefaultDir FROM Directory' @('Directory', 'Directory_Parent', 'DefaultDir'))
 $upgrades = @()
-try { $upgrades = Get-Rows 'SELECT UpgradeCode FROM Upgrade' @('UpgradeCode') } catch {}
+try { $upgrades = @(Get-Rows 'SELECT UpgradeCode FROM Upgrade' @('UpgradeCode')) } catch {}
 $shortcutProperties = @()
-try { $shortcutProperties = Get-Rows 'SELECT Shortcut_, Property, Value FROM MsiShortcutProperty' @('Shortcut_', 'Property', 'Value') } catch {}
+try { $shortcutProperties = @(Get-Rows 'SELECT Shortcut_, Property, Value FROM MsiShortcutProperty' @('Shortcut_', 'Property', 'Value')) } catch {}
 [ordered]@{ properties = $properties; shortcuts = $shortcuts; directories = $directories; upgrades = $upgrades; shortcutProperties = $shortcutProperties } | ConvertTo-Json -Depth 6 -Compress
 """
 
