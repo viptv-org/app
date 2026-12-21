@@ -15,6 +15,11 @@ and the sink bitstreams AC3/E-AC3 (Atmos included), DTS and TrueHD when the outp
 reports the encoding over HDMI/ARC/eARC. The extension only handles a codec the device
 can neither decode nor pass through. Video remains MediaCodec/SurfaceView.
 
+Passthrough needs 1x speed and full volume. At any other speed or volume, or after the
+output refuses the encoded track, `Media3PassthroughSink` reports encoded formats as
+unsupported and the player selects tracks again, so the audio is decoded to PCM. A
+refusal lasts for that playback session.
+
 The playback diagnostics line carries `audio_decoder`, `audio_sink_format` and
 `audio_passthrough`. tools/qa_16k_format_run.py passes on a platform decoder, a
 passthrough sink or this extension, whichever the device uses for the fixture.
