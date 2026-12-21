@@ -1,0 +1,185 @@
+package org.viptv.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.skia.Canvas
+import org.jetbrains.skiko.HardwareLayer
+import org.jetbrains.skiko.SkikoRenderDelegate
+import org.junit.Assume.assumeTrue
+import org.viptv.app.guardrails.TestTimeout
+import org.viptv.app.theme.Palette
+import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
+import java.awt.Robot
+import java.awt.event.KeyEvent
+import java.io.File
+import javax.imageio.ImageIO
+import javax.swing.RootPaneContainer
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.test.*
+
+@TestTimeout(180)
+class DesktopFullscreenWindowBoundsTest {
+    private class Sample(
+        val step: String,
+        val placement: WindowPlacement,
+        val window: Rectangle,
+        val screen: Rectangle,
+        val contentPane: IntSize,
+        val scale: Double,
+        val compose: IntSize,
+        val rendered: IntSize,
+    ) {
+        override fun toString() =
+            "$step: placement=$placement window=$window screen=$screen pane=$contentPane scale=$scale compose=$compose rendered=$rendered"
+    }
+
+    @Test fun everyFullscreenRouteResizesTheContentAndTheRenderSurface() {
+        assumeTrue("set VIPTV_DESKTOP_WINDOW_TEST=1 with a display",
+            System.getenv("VIPTV_DESKTOP_WINDOW_TEST") == "1" && !GraphicsEnvironment.isHeadless())
+        val mac = desktopIsMac()
+        val shots = File(System.getenv("VIPTV_WINDOW_SHOTS") ?: "build/reports/window-shots").apply { mkdirs() }
+        val samples = mutableListOf<Sample>()
+        val failures = mutableListOf<String>()
+        application(exitProcessOnExit = false) {
+            val state = rememberWindowState(position = WindowPosition(80.dp, 80.dp), size = DpSize(720.dp, 450.dp))
+            val shortcut = remember { DesktopFullscreenShortcut() }
+            DesktopAppWindow(::exitApplication, "Fullscreen bounds", state, framed = !mac,
+                onPreviewKeyEvent = { shortcut.handle(it, mac) }) {
+                var compose by remember { mutableStateOf(IntSize.Zero) }
+                Box(Modifier.fillMaxSize().background(Palette.background).onSizeChanged { compose = it }) {
+                    Box(Modifier.align(Alignment.Center).padding(24.dp).fillMaxSize().background(Color(0xFF1F6FEB)))
+                    Box(Modifier.align(Alignment.TopStart).padding(4.dp).background(Color(0xFFE81123)).padding(12.dp))
+                    Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0xFFE81123)).padding(12.dp))
+                }
+                LaunchedEffect(Unit) {
+                    try {
+                        while (!window.isShowing || window.width == 0) delay(50)
+                        val layer = requireNotNull(findDesktopSkiaLayer(window))
+                        var rendered = IntSize.Zero
+                        val original = requireNotNull(layer.renderDelegate)
+                        layer.renderDelegate = object : SkikoRenderDelegate {
+                            override fun onRender(canvas: Canvas, width: Int, height: Int, nanoTime: Long) {
+                                rendered = IntSize(width, height)
+                                original.onRender(canvas, width, height, nanoTime)
+                            }
+                        }
+                        shortcut.toggle = {
+                            state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating
+                            else WindowPlacement.Fullscreen
+                        }
+                        fun sample(step: String): Sample {
+                            val config = window.graphicsConfiguration
+                            val pane = (window as RootPaneContainer).contentPane
+                            return Sample(step, state.placement, window.bounds, config.bounds,
+                                IntSize(pane.width, pane.height), config.defaultTransform.scaleX, compose, rendered)
+                        }
+                        suspend fun settle(step: String, done: () -> Boolean): Sample {
+                            val reached = withTimeoutOrNull(20_000) { while (!done()) delay(100); true } == true
+                            delay(1_500)
+                            layer.needRender()
+                            delay(500)
+                            val taken = sample(step)
+                            if (!reached) failures += "$step never settled: $taken"
+                            samples += taken
+                            withContext(Dispatchers.IO) { capture(shots, step, taken.screen, mac) }
+                            return taken
+                        }
+                        fun fills(screen: Rectangle) = window.bounds == screen
+                        val floating = settle("1-floating") { window.isShowing }.window
+                        state.placement = WindowPlacement.Fullscreen
+                        settle("2-fullscreen-app") { fills(window.graphicsConfiguration.bounds) }
+                        state.placement = WindowPlacement.Floating
+                        settle("3-floating-again") { window.bounds == floating }
+                        (layer.canvas as HardwareLayer).fullscreen = true
+                        settle("4-fullscreen-native") {
+                            fills(window.graphicsConfiguration.bounds) && state.placement == WindowPlacement.Fullscreen
+                        }
+                        (layer.canvas as HardwareLayer).fullscreen = false
+                        settle("5-floating-native") { window.bounds == floating && state.placement == WindowPlacement.Floating }
+                        if (mac) {
+                            window.toFront(); window.requestFocus()
+                            withTimeoutOrNull(5_000) { while (!window.isFocused) delay(50) }
+                            withContext(Dispatchers.IO) { pressControlCommandF() }
+                            settle("6-fullscreen-shortcut") { fills(window.graphicsConfiguration.bounds) }
+                            withContext(Dispatchers.IO) { pressControlCommandF() }
+                            settle("7-floating-shortcut") { window.bounds == floating }
+                        }
+                        state.size = DpSize(900.dp, 560.dp)
+                        settle("8-resized") { window.width != floating.width }
+                    } catch (failure: Throwable) {
+                        failures += "window run failed: $failure"
+                    } finally {
+                        exitApplication()
+                    }
+                }
+            }
+        }
+        val report = samples.joinToString("\n")
+        println(report)
+        File(shots, "samples.txt").writeText(report + "\n" + failures.joinToString("\n"))
+        assertTrue(failures.isEmpty(), failures.joinToString("\n") + "\n" + report)
+        assertTrue(samples.size >= 6, report)
+        for (sample in samples) {
+            val panePx = IntSize((sample.contentPane.width * sample.scale).roundToInt(), (sample.contentPane.height * sample.scale).roundToInt())
+            assertClose(panePx, sample.compose, "${sample.step}: Compose content fills the window's content pane\n$report")
+            assertClose(sample.compose, sample.rendered, "${sample.step}: the render surface the video draws into matches the content\n$report")
+            val full = sample.step.contains("fullscreen")
+            assertEquals(full, sample.placement == WindowPlacement.Fullscreen, "${sample.step}: window state follows the window\n$report")
+            if (full) {
+                assertEquals(sample.screen, sample.window, "${sample.step}: the window covers the screen\n$report")
+                val screenPx = IntSize((sample.screen.width * sample.scale).roundToInt(), (sample.screen.height * sample.scale).roundToInt())
+                assertClose(screenPx, sample.compose, "${sample.step}: content covers the screen\n$report")
+            }
+        }
+        val floating = samples.filter { it.step.contains("floating") }
+        assertTrue(floating.all { it.window == floating.first().window }, "leaving fullscreen restores the floating bounds\n$report")
+    }
+
+    private fun assertClose(expected: IntSize, actual: IntSize, message: String) {
+        assertTrue(abs(expected.width - actual.width) <= 2 && abs(expected.height - actual.height) <= 2,
+            "$message\nexpected $expected, was $actual")
+    }
+
+    private fun pressControlCommandF() {
+        val robot = Robot()
+        robot.autoDelay = 40
+        robot.keyPress(KeyEvent.VK_CONTROL)
+        robot.keyPress(KeyEvent.VK_META)
+        robot.keyPress(KeyEvent.VK_F)
+        robot.keyRelease(KeyEvent.VK_F)
+        robot.keyRelease(KeyEvent.VK_META)
+        robot.keyRelease(KeyEvent.VK_CONTROL)
+    }
+
+    private fun capture(dir: File, step: String, screen: Rectangle, mac: Boolean) {
+        val file = File(dir, "$step.png")
+        if (mac) {
+            val done = runCatching {
+                ProcessBuilder("screencapture", "-x", file.absolutePath).inheritIO().start().waitFor()
+            }.getOrDefault(-1)
+            if (done == 0 && file.length() > 0) return
+        }
+        runCatching { ImageIO.write(Robot().createScreenCapture(screen), "png", file) }
+    }
+}

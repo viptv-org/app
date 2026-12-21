@@ -10,7 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,11 +42,13 @@ internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: 
     onPreviewKeyEvent: (KeyEvent) -> Boolean = { false },
     onKeyEvent: (KeyEvent) -> Boolean = { false },
     content: @Composable FrameWindowScope.() -> Unit) {
-    Window(onCloseRequest = onCloseRequest, title = title, state = state, visible = visible, undecorated = true,
+    val decoration = remember { desktopWindowDecoration(desktopIsMac()) }
+    Window(onCloseRequest = onCloseRequest, title = title, state = state, visible = visible, undecorated = decoration.undecorated,
         icon = painterResource("viptv-app-icon.png"),
         onPreviewKeyEvent = onPreviewKeyEvent,
         onKeyEvent = onKeyEvent) {
         DisposableEffect(window) {
+            decoration.applyTo(window)
             val disposeBacking = installDesktopWindowResizeBacking(
                 window = window,
                 color = java.awt.Color(Palette.background.toArgb(), false),
@@ -56,6 +60,24 @@ internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: 
         DesktopWindowFrame(framed) { content() }
     }
 }
+
+internal fun desktopIsMac(): Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac")
+
+internal class DesktopWindowDecoration(val undecorated: Boolean, val rootPaneProperties: Map<String, Boolean>) {
+    fun applyTo(window: ComposeWindow) {
+        rootPaneProperties.forEach { (key, value) -> window.rootPane.putClientProperty(key, value) }
+    }
+}
+
+// A borderless NSWindow is not resizable, so macOS fullscreen opens a black Space without resizing it.
+internal fun desktopWindowDecoration(mac: Boolean): DesktopWindowDecoration =
+    if (mac) DesktopWindowDecoration(undecorated = false, rootPaneProperties = mapOf(
+        "apple.awt.fullscreenable" to true,
+        "apple.awt.fullWindowContent" to true,
+        "apple.awt.transparentTitleBar" to true,
+        "apple.awt.windowTitleVisible" to false,
+    ))
+    else DesktopWindowDecoration(undecorated = true, rootPaneProperties = emptyMap())
 
 internal fun applyDesktopWindowBackground(
     root: Component,

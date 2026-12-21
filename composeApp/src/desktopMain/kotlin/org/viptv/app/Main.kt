@@ -46,7 +46,9 @@ private fun launchApplication() = application {
         }
     }
     val playerKeys = remember { DesktopPlayerKeyHost() }
+    val fullscreenShortcut = remember { DesktopFullscreenShortcut() }
     DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible,
+        onPreviewKeyEvent = { event -> fullscreenShortcut.handle(event, mac) },
         onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
         val base = remember { desktopDataDirectory() }
@@ -70,10 +72,12 @@ private fun launchApplication() = application {
             placement.maximize(currentBounds())
             windowState.placement = placement.placement
         }
+        LaunchedEffect(windowState.placement) { placement.follow(windowState.placement) }
         val toggleFullscreen = {
             placement.toggleFullscreen(currentBounds())
             windowState.placement = placement.placement
         }
+        SideEffect { fullscreenShortcut.toggle = toggleFullscreen }
         val controls = DesktopWindowControls(minimize = { windowState.isMinimized = true }, maximize = maximize,
             close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen)
         CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {
