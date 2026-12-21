@@ -67,7 +67,7 @@ internal fun ApplicationState.updateReopenRecord(pickedSeason: Pair<String, Long
     }
 }
 
-private fun ApplicationState.playedTitleRecord(): SavedNavigation? {
+internal fun ApplicationState.playedTitleRecord(): SavedNavigation? {
     if (playback?.live == true) return SavedNavigation(Screen.Live.name)
     val played = sourceTitle
     val shown = detail?.item?.takeUnless { detailShell }
@@ -114,8 +114,24 @@ internal fun ApplicationController.resumeReopen(): Boolean {
     return true
 }
 
+fun ApplicationController.openWebLocation(location: WebLocation) {
+    pendingWebLocation = location
+    resumeWebLocation()
+}
+
+private fun ApplicationController.resumeWebLocation(): Boolean {
+    val location = pendingWebLocation ?: return false
+    val state = mutable.value
+    val profile = state.selectedProfile ?: return false
+    if (state.screen !in reopenLandings) return false
+    pendingWebLocation = null
+    if (state.navBack.isEmpty()) applyNavigationRecord(location.savedNavigation(), profile)
+    return true
+}
+
 internal fun ApplicationController.resumeNavigation() {
-    if (resumeReopen()) return
+    if (resumeReopen()) { pendingWebLocation = null; return }
+    if (resumeWebLocation()) return
     if (mutable.value.selectedProfile == null || mutable.value.screen != Screen.Home) return
     navigationRestoreJob = scope.launch {
         val profile = mutable.value.selectedProfile ?: return@launch
