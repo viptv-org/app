@@ -564,7 +564,7 @@ private fun PhoneGuideRow(
     track: @Composable () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val ring = when { focused -> Palette.text; chosen -> Color.White; else -> null }
+    val ring = when { focused -> Palette.text; chosen -> Palette.accent; else -> null }
     val description = listOfNotNull(channel.number, channel.name).joinToString(" ")
     OwnFocusTreatment {
         Box(

@@ -22,6 +22,10 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.connection.Profile
+import org.viptv.app.features.live.LiveGuideMark
+import org.viptv.app.features.live.LiveGuideProgrammeBlock
+import org.viptv.app.features.live.LiveGuideRowHeight
+import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.settings.*
 import org.viptv.app.theme.LocalAccent
 import org.viptv.app.theme.Palette
@@ -67,16 +71,33 @@ class AccentChoiceTest {
         assertEquals(silver, nextAccent(TvDisplayPreferences(accent = purple)).accent, "TV OK cycles from Purple back to Silver")
     }
 
-    @Test fun everyAccentAndTheFocusRingKeepSevenToOneOnTvSurfaces() {
+    @Test fun everyAccentKeepsEightAndAHalfAndTheFocusRingSevenToOneOnTvSurfaces() {
         val tvSurfaces = listOf(Palette.background, Palette.surface, Palette.raised, Palette.surface3, Color(0xFF191919), Color(0xFF222222))
         for (choice in AccentChoices) {
             val ratio = contrast(Color(choice.color), Palette.background)
             println("ACCENT ${choice.name} on background ${"%.2f".format(ratio)}:1")
-            assertTrue(ratio >= 7.0, "${choice.name} reads ${"%.2f".format(ratio)}:1 on the background")
+            assertTrue(ratio >= 8.5, "${choice.name} reads ${"%.2f".format(ratio)}:1 on the background")
         }
         for (surface in tvSurfaces) {
             val ratio = contrast(Color.White, surface)
             assertTrue(ratio >= 7.0, "the white focus ring reads ${"%.2f".format(ratio)}:1 on ${surface.toArgb().toUInt().toString(16)}")
+        }
+    }
+
+    @Test fun theLiveGuideSelectionRingFollowsTheAccent() {
+        for (accent in listOf(silver, amber, purple)) {
+            val scene = ImageComposeScene(400, 120, Density(1f)) {
+                CompositionLocalProvider(LocalAccent provides Color(accent)) {
+                    ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                        LiveGuideProgrammeBlock(LiveProgram("p", "News", 0, 60), LiveGuideMark.Ringed, onNow = true,
+                            Modifier.padding(20.dp).width(300.dp).height(LiveGuideRowHeight), onClick = {})
+                    } }
+                }
+            }
+            try {
+                frames(scene)
+                assertEquals(Color(accent).toArgb(), pixel(scene, 21, 50), "the ringed block's ring is the accent ${accent.toString(16)}")
+            } finally { scene.close() }
         }
     }
 
