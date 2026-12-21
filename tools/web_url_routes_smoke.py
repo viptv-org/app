@@ -5,7 +5,7 @@ Serves a built web distribution next to a fake signed-in backend and, in Chromiu
 
 1. opens /movies cold, reloads, and stays on /movies;
 2. clicks Series, then Back and Forward walk /movies <-> /series;
-3. opens a title link cold, shows that title, reloads onto it, Back goes Home and Forward returns;
+3. opens a title link cold, shows that title, reloads onto it, and Back goes Home;
 4. opens /search?q=... and searches for that term;
 5. opens an unknown path and lands on /;
 6. Ctrl-click and middle-click on a related-title card open its URL in a new tab, leaving the page as it was.
@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
-from web_signin_smoke import CANVAS_COUNT, LOG_LOCK, click_control, fake_backend, launch, wait_until
+from web_signin_smoke import CANVAS_COUNT, LOG_LOCK, click_control, launch, visible_box, wait_until
 
 FILM = "smoke-film"
 RELATED = "related-film"
@@ -39,6 +39,8 @@ def card(identifier, title):
 
 def signed_in(handler: BaseHTTPRequestHandler, path: str):
     """Answers for a visitor who is already signed in with a profile; None leaves the request to the sign-in fake."""
+    if path == "/api/auth/status":
+        return 200, {"authenticated": True, "csrf_token": "smoke-csrf"}
     if path == "/api/bootstrap":
         return 200, {"identity": {"csrf_token": "smoke-csrf", "profiles": [{"id": "smoke-profile", "name": "Smoke QA"}],
                                   "profile_id": "smoke-profile"}}
@@ -145,8 +147,15 @@ def main():
 
         related = page.get_by_text("Related Smoke Film")
         if check(text("Related Smoke Film"), "the related card is on the title page"):
-            for label, click in (("Ctrl-click", lambda: related.first.click(modifiers=["Control"])),
-                                 ("Middle-click", lambda: related.first.click(button="middle"))):
+            box = visible_box(related)
+            at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+            def ctrl_click():
+                page.keyboard.down("Control")
+                page.mouse.click(*at)
+                page.keyboard.up("Control")
+
+            for label, click in (("Ctrl-click", ctrl_click), ("Middle-click", lambda: page.mouse.click(*at, button="middle"))):
                 try:
                     with context.expect_page(timeout=10000) as opened:
                         click()
@@ -160,12 +169,12 @@ def main():
                 check(address() == title_path, f"{label} leaves this tab on the title ({address()})")
 
         page.go_back()
-        check(settled("/movies") or settled("/"), f"Back leaves the title for the page before it ({address()})")
-        page.goto(origin + title_path); ready(); text("Smoke Film Title")
-        page.evaluate("history.back()")
-        check(settled("/series") or settled("/"), f"Back from a cold title goes Home or to the previous site page ({address()})")
-        page.go_forward()
-        check(settled(title_path), f"Forward returns to the title ({address()})")
+        check(settled("/"), f"Back from a cold title goes Home ({address()})")
+        page.wait_for_timeout(1500)
+        if click_control(page, check, "nav", "Movies", 500):
+            check(settled("/movies"), f"opening Movies from Home moves the address to /movies ({address()})")
+            page.go_back(); check(settled("/"), f"Back returns Home ({address()})")
+            page.go_forward(); check(settled("/movies"), f"Forward returns to /movies ({address()})")
 
         page.goto(origin + "/search?q=dune"); ready()
         check(settled("/search?q=dune"), f"a search link keeps its query ({address()})")

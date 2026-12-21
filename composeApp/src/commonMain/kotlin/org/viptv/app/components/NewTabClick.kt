@@ -1,14 +1,12 @@
 package org.viptv.app.components
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
@@ -27,13 +25,17 @@ internal fun Modifier.titleNewTabClick(card: Card): Modifier {
     val open = LocalOpenTitleInNewTab.current ?: return this
     val target = rememberUpdatedState(card)
     return pointerInput(open) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (!currentEvent.asksForNewTab()) return@awaitEachGesture
-            down.consume()
-            val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
-            up.consume()
-            open(target.value)
+        awaitPointerEventScope {
+            while (true) {
+                val press = awaitPointerEvent(PointerEventPass.Initial)
+                if (press.type != PointerEventType.Press || !press.asksForNewTab()) continue
+                press.changes.forEach { it.consume() }
+                do {
+                    val next = awaitPointerEvent(PointerEventPass.Initial)
+                    next.changes.forEach { it.consume() }
+                } while (next.type != PointerEventType.Release)
+                open(target.value)
+            }
         }
     }
 }
