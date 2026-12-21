@@ -45,7 +45,7 @@ jobs:
             printf 'konan: %s\n' "$(du -sh "$KONAN_DATA_DIR" | cut -f1)"
             printf 'gradle home: %s\n' "$(du -sh "$GRADLE_USER_HOME" | cut -f1)"
             cat "$RUNNER_TEMP/requests.txt"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: maven-requests
