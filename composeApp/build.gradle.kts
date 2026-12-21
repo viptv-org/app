@@ -321,8 +321,9 @@ tasks.matching { it.name == "packageDeb" || it.name == "packageMsi" }.configureE
             "--app-image", appImage.get().asFile.absolutePath,
             "--output-dir", outputDir.get().asFile.absolutePath,
             "--java-home", packagingJdk,
-        ).inheritIO().start()
+        ).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
         val exit = process.waitFor()
-        if (exit != 0) throw GradleException("Desktop installer packaging failed with exit code $exit")
+        if (exit != 0) throw GradleException("Desktop installer packaging failed with exit code $exit\n$output")
     }
 }
