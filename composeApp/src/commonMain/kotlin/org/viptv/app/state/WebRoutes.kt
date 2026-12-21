@@ -3,6 +3,7 @@ package org.viptv.app.state
 import io.ktor.http.decodeURLPart
 import io.ktor.http.decodeURLQueryComponent
 import io.ktor.http.encodeURLParameter
+import org.viptv.app.components.destinationLabels
 import org.viptv.app.connection.SavedNavigation
 import org.viptv.app.features.settings.SettingsRow
 import org.viptv.engine.wire.Card
@@ -41,6 +42,10 @@ object WebRoutes {
         Screen.ContinueWatching to "continue-watching", Screen.Downloads to "downloads",
     )
     private val pageScreens = pages.entries.associate { (screen, name) -> name to screen }
+    private val pageTitles = destinationLabels + mapOf(
+        Screen.ContinueWatching to "Continue Watching", Screen.Downloads to "Downloads",
+        Screen.Settings to "Settings",
+    )
 
     fun path(location: WebLocation): String = when (location.screen) {
         Screen.Search -> "/search" + query("q" to location.search.takeIf { it.isNotBlank() })
@@ -56,6 +61,13 @@ object WebRoutes {
             )
         } ?: "/"
         else -> pages[location.screen]?.let { "/$it" } ?: "/"
+    }
+
+    fun title(location: WebLocation, title: String? = null): String = when (location.screen) {
+        Screen.Home -> "VIPTV"
+        Screen.Search -> "Search" + location.search.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty() + " · VIPTV"
+        Screen.Details, Screen.Player -> title?.takeIf { it.isNotBlank() }?.let { "$it · VIPTV" } ?: "VIPTV"
+        else -> pageTitles[location.screen]?.let { "$it · VIPTV" } ?: "VIPTV"
     }
 
     fun parse(path: String, query: String = ""): WebLocation {
@@ -115,6 +127,16 @@ fun ApplicationState.webLocation(): WebLocation? = when (screen) {
 }
 
 fun ApplicationState.webPath(pending: WebLocation?): String? = (webLocation() ?: pending)?.let(WebRoutes::path)
+
+fun ApplicationState.webTitle(pending: WebLocation? = null): String {
+    val location = webLocation() ?: pending ?: return "VIPTV"
+    val name = when (screen) {
+        Screen.Details, Screen.Sources -> detail?.item?.title
+        Screen.Player -> playedTitleRecord()?.detail?.title?.takeIf { it.isNotBlank() } ?: sourceTitle?.title
+        else -> null
+    }
+    return WebRoutes.title(location, name)
+}
 
 internal fun WebLocation.savedNavigation(): SavedNavigation = when (screen) {
     Screen.Details, Screen.Player -> SavedNavigation(Screen.Details.name, detail = title?.card(), detailReturn = Screen.Home.name,
