@@ -45,6 +45,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false,
     fill: Boolean = false, toggleFill: () -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null,
     menuOpenChanged: (Boolean) -> Unit = {},
     toggleMute: (() -> Unit)? = null,
     live: Boolean = false,
@@ -116,11 +117,14 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     val fullscreenAction: @Composable () -> Unit = {
         toggleFullscreen?.let { PlaybackFullscreen(fullscreen, it) }
     }
+    val pictureInPictureAction: @Composable () -> Unit = {
+        togglePictureInPicture?.let { PlaybackPictureInPicture(pictureInPicture, it) }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < CompactButtonsBelow) Column {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                if (live) { previousChannelAction(); playPause(); nextChannelAction(); muteAction() }
-                else { skipBack(); playPause(); skipForward(); nextAction(); muteAction() }
+                if (live) { previousChannelAction(); playPause(); nextChannelAction(); pictureInPictureAction(); muteAction() }
+                else { skipBack(); playPause(); skipForward(); nextAction(); pictureInPictureAction(); muteAction() }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 episodesIcon()
@@ -133,7 +137,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
             Spacer(Modifier.weight(1f))
             episodesAction(); streamsAction(Modifier); tracksAction(); muteAction()
             PlaybackSlider(volume, setVolume, Modifier.width(90.dp), accent = Palette.text, label = "Volume")
-            speedAction(); PlaybackFitFill(fill, toggleFill); org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player); fullscreenAction()
+            speedAction(); PlaybackFitFill(fill, toggleFill); org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player); pictureInPictureAction(); fullscreenAction()
         }
     }
 }
@@ -153,6 +157,24 @@ internal fun PlaybackFullscreen(fullscreen: Boolean, toggle: () -> Unit) {
     ) {
         Icon(if (fullscreen) Lucide.Minimize else Lucide.Maximize, if (fullscreen) "Exit fullscreen" else "Enter fullscreen",
             Modifier.size(22.dp), tint = if (fullscreen) Palette.accent else Palette.text)
+    }
+}
+
+@Composable
+internal fun PlaybackPictureInPicture(pictureInPicture: Boolean, toggle: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val container = hoverFill(interaction, if (pictureInPicture) Palette.accent.copy(alpha = 0.16f) else Color.Transparent)
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(container)
+            .pressScale(interaction, Motion.control)
+            .pointerToggleable(pictureInPicture, interaction, null, shape = CircleShape, onValueChange = { toggle() }),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Lucide.PictureInPicture, if (pictureInPicture) "Exit picture in picture" else "Enter picture in picture",
+            Modifier.size(22.dp), tint = if (pictureInPicture) Palette.accent else Palette.text)
     }
 }
 

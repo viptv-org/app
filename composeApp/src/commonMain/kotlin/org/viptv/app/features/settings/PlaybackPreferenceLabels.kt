@@ -47,8 +47,6 @@ internal fun subtitleModeValue(label: String): String = when {
     else -> "always"
 }
 
-internal val tvPlaceholderPlaybackRows = listOf("Match frame rate")
-
 internal const val autoplayNextRow = "Autoplay next episode"
 internal const val autoplayNextDescription =
     "Plays the next episode after a $NextEpisodeCountdownSeconds-second countdown. Applies to this device."
@@ -65,6 +63,6 @@ internal const val crossTitleSourceDescription = "Try this profile’s manually 
 internal const val rememberedSourceRow = "Remember source choices"
 internal const val rememberedSourceDescription = "Reuses the source you picked for a title the next time you play it"
 
-internal fun tvPlaybackRows(actualPreferencesOnly: Boolean, deviceRows: Boolean = false): List<String> = listOf(
+internal fun tvPlaybackRows(deviceRows: Boolean = false): List<String> = listOf(
     nextEpisodeButtonRow, autoplayNextRow, stillWatchingRow, skipIntrosRow, skipCreditsRow, rememberedSourceRow, crossTitleSourceRow, "Default source", "Preferred quality", "HDR and Dolby Vision", "Match frame rate",
-).filterNot { actualPreferencesOnly && it in tvPlaceholderPlaybackRows || !deviceRows && it in listOf(autoplayNextRow, stillWatchingRow, crossTitleSourceRow) }
+).filterNot { !deviceRows && it in listOf(autoplayNextRow, stillWatchingRow, crossTitleSourceRow) }

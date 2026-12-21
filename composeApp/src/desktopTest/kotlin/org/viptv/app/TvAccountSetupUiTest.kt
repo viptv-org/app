@@ -289,7 +289,8 @@ class TvAccountSetupUiTest {
             assertEquals("Disney favorites", focusedText(scene))
             assertTrue(nodes(scene).any { text(it) == "Disney favorites · 1 / 1" })
             press(scene, Key.DirectionDown)
-            assertEquals("Disney favorites 1", focusedLabel(scene))
+            assertEquals("Mickey Mouse", focusedLabel(scene))
+            assertTrue(nodes(scene).any { text(it) == "Mickey Mouse · 1 / 1" })
             repeat(3) { press(scene, Key.DirectionDown) }
             assertEquals("Done", focusedText(scene))
         } finally { scene.close() }

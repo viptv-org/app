@@ -3,14 +3,22 @@ package org.viptv.app.images
 import coil3.Uri
 import coil3.map.Mapper
 import coil3.request.Options
+import coil3.size.Dimension
 import coil3.toUri
 import io.ktor.http.Url
 import io.ktor.http.decodeURLQueryComponent
 import io.ktor.http.encodeURLParameter
+import org.viptv.app.connection.ViptvClientIdentity
 
 internal class PublicArtworkMapper : Mapper<String, Uri> {
-    override fun map(data: String, options: Options): Uri? =
-        publicArtworkUrl(data).takeIf { it != data }?.toUri()
+    override fun map(data: String, options: Options): Uri? {
+        val width = options.size.width
+        if (width is Dimension.Pixels && proxiedArtworkShape(data) != null) {
+            val height = (options.size.height as? Dimension.Pixels)?.px ?: 0
+            return fittedProxyArtwork(data, width.px, height).toUri()
+        }
+        return publicArtworkUrl(data).takeIf { it != data }?.toUri()
+    }
 }
 
 // Compose Resources and File.toURI() write Windows paths as file:/C:/..., which Coil has no fetcher for; file:///C:/... works.
@@ -39,11 +47,45 @@ private fun isPublicArtwork(value: String): Boolean {
         url.encodedQuery.isEmpty() && url.fragment.isEmpty()
 }
 
-internal fun sizedArtwork(url: String?, widthPx: Int, heightPx: Int): String? =
-    if (url.isNullOrBlank()) null else serviceArtwork(url, widthPx, heightPx, blur = null) ?: url
+internal fun sizedArtwork(url: String?, widthPx: Int, heightPx: Int): String? = when {
+    url.isNullOrBlank() -> null
+    proxiedArtworkShape(url) != null -> fittedProxyArtwork(url, widthPx, heightPx)
+    else -> serviceArtwork(url, widthPx, heightPx, blur = null) ?: url
+}
 
 internal fun blurredArtwork(url: String?, widthPx: Int, heightPx: Int, blur: Int): String? =
     if (url.isNullOrBlank()) null else serviceArtwork(url, widthPx, heightPx, blur)
+
+internal fun runtimeBlurSource(url: String?): String? =
+    if (url != null && proxiedArtworkShape(url) != null) "$url?w=$RUNTIME_BLUR_WIDTH" else url
+
+private const val RUNTIME_BLUR_WIDTH = 48
+
+private const val PROXY_ARTWORK_PATH = "/api/images/simkl/"
+
+private class ArtworkAspect(val width: Long, val height: Long)
+
+private val proxyArtworkAspect = mapOf("posters" to ArtworkAspect(2, 3), "fanart" to ArtworkAspect(16, 9),
+    "episodes" to ArtworkAspect(16, 9))
+
+private fun proxiedArtworkShape(url: String): ArtworkAspect? {
+    if ('?' in url || '#' in url) return null
+    val path = when {
+        url.startsWith(PROXY_ARTWORK_PATH) -> url
+        url.startsWith("https://") || url.startsWith("http://") ->
+            runCatching { Url(url) }.getOrNull()?.takeIf { ViptvClientIdentity.servesFromViptv(url) }?.encodedPath ?: return null
+        else -> return null
+    }
+    if (!path.startsWith(PROXY_ARTWORK_PATH)) return null
+    return proxyArtworkAspect[path.removePrefix(PROXY_ARTWORK_PATH).substringBefore('/')]
+}
+
+private fun fittedProxyArtwork(url: String, widthPx: Int, heightPx: Int): String {
+    val aspect = proxiedArtworkShape(url) ?: return url
+    val coverWidth = (heightPx.coerceAtLeast(0) * aspect.width + aspect.height - 1) / aspect.height
+    val width = maxOf(widthPx.toLong(), coverWidth).coerceIn(1, 3840)
+    return "$url?w=$width"
+}
 
 private fun serviceArtwork(url: String, widthPx: Int, heightPx: Int, blur: Int?): String? {
     val request = serviceRequest(url) ?: return null

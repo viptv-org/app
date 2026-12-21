@@ -170,6 +170,7 @@ tasks.register("resolveDesktopTestRuntimeClasspath") {
 }
 
 val hostPlatform = "${System.getProperty("os.name")}:${System.getProperty("os.arch")}"
+val hostIsMacOs = hostPlatform.startsWith("Mac")
 
 val mpvFingerprint = providers.exec {
     workingDir(rootProject.projectDir)
@@ -248,17 +249,48 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
     inputs.file(javaHome.map { file("$it/release") }).withPathSensitivity(PathSensitivity.NONE)
 }
 
+// The desktop updater and tools/publish_desktop_update.py read the version from these launcher options.
+fun desktopGitOutput(vararg args: String): String? = try {
+    providers.exec { commandLine("git", *args); workingDir = rootDir; isIgnoreExitValue = true }
+        .standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
+} catch (_: Exception) { null }
+val desktopCommitCount = desktopGitOutput("rev-list", "--count", "HEAD")?.toIntOrNull()
+val desktopCommitSha = desktopGitOutput("rev-parse", "--short=7", "HEAD")
+val desktopVersionCode = 1000 + (desktopCommitCount ?: 0)
+val desktopVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
+val desktopUpdateFeed = providers.gradleProperty("viptv.updateFeed").orNull.orEmpty()
+require(desktopUpdateFeed.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(desktopUpdateFeed)) {
+    "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
+
 compose.resources { publicResClass = true; packageOfResClass = "org.viptv.app.resources" }
 compose.desktop {
     application {
         mainClass = "org.viptv.app.MainKt"
+        jvmArgs += listOf("-Dviptv.version.code=$desktopVersionCode", "-Dviptv.version.name=$desktopVersionName")
+        if (desktopUpdateFeed.isNotEmpty()) jvmArgs += "-Dviptv.update.feed=$desktopUpdateFeed"
+        if (hostIsMacOs) jvmArgs += listOf("-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua", "-Dapple.awt.application.name=VIPTV")
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "VIPTV-Experiment"
-            packageVersion = "0.1.0"
+            packageName = if (hostIsMacOs) "VIPTV" else "VIPTV-Experiment"
+            packageVersion = "0.1.${desktopCommitCount ?: 0}"
             macOS {
-                packageVersion = "1.0.0"
+                packageName = "VIPTV"
+                packageVersion = "1.0.${desktopCommitCount ?: 0}"
+                bundleID = "org.viptv.app"
+                appCategory = "public.app-category.entertainment"
+                dockName = "VIPTV"
+                minimumSystemVersion = "13.0"
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.icns"))
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>CFBundleDisplayName</key>
+                        <string>VIPTV</string>
+                        <key>NSLocalNetworkUsageDescription</key>
+                        <string>VIPTV searches your local network only to find your TV.</string>
+                        <key>NSRequiresAquaSystemAppearance</key>
+                        <false/>
+                    """.trimIndent()
+                }
             }
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.ico"))
@@ -268,4 +300,19 @@ compose.desktop {
             }
         }
     }
+}
+
+val iosSimulatorXcframework by tasks.registering(Exec::class) {
+    dependsOn("linkDebugFrameworkIosSimulatorArm64", "assembleIosSimulatorArm64MainResources")
+    workingDir(rootProject.projectDir)
+    val framework = layout.buildDirectory.dir("bin/iosSimulatorArm64/debugFramework/VIPTVShared.framework")
+    val output = rootProject.file("iosApp/Frameworks/VIPTVShared.xcframework")
+    inputs.dir(framework)
+    outputs.dir(output)
+    doFirst { output.deleteRecursively() }
+    commandLine(
+        "xcodebuild", "-create-xcframework",
+        "-framework", framework.get().asFile.absolutePath,
+        "-output", output.absolutePath,
+    )
 }

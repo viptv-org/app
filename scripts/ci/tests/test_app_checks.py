@@ -24,7 +24,7 @@ class AppGateTest(unittest.TestCase):
     def jobs(self, event):
         jobs = {name: {'result': 'success'} for name in (
             'compile-android', 'submodule-guard', 'compile-wasm', 'compile-ios',
-            'compile-android-app', 'native-prep', 'desktop-test', 'baseline-profile')}
+            'compile-android-app', 'ios-simulator', 'native-prep', 'desktop-test', 'baseline-profile')}
         jobs['compile-android' if event == 'pull_request' else 'submodule-guard']['result'] = 'skipped'
         return jobs
 

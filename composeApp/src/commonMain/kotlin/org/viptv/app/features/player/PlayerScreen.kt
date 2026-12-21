@@ -80,6 +80,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     slateProvider: String? = null, configureSource: (() -> Unit)? = null,
     preferences: ProfilePreferences? = null, updatePreferences: (ProfilePreferences) -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null,
     failure: PlaybackFailure? = null, failedSource: String? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null,
     desktopShortcuts: Boolean = false, liveSurf: org.viptv.app.features.live.LiveSurf? = null,
@@ -93,7 +94,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     backToDetails: (() -> Unit)? = null,
     moreLikeThis: (() -> Unit)? = null,
     nextEpisodeLoading: Boolean = false,
-    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}) {
+    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
@@ -130,7 +131,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var locked by remember(playbackKey) { mutableStateOf(false) }
     var sync by remember(playbackKey) { mutableStateOf<SyncKind?>(null) }
     val pointerHover = LocalPointerHover.current && !phone
-    val pictureInPicture by PictureInPictureWindow.active.collectAsState()
+    val pictureInPictureWindow by PictureInPictureWindow.active.collectAsState()
     var visible by remember(if (phone) playbackKey else Unit) { mutableStateOf(true) }
     var interaction by remember { mutableStateOf(0) }
     val previousChannel = if (isLive && liveSurf != null) ({ liveSurf.step(-1); interaction++; visible = true }) else null
@@ -190,7 +191,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val openEpisodes = if (seriesEpisode) ({ phonePanel = PhonePlaybackPanel.Episodes; interaction++; Unit }) else null
     val nextEnabled = next != null && playEpisode != null
     val hasNextEpisode = seriesEpisode && next != null && playEpisode != null
+    val previousEpisode = if (seriesEpisode && playEpisode != null) previousEpisodeBefore(title, episodes) else null
     val showEnded = !stopped && !liveReconnecting && startup == null && !isLive && ended && phonePanel == null && !hasNextEpisode && !nextEpisodeLoading
+    KeepDisplayAwake(playbackKeepsScreenAwake(rendering != null, paused || input == null, ended, stopped))
     val latestEpisodes by rememberUpdatedState(episodes)
     val latestNext by rememberUpdatedState(next)
     val latestPlayEpisode by rememberUpdatedState(playEpisode)
@@ -414,6 +417,40 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             liveSurf.hideBanner()
         }
     }
+    val sessionCard = mediaCard ?: title
+    val liveCard = displayedLiveChannel?.channel?.card
+    val sessionMetadata = remember(sessionCard, title, show, isLive, liveCard, displayedLiveChannel?.name, input?.title) {
+        mediaSessionMetadata(
+            card = if (isLive) liveCard ?: sessionCard else sessionCard,
+            artwork = if (isLive) liveCard ?: title else title ?: sessionCard,
+            show = show,
+            liveChannel = if (isLive) displayedLiveChannel?.name else null,
+            fallbackTitle = input?.title,
+        )
+    }
+    val sessionNext = if (isLive) nextChannel != null else hasNextEpisode
+    val sessionPrevious = if (isLive) previousChannel != null else previousEpisode != null
+    val mediaState = mediaSessionState(MediaSessionSnapshot(
+        metadata = sessionMetadata,
+        live = isLive,
+        ended = ended,
+        stopped = stopped,
+        paused = paused,
+        positionMillis = position,
+        durationMillis = duration,
+        playbackRate = speed,
+        seekable = chrome.showsSeek,
+        next = sessionNext,
+        previous = sessionPrevious,
+    ))
+    PlayerMediaSession(
+        state = mediaState,
+        onPlay = { if (paused && !stopped) toggle() },
+        onPause = { if (!paused) toggle() },
+        onSeek = { millis -> seekTo(millis, reveal = false) },
+        onNext = { if (isLive) nextChannel?.invoke() else playNext() },
+        onPrevious = { if (isLive) previousChannel?.invoke() else previousEpisode?.let { playEpisode?.invoke(it) } },
+    )
     DisposableEffect(Unit) { onDispose { controlsVisibleChanged(false) } }
     val latestModalOverlayOpen by rememberUpdatedState(modalOverlayOpen)
     LaunchedEffect(desktopShortcuts, controlsFocused, keyboardFocusVisible, modalOverlayOpen) {
@@ -583,7 +620,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 if (input === rendering) { applyFact(fact); observe(fact) }
             }, commands)
         }
-        if (!pictureInPicture) {
+        if (!pictureInPictureWindow) {
             PlayerOverlayHost(Modifier.fillMaxSize()
                 .onGloballyPositioned { pointerTracker.rootOrigin = it.positionInRoot() }
                 .then(if (desktopShortcuts) Modifier.focusRequester(playerFocus).onFocusChanged { playerHasFocus = it.hasFocus }.focusable() else Modifier)
@@ -782,6 +819,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                 fill = fill, toggleFill = toggleFill,
                                 fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
+                                pictureInPicture = pictureInPicture, togglePictureInPicture = togglePictureInPicture,
                                 menuOpenChanged = { menuOpen = it },
                                 toggleMute = ::toggleMute,
                                 live = isLive,
