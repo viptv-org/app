@@ -34,6 +34,7 @@ data class AppUpdateState(
     val snoozed: Set<Long> = emptySet(),
     val required: Boolean = false,
     val updatedTo: String? = null,
+    val rolledBackFrom: String? = null,
 )
 
 enum class InstallResult { Success, Cancelled, Failed }
@@ -64,6 +65,8 @@ interface AppUpdatePlatform {
     fun openReopenPermissionScreen(): Boolean
     var reopenStepDone: Boolean
     var reopenRoute: SavedReopenRoute?
+    val installCopy: UpdateInstallCopy get() = AndroidInstallCopy
+    val returnCancelsInstall: Boolean get() = true
     suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit = {}, result: (InstallResult) -> Unit)
 }
 
@@ -97,6 +100,7 @@ class AppUpdater(
         set(value) { mutable.update { it.copy(status = value) } }
 
     val relaunchesAfterUpdate: Boolean get() = platform.relaunchesAfterUpdate
+    val installCopy: UpdateInstallCopy get() = platform.installCopy
 
     var currentRoute: () -> String? = { null }
 
@@ -113,7 +117,9 @@ class AppUpdater(
         // A required update asks again on every return, even after Later.
         if (mutable.value.required) mutable.update { it.copy(snoozed = emptySet()) }
         // Back from Android's confirmation without an answer: Install works again, unless the session is still being written.
-        if (installing?.isActive != true) (status as? UpdateStatus.Installing)?.let { status = UpdateStatus.Ready(it.feed) }
+        if (installing?.isActive != true && platform.returnCancelsInstall) {
+            (status as? UpdateStatus.Installing)?.let { status = UpdateStatus.Ready(it.feed) }
+        }
         returnedFromSettings()
         maybeCheck(manual = false, returning = true)
     }
@@ -199,6 +205,17 @@ class AppUpdater(
         startInstall(feed)
     }
 
+    val handingOff: Boolean get() = (status as? UpdateStatus.Installing)?.confirming == true
+
+    fun cancelInstall(): Boolean {
+        val current = status as? UpdateStatus.Installing ?: return false
+        if (current.confirming) return false
+        installing?.cancel()
+        platform.reopenRoute = null
+        mutable.update { it.copy(status = UpdateStatus.Ready(current.feed), snoozed = it.snoozed + current.feed.versionCode) }
+        return true
+    }
+
     fun openReopenSettings() {
         val current = status as? UpdateStatus.NeedsReopenPermission ?: return
         platform.reopenStepDone = true
@@ -224,7 +241,7 @@ class AppUpdater(
                     }
                 }) { result ->
                     when (result) {
-                        InstallResult.Success -> Unit
+                        InstallResult.Success -> status = UpdateStatus.Installing(feed, feed.size, confirming = true)
                         InstallResult.Cancelled -> {
                             platform.reopenRoute = null
                             status = UpdateStatus.Ready(feed)
@@ -232,7 +249,7 @@ class AppUpdater(
                         }
                         InstallResult.Failed -> {
                             platform.reopenRoute = null
-                            status = UpdateStatus.Failed("Android didn't install the update.", feed, installAttempt = true)
+                            status = UpdateStatus.Failed(platform.installCopy.failure, feed, installAttempt = true)
                         }
                     }
                 }
@@ -247,7 +264,7 @@ class AppUpdater(
             } catch (error: Exception) {
                 platform.reopenRoute = null
                 status = if (error is UpdateVerificationException) UpdateStatus.Failed(DOWNLOAD_DAMAGED_MESSAGE, feed, downloadAttempt = true)
-                    else UpdateStatus.Failed("Android didn't install the update.", feed, installAttempt = true)
+                    else UpdateStatus.Failed(platform.installCopy.failure, feed, installAttempt = true)
             }
         }
     }
@@ -259,6 +276,15 @@ class AppUpdater(
         notice = scope.launch {
             delay(UPDATE_NOTICE_MILLIS)
             mutable.update { it.copy(updatedTo = null) }
+        }
+    }
+
+    fun announceRolledBack(versionName: String, versionCode: Long) {
+        mutable.update { it.copy(rolledBackFrom = versionName, snoozed = it.snoozed + versionCode) }
+        notice?.cancel()
+        notice = scope.launch {
+            delay(UPDATE_NOTICE_MILLIS)
+            mutable.update { it.copy(rolledBackFrom = null) }
         }
     }
 

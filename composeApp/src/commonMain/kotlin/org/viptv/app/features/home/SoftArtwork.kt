@@ -27,6 +27,6 @@ internal fun SoftArtwork(url: String?, modifier: Modifier, radius: Dp, opacity: 
             compositingStrategy = CompositingStrategy.Auto
         }
         if (preBlurred != null) BufferedArtwork(preBlurred, base, priority = org.viptv.app.images.ImagePriority.Visible)
-        else BufferedArtwork(url, base.blur(radius / 4), priority = org.viptv.app.images.ImagePriority.Visible)
+        else BufferedArtwork(org.viptv.app.images.runtimeBlurSource(url), base.blur(radius / 4), priority = org.viptv.app.images.ImagePriority.Visible)
     }
 }

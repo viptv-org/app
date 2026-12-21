@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -48,6 +49,14 @@ DEPENDENCIES = {
     "libvdpau.so.1": "libvdpau1",
     "libz.so.1": "zlib1g",
 }
+
+
+def package_version(image):
+    for config in sorted((image / "lib/app").glob("*.cfg")):
+        found = re.search(r"-Dviptv\.version\.code=(\d+)", config.read_text())
+        if found:
+            return f"0.1.{int(found.group(1)) - 1000}"
+    raise RuntimeError("The app image has no -Dviptv.version.code; build it with createDistributable")
 
 
 def main():
@@ -105,7 +114,7 @@ def main():
     resource_directory.mkdir()
     (resource_directory / "postinst").write_text(postinst)
     command = [str(args.java_home / "bin/jpackage"), "--type", "deb", "--app-image", str(args.image),
-               "--dest", str(args.output.resolve()), "--name", "VIPTV-Experiment", "--app-version", "0.1.0",
+               "--dest", str(args.output.resolve()), "--name", "VIPTV-Experiment", "--app-version", package_version(args.image),
                "--linux-package-name", "viptv-experiment", "--linux-app-release", "2", "--linux-shortcut",
                "--linux-package-deps", dependencies, "--resource-dir", str(resource_directory)]
     started = time.monotonic()

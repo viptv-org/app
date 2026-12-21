@@ -63,6 +63,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         video.id = captionId
         container.appendChild(video)
         container.appendChild(captionStyle)
+        BrowserPictureInPictureVideo.attach(video)
         lifetime.active = true
         var disposed = false
         var removeHlsErrors: (() -> Unit)? = null
@@ -119,24 +120,27 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             }
         } else { video.src = input.uri }
         latestObserve(PlayerFact.Tracks(PlaybackTracks(audio = audioTracks, subtitles = input.providerTracks(null))))
-        onDispose {
-            disposed = true
-            lifetime.active = false; lifetime.playRequest++
+        fun releaseVideo() {
             tracks.values.forEach { track ->
                 track.onload = null; track.onerror = null
                 track.track.mode = TextTrackMode.DISABLED
             }
             blobs.forEach(::revokeSubtitleBlob)
             blobs.clear(); tracks.clear()
-            video.onloadedmetadata = null; video.ontimeupdate = null; video.onerror = null; video.onended = null
-            video.onprogress = null
-            video.onplay = null; video.onpause = null; video.onwaiting = null; video.oncanplay = null
             removeHlsErrors?.invoke(); removeHlsErrors = null
             removeHlsAudioListeners?.invoke(); removeHlsAudioListeners = null
             hlsController?.destroy(); hlsController = null
             video.pause(); video.removeAttribute("src"); video.load()
             container.removeChild(video)
             container.removeChild(captionStyle)
+        }
+        onDispose {
+            disposed = true
+            lifetime.active = false; lifetime.playRequest++
+            video.onloadedmetadata = null; video.ontimeupdate = null; video.onerror = null; video.onended = null
+            video.onprogress = null
+            video.onplay = null; video.onpause = null; video.onwaiting = null; video.oncanplay = null
+            BrowserPictureInPictureVideo.detach(video, ::releaseVideo)
         }
     }
     LaunchedEffect(hlsController, input, audioLanguage) {
