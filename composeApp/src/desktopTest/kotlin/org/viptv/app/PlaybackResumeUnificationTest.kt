@@ -412,12 +412,12 @@ class PlaybackResumeUnificationTest {
         }
     }
 
-    @Test fun thresholdBoundaryAgreesJustBelowAndAtNinetyFivePercentAcrossAllSurfaces() {
+    @Test fun thresholdBoundaryAgreesJustBelowAndAtNinetyPercentAcrossAllSurfaces() {
         val ep1 = episode(1, 1)
         val ep2 = episode(1, 2)
         val duration = 179_000L
-        val justBelow = 170_049L
-        val atThreshold = 170_050L
+        val justBelow = 161_099L
+        val atThreshold = 161_100L
 
         assertIs<PlaybackProgressState.Resume>(playbackProgressState(justBelow, duration))
         assertIs<PlaybackProgressState.Finished>(playbackProgressState(atThreshold, duration))
@@ -440,7 +440,7 @@ class PlaybackResumeUnificationTest {
             controller.progressJob?.join()
 
             val write = writes.snapshot().single()
-            assertTrue(write.ended, "exact 95% threshold marks episode watched")
+            assertTrue(write.ended, "exact 90% threshold marks episode watched")
             assertEquals(duration, write.positionMillis)
 
             val downloadItem = engine.items.value.single { it.id == id }
