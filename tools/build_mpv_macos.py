@@ -39,6 +39,9 @@ SOURCES = [
     {"name": "ffmpeg", "version": "9.1", "filename": "ffmpeg-9.1.tar.xz",
      "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
      "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"},
+    {"name": "libplacebo", "version": "7.387.0", "filename": "libplacebo-7.387.0.tar.gz",
+     "url": "https://github.com/haasn/libplacebo/archive/refs/tags/v7.387.0.tar.gz",
+     "sha256": "f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5"},
     {"name": "mpv", "version": "0.42.0", "filename": "mpv-0.42.0.tar.gz",
      "url": "https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz",
      "sha256": "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd"},
@@ -231,6 +234,15 @@ def build_ffmpeg(ctx, source):
     run(["make", "install"], cwd=build, env=ctx["env"])
 
 
+def build_libplacebo(ctx, source):
+    meson_build(ctx, source, [
+        "-Dvulkan=disabled", "-Dvk-proc-addr=disabled", "-Dopengl=disabled", "-Dgl-proc-addr=disabled",
+        "-Dd3d11=disabled", "-Dglslang=disabled", "-Dshaderc=disabled", "-Dlcms=disabled", "-Ddovi=disabled",
+        "-Dlibdovi=disabled", "-Ddemos=false", "-Dtests=false", "-Dbench=false", "-Dfuzz=false",
+        "-Dunwind=disabled", "-Dxxhash=disabled",
+    ])
+
+
 def build_mpv(ctx, source):
     meson_build(ctx, source, MPV_OPTIONS)
 
@@ -243,6 +255,7 @@ BUILDERS = {
     "zimg": build_zimg,
     "dav1d": build_dav1d,
     "ffmpeg": build_ffmpeg,
+    "libplacebo": build_libplacebo,
     "mpv": build_mpv,
 }
 
