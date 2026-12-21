@@ -194,12 +194,13 @@ private fun LiveGuideCompactChannelCell(channel: LiveChannel, mark: LiveGuideMar
 
 @Composable
 internal fun LiveGuideProgrammeBlock(program: LiveProgram, mark: LiveGuideMark, onNow: Boolean, modifier: Modifier, clipped: Boolean = false,
-    inset: Dp = 0.dp, onClick: () -> Unit) {
+    inset: Dp = 0.dp, tight: Boolean = false, onClick: () -> Unit) {
     val lit = mark == LiveGuideMark.Lit
     val type = LocalLiveGuideType.current
     OwnFocusTreatment {
         Column(modifier.guideTile(mark, if (onNow) Palette.raised else Palette.surface).pointerClickable(shape = TileShape, onClick = onClick)
-            .padding(start = 12.dp + inset, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
+            .padding(start = 12.dp + inset, end = 12.dp, top = if (tight) 4.dp else 8.dp, bottom = if (tight) 4.dp else 8.dp),
+            verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (clipped) Text("‹", fontSize = type.title, lineHeight = type.titleLine, color = if (lit) LitSecondary else Palette.tertiary)
                 Text(program.title, Modifier.weight(1f, false).readsInFull(lit), fontSize = type.title, lineHeight = type.titleLine, fontWeight = FontWeight.SemiBold,
@@ -217,7 +218,8 @@ internal fun LiveGuideLiveBlock(channel: LiveChannel, mark: LiveGuideMark, modif
     val lit = mark == LiveGuideMark.Lit
     val type = LocalLiveGuideType.current
     OwnFocusTreatment {
-        BoxWithConstraints(modifier.guideTile(mark, Palette.surface).pointerClickable(shape = TileShape, onClick = onClick).padding(start = 14.dp + inset, end = 14.dp),
+        BoxWithConstraints(modifier.guideTile(mark, Palette.surface).pointerClickable(shape = TileShape, onClick = onClick)
+            .padding(start = 14.dp + inset, end = 14.dp),
             contentAlignment = Alignment.CenterStart) {
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current

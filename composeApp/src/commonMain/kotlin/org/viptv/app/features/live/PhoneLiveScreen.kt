@@ -28,6 +28,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,19 @@ private val PhoneGuideNowTagWidth = 52.dp
 internal const val PhoneGuideTimelineTag = "phone-live-timeline"
 
 private class PhoneLiveSelection(val channel: LiveChannel, val programme: LiveProgram?)
+
+@Immutable
+internal class PhoneLiveColumn(
+    val portraitWidth: Dp,
+    val landscapeWidth: Dp,
+    val rowHeight: Dp,
+    val header: String = "Channel",
+    val cell: @Composable (channel: LiveChannel, mark: LiveGuideMark, playing: Boolean, width: Dp, modifier: Modifier, onClick: () -> Unit) -> Unit,
+    val rowLabel: @Composable (channel: LiveChannel, width: Dp) -> String? = { _, _ -> null },
+)
+
+internal val LocalPhoneLiveColumn = staticCompositionLocalOf<PhoneLiveColumn?> { null }
+private val PhoneGuideRowLabelSpace = 16.dp
 
 @Composable
 internal fun PhoneLiveScreen(
@@ -118,6 +132,7 @@ internal fun PhoneLiveScreen(
     val searchable = draft != null && (spread == LiveSpread.Channels || spread == LiveSpread.Filtered)
     val organizeForBar = organize.takeIf { !chipsOnly || spread == LiveSpread.NoChannels }
     val listState = rememberPageListState()
+    val columnSpec = LocalPhoneLiveColumn.current
     val horizontalScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
@@ -221,7 +236,7 @@ internal fun PhoneLiveScreen(
                         contentLimit = contentLimit,
                         playingId = playing?.id,
                         selection = selection,
-                        columnWidth = if (landscape) 180.dp else 140.dp,
+                        columnWidth = columnSpec?.let { if (landscape) it.landscapeWidth else it.portraitWidth } ?: if (landscape) 180.dp else 140.dp,
                         listState = listState,
                         horizontalScroll = horizontalScroll,
                         restore = restore,
@@ -289,6 +304,8 @@ private fun PhoneLiveGrid(
 ) {
     val density = LocalDensity.current
     val bottomClearance = LocalBottomClearance.current
+    val columnSpec = LocalPhoneLiveColumn.current
+    val rowHeight = columnSpec?.rowHeight ?: LiveGuideRowHeight
     BoxWithConstraints(modifier.clipToBounds()) {
         val timelineViewportWidth = (maxWidth - columnWidth - PhoneGuideGap).coerceAtLeast(120.dp)
         val viewportMinutes = ceil(timelineViewportWidth.value / PhoneGuideMinuteWidth.value).toInt()
@@ -319,6 +336,7 @@ private fun PhoneLiveGrid(
                 now = now,
                 nowInRange = nowInRange,
                 columnWidth = columnWidth,
+                header = columnSpec?.header ?: "Channel",
                 rulerHeight = rulerHeight,
                 timelineTotalWidth = timelineTotalWidth,
                 horizontalScroll = horizontalScroll,
@@ -345,16 +363,20 @@ private fun PhoneLiveGrid(
                             else -> selection?.programme?.let { programme -> blocks.firstOrNull { (it as? LiveGridProgramme)?.program?.id == programme.id } }
                                 ?: now?.let { minute -> blocks.firstOrNull { liveGridOnNow(it, minute) } }
                         }
+                        val rowLabel = columnSpec?.rowLabel?.invoke(channel, columnWidth)
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .height(LiveGuideRowHeight)
+                                .height(rowHeight + if (rowLabel != null) PhoneGuideRowLabelSpace else 0.dp)
                                 .listItemEntrance(index, animateEntrance),
                         ) {
-                            LiveGuideChannelCell(
+                            val cellMark = if (chosen) LiveGuideMark.Ringed else LiveGuideMark.None
+                            val cellModifier = Modifier.pageAnchor(restore, key, index, target = anchored == index)
+                            if (columnSpec != null) columnSpec.cell(channel, cellMark, channel.id == playingId, columnWidth, cellModifier) { onTap(channel, index, null) }
+                            else LiveGuideChannelCell(
                                 channel = channel,
-                                mark = if (chosen) LiveGuideMark.Ringed else LiveGuideMark.None,
-                                modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index),
+                                mark = cellMark,
+                                modifier = cellModifier,
                                 playing = channel.id == playingId,
                                 width = columnWidth,
                                 compact = true,
@@ -370,6 +392,7 @@ private fun PhoneLiveGrid(
                                 timelineTotalWidth = timelineTotalWidth,
                                 scrollPx = { horizontalScroll.value },
                                 scrollDp = scrollDp,
+                                label = rowLabel,
                                 onActivate = { block -> onTap(channel, index, block) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
@@ -430,6 +453,7 @@ private fun PhoneGuideRuler(
     now: Int?,
     nowInRange: Boolean,
     columnWidth: Dp,
+    header: String,
     rulerHeight: Dp,
     timelineTotalWidth: Dp,
     horizontalScroll: ScrollState,
@@ -455,7 +479,7 @@ private fun PhoneGuideRuler(
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(
-                "Channel",
+                header,
                 Modifier.padding(start = 8.dp),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
@@ -535,9 +559,12 @@ private fun PhoneGuideRowTrack(
     timelineTotalWidth: Dp,
     scrollPx: () -> Int,
     scrollDp: Dp,
+    label: String? = null,
     onActivate: (LiveGridBlock) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val top = if (label != null) PhoneGuideRowLabelSpace else 0.dp
+    val tight = label != null
     Box(modifier.clipToBounds()) {
         Box(
             Modifier
@@ -554,12 +581,16 @@ private fun PhoneGuideRowTrack(
                 key(block.begin, programme?.id ?: "open") {
                     var focused by remember { mutableStateOf(false) }
                     val mark = when { focused -> LiveGuideMark.Lit; block == chosen -> LiveGuideMark.Ringed; else -> LiveGuideMark.None }
-                    val place = Modifier.offset(x = blockLeft).width(blockWidth).fillMaxHeight().onFocusChanged { focused = it.isFocused }
+                    val place = Modifier.offset(x = blockLeft).padding(top = top).width(blockWidth).fillMaxHeight().onFocusChanged { focused = it.isFocused }
                     if (programme == null) LiveGuideLiveBlock(channel, mark, place, inset) { onActivate(block) }
                     else LiveGuideProgrammeBlock(programme, mark, now != null && liveGridOnNow(block, now), place,
-                        clipped = programme.start < origin || scrollDp > blockLeft + 1.dp, inset = inset) { onActivate(block) }
+                        clipped = programme.start < origin || scrollDp > blockLeft + 1.dp, inset = inset, tight = tight) { onActivate(block) }
                 }
             }
+        }
+        label?.let {
+            Text(it, Modifier.padding(start = 4.dp, end = 12.dp, top = 1.dp), fontSize = 11.sp, lineHeight = 13.sp,
+                fontWeight = FontWeight.SemiBold, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
