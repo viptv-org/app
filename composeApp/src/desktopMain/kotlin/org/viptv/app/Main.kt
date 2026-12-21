@@ -6,12 +6,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Dimension
 import java.io.File
+import kotlin.system.exitProcess
 import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.player.DesktopPlayerKeyHost
@@ -27,7 +29,6 @@ import org.viptv.app.state.reopenRoute
 import org.viptv.app.updates.AppWithUpdates
 import org.viptv.app.updates.DesktopExitHost
 import org.viptv.app.updates.DesktopUpdateEffects
-import org.viptv.app.updates.WindowClose
 import org.viptv.app.updates.desktopUpdates
 import org.viptv.app.updates.showUpdatingScreen
 import org.viptv.app.updates.windowClose
@@ -46,7 +47,15 @@ fun main() {
     if (System.getenv("VIPTV_UI_PREVIEW") == "1") launchUiPreview() else launchApplication()
 }
 
-private fun launchApplication() = application {
+private fun launchApplication() {
+    var gracefulExit: DesktopGracefulExit? = null
+    application(exitProcessOnExit = false) { DesktopApplication { gracefulExit = it } }
+    gracefulExit?.answerQuits()
+    exitProcess(0)
+}
+
+@Composable
+private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -> Unit) {
     val windowState = rememberWindowState(width = 1100.dp, height = 720.dp)
     val mac = remember { System.getProperty("os.name").startsWith("Mac") }
     val scope = rememberCoroutineScope()
@@ -62,28 +71,18 @@ private fun launchApplication() = application {
     }
     val gracefulExit = remember(controller, scope) {
         DesktopGracefulExit(controller, scope, 3_000,
+            windowClose = { updates?.updater.windowClose() },
+            awaitInstall = { updates?.updater?.state?.first { !showUpdatingScreen(it.status) } },
             hide = { visible = false; PlaybackKeepAwake.desktop.releaseAll() },
-            exit = { exitApplication() })
+            exit = { exitApplication() }).also(created)
     }
-    var exitAfterInstall by remember { mutableStateOf(false) }
-    val requestClose = {
-        when (updates?.updater.windowClose()) {
-            WindowClose.Exit -> gracefulExit.requestClose()
-            WindowClose.Stay -> Unit
-            WindowClose.ExitAfterInstall -> { visible = false; exitAfterInstall = true }
-        }
-    }
-    LaunchedEffect(exitAfterInstall) {
-        if (exitAfterInstall) updates?.updater?.state?.first { !showUpdatingScreen(it.status) }
-        if (exitAfterInstall) gracefulExit.requestClose()
-    }
+    val requestClose = gracefulExit::requestClose
     val openSettings = { if (controller.state.value.screen != Screen.Settings) controller.navigate(Screen.Settings) }
     val openAbout = { controller.openSettingsSection("About") }
     val desktopHandlers = remember(mac) { if (mac) macDesktopHandlers() else null }
     if (desktopHandlers != null) {
-        val latestRequestClose by rememberUpdatedState(requestClose)
         DisposableEffect(desktopHandlers, controller) {
-            installMacDesktopHandlers(desktopHandlers, { latestRequestClose() }, openAbout, openSettings)
+            installMacDesktopHandlers(desktopHandlers, gracefulExit::requestQuit, openAbout, openSettings)
             onDispose { clearMacDesktopHandlers(desktopHandlers) }
         }
     }

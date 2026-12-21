@@ -158,9 +158,16 @@ internal class DesktopMenuActions(
 internal fun dispatchDesktopTextCommand(window: AwtWindow, command: DesktopTextCommand) {
     val focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
     val target = keyTarget(focusOwner) ?: keyTarget(window) ?: return
+    sendDesktopTextCommand(target, command)
+}
+
+internal fun sendDesktopTextCommand(target: Component, command: DesktopTextCommand) {
+    // Through dispatchEvent an unconsumed key reaches the menu accelerator again and recurses.
     val now = System.currentTimeMillis()
-    target.dispatchEvent(AwtKeyEvent(target, AwtKeyEvent.KEY_PRESSED, now, command.modifiers, command.keyCode, AwtKeyEvent.CHAR_UNDEFINED))
-    target.dispatchEvent(AwtKeyEvent(target, AwtKeyEvent.KEY_RELEASED, now, command.modifiers, command.keyCode, AwtKeyEvent.CHAR_UNDEFINED))
+    val pressed = AwtKeyEvent(target, AwtKeyEvent.KEY_PRESSED, now, command.modifiers, command.keyCode, AwtKeyEvent.CHAR_UNDEFINED)
+    val released = AwtKeyEvent(target, AwtKeyEvent.KEY_RELEASED, now, command.modifiers, command.keyCode, AwtKeyEvent.CHAR_UNDEFINED)
+    target.keyListeners.forEach { it.keyPressed(pressed) }
+    target.keyListeners.forEach { it.keyReleased(released) }
 }
 
 private fun keyTarget(component: Component?): Component? {

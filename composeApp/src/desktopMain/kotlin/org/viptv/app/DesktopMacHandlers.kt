@@ -4,10 +4,13 @@ import java.awt.Desktop
 import java.awt.desktop.AboutHandler
 import java.awt.desktop.PreferencesHandler
 import java.awt.desktop.QuitHandler
+import java.awt.desktop.QuitResponse
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.closeForExit
+import org.viptv.app.updates.WindowClose
 
 internal interface MacDesktopHandlers {
     fun setQuitHandler(handler: QuitHandler?)
@@ -30,14 +33,11 @@ internal fun macDesktopHandlers(): MacDesktopHandlers? {
 
 internal fun installMacDesktopHandlers(
     handlers: MacDesktopHandlers,
-    requestClose: () -> Unit,
+    requestQuit: (QuitResponse) -> Unit,
     openAbout: () -> Unit,
     openSettings: () -> Unit,
 ) {
-    handlers.setQuitHandler { _, response ->
-        requestClose()
-        response.cancelQuit()
-    }
+    handlers.setQuitHandler { _, response -> requestQuit(response) }
     handlers.setAboutHandler { openAbout() }
     handlers.setPreferencesHandler { openSettings() }
 }
@@ -52,14 +52,47 @@ internal class DesktopGracefulExit(
     private val controller: ApplicationController,
     private val scope: CoroutineScope,
     private val timeoutMillis: Long,
+    private val installTimeoutMillis: Long = 5_000,
+    private val windowClose: () -> WindowClose = { WindowClose.Exit },
+    private val awaitInstall: suspend () -> Unit = {},
     private val hide: () -> Unit,
     private val exit: () -> Unit,
 ) {
-    private var closing = false
+    private enum class Phase { Open, Installing, Closing }
+
+    private var phase = Phase.Open
+    private val heldQuits = mutableListOf<QuitResponse>()
 
     fun requestClose() {
-        if (closing) return
-        closing = true
+        if (phase != Phase.Open) return
+        when (windowClose()) {
+            WindowClose.Exit -> close()
+            WindowClose.Stay -> Unit
+            WindowClose.ExitAfterInstall -> {
+                phase = Phase.Installing
+                hide()
+                scope.launch { awaitInstall(); close() }
+            }
+        }
+    }
+
+    fun requestQuit(response: QuitResponse) {
+        requestClose()
+        if (phase == Phase.Open) { response.cancelQuit(); return }
+        heldQuits += response
+        if (phase == Phase.Installing) scope.launch { delay(installTimeoutMillis); close() }
+    }
+
+    // On macOS performQuit ends the process, so this runs last.
+    fun answerQuits() {
+        val held = heldQuits.toList()
+        heldQuits.clear()
+        held.forEach(QuitResponse::performQuit)
+    }
+
+    private fun close() {
+        if (phase == Phase.Closing) return
+        phase = Phase.Closing
         hide()
         scope.launch { controller.closeForExit(timeoutMillis, exit) }
     }

@@ -2,8 +2,12 @@ package org.viptv.app
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
+import java.awt.KeyEventDispatcher
+import java.awt.KeyboardFocusManager
 import java.awt.event.InputEvent
+import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
+import javax.swing.JPanel
 import org.viptv.app.state.Screen
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,5 +98,23 @@ class DesktopMenuTest {
         assertEquals(KeyEvent.VK_A, DesktopTextCommand.SelectAll.keyCode)
         assertEquals(InputEvent.META_DOWN_MASK, DesktopTextCommand.Copy.modifiers)
         assertEquals(InputEvent.META_DOWN_MASK or InputEvent.SHIFT_DOWN_MASK, DesktopTextCommand.Redo.modifiers)
+    }
+
+    @Test fun editCommandsReachTheTextInputWithoutReenteringAwtDispatch() {
+        val received = mutableListOf<Int>()
+        val dispatched = mutableListOf<Int>()
+        val input = object : JPanel() {
+            override fun processKeyEvent(event: KeyEvent) { dispatched += event.id }
+        }
+        input.addKeyListener(object : KeyAdapter() {
+            override fun keyPressed(event: KeyEvent) { received += event.id }
+            override fun keyReleased(event: KeyEvent) { received += event.id }
+        })
+        val redispatch = KeyEventDispatcher { event -> dispatched += event.id; true }
+        val focus = KeyboardFocusManager.getCurrentKeyboardFocusManager()
+        focus.addKeyEventDispatcher(redispatch)
+        try { sendDesktopTextCommand(input, DesktopTextCommand.Copy) } finally { focus.removeKeyEventDispatcher(redispatch) }
+        assertEquals(listOf(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED), received)
+        assertEquals(emptyList(), dispatched, "a redispatched key hits the menu accelerator again")
     }
 }
