@@ -3,9 +3,8 @@ package org.viptv.app.state
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.SourceCandidate
 
-// A backend restart drops the stream grant, and the admission then answers 404 "Resource not found" with no error code.
 internal fun Exception.expiredSourceGrant(): Boolean =
-    this is RemoteFailure && status == 404 && (code == "source_not_found" || message == "Resource not found")
+    this is RemoteFailure && status == 404 && code == "source_not_found"
 
 internal fun SourceCandidate.sameStream(other: SourceCandidate): Boolean =
     provider_id == other.provider_id && label == other.label && detail == other.detail &&
