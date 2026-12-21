@@ -2,15 +2,43 @@ package org.viptv.app
 
 import io.ktor.http.Url
 import io.ktor.http.encodeURLParameter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.asImage
+import coil3.decode.DataSource
+import coil3.fetch.Fetcher
+import coil3.fetch.ImageFetchResult
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import coil3.request.Options
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.Bitmap
+import org.junit.Rule
+import org.viptv.app.connection.ViptvClientIdentity
+import org.viptv.app.features.home.BufferedArtwork
+import org.viptv.app.theme.Palette
+import org.viptv.app.theme.ViptvTheme
 import org.viptv.app.images.DriveLetterFileUriMapper
 import org.viptv.app.images.blurredArtwork
+import org.viptv.app.images.buildImageLoader
 import org.viptv.app.images.publicArtworkUrl
+import org.viptv.app.images.runtimeBlurSource
 import org.viptv.app.images.sizedArtwork
 import kotlin.test.*
 
 class PublicArtworkTest {
+    @get:Rule val uiThread = UiThreadRule()
+
     @Test fun publicLogosUseOneEncodedAlphaPreservingProxyAcrossPlatforms() {
         val original = "https://images.metahub.space/logo/medium/tt123/img"
         val result = Url(publicArtworkUrl(original))
@@ -109,4 +137,71 @@ class PublicArtworkTest {
         listOf(null, "", "https://custom-addon.example/background", "https://wsrv.nl/?w=10",
             "/api/images/simkl/fanart/a_medium.webp").forEach { assertNull(blurredArtwork(it, 1280, 720, 12), "$it") }
     }
+
+    @Test fun proxiedArtworkAsksTheBackendForTheSlotsWidthOnly() {
+        ViptvClientIdentity.registerServer(ACTIVE)
+        assertEquals("/api/images/simkl/posters/20/a_m.webp?w=340", sizedArtwork("/api/images/simkl/posters/20/a_m.webp", 340, 510))
+        assertEquals("/api/images/simkl/posters/20/a_m.webp?w=342", sizedArtwork("/api/images/simkl/posters/20/a_m.webp", 341, 512))
+        assertEquals("$ACTIVE/api/images/simkl/posters/20/a_m.webp?w=400",
+            sizedArtwork("$ACTIVE/api/images/simkl/posters/20/a_m.webp", 200, 600), "a cropped poster needs its height's width")
+        assertEquals("$ACTIVE/api/images/simkl/fanart/20/a_medium.webp?w=1280",
+            sizedArtwork("$ACTIVE/api/images/simkl/fanart/20/a_medium.webp", 1280, 720))
+        assertEquals("/api/images/simkl/episodes/12/a_w.webp?w=3840", sizedArtwork("/api/images/simkl/episodes/12/a_w.webp", 9000, 100))
+        assertEquals("/api/images/simkl/episodes/12/a_w.webp?w=1", sizedArtwork("/api/images/simkl/episodes/12/a_w.webp", 0, 0))
+    }
+
+    @Test fun proxiedArtworkOutsideTheActiveOriginOrAlreadyQueriedStaysUnchanged() {
+        ViptvClientIdentity.registerServer(ACTIVE)
+        listOf("https://foreign.example/api/images/simkl/posters/20/a_m.webp", "$ACTIVE/api/images/simkl/posters/20/a_m.webp?w=90",
+            "$ACTIVE/api/images/clearlogo/v1/tt1.png", "/api/images/simkl/other/a_m.webp", "/api/images/simkl/fanart/a_medium.webp#x")
+            .forEach { assertEquals(it, sizedArtwork(it, 341, 512)); assertEquals(it, runtimeBlurSource(it)) }
+    }
+
+    @Test fun runtimeBlurredProxyArtworkLoadsATinyVariant() {
+        ViptvClientIdentity.registerServer(ACTIVE)
+        assertEquals("$ACTIVE/api/images/simkl/fanart/20/a_medium.webp?w=48", runtimeBlurSource("$ACTIVE/api/images/simkl/fanart/20/a_medium.webp"))
+        assertEquals("https://image.tmdb.org/t/p/original/a.jpg", runtimeBlurSource("https://image.tmdb.org/t/p/original/a.jpg"))
+        assertNull(runtimeBlurSource(null))
+    }
+
+    @Test fun everyProxiedArtworkRequestIsFetchedAtItsDecodeWidth() = runBlocking {
+        ViptvClientIdentity.registerServer(ACTIVE)
+        val fetched = mutableListOf<String>()
+        val context = PlatformContext.INSTANCE
+        val loader = buildImageLoader(context, null, networkFetcher = Fetcher.Factory { data: coil3.Uri, _, _ ->
+            Fetcher { fetched += data.toString(); ImageFetchResult(Bitmap().apply { allocN32Pixels(4, 4) }.asImage(), false, DataSource.NETWORK) }
+        })
+        try {
+            val hero = "$ACTIVE/api/images/simkl/fanart/20/hero_medium.webp"
+            loader.execute(ImageRequest.Builder(context).data(hero).size(2560, 1080).memoryCachePolicy(CachePolicy.DISABLED).build())
+            loader.execute(ImageRequest.Builder(context).data("$hero?w=48").size(2560, 1080).memoryCachePolicy(CachePolicy.DISABLED).build())
+            val foreign = "https://foreign.example/api/images/simkl/fanart/20/hero_medium.webp"
+            loader.execute(ImageRequest.Builder(context).data(foreign).size(2560, 1080).memoryCachePolicy(CachePolicy.DISABLED).build())
+            assertEquals(listOf("$hero?w=2560", "$hero?w=48", foreign), fetched)
+        } finally { loader.shutdown() }
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test fun heroArtworkIsFetchedAtItsSlotWidthTimesDensity() = runBlocking {
+        ViptvClientIdentity.registerServer(ACTIVE)
+        val fetched = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val context = PlatformContext.INSTANCE
+        val previous = SingletonImageLoader.get(context)
+        val loader = buildImageLoader(context, null, networkFetcher = Fetcher.Factory { data: coil3.Uri, _, _ ->
+            Fetcher { fetched += data.toString(); ImageFetchResult(Bitmap().apply { allocN32Pixels(4, 4) }.asImage(), false, DataSource.NETWORK) }
+        })
+        SingletonImageLoader.setUnsafe(loader)
+        val hero = "$ACTIVE/api/images/simkl/fanart/20/slot_medium.webp"
+        try {
+            val scene = ImageComposeScene(1400, 800, Density(2f)) {
+                ViptvTheme(true) { Box(Modifier.fillMaxSize().background(Palette.background)) {
+                    BufferedArtwork(hero, Modifier.size(640.dp, 360.dp))
+                } }
+            }
+            try { scene.awaitRender(what = "the hero request") { fetched.isNotEmpty() } } finally { scene.close() }
+            assertEquals(listOf("$hero?w=1280"), fetched.distinct())
+        } finally { loader.shutdown(); SingletonImageLoader.setUnsafe(previous) }
+    }
+
+    private companion object { const val ACTIVE = "https://active-artwork.example" }
 }
