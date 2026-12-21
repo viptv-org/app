@@ -1,0 +1,12 @@
+{
+  "resources": [
+    { "glob": "composeResources/**" },
+    { "glob": "viptv-app-icon.png" },
+    { "glob": "libskiko-linux-x64.so" },
+    { "glob": "libskiko-linux-x64.so.sha256" },
+    { "glob": "linux-x86-64/*" },
+    { "glob": "mpv-runtime/linux-x86-64/*" },
+    { "glob": "torrent-runtime/linux-x86-64/*" },
+    { "glob": "com/sun/jna/linux-x86-64/libjnidispatch.so" }
+  ]
+}

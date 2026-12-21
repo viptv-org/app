@@ -269,3 +269,48 @@ compose.desktop {
         }
     }
 }
+
+val graalvmHome = providers.gradleProperty("viptv.graalvmHome").orElse(providers.environmentVariable("GRAALVM_HOME"))
+val nativeImageMetadata = layout.projectDirectory.dir("graalvm")
+val desktopUberJar = tasks.named("packageUberJarForCurrentOS")
+
+val desktopNativeImageAgent by tasks.registering(Exec::class) {
+    group = "graalvm"
+    description = "Runs the desktop uber jar under GraalVM's tracing agent and merges what it sees into composeApp/graalvm."
+    dependsOn(desktopUberJar)
+    val home = graalvmHome
+    val jar = desktopUberJar.map { it.outputs.files.singleFile }
+    val metadata = nativeImageMetadata.dir("agent").asFile
+    doFirst { executable = "${home.get()}/bin/java" }
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf("-agentlib:native-image-agent=config-merge-dir=$metadata", "-jar", jar.get().absolutePath)
+    })
+}
+
+val desktopNativeImage by tasks.registering(Exec::class) {
+    group = "graalvm"
+    description = "Builds the desktop app as a GraalVM native image in build/native-image. Opt-in; packaging is unchanged."
+    inputs.files(desktopUberJar).withNormalizer(ClasspathNormalizer::class)
+    inputs.dir(nativeImageMetadata).withPathSensitivity(PathSensitivity.RELATIVE)
+    val output = layout.buildDirectory.dir("native-image")
+    outputs.dir(output)
+    val home = graalvmHome
+    val jar = desktopUberJar.map { it.outputs.files.singleFile }
+    val metadata = listOf("agent", "payload").joinToString(",") { nativeImageMetadata.dir(it).asFile.path }
+    val heap = providers.gradleProperty("viptv.nativeImageHeap").orElse("16g")
+    doFirst {
+        output.get().asFile.apply { deleteRecursively(); mkdirs() }
+        executable = "${home.get()}/bin/native-image"
+        workingDir = output.get().asFile
+    }
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf("-J-Xmx${heap.get()}", "-march=compatibility",
+            "-H:+UnlockExperimentalVMOptions", "-H:ConfigurationFileDirectories=$metadata",
+            "-Djava.awt.headless=false", "--enable-native-access=ALL-UNNAMED",
+            "-cp", jar.get().absolutePath, "-o", "viptv", "org.viptv.app.MainKt")
+    })
+    doLast {
+        val lib = output.get().dir("lib").asFile.apply { mkdirs() }
+        File("${home.get()}/lib/libjawt.so").copyTo(lib.resolve("libjawt.so"), overwrite = true)
+    }
+}

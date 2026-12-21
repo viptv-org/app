@@ -20,6 +20,7 @@ import org.viptv.app.state.SourceMemory
 import org.viptv.app.state.closeForExit
 
 fun main() {
+    adoptNativeImageJavaHome()
     // Suppress AWT's native resize background erase so expanding the window never flashes white.
     System.setProperty("sun.awt.noerasebackground", "true")
     SourceMemory.useDeviceStorage()
