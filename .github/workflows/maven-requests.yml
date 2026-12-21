@@ -10,8 +10,6 @@ jobs:
     timeout-minutes: 60
     env:
       LC_ALL: C
-      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
-      KONAN_DATA_DIR: ${{ runner.temp }}/konan
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,6 +22,9 @@ jobs:
           java-version: '21'
       - name: Compile iOS and Wasm with --info
         shell: bash
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
+          KONAN_DATA_DIR: ${{ runner.temp }}/konan
         run: |
           status=0
           scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 --info \
