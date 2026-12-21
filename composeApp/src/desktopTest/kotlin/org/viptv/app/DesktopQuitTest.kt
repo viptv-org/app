@@ -95,7 +95,7 @@ class DesktopQuitTest {
         assertEquals(1, hidden, "the window hides as soon as quit is requested")
         assertEquals(1, response.cancelled, "the native quit waits for the graceful close")
         assertEquals(0, response.performed)
-        withTimeout(3_000) { exited.await() }
+        withTimeout(WAIT_TIMEOUT) { exited.await() }
         assertEquals(listOf("progress", "delete", "exit"), events.toList())
     }
 
@@ -111,7 +111,7 @@ class DesktopQuitTest {
         val second = Response()
         handlers.quit!!.handleQuitRequestWith(null, first)
         handlers.quit!!.handleQuitRequestWith(null, second)
-        withTimeout(3_000) { exited.await() }
+        withTimeout(WAIT_TIMEOUT) { exited.await() }
         assertEquals(1, hides)
         assertEquals(1, exits)
         assertEquals(1, first.cancelled)
@@ -154,7 +154,7 @@ class DesktopQuitTest {
         val exited = CompletableDeferred<Unit>()
         val exit = DesktopGracefulExit(controller, scope, 300, hide = {}, exit = { exited.complete(Unit) })
         exit.requestClose()
-        withTimeout(3_000) { exited.await() }
+        withTimeout(WAIT_TIMEOUT) { exited.await() }
         assertTrue(started.elapsedNow() >= 250.milliseconds)
     }
 }
