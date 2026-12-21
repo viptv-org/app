@@ -89,6 +89,8 @@ fun App(
     toggleDesktopFullscreen: () -> Unit = {},
     browserFullscreen: Boolean = false,
     toggleBrowserFullscreen: (() -> Unit)? = null,
+    browserPictureInPicture: Boolean = false,
+    toggleBrowserPictureInPicture: (() -> Unit)? = null,
 ) {
     org.viptv.app.images.ConfigureImageLoading(imageDiagnostics)
     val scope = rememberCoroutineScope()
@@ -316,7 +318,9 @@ fun App(
                         desktopChrome -> toggleDesktopFullscreen
                         browser -> toggleBrowserFullscreen
                         else -> null
-                    })
+                    },
+                    pictureInPicture = browser && browserPictureInPicture,
+                    togglePictureInPicture = if (browser) toggleBrowserPictureInPicture else null)
                 else -> Box(Modifier.fillMaxSize()) {
                   val prefs = watchOnTvState.value
                   val remoteTvName = watchOnTvState.selected?.name
