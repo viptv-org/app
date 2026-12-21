@@ -14,4 +14,6 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
  && rm -rf /var/lib/apt/lists/* \
  && pip3 install --no-cache-dir meson==1.3.2 ninja==1.11.1.4
 
+RUN mkdir -p /opt/viptv && chmod 1777 /opt/viptv
+
 COPY pins.env build.sh probe.c /opt/viptv-linux-mpv/
