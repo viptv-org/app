@@ -1,4 +1,4 @@
-"""Follow a workflow run to its result, re-queueing jobs that GitHub never gave a runner."""
+"""Follow a workflow run to its result, re-queueing jobs that GitHub never gave a runner, or end the runs it replaced."""
 import argparse
 import json
 import subprocess
@@ -37,6 +37,9 @@ class GitHub:
     def requeue(self, run_id, job_id):
         self.call(f'actions/jobs/{job_id}/rerun' if job_id else f'actions/runs/{run_id}/rerun', '-X', 'POST')
 
+    def force_cancel(self, run_id):
+        self.call(f'actions/runs/{run_id}/force-cancel', '-X', 'POST')
+
 
 def lost_job(run, jobs, messages):
     """The id of a job to re-queue, 0 for a run evicted before it had jobs, None when nothing was lost."""
@@ -72,11 +75,27 @@ def find(github, workflow, event, branch, sha, sleep, attempts=20):
     raise SystemExit(f'::error::No {workflow} run appeared for {sha}.')
 
 
-def superseded(github, run):
+def siblings(github, run):
+    """Runs of the same workflow for other commits of the same pull request branch."""
     if run['event'] != 'pull_request':
-        return False
-    newest = github.runs(run['path'].split('@')[0].rsplit('/', 1)[-1], run['event'], run['head_branch'])
-    return any(other['id'] > run['id'] for other in newest)
+        return []
+    found = github.runs(run['path'].split('@')[0].rsplit('/', 1)[-1], run['event'], run['head_branch'])
+    return [other for other in found if other['head_sha'] != run['head_sha']
+            and (other['head_repository'] or {}).get('id') == (run['head_repository'] or {}).get('id')]
+
+
+def superseded(github, run):
+    return any(other['id'] > run['id'] for other in siblings(github, run))
+
+
+def end_replaced(github, run_id):
+    try:
+        for other in siblings(github, github.run(run_id)):
+            if other['id'] < run_id and other['status'] != 'completed':
+                print(f"Ending replaced run {other['html_url']}", flush=True)
+                github.force_cancel(other['id'])
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        print(f'::warning::Replaced runs may still hold a runner: {error}', flush=True)
 
 
 def follow(github, run_id, deadline, sleep=time.sleep, clock=time.monotonic):
@@ -116,9 +135,12 @@ def main():
     parser.add_argument('--event')
     parser.add_argument('--branch')
     parser.add_argument('--sha')
+    parser.add_argument('--end-replaced', action='store_true')
     parser.add_argument('--minutes', type=int, default=330)
     args = parser.parse_args()
     github = GitHub(args.repo)
+    if args.end_replaced:
+        return end_replaced(github, args.run_id)
     run_id = args.run_id or find(github, args.workflow, args.event, args.branch, args.sha, time.sleep)
     print(f'Following https://github.com/{args.repo}/actions/runs/{run_id}', flush=True)
     problem = follow(github, run_id, time.monotonic() + args.minutes * 60)

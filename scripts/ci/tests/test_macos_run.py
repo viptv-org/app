@@ -19,6 +19,10 @@ def attempt(conclusion, notes=(), steps=0, jobs=True):
     return {'conclusion': conclusion, 'notes': list(notes), 'steps': [{}] * steps, 'jobs': jobs}
 
 
+def sibling(run_id, status='queued', sha='old', repository=1):
+    return {'id': run_id, 'status': status, 'head_sha': sha, 'head_repository': {'id': repository}, 'html_url': f'https://example.test/{run_id}'}
+
+
 class FakeGitHub:
     def __init__(self, *attempts, event='pull_request', newer=False, errors=0, refuse=False, lose_reply=False):
         self.attempts, self.event, self.newer, self.errors = attempts, event, newer, errors
@@ -35,6 +39,7 @@ class FakeGitHub:
             index -= 1
         conclusion = self.attempts[index]['conclusion']
         return {'id': run_id, 'run_attempt': index + 1, 'event': self.event, 'head_branch': 'topic',
+                'head_sha': 'new', 'head_repository': {'id': 1},
                 'path': '.github/workflows/ios-simulator.yml', 'html_url': 'https://example.test/run',
                 'status': 'completed' if conclusion else 'in_progress',
                 'conclusion': 'failure' if conclusion == 'cancelled' and self.attempts[index]['jobs'] else conclusion}
@@ -47,7 +52,7 @@ class FakeGitHub:
         return self.attempts[job_id - 70]['notes']
 
     def runs(self, workflow, event, branch, sha=''):
-        return [{'id': 9}] if self.newer else [{'id': 5}]
+        return [sibling(9)] if self.newer else [sibling(5, sha='new')]
 
     def requeue(self, run_id, job_id):
         self.requeued.append(job_id)
@@ -118,6 +123,28 @@ class FollowTest(unittest.TestCase):
         self.assertIn('ran out of time', follow(FakeGitHub(attempt(None)), limit=300))
 
 
+class EndReplacedTest(unittest.TestCase):
+    def ended(self, *runs, event='pull_request', error=None):
+        github, ended = FakeGitHub(attempt(None), event=event), []
+
+        def cancel(run_id):
+            if error:
+                raise error
+            ended.append(run_id)
+        github.runs, github.force_cancel = lambda *_: list(runs), cancel
+        macos.end_replaced(github, 5)
+        return ended
+
+    def test_only_older_unfinished_runs_of_other_commits_in_the_same_branch_end(self):
+        self.assertEqual([4, 3], self.ended(
+            sibling(6), sibling(5, sha='new'), sibling(4), sibling(3, 'in_progress'), sibling(2, 'completed'),
+            sibling(1, sha='new'), sibling(0, repository=2)))
+
+    def test_pushes_are_left_alone_and_a_refusal_does_not_fail_the_run(self):
+        self.assertEqual([], self.ended(sibling(4), event='push'))
+        self.assertEqual([], self.ended(sibling(4), error=OSError('HTTP 403')))
+
+
 class WorkflowTest(unittest.TestCase):
     def text(self, name):
         return (ROOT / '.github/workflows' / name).read_text()
@@ -133,6 +160,12 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn('paths', simulator)
         self.assertNotIn('continue-on-error', self.text('ios-simulator.yml'))
         self.assertIn('--workflow ios-simulator.yml', self.text('app-checks.yml'))
+
+    def test_a_stuck_macos_job_cannot_hold_a_pull_request_group(self):
+        self.assertIsNone(re.search(r'runs-on:.*macos', self.text('app-checks.yml')))
+        group = re.search(r'^concurrency:\n  group: (.+)\n(.*)', self.text('ios-simulator.yml'), re.M)
+        self.assertIn("(github.event_name == 'pull_request' || github.run_attempt > 1) && github.run_id", group.group(1))
+        self.assertNotIn('cancel-in-progress', self.text('ios-simulator.yml'))
 
     def test_every_macos_workflow_is_followed(self):
         named = {path.name for path in (ROOT / '.github/workflows').glob('*.yml') if re.search(r'^\s*(runs-on|os):.*macos', path.read_text(), re.M)}

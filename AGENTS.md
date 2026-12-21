@@ -59,6 +59,7 @@ cache diagnostics and the full-suite command.
 - `.github/workflows/ios-simulator.yml` runs on macOS: `bash tools/build_ios_app.sh` builds the unsigned simulator app, `:composeApp:iosSimulatorArm64Test` runs the simulator tests, and `scripts/ci/ios-simulator-screenshot.sh` installs the app, checks it stays running and captures a screenshot.
   The `ios-simulator` job in `app checks` waits for that run through `scripts/ci/macos-run.py`, which
   re-queues it when GitHub never gave it a runner (at most 5 times) and fails on any other result.
+  Each PR push gets its own simulator run and force-cancels the older ones, so a queued macOS job never blocks a later push.
   `macos-requeue.yml` does the same for `platform-builds.yml`.
 
 ## Wire types

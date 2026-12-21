@@ -8,11 +8,26 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-simulator-${{ github.event.pull_request.number || (github.run_attempt == 1 && github.ref) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ios-simulator-${{ (github.event_name == 'pull_request' || github.run_attempt > 1) && github.run_id || github.ref }}
 env:
   LC_ALL: C
 jobs:
+  end-replaced:
+    name: end replaced simulator runs
+    if: github.event_name == 'pull_request' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Force-cancel this pull request's older runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --end-replaced
   ios-simulator:
     name: iOS simulator app and tests
     runs-on: macos-15
