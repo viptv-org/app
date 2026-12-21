@@ -47,23 +47,25 @@ class SettingsGroupsLayoutTest {
             SettingsGroup.Profile to profileRows,
             SettingsGroup.Playback to playbackRows,
             SettingsGroup.Account to listOf("Account & security", "Household PIN", "Devices & sessions", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Sign out", "Delete account"),
-            SettingsGroup.ThisDevice to listOf("Downloads"),
+            SettingsGroup.ThisDevice to listOf("Display", "Downloads"),
             SettingsGroup.AboutHelp to aboutHelpRows)),
         Layout(Kind.Tablet, 1000, devices = false, stremio = true, downloads = true, rows = listOf(
             SettingsGroup.Profile to profileRows,
             SettingsGroup.Playback to playbackRows,
             SettingsGroup.Account to listOf("Account & security", "Household PIN", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Sign out", "Delete account"),
-            SettingsGroup.ThisDevice to listOf("Downloads"),
+            SettingsGroup.ThisDevice to listOf("Display", "Downloads"),
             SettingsGroup.AboutHelp to aboutHelpRows)),
         Layout(Kind.Desktop, 1440, devices = false, stremio = false, downloads = false, rows = listOf(
             SettingsGroup.Profile to listOf("Profile", "Parental controls"),
             SettingsGroup.Playback to playbackRows,
             SettingsGroup.Account to listOf("Account & security", "Household PIN", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Sign out", "Delete account"),
+            SettingsGroup.ThisDevice to listOf("Display"),
             SettingsGroup.AboutHelp to aboutHelpRows)),
         Layout(Kind.Web, 1440, devices = true, stremio = true, downloads = false, rows = listOf(
             SettingsGroup.Profile to profileRows,
             SettingsGroup.Playback to playbackRows,
             SettingsGroup.Account to listOf("Account & security", "Household PIN", "Devices & sessions", "Add a device", "Add-ons", "Source integrations", "VOD matches", "Sign out", "Delete account"),
+            SettingsGroup.ThisDevice to listOf("Display"),
             SettingsGroup.AboutHelp to aboutHelpRows)),
         Layout(Kind.Tv, 1920, devices = false, stremio = false, downloads = false, rows = listOf(
             SettingsGroup.Profile to listOf("Profile", "Switch profile", "Parental controls"),

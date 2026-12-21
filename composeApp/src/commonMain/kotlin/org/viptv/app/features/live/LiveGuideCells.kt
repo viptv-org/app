@@ -94,11 +94,11 @@ internal val liveGuideMetrics: LiveGuideMetrics
 internal enum class LiveGuideMark { None, Ringed, Lit }
 
 @Composable
-private fun LiveGuideMark.fill(rest: Color) = when (this) { LiveGuideMark.Lit -> Palette.text; LiveGuideMark.Ringed -> Palette.raised; LiveGuideMark.None -> rest }
+private fun LiveGuideMark.fill(rest: Color) = when (this) { LiveGuideMark.Lit -> Palette.text; LiveGuideMark.Ringed -> Palette.surface3; LiveGuideMark.None -> rest }
 
 @Composable
 private fun Modifier.guideTile(mark: LiveGuideMark, rest: Color): Modifier = clip(TileShape).background(mark.fill(rest))
-    .then(if (mark == LiveGuideMark.Ringed) Modifier.border(1.5.dp, Palette.accent, TileShape) else Modifier)
+    .then(if (mark == LiveGuideMark.Ringed) Modifier.border(2.5.dp, Palette.accent, TileShape) else Modifier)
 
 @Composable
 internal fun LiveGuideHeader(start: Int, unit: Dp, channelWidth: Dp, modifier: Modifier = Modifier) {

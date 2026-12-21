@@ -3,16 +3,19 @@ package org.viptv.app.features.settings
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.HtmlElementView
 import kotlinx.browser.document
 import org.viptv.app.components.nativeFormSlot
+import org.viptv.app.theme.LocalAccent
 import org.w3c.dom.HTMLInputElement
 
 // Native editing avoids the canvas text-input mirror reordering rapid URL keystrokes.
 @Composable
 internal actual fun AddonUrlField(state: TextFieldState, enabled: Boolean, modifier: Modifier, dismiss: (() -> Unit)?) {
     val currentDismiss by rememberUpdatedState(dismiss)
+    val accent by rememberUpdatedState("#" + (LocalAccent.current.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0'))
     HtmlElementView(factory = {
         (document.createElement("input") as HTMLInputElement).apply {
             type = "url"
@@ -29,7 +32,7 @@ internal actual fun AddonUrlField(state: TextFieldState, enabled: Boolean, modif
                 }
                 null
             }
-            onfocus = { style.borderColor = "#F5C542"; null }
+            onfocus = { style.borderColor = accent; null }
             onblur = { style.borderColor = "#69696B"; null }
         }
     }, modifier = modifier.nativeFormSlot(56.dp), update = { input ->

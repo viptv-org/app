@@ -419,7 +419,7 @@ class PhoneLiveGridUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun blockFillsReflectOnNowRaisedAndLaterSurfaceAndFocusedPrimary() {
+    @Test fun blockFillsReflectChosenOnNowLiftedAndLaterSurfaceAndFocusedPrimary() {
         var inputMode: InputModeManager? = null
         val scene = phoneScene {
             inputMode = LocalInputModeManager.current
@@ -446,7 +446,7 @@ class PhoneLiveGridUiTest {
                 Bitmap.makeFromImage(image).use { bmp ->
                     val onNowColor = bmp.getColor((onNowBounds.left + 8f).toInt(), (onNowBounds.bottom - 4f).toInt())
                     val laterColor = bmp.getColor((laterBounds.left + 8f).toInt(), (laterBounds.bottom - 4f).toInt())
-                    assertEquals(Palette.raised.toArgb(), onNowColor, "on-now block uses raised fill")
+                    assertEquals(Palette.surface3.toArgb(), onNowColor, "the chosen on-now block uses the ringed surface3 fill")
                     assertEquals(Palette.surface.toArgb(), laterColor, "later block uses surface fill")
                 }
             }

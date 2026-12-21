@@ -27,13 +27,14 @@ internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, n
     householdPin: (() -> Unit)? = null, sourceIntegrations: (() -> Unit)? = null, deleteAccount: (() -> Unit)? = null,
     profilePage: (() -> Unit)? = null, gateways: (() -> Unit)? = null,
     vodMatches: (() -> Unit)? = null, downloads: (() -> Unit)? = null, watchOnTv: Boolean = false, watchOnTvValue: String = "Off", openWatchOnTv: (() -> Unit)? = null,
-    listState: LazyListState = rememberPageListState(), accountNote: String? = null) {
+    listState: LazyListState = rememberPageListState(), accountNote: String? = null, display: (() -> Unit)? = null) {
     val available = availableRows(parental != null, stremioImport != null, preferences != null, account != null,
         devices != null, addDevice != null, information = information != null,
         householdPin = householdPin != null, sourceIntegrations = sourceIntegrations != null,
         deleteAccount = deleteAccount != null,
         gateways = gateways != null, vodMatches = vodMatches != null,
         watchOnTv = watchOnTv, downloads = downloads != null)
+    val accentName = accentChoice((LocalTvDisplayState.current ?: rememberTvDisplayState()).value).name
     val open: (SettingsRow) -> Unit = { row ->
         when (row) {
             SettingsRow.Profile -> profilePage?.invoke()
@@ -51,6 +52,7 @@ internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, n
             SettingsRow.Gateways -> gateways?.invoke()
             SettingsRow.WatchOnTv -> openWatchOnTv?.invoke()
             SettingsRow.Downloads -> downloads?.invoke()
+            SettingsRow.Display -> display?.invoke()
             SettingsRow.SignOut -> leave()
             SettingsRow.DeleteAccount -> deleteAccount?.invoke()
             else -> Unit
@@ -88,7 +90,7 @@ internal fun PhoneSettings(profile: Profile?, addonCount: Int, local: Boolean, n
                                     val label = if (row == SettingsRow.SignOut) signOutLabel(local) else row.label
                                     if (row.dangerous) SettingsDangerItem(label, row.icon) { open(row) }
                                     else SettingsItem(label, row.icon, subtitle = if (row == SettingsRow.Account && accountNote != null) accountNote else row.subtitle(addonCount, local),
-                                        value = if (row == SettingsRow.WatchOnTv) watchOnTvValue else null, action = { open(row) })
+                                        value = when (row) { SettingsRow.WatchOnTv -> watchOnTvValue; SettingsRow.Display -> accentName; else -> null }, action = { open(row) })
                                 }
                             }
                         }

@@ -84,6 +84,7 @@ import org.viptv.app.features.search.searchMatchHighlight
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.theme.Palette
+import org.viptv.app.components.focusLift
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.pointerClickable
 
@@ -136,6 +137,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
         .pointerClickable(interactionSource = press, indication = null) { (select ?: open)(card) }
         .holdMenu(LocalCardOverflow.current && menu) { menuAt = it; menuOpen = true }) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9).pressScale(press, Motion.card)
+            .focusLift(focusVisible && showFocusOutline, cornerRadius)
             .clip(RoundedCornerShape(cornerRadius)).background(Palette.raised)) {
             if (width > 0) {
                 val density = LocalDensity.current

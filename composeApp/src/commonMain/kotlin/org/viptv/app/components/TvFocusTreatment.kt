@@ -1,6 +1,7 @@
 package org.viptv.app.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.LocalRippleConfiguration
@@ -15,6 +16,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -40,6 +42,18 @@ internal fun Modifier.tvFocusOutline(focused: Boolean, radius: Dp, scale: Float 
     // The ring is drawn outside the control's own bounds, so focus never re-measures the layout.
     drawRoundRect(Color.White, Offset(-g - w / 2f, -g - w / 2f),
         Size(size.width + 2 * g + w, size.height + 2 * g + w), CornerRadius(r + g + w / 2f), style = Stroke(w))
+}
+
+internal val FocusLiftScale = 1.03f
+private val FocusLiftMaxScaledWidth = 640.dp
+
+internal fun Modifier.focusLift(focused: Boolean, radius: Dp): Modifier = if (!focused) this else graphicsLayer {
+    val grow = if (size.width > FocusLiftMaxScaledWidth.toPx()) 1f else FocusLiftScale
+    scaleX = grow
+    scaleY = grow
+    shadowElevation = 18.dp.toPx()
+    shape = RoundedCornerShape(radius)
+    clip = false
 }
 
 // Material's ripple would paint a second, differently shaped focus layer under this treatment.

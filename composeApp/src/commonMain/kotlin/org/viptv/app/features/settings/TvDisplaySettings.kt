@@ -22,13 +22,6 @@ import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
 
-private data class TvAccentChoice(val name: String, val color: Long)
-
-private val TvAccentChoices = listOf(
-    TvAccentChoice("Amber", 0xFFF5C542), TvAccentChoice("Coral", 0xFFFF8B5C),
-    TvAccentChoice("Mint", 0xFF62D9BC), TvAccentChoice("Periwinkle", 0xFFA3BCFF),
-)
-
 @Stable
 internal class TvDisplayState(initial: TvDisplayPreferences, private val store: DeviceRecordStore) {
     var value by mutableStateOf(initial)
@@ -91,7 +84,7 @@ private fun TvDisplayAccentRow(prefs: TvDisplayPreferences, scale: Float, reques
     left: FocusRequester, change: (TvDisplayPreferences) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val color = if (focused) Palette.background else Palette.text
-    val selected = TvAccentChoices.firstOrNull { it.color == prefs.accent } ?: TvAccentChoices.first()
+    val selected = accentChoice(prefs)
     val column = rememberTvColumnItem(requester)
     Row(Modifier.fillMaxWidth().heightIn(min = 96.dp * scale).then(column.position).focusRequester(requester)
         .focusProperties {
@@ -106,7 +99,7 @@ private fun TvDisplayAccentRow(prefs: TvDisplayPreferences, scale: Float, reques
         }
         .background(if (focused) Palette.text else Color(0xFF191919), RoundedCornerShape(14.dp * scale))
         .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = RoundedCornerShape(14.dp * scale)) {
-            change(prefs.copy(accent = TvAccentChoices[(TvAccentChoices.indexOf(selected) + 1) % TvAccentChoices.size].color)) }
+            change(nextAccent(prefs)) }
         .padding(horizontal = 28.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
             Text("Accent colour", color = color, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.SemiBold)
@@ -114,7 +107,7 @@ private fun TvDisplayAccentRow(prefs: TvDisplayPreferences, scale: Float, reques
                 fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp, fontWeight = FontWeight.Medium)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp * scale)) {
-            TvAccentChoices.forEach { choice ->
+            AccentChoices.forEach { choice ->
                 val marked = choice.color == prefs.accent
                 Box(Modifier.size(44.dp * scale)
                     .tvFocusOutline(marked, 22.dp * scale, scale, width = 3.dp, darkGap = 3.dp)

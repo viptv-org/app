@@ -571,7 +571,7 @@ private fun PhoneGuideRow(
             modifier
                 .fillMaxWidth()
                 .clip(PhoneGuideRowShape)
-                .then(if (ring != null) Modifier.border(1.5.dp, ring, PhoneGuideRowShape) else Modifier)
+                .then(if (ring != null) Modifier.border(if (focused) 1.5.dp else 2.5.dp, ring, PhoneGuideRowShape) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = description }
                 .pointerClickable(shape = PhoneGuideRowShape, onClick = onClick),
