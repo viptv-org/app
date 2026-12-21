@@ -620,7 +620,7 @@ class PhoneLiveGridUiTest {
             State("rest", rows),
             State("scroll-2h", rows, scroll = 120 * 6.5f),
             State("playing", rows, playing = rows.first { it.id == "nesn" }),
-            State("search-sport", rows, search = "sport"),
+            State("search-sport", rows.filter { it.name.contains("sport", ignoreCase = true) }, search = "sport"),
             State("long-names", longNameChannels, group = "long"),
         )
         for (state in states) for ((width, height) in phoneSizes) {
