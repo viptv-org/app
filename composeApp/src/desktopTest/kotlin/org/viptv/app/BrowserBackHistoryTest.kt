@@ -1,9 +1,14 @@
 package org.viptv.app
 
 import kotlinx.coroutines.*
+import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.state.*
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.DetailSnapshot
+import org.viptv.engine.wire.EpisodeSeason
+import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
 
 class BrowserBackHistoryTest {
@@ -30,13 +35,16 @@ class BrowserBackHistoryTest {
         fun pressForward() { check(forwardEnabled); go(1); settle() }
     }
 
-    private class Web : AutoCloseable {
+    private class Web(private val local: LocalConnection? = null) : AutoCloseable {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val controller = ApplicationController(scope, object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
-        }).also { it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "1", localMode = true) }
+        }).also {
+            it.local = local
+            it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "1", localMode = true)
+        }
         val back = GlobalBack(controller)
         val tab = Tab()
         val history = BrowserBackHistory(tab, { back.canGoBack(controller.state.value) }, { back.canGoForward(controller.state.value) },
@@ -100,6 +108,76 @@ class BrowserBackHistoryTest {
         web.back.routeBackChanged(null)
         web.pressBack(); assertEquals(Screen.Home, web.screen)
         assertFalse(web.tab.left)
+    }
+
+    @Test fun browserForwardReturnsToTheTitleDetailsAfterBack() {
+        val fixture = LocalSetupFixture()
+        val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
+        val snapshot = DetailSnapshot(show, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0)))
+        val device = object : LocalConnection by fixture.local {
+            override suspend fun detail(profile: String, card: Card, offset: Int) = snapshot
+            override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = snapshot
+        }
+        val web = Web(device)
+        try {
+            web.app { navigate(Screen.Movies) }
+            web.app { open(show) }
+            assertEquals(Screen.Details, web.screen)
+            web.app { detailSeasonPicked(show, 2) }
+            web.pressBack(); assertEquals(Screen.Movies, web.screen)
+            assertEquals(2L, web.controller.state.value.navForward.lastOrNull()?.season)
+            assertTrue(web.tab.forwardEnabled, "Forward must be offered after Back from a title")
+            web.pressForward(); assertEquals(Screen.Details, web.screen)
+            assertEquals(show.identity, web.controller.state.value.detail?.item?.identity)
+            assertEquals(2L, web.controller.state.value.detailFocus?.season)
+            web.pressBack(); assertEquals(Screen.Movies, web.screen)
+            web.pressBack(); assertEquals(Screen.Home, web.screen)
+            web.pressForward(); assertEquals(Screen.Movies, web.screen)
+            web.pressForward(); assertEquals(Screen.Details, web.screen)
+            assertEquals(2L, web.controller.state.value.detailFocus?.season)
+        } finally {
+            web.close()
+            fixture.close(web.controller)
+        }
+    }
+
+    @Test fun forwardWalksTheRelatedTitleChainAndReturnsToItsOrigin() {
+        val fixture = LocalSetupFixture()
+        val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
+        val related = Card(MediaIdentity("tt2", "movie", emptyList()), provider_id = "addon:1", title = "Related", badges = emptyList())
+        val device = object : LocalConnection by fixture.local {
+            override suspend fun detail(profile: String, card: Card, offset: Int) =
+                if (card.identity.id == related.identity.id) DetailSnapshot(related, episodes = emptyList())
+                else DetailSnapshot(show, episodes = emptyList())
+            override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = detail(profile, card, offset)
+        }
+        val web = Web(device)
+        try {
+            web.app { navigate(Screen.Movies) }
+            web.app { open(show) }
+            web.app { open(related) }
+            assertEquals(related.identity, web.controller.state.value.detail?.item?.identity)
+            web.pressBack()
+            assertEquals(Screen.Details, web.screen)
+            assertEquals(show.identity, web.controller.state.value.detail?.item?.identity)
+            assertTrue(web.tab.forwardEnabled, "Forward must return to the related title just left")
+            web.pressForward()
+            assertEquals(Screen.Details, web.screen)
+            assertEquals(related.identity, web.controller.state.value.detail?.item?.identity)
+            web.pressBack()
+            assertEquals(show.identity, web.controller.state.value.detail?.item?.identity)
+            web.pressBack()
+            assertEquals(Screen.Movies, web.screen)
+            web.pressForward()
+            assertEquals(Screen.Details, web.screen)
+            assertEquals(show.identity, web.controller.state.value.detail?.item?.identity)
+            web.pressForward()
+            assertEquals(Screen.Details, web.screen)
+            assertEquals(related.identity, web.controller.state.value.detail?.item?.identity)
+        } finally {
+            web.close()
+            fixture.close(web.controller)
+        }
     }
 
     @Test fun anEntryFromBeforeAReloadKeepsLeaving() {
