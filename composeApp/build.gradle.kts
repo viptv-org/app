@@ -170,6 +170,7 @@ tasks.register("resolveDesktopTestRuntimeClasspath") {
 }
 
 val hostPlatform = "${System.getProperty("os.name")}:${System.getProperty("os.arch")}"
+val hostIsMacOs = hostPlatform.startsWith("Mac")
 
 val mpvFingerprint = providers.exec {
     workingDir(rootProject.projectDir)
@@ -267,13 +268,29 @@ compose.desktop {
         mainClass = "org.viptv.app.MainKt"
         jvmArgs += listOf("-Dviptv.version.code=$desktopVersionCode", "-Dviptv.version.name=$desktopVersionName")
         if (desktopUpdateFeed.isNotEmpty()) jvmArgs += "-Dviptv.update.feed=$desktopUpdateFeed"
+        if (hostIsMacOs) jvmArgs += listOf("-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua", "-Dapple.awt.application.name=VIPTV")
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "VIPTV-Experiment"
+            packageName = if (hostIsMacOs) "VIPTV" else "VIPTV-Experiment"
             packageVersion = "0.1.${desktopCommitCount ?: 0}"
             macOS {
+                packageName = "VIPTV"
                 packageVersion = "1.0.${desktopCommitCount ?: 0}"
+                bundleID = "org.viptv.app"
+                appCategory = "public.app-category.entertainment"
+                dockName = "VIPTV"
+                minimumSystemVersion = "13.0"
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.icns"))
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>CFBundleDisplayName</key>
+                        <string>VIPTV</string>
+                        <key>NSLocalNetworkUsageDescription</key>
+                        <string>VIPTV searches your local network only to find your TV.</string>
+                        <key>NSRequiresAquaSystemAppearance</key>
+                        <false/>
+                    """.trimIndent()
+                }
             }
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.ico"))
