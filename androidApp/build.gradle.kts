@@ -3,6 +3,7 @@ import java.net.URI
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("androidx.baselineprofile")
 }
 // Shipped ABIs: each has the Rust engine, the FFmpeg audio decoder and the torrent runtime.
 val shippedAbis = listOf("armeabi-v7a", "arm64-v8a", "x86_64")
@@ -81,6 +82,16 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
+        create("nonMinifiedRelease") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
+        create("benchmarkRelease") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
     packaging.jniLibs.useLegacyPackaging = true
     sourceSets["qa"].apply {
@@ -109,13 +120,14 @@ dependencies {
         "debugImplementation"("androidx.media3:$module:1.11.1")
     }
     implementation(project(":composeApp"))
-    // The release APK ships a generated baseline profile from
-    // src/release/generated/baselineProfiles (see the :baselineprofile module):
-    // the ONN's JIT was the single biggest source of missed vsyncs
-    // (8-9.6 % -> 0.3-0.4 % with full AOT in measurement).
+    baselineProfile(project(":baselineprofile"))
     implementation("androidx.activity:activity-compose:1.10.1")
     "qaImplementation"("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     "debugImplementation"("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+}
+baselineProfile {
+    saveInSrc = true
+    dexLayoutOptimization = true
 }
 
 fun nativeFingerprint(component: String) = providers.exec {
