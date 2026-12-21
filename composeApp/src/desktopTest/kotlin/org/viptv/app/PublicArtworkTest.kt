@@ -21,6 +21,7 @@ import coil3.fetch.ImageFetchResult
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.Options
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -38,6 +39,7 @@ import kotlin.test.*
 
 class PublicArtworkTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     @Test fun publicLogosUseOneEncodedAlphaPreservingProxyAcrossPlatforms() {
         val original = "https://images.metahub.space/logo/medium/tt123/img"
@@ -189,7 +191,8 @@ class PublicArtworkTest {
         val previous = SingletonImageLoader.get(context)
         val loader = buildImageLoader(context, null, networkFetcher = Fetcher.Factory { data: coil3.Uri, _, _ ->
             Fetcher { fetched += data.toString(); ImageFetchResult(Bitmap().apply { allocN32Pixels(4, 4) }.asImage(), false, DataSource.NETWORK) }
-        })
+        }).newBuilder().coroutineContext(Dispatchers.Unconfined).fetcherCoroutineContext(Dispatchers.Unconfined)
+            .decoderCoroutineContext(Dispatchers.Unconfined).build()
         SingletonImageLoader.setUnsafe(loader)
         val hero = "$ACTIVE/api/images/simkl/fanart/20/slot_medium.webp"
         try {
