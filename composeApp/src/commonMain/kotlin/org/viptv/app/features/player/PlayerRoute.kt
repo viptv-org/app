@@ -29,7 +29,8 @@ import org.viptv.engine.wire.SourceCandidate
 @Composable
 internal fun PlayerRoute(state: ApplicationState, controller: ApplicationController, television: Boolean,
     phone: Boolean, browser: Boolean, backChanged: ((() -> Unit)?) -> Unit,
-    fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null) {
+    fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null) {
     val detail = state.detail
     val loaded = (detail?.episodes ?: state.downloadedEpisodes(state.sourceTitle)) + state.playbackSeason
     val episodes = playerEpisodes(state.sourceTitle, loaded)
@@ -97,6 +98,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides,
         showBanner = !phone && (television || !nonTvControlsVisible)) {
         PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, title, episodes, nextEpisode, fallback, current, preferences, devicePlayback, show, surf,
+            pictureInPicture = pictureInPicture, togglePictureInPicture = togglePictureInPicture,
             liveChannel = activeLiveChannel,
             controlsVisibleChanged = { nonTvControlsVisible = it },
             close = if (guideable && !guideOpen && !state.liveReconnecting && state.playbackFailure == null && state.startup == null && current.input != null) ({ guideOpen = true }) else controller::closePlayer, guide = guide,
@@ -111,7 +113,8 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     devicePlayback: org.viptv.app.features.settings.DevicePlaybackPreferences, show: String?, liveSurf: LiveSurf?,
     liveChannel: org.viptv.app.features.live.LiveSurfChannel?,
     controlsVisibleChanged: (Boolean) -> Unit,
-    close: () -> Unit, guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)?, openGuide: (() -> Unit)?) {
+    close: () -> Unit, guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)?, openGuide: (() -> Unit)?,
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null) {
     val detail = state.detail
     val fallbackNotice = state.fallbackNotice
     val isLive = current.input?.live == true || state.liveReconnecting || liveChannel != null || liveSurf?.playing != null ||
@@ -143,6 +146,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         nextSource = if (state.bestMatch != null) controller::playNextSource else null,
         startup = state.startup,
         fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
+        pictureInPicture = pictureInPicture, togglePictureInPicture = togglePictureInPicture,
         failure = state.playbackFailure, failedSource = state.playingSource?.failureName(),
         stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show,
         desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf, guide = guide, openGuide = openGuide,
