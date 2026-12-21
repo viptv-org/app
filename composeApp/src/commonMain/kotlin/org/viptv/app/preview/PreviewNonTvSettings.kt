@@ -18,7 +18,7 @@ internal fun PreviewNonTvSettings(variant: String, go: (Screen) -> Unit) {
         { id, value -> enabled = if (value) enabled + id else enabled - id },
         { id -> addons = addons.filterNot { it.id == id }; enabled = enabled - id },
         { go(Screen.Profiles) }, { go(Screen.Connect) }, PreviewData.profile, { go(Screen.Home) },
-        initialSection = if (variant in listOf("Addons", "RemoteAddons")) "Add-ons" else if (variant == "SignOut") "Account" else null,
+        initialSection = if (variant in listOf("Addons", "RemoteAddons")) "Add-ons" else if (variant == "SignOut") "Account" else if (variant == "Display") "Display" else null,
         configurableAddons = setOf("addon:1"),
         initialLeave = variant == "SignOut")
 }

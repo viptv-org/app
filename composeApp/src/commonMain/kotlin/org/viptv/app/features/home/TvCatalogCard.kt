@@ -59,7 +59,7 @@ import org.viptv.app.state.resumableFraction
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.theme.Palette
-import org.viptv.app.theme.variantFocus
+import org.viptv.app.components.focusLift
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.NextEpisode
 import org.viptv.app.components.TvCardName
@@ -106,7 +106,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
         }) {
         // The surface fill is the no-art fallback, not just a loading colour: an AsyncImage with a null model draws no placeholder.
         Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9)
-            .variantFocus(focus.value && showFocus, 12.dp * scale).clip(shape).background(Palette.surface)) {
+            .focusLift(focus.value && showFocus, 12.dp * scale).clip(shape).background(Palette.surface)) {
             val landscapeArt = if (portrait) null else card.landscapeArt()
             val still = if (portrait) card.poster?.takeIf { it.isNotBlank() } else (landscapeArt as? LandscapeArt.Still)?.url
             val posterUrl = (landscapeArt as? LandscapeArt.Poster)?.url

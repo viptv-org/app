@@ -63,6 +63,7 @@ internal fun availableRows(parental: Boolean, stremioImport: Boolean, playback: 
     if (parental) add(SettingsRow.ParentalControls)
     if (stremioImport) add(SettingsRow.ImportFromStremio)
     if (playback) { add(SettingsRow.Playback); add(SettingsRow.SubtitlesAudio) }
+    add(SettingsRow.Display)
     if (watchOnTv) add(SettingsRow.WatchOnTv)
     if (downloads) add(SettingsRow.Downloads)
     if (information) { add(SettingsRow.About); add(SettingsRow.Help) }

@@ -93,7 +93,7 @@ internal object PageCatalog {
         preview("settings", Screen.Settings, "Settings", notTv),
         preview("settings-playback", Screen.Settings, "Playback", tvOnly),
         preview("settings-subs", Screen.Settings, "Subs", tvOnly),
-        preview("settings-display", Screen.Settings, "Display", tvOnly),
+        preview("settings-display", Screen.Settings, "Display"),
         preview("settings-addons", Screen.Settings, "Addons"),
         preview("settings-sources", Screen.Settings, "Sources", tvOnly),
         preview("settings-parental", Screen.Settings, "Parental", tvOnly),

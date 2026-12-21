@@ -41,8 +41,8 @@ internal fun BoxScope.TvPlaybackTimeline(state: TvPlayerState, extras: TvPlaybac
             thumb = { Box(Modifier.size(44.dp * scale).background(ColorWhite.copy(alpha = .25f), CircleShape), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(28.dp * scale).background(ColorWhite, CircleShape))
             } },
-            track = { BoxWithConstraints(Modifier.fillMaxWidth().height(6.dp * scale).clip(RoundedCornerShape(3.dp * scale)).background(ColorWhite.copy(alpha = .22f))) {
-                bufferedFractions(state.buffered, length).forEach { (start, end) -> TimelineBarSpan(start, end, ColorWhite.copy(alpha = .5f)) }
+            track = { BoxWithConstraints(Modifier.fillMaxWidth().height(6.dp * scale).clip(RoundedCornerShape(3.dp * scale)).background(TimelineTrack)) {
+                bufferedFractions(state.buffered, length).forEach { (start, end) -> TimelineBarSpan(start, end, TimelineBuffered) }
                 segments.forEach { segment -> TimelineBarSpan(segment.startFraction, segment.endFraction, segment.color) }
                 TimelineBarSpan(0f, actual, Palette.accent)
                 if (state.scrub != null) TimelineBarSpan(minOf(actual, current), maxOf(actual, current), ColorWhite.copy(alpha = .55f))
