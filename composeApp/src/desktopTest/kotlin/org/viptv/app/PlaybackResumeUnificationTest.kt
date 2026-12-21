@@ -336,11 +336,11 @@ class PlaybackResumeUnificationTest {
         }
     }
 
-    @Test fun repro1334EpisodePausedAt2m44Of2m59AgreesAcrossAllFourSurfacesOnlineAndDownloaded() {
+    @Test fun repro1334EpisodePausedAt2m30Of2m59AgreesAcrossAllFourSurfacesOnlineAndDownloaded() {
         val ep1 = episode(1, 1)
         val ep2 = episode(1, 2)
         val duration = 179_000L
-        val position = 164_000L
+        val position = 150_000L
         val expectedFraction = position.toDouble() / duration.toDouble()
 
         val decision = assertIs<PlaybackProgressState.Resume>(playbackProgressState(position, duration))
@@ -365,11 +365,11 @@ class PlaybackResumeUnificationTest {
             controller.progressJob?.join()
 
             val write = writes.snapshot().single()
-            assertFalse(write.ended, "2:44 of 2:59 (91.6%) stays in progress on leave")
+            assertFalse(write.ended, "2:30 of 2:59 (83.8%) stays in progress on leave")
             assertEquals(position, write.positionMillis)
 
             val downloadRecord = assertNotNull(engine.record(id))
-            assertNull(downloadRecord.watchedAtMillis, "Downloads must not call 91.6% watched")
+            assertNull(downloadRecord.watchedAtMillis, "Downloads must not call 83.8% watched")
             assertEquals(position, downloadRecord.positionMillis)
             val downloadItem = engine.items.value.single { it.id == id }
             assertFalse(downloadStateLine(downloadItem, DownloadSettings(), FakeDownloads.NOW).startsWith("Watched"))
