@@ -25,6 +25,9 @@ The web build gives every signed-in screen a path. `WebRoutes`
   in a new tab (`titleNewTabClick`).
 - `/device`, `#ui-preview` and `#playback-qa` are routed by `Main.kt`
   before the app starts.
+- The browser tab title follows the route: `VIPTV` for Home, `<screen> · VIPTV`
+  for pages (`Search: <term> · VIPTV` while a search has text), and
+  `<title name> · VIPTV` for Details and the player.
 - The backend serves the app for any path whose last segment has no dot
   and isn't a 20+ character hex name; `WebRoutes` percent-escapes ids
   that would look like one.
