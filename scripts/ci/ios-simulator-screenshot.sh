@@ -25,6 +25,11 @@ xcrun simctl launch --console "$udid" "$bundle_id" > "$log" 2>&1 &
 launch=$!
 sleep 20
 xcrun simctl io "$udid" screenshot "$out"
+if grep -q "Error was captured in composition" "$log"; then
+  echo "The VIPTVApp composition failed" >&2
+  cat "$log" >&2
+  exit 1
+fi
 if ! kill -0 "$launch" 2>/dev/null; then
   echo "VIPTVApp exited after launch" >&2
   cat "$log" >&2

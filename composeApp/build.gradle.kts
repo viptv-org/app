@@ -271,7 +271,7 @@ compose.desktop {
 }
 
 val iosSimulatorXcframework by tasks.registering(Exec::class) {
-    dependsOn("linkDebugFrameworkIosSimulatorArm64", "prepareComposeResourcesTaskForCommonMain")
+    dependsOn("linkDebugFrameworkIosSimulatorArm64", "assembleIosSimulatorArm64MainResources")
     workingDir(rootProject.projectDir)
     val framework = layout.buildDirectory.dir("bin/iosSimulatorArm64/debugFramework/VIPTVShared.framework")
     val output = rootProject.file("iosApp/Frameworks/VIPTVShared.xcframework")

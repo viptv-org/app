@@ -17,8 +17,8 @@ swift build --package-path iosApp --triple "$triple" --sdk "$sdk" -c debug
 bin=$(swift build --package-path iosApp --triple "$triple" --sdk "$sdk" -c debug --show-bin-path)
 
 app="$root/iosApp/build/VIPTVApp.app"
-resources="$root/composeApp/build/generated/compose/resourceGenerator/preparedResources/commonMain/composeResources"
-test -d "$resources"
+resources="$root/composeApp/build/generated/compose/resourceGenerator/assembledResources/iosSimulatorArm64Main"
+test -d "$resources/composeResources"
 rm -rf "$app"
 mkdir -p "$app/compose-resources"
 cp "$root/iosApp/Info.plist" "$app/Info.plist"
