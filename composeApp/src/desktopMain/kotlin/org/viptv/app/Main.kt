@@ -114,8 +114,10 @@ private fun launchApplication() = application {
             windowState.placement = placement.placement
         }
         SideEffect { fullscreenShortcut.toggle = toggleFullscreen }
-        val controls = DesktopWindowControls(minimize = { windowState.isMinimized = true }, maximize = maximize,
-            close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen)
+        val minimize = { windowState.isMinimized = true }
+        val controls = DesktopWindowControls(minimize = minimize, maximize = maximize,
+            close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen,
+            doubleClickTitleBar = { doubleClickTitleBar(if (mac) macTitleBarDoubleClick() else TitleBarDoubleClick.Maximize, minimize, maximize) })
         updates?.let { DesktopUpdateEffects(it, controller, window) }
         val state by controller.state.collectAsState()
         CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {

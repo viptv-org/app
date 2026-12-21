@@ -103,7 +103,7 @@ jobs:
         env:
           VIPTV_DESKTOP_WINDOW_TEST: ${{ runner.os != 'Linux' && '1' || '' }}
           VIPTV_WINDOW_SHOTS: ${{ runner.temp }}/window-shots
-        run: ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
+        run: ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
       - uses: actions/upload-artifact@v7
         if: always()
         with:

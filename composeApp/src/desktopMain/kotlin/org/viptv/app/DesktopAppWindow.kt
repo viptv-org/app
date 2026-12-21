@@ -49,11 +49,12 @@ internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: 
         onKeyEvent = onKeyEvent) {
         DisposableEffect(window) {
             decoration.applyTo(window)
+            val restoreDrag = if (desktopIsMac()) disableNativeTitleBarDrag(window) else ({})
             val disposeBacking = installDesktopWindowResizeBacking(
                 window = window,
                 color = java.awt.Color(Palette.background.toArgb(), false),
             )
-            onDispose { disposeBacking() }
+            onDispose { restoreDrag(); disposeBacking() }
         }
         // A supporting window sits behind the pointer until it is activated; the activating press is consumed before Compose sees it.
         LaunchedEffect(window) { window.toFront(); window.requestFocus() }

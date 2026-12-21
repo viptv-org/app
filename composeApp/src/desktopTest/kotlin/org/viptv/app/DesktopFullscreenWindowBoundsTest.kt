@@ -165,7 +165,6 @@ class DesktopFullscreenWindowBoundsTest {
             "$message\nexpected $expected, was $actual")
     }
 
-    // Hosted macOS runners deny Robot keystrokes without an Accessibility grant, so the shortcut enters through AWT dispatch.
     private fun pressControlCommandF(target: Component) {
         val modifiers = InputEvent.CTRL_DOWN_MASK or InputEvent.META_DOWN_MASK
         for (id in listOf(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED)) {

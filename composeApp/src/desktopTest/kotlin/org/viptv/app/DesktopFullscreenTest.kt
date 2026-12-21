@@ -137,6 +137,13 @@ class DesktopFullscreenTest {
         assertEquals(2, maximizes)
     }
 
+    @Test fun theTitleBarDoubleClickFollowsTheMacSetting() {
+        val calls = mutableListOf<String>()
+        fun doubleClick(value: String?) = doubleClickTitleBar(titleBarDoubleClickSetting(value), { calls += "minimize" }, { calls += "maximize" })
+        for (value in listOf(null, "Maximize", "Fill", "Minimize", "None")) doubleClick(value)
+        assertEquals(listOf("maximize", "maximize", "maximize", "minimize"), calls)
+    }
+
     @Test fun theDesktopTransportDrawsFullscreenAfterFitFill() {
         var fullscreens = 0
         val scene = playerScene(fullscreen = false, toggleFullscreen = { fullscreens++ })

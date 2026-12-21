@@ -175,7 +175,7 @@ internal fun DesktopTitleBar(
 @Composable
 internal fun DesktopWindowOnlyTitleBar(mac: Boolean, controls: DesktopWindowControls) =
     DesktopTitleBar(ApplicationState(), mac, {}, {}, {}, controls.minimize, controls.maximize, controls.close, Modifier,
-        maximized = controls.maximized, onDoubleClick = controls.maximize, windowOnly = true)
+        maximized = controls.maximized, onDoubleClick = controls.doubleClickTitleBar, windowOnly = true)
 
 private val MacTrafficLightsWidth = 70.dp
 private val SearchField = Color(0xFF1E1E21)
