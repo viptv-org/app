@@ -47,13 +47,21 @@ SOURCES = [
      "sha256": "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd"},
 ]
 
-PYTHON_SOURCES = {
-    "jinja": {"version": "3.1.6", "filename": "jinja2-3.1.6.tar.gz", "package": "jinja2",
+VENDORED = {
+    "jinja": {"version": "3.1.6", "filename": "jinja2-3.1.6.tar.gz", "source": "src", "target": "3rdparty/jinja/src",
               "url": "https://github.com/pallets/jinja/releases/download/3.1.6/jinja2-3.1.6.tar.gz",
               "sha256": "0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d"},
-    "markupsafe": {"version": "3.0.4", "filename": "markupsafe-3.0.4.tar.gz", "package": "markupsafe",
+    "markupsafe": {"version": "3.0.4", "filename": "markupsafe-3.0.4.tar.gz", "source": "src", "target": "3rdparty/markupsafe/src",
                    "url": "https://github.com/pallets/markupsafe/releases/download/3.0.4/markupsafe-3.0.4.tar.gz",
                    "sha256": "2e9ad7dd851bf45fab9f75cbff4cb493fee9979e8d8c7c9c3ee119022518edd6"},
+    "vulkan-headers": {"version": "74d8a6cb930c68ef617b202c3ff3c59d919e086b", "filename": "Vulkan-Headers-74d8a6cb.tar.gz",
+                       "source": ".", "target": "3rdparty/Vulkan-Headers",
+                       "url": "https://github.com/KhronosGroup/Vulkan-Headers/archive/74d8a6cb930c68ef617b202c3ff3c59d919e086b.tar.gz",
+                       "sha256": "75967a8288ff16044a86d1af462b96d2e75c435937efb75f2bb4102ab0382f29"},
+    "fast-float": {"version": "97b54ca9e75f5303507699d27c6b4f4efe4641a1", "filename": "fast_float-97b54ca9.tar.gz",
+                   "source": ".", "target": "3rdparty/fast_float",
+                   "url": "https://github.com/fastfloat/fast_float/archive/97b54ca9e75f5303507699d27c6b4f4efe4641a1.tar.gz",
+                   "sha256": "2b132274539286e41f37857cac22aa8441d21bd86d55de825a3342b149f66801"},
 }
 
 MESON_COMMON = [
@@ -108,7 +116,7 @@ def file_sha256(path):
 
 
 def fingerprint():
-    payload = {"sources": SOURCES, "python_sources": PYTHON_SOURCES, "floor": floor(), "script": file_sha256(Path(__file__))}
+    payload = {"sources": SOURCES, "vendored": VENDORED, "floor": floor(), "script": file_sha256(Path(__file__))}
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
@@ -117,16 +125,16 @@ def run(command, cwd=None, env=None):
     subprocess.run(command, cwd=cwd, env=env, check=True)
 
 
-def stage_python_dependency(ctx, name, source):
-    entry = PYTHON_SOURCES[name]
+def stage_vendored(ctx, name, tree):
+    entry = VENDORED[name]
     archive = download(entry, BUILD_ROOT / "downloads")
-    staging = ctx["work"] / (name + "-python")
+    staging = ctx["work"] / (name + "-vendored")
     shutil.rmtree(staging, ignore_errors=True)
-    tree = extract(archive, staging)
-    target = source / "3rdparty" / name / "src"
+    unpacked = extract(archive, staging)
+    target = tree / entry["target"]
     shutil.rmtree(target, ignore_errors=True)
-    target.mkdir(parents=True)
-    shutil.copytree(tree / "src" / entry["package"], target / entry["package"])
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(unpacked / entry["source"], target)
 
 
 def download(source, directory):
@@ -256,14 +264,18 @@ def build_ffmpeg(ctx, source):
 
 
 def build_libplacebo(ctx, source):
-    for name in PYTHON_SOURCES:
-        stage_python_dependency(ctx, name, source)
+    for name in VENDORED:
+        stage_vendored(ctx, name, source)
     meson_build(ctx, source, [
         "-Dvulkan=disabled", "-Dvk-proc-addr=disabled", "-Dopengl=disabled", "-Dgl-proc-addr=disabled",
         "-Dd3d11=disabled", "-Dglslang=disabled", "-Dshaderc=disabled", "-Dlcms=disabled", "-Ddovi=disabled",
         "-Dlibdovi=disabled", "-Ddemos=false", "-Dtests=false", "-Dbench=false", "-Dfuzz=false",
         "-Dunwind=disabled", "-Dxxhash=disabled",
     ])
+    for directory in (source / "3rdparty/Vulkan-Headers/include").iterdir():
+        target = ctx["prefix"] / "include" / directory.name
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(directory, target)
 
 
 def build_mpv(ctx, source):
@@ -322,7 +334,7 @@ def main():
         print(fingerprint())
         return
     if args.check_sources:
-        for source in [*SOURCES, *PYTHON_SOURCES.values()]:
+        for source in [*SOURCES, *VENDORED.values()]:
             download(source, BUILD_ROOT / "downloads")
             print(f"{source['filename']} {source['sha256'][:12]}")
         return
