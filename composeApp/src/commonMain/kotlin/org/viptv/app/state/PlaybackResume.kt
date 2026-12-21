@@ -10,8 +10,8 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.MediaIdentity
 
-internal const val FINISHED_PROGRESS_PERCENT = 95L
-internal const val FINISHED_PROGRESS_FRACTION = 0.95
+internal const val FINISHED_PROGRESS_PERCENT = 90L
+internal const val FINISHED_PROGRESS_FRACTION = 0.90
 
 internal sealed interface PlaybackProgressState {
     data object Unstarted : PlaybackProgressState

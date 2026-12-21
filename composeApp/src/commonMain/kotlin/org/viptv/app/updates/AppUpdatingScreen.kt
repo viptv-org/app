@@ -32,18 +32,23 @@ private const val REOPEN_STEP =
     "In the screen that opens, find VIPTV and turn it on, then come back. VIPTV then opens by itself after each update."
 
 @Composable
-fun AppUpdating(updater: AppUpdater, television: Boolean) {
+fun AppUpdating(updater: AppUpdater, television: Boolean, chrome: @Composable () -> Unit = {}) {
     val state by updater.state.collectAsState()
     val status = state.status
     if (!showUpdatingScreen(status)) return
     ViptvTheme(television) {
-        when (status) {
-            is UpdateStatus.Installing -> InstallingScreen(updater, status, television)
-            is UpdateStatus.NeedsPermission -> PermissionScreen(updater, status, television)
-            is UpdateStatus.NeedsReopenPermission -> UpdatingLayout(television, "Let VIPTV reopen after updates", REOPEN_STEP,
-                "The update continues when you come back.", fraction = null, percent = null, showBar = false,
-                action = "Open settings", act = updater::openReopenSettings, secondary = "Skip", dismiss = updater::skipReopen)
-            else -> Unit
+        Column(Modifier.fillMaxSize()) {
+            chrome()
+            Box(Modifier.weight(1f)) {
+                when (status) {
+                    is UpdateStatus.Installing -> InstallingScreen(updater, status, television)
+                    is UpdateStatus.NeedsPermission -> PermissionScreen(updater, status, television)
+                    is UpdateStatus.NeedsReopenPermission -> UpdatingLayout(television, "Let VIPTV reopen after updates", REOPEN_STEP,
+                        "The update continues when you come back.", fraction = null, percent = null, showBar = false,
+                        action = "Open settings", act = updater::openReopenSettings, secondary = "Skip", dismiss = updater::skipReopen)
+                    else -> Unit
+                }
+            }
         }
     }
 }
@@ -53,12 +58,12 @@ private fun InstallingScreen(updater: AppUpdater, status: UpdateStatus.Installin
     val feed = status.feed
     val fraction = if (status.confirming || feed.size <= 0) null else (status.bytes.toFloat() / feed.size).coerceIn(0f, 1f)
     val title = "Updating VIPTV to ${feed.versionName}…"
-    val body = if (status.confirming) "Confirm the update in the dialog Android is showing."
-        else "Writing the update. Android asks you to confirm before it installs."
+    val copy = updater.installCopy
+    val body = if (status.confirming) copy.confirming else copy.writing
     val detail = when {
-        updater.relaunchesAfterUpdate -> "VIPTV restarts by itself when the update is installed."
-        television -> "VIPTV closes when the update is installed. Open it again from your apps."
-        else -> "VIPTV closes when the update is installed. Open it again from the notification or your apps."
+        updater.relaunchesAfterUpdate -> copy.restarts
+        television -> copy.closesOnTv
+        else -> copy.closes
     }
     UpdatingLayout(television, title, body, detail, fraction, percent = fraction?.let { "${(it * 100).toInt()}%" })
 }
@@ -173,12 +178,13 @@ private fun Progress(fraction: Float?, percent: String?, height: androidx.compos
 @Composable
 fun AppUpdateNotice(updater: AppUpdater, television: Boolean) {
     val state by updater.state.collectAsState()
-    val version = state.updatedTo ?: return
+    val message = state.updatedTo?.let { "Updated to $it" }
+        ?: state.rolledBackFrom?.let { "VIPTV $it didn't start, so VIPTV ${state.versionName} is back." } ?: return
     ViptvTheme(television) {
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
             Surface(Modifier.testTag("app-updated-notice"), RoundedCornerShape(12.dp), color = Palette.raised,
                 contentColor = Palette.text, shadowElevation = 8.dp) {
-                Text("Updated to $version", Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                Text(message, Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
         }
