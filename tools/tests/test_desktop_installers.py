@@ -20,8 +20,8 @@ class DesktopInstallerFilesTest(unittest.TestCase):
     def test_linux_maintainer_scripts_install_and_remove_the_hicolor_icon(self):
         postinst = (ROOT / "packaging/linux/postinst").read_text()
         prerm = (ROOT / "packaging/linux/prerm").read_text()
-        self.assertIn("xdg-icon-resource install --mode system --context apps --size 256 /opt/viptv-experiment/lib/VIPTV.png org.viptv.app", postinst)
-        self.assertIn("xdg-icon-resource uninstall --mode system --context apps --size 256 org.viptv.app", prerm)
+        self.assertIn("xdg-icon-resource install --novendor --mode system --context apps --size 256 /opt/viptv-experiment/lib/VIPTV.png org.viptv.app", postinst)
+        self.assertIn("xdg-icon-resource uninstall --novendor --mode system --context apps --size 256 org.viptv.app", prerm)
         self.assertIn("DESKTOP_COMMANDS_INSTALL", postinst)
         self.assertIn("DESKTOP_COMMANDS_UNINSTALL", prerm)
         guard = "if [ ! -d /usr/share/desktop-directories ]"
