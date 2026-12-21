@@ -8,6 +8,7 @@ import android.view.KeyEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -50,13 +51,28 @@ internal fun UiDevice.hierarchy(): String {
 }
 
 internal fun UiDevice.clickLabel(label: String, timeout: Long = 15_000) {
-    waitForLabel(label, timeout).click()
-    Journeys.sleep(250)
+    repeat(5) { attempt ->
+        try {
+            waitForLabel(label, timeout).click()
+            Journeys.sleep(250)
+            return
+        } catch (stale: StaleObjectException) {
+            if (attempt == 4) throw stale
+            Journeys.sleep(300)
+        }
+    }
 }
 
 internal fun UiDevice.focusedDescription(): String {
-    val focused = findObject(By.focused(true)) ?: return ""
-    return listOfNotNull(focused.text, focused.contentDescription).joinToString(" ")
+    repeat(3) {
+        try {
+            val focused = findObject(By.focused(true)) ?: return ""
+            return listOfNotNull(focused.text, focused.contentDescription).joinToString(" ")
+        } catch (_: StaleObjectException) {
+            Journeys.sleep(150)
+        }
+    }
+    return ""
 }
 
 internal fun UiDevice.focusCardWithDown(patterns: List<String>, presses: Int = 10) {
@@ -120,11 +136,11 @@ internal fun phoneHomeToPlayer(device: UiDevice) {
 }
 
 internal fun searchTyping(device: UiDevice) {
-    val field = runCatching { device.waitForSelector(By.clazz("android.widget.EditText"), 10_000) }
+    fun field() = runCatching { device.waitForSelector(By.clazz("android.widget.EditText"), 10_000) }
         .getOrElse { device.waitForLabel("the w", 10_000) }
-    field.click()
+    repeat(3) { if (runCatching { field().click() }.isSuccess) return@repeat }
     Journeys.sleep(400)
-    val edited = runCatching { field.setText("the wild robot"); true }.getOrDefault(false)
+    val edited = runCatching { field().setText("the wild robot"); true }.getOrDefault(false)
     if (!edited) {
         device.executeShellCommand("input keyevent KEYCODE_MOVE_END")
         repeat(5) { device.pressKeyCode(KeyEvent.KEYCODE_DEL) }
