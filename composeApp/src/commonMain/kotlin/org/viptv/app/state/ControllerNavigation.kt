@@ -2,6 +2,7 @@ package org.viptv.app.state
 
 import org.viptv.app.connection.*
 import org.viptv.app.features.sources.sourceSettingsSection
+import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.LiveQuery
 import kotlinx.coroutines.CancellationException
 
@@ -11,7 +12,35 @@ fun ApplicationController.navigate(screen: Screen, record: Boolean = true, brows
 }
 
 private fun ApplicationController.restoreScreen(entry: BackEntry) {
-    transition(entry.screen, record = false, browse = null, restore = entry)
+    if (entry.screen == Screen.Details && entry.detail != null) restoreDetailEntry(entry)
+    else transition(entry.screen, record = false, browse = null, restore = entry)
+}
+
+private fun ApplicationController.restoreDetailEntry(entry: BackEntry) {
+    val card = entry.detail ?: return
+    cancelDetailPaging()
+    cancelDetailSourcePreview()
+    cancelSourceDetail()
+    transition(Screen.Details, record = false, browse = null, restore = null)
+    val cached = mutable.value.detail?.takeIf { it.ownsCard(card) && !mutable.value.detailShell }
+    val navigation = navigationGeneration
+    updateState { state ->
+        state.copy(
+            detailReturnScreen = entry.detailReturn ?: state.detailReturnScreen,
+            detail = cached ?: DetailSnapshot(item = card, episodes = emptyList()),
+            detailShell = cached == null,
+            detailFocus = entry.season?.let(::DetailFocus),
+            detailFailures = if (cached != null) state.detailFailures else emptyList(),
+            playTapTitle = null, detailFailure = null, detailRetryable = true,
+            calendarEpisode = null,
+        )
+    }
+    if (cached == null) runPage {
+        readDetail(card, navigation)
+        if (navigationGeneration == navigation && mutable.value.screen == Screen.Details && entry.season != null)
+            updateState { it.copy(detailFocus = DetailFocus(entry.season)) }
+    }
+    rememberNavigation()
 }
 
 private fun ApplicationController.transition(screen: Screen, record: Boolean, browse: BrowseQuery?, restore: BackEntry?) {
@@ -132,11 +161,20 @@ fun ApplicationController.backDetails() {
     cancelDetailPaging()
     generation++
     job?.cancel()
-    val previous = mutable.value.detailHistory.lastOrNull()
+    val state = mutable.value
+    val leaving = state.detail?.item?.let { card ->
+        state.captureBackEntry(Screen.Details, pickedDetailSeason?.takeIf { it.first == cardLookupKey(card) }?.second)
+    }
+    val previous = state.detailHistory.lastOrNull()
     if (previous != null) {
         cancelDetailSourcePreview()
-        updateState { it.copy(detail = previous, detailHistory = it.detailHistory.dropLast(1), busy = false, error = null, detailRetryable = true, detailShell = false, pendingAction = null) }
-    } else { updateState { it.copy(busy = false, pendingAction = null) }; returnTo(mutable.value.detailReturnScreen) }
+        updateState { it.copy(detail = previous, detailHistory = it.detailHistory.dropLast(1),
+            navForward = leaving?.let(it.navForward::plus) ?: it.navForward,
+            busy = false, error = null, detailRetryable = true, detailShell = false, pendingAction = null) }
+    } else {
+        updateState { it.copy(busy = false, pendingAction = null, navForward = leaving?.let(it.navForward::plus) ?: it.navForward) }
+        returnTo(mutable.value.detailReturnScreen)
+    }
     rememberNavigation()
 }
 
@@ -263,7 +301,12 @@ private fun ApplicationController.backWithinSettings(): Boolean {
 fun ApplicationController.navigateForward() {
     val state = mutable.value
     val target = state.navForward.lastOrNull() ?: return
-    updateState { it.copy(navForward = it.navForward.dropLast(1), navBack = it.navBack + it.captureBackEntry(it.screen)) }
+    updateState {
+        if (it.screen == Screen.Details && target.screen == Screen.Details && target.detail != null)
+            it.copy(navForward = it.navForward.dropLast(1), detailHistory = it.detailHistory + listOfNotNull(it.detail))
+        else
+            it.copy(navForward = it.navForward.dropLast(1), navBack = it.navBack + it.captureBackEntry(it.screen), detailHistory = emptyList())
+    }
     restoreScreen(target)
 }
 

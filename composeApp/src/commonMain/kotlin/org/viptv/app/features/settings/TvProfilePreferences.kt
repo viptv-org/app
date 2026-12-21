@@ -14,6 +14,7 @@ internal fun ProfilePreferences.tvSettings() = TvSettingsPreferences(
     source = if (source_selection == "best") "Best match" else "Always ask",
     quality = max_quality_height?.let { if (it == 2160) "4K" else "${it}p" } ?: "Auto",
     hdr = hdrPreferenceLabel(hdr_preference),
+    frameRate = match_frame_rate,
     subtitleMode = subtitleMode,
     subtitleLanguage = preferenceLanguageLabel(preferred_subtitle_language) ?: "Default",
     audioLanguage = preferenceLanguageLabel(preferred_audio_language) ?: "Original language",
@@ -33,6 +34,7 @@ internal fun TvSettingsPreferences.profilePreferences(base: ProfilePreferences =
     source_selection = if (source == "Best match") "best" else "ask",
     max_quality_height = if (quality == "4K") 2160 else quality.removeSuffix("p").toIntOrNull(),
     hdr_preference = hdrPreferenceValue(hdr),
+    match_frame_rate = frameRate,
     subtitle_font_scale = when (subtitleSize) { "Small" -> .75; "Medium" -> 1.0; "Large" -> 1.25; "Extra large" -> 1.5; else -> subtitleSize.removeSuffix("×").toDoubleOrNull() ?: base.subtitle_font_scale },
     subtitle_text_color = "#" + (subtitleColor and 0xFFFFFF).toString(16).padStart(6, '0').uppercase(),
     subtitle_background_color = if (subtitleBackground == "None") "#00000000" else
