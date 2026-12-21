@@ -15,12 +15,16 @@ env:
 jobs:
   ios-simulator:
     name: iOS simulator app and tests
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: Start booting the simulator
+        run: bash scripts/ci/ios-simulator-screenshot.sh boot
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -28,6 +32,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - name: Restore Kotlin/Native and its compiled dependency caches
+        id: konan
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.konan
+          key: konan-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts') }}
+          restore-keys: konan-ios-${{ runner.os }}-${{ runner.arch }}-
       - name: Build iOS simulator app
         run: bash tools/build_ios_app.sh
       - name: Upload simulator app
@@ -47,6 +58,12 @@ jobs:
           path: composeApp/build/test-results/iosSimulatorArm64Test
           if-no-files-found: ignore
           retention-days: 14
+      - name: Save Kotlin/Native and its compiled dependency caches
+        if: steps.konan.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.konan
+          key: ${{ steps.konan.outputs.cache-primary-key }}
       - name: Launch simulator app and capture screenshot
         run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/simulator.png
       - name: Upload simulator screenshot
