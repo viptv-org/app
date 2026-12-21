@@ -11,7 +11,6 @@ import androidx.compose.ui.window.MenuBarScope
 import java.awt.Component
 import java.awt.Container
 import java.awt.KeyboardFocusManager
-import javax.swing.SwingUtilities
 import java.awt.Window as AwtWindow
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent as AwtKeyEvent
@@ -158,18 +157,16 @@ internal class DesktopMenuActions(
 
 internal fun dispatchDesktopTextCommand(window: AwtWindow, command: DesktopTextCommand) {
     val focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
-    val target = keyTarget(window, focusOwner) ?: return
+    val target = keyTarget(focusOwner) ?: keyTarget(window) ?: return
     val now = System.currentTimeMillis()
     target.dispatchEvent(AwtKeyEvent(target, AwtKeyEvent.KEY_PRESSED, now, command.modifiers, command.keyCode, AwtKeyEvent.CHAR_UNDEFINED))
     target.dispatchEvent(AwtKeyEvent(target, AwtKeyEvent.KEY_RELEASED, now, command.modifiers, command.keyCode, AwtKeyEvent.CHAR_UNDEFINED))
 }
 
-private fun keyTarget(window: AwtWindow, focusOwner: Component?): Component? {
-    if (focusOwner != null && SwingUtilities.isDescendingFrom(focusOwner, window)) {
-        if (focusOwner.keyListeners.isNotEmpty()) return focusOwner
-        descendants(focusOwner).firstOrNull { it.keyListeners.isNotEmpty() }?.let { return it }
-    }
-    return descendants(window).firstOrNull { it.isShowing && it.keyListeners.isNotEmpty() }
+private fun keyTarget(component: Component?): Component? {
+    if (component == null) return null
+    if (component.keyListeners.isNotEmpty()) return component
+    return descendants(component).firstOrNull { it.isShowing && it.keyListeners.isNotEmpty() }
 }
 
 private fun descendants(component: Component): Sequence<Component> = sequence {
