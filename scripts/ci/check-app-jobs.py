@@ -6,7 +6,7 @@ def validate(jobs, event):
     expected = {
         'compile-android': 'skipped' if event == 'pull_request' else 'success',
         'submodule-guard': 'success' if event == 'pull_request' else 'skipped',
-        **dict.fromkeys(('compile-wasm', 'compile-ios', 'compile-android-app', 'native-prep', 'desktop-test'), 'success'),
+        **dict.fromkeys(('compile-wasm', 'compile-ios', 'compile-android-app', 'ios-simulator', 'native-prep', 'desktop-test'), 'success'),
     }
     return set(jobs) == set(expected) and all(jobs[name].get('result') == result for name, result in expected.items())
 
