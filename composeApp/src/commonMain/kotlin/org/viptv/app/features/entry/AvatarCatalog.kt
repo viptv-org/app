@@ -21,8 +21,10 @@ private const val PACKAGE_IMAGES = "pkg:/images/"
 
 internal data class AvatarPick(val style: String, val choice: Int)
 
-internal data class AvatarWorld(val style: String, val name: String, val paths: List<String>) {
+internal data class AvatarWorld(val style: String, val name: String, val paths: List<String>, val names: List<String?> = emptyList()) {
     val count get() = paths.size
+    fun characterName(choice: Int): String? = names.getOrNull(choice - 1)
+    fun label(choice: Int): String = characterName(choice) ?: "$name $choice"
 }
 
 internal class AvatarCatalog(val worlds: List<AvatarWorld>) {
@@ -34,13 +36,14 @@ internal class AvatarCatalog(val worlds: List<AvatarWorld>) {
 
 @Serializable private data class CatalogFile(val per_category: Int, val categories: List<CatalogCategory>)
 @Serializable private data class CatalogCategory(val style: String, val name: String, val items: List<CatalogItem>? = null)
-@Serializable private data class CatalogItem(val local: String)
+@Serializable private data class CatalogItem(val local: String, val name: String? = null)
 
 internal fun parseAvatarCatalog(text: String): AvatarCatalog {
     val file = Json { ignoreUnknownKeys = true }.decodeFromString<CatalogFile>(text)
     return AvatarCatalog(file.categories.map { category ->
         AvatarWorld(category.style, category.name, category.items?.map { AVATAR_FILES + it.local.removePrefix(PACKAGE_IMAGES) }
-            ?: List(file.per_category) { "${AVATAR_FILES}avatar-catalog/${category.style}-${it + 1}.png" })
+            ?: List(file.per_category) { "${AVATAR_FILES}avatar-catalog/${category.style}-${it + 1}.png" },
+            category.items?.map { item -> item.name?.trim()?.takeIf(String::isNotEmpty) }.orEmpty())
     })
 }
 
