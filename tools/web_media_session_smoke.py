@@ -231,12 +231,29 @@ def main():
                 page.wait_for_function(
                     "() => { const video = document.querySelector('#viptv-video-layer video');"
                     " return Boolean(video && !video.paused); }", timeout=15000)
+                page.wait_for_function("() => window.__viptvMediaSession.playbackState === 'playing'", timeout=15000)
                 fired = page.evaluate("window.__viptvFireMediaAction('seekto', {seekTime: 2.0})")
                 check(fired, "the seekto handler is registered")
                 page.wait_for_function(
                     "() => { const video = document.querySelector('#viptv-video-layer video');"
                     " return Boolean(video && video.currentTime >= 1.9 && video.currentTime < 4.5); }", timeout=15000)
                 check(True, "the seekto handler seeks the video")
+                page.wait_for_timeout(250)
+                page.evaluate("window.__viptvFireMediaAction('pause', {})")
+                page.wait_for_function(
+                    "() => { const video = document.querySelector('#viptv-video-layer video');"
+                    " return Boolean(video && video.paused); }", timeout=15000)
+                page.wait_for_function("() => window.__viptvMediaSession.playbackState === 'paused'", timeout=15000)
+                paused_at = page.evaluate(
+                    "() => { const video = document.querySelector('#viptv-video-layer video');"
+                    " const position = window.__viptvMediaSession.position;"
+                    " return { video: video.currentTime, position: position && position.position }; }")
+                check(paused_at["position"] is not None and abs(paused_at["position"] - paused_at["video"]) < 1
+                      and paused_at["position"] >= 1.9, f"pausing keeps the current position state ({paused_at})")
+                page.evaluate("window.__viptvFireMediaAction('play', {})")
+                page.wait_for_function(
+                    "() => { const video = document.querySelector('#viptv-video-layer video');"
+                    " return Boolean(video && !video.paused); }", timeout=15000)
                 page.wait_for_function(
                     "() => { const state = window.__viptvMediaSession; return state.metadata === null"
                     " && state.playbackState === 'none' && state.installed.length === 0; }", timeout=20000)
