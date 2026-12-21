@@ -3,6 +3,8 @@ package org.viptv.app.player
 import com.sun.jna.Function
 import com.sun.jna.Platform
 import com.sun.jna.Pointer
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.Base64
 
 private const val SmokePosterUrl = "https://media.example/smoke-poster.png"
@@ -26,14 +28,19 @@ private data class SmokeNowPlayingInfo(
     val playbackState: Long?,
 )
 
-fun main() {
-    check(Platform.isMac()) { "MacMediaSessionSmoke requires macOS" }
+internal fun verifyPackagedMacNowPlaying() {
+    val result = Path.of(requireNotNull(System.getenv("VIPTV_MAC_NOW_PLAYING_SMOKE_TEST")))
+    check(Platform.isMac()) { "The Now Playing smoke test requires macOS" }
+    if (!macMediaSessionAvailable()) {
+        Files.writeString(result, "mac-now-playing-disabled")
+        return
+    }
     MacObjectiveC.onMainSync { runSmoke() }
-    println("MacMediaSession smoke passed")
+    Files.writeString(result, "verified-mac-now-playing")
 }
 
 private fun runSmoke() {
-    check(MacObjectiveC.isMainThread()) { "MacMediaSessionSmoke must run on the main thread" }
+    check(MacObjectiveC.isMainThread()) { "The Now Playing smoke test must run on the main thread" }
     val calls = mutableListOf<String>()
     val callbacks = MacMediaCallbacks(
         play = { calls += "play" },

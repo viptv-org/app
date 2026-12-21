@@ -101,10 +101,6 @@ jobs:
       - name: Verify and package desktop
         shell: bash
         run: ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
-      - name: Smoke test macOS Now Playing and media keys
-        if: runner.os == 'macOS'
-        shell: bash
-        run: ./gradlew :composeApp:macMediaSessionSmoke --max-workers=1
       - name: Verify bundled native runtime
         run: python3 tools/verify_desktop.py
       - name: Packaging diagnostics

@@ -58,7 +58,7 @@ internal actual fun PlayerMediaSession(
     }
 }
 
-private fun macMediaSessionAvailable(): Boolean =
+internal fun macMediaSessionAvailable(): Boolean =
     Platform.isMac() && !runCatching { GraphicsEnvironment.isHeadless() }.getOrDefault(true) && macNowPlayingEnabled()
 
 internal fun macNowPlayingEnabled(
