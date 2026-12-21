@@ -117,24 +117,22 @@ class PlaybackKeepAwakeTest {
         assertEquals(listOf("release", "acquire", "acquire", "release"), backend.calls)
     }
 
-    @Test fun followsPauseEndErrorAndBuffering() {
+    @Test fun followsPauseEndErrorAndLeavingThroughTheScreenMapping() {
         val backend = RecordingBackend()
         val keepAwake = PlaybackKeepAwake(backend)
         val player = Any()
-        fun update(paused: Boolean, status: String) {
-            if (playbackKeepsDisplayAwake(paused, status)) keepAwake.hold(player) else keepAwake.release(player)
+        fun update(hasSurface: Boolean = true, paused: Boolean = false, ended: Boolean = false, stopped: Boolean = false) {
+            if (playbackKeepsScreenAwake(hasSurface, paused, ended, stopped)) keepAwake.hold(player) else keepAwake.release(player)
         }
 
-        update(false, "Opening")
-        update(false, "Playing")
-        update(false, "Paused")
-        update(false, "Playing")
-        update(false, "Buffering")
-        update(true, "Playing")
-        update(false, "Playing")
-        update(false, "Ended")
-        update(false, "Playing")
-        update(false, "Failed")
+        update()
+        update(paused = true)
+        update()
+        update(ended = true)
+        update()
+        update(stopped = true)
+        update()
+        update(hasSurface = false)
 
         assertEquals(
             listOf("acquire", "release", "acquire", "release", "acquire", "release", "acquire", "release"),
@@ -142,13 +140,11 @@ class PlaybackKeepAwakeTest {
         )
     }
 
-    @Test fun playingStatusDecisionCoversEveryExitPath() {
-        assertFalse(playbackKeepsDisplayAwake(false, "Opening"))
-        assertTrue(playbackKeepsDisplayAwake(false, "Playing"))
-        assertTrue(playbackKeepsDisplayAwake(false, "Buffering"))
-        assertFalse(playbackKeepsDisplayAwake(true, "Playing"))
-        assertFalse(playbackKeepsDisplayAwake(false, "Paused"))
-        assertFalse(playbackKeepsDisplayAwake(false, "Ended"))
-        assertFalse(playbackKeepsDisplayAwake(false, "Failed"))
+    @Test fun screenStateDecisionCoversEveryExitPath() {
+        assertFalse(playbackKeepsScreenAwake(false, false, false, false))
+        assertTrue(playbackKeepsScreenAwake(true, false, false, false))
+        assertFalse(playbackKeepsScreenAwake(true, true, false, false))
+        assertFalse(playbackKeepsScreenAwake(true, false, true, false))
+        assertFalse(playbackKeepsScreenAwake(true, false, false, true))
     }
 }
