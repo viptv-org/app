@@ -163,12 +163,25 @@ class PhoneLiveGridUiTest {
             it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.contains(name) } == true
     }
 
+    private fun tile(scene: ImageComposeScene, name: String) = unmergedNodes(scene).first {
+        it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideChannelTileTag &&
+            channelCell(scene, name).boundsInRoot.let { row -> abs(it.boundsInRoot.top - row.top) < 1f }
+    }.boundsInRoot
+
+    private fun stripName(scene: ImageComposeScene, name: String): SemanticsNode {
+        val row = channelCell(scene, name).boundsInRoot
+        val column = tile(scene, name)
+        return unmergedNodes(scene).first { nodeText(it) == name && it.boundsInRoot.left >= column.right &&
+            it.boundsInRoot.top >= row.top - 1f && it.boundsInRoot.bottom <= row.bottom + 1f }
+    }
+
     private fun rowBlocks(scene: ImageComposeScene, name: String): List<SemanticsNode> {
-        val cell = channelCell(scene, name)
+        val row = channelCell(scene, name).boundsInRoot
+        val column = tile(scene, name)
         return nodes(scene).filter {
             it.config.contains(SemanticsActions.OnClick) &&
-                abs(it.boundsInRoot.top - cell.boundsInRoot.top) < 2f &&
-                it.boundsInRoot.left > cell.boundsInRoot.right
+                it.boundsInRoot.top >= row.top - 1f && it.boundsInRoot.bottom <= row.bottom + 1f &&
+                it.boundsInRoot.left > column.right && it.boundsInRoot.width < row.width - 1f
         }.sortedBy { it.boundsInRoot.left }
     }
 
@@ -201,11 +214,13 @@ class PhoneLiveGridUiTest {
             assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Favourite channel") == true },
                 "the star carries Favourite channel")
 
-            val column = channelCell(scene, "MSG Sportsnet 2").boundsInRoot
-            assertTrue(column.width in 120f..160f, "channel column is about 140 wide: $column")
+            val column = tile(scene, "MSG Sportsnet 2")
+            assertTrue(column.width <= 64f, "channel column is at most 64 wide: $column")
             for (name in listOf("CBS News", "MSG Sportsnet 2", "BBC World News", "NESN", "FOX Sports", "Local 5")) {
-                val label = unmergedNodes(scene).firstOrNull { nodeText(it) == name && it.boundsInRoot.right <= column.right + 1f }
-                assertNotNull(label, "$name is written in the channel column")
+                val label = stripName(scene, name).boundsInRoot
+                val blocks = rowBlocks(scene, name)
+                assertTrue(label.left >= tile(scene, name).right && blocks.all { label.bottom <= it.boundsInRoot.top + 1f },
+                    "$name is written in the strip above its programmes: $label")
             }
 
             assertTrue("‹" in allTexts, "programme started before window begins with ‹")
@@ -308,7 +323,7 @@ class PhoneLiveGridUiTest {
             channelCell(scene, "NESN").config[SemanticsActions.OnClick].action!!.invoke()
             assertEquals(listOf("cbs", "nesn"), watched, "a second tap on the selected channel plays it")
 
-            nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("Outside the Fame") && it.boundsInRoot.left > 100f &&
+            nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("Outside the Fame") && it.boundsInRoot.left > tile(scene, "NESN").right &&
                 it.config.contains(SemanticsActions.RequestFocus) }.config[SemanticsActions.OnClick].action!!.invoke()
             assertEquals(listOf("cbs", "nesn", "nesn"), watched, "the selected row's block on now plays")
 
@@ -454,14 +469,7 @@ class PhoneLiveGridUiTest {
                     assertEquals(Palette.text.toArgb(), focusedColor, "focused programme block fills with text.primary (bounds=$focusedBounds, x=$sampleX)")
                 }
             }
-            val msgLogo = nodes(scene).first {
-                it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.contains("MSG Sportsnet 2") } == true
-            }
-            val liveBlock = nodes(scene).first {
-                it.config.contains(SemanticsActions.RequestFocus) &&
-                    abs(it.boundsInRoot.top - msgLogo.boundsInRoot.top) < 2f &&
-                    it.boundsInRoot.left > msgLogo.boundsInRoot.right
-            }
+            val liveBlock = rowBlocks(scene, "MSG Sportsnet 2").single()
             val liveBounds = liveBlock.boundsInRoot
             assertTrue(liveBlock.config[SemanticsActions.RequestFocus].action!!.invoke(), "Live block accepts focus")
             frames(scene, 6)
@@ -530,29 +538,51 @@ class PhoneLiveGridUiTest {
             assertTrue(abs(watch.center.y - channelLine.center.y) < 24f, "the panel is one strip: $watch / $channelLine")
             val header = unmergedNodes(scene).first { nodeText(it) == "Channel" }.boundsInRoot
             assertTrue(header.top < 160f, "the grid keeps most of the height: $header")
-            val cell = channelCell(scene, "CBS News").boundsInRoot
-            assertTrue(cell.width in 160f..200f, "landscape channel column is about 180 wide: $cell")
+            val cell = tile(scene, "CBS News")
+            assertTrue(cell.width <= 64f, "landscape channel column is at most 64 wide: $cell")
         } finally { scene.close() }
     }
 
-    @Test fun aLongFavouriteNameReadsInFullInTheChannelColumn() {
+    @Test fun everyNameReadsInFullAndStaysPinnedOnEveryPhoneSize() {
         val rows = acceptanceChannels.map { if (it.id == "msg") it.copy(qualityLabel = "FHD") else it }
-        for ((width, height) in listOf(390 to 844, 844 to 390)) {
+        for ((width, height) in phoneSizes) for (set in listOf(rows, longNameChannels)) {
+            frame = 0L
             val scene = phoneScene(width, height) {
-                LiveScreen(channels = rows, television = false, start = 0, now = 24, watch = {}, favoriteChanged = {})
+                LiveScreen(channels = set, television = false, start = 0, now = 24, watch = {}, favoriteChanged = {})
             }
             try {
                 scene.renderUntil(what = "the phone grid at ${width}x$height") { texts(scene).contains("Channel") }
-                val cell = channelCell(scene, "MSG Sportsnet 2").boundsInRoot
-                val name = unmergedNodes(scene).single { nodeText(it) == "MSG Sportsnet 2" && it.boundsInRoot.right <= cell.right + 1f }
-                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                assertTrue(name.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
-                val layout = layouts.single()
-                val drawn = (0 until layout.lineCount).maxOf(layout::getLineRight)
-                assertTrue(drawn <= name.boundsInRoot.width + 0.5f, "MSG Sportsnet 2 needs $drawn of ${name.boundsInRoot.width} at ${width}x$height")
-                assertTrue((0 until layout.lineCount).none(layout::isLineEllipsized), "MSG Sportsnet 2 is ellipsized at ${width}x$height")
-                val badge = unmergedNodes(scene).first { nodeText(it) == "FHD" && it.boundsInRoot.right <= cell.right + 1f }.boundsInRoot
-                assertTrue(badge.top >= name.boundsInRoot.bottom - 1f, "the badge line sits under the name at ${width}x$height")
+                val viewport = nodes(scene).single { it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideTimelineTag }.boundsInRoot
+                fun shown() = set.filter { channel ->
+                    nodes(scene).any { node -> node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.endsWith(channel.name) } == true &&
+                        node.boundsInRoot.height >= node.size.height - 0.5f }
+                }
+                fun check(stage: String): Map<String, Float> = shown().associate { channel ->
+                    val name = stripName(scene, channel.name)
+                    val bounds = name.boundsInRoot
+                    val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    assertTrue(name.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+                    val layout = layouts.single()
+                    assertEquals(channel.name.length, layout.getLineEnd(layout.lineCount - 1, visibleEnd = true),
+                        "${channel.name} reads in full at ${width}x$height $stage")
+                    assertTrue(bounds.left >= viewport.left - 1f && bounds.right <= viewport.right + 1f,
+                        "${channel.name} stays inside the viewport at ${width}x$height $stage: $bounds / $viewport")
+                    assertTrue(tile(scene, channel.name).width <= 64f, "the column is at most 64 wide at ${width}x$height")
+                    channel.name to bounds.left
+                }
+                assertTrue(shown().size >= 3, "rows are on screen at ${width}x$height")
+                val before = check("at rest")
+                nodes(scene).single { it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideTimelineTag }
+                    .config[SemanticsActions.ScrollBy].action!!.invoke(120 * 6.5f, 0f)
+                frames(scene, 20)
+                val after = check("after a 2h scroll")
+                for ((name, left) in after) before[name]?.let { assertEquals(it, left, 0.5f, "$name stays pinned at ${width}x$height") }
+                if (set === rows) {
+                    val msg = stripName(scene, "MSG Sportsnet 2").boundsInRoot
+                    val badge = unmergedNodes(scene).first { nodeText(it) == "FHD" }.boundsInRoot
+                    assertTrue(badge.top >= msg.top - 1f && (badge.left >= msg.right || badge.top >= msg.bottom - 1f),
+                        "FHD follows the name in the strip at ${width}x$height: $badge / $msg")
+                }
             } finally { scene.close() }
         }
     }
@@ -567,51 +597,50 @@ class PhoneLiveGridUiTest {
         } finally { scene.close() }
     }
 
+    private val longNameChannels = listOf(
+        channel("espn-dep", "4410", "ESPN Deportes Plus Alternate Feed", "Sports",
+            LiveProgram("futbol", "Fútbol Picante", -20, 40), groupId = "long", favorite = true),
+        channel("nbc-celtics", "4421", "NBC Sports Boston Celtics Overflow 4K", "Sports",
+            LiveProgram("celtics", "Celtics Pregame Live", 0, 30, flag = "LIVE"), groupId = "long").copy(qualityLabel = "4K"),
+        channel("bein", "4433", "beIN SPORTS XTRA en Español Event Channel 12", "Sports", groupId = "long"),
+        channel("sky-main", "4440", "Sky Sports Main Event Ultra HD Backup", "Sports",
+            LiveProgram("mnf", "Monday Night Football", -10, 110), groupId = "long").copy(qualityLabel = "HD"),
+    )
+
+    private val phoneSizes = listOf(390 to 844, 360 to 800, 844 to 390)
+
     @Test fun capturePhoneRendersWhenRequested() {
         val dir = System.getenv("VIPTV_PHONE_LIVE_CAPTURE_DIR")?.let(::File) ?: return
         dir.mkdirs()
-        val unguided = acceptanceChannels.map { it.copy(programs = emptyList()) }
-        val cases = listOf(
-            Triple("phone-390x844-with-guide", 390 to 844, acceptanceChannels),
-            Triple("phone-390x844-without-guide", 390 to 844, unguided),
-            Triple("phone-844x390-with-guide", 844 to 390, acceptanceChannels),
-            Triple("phone-844x390-without-guide", 844 to 390, unguided),
+        val rows = acceptanceChannels.map { if (it.id == "msg") it.copy(qualityLabel = "FHD") else it } + longNameChannels
+        val labels = mapOf("sports" to "Sports", "news" to "News", "long" to "Long names")
+        class State(val name: String, val channels: List<LiveChannel>, val search: String = "", val group: String? = null,
+            val playing: LiveChannel? = null, val scroll: Float = 0f)
+        val states = listOf(
+            State("rest", rows),
+            State("scroll-2h", rows, scroll = 120 * 6.5f),
+            State("playing", rows, playing = rows.first { it.id == "nesn" }),
+            State("search-sport", rows, search = "sport"),
+            State("long-names", longNameChannels, group = "long"),
         )
-        for ((name, size, rows) in cases) {
+        for (state in states) for ((width, height) in phoneSizes) {
             frame = 0L
-            val scene = phoneScene(width = size.first, height = size.second) {
+            val scene = phoneScene(width, height) {
                 LiveScreen(
-                    channels = rows,
-                    television = false,
-                    start = 0,
-                    now = 24,
-                    watch = {},
-                    groupLabels = mapOf("sports" to "Sports", "news" to "News", "movies" to "Movies"),
-                    groupChanged = {},
-                    favoritesFilter = {},
-                    sources = mapOf("xtream:1" to "Main IPTV", "m3u:2" to "Backup"),
-                    selectedSource = null,
-                    sourceChanged = {},
-                    searchChanged = {},
-                    playing = rows.firstOrNull(),
-                    favoriteChanged = {},
-                    organize = {},
+                    channels = state.channels, television = false, start = 0, now = 24, watch = {},
+                    groupLabels = labels, groupChanged = {}, group = state.group, favoritesFilter = {},
+                    search = state.search, searchChanged = {}, playing = state.playing, favoriteChanged = {}, organize = {},
                 )
             }
             try {
-                scene.waitFor(what = name) { texts(scene).contains("Channel") }
-                frames(scene, 10)
-                scene.render(frame++ * 16_666_667L).use { image ->
-                    image.encodeToData()!!.use { File(dir, "$name.png").writeBytes(it.bytes) }
+                scene.waitFor(what = "${state.name} ${width}x$height") { texts(scene).contains("Channel") }
+                if (state.scroll > 0f) {
+                    nodes(scene).single { it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideTimelineTag }
+                        .config[SemanticsActions.ScrollBy].action!!.invoke(state.scroll, 0f)
                 }
-                if (name == "phone-390x844-with-guide") {
-                    val timeline = nodes(scene).single { it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideTimelineTag }
-                    timeline.config[SemanticsActions.ScrollBy].action!!.invoke(300f, 0f)
-                    scene.waitFor(what = "Jump to now render") { texts(scene).contains("Jump to now") }
-                    frames(scene, 20)
-                    scene.render(frame++ * 16_666_667L).use { image ->
-                        image.encodeToData()!!.use { File(dir, "phone-390x844-jump-to-now.png").writeBytes(it.bytes) }
-                    }
+                frames(scene, 20)
+                scene.render(frame++ * 16_666_667L).use { image ->
+                    image.encodeToData()!!.use { File(dir, "${state.name}-${width}x$height.png").writeBytes(it.bytes) }
                 }
             } finally { scene.close() }
         }
