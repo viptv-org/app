@@ -248,7 +248,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
     inputs.file(javaHome.map { file("$it/release") }).withPathSensitivity(PathSensitivity.NONE)
 }
 
-// The same git-derived version as androidApp (docs/APP_UPDATES.md); the desktop updater reads it from the launcher's options.
+// The desktop updater and tools/publish_desktop_update.py read the version from these launcher options.
 fun desktopGitOutput(vararg args: String): String? = try {
     providers.exec { commandLine("git", *args); workingDir = rootDir; isIgnoreExitValue = true }
         .standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }

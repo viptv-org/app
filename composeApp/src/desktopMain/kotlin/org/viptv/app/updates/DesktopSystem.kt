@@ -53,7 +53,6 @@ internal class JvmDesktopSystem(private val log: File) : DesktopSystem {
                             inputProgress(sent)
                         }
                     } catch (_: IOException) {
-                        // The command stopped reading; its exit code says why.
                     }
                 }
             }
