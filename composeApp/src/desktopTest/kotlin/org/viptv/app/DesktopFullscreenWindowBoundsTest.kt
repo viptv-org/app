@@ -26,7 +26,10 @@ import org.jetbrains.skiko.SkikoRenderDelegate
 import org.junit.Assume.assumeTrue
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.theme.Palette
+import java.awt.Component
 import java.awt.GraphicsEnvironment
+import java.awt.KeyboardFocusManager
+import java.awt.event.InputEvent
 import java.awt.Rectangle
 import java.awt.Robot
 import java.awt.event.KeyEvent
@@ -119,9 +122,11 @@ class DesktopFullscreenWindowBoundsTest {
                         if (mac) {
                             window.toFront(); window.requestFocus()
                             withTimeoutOrNull(5_000) { while (!window.isFocused) delay(50) }
-                            withContext(Dispatchers.IO) { pressControlCommandF() }
+                            val target = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
+                                ?: window.mostRecentFocusOwner ?: layer.canvas
+                            pressControlCommandF(target)
                             settle("6-fullscreen-shortcut") { fills(window.graphicsConfiguration.bounds) }
-                            withContext(Dispatchers.IO) { pressControlCommandF() }
+                            pressControlCommandF(target)
                             settle("7-floating-shortcut") { window.bounds == floating }
                         }
                         state.size = DpSize(900.dp, 560.dp)
@@ -160,15 +165,12 @@ class DesktopFullscreenWindowBoundsTest {
             "$message\nexpected $expected, was $actual")
     }
 
-    private fun pressControlCommandF() {
-        val robot = Robot()
-        robot.autoDelay = 40
-        robot.keyPress(KeyEvent.VK_CONTROL)
-        robot.keyPress(KeyEvent.VK_META)
-        robot.keyPress(KeyEvent.VK_F)
-        robot.keyRelease(KeyEvent.VK_F)
-        robot.keyRelease(KeyEvent.VK_META)
-        robot.keyRelease(KeyEvent.VK_CONTROL)
+    // Hosted macOS runners deny Robot keystrokes without an Accessibility grant, so the shortcut enters through AWT dispatch.
+    private fun pressControlCommandF(target: Component) {
+        val modifiers = InputEvent.CTRL_DOWN_MASK or InputEvent.META_DOWN_MASK
+        for (id in listOf(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED)) {
+            target.dispatchEvent(KeyEvent(target, id, System.currentTimeMillis(), modifiers, KeyEvent.VK_F, 'f'))
+        }
     }
 
     private fun capture(dir: File, step: String, screen: Rectangle, mac: Boolean) {
