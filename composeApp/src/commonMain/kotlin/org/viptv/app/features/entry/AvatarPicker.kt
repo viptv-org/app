@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -196,27 +197,34 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
             }) { _, amount -> travel += amount }
         }, contentAlignment = Alignment.Center) {
         val rows = (layout.pageSize + layout.columns - 1) / layout.columns
+        val captioned = world.names.any { it != null }
+        val captionGap = metrics.gap / 4
+        val captionHeight = if (captioned) with(density) { (metrics.body * CAPTION_SCALE * 1.3f).toDp() } + captionGap else 0.dp
         val size = minOf(metrics.tile, (maxWidth - metrics.gap * (layout.columns - 1)) / layout.columns,
-            (maxHeight - metrics.gap * (rows - 1)) / rows).coerceAtLeast(24.dp)
+            (maxHeight - metrics.gap * (rows - 1)) / rows - captionHeight).coerceAtLeast(24.dp)
         Column(verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
             choices.chunked(layout.columns).forEachIndexed { rowIndex, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
                     row.forEachIndexed { columnIndex, choice ->
                         val index = rowIndex * layout.columns + columnIndex
                         val avatar = AvatarPick(world.style, choice)
-                        AvatarTile(catalog.avatarUri(world.style, choice), world.label(choice), avatar == marked, enabled, size, metrics,
-                            Modifier.focusRequester(tiles[index]).focusProperties { canFocus = index == tile }
-                                .onFocusChanged { if (it.isFocused) { active = index; focusedTile = index } else if (focusedTile == index) focusedTile = null }.then(escapeKeys)
-                                .onPreviewKeyEvent { event ->
-                                    event.type == KeyEventType.KeyDown && gridKey(event, index, choices.size, layout.columns, paging.pages > 1,
-                                        move = { active = it; requestFocusTarget(AvatarFocus.Grid) },
-                                        turn = { forward -> turn(forward, index / layout.columns); requestFocusTarget(AvatarFocus.Grid) },
-                                        up = { requestFocusTarget(AvatarFocus.Chips) },
-                                        down = {
-                                            if (paging.pages > 1) { pagerNext = true; requestFocusTarget(AvatarFocus.Pager) }
-                                            else downOut?.invoke()
-                                        })
-                                }) { pick(avatar) }
+                        Column(Modifier.width(size)) {
+                            AvatarTile(catalog.avatarUri(world.style, choice), world.label(choice), avatar == marked, enabled, size, metrics,
+                                Modifier.focusRequester(tiles[index]).focusProperties { canFocus = index == tile }
+                                    .onFocusChanged { if (it.isFocused) { active = index; focusedTile = index } else if (focusedTile == index) focusedTile = null }.then(escapeKeys)
+                                    .onPreviewKeyEvent { event ->
+                                        event.type == KeyEventType.KeyDown && gridKey(event, index, choices.size, layout.columns, paging.pages > 1,
+                                            move = { active = it; requestFocusTarget(AvatarFocus.Grid) },
+                                            turn = { forward -> turn(forward, index / layout.columns); requestFocusTarget(AvatarFocus.Grid) },
+                                            up = { requestFocusTarget(AvatarFocus.Chips) },
+                                            down = {
+                                                if (paging.pages > 1) { pagerNext = true; requestFocusTarget(AvatarFocus.Pager) }
+                                                else downOut?.invoke()
+                                            })
+                                    }) { pick(avatar) }
+                            if (captioned) AvatarCaption(world.characterName(choice).orEmpty(), enabled, metrics,
+                                Modifier.padding(top = captionGap).height(captionHeight - captionGap))
+                        }
                     }
                 }
             }
@@ -255,6 +263,15 @@ private fun gridKey(event: KeyEvent, index: Int, count: Int, columns: Int, pages
     }
     return true
 }
+
+@Composable
+private fun AvatarCaption(name: String, enabled: Boolean, metrics: AvatarPickerMetrics, modifier: Modifier) {
+    Text(name, modifier.fillMaxWidth().semantics { hideFromAccessibility() }, color = if (enabled) Palette.secondary else Palette.tertiary,
+        fontSize = metrics.body * CAPTION_SCALE, lineHeight = metrics.body * CAPTION_SCALE * 1.3f, textAlign = TextAlign.Center, maxLines = 1,
+        overflow = TextOverflow.Ellipsis)
+}
+
+private const val CAPTION_SCALE = .85f
 
 @Composable
 private fun WorldChips(worlds: List<AvatarWorld>, selected: Int, wraps: Boolean, metrics: AvatarPickerMetrics, list: LazyListState,
