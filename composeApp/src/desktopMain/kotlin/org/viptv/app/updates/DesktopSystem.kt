@@ -24,12 +24,20 @@ internal interface DesktopUpdateHost {
     fun exit()
 }
 
+// A jpackage launcher that inherits _JPACKAGE_LAUNCHER ignores its own .cfg and starts a bare java.
+internal fun childEnvironment(environment: MutableMap<String, String>, extra: Map<String, String> = emptyMap()) {
+    environment.keys.removeAll { it.startsWith("_JPACKAGE") }
+    environment.putAll(extra)
+}
+
 internal class JvmDesktopSystem(private val log: File) : DesktopSystem {
     override val pid: Long get() = ProcessHandle.current().pid()
 
     override suspend fun run(command: List<String>, input: File?, inputProgress: (Long) -> Unit): Int = withContext(Dispatchers.IO) {
         log.parentFile?.mkdirs()
-        val process = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start()
+        val builder = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log))
+        childEnvironment(builder.environment())
+        val process = builder.start()
         try {
             process.outputStream.use { stdin ->
                 if (input != null) input.inputStream().use { source ->
@@ -59,7 +67,7 @@ internal class JvmDesktopSystem(private val log: File) : DesktopSystem {
         log.parentFile?.mkdirs()
         val builder = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log))
             .redirectInput(ProcessBuilder.Redirect.from(File(if (desktopOs() == DesktopOs.Windows) "NUL" else "/dev/null")))
-        builder.environment().putAll(environment)
+        childEnvironment(builder.environment(), environment)
         val process = builder.start()
         return object : DesktopProcess {
             override val alive get() = process.isAlive

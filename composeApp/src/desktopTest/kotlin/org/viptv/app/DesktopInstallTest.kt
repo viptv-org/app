@@ -85,6 +85,12 @@ class DesktopInstallTest {
         assertEquals(setOf("1300", "1301"), install.versions.toFile().list()!!.toSet())
     }
 
+    @Test fun startedLaunchersDoNotInheritTheRunningLaunchersJpackageState() {
+        val environment = mutableMapOf("_JPACKAGE_LAUNCHER" to "-Xmx1g", "_JPACKAGE_OTHER" to "x", "HOME" to "/home/v")
+        childEnvironment(environment, mapOf(ROLLED_BACK_ENV to "1301:1.3"))
+        assertEquals(mapOf("HOME" to "/home/v", ROLLED_BACK_ENV to "1301:1.3"), environment)
+    }
+
     @Test fun architecturesUseTheFeedNames() {
         assertEquals("x64", desktopArch("amd64"))
         assertEquals("x64", desktopArch("x86_64"))

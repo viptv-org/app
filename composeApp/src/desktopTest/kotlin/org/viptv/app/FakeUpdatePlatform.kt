@@ -30,6 +30,7 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     var installProgress: Long? = 50L
     var installFailure: Exception? = null
     override var relaunchesAfterUpdate = true
+    override var installCopy: UpdateInstallCopy = AndroidInstallCopy
     var reopenScreen = false
     var reopenScreenOpens = true
     var reopenOpened = 0

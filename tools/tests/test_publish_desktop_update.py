@@ -72,6 +72,15 @@ class PublishDesktopUpdateTest(unittest.TestCase):
         subprocess.run([sys.executable, str(TOOL), str(image), str(self.feed), '--base-url', 'http://127.0.0.1:8765/u'],
                        capture_output=True, text=True, check=True)
 
+    def test_the_deb_version_rises_with_the_build_so_apt_upgrades(self):
+        sys.path.insert(0, str(TOOL.parent))
+        try:
+            from package_linux import package_version
+        finally:
+            sys.path.remove(str(TOOL.parent))
+        self.assertEqual(package_version(app_image(self.root / 'a', 4219)), '0.1.3219')
+        self.assertEqual(package_version(app_image(self.root / 'b', 4220)), '0.1.3220')
+
 
 if __name__ == '__main__':
     unittest.main()
