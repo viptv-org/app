@@ -17,8 +17,8 @@ import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
 
 class WebDeepLinkTest {
-    private class Store(profile: Boolean) : RemoteSessionStore {
-        val profileId = if (profile) ""","profile_id":"p1"""" else ""
+    private class Store(var profile: Boolean) : RemoteSessionStore {
+        val profileId get() = if (profile) ""","profile_id":"p1"""" else ""
         override suspend fun read() = SavedRemoteSession("https://fixture.example", "r1")
         override suspend fun savedConnection() = SavedConnection.Remote(SavedRemoteSession("https://fixture.example", "r1"))
         override suspend fun save(session: SavedRemoteSession) = Unit
@@ -31,6 +31,7 @@ class WebDeepLinkTest {
     private fun client(store: Store, requests: EngineRequests<String>) = HttpClient(MockEngine { request ->
         val path = request.url.encodedPath
         requests += path
+        if (path == "/api/auth/profile") store.profile = true
         val (body, status) = when {
             path == "/api/auth/device/refresh" -> """{"access_token":"a2","refresh_token":"r2"}""" to HttpStatusCode.OK
             path == "/api/bootstrap" -> """{"identity":{"profiles":[{"id":"p1","name":"Member"},{"id":"p2","name":"Other"}]${store.profileId}},"home":null}""" to HttpStatusCode.OK
