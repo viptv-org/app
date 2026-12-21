@@ -80,6 +80,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     slateProvider: String? = null, configureSource: (() -> Unit)? = null,
     preferences: ProfilePreferences? = null, updatePreferences: (ProfilePreferences) -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null,
     failure: PlaybackFailure? = null, failedSource: String? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null,
     desktopShortcuts: Boolean = false, liveSurf: org.viptv.app.features.live.LiveSurf? = null,
@@ -130,7 +131,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var locked by remember(playbackKey) { mutableStateOf(false) }
     var sync by remember(playbackKey) { mutableStateOf<SyncKind?>(null) }
     val pointerHover = LocalPointerHover.current && !phone
-    val pictureInPicture by PictureInPictureWindow.active.collectAsState()
+    val pictureInPictureWindow by PictureInPictureWindow.active.collectAsState()
     var visible by remember(if (phone) playbackKey else Unit) { mutableStateOf(true) }
     var interaction by remember { mutableStateOf(0) }
     val previousChannel = if (isLive && liveSurf != null) ({ liveSurf.step(-1); interaction++; visible = true }) else null
@@ -583,7 +584,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 if (input === rendering) { applyFact(fact); observe(fact) }
             }, commands)
         }
-        if (!pictureInPicture) {
+        if (!pictureInPictureWindow) {
             PlayerOverlayHost(Modifier.fillMaxSize()
                 .onGloballyPositioned { pointerTracker.rootOrigin = it.positionInRoot() }
                 .then(if (desktopShortcuts) Modifier.focusRequester(playerFocus).onFocusChanged { playerHasFocus = it.hasFocus }.focusable() else Modifier)
@@ -782,6 +783,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                 fill = fill, toggleFill = toggleFill,
                                 fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
+                                pictureInPicture = pictureInPicture, togglePictureInPicture = togglePictureInPicture,
                                 menuOpenChanged = { menuOpen = it },
                                 toggleMute = ::toggleMute,
                                 live = isLive,
