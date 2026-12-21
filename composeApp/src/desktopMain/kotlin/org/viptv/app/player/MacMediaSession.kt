@@ -1,0 +1,320 @@
+package org.viptv.app.player
+
+import com.sun.jna.Callback
+import com.sun.jna.CallbackReference
+import com.sun.jna.CallbackThreadInitializer
+import com.sun.jna.Function
+import com.sun.jna.Library
+import com.sun.jna.Memory
+import com.sun.jna.Native
+import com.sun.jna.NativeLibrary
+import com.sun.jna.Pointer
+import com.sun.jna.Structure
+import kotlin.math.roundToLong
+
+@Structure.FieldOrder("width", "height")
+open class MediaPlayerSize : Structure() {
+    @JvmField var width: Double = 0.0
+    @JvmField var height: Double = 0.0
+    class ByValue : MediaPlayerSize(), Structure.ByValue
+}
+
+private object MacObjectiveC {
+    private const val FoundationPath = "/System/Library/Frameworks/Foundation.framework/Foundation"
+    private const val AppKitPath = "/System/Library/Frameworks/AppKit.framework/AppKit"
+    private const val MediaPlayerPath = "/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer"
+
+    private interface Runtime : Library {
+        fun objc_getClass(name: String): Pointer?
+        fun sel_registerName(name: String): Pointer
+        fun objc_autoreleasePoolPush(): Pointer
+        fun objc_autoreleasePoolPop(pool: Pointer)
+    }
+
+    private val runtime: Runtime by lazy { Native.load("objc", Runtime::class.java) }
+    private val send: Function by lazy { NativeLibrary.getInstance("objc").getFunction("objc_msgSend") }
+    private val mediaPlayer: NativeLibrary by lazy { NativeLibrary.getInstance(MediaPlayerPath) }
+    private val loadedFrameworks: Unit by lazy {
+        NativeLibrary.getInstance(FoundationPath)
+        NativeLibrary.getInstance(AppKitPath)
+        mediaPlayer
+        Unit
+    }
+
+    fun loadFrameworks() { loadedFrameworks }
+
+    fun classNamed(name: String): Pointer =
+        checkNotNull(runtime.objc_getClass(name)) { "Objective-C class $name is unavailable" }
+
+    fun selector(name: String): Pointer = runtime.sel_registerName(name)
+
+    fun <T> autorelease(block: () -> T): T {
+        val pool = runtime.objc_autoreleasePoolPush()
+        try {
+            return block()
+        } finally {
+            runtime.objc_autoreleasePoolPop(pool)
+        }
+    }
+
+    fun message(receiver: Pointer?, name: String, vararg args: Any?): Pointer? =
+        receiver?.let { send.invoke(Pointer::class.java, arrayOf(it, selector(name), *args)) as Pointer? }
+
+    fun messageVoid(receiver: Pointer?, name: String, vararg args: Any?) {
+        receiver ?: return
+        send.invoke(Void::class.java, arrayOf(receiver, selector(name), *args))
+    }
+
+    fun messageDouble(receiver: Pointer?, name: String): Double? =
+        receiver?.let { send.invoke(Double::class.java, arrayOf(it, selector(name))) as? Double }
+
+    fun string(value: String): Pointer? {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        val buffer = Memory(bytes.size + 1L)
+        try {
+            buffer.write(0, bytes, 0, bytes.size)
+            buffer.setByte(bytes.size.toLong(), 0)
+            return message(classNamed("NSString"), "stringWithUTF8String:", buffer)
+        } finally {
+            buffer.close()
+        }
+    }
+
+    fun number(value: Double): Pointer? = message(classNamed("NSNumber"), "numberWithDouble:", value)
+
+    fun number(value: Long): Pointer? = message(classNamed("NSNumber"), "numberWithLongLong:", value)
+
+    fun data(bytes: ByteArray): Pointer? {
+        val memory = Memory(bytes.size.toLong().coerceAtLeast(1L))
+        try {
+            if (bytes.isNotEmpty()) memory.write(0, bytes, 0, bytes.size)
+            return message(classNamed("NSData"), "dataWithBytes:length:", memory, bytes.size.toLong())
+        } finally {
+            memory.close()
+        }
+    }
+
+    fun constant(name: String): Pointer? =
+        runCatching { mediaPlayer.getGlobalVariableAddress(name).getPointer(0) }.getOrNull()
+
+    fun release(value: Pointer?) { messageVoid(value, "release") }
+}
+
+private fun interface RemoteCommandBlock : Callback {
+    fun invoke(block: Pointer, event: Pointer): Long
+}
+
+private fun interface ArtworkBlock : Callback {
+    fun invoke(block: Pointer, size: MediaPlayerSize.ByValue): Pointer?
+}
+
+internal class MacMediaSession {
+    private val commandPointers = mutableMapOf<DesktopMediaCommand, Pointer>()
+    private val commandTargets = mutableMapOf<DesktopMediaCommand, Pointer>()
+    private var callbacks: MacMediaCallbacks? = null
+    private var lastState: MediaSessionState? = null
+    private var artworkUrl: String? = null
+    private var artworkImage: Pointer? = null
+    private var artworkItem: Pointer? = null
+    private var released = false
+
+    @Synchronized fun update(state: MediaSessionState?, callbacks: MacMediaCallbacks) {
+        if (released) return
+        this.callbacks = callbacks
+        lastState = state
+        if (state == null) {
+            runCatching { clearNowPlaying() }.onFailure(::reportFailure)
+            return
+        }
+        runCatching {
+            current = this
+            if (commandPointers.isEmpty()) registerCommands()
+            applyEnabledCommands(state.actions)
+            publish(state)
+        }.onFailure(::reportFailure)
+    }
+
+    @Synchronized fun setArtwork(artwork: MediaSessionArtwork?, bytes: ByteArray?) {
+        if (released) return
+        runCatching {
+            val (width, height) = mediaArtworkBounds(artwork?.sizes)
+            replaceArtwork(artwork?.url, bytes, width, height)
+            lastState?.takeIf { it.metadata.artwork.firstOrNull()?.url == artwork?.url }?.let(::publish)
+        }.onFailure(::reportFailure)
+    }
+
+    @Synchronized fun release() {
+        if (released) return
+        released = true
+        if (current === this) current = null
+        runCatching {
+            clearNowPlaying()
+            for ((command, pointer) in commandPointers) {
+                val target = commandTargets[command] ?: continue
+                MacObjectiveC.messageVoid(pointer, "removeTarget:", target)
+                MacObjectiveC.release(target)
+            }
+            commandPointers.clear()
+            commandTargets.clear()
+            replaceArtwork(null, null, 0.0, 0.0)
+        }.onFailure(::reportFailure)
+    }
+
+    @Synchronized private fun handleRemoteCommand(event: Pointer): Long {
+        if (released) return StatusNoActionableNowPlayingItem
+        val state = lastState ?: return StatusNoActionableNowPlayingItem
+        val commandPointer = MacObjectiveC.message(event, "command") ?: return StatusCommandFailed
+        val command = commandPointers.entries.firstOrNull { it.value == commandPointer }?.key ?: return StatusCommandFailed
+        val eventPosition = if (command == DesktopMediaCommand.ChangePosition) {
+            MacObjectiveC.messageDouble(event, "positionTime")?.takeIf { it.isFinite() }?.let { (it * 1000.0).roundToLong() }
+        } else null
+        val intent = mediaCommandIntent(
+            command = command,
+            playing = state.playing,
+            positionMillis = state.position?.positionMillis ?: 0L,
+            durationMillis = state.position?.durationMillis,
+            eventPositionMillis = eventPosition,
+            actions = state.actions,
+        ) ?: return StatusCommandFailed
+        val callbacks = callbacks ?: return StatusNoActionableNowPlayingItem
+        when (intent) {
+            DesktopMediaIntent.Play -> callbacks.play()
+            DesktopMediaIntent.Pause -> callbacks.pause()
+            is DesktopMediaIntent.SeekTo -> callbacks.seekTo(intent.positionMillis)
+            DesktopMediaIntent.Next -> callbacks.next()
+            DesktopMediaIntent.Previous -> callbacks.previous()
+        }
+        return StatusSuccess
+    }
+
+    private fun registerCommands() {
+        MacObjectiveC.loadFrameworks()
+        val center = MacObjectiveC.message(MacObjectiveC.classNamed("MPRemoteCommandCenter"), "sharedCommandCenter")
+            ?: error("MPRemoteCommandCenter is unavailable")
+        MacObjectiveC.autorelease {
+            for (command in DesktopMediaCommand.entries) {
+                val pointer = MacObjectiveC.message(center, command.selector) ?: continue
+                MacObjectiveC.messageVoid(pointer, "setEnabled:", false)
+                val target = MacObjectiveC.message(pointer, "addTargetWithHandler:", commandBlock) ?: continue
+                MacObjectiveC.messageVoid(target, "retain")
+                commandPointers[command] = pointer
+                commandTargets[command] = target
+            }
+        }
+    }
+
+    private fun applyEnabledCommands(actions: Set<MediaSessionAction>) {
+        val enabled = enabledMediaCommands(actions)
+        for ((command, pointer) in commandPointers) {
+            MacObjectiveC.messageVoid(pointer, "setEnabled:", command in enabled)
+        }
+    }
+
+    private fun publish(state: MediaSessionState) {
+        val info = desktopNowPlayingInfo(state) ?: run {
+            clearNowPlaying()
+            return
+        }
+        MacObjectiveC.autorelease {
+            val center = MacObjectiveC.message(MacObjectiveC.classNamed("MPNowPlayingInfoCenter"), "defaultCenter")
+                ?: return@autorelease
+            val dictionary = MacObjectiveC.message(MacObjectiveC.classNamed("NSMutableDictionary"), "dictionary")
+                ?: return@autorelease
+            fun put(symbol: String, value: Pointer?) {
+                val key = MacObjectiveC.constant(symbol) ?: return
+                if (value != null) MacObjectiveC.messageVoid(dictionary, "setObject:forKey:", value, key)
+            }
+            put("MPMediaItemPropertyTitle", MacObjectiveC.string(info.title))
+            info.artist?.takeIf { it.isNotBlank() }?.let { put("MPMediaItemPropertyArtist", MacObjectiveC.string(it)) }
+            info.album?.takeIf { it.isNotBlank() }?.let { put("MPMediaItemPropertyAlbumTitle", MacObjectiveC.string(it)) }
+            info.durationSeconds?.let { put("MPMediaItemPropertyPlaybackDuration", MacObjectiveC.number(it)) }
+            put("MPNowPlayingInfoPropertyElapsedPlaybackTime", MacObjectiveC.number(info.elapsedSeconds))
+            put("MPNowPlayingInfoPropertyPlaybackRate", MacObjectiveC.number(info.playbackRate))
+            put("MPNowPlayingInfoPropertyMediaType", MacObjectiveC.number(MediaTypeVideo))
+            put("MPNowPlayingInfoPropertyIsLiveStream", MacObjectiveC.number(if (info.live) 1L else 0L))
+            if (info.artwork != null && info.artwork.url == artworkUrl) artworkItem?.let { put("MPMediaItemPropertyArtwork", it) }
+            MacObjectiveC.messageVoid(center, "setNowPlayingInfo:", dictionary)
+            MacObjectiveC.messageVoid(center, "setPlaybackState:", desktopPlaybackState(state).rawValue)
+        }
+    }
+
+    private fun clearNowPlaying() {
+        MacObjectiveC.autorelease {
+            val center = MacObjectiveC.message(MacObjectiveC.classNamed("MPNowPlayingInfoCenter"), "defaultCenter")
+                ?: return@autorelease
+            MacObjectiveC.messageVoid(center, "setNowPlayingInfo:", null)
+            MacObjectiveC.messageVoid(center, "setPlaybackState:", DesktopPlaybackState.Stopped.rawValue)
+        }
+        for (pointer in commandPointers.values) MacObjectiveC.messageVoid(pointer, "setEnabled:", false)
+    }
+
+    private fun replaceArtwork(url: String?, bytes: ByteArray?, width: Double, height: Double) {
+        val oldItem = artworkItem
+        val oldImage = artworkImage
+        artworkUrl = url
+        artworkItem = null
+        artworkImage = null
+        if (url != null && bytes != null && bytes.isNotEmpty()) {
+            MacObjectiveC.autorelease {
+                val data = MacObjectiveC.data(bytes) ?: return@autorelease
+                val image = MacObjectiveC.message(
+                    MacObjectiveC.message(MacObjectiveC.classNamed("NSImage"), "alloc"), "initWithData:", data)
+                if (image != null) {
+                    val size = MediaPlayerSize.ByValue().apply {
+                        this.width = width
+                        this.height = height
+                    }
+                    val item = MacObjectiveC.message(
+                        MacObjectiveC.message(MacObjectiveC.classNamed("MPMediaItemArtwork"), "alloc"),
+                        "initWithBoundsSize:requestHandler:", size, artworkBlock)
+                    if (item != null) {
+                        artworkImage = image
+                        artworkItem = item
+                    } else {
+                        MacObjectiveC.release(image)
+                    }
+                }
+            }
+        }
+        shownArtwork = artworkImage
+        MacObjectiveC.release(oldItem)
+        MacObjectiveC.release(oldImage)
+    }
+
+    private fun reportFailure(failure: Throwable) {
+        System.err.println("VIPTV_MEDIA_SESSION: ${failure::class.simpleName}")
+    }
+
+    private companion object {
+        const val StatusSuccess = 0L
+        const val StatusNoActionableNowPlayingItem = 110L
+        const val StatusCommandFailed = 200L
+        const val MediaTypeVideo = 2L
+
+        @Volatile private var current: MacMediaSession? = null
+        @Volatile private var shownArtwork: Pointer? = null
+
+        private val commandCallback = RemoteCommandBlock { _, event ->
+            current?.handleRemoteCommand(event) ?: StatusCommandFailed
+        }
+        private val artworkCallback = ArtworkBlock { _, _ -> shownArtwork }
+        private val commandBlock: Pointer by lazy { globalBlock(commandCallback) }
+        private val artworkBlock: Pointer by lazy { globalBlock(artworkCallback) }
+        private val retainedBlocks = mutableListOf<Any>()
+
+        private fun globalBlock(callback: Callback): Pointer {
+            Native.setCallbackThreadInitializer(callback, CallbackThreadInitializer(true, false, "viptv-media-session"))
+            val descriptor = Memory(16)
+            descriptor.setLong(0, 0)
+            descriptor.setLong(8, 32)
+            val literal = Memory(32)
+            literal.setPointer(0, NativeLibrary.getInstance("System").getGlobalVariableAddress("_NSConcreteGlobalBlock"))
+            literal.setInt(8, 1 shl 28)
+            literal.setInt(12, 0)
+            literal.setPointer(16, CallbackReference.getFunctionPointer(callback))
+            literal.setPointer(24, descriptor)
+            retainedBlocks.addAll(listOf(callback, descriptor, literal))
+            return literal
+        }
+    }
+}
