@@ -21,6 +21,7 @@ Exits 0 when every check passes and writes screenshots to --out.
 """
 import argparse
 import json
+import re
 import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler
@@ -160,7 +161,7 @@ def main():
                     with context.expect_page(timeout=10000) as opened:
                         click()
                     tab = opened.value
-                    tab.wait_for_load_state("commit")
+                    tab.wait_for_url(re.compile(rf"^{re.escape(origin)}/title/movie/{re.escape(RELATED)}(\?|$)"), timeout=10000)
                     check(tab.url.startswith(origin + f"/title/movie/{RELATED}"), f"{label} opens the card in a new tab ({tab.url})")
                     tab.close()
                 except Exception as error:
