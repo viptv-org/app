@@ -272,18 +272,17 @@ compose.desktop {
 
 val graalvmHome = providers.gradleProperty("viptv.graalvmHome").orElse(providers.environmentVariable("GRAALVM_HOME"))
 val nativeImageMetadata = layout.projectDirectory.dir("graalvm")
-val desktopUberJar = tasks.named("packageUberJarForCurrentOS")
+val desktopUberJar = files(tasks.matching { it.name == "packageUberJarForCurrentOS" })
 
 val desktopNativeImageAgent by tasks.registering(Exec::class) {
     group = "graalvm"
     description = "Runs the desktop uber jar under GraalVM's tracing agent and merges what it sees into composeApp/graalvm."
     dependsOn(desktopUberJar)
     val home = graalvmHome
-    val jar = desktopUberJar.map { it.outputs.files.singleFile }
     val metadata = nativeImageMetadata.dir("agent").asFile
     doFirst { executable = "${home.get()}/bin/java" }
     argumentProviders.add(CommandLineArgumentProvider {
-        listOf("-agentlib:native-image-agent=config-merge-dir=$metadata", "-jar", jar.get().absolutePath)
+        listOf("-agentlib:native-image-agent=config-merge-dir=$metadata", "-jar", desktopUberJar.singleFile.absolutePath)
     })
 }
 
@@ -295,7 +294,6 @@ val desktopNativeImage by tasks.registering(Exec::class) {
     val output = layout.buildDirectory.dir("native-image")
     outputs.dir(output)
     val home = graalvmHome
-    val jar = desktopUberJar.map { it.outputs.files.singleFile }
     val metadata = listOf("agent", "payload").joinToString(",") { nativeImageMetadata.dir(it).asFile.path }
     val heap = providers.gradleProperty("viptv.nativeImageHeap").orElse("16g")
     doFirst {
@@ -307,7 +305,7 @@ val desktopNativeImage by tasks.registering(Exec::class) {
         listOf("-J-Xmx${heap.get()}", "-march=compatibility",
             "-H:+UnlockExperimentalVMOptions", "-H:ConfigurationFileDirectories=$metadata",
             "-Djava.awt.headless=false", "--enable-native-access=ALL-UNNAMED",
-            "-cp", jar.get().absolutePath, "-o", "viptv", "org.viptv.app.MainKt")
+            "-cp", desktopUberJar.singleFile.absolutePath, "-o", "viptv", "org.viptv.app.MainKt")
     })
     doLast {
         val lib = output.get().dir("lib").asFile.apply { mkdirs() }
