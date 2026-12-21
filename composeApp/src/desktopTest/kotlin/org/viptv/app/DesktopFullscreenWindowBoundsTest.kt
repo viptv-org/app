@@ -22,7 +22,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.skia.Canvas
-import org.jetbrains.skiko.HardwareLayer
 import org.jetbrains.skiko.SkikoRenderDelegate
 import org.junit.Assume.assumeTrue
 import org.viptv.app.guardrails.TestTimeout
@@ -111,11 +110,11 @@ class DesktopFullscreenWindowBoundsTest {
                         settle("2-fullscreen-app") { fills(window.graphicsConfiguration.bounds) }
                         state.placement = WindowPlacement.Floating
                         settle("3-floating-again") { window.bounds == floating }
-                        (layer.canvas as HardwareLayer).fullscreen = true
+                        layer.fullscreen = true
                         settle("4-fullscreen-native") {
                             fills(window.graphicsConfiguration.bounds) && state.placement == WindowPlacement.Fullscreen
                         }
-                        (layer.canvas as HardwareLayer).fullscreen = false
+                        layer.fullscreen = false
                         settle("5-floating-native") { window.bounds == floating && state.placement == WindowPlacement.Floating }
                         if (mac) {
                             window.toFront(); window.requestFocus()
