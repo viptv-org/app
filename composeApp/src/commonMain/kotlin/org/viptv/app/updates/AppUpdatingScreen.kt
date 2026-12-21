@@ -32,18 +32,23 @@ private const val REOPEN_STEP =
     "In the screen that opens, find VIPTV and turn it on, then come back. VIPTV then opens by itself after each update."
 
 @Composable
-fun AppUpdating(updater: AppUpdater, television: Boolean) {
+fun AppUpdating(updater: AppUpdater, television: Boolean, chrome: @Composable () -> Unit = {}) {
     val state by updater.state.collectAsState()
     val status = state.status
     if (!showUpdatingScreen(status)) return
     ViptvTheme(television) {
-        when (status) {
-            is UpdateStatus.Installing -> InstallingScreen(updater, status, television)
-            is UpdateStatus.NeedsPermission -> PermissionScreen(updater, status, television)
-            is UpdateStatus.NeedsReopenPermission -> UpdatingLayout(television, "Let VIPTV reopen after updates", REOPEN_STEP,
-                "The update continues when you come back.", fraction = null, percent = null, showBar = false,
-                action = "Open settings", act = updater::openReopenSettings, secondary = "Skip", dismiss = updater::skipReopen)
-            else -> Unit
+        Column(Modifier.fillMaxSize()) {
+            chrome()
+            Box(Modifier.weight(1f)) {
+                when (status) {
+                    is UpdateStatus.Installing -> InstallingScreen(updater, status, television)
+                    is UpdateStatus.NeedsPermission -> PermissionScreen(updater, status, television)
+                    is UpdateStatus.NeedsReopenPermission -> UpdatingLayout(television, "Let VIPTV reopen after updates", REOPEN_STEP,
+                        "The update continues when you come back.", fraction = null, percent = null, showBar = false,
+                        action = "Open settings", act = updater::openReopenSettings, secondary = "Skip", dismiss = updater::skipReopen)
+                    else -> Unit
+                }
+            }
         }
     }
 }

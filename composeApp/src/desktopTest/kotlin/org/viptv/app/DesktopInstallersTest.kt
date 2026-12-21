@@ -7,10 +7,13 @@ import java.util.Base64
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.exists
 import kotlin.test.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.updates.*
 
@@ -49,6 +52,24 @@ class DesktopInstallersTest {
         files.pending = null
         awaitState(what = "the old build exits") { host.events == listOf("prepare", "exit") }
         assertEquals(1, system.started.size)
+    }
+
+    @Test fun cancellingWhileUnpackingLeavesTheInstalledBuildUntouched() = runBlocking {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val archive = fakeAppArchive(temp, 1301)
+        val feed = desktopFeed(1301, archive, "https://viptv.example/a.tar.gz")
+        val system = RecordingDesktopSystem().apply { runGate = CompletableDeferred() }
+        val results = mutableListOf<InstallResult>()
+        val job = scope.launch { LinuxArchiveInstaller(layout, context(system), 10_000).install(archive, feed, {}) { results += it } }
+        awaitState(what = "unpacking starts") { system.ran.isNotEmpty() }
+        assertTrue(layout.versions.resolve(".1301.part").exists())
+        job.cancelAndJoin()
+        assertEquals(emptyList(), results)
+        assertEquals(1300, currentVersionCode(layout))
+        assertNull(files.pending)
+        assertFalse(layout.versions.resolve(".1301.part").exists(), "The partial unpack is removed")
+        assertFalse(layout.versions.resolve("1301").exists())
+        assertEquals(emptyList(), system.started)
     }
 
     @Test fun aNewBuildThatDiesBeforeStartingRollsBackAndReopensTheOldOne() = runBlocking {

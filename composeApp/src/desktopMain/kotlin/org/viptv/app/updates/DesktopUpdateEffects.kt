@@ -17,6 +17,15 @@ internal class DesktopExitHost(private val controller: ApplicationController, pr
     override fun exit() = exitApplication()
 }
 
+internal enum class WindowClose { Exit, Stay, ExitAfterInstall }
+
+internal fun AppUpdater?.windowClose(): WindowClose = when {
+    this == null -> WindowClose.Exit
+    cancelInstall() -> WindowClose.Stay
+    handingOff -> WindowClose.ExitAfterInstall
+    else -> WindowClose.Exit
+}
+
 @Composable
 internal fun DesktopUpdateEffects(updates: DesktopUpdates, controller: ApplicationController, window: Window) {
     val updater = updates.updater

@@ -9,8 +9,10 @@ import java.util.Base64
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,25 +64,32 @@ internal class LinuxArchiveInstaller(
             staging.toFile().deleteRecursively()
             Files.createDirectories(staging)
         }
-        val code = context.system.run(listOf("tar", "-xzf", "-", "-C", staging.toString(), "--strip-components=1", "--no-same-owner"),
-            input = file, inputProgress = progress)
-        withContext(Dispatchers.IO) {
-            try {
-                if (code != 0) throw IOException("tar exited with $code")
-                if (!isLaunchable(staging) || packagedVersionCode(staging) != feed.versionCode) {
-                    throw UpdateVerificationException("The archive is not VIPTV ${feed.versionName}")
-                }
-                if (feed.versionCode != currentVersionCode(install)) target.toFile().deleteRecursively()
-                Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE)
-            } catch (error: Exception) {
-                staging.toFile().deleteRecursively()
-                throw error
-            }
-            context.markPending(feed)
-            pointCurrentAt(install, feed.versionCode)
+        val code = try {
+            context.system.run(listOf("tar", "-xzf", "-", "-C", staging.toString(), "--strip-components=1", "--no-same-owner"),
+                input = file, inputProgress = progress)
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable + Dispatchers.IO) { staging.toFile().deleteRecursively() }
+            throw cancelled
         }
-        result(InstallResult.Success)
-        context.scope.launch { handOff(feed) }
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO) {
+                try {
+                    if (code != 0) throw IOException("tar exited with $code")
+                    if (!isLaunchable(staging) || packagedVersionCode(staging) != feed.versionCode) {
+                        throw UpdateVerificationException("The archive is not VIPTV ${feed.versionName}")
+                    }
+                    if (feed.versionCode != currentVersionCode(install)) target.toFile().deleteRecursively()
+                    Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE)
+                } catch (error: Exception) {
+                    staging.toFile().deleteRecursively()
+                    throw error
+                }
+                context.markPending(feed)
+                pointCurrentAt(install, feed.versionCode)
+            }
+            result(InstallResult.Success)
+            context.scope.launch { handOff(feed) }
+        }
     }
 
     private suspend fun handOff(feed: UpdateFeed) {
@@ -177,16 +186,18 @@ internal class MacDmgInstaller(private val install: DesktopInstall.MacDmg, priva
                 context.system.run(listOf("hdiutil", "detach", mount.toString(), "-quiet"))
             }
             progress(feed.size)
-            withContext(Dispatchers.IO) { swapBundle(bundle, staged, previous) }
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) { swapBundle(bundle, staged, previous) }
+                context.markPending(feed)
+                result(InstallResult.Success)
+                context.exitThen(context.afterExit("open", "-n", bundle.toString()))
+            }
         } catch (error: Exception) {
-            withContext(Dispatchers.IO) { staged.toFile().deleteRecursively() }
+            withContext(NonCancellable + Dispatchers.IO) { staged.toFile().deleteRecursively() }
             throw error
         } finally {
-            withContext(Dispatchers.IO) { mount.toFile().delete() }
+            withContext(NonCancellable + Dispatchers.IO) { mount.toFile().delete() }
         }
-        context.markPending(feed)
-        result(InstallResult.Success)
-        context.exitThen(context.afterExit("open", "-n", bundle.toString()))
     }
 }
 

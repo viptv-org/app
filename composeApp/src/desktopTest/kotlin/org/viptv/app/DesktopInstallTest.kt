@@ -91,6 +91,17 @@ class DesktopInstallTest {
         assertEquals(mapOf("HOME" to "/home/v", ROLLED_BACK_ENV to "1301:1.3"), environment)
     }
 
+    @Test fun startedLaunchersDropTheRunningBuildsLibrariesFromTheLibraryPath() {
+        val own = runningAppLibraries("/opt/viptv/app/versions/1300/bin/VIPTV-Experiment")
+        assertEquals("/opt/viptv/app/versions/1300/lib/app", own)
+        val environment = mutableMapOf("LD_LIBRARY_PATH" to ":$own")
+        childEnvironment(environment, appLibraries = own)
+        assertFalse("LD_LIBRARY_PATH" in environment, "The new launcher adds its own lib/app")
+        val shared = mutableMapOf("LD_LIBRARY_PATH" to "/usr/local/lib:$own")
+        childEnvironment(shared, appLibraries = own)
+        assertEquals("/usr/local/lib", shared["LD_LIBRARY_PATH"])
+    }
+
     @Test fun architecturesUseTheFeedNames() {
         assertEquals("x64", desktopArch("amd64"))
         assertEquals("x64", desktopArch("x86_64"))

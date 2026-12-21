@@ -66,6 +66,7 @@ interface AppUpdatePlatform {
     var reopenStepDone: Boolean
     var reopenRoute: SavedReopenRoute?
     val installCopy: UpdateInstallCopy get() = AndroidInstallCopy
+    val returnCancelsInstall: Boolean get() = true
     suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit = {}, result: (InstallResult) -> Unit)
 }
 
@@ -116,7 +117,9 @@ class AppUpdater(
         // A required update asks again on every return, even after Later.
         if (mutable.value.required) mutable.update { it.copy(snoozed = emptySet()) }
         // Back from Android's confirmation without an answer: Install works again, unless the session is still being written.
-        if (installing?.isActive != true) (status as? UpdateStatus.Installing)?.let { status = UpdateStatus.Ready(it.feed) }
+        if (installing?.isActive != true && platform.returnCancelsInstall) {
+            (status as? UpdateStatus.Installing)?.let { status = UpdateStatus.Ready(it.feed) }
+        }
         returnedFromSettings()
         maybeCheck(manual = false, returning = true)
     }
@@ -202,6 +205,17 @@ class AppUpdater(
         startInstall(feed)
     }
 
+    val handingOff: Boolean get() = (status as? UpdateStatus.Installing)?.confirming == true
+
+    fun cancelInstall(): Boolean {
+        val current = status as? UpdateStatus.Installing ?: return false
+        if (current.confirming) return false
+        installing?.cancel()
+        platform.reopenRoute = null
+        mutable.update { it.copy(status = UpdateStatus.Ready(current.feed), snoozed = it.snoozed + current.feed.versionCode) }
+        return true
+    }
+
     fun openReopenSettings() {
         val current = status as? UpdateStatus.NeedsReopenPermission ?: return
         platform.reopenStepDone = true
@@ -227,7 +241,7 @@ class AppUpdater(
                     }
                 }) { result ->
                     when (result) {
-                        InstallResult.Success -> Unit
+                        InstallResult.Success -> status = UpdateStatus.Installing(feed, feed.size, confirming = true)
                         InstallResult.Cancelled -> {
                             platform.reopenRoute = null
                             status = UpdateStatus.Ready(feed)

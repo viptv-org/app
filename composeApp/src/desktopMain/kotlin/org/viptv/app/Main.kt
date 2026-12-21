@@ -12,6 +12,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Dimension
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.player.DesktopPlayerKeyHost
@@ -24,7 +25,10 @@ import org.viptv.app.state.reopenRoute
 import org.viptv.app.updates.AppWithUpdates
 import org.viptv.app.updates.DesktopExitHost
 import org.viptv.app.updates.DesktopUpdateEffects
+import org.viptv.app.updates.WindowClose
 import org.viptv.app.updates.desktopUpdates
+import org.viptv.app.updates.showUpdatingScreen
+import org.viptv.app.updates.windowClose
 import org.viptv.app.updates.updatePromptAllowed
 import org.viptv.app.updates.updateServerOrigin
 
@@ -47,13 +51,6 @@ private fun launchApplication() = application {
     val controller = remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
     var visible by remember { mutableStateOf(true) }
     var closing by remember { mutableStateOf(false) }
-    val requestClose = {
-        if (!closing) {
-            closing = true
-            visible = false
-            scope.launch { controller.closeForExit(3_000) { exitApplication() } }
-        }
-    }
     val playerKeys = remember { DesktopPlayerKeyHost() }
     val updates = remember {
         desktopUpdates(scope, File(desktopDataDirectory(), "viptv-experiment"), DesktopExitHost(controller, ::exitApplication),
@@ -62,8 +59,29 @@ private fun launchApplication() = application {
             found.updater.takeReopenRoute()?.let(controller::reopenAfterUpdate)
         }
     }
+    val exit = {
+        if (!closing) {
+            closing = true
+            visible = false
+            scope.launch { controller.closeForExit(3_000) { exitApplication() } }
+        }
+    }
+    var exitAfterInstall by remember { mutableStateOf(false) }
+    val requestClose = {
+        when (updates?.updater.windowClose()) {
+            WindowClose.Exit -> exit()
+            WindowClose.Stay -> Unit
+            WindowClose.ExitAfterInstall -> { visible = false; exitAfterInstall = true }
+        }
+    }
+    LaunchedEffect(exitAfterInstall) {
+        if (exitAfterInstall) updates?.updater?.state?.first { !showUpdatingScreen(it.status) }
+        if (exitAfterInstall) exit()
+    }
+    val updateStatus = updates?.updater?.state?.collectAsState()?.value?.status
+    val updating by rememberUpdatedState(updateStatus != null && showUpdatingScreen(updateStatus))
     DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible,
-        onKeyEvent = playerKeys::dispatchFallback) {
+        onPreviewKeyEvent = { updating }, onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
         val base = remember { desktopDataDirectory() }
         LaunchedEffect(window) {
@@ -96,7 +114,10 @@ private fun launchApplication() = application {
         val state by controller.state.collectAsState()
         CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {
             org.viptv.app.player.mpv.MpvWindow(window) {
-                AppWithUpdates(updates?.updater, television = false, promptAllowed = state.let { controller.updatePromptAllowed() }) {
+                AppWithUpdates(updates?.updater, television = false, promptAllowed = state.let { controller.updatePromptAllowed() },
+                    updatingChrome = {
+                        DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { DesktopWindowOnlyTitleBar(mac, controls) }
+                    }) {
                     DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",
                         defaultServer = remember { desktopDefaultServer() },
                         titleBarArea = { bar -> DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })

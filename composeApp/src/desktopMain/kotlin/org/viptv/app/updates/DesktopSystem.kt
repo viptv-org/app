@@ -24,11 +24,21 @@ internal interface DesktopUpdateHost {
     fun exit()
 }
 
-// A jpackage launcher that inherits _JPACKAGE_LAUNCHER ignores its own .cfg and starts a bare java.
-internal fun childEnvironment(environment: MutableMap<String, String>, extra: Map<String, String> = emptyMap()) {
+// A jpackage launcher that inherits _JPACKAGE_LAUNCHER ignores its own .cfg and starts a bare java, and one that
+// inherits this launcher's LD_LIBRARY_PATH loads this build's lib/app ahead of its own.
+internal fun childEnvironment(environment: MutableMap<String, String>, extra: Map<String, String> = emptyMap(),
+    appLibraries: String? = runningAppLibraries()) {
     environment.keys.removeAll { it.startsWith("_JPACKAGE") }
+    val libraryPath = environment["LD_LIBRARY_PATH"]
+    if (appLibraries != null && libraryPath != null) {
+        val kept = libraryPath.split(':').filter { it.isNotEmpty() && it != appLibraries }
+        if (kept.isEmpty()) environment.remove("LD_LIBRARY_PATH") else environment["LD_LIBRARY_PATH"] = kept.joinToString(":")
+    }
     environment.putAll(extra)
 }
+
+internal fun runningAppLibraries(appPath: String? = System.getProperty("jpackage.app-path")): String? =
+    appPath?.let { File(it).absoluteFile.parentFile?.parentFile?.resolve("lib")?.resolve("app")?.path }
 
 internal class JvmDesktopSystem(private val log: File) : DesktopSystem {
     override val pid: Long get() = ProcessHandle.current().pid()

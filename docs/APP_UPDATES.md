@@ -446,6 +446,22 @@ A `.deb` install hands the verified package to
 dismissing the dialog acts as **Later**, a failed install offers **Try again**,
 and a successful one reopens VIPTV once this process has exited.
 
+Processes the updater starts get this launcher's environment without
+`_JPACKAGE*` and without this build's `lib/app` on `LD_LIBRARY_PATH`; otherwise
+the new launcher ignores its own options or loads the old build's libraries.
+
+### The window while updating
+
+On desktop the window's title bar (drag, minimise, maximise, close) stays
+above the Updating screen, and keys do not reach the app behind it. The handoff
+is the point where the new build is committed: `current` swapped, `apt-get`
+started, the MSI handed over or the bundle swapped. Before it, **Close** cancels
+the install (the partial unpack is deleted, `current` is untouched), the
+Updating screen goes and the update waits as **Later**. After it, **Close**
+hides the window and the install continues; the process exits as the handoff
+completes, or at once if `apt-get` is dismissed or fails. Window focus never
+resets an install the way returning to the app does on Android.
+
 ### Windows and macOS
 
 - **Windows:** the verified MSI goes to a hidden PowerShell that waits for VIPTV
