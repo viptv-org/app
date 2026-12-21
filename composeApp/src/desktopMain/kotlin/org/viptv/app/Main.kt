@@ -11,13 +11,14 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Dimension
-import kotlinx.coroutines.launch
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
 import org.viptv.app.state.ApplicationController
+import org.viptv.app.state.Screen
 import org.viptv.app.state.SourceMemory
-import org.viptv.app.state.closeForExit
+import org.viptv.app.state.navigate
+import org.viptv.app.state.openSettingsSection
 
 fun main() {
     // Suppress AWT's native resize background erase so expanding the window never flashes white.
@@ -37,12 +38,18 @@ private fun launchApplication() = application {
     val scope = rememberCoroutineScope()
     val controller = remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
     var visible by remember { mutableStateOf(true) }
-    var closing by remember { mutableStateOf(false) }
-    val requestClose = {
-        if (!closing) {
-            closing = true
-            visible = false
-            scope.launch { controller.closeForExit(3_000) { exitApplication() } }
+    val exit = remember(controller, scope) {
+        DesktopGracefulExit(controller, scope, 3_000, { visible = false }, { exitApplication() })
+    }
+    val requestClose = exit::requestClose
+    val openSettings = { if (controller.state.value.screen != Screen.Settings) controller.navigate(Screen.Settings) }
+    val openAbout = { controller.openSettingsSection("About") }
+    val desktopHandlers = remember(mac) { if (mac) macDesktopHandlers() else null }
+    if (desktopHandlers != null) {
+        val latestRequestClose by rememberUpdatedState(requestClose)
+        DisposableEffect(desktopHandlers, controller) {
+            installMacDesktopHandlers(desktopHandlers, { latestRequestClose() }, openAbout, openSettings)
+            onDispose { clearMacDesktopHandlers(desktopHandlers) }
         }
     }
     val playerKeys = remember { DesktopPlayerKeyHost() }
@@ -76,6 +83,23 @@ private fun launchApplication() = application {
         }
         val controls = DesktopWindowControls(minimize = { windowState.isMinimized = true }, maximize = maximize,
             close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen)
+        if (mac) {
+            val appState by controller.state.collectAsState()
+            val menuActions = DesktopMenuActions(
+                requestClose = requestClose,
+                minimize = controls.minimize,
+                zoom = controls.maximize,
+                toggleFullscreen = controls.toggleFullscreen,
+                focusSearch = { bringWindowToFront(window); playerKeys.focusSearch?.invoke() },
+                openAbout = openAbout,
+                openSettings = openSettings,
+                playPause = { playerKeys.togglePlayPause?.invoke() },
+                skipBackward = { playerKeys.skipBackward?.invoke() },
+                skipForward = { playerKeys.skipForward?.invoke() },
+                textCommand = { command -> dispatchDesktopTextCommand(window, command) },
+            )
+            DesktopWindowMenuBar(desktopApplicationMenus(appState.screen, controls.fullscreen), menuActions::perform)
+        }
         CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {
             org.viptv.app.player.mpv.MpvWindow(window) {
                 DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",

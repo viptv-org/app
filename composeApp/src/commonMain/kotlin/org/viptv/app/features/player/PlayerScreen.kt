@@ -529,13 +529,24 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         if (handled && !latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         handled
     })
+    val latestMenuActions by rememberUpdatedState(DesktopPlayerMenuActions(
+        togglePlayPause = { if (!modalOverlayOpen && !locked) { revealControls(); toggle() } },
+        skipBackward = { if (!modalOverlayOpen && !locked) { if (chrome.showsSeek) seek(position - DesktopJumpSeekMillis) else revealControls() } },
+        skipForward = { if (!modalOverlayOpen && !locked) { if (chrome.showsSeek) seek(position + DesktopJumpSeekMillis) else revealControls() } },
+    ))
     DisposableEffect(playerKeys, desktopShortcuts) {
         if (!desktopShortcuts || playerKeys == null) return@DisposableEffect onDispose { }
         playerKeys.handler = { event -> latestFallbackShortcut(event) }
         playerKeys.requestFocus = { if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus() }
+        playerKeys.togglePlayPause = { latestMenuActions.togglePlayPause() }
+        playerKeys.skipBackward = { latestMenuActions.skipBackward() }
+        playerKeys.skipForward = { latestMenuActions.skipForward() }
         onDispose {
             playerKeys.handler = null
             playerKeys.requestFocus = null
+            playerKeys.togglePlayPause = null
+            playerKeys.skipBackward = null
+            playerKeys.skipForward = null
         }
     }
     val latestBrowserFullscreenShortcut by rememberUpdatedState<() -> Boolean>({
