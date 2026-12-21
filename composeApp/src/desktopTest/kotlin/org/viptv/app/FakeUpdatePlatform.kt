@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import org.viptv.app.updates.*
 
@@ -30,6 +31,9 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     var installProgress: Long? = 50L
     var installFailure: Exception? = null
     override var relaunchesAfterUpdate = true
+    override var installCopy: UpdateInstallCopy = AndroidInstallCopy
+    override var returnCancelsInstall = true
+    var installCancelled = false
     var reopenScreen = false
     var reopenScreenOpens = true
     var reopenOpened = 0
@@ -60,7 +64,12 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
         installFailure?.let { throw it }
         installs += feed; installResult = result
         installProgress?.let(progress)
-        installGate?.await()
+        try {
+            installGate?.await()
+        } catch (cancelled: CancellationException) {
+            installCancelled = true
+            throw cancelled
+        }
     }
 }
 

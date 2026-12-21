@@ -1,17 +1,20 @@
-# Android app updates
+# App updates
 
-The Android app (phone, tablet, Android TV, Fire TV) updates itself from the
-server it is signed in to (app#64). A check fetches only `update.json`. A newer
-build raises **Update available** with its size; nothing downloads until the
-viewer chooses **Update**. The download then shows its progress, is verified,
-and goes straight to Android's own install confirmation; sideloaded installs
-cannot be silent. Desktop and web have no feed and no in-app delivery: the web reloads
-the page when a server asks for a newer build.
+The Android app (phone, tablet, Android TV, Fire TV) and the desktop app
+(Linux, Windows, macOS) update themselves from the server they are signed in
+to (app#64). A check fetches only `update.json`. A newer build raises
+**Update available** with its size; nothing downloads until the viewer chooses
+**Update**. The download then shows its progress, is verified, and is handed to
+the platform's installer. Android shows its own install confirmation; sideloaded
+installs cannot be silent. Desktop is covered in [Desktop](#desktop). The web
+reloads the page when a server asks for a newer build; iOS has no in-app
+delivery.
 
 ## Versions
 
 `androidApp/build.gradle.kts` derives the version from git, for debug and
-release builds alike, so the same commit always builds the same version:
+release builds alike, so the same commit always builds the same version. The
+desktop build (`composeApp/build.gradle.kts`) derives the same code and name:
 
 | Field | Value | Example |
 |---|---|---|
@@ -359,3 +362,145 @@ About row). `ServerUpdateRequiredTest` covers the notice a
 `PackageInstaller`) and `UpdateRelaunchReceiverTest`
 (reopening the app on `MY_PACKAGE_REPLACED`, or the notification). The desktop tests drive
 `FakeUpdatePlatform` (desktopTest), their shared fake platform.
+
+## Desktop
+
+The desktop app runs the same `AppUpdater` (prompt, About row, check limits,
+download, verification, the Updating screen) through
+`desktopMain/updates/DesktopAppUpdatePlatform.kt`. The build writes its
+version into the packaged launcher's options (`-Dviptv.version.code`,
+`-Dviptv.version.name`, and `-Dviptv.update.feed` from `-Pviptv.updateFeed`).
+A run without a packaged launcher (`./gradlew run`, tests) or from a location
+it cannot update has no updater and no About row.
+
+### Feed
+
+```
+GET <server origin>/updates/desktop/<slug>/update.json
+```
+
+The Android schema plus a required `kind`, which must match how this copy is
+installed; another kind reads as invalid update information.
+
+| Install | Detected by | `<slug>` | `kind` | Artifact |
+|---|---|---|---|---|
+| Linux, user-owned | the launcher is `<root>/versions/<code>/bin/VIPTV-Experiment` and `<root>/current` is a link | `linux-x64` | `archive` | `.tar.gz` of the `createDistributable` app image |
+| Linux, `.deb` | `/var/lib/dpkg/info/viptv-experiment.list` lists the launcher | `linux-x64-deb` | `deb` | `packageDeb` output |
+| Windows | the launcher is under `%ProgramFiles%` or `%LOCALAPPDATA%\Programs` | `windows-x64` | `msi` | `packageMsi` output |
+| macOS | the launcher is inside a `.app` bundle | `macos-arm64` / `macos-x64` | `dmg` | `packageDmg` output |
+
+`tools/publish_desktop_update.py` writes the feed and copies the artifact:
+
+```sh
+python3 tools/publish_desktop_update.py composeApp/build/compose/binaries/main/app/VIPTV-Experiment \
+    <web root>/updates/desktop/linux-x64 --base-url <server origin>/updates/desktop/linux-x64
+```
+
+It packs an app image directory into `viptv-<code>.tar.gz` and reads the
+version from its launcher options (also from a `.tar.gz` or `.deb`); an `.msi`
+or `.dmg` needs `--version-code` and `--version-name`. Like the Android tool it
+writes the artifact before `update.json`, each through a rename, and keeps the
+two newest artifacts.
+
+The workspace batch gate publishes `linux-x64` to the dev instance after the
+Android feed (`scripts/agents/publish-desktop-update.sh`). Windows and macOS
+installers come from the platform-builds workflow (`desktop-<os>` artifacts)
+and are published by hand with `--version-code`/`--version-name` from the
+build's commit count.
+
+### Linux install
+
+`tools/install_desktop_linux.sh <viptv-N.tar.gz | update.json URL>` installs
+for the current user:
+
+```
+$XDG_DATA_HOME/viptv-experiment/app/
+  versions/1312/        app image (bin/, lib/)
+  versions/1313/
+  current -> versions/1313
+```
+
+and a menu entry that runs `current/bin/VIPTV-Experiment`. User data stays in
+`$XDG_DATA_HOME/viptv-experiment/` beside it, which an update never touches.
+
+**Install** unpacks the verified archive into `versions/.<code>.part`, checks
+that its launcher is executable and its options carry the feed's
+`version_code`, renames it to `versions/<code>`, records the pending update
+(`update-pending.properties` in the data dir) and swaps `current` with one
+`rename(2)`. The Updating screen shows the unpack progress, then **Starting
+the new version…** while this build saves playback progress and starts the new
+launcher. The new build deletes the pending record once its window is up,
+shows **Updated to {version}**, and keeps only itself and the previous version.
+The old build exits when the record is gone.
+
+If the new build exits, or has not started within two minutes, the old build
+points `current` back, deletes the new version, and reopens itself; it then
+shows **VIPTV {version} didn't start, so VIPTV {current} is back.** and does
+not offer that version again until it restarts. To roll back by hand, run
+`ln -sfn versions/<code> current.next && mv -T current.next current` in the
+install root.
+
+A `.deb` install hands the verified package to
+`pkexec apt-get install -y --allow-downgrades <file>`. The Updating screen says
+**Enter your password in the system dialog to install the update.**;
+dismissing the dialog acts as **Later**, a failed install offers **Try again**,
+and a successful one reopens VIPTV once this process has exited.
+
+Processes the updater starts get this launcher's environment without
+`_JPACKAGE*` and without this build's `lib/app` on `LD_LIBRARY_PATH`; otherwise
+the new launcher ignores its own options or loads the old build's libraries.
+
+### The window while updating
+
+On desktop the window's title bar (drag, minimise, maximise, close) stays
+above the Updating screen, and keys do not reach the app behind it. The handoff
+is the point where the new build is committed: `current` swapped, `apt-get`
+started, the MSI handed over or the bundle swapped. Before it, **Close** cancels
+the install (the partial unpack is deleted, `current` is untouched), the
+Updating screen goes and the update waits as **Later**. After it, **Close**
+hides the window and the install continues; the process exits as the handoff
+completes, or at once if `apt-get` is dismissed or fails. Window focus never
+resets an install the way returning to the app does on Android.
+
+### Windows and macOS
+
+- **Windows:** the verified MSI goes to a hidden PowerShell that waits for VIPTV
+  to exit, runs `msiexec /i <msi> /passive /norestart` and then starts VIPTV
+  again, updated or not. The screen says **VIPTV closes while Windows installs
+  the update.**
+- **macOS:** when the `.app` and its folder are writable, the DMG is attached
+  read-only, its app copied beside the bundle with `ditto`, the bundles swapped
+  by rename (the old one is deleted on the next start) and VIPTV reopened with
+  `open -n`. Otherwise the DMG is opened and the screen says **Drag VIPTV into
+  Applications in the window that opened.**
+
+Both paths are covered by `DesktopInstallersTest` only; no Windows or macOS
+machine has run them.
+
+### Testing an upgrade locally (Linux)
+
+1. Build N with a loopback feed and install it into a scratch home:
+   `./gradlew :composeApp:createDistributable -Pviptv.updateFeed=http://127.0.0.1:8765/updates/desktop/linux-x64/update.json`,
+   publish it into a scratch dir with the tool, then
+   `HOME=<tmp> XDG_DATA_HOME=<tmp>/.local/share tools/install_desktop_linux.sh <dir>/updates/desktop/linux-x64/viptv-N.tar.gz`.
+2. Make a later commit, build N+1 the same way and publish it into
+   `<dir>/updates/desktop/linux-x64` with `--base-url http://127.0.0.1:8765/updates/desktop/linux-x64`.
+3. Serve it: `python3 -m http.server 8765 --bind 127.0.0.1 --directory <dir>`.
+4. Start `<tmp>/.local/share/viptv-experiment/app/current/bin/VIPTV-Experiment`
+   with the same `HOME`. **Update available** appears; **Update**, and VIPTV
+   restarts as N+1 with **Updated to …** and its data in place.
+
+The tests (desktopTest): `DesktopInstallTest` (detection, the `current` swap,
+pruning), `DesktopInstallersTest` (archive install, relaunch and rollback,
+`.deb`, MSI and DMG hand-offs against a recording `DesktopSystem`) and
+`DesktopAppUpdatePlatformTest` (feed kind, startup confirmation and notices,
+and a full update through `AppUpdater` against a loopback feed). The tool:
+`tools/tests/test_publish_desktop_update.py`.
+
+## Other clients
+
+| Client | Delivery | In-app |
+|---|---|---|
+| iOS | App Store / TestFlight only | none; **Update required** offers **Not now** alone |
+| Web (`wasmJs`) | the server serves the bundle | reloads the page on `client_update_required` (`AppUpdateReload.kt`) |
+| tv-web (browser, webOS, Tizen, Roku hosts) | owned by the tv-web repository | none here |
