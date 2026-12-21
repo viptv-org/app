@@ -33,8 +33,7 @@ class BaselineProfileCheckTest(unittest.TestCase):
         profile = self.root / check.PROFILE_DIR
         profile.mkdir(parents=True)
         (profile / "baseline-prof.txt").write_text(
-            "SPLorg/viptv/app/player/PlayerKt;->start()V\n"
-            "Lorg/viptv/app/features/details/DetailsKt;->draw()V\n"
+            "".join(f"SPL{package}ScreenKt;->draw()V\n" for package in check.REQUIRED_PACKAGES)
         )
         (profile / "startup-prof.txt").write_text("SLorg/viptv/experiment/MainActivity;->onCreate()V\n")
         source_file = self.root / check.SOURCE_FILE
@@ -57,13 +56,19 @@ class BaselineProfileCheckTest(unittest.TestCase):
         errors, stats = check.check(self.root, max_commits=2)
         self.assertEqual(errors, [])
         self.assertEqual(stats["commits_since"], 0)
-        self.assertEqual(stats["baseline_rules"], 2)
+        self.assertEqual(stats["baseline_rules"], len(check.REQUIRED_PACKAGES))
 
     def test_missing_key_package_fails(self):
         profile = self.root / check.PROFILE_DIR / "baseline-prof.txt"
         profile.write_text("SLorg/viptv/app/player/PlayerKt;->start()V\n")
         errors, _ = check.check(self.root)
         self.assertTrue(any("org/viptv/app/features/details/" in error for error in errors))
+
+    def test_each_required_package_is_reported(self):
+        rules = [f"SPL{package}ScreenKt;->draw()V" for package in check.REQUIRED_PACKAGES]
+        self.assertEqual(check.missing_packages(rules), [])
+        for index, package in enumerate(check.REQUIRED_PACKAGES):
+            self.assertEqual(check.missing_packages(rules[:index] + rules[index + 1:]), [package])
 
     def test_stale_commit_count_fails(self):
         self.commit_compose_app(3)

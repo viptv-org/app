@@ -8,7 +8,14 @@ import sys
 
 PROFILE_DIR = "androidApp/src/release/generated/baselineProfiles"
 SOURCE_FILE = "androidApp/src/release/generated/baselineProfileSource.txt"
-REQUIRED_PACKAGES = ("org/viptv/app/player/", "org/viptv/app/features/details/")
+REQUIRED_PACKAGES = (
+    "org/viptv/app/player/",
+    "org/viptv/app/features/details/",
+    "org/viptv/app/features/player/",
+    "org/viptv/app/features/search/",
+    "org/viptv/app/features/live/",
+    "androidx/media3/exoplayer/",
+)
 DEFAULT_MAX_COMMITS = 1000
 RULE = re.compile(r"^(H?S?P?)L([^;]*);(?:->)?(.*)$")
 SOURCE_SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -90,7 +97,14 @@ def main():
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--max-commits", type=int, default=DEFAULT_MAX_COMMITS)
     parser.add_argument("--skip-age", action="store_true")
+    parser.add_argument("--coverage-only", type=Path, metavar="PROFILE")
     args = parser.parse_args()
+    if args.coverage_only:
+        missing = missing_packages(profile_lines(args.coverage_only))
+        if missing:
+            raise SystemExit(f"FAIL: {args.coverage_only} has no rules for: {', '.join(missing)}")
+        print(f"PASS: {args.coverage_only} covers required journeys")
+        return
     errors, stats = check(args.root, args.max_commits, args.skip_age)
     if errors:
         for error in errors:

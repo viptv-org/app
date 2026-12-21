@@ -146,6 +146,17 @@ internal fun tvHomeToPlayer(device: UiDevice) {
     Journeys.sleep(500)
 }
 
+internal fun UiDevice.chooseSource(provider: String) {
+    waitForLabel(provider, 20_000)
+    repeat(3) {
+        for (index in findObjects(By.textContains(provider)).indices.reversed()) {
+            runCatching { findObjects(By.textContains(provider))[index].click() }
+            if (wait(Until.gone(By.textContains("Choose a source")), 3_000) == true) return
+        }
+    }
+    error("No $provider source opened the player\n${hierarchy()}")
+}
+
 internal fun phoneHomeToPlayer(device: UiDevice) {
     device.waitForHome()
     val width = device.displayWidth
@@ -158,7 +169,7 @@ internal fun phoneHomeToPlayer(device: UiDevice) {
     device.clickLabel("The Whisper Man", 10_000)
     device.clickLabel("Play", 20_000)
     device.waitForLabel("Choose a source", 20_000)
-    device.clickLabel("Torrentio", 20_000)
+    device.chooseSource("Torrentio")
     Journeys.sleep(12_000)
     device.pressKeyCode(KeyEvent.KEYCODE_BACK)
     Journeys.sleep(400)

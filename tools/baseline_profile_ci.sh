@@ -49,6 +49,16 @@ if ! "${gradle[@]}" :androidApp:generateReleaseBaselineProfile > "$work/logs/gen
 fi
 cp androidApp/src/release/generated/baselineProfiles/baseline-prof.txt "$work/profile/"
 cp androidApp/src/release/generated/baselineProfiles/startup-prof.txt "$work/profile/"
+python3 tools/check_baseline_profile.py --coverage-only "$work/profile/baseline-prof.txt"
+curl -fsS "http://127.0.0.1:$port/qa/status" > "$work/logs/media-status.json"
+python3 - "$work/logs/media-status.json" <<'PY'
+import json, sys
+counts = json.load(open(sys.argv[1]))["counts"]
+segments = sum(value for key, value in counts.items() if key.startswith("GET /media/segment-"))
+if not segments:
+    raise SystemExit("the player journey fetched no media segments")
+print(f"player journeys fetched {segments} media segments")
+PY
 if [[ "$mode" == "tv" ]]; then
     find_benchmark_json | xargs -r rm -f
     if ! "${gradle[@]}" :baselineprofile:connectedBenchmarkReleaseAndroidTest > "$work/logs/benchmark-after.log" 2>&1; then
