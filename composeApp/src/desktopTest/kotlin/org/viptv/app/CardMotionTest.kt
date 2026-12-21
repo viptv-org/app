@@ -2,6 +2,7 @@
 
 package org.viptv.app
 
+import org.viptv.app.components.FocusLiftScale
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -247,7 +248,7 @@ class CardMotionTest {
             val rest = scene.art()
             scene.press(rest.center)
             scene.frames(12)
-            assertScale(1f, rest, scene.art(), "a pressed card on TV")
+            assertScale(FocusLiftScale, rest, scene.art(), "a pressed card on TV keeps only its focus lift")
         } finally { scene.close() }
     }
 }

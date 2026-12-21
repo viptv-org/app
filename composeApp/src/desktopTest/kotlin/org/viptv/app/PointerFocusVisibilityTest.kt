@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import org.viptv.app.components.FocusLiftScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -121,6 +122,10 @@ class PointerFocusVisibilityTest {
             luminance(bitmap.getColor(b.right.toInt() - 1, cy)),
         )
     }
+
+    // A focused card lifts, so its ring sits on the scaled art's edge.
+    private fun Rect.lifted() = Rect(center.x - width * FocusLiftScale / 2, center.y - height * FocusLiftScale / 2,
+        center.x + width * FocusLiftScale / 2, center.y + height * FocusLiftScale / 2)
 
     private fun minEdgeLuminance(bitmap: Bitmap, b: Rect): Int {
         val cx = b.center.x.toInt()
@@ -288,8 +293,8 @@ class PointerFocusVisibilityTest {
 
             val afterKey = h.key(Key.Tab)
             assertTrue(
-                minEdgeLuminance(afterKey, artRect) > 200,
-                "keyboard navigation must reveal MediaCard's FocusOutline (min=${minEdgeLuminance(afterKey, artRect)})",
+                minEdgeLuminance(afterKey, artRect.lifted()) > 200,
+                "keyboard navigation must reveal MediaCard's FocusOutline (min=${minEdgeLuminance(afterKey, artRect.lifted())})",
             )
 
             h.pressAndHold(artRect.center, holdMs = 50L)
@@ -388,8 +393,8 @@ class PointerFocusVisibilityTest {
             assertTrue(node.config[SemanticsActions.RequestFocus].action!!.invoke(), "TV card takes focus")
             val after = h.advance(15)
             assertTrue(
-                minEdgeLuminance(after, artRect) > 200,
-                "TV mode must always keep focus rings visible (min=${minEdgeLuminance(after, artRect)})",
+                minEdgeLuminance(after, artRect.lifted()) > 200,
+                "TV mode must always keep focus rings visible (min=${minEdgeLuminance(after, artRect.lifted())})",
             )
         }
     }

@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.Palette
 
 internal fun Modifier.tvFocusOutline(focused: Boolean, radius: Dp, scale: Float = 1f,
-    width: Dp = 4.dp, darkGap: Dp = 0.dp): Modifier = if (!focused) this else focusLift(true, radius).drawWithContent {
+    width: Dp = 4.dp, darkGap: Dp = 0.dp): Modifier = if (!focused) this else drawWithContent {
     drawContent()
     val w = width.toPx() * scale
     val g = darkGap.toPx() * scale

@@ -58,8 +58,8 @@ class SettingsBackTest {
         ApplicationState(screen = Screen.Settings, navBack = navBack, selectedProfile = "1", localMode = localMode,
             manageAccount = manageAccount, accountOwner = accountOwner, accountRole = accountRole)
 
-    @Test fun backFromEachPhoneSubPageReturnsToTheSettingsList() = Harness(browser = false, settings()).use { ui ->
-        assertBackFromEachRow(ui, listOf("Add-ons", "Playback", "Subtitles & audio", "Source integrations", "Parental controls", "Help", "About"))
+    @Test fun backFromEachPhoneSubPageReturnsToTheSettingsList() = Harness(browser = false, settings(), height = 1100).use { ui ->
+        assertBackFromEachRow(ui, listOf("Add-ons", "Playback", "Subtitles & audio", "Source integrations", "Parental controls", "Display", "Help", "About"))
     }
 
     @Test fun backFromEachServerSubPageOfAPhoneWidthBrowserReturnsToTheSettingsList() =
