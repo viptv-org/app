@@ -164,9 +164,14 @@ internal fun dispatchDesktopTextCommand(window: AwtWindow, command: DesktopTextC
 }
 
 private fun keyTarget(component: Component?): Component? {
-    if (component == null) return null
-    if (component.keyListeners.isNotEmpty()) return component
-    return descendants(component).firstOrNull { it.isShowing && it.keyListeners.isNotEmpty() }
+    var current = component
+    while (current != null) {
+        if (current.keyListeners.isNotEmpty()) return current
+        descendants(current).firstOrNull { it.isShowing && it.keyListeners.isNotEmpty() }?.let { return it }
+        if (current is AwtWindow) break
+        current = current.parent
+    }
+    return null
 }
 
 private fun descendants(component: Component): Sequence<Component> = sequence {
