@@ -564,14 +564,14 @@ private fun PhoneGuideRow(
     track: @Composable () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val ring = when { focused -> Palette.text; chosen -> Palette.accent; else -> null }
+    val ring = when { focused -> Palette.text; chosen -> Color.White; else -> null }
     val description = listOfNotNull(channel.number, channel.name).joinToString(" ")
     OwnFocusTreatment {
         Box(
             modifier
                 .fillMaxWidth()
                 .clip(PhoneGuideRowShape)
-                .then(if (ring != null) Modifier.border(1.5.dp, ring, PhoneGuideRowShape) else Modifier)
+                .then(if (ring != null) Modifier.border(if (focused) 1.5.dp else 2.5.dp, ring, PhoneGuideRowShape) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = description }
                 .pointerClickable(shape = PhoneGuideRowShape, onClick = onClick),
