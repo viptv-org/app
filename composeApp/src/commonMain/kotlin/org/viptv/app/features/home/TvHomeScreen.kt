@@ -170,6 +170,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
             else (52f + firstArtHeight + if (firstShelf?.state == RowState.READY) 76f else 0f).dp * scale
         val targetTop = if (browsing) listTop else 824.dp * scale - (shelfSlot - firstHeight)
         val top = animateDpAsState(targetTop, motionSpec(tween(450, easing = easing)), label = "Billboard to rows")
+        val shelfLogos = androidx.compose.animation.core.animateFloatAsState(if (browsing) 1f else 0f, motionSpec(tween(450, easing = easing)), label = "Shelf logos")
         var heroTimerEnabled by remember(home?.scope?.owner()) { mutableStateOf(true) }
         LaunchedEffect(browsing) {
             if (browsing) heroTimerEnabled = false
@@ -182,7 +183,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
             val wPx = with(density) { viewport.toPx().toInt() }
             val hPx = with(density) { (620.dp * scale).toPx().toInt() }
             val sigma = with(density) { (70.dp * scale).toPx() / 4f }.toInt().coerceIn(1, 200)
-            val build = { c: Card -> c.poster?.let { org.viptv.app.images.blurredArtwork(it, wPx, hPx, blur = sigma) ?: it } }
+            val build = { c: Card -> c.poster?.let { org.viptv.app.images.blurredArtwork(it, wPx, hPx, blur = sigma) ?: org.viptv.app.images.runtimeBlurSource(it) } }
             build
         }
         val selection = rememberTvBillboardSelection(focused, { browsing }, portraitSelection, quietForMillis, softArtwork = softPlane,
@@ -242,7 +243,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                                     rowAlpha = alpha,
                                     onHeightChange = { if (it > measuredShelfHeight) measuredShelfHeight = it; if (index == 0) firstShelfHeight = it },
                                     play = play, state = shelfState,
-                                    seeAllFor = seeAllFor, openSeeAll = openSeeAll,
+                                    seeAllFor = seeAllFor, openSeeAll = openSeeAll, logoAlpha = { shelfLogos.value },
                                     modifier = Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = true))
                             }
                         }

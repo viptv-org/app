@@ -1,0 +1,125 @@
+package org.viptv.app.state
+
+import io.ktor.http.decodeURLPart
+import io.ktor.http.decodeURLQueryComponent
+import io.ktor.http.encodeURLParameter
+import org.viptv.app.connection.SavedNavigation
+import org.viptv.app.features.settings.SettingsRow
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.MetadataOrigin
+
+data class TitleLink(
+    val kind: String,
+    val id: String,
+    val provider: String,
+    val origin: MetadataOrigin? = null,
+    val season: Long? = null,
+) {
+    fun card(): Card = Card(MediaIdentity(id, kind, emptyList()), provider_id = provider, title = "", badges = emptyList(),
+        metadata_origin = origin)
+
+    companion object {
+        fun of(card: Card, season: Long? = null): TitleLink {
+            val identity = card.parent_identity ?: card.identity
+            return TitleLink(identity.kind, identity.id, card.provider_id, card.metadata_origin, season)
+        }
+    }
+}
+
+data class WebLocation(
+    val screen: Screen,
+    val search: String = "",
+    val title: TitleLink? = null,
+    val settings: String? = null,
+)
+
+object WebRoutes {
+    private val pages = mapOf(
+        Screen.Discover to "discover", Screen.Movies to "movies", Screen.Series to "series", Screen.Anime to "anime",
+        Screen.Live to "live", Screen.Calendar to "calendar", Screen.Library to "my-list", Screen.History to "history",
+        Screen.ContinueWatching to "continue-watching", Screen.Downloads to "downloads",
+    )
+    private val pageScreens = pages.entries.associate { (screen, name) -> name to screen }
+
+    fun path(location: WebLocation): String = when (location.screen) {
+        Screen.Search -> "/search" + query("q" to location.search.takeIf { it.isNotBlank() })
+        Screen.Settings -> "/settings" + (location.settings?.let(::settingsSlug)?.let { "/$it" } ?: "")
+        Screen.Details, Screen.Player -> location.title?.let { title ->
+            val root = if (location.screen == Screen.Player) "watch" else "title"
+            "/$root/${segment(title.kind)}/${segment(title.id)}" + query(
+                "provider" to title.provider.takeIf { it.isNotEmpty() },
+                "origin" to title.origin?.provider_id,
+                "connection" to title.origin?.connection_id,
+                "incarnation" to title.origin?.incarnation,
+                "season" to title.season?.toString(),
+            )
+        } ?: "/"
+        else -> pages[location.screen]?.let { "/$it" } ?: "/"
+    }
+
+    fun parse(path: String, query: String = ""): WebLocation {
+        val parts = path.trim('/').split('/').filter { it.isNotEmpty() }.map { it.decodeURLPart() }
+        val parameters = parameters(query)
+        return when {
+            parts.isEmpty() -> WebLocation(Screen.Home)
+            parts.size == 1 && parts[0] in pageScreens -> WebLocation(pageScreens.getValue(parts[0]))
+            parts.size == 1 && parts[0] == "search" -> WebLocation(Screen.Search, search = parameters["q"].orEmpty())
+            parts[0] == "settings" && parts.size <= 2 -> WebLocation(Screen.Settings, settings = parts.getOrNull(1)?.let(::settingsSection))
+            parts.size == 3 && parts[0] in setOf("title", "watch") && parts[1].isNotBlank() && parts[2].isNotBlank() -> {
+                val origin = parameters["origin"]?.let { MetadataOrigin(it, parameters["connection"], parameters["incarnation"]) }
+                val title = TitleLink(parts[1], parts[2], parameters["provider"] ?: origin?.provider_id.orEmpty(), origin,
+                    parameters["season"]?.toLongOrNull())
+                WebLocation(if (parts[0] == "watch") Screen.Player else Screen.Details, title = title)
+            }
+            else -> WebLocation(Screen.Home)
+        }
+    }
+
+    private fun settingsSlug(section: String): String? =
+        SettingsRow.entries.firstOrNull { it.key == section && !it.dangerous }?.let { slug(it.key) }
+
+    private fun settingsSection(slug: String): String? =
+        SettingsRow.entries.firstOrNull { !it.dangerous && slug(it.key) == slug }?.key
+
+    private fun slug(text: String) = text.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+    private fun query(vararg values: Pair<String, String?>): String = values.mapNotNull { (key, value) ->
+        value?.let { "$key=${it.encodeURLParameter()}" }
+    }.joinToString("&").let { if (it.isEmpty()) "" else "?$it" }
+
+    private fun parameters(query: String): Map<String, String> = query.removePrefix("?").split('&')
+        .mapNotNull { pair -> pair.split('=', limit = 2).takeIf { it.size == 2 && it[0].isNotEmpty() } }
+        .associate { (key, value) -> key.decodeURLQueryComponent(plusIsSpace = true) to value.decodeURLQueryComponent(plusIsSpace = true) }
+
+    // The backend serves files instead of the app for a last segment with a dot, a 20+ hex name or an asset folder name.
+    private fun segment(text: String): String {
+        val encoded = text.encodeURLParameter().replace(".", "%2E")
+        val assetLike = (encoded.length >= 20 && encoded.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) ||
+            encoded in setOf("assets", "composeResources", "static", "fonts", "images", "media", "wasm")
+        return if (assetLike) "%" + encoded[0].code.toString(16).uppercase().padStart(2, '0') + encoded.drop(1) else encoded
+    }
+}
+
+fun ApplicationState.webLocation(): WebLocation? = when (screen) {
+    Screen.Home, Screen.Discover, Screen.Movies, Screen.Series, Screen.Anime, Screen.Live, Screen.Calendar,
+    Screen.Library, Screen.History, Screen.ContinueWatching, Screen.Downloads -> WebLocation(screen)
+    Screen.Search -> WebLocation(Screen.Search, search = searchTerm)
+    Screen.Settings -> WebLocation(Screen.Settings, settings = settingsPage?.section ?: settingsEntrySection)
+    Screen.Details, Screen.Sources -> detail?.item?.let { WebLocation(Screen.Details, title = TitleLink.of(it)) }
+    Screen.Player -> playedTitleRecord()?.let { record ->
+        if (record.screen == Screen.Live.name) WebLocation(Screen.Live)
+        else record.detail?.let { WebLocation(Screen.Player, title = TitleLink.of(it, record.season)) }
+    }
+    else -> null
+}
+
+fun ApplicationState.webPath(pending: WebLocation?): String? = (webLocation() ?: pending)?.let(WebRoutes::path)
+
+internal fun WebLocation.savedNavigation(): SavedNavigation = when (screen) {
+    Screen.Details, Screen.Player -> SavedNavigation(Screen.Details.name, detail = title?.card(), detailReturn = Screen.Home.name,
+        season = title?.season)
+    Screen.Search -> SavedNavigation(screen.name, search = search)
+    Screen.Settings -> SavedNavigation(screen.name, settings = settings)
+    else -> SavedNavigation(screen.name)
+}

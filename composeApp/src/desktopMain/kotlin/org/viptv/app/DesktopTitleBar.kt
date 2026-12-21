@@ -77,8 +77,9 @@ internal fun DesktopTitleBar(
     maximized: Boolean = false,
     onDoubleClick: () -> Unit = {},
     submit: () -> Unit = {},
+    windowOnly: Boolean = false,
 ) {
-    val simple = state.screen in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit)
+    val simple = windowOnly || state.screen in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit)
     val player = state.screen == Screen.Player
     val barHeight = if (simple) 40.dp else 48.dp
     var query by remember { mutableStateOf("") }
@@ -181,6 +182,11 @@ internal fun DesktopTitleBar(
         Box(Modifier.fillMaxWidth().height(1.dp).align(Alignment.BottomCenter).background(Color(0xFF1E1E21)))
     }
 }
+
+@Composable
+internal fun DesktopWindowOnlyTitleBar(mac: Boolean, controls: DesktopWindowControls) =
+    DesktopTitleBar(ApplicationState(), mac, {}, {}, {}, controls.minimize, controls.maximize, controls.close, Modifier,
+        maximized = controls.maximized, onDoubleClick = controls.maximize, windowOnly = true)
 
 private val SearchField = Color(0xFF1E1E21)
 private val SearchFieldHover = Color.White.copy(alpha = .08f).compositeOver(SearchField)

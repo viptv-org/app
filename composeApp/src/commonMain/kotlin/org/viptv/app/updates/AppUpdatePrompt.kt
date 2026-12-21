@@ -64,13 +64,14 @@ fun AppUpdater.settingsAction() {
 }
 
 @Composable
-fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean, content: @Composable () -> Unit) {
+fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
+    updatingChrome: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalAppUpdater provides updater) {
         Box(Modifier.fillMaxSize()) {
             content()
             if (updater != null) {
                 AppUpdatePrompt(updater, television, promptAllowed)
-                AppUpdating(updater, television)
+                AppUpdating(updater, television, updatingChrome)
                 AppUpdateNotice(updater, television)
             }
         }

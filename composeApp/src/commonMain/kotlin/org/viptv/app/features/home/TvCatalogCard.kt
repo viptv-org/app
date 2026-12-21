@@ -59,6 +59,7 @@ import org.viptv.app.state.resumableFraction
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.theme.Palette
+import androidx.compose.ui.graphics.graphicsLayer
 import org.viptv.app.components.focusLift
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.NextEpisode
@@ -73,7 +74,7 @@ import org.viptv.app.connection.seasonNumber
 internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier: Modifier = Modifier,
     focused: (Card) -> Unit, open: (Card) -> Unit, showFocus: Boolean = true,
     onUp: (() -> Unit)? = null, artworkWidth: androidx.compose.ui.unit.Dp? = null,
-    info: (Card) -> Unit = open) {
+    info: (Card) -> Unit = open, logoAlpha: () -> Float = { 1f }) {
     val focus = remember { mutableStateOf(false) }
     val actions = LocalCardActions.current
     val removal = LocalListRemoval.current
@@ -137,7 +138,8 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                     .padding(start = 3.dp * scale, end = 3.dp * scale, bottom = 3.dp * scale).height(5.dp * scale), scale)
             }
             logo.painter?.let { Image(it, card.title,
-                Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale),
+                Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale)
+                    .graphicsLayer { alpha = logoAlpha() },
                 contentScale = ContentScale.Fit, alignment = Alignment.BottomStart) }
             CardFocusRing(focus, showFocus, scale, Modifier.matchParentSize())
             if (!portrait && !card.isPlayPending()) CardPlayBadge(focus, showFocus, scale, Modifier.align(Alignment.Center))

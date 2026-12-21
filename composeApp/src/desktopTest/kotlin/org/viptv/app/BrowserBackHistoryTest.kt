@@ -13,8 +13,14 @@ class BrowserBackHistoryTest {
         var left = false
         private val moves = ArrayDeque<Int>()
         var popstate: (Int?) -> Unit = {}
-        override fun push(index: Int) { while (entries.size > position + 1) entries.removeAt(entries.lastIndex); entries += index; position++ }
-        override fun replace(index: Int) { entries[position] = index }
+        val urls = mutableMapOf<Int, String?>()
+        override fun push(index: Int, url: String?) {
+            while (entries.size > position + 1) { urls.remove(entries.lastIndex); entries.removeAt(entries.lastIndex) }
+            entries += index; position++; urls[position] = url ?: urls[position - 1]
+        }
+        override fun replace(index: Int, url: String?) { entries[position] = index; if (url != null) urls[position] = url }
+        val address get() = urls[position]
+        val addresses get() = (1..entries.lastIndex).map { urls[it] }
         override fun go(delta: Int) { moves += delta }
         fun settle() {
             while (moves.isNotEmpty() && !left) {
@@ -40,7 +46,7 @@ class BrowserBackHistoryTest {
         val back = GlobalBack(controller)
         val tab = Tab()
         val history = BrowserBackHistory(tab, { back.canGoBack(controller.state.value) }, { back.canGoForward(controller.state.value) },
-            back::back, back::forward)
+            back::back, back::forward) { controller.state.value.webPath(controller.pendingWebLocation) }
         init { tab.popstate = history::moved; history.start(); tab.settle() }
         val screen get() = controller.state.value.screen
         fun app(action: ApplicationController.() -> Unit) { controller.action(); history.changed(); tab.settle() }
@@ -100,6 +106,51 @@ class BrowserBackHistoryTest {
         web.back.routeBackChanged(null)
         web.pressBack(); assertEquals(Screen.Home, web.screen)
         assertFalse(web.tab.left)
+    }
+
+    @Test fun theAddressFollowsEveryScreenAndBackForwardRestoreIt() = Web().use { web ->
+        assertEquals("/", web.tab.address)
+        web.app { navigate(Screen.Movies) }
+        web.app { navigate(Screen.Calendar) }
+        assertEquals(listOf("/", "/movies", "/calendar"), web.tab.addresses)
+        web.pressBack(); assertEquals("/movies", web.tab.address)
+        web.pressBack(); assertEquals("/", web.tab.address)
+        web.pressForward(); assertEquals("/movies", web.tab.address); assertEquals(Screen.Movies, web.screen)
+        web.pressForward(); assertEquals("/calendar", web.tab.address); assertEquals(Screen.Calendar, web.screen)
+        web.app { navigateBack() }
+        assertEquals("/movies", web.tab.address)
+        web.pressBack(); assertEquals(Screen.Home, web.screen); assertEquals("/", web.tab.address)
+        web.pressBack(); assertTrue(web.tab.left)
+    }
+
+    @Test fun typingASearchReplacesItsAddress() = Web().use { web ->
+        web.app { navigate(Screen.Search) }
+        val entries = web.tab.entries.size
+        web.app { mutable.value = state.value.copy(searchTerm = "du") }
+        web.app { mutable.value = state.value.copy(searchTerm = "dune") }
+        assertEquals("/search?q=dune", web.tab.address)
+        assertEquals(entries, web.tab.entries.size)
+        web.pressBack(); assertEquals(Screen.Home, web.screen); assertEquals("/", web.tab.address)
+    }
+
+    @Test fun aSettingsSectionGetsItsOwnEntry() = Web().use { web ->
+        web.app { navigate(Screen.Settings) }
+        web.app { mutable.value = state.value.copy(settingsPage = SettingsPage("Add-ons", subpage = true)) }
+        assertEquals("/settings/add-ons", web.tab.address)
+        web.pressBack()
+        assertEquals(SettingsPage(), web.controller.state.value.settingsPage); assertEquals("/settings", web.tab.address)
+        web.pressBack(); assertEquals(Screen.Home, web.screen); assertEquals("/", web.tab.address)
+    }
+
+    @Test fun aColdLinkKeepsItsAddressUntilTheProfileIsPicked() {
+        val tab = Tab()
+        tab.urls[1] = "/title/movie/tt1"
+        val state = ApplicationState(screen = Screen.Connect)
+        val pending = WebRoutes.parse("/title/movie/tt1")
+        val history = BrowserBackHistory(tab, { false }, { false }, {}, {}) { state.webPath(pending) }
+        tab.popstate = history::moved
+        history.start(); tab.settle()
+        assertEquals("/title/movie/tt1", tab.address)
     }
 
     @Test fun anEntryFromBeforeAReloadKeepsLeaving() {

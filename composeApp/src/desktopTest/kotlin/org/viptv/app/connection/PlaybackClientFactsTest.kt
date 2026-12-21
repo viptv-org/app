@@ -133,7 +133,7 @@ class PlaybackClientFactsTest {
         assertFalse(video[2].getValue("ten_bit").jsonPrimitive.boolean)
     }
 
-    @Test fun desktopMpvPreservesDirectPlayAndAdvertises4kTenBitHdrAndSurround() {
+    @Test fun desktopMpvPreservesDirectPlayAndAdvertises4kTenBitSurroundWithoutHdr() {
         val capability = desktopCapability(setOf("h264", "hevc", "vp9", "av1"))
         val enriched = enrichPlaybackClientFacts(baseFacts("desktop", canPlayDirect = true, width = 1920, height = 1080), capability)
 
@@ -153,7 +153,7 @@ class PlaybackClientFactsTest {
         for (entry in video.drop(1)) {
             assertEquals(2160, entry.getValue("max_height").jsonPrimitive.int)
             assertTrue(entry.getValue("ten_bit").jsonPrimitive.boolean)
-            assertEquals(listOf("hdr10", "hlg", "dolby_vision"), entry.getValue("hdr").jsonArray.map { it.jsonPrimitive.content })
+            assertNull(entry["hdr"])
         }
     }
 
