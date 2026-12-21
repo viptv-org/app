@@ -7,8 +7,16 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.browser.document
 import kotlinx.browser.window
 import org.viptv.app.connection.offMainRemoteFactory
+import org.viptv.app.player.rememberBrowserPictureInPicture
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Screen
+import org.viptv.app.state.TitleLink
+import org.viptv.app.state.WebLocation
+import org.viptv.app.state.WebRoutes
+import org.viptv.app.state.openWebLocation
+import org.viptv.app.state.webPath
+import org.viptv.app.components.LocalOpenTitleInNewTab
+import org.viptv.engine.wire.Card
 import org.w3c.dom.PopStateEvent
 import org.w3c.dom.events.Event
 import org.w3c.dom.events.KeyboardEvent
@@ -17,10 +25,15 @@ import kotlin.random.Random
 @Composable
 internal fun BrowserApp() {
     val scope = rememberCoroutineScope()
-    val controller = remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
+    val controller = remember {
+        ApplicationController(scope, remoteFactory = offMainRemoteFactory).also {
+            it.openWebLocation(WebRoutes.parse(window.location.pathname, window.location.search))
+        }
+    }
     val back = remember(controller) { GlobalBack(controller) }
     val state by controller.state.collectAsState()
     val fullscreen = rememberBrowserFullscreen()
+    val pictureInPicture = rememberBrowserPictureInPicture()
     val fullscreenHost = remember { BrowserPlayerFullscreenHost() }
     // Escape that the focused content and any open dialog or menu let pass.
     NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = back.canGoBack(state),
@@ -34,13 +47,15 @@ internal fun BrowserApp() {
         fullscreen = fullscreen,
         host = fullscreenHost,
     )
-    CompositionLocalProvider(LocalBrowserPlayerFullscreenHost provides fullscreenHost) {
+    CompositionLocalProvider(LocalBrowserPlayerFullscreenHost provides fullscreenHost, LocalOpenTitleInNewTab provides ::openTitleInNewTab) {
         App(
             browser = true,
             providedController = controller,
             entryBackChanged = back.routeBackChanged,
             browserFullscreen = fullscreen.active,
             toggleBrowserFullscreen = fullscreen.toggle,
+            browserPictureInPicture = pictureInPicture.active,
+            toggleBrowserPictureInPicture = pictureInPicture.toggle,
         )
     }
 }
@@ -49,7 +64,7 @@ internal fun BrowserApp() {
 private fun BrowserHistory(controller: ApplicationController, back: GlobalBack) {
     val history = remember(controller, back) {
         BrowserBackHistory(WindowSessionHistory(), { back.canGoBack(controller.state.value) }, { back.canGoForward(controller.state.value) },
-            back::back, back::forward)
+            back::back, back::forward) { controller.state.value.webPath(controller.pendingWebLocation) }
     }
     DisposableEffect(history) {
         val listener: (Event) -> Unit = { event -> history.moved(WindowSessionHistory.index((event as PopStateEvent).state)) }
@@ -59,7 +74,8 @@ private fun BrowserHistory(controller: ApplicationController, back: GlobalBack) 
     }
     val state by controller.state.collectAsState()
     LaunchedEffect(history) {
-        snapshotFlow { back.canGoBack(state) to back.canGoForward(state) }.collect { history.changed() }
+        snapshotFlow { Triple(back.canGoBack(state), back.canGoForward(state), state.webPath(controller.pendingWebLocation)) }
+            .collect { history.changed() }
     }
 }
 
@@ -83,8 +99,8 @@ private fun BodyEscape(back: GlobalBack, fullscreen: BrowserFullscreenController
 }
 
 private class WindowSessionHistory : SessionHistory {
-    override fun push(index: Int) = window.history.pushState(entry(index), "", null)
-    override fun replace(index: Int) = window.history.replaceState(entry(index), "", null)
+    override fun push(index: Int, url: String?) = window.history.pushState(entry(index), "", url)
+    override fun replace(index: Int, url: String?) = window.history.replaceState(entry(index), "", url)
     override fun go(delta: Int) = window.history.go(delta)
 
     companion object {
@@ -92,6 +108,10 @@ private class WindowSessionHistory : SessionHistory {
         private fun entry(index: Int): JsAny = "viptv:$load:$index".toJsString()
         fun index(state: JsAny?): Int? = stateText(state)?.takeIf { it.startsWith("viptv:$load:") }?.substringAfterLast(':')?.toIntOrNull()
     }
+}
+
+private fun openTitleInNewTab(card: Card) {
+    window.open(WebRoutes.path(WebLocation(Screen.Details, title = TitleLink.of(card))), "_blank", "noopener")
 }
 
 private fun stateText(state: JsAny?): String? = js("(typeof state === 'string') ? state : null")
