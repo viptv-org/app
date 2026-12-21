@@ -62,6 +62,8 @@ if [[ "$mode" == "tv" ]]; then
         exit 1
     fi
     cp "${files[@]}" "$work/after/"
+    apk=$(find androidApp/build/outputs/apk/benchmarkRelease -name '*.apk' | head -n 1)
+    adb install -r "$apk" > "$work/logs/install.log" 2>&1 || true
     adb shell cmd package compile -f -m speed-profile org.viptv.experiment > "$work/logs/compile.log" 2>&1 || true
     adb shell dumpsys package dexopt > "$work/logs/dexopt.txt" 2>&1 || true
     adb shell dumpsys package org.viptv.experiment > "$work/logs/package.txt" 2>&1 || true

@@ -270,6 +270,8 @@ jobs:
     needs: [tv, phone]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v7
         with:
           name: baseline-profile-tv
