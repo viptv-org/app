@@ -2,13 +2,13 @@ package org.viptv.app.features.remote
 
 import androidx.compose.runtime.Composable
 import coil3.PlatformContext
-import org.viptv.app.player.IosKeepScreenAwake
+import org.viptv.app.player.KeepDisplayAwake
 
 internal actual fun vizioRemoteEngine(context: PlatformContext, tvOrigin: String): VizioRemoteEngine? = null
 
 @Composable
 internal actual fun RemoteKeepScreenOn(active: Boolean) {
-    IosKeepScreenAwake(active)
+    KeepDisplayAwake(active)
 }
 
 @Composable

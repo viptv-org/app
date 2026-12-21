@@ -75,7 +75,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val canHaveNext = title == null || title.identity.episode != null
     val hasNextEpisode = canHaveNext && extras.nextEpisode != null && playEpisode != null
     val showEnded = !stopped && !reconnecting && !opening && !isLive && state.ended && !state.showNext && !hasNextEpisode && !nextEpisodeLoading
-    PlaybackScreenAwake(playbackKeepsScreenAwake(rendering != null, paused || input == null, state.ended, stopped))
+    KeepDisplayAwake(playbackKeepsScreenAwake(rendering != null, paused || input == null, state.ended, stopped))
     val chromeDrawn = !stopped && !reconnecting && !opening && !showEnded && !(state.buffering && !state.hasPresented) && !(state.showNext && hasNextEpisode)
     val latestChromeDrawn by rememberUpdatedState(chromeDrawn)
     val root = remember { FocusRequester() }; val timeline = remember { FocusRequester() }; val audio = remember { FocusRequester() }

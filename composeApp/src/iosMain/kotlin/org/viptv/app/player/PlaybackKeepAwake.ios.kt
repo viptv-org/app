@@ -1,39 +1,28 @@
 package org.viptv.app.player
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import platform.Foundation.NSNotificationCenter
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationState
 import platform.UIKit.UIApplicationWillResignActiveNotification
 
-@Composable
-internal actual fun PlaybackScreenAwake(active: Boolean) {
-    IosKeepScreenAwake(active)
-}
+internal actual fun playbackAwakeKeeper(): PlaybackKeepAwake = IosPlaybackAwakeKeeper
 
-@Composable
-internal fun IosKeepScreenAwake(active: Boolean) {
-    DisposableEffect(active) {
-        if (active) IdleTimer.acquire()
-        onDispose { if (active) IdleTimer.release() }
-    }
-}
+private val IosPlaybackAwakeKeeper = PlaybackKeepAwake(IosPlaybackAwakeBackend())
 
-private object IdleTimer {
+private class IosPlaybackAwakeBackend : PlaybackAwakeBackend {
     private var state: KeepAwakeState? = null
     private var observers: List<Any> = emptyList()
 
-    fun acquire() {
-        val existing = state ?: create().also { state = it }
-        existing.acquire()
+    override fun acquire() {
+        val current = state ?: create().also { state = it }
+        current.acquire()
     }
 
-    fun release() {
-        val existing = state ?: return
-        existing.release()
-        if (existing.held) return
+    override fun release() {
+        val current = state ?: return
+        current.release()
+        if (current.held) return
         observers.forEach(NSNotificationCenter.defaultCenter::removeObserver)
         observers = emptyList()
         state = null

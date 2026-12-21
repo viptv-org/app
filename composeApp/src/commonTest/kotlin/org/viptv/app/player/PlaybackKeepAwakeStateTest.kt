@@ -2,7 +2,7 @@ package org.viptv.app.player
 
 import kotlin.test.*
 
-class PlaybackScreenAwakeTest {
+class PlaybackKeepAwakeStateTest {
     @Test fun onlyAPlayingSurfaceKeepsTheScreenAwake() {
         assertTrue(playbackKeepsScreenAwake(hasSurface = true, paused = false, ended = false, stopped = false))
     }
