@@ -257,7 +257,7 @@ class Media3PassthroughSinkTest {
         ShadowMediaCodecList.reset(); MediaCodecUtil.clearDecoderInfoCache()
         decoder(MimeTypes.AUDIO_E_AC3, hardware = true)
         decoder(MimeTypes.AUDIO_AAC, hardware = false)
-        val player = open(eac3, aac.buildUpon().setChannelCount(6).build(), volume = 0.5f)
+        val player = open(eac3.buildUpon().setChannelCount(1).build(), aac, volume = 0.5f)
         player.playing(MimeTypes.AUDIO_RAW)
         assertEquals(MimeTypes.AUDIO_E_AC3, player.selectedAudio())
         player.volume = 1f
@@ -357,6 +357,15 @@ class Media3PassthroughSinkTest {
         sink.setVolume(1f); sink.setPlaybackParameters(PlaybackParameters.DEFAULT)
         assertEquals(1, changes)
         assertTrue(sink.supportsFormat(eac3))
+    }
+
+    @Test fun theChosenSpeedOutlivesAnEncodedTrackThatResetsIt() {
+        val sink = wrapped()
+        sink.configure(AudioSink.AudioSinkConfig.Builder(eac3).build())
+        sink.setPlaybackParameters(PlaybackParameters(1.5f))
+        sink.handleBuffer(ByteBuffer.allocate(4), 0, 1)
+        assertEquals(1f, output.speed)
+        assertEquals(1.5f, sink.getPlaybackParameters().speed)
     }
 
     @Test fun aPcmFailureIsNotRetried() {
