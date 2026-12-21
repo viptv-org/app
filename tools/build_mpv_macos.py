@@ -194,7 +194,7 @@ def build_harfbuzz(ctx, source):
         "-Dfreetype=enabled", "-Dglib=disabled", "-Dgobject=disabled", "-Dcairo=disabled", "-Dchafa=disabled",
         "-Dicu=disabled", "-Dgraphite=disabled", "-Dgraphite2=disabled", "-Dfontations=disabled",
         "-Dcoretext=disabled", "-Dgdi=disabled", "-Ddirectwrite=disabled", "-Dpng=disabled", "-Dzlib=disabled",
-        "-Dtests=disabled", "-Dintrospection=disabled", "-Ddocs=disabled", "-Ddoc_tests=disabled",
+        "-Dtests=disabled", "-Dintrospection=disabled", "-Ddocs=disabled", "-Ddoc_tests=false",
         "-Dutilities=disabled", "-Dbenchmark=disabled", "-Dsubset=disabled", "-Draster=disabled",
         "-Dvector=disabled", "-Dgpu=disabled", "-Dgpu_demo=disabled",
     ])
