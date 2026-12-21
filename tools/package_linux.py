@@ -19,6 +19,7 @@ import time
 import zipfile
 
 from audit_linux_runtime import audit
+from linux_desktop_check import IMAGE_FLOORS as FLOORS
 
 
 DEPENDENCIES = {
@@ -38,10 +39,15 @@ DEPENDENCIES = {
     "libXtst.so.6": "libxtst6",
     "libasound.so.2": "libasound2t64 | libasound2",
     "libdbus-1.so.3": "libdbus-1-3",
+    "libdrm.so.2": "libdrm2",
     "libfontconfig.so.1": "libfontconfig1",
+    "libgnutls.so.30": "libgnutls30",
+    "libva.so.2": "libva2",
+    "libva-drm.so.2": "libva-drm2",
+    "libva-x11.so.2": "libva-x11-2",
+    "libvdpau.so.1": "libvdpau1",
     "libz.so.1": "zlib1g",
 }
-FLOORS = {"GLIBC": (2, 34), "GLIBCXX": (3, 4, 22), "CXXABI": (1, 3, 9), "GCC": (4, 2, 0)}
 
 
 def main():

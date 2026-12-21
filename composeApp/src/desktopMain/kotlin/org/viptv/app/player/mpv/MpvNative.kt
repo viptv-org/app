@@ -125,6 +125,11 @@ internal object MpvRuntime {
 internal fun mpvCheck(code: Int) { check(code >= 0) { "mpv error $code" } }
 internal const val MPV_ERROR_OPTION_NOT_FOUND = -5
 
+internal fun MpvNative.setOptionalOption(handle: Pointer, name: String, value: String) {
+    val code = mpv_set_option_string(handle, name, value)
+    check(code >= 0 || code == MPV_ERROR_OPTION_NOT_FOUND) { "mpv option $name failed: $code" }
+}
+
 // ABI layout from mpv/client.h; decode borrowed nodes before their owner advances.
 internal fun mpvNode(pointer: Pointer): JsonElement = when (pointer.getInt(8)) {
     1 -> JsonPrimitive(pointer.getPointer(0)?.getString(0, "UTF-8") ?: "")
