@@ -127,7 +127,7 @@ class DesktopInstallersTest {
 
     @Test fun aDebUpdateGoesThroughTheSystemInstallerAndReopensTheApp() = runBlocking {
         val deb = temp.resolve("viptv.deb").toFile().apply { writeText("deb") }
-        val launcher = Path.of("/opt/viptv-experiment/bin/VIPTV-Experiment")
+        val launcher = Path.of("/opt/viptv-experiment/bin/VIPTV")
         val system = RecordingDesktopSystem()
         val results = mutableListOf<InstallResult>()
         LinuxDebInstaller(DesktopInstall.LinuxDeb(launcher, "x64"), context(system))
@@ -160,7 +160,7 @@ class DesktopInstallersTest {
     @Test fun anMsiUpdateHandsOffToMsiexecAndReopensTheApp() = runBlocking {
         val msi = temp.resolve("viptv.msi").toFile().apply { writeText("msi") }
         val system = RecordingDesktopSystem()
-        val exe = "C:\\Program Files\\VIPTV-Experiment\\VIPTV-Experiment.exe"
+        val exe = "C:\\Users\\a\\AppData\\Local\\Programs\\VIPTV\\VIPTV.exe"
         val results = install(WindowsMsiInstaller(DesktopInstall.WindowsMsi(Path.of(exe), "x64"), context(system)), msi,
             desktopFeed(1301, msi, "https://viptv.example/a.msi", "msi"))
         assertEquals(listOf(InstallResult.Success), results)
@@ -180,14 +180,14 @@ class DesktopInstallersTest {
     }
 
     @Test fun aWritableMacBundleIsReplacedFromTheDiskImageAndReopened() = runBlocking {
-        val bundle = temp.resolve("Applications/VIPTV-Experiment.app").also { Files.createDirectories(it); Files.writeString(it.resolve("v"), "old") }
+        val bundle = temp.resolve("Applications/VIPTV.app").also { Files.createDirectories(it); Files.writeString(it.resolve("v"), "old") }
         val dmg = temp.resolve("viptv.dmg").toFile().apply { writeText("dmg") }
         val system = RecordingDesktopSystem().apply {
             exitCodes = { command ->
                 when (command.first()) {
                     "hdiutil" -> if (command[1] == "attach") {
                         val mount = Path.of(command[command.indexOf("-mountpoint") + 1])
-                        Files.createDirectories(mount.resolve("VIPTV-Experiment.app")); Files.writeString(mount.resolve("VIPTV-Experiment.app/v"), "new")
+                        Files.createDirectories(mount.resolve("VIPTV.app")); Files.writeString(mount.resolve("VIPTV.app/v"), "new")
                     }
                     "ditto" -> File(command[1]).copyRecursively(File(command[2]))
                 }
@@ -207,7 +207,7 @@ class DesktopInstallersTest {
     @Test fun aReadOnlyMacInstallOpensTheDiskImageAndStaysOpen() = runBlocking {
         val dmg = temp.resolve("viptv.dmg").toFile().apply { writeText("dmg") }
         val system = RecordingDesktopSystem()
-        val results = install(MacDmgInstaller(DesktopInstall.MacDmg(Path.of("/Applications/VIPTV-Experiment.app"), "x64", writable = false),
+        val results = install(MacDmgInstaller(DesktopInstall.MacDmg(Path.of("/Applications/VIPTV.app"), "x64", writable = false),
             context(system)), dmg, desktopFeed(1301, dmg, "https://viptv.example/a.dmg", "dmg"))
         assertEquals(listOf(InstallResult.Success), results)
         assertEquals(listOf(listOf("open", dmg.absolutePath)), system.ran)
@@ -216,7 +216,7 @@ class DesktopInstallersTest {
     }
 
     @Test fun aBundleSwapThatFailsPutsTheOldBundleBack() {
-        val bundle = temp.resolve("VIPTV-Experiment.app").also { Files.createDirectories(it) }
+        val bundle = temp.resolve("VIPTV.app").also { Files.createDirectories(it) }
         assertFails { swapBundle(bundle, temp.resolve("missing.app"), temp.resolve(".old.app")) }
         assertTrue(bundle.exists())
     }

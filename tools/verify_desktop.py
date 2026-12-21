@@ -5,7 +5,7 @@ import argparse,hashlib,json,os,platform,subprocess,tempfile,time,zipfile
 root=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser();parser.add_argument('--image',type=Path);parser.add_argument('--receipt',type=Path);parser.add_argument('--allow-candidate',action='store_true');args=parser.parse_args()
 image=(args.image or root/'composeApp/build/compose/binaries/main/app').resolve()
-launchers=[p for p in image.rglob('*') if p.is_file() and p.name in ('VIPTV-Experiment','VIPTV-Experiment.exe') and p.parent.name in ('bin','MacOS','VIPTV-Experiment')]
+launchers=[p for p in image.rglob('*') if p.is_file() and p.name in ('VIPTV','VIPTV.exe') and p.parent.name in ('bin','MacOS','VIPTV')]
 if len(launchers)!=1:raise SystemExit(f'Expected one packaged launcher, found{len(launchers)}')
 launcher=launchers[0];arch='aarch64' if platform.machine().lower() in ['aarch64','arm64'] else 'x86-64';system=platform.system();prefix,library={'Linux':('linux','libviptv_core.so'),'Darwin':('darwin','libviptv_core.dylib'),'Windows':('win32','viptv_core.dll')}[system];resource=prefix+'-'+arch+'/'+library
 sha=lambda b:hashlib.sha256(b).hexdigest();expected=root/'composeApp/build/nativeResources'/resource;expected_hash=sha(expected.read_bytes());native=[];jar_hashes={}

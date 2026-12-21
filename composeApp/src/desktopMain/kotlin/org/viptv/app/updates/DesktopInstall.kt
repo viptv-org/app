@@ -11,7 +11,7 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readLines
 
-internal const val DESKTOP_PACKAGE_NAME = "VIPTV-Experiment"
+internal const val DESKTOP_PACKAGE_NAME = "VIPTV"
 internal const val DEB_PACKAGE_NAME = "viptv-experiment"
 internal const val LINUX_LAUNCHER = "bin/$DESKTOP_PACKAGE_NAME"
 

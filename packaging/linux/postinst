@@ -1,0 +1,30 @@
+#!/bin/sh
+# postinst script for APPLICATION_PACKAGE
+
+set -e
+
+package_type=deb
+LAUNCHER_AS_SERVICE_SCRIPTS
+
+case "$1" in
+    configure)
+        if [ ! -d /usr/share/desktop-directories ]; then
+            install -d -m0755 /usr/share/desktop-directories
+        fi
+DESKTOP_COMMANDS_INSTALL
+        if [ -f /opt/viptv-experiment/lib/VIPTV.png ]; then
+            xdg-icon-resource install --mode system --context apps --size 256 /opt/viptv-experiment/lib/VIPTV.png org.viptv.app || true
+        fi
+LAUNCHER_AS_SERVICE_COMMANDS_INSTALL
+    ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac
+
+exit 0

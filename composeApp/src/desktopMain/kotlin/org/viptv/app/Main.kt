@@ -34,6 +34,7 @@ import org.viptv.app.updates.updatePromptAllowed
 import org.viptv.app.updates.updateServerOrigin
 
 fun main() {
+    configureDesktopApplicationIdentity()
     // Suppress AWT's native resize background erase so expanding the window never flashes white.
     System.setProperty("sun.awt.noerasebackground", "true")
     SourceMemory.useDeviceStorage()
@@ -82,7 +83,7 @@ private fun launchApplication() = application {
     }
     val updateStatus = updates?.updater?.state?.collectAsState()?.value?.status
     val updating by rememberUpdatedState(updateStatus != null && showUpdatingScreen(updateStatus))
-    DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible,
+    DesktopAppWindow(requestClose, "VIPTV", windowState, framed = !mac, visible = visible,
         onPreviewKeyEvent = { updating }, onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
         val base = remember { desktopDataDirectory() }

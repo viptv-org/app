@@ -261,15 +261,29 @@ val desktopUpdateFeed = providers.gradleProperty("viptv.updateFeed").orNull.orEm
 require(desktopUpdateFeed.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(desktopUpdateFeed)) {
     "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
 
+val desktopHostOs = System.getProperty("os.name").orEmpty().lowercase()
+if (desktopHostOs.startsWith("windows")) {
+    tasks.matching { it.name == "createDistributable" }.configureEach {
+        doLast {
+            val bin = layout.buildDirectory.dir("compose/binaries/main/app/VIPTV/bin").get().asFile
+            bin.mkdirs()
+            rootProject.file("packaging/windows/set-shortcut-aumid.ps1").copyTo(File(bin, "set-shortcut-aumid.ps1"), overwrite = true)
+        }
+    }
+}
 compose.resources { publicResClass = true; packageOfResClass = "org.viptv.app.resources" }
 compose.desktop {
     application {
         mainClass = "org.viptv.app.MainKt"
-        jvmArgs += listOf("-Dviptv.version.code=$desktopVersionCode", "-Dviptv.version.name=$desktopVersionName")
+        jvmArgs += listOf(
+            "-Dviptv.version.code=$desktopVersionCode",
+            "-Dviptv.version.name=$desktopVersionName",
+            "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
+        )
         if (desktopUpdateFeed.isNotEmpty()) jvmArgs += "-Dviptv.update.feed=$desktopUpdateFeed"
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "VIPTV-Experiment"
+            packageName = "VIPTV"
             packageVersion = "0.1.${desktopCommitCount ?: 0}"
             macOS {
                 packageVersion = "1.0.${desktopCommitCount ?: 0}"
@@ -277,10 +291,38 @@ compose.desktop {
             }
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.ico"))
+                menu = true
+                menuGroup = "VIPTV"
+                shortcut = true
+                perUserInstall = true
+                upgradeUuid = "a5a940a6-54e6-45e7-b1b0-ee0842d07620"
             }
             linux {
-                iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.png"))
+                packageName = "viptv-experiment"
+                iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon-256.png"))
+                appCategory = "video"
+                menuGroup = "AudioVideo;Video;Player"
+                shortcut = true
             }
         }
+    }
+}
+tasks.matching { it.name == "packageDeb" || it.name == "packageMsi" }.configureEach {
+    val target = if (name == "packageDeb") "linux" else "windows"
+    val outputName = if (name == "packageDeb") "deb" else "msi"
+    val appImage = layout.buildDirectory.dir("compose/binaries/main/app/VIPTV")
+    val outputDir = layout.buildDirectory.dir("compose/binaries/main/$outputName")
+    val packagingJdk = System.getProperty("java.home")
+    doLast {
+        val process = ProcessBuilder(
+            "python3",
+            rootProject.file("tools/package_desktop_installer.py").absolutePath,
+            "--os", target,
+            "--app-image", appImage.get().asFile.absolutePath,
+            "--output-dir", outputDir.get().asFile.absolutePath,
+            "--java-home", packagingJdk,
+        ).inheritIO().start()
+        val exit = process.waitFor()
+        if (exit != 0) throw GradleException("Desktop installer packaging failed with exit code $exit")
     }
 }
