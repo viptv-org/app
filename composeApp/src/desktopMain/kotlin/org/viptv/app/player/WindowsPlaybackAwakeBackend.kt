@@ -2,18 +2,29 @@ package org.viptv.app.player
 
 import com.sun.jna.Library
 import com.sun.jna.Native
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.ThreadFactory
 
 private interface Kernel32ExecutionState : Library {
     fun SetThreadExecutionState(flags: Int): Int
 }
 
-internal class WindowsPlaybackAwakeBackend : PlaybackAwakeBackend {
-    override fun acquire() {
-        runCatching { kernel32.SetThreadExecutionState(ExecutionContinuous or ExecutionSystemRequired or ExecutionDisplayRequired) }
-    }
+internal class WindowsPlaybackAwakeBackend(
+    threadFactory: ThreadFactory = ThreadFactory { runnable ->
+        Thread(runnable, "viptv-execution-state").apply { isDaemon = true }
+    },
+    private val setExecutionState: (Int) -> Int = { flags -> kernel32.SetThreadExecutionState(flags) },
+) : PlaybackAwakeBackend {
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor(threadFactory)
 
-    override fun release() {
-        runCatching { kernel32.SetThreadExecutionState(ExecutionContinuous) }
+    override fun acquire() = setState(ExecutionContinuous or ExecutionSystemRequired or ExecutionDisplayRequired)
+
+    override fun release() = setState(ExecutionContinuous)
+
+    // SetThreadExecutionState is per-thread: acquire and release must run on the same long-lived thread.
+    private fun setState(flags: Int) {
+        runCatching { executor.submit(Runnable { setExecutionState(flags) }).get() }
     }
 
     private companion object {
