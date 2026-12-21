@@ -44,3 +44,5 @@ internal val desktopDestinations = listOf(
     Destination(Screen.History, "History", Lucide.History),
 )
 
+internal val destinationLabels: Map<Screen, String> =
+    (phoneDestinations + desktopDestinations).associate { it.screen to it.label }

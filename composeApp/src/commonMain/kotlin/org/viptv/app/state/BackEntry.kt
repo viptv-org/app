@@ -5,6 +5,7 @@ import org.viptv.engine.wire.LiveQuery
 import org.viptv.app.features.calendar.CALENDAR_DEFAULT_FILTER
 import org.viptv.app.features.calendar.CALENDAR_DEFAULT_TYPE
 import org.viptv.app.features.calendar.CalendarFilter
+import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.LibraryQuery
 
 data class BackEntry(
@@ -20,22 +21,31 @@ data class BackEntry(
     val calendarFilter: CalendarFilter = CALENDAR_DEFAULT_FILTER,
     val liveQuery: LiveQuery = LiveQuery(offset = 0),
     val liveFavoritesOnly: Boolean = false,
+    val detail: Card? = null,
+    val season: Long? = null,
+    val detailReturn: Screen? = null,
 )
 
-internal fun ApplicationState.captureBackEntry(screen: Screen): BackEntry = BackEntry(
-    screen = screen,
-    browse = browseQuery,
-    searchTerm = searchTerm,
-    searchFilters = searchFilters,
-    library = libraryQuery,
-    calendarType = calendarType,
-    calendarWeek = calendarWeek,
-    calendarMonth = calendarMonth,
-    calendarUseWeek = calendarUseWeek,
-    calendarFilter = calendarFilter,
-    liveQuery = liveQuery,
-    liveFavoritesOnly = liveFavoritesOnly,
-)
+internal fun ApplicationState.captureBackEntry(screen: Screen, season: Long? = null): BackEntry {
+    val title = detail?.item.takeIf { screen == Screen.Details }
+    return BackEntry(
+        screen = screen,
+        browse = browseQuery,
+        searchTerm = searchTerm,
+        searchFilters = searchFilters,
+        library = libraryQuery,
+        calendarType = calendarType,
+        calendarWeek = calendarWeek,
+        calendarMonth = calendarMonth,
+        calendarUseWeek = calendarUseWeek,
+        calendarFilter = calendarFilter,
+        liveQuery = liveQuery,
+        liveFavoritesOnly = liveFavoritesOnly,
+        detail = title,
+        season = title?.let { season ?: detailFocus?.season },
+        detailReturn = detailReturnScreen.takeIf { title != null },
+    )
+}
 
 internal fun ApplicationState.restoreBackEntry(entry: BackEntry): ApplicationState = copy(
     browseQuery = entry.browse ?: browseQuery,

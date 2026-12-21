@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
-import org.viptv.app.player.PlaybackKeepAwake
+import org.viptv.app.player.playbackAwakeKeeper
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.SourceMemory
 import org.viptv.app.state.closeForExit
@@ -65,7 +65,7 @@ private fun launchApplication() = application {
         if (!closing) {
             closing = true
             visible = false
-            PlaybackKeepAwake.desktop.releaseAll()
+            playbackAwakeKeeper().releaseAll()
             scope.launch { controller.closeForExit(3_000) { exitApplication() } }
         }
     }

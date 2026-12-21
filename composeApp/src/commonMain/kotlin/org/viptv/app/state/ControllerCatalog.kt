@@ -262,7 +262,7 @@ fun ApplicationController.open(card: Card) {
     runPage { readDetail(card, navigation) }
 }
 
-private suspend fun ApplicationController.readDetail(card: Card, navigation: Long) {
+internal suspend fun ApplicationController.readDetail(card: Card, navigation: Long) {
     val profile = requireNotNull(mutable.value.selectedProfile)
     val device = local
     val remote = connection

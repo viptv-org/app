@@ -7,6 +7,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.browser.document
 import kotlinx.browser.window
 import org.viptv.app.connection.offMainRemoteFactory
+import org.viptv.app.player.rememberBrowserPictureInPicture
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.Screen
 import org.viptv.app.state.TitleLink
@@ -14,6 +15,7 @@ import org.viptv.app.state.WebLocation
 import org.viptv.app.state.WebRoutes
 import org.viptv.app.state.openWebLocation
 import org.viptv.app.state.webPath
+import org.viptv.app.state.webTitle
 import org.viptv.app.components.LocalOpenTitleInNewTab
 import org.viptv.engine.wire.Card
 import org.w3c.dom.PopStateEvent
@@ -31,7 +33,9 @@ internal fun BrowserApp() {
     }
     val back = remember(controller) { GlobalBack(controller) }
     val state by controller.state.collectAsState()
+    SideEffect { document.title = state.webTitle(controller.pendingWebLocation) }
     val fullscreen = rememberBrowserFullscreen()
+    val pictureInPicture = rememberBrowserPictureInPicture()
     val fullscreenHost = remember { BrowserPlayerFullscreenHost() }
     // Escape that the focused content and any open dialog or menu let pass.
     NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = back.canGoBack(state),
@@ -52,6 +56,8 @@ internal fun BrowserApp() {
             entryBackChanged = back.routeBackChanged,
             browserFullscreen = fullscreen.active,
             toggleBrowserFullscreen = fullscreen.toggle,
+            browserPictureInPicture = pictureInPicture.active,
+            toggleBrowserPictureInPicture = pictureInPicture.toggle,
         )
     }
 }
