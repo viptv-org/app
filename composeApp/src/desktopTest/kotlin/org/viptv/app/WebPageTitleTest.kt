@@ -1,5 +1,7 @@
 package org.viptv.app
 
+import org.viptv.app.components.desktopDestinations
+import org.viptv.app.components.phoneDestinations
 import org.viptv.app.features.settings.SettingsRow
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.*
@@ -44,6 +46,13 @@ class WebPageTitleTest {
         }
         assertEquals("VIPTV", WebRoutes.title(WebLocation(Screen.Details, title = titles[0])))
         assertEquals("VIPTV", WebRoutes.title(WebLocation(Screen.Player, title = titles[0]), "  "))
+    }
+
+    @Test fun everyDestinationTabUsesItsNavLabel() {
+        for (destination in (desktopDestinations + phoneDestinations).distinctBy { it.screen }) {
+            val expected = if (destination.screen == Screen.Home) "VIPTV" else "${destination.label} · VIPTV"
+            assertEquals(expected, WebRoutes.title(WebLocation(destination.screen)), "${destination.screen}")
+        }
     }
 
     @Test fun theTitleFollowsTheScreenState() {
