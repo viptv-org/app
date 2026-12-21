@@ -29,10 +29,10 @@ mkdir -p "$(dirname "$out")"
 xcrun simctl launch --console "$udid" "$bundle_id" > "$log" 2>&1 &
 launch=$!
 for _ in $(seq 1 120); do
-  xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -q "UIKitApplication:$bundle_id" && break
+  xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep "^[0-9].*UIKitApplication:$bundle_id" >/dev/null && break
   sleep 1
 done
-sleep 25
+sleep 45
 xcrun simctl io "$udid" screenshot "$out"
 xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'process == "VIPTVApp" OR process == "ReportCrash" OR ((process == "SpringBoard" OR process == "RunningBoard") AND eventMessage CONTAINS "VIPTVApp")' > "$unified" 2>&1 || true
 find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -type f -mmin -10 -print 2>/dev/null > "$diagnostics" || true
