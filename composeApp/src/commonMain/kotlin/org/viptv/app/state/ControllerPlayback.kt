@@ -62,13 +62,20 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
 }
 
 internal suspend fun ApplicationController.openSourceNow(requested: SourceCandidate, forceGateway: Boolean, positionMillis: Long?, pausedAfterOpen: Boolean,
-    choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null) {
+    choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null, resolveAgain: Boolean = false) {
     var source = requested
     progressJob?.join()
     val stopping = releaseRemotePlayback()
     this.sourceChoice = choice
     firstFrameSeen = false
-    updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), presentation = null, findingSources = if (keepFinding) next.findingSources else false) }
+    updateState { next ->
+        next.copy(
+            screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player,
+            playingSource = source, openingSource = source, openingStage = null,
+            playback = null, playbackSegments = PlaybackSegments(), presentation = null,
+            findingSources = if (keepFinding) next.findingSources else false,
+        )
+    }
     stopping?.join()
     val store = local
     val remote = connection
@@ -82,14 +89,19 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     if (choice == SourceChoice.Manual) remote?.reuseAudioLanguages?.remove(source.id)
     suspend fun lease(candidate: SourceCandidate) =
         leaseOpener.open(requireNotNull(remote), candidate, profile, forceGateway, positionMillis) { text -> updateState { next -> next.copy(openingStage = text) } }
+    suspend fun rediscover(missing: RemoteFailure?): SourceCandidate {
+        val found = rediscoveredSource(source) ?: throw (missing ?: RemoteFailure(404, "This source is no longer available.", "source_not_found"))
+        source = found
+        updateState { next -> next.copy(playingSource = found, openingSource = found) }
+        return found
+    }
     val download = localCopy?.let { openDownload(it, profile, positionMillis) }
     val lease = if (store == null && download == null) try {
-        try { lease(source) }
+        if (resolveAgain) lease(rediscover(null))
+        else try { lease(source) }
         catch (stale: RemoteFailure) {
             if (!stale.expiredSourceGrant()) throw stale
-            source = rediscoveredSource(source) ?: throw stale
-            updateState { next -> next.copy(playingSource = source, openingSource = source) }
-            lease(source)
+            lease(rediscover(stale))
         }
     } finally { updateState { next -> next.copy(openingStage = null) } } else null
     val opened = download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
