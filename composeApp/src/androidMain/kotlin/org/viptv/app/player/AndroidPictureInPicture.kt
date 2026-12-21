@@ -85,7 +85,10 @@ object AndroidPictureInPicture {
         PictureInPictureWindow.set(false)
     }
 
-    fun modeChanged(active: Boolean) { PictureInPictureWindow.set(active) }
+    fun modeChanged(active: Boolean) {
+        PictureInPictureWindow.set(active)
+        if (active) attached?.session?.restoreFrameRate()
+    }
 
     fun onUserLeaveHint() {
         val value = attached ?: return

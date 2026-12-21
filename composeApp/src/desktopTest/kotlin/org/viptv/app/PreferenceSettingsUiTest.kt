@@ -41,7 +41,7 @@ class PreferenceSettingsUiTest {
             assertFalse(nodes(scene).any { text(it) == "Retry settings" })
             assertTrue(nodes(scene).any { text(it).startsWith("Default source") && text(it).contains("Always ask") })
             assertTrue(nodes(scene).any { text(it).startsWith("Next episode button") })
-            assertFalse(nodes(scene).any { text(it).startsWith("Match frame rate") })
+            assertTrue(nodes(scene).any { text(it).startsWith("Match frame rate") })
             assertEquals(true, nodes(scene).single { text(it).startsWith("Next episode button") && it.config.contains(SemanticsActions.OnClick) }
                 .config.getOrNull(SemanticsProperties.Focused))
             assertEquals(0, changed)

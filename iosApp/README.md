@@ -1,18 +1,17 @@
-# VIPTV iOS App (xtool/Swift shell)
+# VIPTV iOS App
 
-Xcode-project-free iOS shell hosting the Compose Multiplatform
-`MainViewController()` from `app/composeApp` (framework `VIPTVShared`).
+Swift package shell hosting the Compose Multiplatform `MainViewController()`
+from `app/composeApp` (framework `VIPTVShared`).
 
-## Build (from a Mac or an xtool-equipped host)
+## Build the simulator app (macOS)
 
-1. Produce the Kotlin framework:
-   `cd ../ && ./gradlew :composeApp:linkReleaseFrameworkIosSimulatorArm64`
-   (or `IosArm64` for device) and copy
-   `composeApp/build/bin/<target>/releaseFramework/VIPTVShared.framework`
-   into a local checkout path referenced by the `VIPTVShared` dependency
-   below (see `Package.swift` comment for wiring once built).
-2. Build/sign/sideload with xtool:
-   `xtool dev platform ios --swift-package .`
+```sh
+bash tools/build_ios_app.sh
+```
+
+The script links `VIPTVShared` into `iosApp/Frameworks/VIPTVShared.xcframework`,
+builds `iosApp/build/VIPTVApp.app` unsigned and copies the Compose resources.
+Run the simulator tests with `./gradlew :composeApp:iosSimulatorArm64Test`.
 
 ## Notes
 
@@ -21,4 +20,5 @@ Xcode-project-free iOS shell hosting the Compose Multiplatform
   available for the shell to wire as a follow-up.
 - `Info.plist` carries the QA ATS exception (`viptv.local.test`) for
   simulator/QA builds only.
-- Framework linking cannot run on the Linux host — see root `AGENTS.md`.
+- The xcframework holds the iOS simulator slice only; device builds and
+  signing are not wired.
