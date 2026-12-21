@@ -28,6 +28,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.viptv.app.components.FavouriteStar
+import org.viptv.app.components.OwnFocusTreatment
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -52,10 +58,16 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private val PhoneGuideGap = 4.dp
+private val PhoneGuideColumnWidth = 56.dp
+private val PhoneGuideLandscapeColumnWidth = 64.dp
+private val PhoneGuideBlockMinHeight = 48.dp
+private val PhoneGuideRowEstimate = 72.dp
+private val PhoneGuideRowShape = RoundedCornerShape(10.dp)
 private val PhoneGuideRulerHeight = 30.dp
 private val PhoneGuideMinuteWidth = 6.5.dp
 private val PhoneGuideNowTagWidth = 52.dp
 internal const val PhoneGuideTimelineTag = "phone-live-timeline"
+internal const val PhoneGuideChannelTileTag = "phone-live-channel-tile"
 
 private class PhoneLiveSelection(val channel: LiveChannel, val programme: LiveProgram?)
 
@@ -128,7 +140,7 @@ internal fun PhoneLiveScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight && maxWidth >= 600.dp
         val gutter = 12.dp
-        val expectedVisibleRows = ((maxHeight - 130.dp) / (LiveGuideRowHeight + PhoneGuideGap)).toInt().coerceAtLeast(6)
+        val expectedVisibleRows = ((maxHeight - 130.dp) / (PhoneGuideRowEstimate + PhoneGuideGap)).toInt().coerceAtLeast(6)
         val firstVisible by remember { derivedStateOf { listState.firstVisibleItemIndex } }
         val visibleCount by remember(expectedVisibleRows) {
             derivedStateOf {
@@ -221,7 +233,7 @@ internal fun PhoneLiveScreen(
                         contentLimit = contentLimit,
                         playingId = playing?.id,
                         selection = selection,
-                        columnWidth = if (landscape) 180.dp else 140.dp,
+                        columnWidth = if (landscape) PhoneGuideLandscapeColumnWidth else PhoneGuideColumnWidth,
                         listState = listState,
                         horizontalScroll = horizontalScroll,
                         restore = restore,
@@ -296,6 +308,8 @@ private fun PhoneLiveGrid(
         val gridLimit = maxOf(contentLimit, minimumSpan)
         val timelineTotalWidth = PhoneGuideMinuteWidth * gridLimit
         val rulerHeight = maxOf(PhoneGuideRulerHeight, with(density) { 20.sp.toDp() } + 8.dp)
+        val type = LocalLiveGuideType.current
+        val blockHeight = maxOf(PhoneGuideBlockMinHeight, with(density) { type.titleLine.toDp() + type.timeLine.toDp() } + 16.dp)
         val timelineViewportPx = with(density) { timelineViewportWidth.toPx() }
         val nowOffsetPx = now?.let { with(density) { (PhoneGuideMinuteWidth * (it - origin)).toPx() } }
         val nowInRange = now != null && now in origin until origin + gridLimit
@@ -345,33 +359,26 @@ private fun PhoneLiveGrid(
                             else -> selection?.programme?.let { programme -> blocks.firstOrNull { (it as? LiveGridProgramme)?.program?.id == programme.id } }
                                 ?: now?.let { minute -> blocks.firstOrNull { liveGridOnNow(it, minute) } }
                         }
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(LiveGuideRowHeight)
-                                .listItemEntrance(index, animateEntrance),
+                        PhoneGuideRow(
+                            channel = channel,
+                            chosen = chosen,
+                            playing = channel.id == playingId,
+                            columnWidth = columnWidth,
+                            onClick = { onTap(channel, index, null) },
+                            modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, animateEntrance),
                         ) {
-                            LiveGuideChannelCell(
-                                channel = channel,
-                                mark = if (chosen) LiveGuideMark.Ringed else LiveGuideMark.None,
-                                modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index),
-                                playing = channel.id == playingId,
-                                width = columnWidth,
-                                compact = true,
-                                onClick = { onTap(channel, index, null) },
-                            )
-                            Spacer(Modifier.width(PhoneGuideGap))
                             PhoneGuideRowTrack(
                                 channel = channel,
                                 blocks = blocks,
                                 origin = origin,
                                 now = now,
+                                nowInRange = nowInRange,
                                 chosen = chosenBlock,
                                 timelineTotalWidth = timelineTotalWidth,
                                 scrollPx = { horizontalScroll.value },
                                 scrollDp = scrollDp,
                                 onActivate = { block -> onTap(channel, index, block) },
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                modifier = Modifier.fillMaxWidth().height(blockHeight),
                             )
                         }
                     }
@@ -381,33 +388,6 @@ private fun PhoneLiveGrid(
                         ListEndFooter(loading = true, noun = "channels", modifier = Modifier.fillMaxWidth())
                     } else if (channels.isNotEmpty() && !busy && pageError == null && more == null) item(key = "footer") {
                         ListEndFooter(ended = true, noun = "channels", modifier = Modifier.fillMaxWidth())
-                    }
-                }
-                if (nowInRange && nowOffsetPx != null) {
-                    val lastRowBottomPx by remember {
-                        derivedStateOf {
-                            listState.layoutInfo.visibleItemsInfo
-                                .lastOrNull { it.key != "footer" }
-                                ?.let { it.offset + it.size }
-                                ?: 0
-                        }
-                    }
-                    val nowViewportPx = nowOffsetPx - horizontalScroll.value
-                    if (nowViewportPx >= 0f && nowViewportPx <= timelineViewportPx && lastRowBottomPx > 0) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .padding(start = columnWidth + PhoneGuideGap)
-                                .clipToBounds(),
-                        ) {
-                            Box(
-                                Modifier
-                                    .offset { IntOffset(nowViewportPx.roundToInt(), 0) }
-                                    .width(2.dp)
-                                    .height(with(density) { lastRowBottomPx.toDp() })
-                                    .background(LiveRed),
-                            )
-                        }
                     }
                 }
                 if (nowOutOfView) {
@@ -438,6 +418,11 @@ private fun PhoneGuideRuler(
     val measurer = rememberTextMeasurer()
     val base = LocalTextStyle.current
     val tickStyle = base.merge(TextStyle(fontSize = 11.sp, lineHeight = 14.sp))
+    val headerFit = remember(measurer, density, base, columnWidth) {
+        val wanted = measurer.measure("Channel", base.merge(TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)), softWrap = false).size.width
+        val room = with(density) { (columnWidth - 6.dp).toPx() }
+        minOf(1f, room / wanted.coerceAtLeast(1))
+    }
     val nowStyle = base.merge(TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold))
     val nowLabel = if (nowInRange && now != null) liveTime(now) else null
     val nowTagWidth = remember(measurer, density, nowLabel, base) {
@@ -456,9 +441,9 @@ private fun PhoneGuideRuler(
         ) {
             Text(
                 "Channel",
-                Modifier.padding(start = 8.dp),
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                Modifier.padding(start = 4.dp),
+                fontSize = 10.sp * headerFit,
+                lineHeight = 14.sp * headerFit,
                 fontWeight = FontWeight.SemiBold,
                 color = Palette.secondary,
                 maxLines = 1,
@@ -531,6 +516,7 @@ private fun PhoneGuideRowTrack(
     blocks: List<LiveGridBlock>,
     origin: Int,
     now: Int?,
+    nowInRange: Boolean,
     chosen: LiveGridBlock?,
     timelineTotalWidth: Dp,
     scrollPx: () -> Int,
@@ -560,6 +546,77 @@ private fun PhoneGuideRowTrack(
                         clipped = programme.start < origin || scrollDp > blockLeft + 1.dp, inset = inset) { onActivate(block) }
                 }
             }
+            if (nowInRange && now != null) {
+                Box(Modifier.offset(x = PhoneGuideMinuteWidth * (now - origin)).width(2.dp).fillMaxHeight().background(LiveRed))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneGuideRow(
+    channel: LiveChannel,
+    chosen: Boolean,
+    playing: Boolean,
+    columnWidth: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    track: @Composable () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val ring = when { focused -> Palette.text; chosen -> Palette.accent; else -> null }
+    val description = listOfNotNull(channel.number, channel.name).joinToString(" ")
+    OwnFocusTreatment {
+        Box(
+            modifier
+                .fillMaxWidth()
+                .clip(PhoneGuideRowShape)
+                .then(if (ring != null) Modifier.border(1.5.dp, ring, PhoneGuideRowShape) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .semantics { contentDescription = description }
+                .pointerClickable(shape = PhoneGuideRowShape, onClick = onClick),
+        ) {
+            Box(Modifier.matchParentSize()) {
+                PhoneGuideChannelTile(channel, chosen || focused, playing, Modifier.width(columnWidth).fillMaxHeight())
+            }
+            Column(Modifier.fillMaxWidth().padding(start = columnWidth + PhoneGuideGap)) {
+                PhoneGuideNameStrip(channel)
+                track()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PhoneGuideChannelTile(channel: LiveChannel, marked: Boolean, playing: Boolean, modifier: Modifier) {
+    Column(
+        modifier.testTag(PhoneGuideChannelTileTag).clip(PhoneGuideRowShape).background(if (marked) Palette.raised else Palette.surface),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+    ) {
+        LiveGuideLogo(channel, 40.dp, 24.dp, 9.sp)
+        channel.number?.let {
+            Text(it, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                color = if (playing) TvGuidePlaying else Palette.secondary)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PhoneGuideNameStrip(channel: LiveChannel) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(channel.name, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
+            color = if (channel.isOffline() || channel.emptySlot) Palette.tertiary else Palette.text)
+        LiveChannelMetaBadges(channel)
+        if (channel.favorite) FavouriteStar(true, 11.dp, Palette.accent)
+        channel.category?.takeIf { it.isNotBlank() }?.let {
+            Text(it, fontSize = 11.sp, lineHeight = 15.sp, color = Palette.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

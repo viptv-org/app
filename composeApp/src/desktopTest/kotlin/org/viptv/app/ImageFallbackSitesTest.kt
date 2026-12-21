@@ -34,7 +34,7 @@ import org.viptv.app.features.live.LivePreview
 import org.viptv.app.features.live.LivePanelLayout
 import org.viptv.app.features.live.LiveProgram
 import org.viptv.app.features.live.LiveSurfChannel
-import org.viptv.app.features.live.LiveGuideChannelCell
+import org.viptv.app.features.live.PhoneGuideChannelTile
 import org.viptv.app.features.live.LiveGuideMark
 import org.viptv.app.features.live.liveChannelMonogram
 import org.viptv.app.features.search.TvSearchChannel
@@ -77,8 +77,8 @@ class ImageFallbackSitesTest {
         Site("TV channel banner logo", true, listOf(monogram)) { logo ->
             LiveChannelLogo(surf(logo), 150.dp, 96.dp, 12.dp, 12.dp, androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp))
         },
-        Site("phone guide channel cell", false, listOf(monogram, "Harbour News")) { logo ->
-            LiveGuideChannelCell(channel(logo), LiveGuideMark.None, width = 140.dp, compact = true, onClick = {})
+        Site("phone guide channel tile", false, listOf(monogram)) { logo ->
+            PhoneGuideChannelTile(channel(logo), marked = false, playing = false, Modifier.width(56.dp).height(64.dp))
         },
         Site("live channel row", false, listOfNotNull(liveChannelMonogram("Harbour News"))) { logo ->
             LiveChannelRow(channel(null).copy(card = card("Harbour News", landscape = logo)), now = null, watch = {}, favourite = null)
