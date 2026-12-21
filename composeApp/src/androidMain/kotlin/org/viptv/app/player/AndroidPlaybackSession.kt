@@ -56,6 +56,16 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         Configuration.UI_MODE_TYPE_MASK != Configuration.UI_MODE_TYPE_TELEVISION
     var view: PlayerView? = null
         set(value) { field = value; subtitles.bind(value); captionStyle.attach(value?.subtitleView) }
+    var activity: android.app.Activity? = null
+        set(value) { field = value; if (value != null) retryFrameRate() }
+    private val television = context.resources.configuration.uiMode and
+        Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+    private val frameRateSwitcher = AndroidDisplayFrameRate()
+    private var pendingFrameRate: Float? = null
+    private var frameRateChecked = false
+    private var holdingForFrameRate = false
+    private var frameRateResume = false
+    private var settingHold = false
     private val tracks = Media3Tracks(player, input, ::emit)
     private val captionStyle = Media3CaptionStyle(input.preferences)
     private val subtitles = Media3ProviderSubtitles(player, input, scope, tracks, captionStyle, ::titlePositionMillis, libass, cleanedSubtitles) { error, chosen ->
@@ -81,7 +91,10 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private val window = Timeline.Window()
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) = status()
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = status()
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (holdingForFrameRate && !settingHold) frameRateResume = playWhenReady
+            status()
+        }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { mediaTransitions++ }
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             updateSubtitleDelivery()
@@ -123,6 +136,9 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, input.preferences.subtitleMode != "always")
         input.preferences.max_quality_height?.takeIf { it > 0 }?.let { selection.setMaxVideoSize(Int.MAX_VALUE, it) }
         player.trackSelectionParameters = selection.build()
+        if (television && input.preferences.match_frame_rate) {
+            player.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
+        }
         player.setAudioAttributes(Media3MovieAudioAttributes, true)
         player.setHandleAudioBecomingNoisy(true)
         player.addListener(listener)
@@ -143,6 +159,13 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
                 decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) { videoDecoder = decoderName; input.stats.decoders(decoderName, null) }
             override fun onAudioSinkError(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
                 audioSinkError: Exception) { input.diagnostics?.invoke("audio_sink_error=${audioSinkError.javaClass.simpleName}") }
+            override fun onVideoInputFormatChanged(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                format: Format, decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+                if (!frameRateChecked && format.frameRate.isFinite() && format.frameRate > 0f) {
+                    pendingFrameRate = format.frameRate
+                    retryFrameRate()
+                }
+            }
             override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
                 droppedFrames: Int, elapsedMs: Long) = input.stats.droppedFrames(droppedFrames)
             override fun onBandwidthEstimate(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
@@ -294,9 +317,58 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             diagnosticFrames = frames; diagnosticAt = now
         } }
     }
+    private fun retryFrameRate() {
+        if (frameRateChecked) return
+        val rate = pendingFrameRate ?: return
+        if (applyFrameRate(rate)) { frameRateChecked = true; pendingFrameRate = null }
+    }
+    private fun applyFrameRate(frameRate: Float): Boolean {
+        if (closed || !television || !input.preferences.match_frame_rate) return false
+        val owner = activity ?: return false
+        holdingForFrameRate = true
+        if (player.playWhenReady) {
+            frameRateResume = true
+            settingHold = true
+            player.playWhenReady = false
+            settingHold = false
+        } else {
+            frameRateResume = false
+        }
+        frameRateSwitcher.apply(owner, view?.videoSurfaceView as? SurfaceView, frameRate) { releaseFrameRateHold() }
+        return true
+    }
+    private fun releaseFrameRateHold() {
+        if (!holdingForFrameRate) return
+        holdingForFrameRate = false
+        val resume = frameRateResume
+        frameRateResume = false
+        if (resume && !closed) {
+            settingHold = true
+            player.playWhenReady = true
+            settingHold = false
+        }
+    }
+    fun restoreFrameRate() {
+        frameRateSwitcher.restore(activity, view?.videoSurfaceView as? SurfaceView)
+        if (holdingForFrameRate) {
+            holdingForFrameRate = false
+            val resume = frameRateResume
+            frameRateResume = false
+            if (resume && !closed) player.playWhenReady = true
+        }
+    }
+    fun pause() {
+        if (holdingForFrameRate) frameRateResume = false
+        player.pause()
+    }
+    fun play() {
+        if (holdingForFrameRate) { frameRateResume = true; return }
+        player.play()
+    }
     fun close() {
         if (closed) return
         closed = true; input.stats.stalled(false); subtitleDelivery.value = false; subtitleAnalysis.close(); player.removeListener(listener); subtitles.close()
+        restoreFrameRate()
         if (systemControls) AndroidMediaSessions.withdraw(application, mediaSession.session)
         mediaSession.close(); player.release(); libass?.close(); view = null
     }

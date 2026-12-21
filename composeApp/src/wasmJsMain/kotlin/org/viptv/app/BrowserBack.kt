@@ -15,6 +15,7 @@ import org.viptv.app.state.WebLocation
 import org.viptv.app.state.WebRoutes
 import org.viptv.app.state.openWebLocation
 import org.viptv.app.state.webPath
+import org.viptv.app.state.webTitle
 import org.viptv.app.components.LocalOpenTitleInNewTab
 import org.viptv.engine.wire.Card
 import org.w3c.dom.PopStateEvent
@@ -32,6 +33,7 @@ internal fun BrowserApp() {
     }
     val back = remember(controller) { GlobalBack(controller) }
     val state by controller.state.collectAsState()
+    SideEffect { document.title = state.webTitle(controller.pendingWebLocation) }
     val fullscreen = rememberBrowserFullscreen()
     val pictureInPicture = rememberBrowserPictureInPicture()
     val fullscreenHost = remember { BrowserPlayerFullscreenHost() }
