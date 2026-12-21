@@ -75,25 +75,41 @@ internal fun UiDevice.focusedDescription(): String {
     return ""
 }
 
-internal fun UiDevice.focusCardWithDown(patterns: List<String>, presses: Int = 10) {
-    var last = ""
-    repeat(presses) { index ->
-        val focused = focusedDescription()
-        if (patterns.any { focused.contains(it) }) {
-            pressKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)
-            Journeys.sleep(500)
-            return
-        }
-        pressKeyCode(KeyEvent.KEYCODE_DPAD_DOWN)
-        Journeys.sleep(450)
-        last = focusedDescription()
-        if (patterns.any { last.contains(it) }) {
-            pressKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)
-            Journeys.sleep(500)
-            return
-        }
-        if (index == presses - 1) error("No focused card matching $patterns (last='$last')\n${hierarchy()}")
+internal fun UiDevice.openFocusedCard(patterns: List<String>, rows: Int = 12, columns: Int = 8) {
+    fun matches() = focusedDescription().let { focused -> patterns.any { focused.contains(it) } }
+    fun press(key: Int, pause: Long): String {
+        pressKeyCode(key)
+        Journeys.sleep(pause)
+        return focusedDescription()
     }
+    var vertical = KeyEvent.KEYCODE_DPAD_DOWN
+    var flipped = false
+    repeat(rows) {
+        if (matches()) {
+            pressKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)
+            Journeys.sleep(500)
+            return
+        }
+        var moves = 0
+        while (moves < columns) {
+            val before = focusedDescription()
+            if (press(KeyEvent.KEYCODE_DPAD_RIGHT, 220) == before) break
+            moves++
+            if (matches()) {
+                pressKeyCode(KeyEvent.KEYCODE_DPAD_CENTER)
+                Journeys.sleep(500)
+                return
+            }
+        }
+        repeat(moves) { press(KeyEvent.KEYCODE_DPAD_LEFT, 120) }
+        val before = focusedDescription()
+        if (press(vertical, 450) == before) {
+            if (flipped) error("No focused card matching $patterns (last='$before')\n${hierarchy()}")
+            vertical = KeyEvent.KEYCODE_DPAD_UP
+            flipped = true
+        }
+    }
+    error("No focused card matching $patterns (last='${focusedDescription()}')\n${hierarchy()}")
 }
 
 internal fun UiDevice.waitForHome(timeout: Long = 20_000) {
@@ -102,7 +118,7 @@ internal fun UiDevice.waitForHome(timeout: Long = 20_000) {
 
 internal fun tvHomeToPlayer(device: UiDevice) {
     device.waitForHome()
-    device.focusCardWithDown(listOf("The Whisper Man", "Weapons", "The Invite"))
+    device.openFocusedCard(listOf("The Whisper Man", "Weapons", "The Invite"))
     device.clickLabel("Play", 20_000)
     device.waitForLabel("Choose a source", 20_000)
     device.clickLabel("Torrentio", 20_000)
