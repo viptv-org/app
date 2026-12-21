@@ -42,13 +42,16 @@ internal fun ApplicationController.keepPlaybackLease(lease: RemotePlaybackLease,
             withTimeoutOrNull(interval) { leaseWake.first { it != wake } }
             awaitLeaseNeeded()
             if (remotePlayback !== lease) return@launch
-            if (retryTransient(RENEW_RETRY_MILLIS) { lease.renew() } != null) break
+            val failure = retryTransient(RENEW_RETRY_MILLIS) { lease.renew() }
+            if (failure != null) {
+                reacquirePlayback(lease, source, forceGateway, input, failure)
+                return@launch
+            }
             if (resumeAfterRenewal === input) {
                 resumeAfterRenewal = null
                 if (mutable.value.playback === input) updateState { next -> next.copy(paused = false) }
             }
         }
-        reacquirePlayback(lease, source, forceGateway, input)
     }
 }
 
@@ -68,7 +71,7 @@ private suspend fun retryTransient(budgetMillis: Long, block: suspend () -> Unit
     }
 }
 
-private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybackLease, source: SourceCandidate, forceGateway: Boolean, input: PlaybackInput) {
+private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybackLease, source: SourceCandidate, forceGateway: Boolean, input: PlaybackInput, lost: Exception) {
     awaitLeaseNeeded()
     job?.join()
     if (remotePlayback !== lease || mutable.value.playback !== input) return
@@ -76,11 +79,13 @@ private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybac
     val paused = mutable.value.paused && resumeAfterRenewal !== input
     resumeAfterRenewal = null
     if (!completionSeen) saveProgress(false)
+    val resolveAgain = !input.live && (lost as? RemoteFailure)?.let { it.status == 404 && it.code == "playback_not_found" } == true
+    presentedPlayback = null
     // Opening releases the old lease, which cancels this renewal.
     run {
         val failure = retryTransient(REACQUIRE_RETRY_MILLIS) {
             val candidate = if (input.live) freshLiveCandidate(source) ?: source else source
-            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused)
+            openSourceNow(candidate, forceGateway, position, pausedAfterOpen = paused, resolveAgain = resolveAgain)
         } ?: return@run
         if (failure is RemoteFailure && failure.status == 401) throw failure
         releaseRemotePlayback()
