@@ -59,6 +59,7 @@ jobs:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Install TV emulator and system image
         run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "emulator" "system-images;android-36;android-tv;x86_64"
       - name: Restore compiler caches
@@ -184,6 +185,7 @@ jobs:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Install phone emulator and system image
         run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "emulator" "system-images;android-36;google_apis;x86_64"
       - name: Restore compiler caches
