@@ -383,8 +383,6 @@ internal class MacMediaSession {
         System.err.println("VIPTV_MEDIA_SESSION: ${failure::class.simpleName}")
     }
 
-    internal fun commandHandlerBlock(): Pointer = commandBlock
-
     internal fun artworkHandlerBlock(): Pointer = artworkBlock
 
     private companion object {

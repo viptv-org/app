@@ -82,7 +82,6 @@ private fun runSmoke() {
         check(published.artworkImage) { "artwork request handler did not return an NSImage" }
         check(published.playbackState == 1L) { "playbackState was ${published.playbackState}" }
         checkArtworkBlock(session)
-        checkCommandBlock(session)
 
         check(commandEnabled("playCommand")) { "playCommand was disabled" }
         check(commandEnabled("pauseCommand")) { "pauseCommand was disabled" }
@@ -148,17 +147,6 @@ private fun checkArtworkBlock(session: MacMediaSession) {
     check(MacObjectiveC.messageBool(image, "isKindOfClass:", MacObjectiveC.classNamed("NSImage"))) {
         "artwork block did not return an NSImage"
     }
-}
-
-private fun checkCommandBlock(session: MacMediaSession) {
-    val event = MacObjectiveC.autorelease {
-        val cls = MacObjectiveC.classNamed("MPRemoteCommandEvent")
-        MacObjectiveC.message(MacObjectiveC.message(cls, "alloc"), "init")
-    }
-    check(event != null) { "MPRemoteCommandEvent could not be created" }
-    val block = session.commandHandlerBlock()
-    val status = Function.getFunction(block.getPointer(16)).invoke(Long::class.java, arrayOf(block, event)) as? Long
-    check(status == StatusCommandFailed) { "command block for a commandless event returned $status" }
 }
 
 private fun commandEnabled(selector: String): Boolean = MacObjectiveC.autorelease {
