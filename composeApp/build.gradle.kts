@@ -265,9 +265,9 @@ val desktopHostOs = System.getProperty("os.name").orEmpty().lowercase()
 if (desktopHostOs.startsWith("windows")) {
     tasks.matching { it.name == "createDistributable" }.configureEach {
         doLast {
-            val bin = layout.buildDirectory.dir("compose/binaries/main/app/VIPTV/bin").get().asFile
-            bin.mkdirs()
-            rootProject.file("packaging/windows/set-shortcut-aumid.ps1").copyTo(File(bin, "set-shortcut-aumid.ps1"), overwrite = true)
+            val image = layout.buildDirectory.dir("compose/binaries/main/app/VIPTV").get().asFile
+            image.mkdirs()
+            rootProject.file("packaging/windows/set-shortcut-aumid.ps1").copyTo(File(image, "set-shortcut-aumid.ps1"), overwrite = true)
         }
     }
 }

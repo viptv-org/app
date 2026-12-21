@@ -14,8 +14,8 @@ UPGRADE_UUID = "a5a940a6-54e6-45e7-b1b0-ee0842d07620"
 
 
 def app_version(app_image):
-    for config in sorted((app_image / "lib/app").glob("*.cfg")):
-        match = re.search(r"-Dviptv\.version\.code=(\d+)", config.read_text())
+    for config in sorted(app_image.rglob("*.cfg")):
+        match = re.search(r"-Dviptv\.version\.code=(\d+)", config.read_text(errors="replace"))
         if match:
             return f"0.1.{int(match.group(1)) - 1000}"
     raise SystemExit(f"{app_image} has no -Dviptv.version.code; build it with createDistributable")
