@@ -269,3 +269,18 @@ compose.desktop {
         }
     }
 }
+
+val iosSimulatorXcframework by tasks.registering(Exec::class) {
+    dependsOn("linkDebugFrameworkIosSimulatorArm64", "prepareComposeResourcesTaskForCommonMain")
+    workingDir(rootProject.projectDir)
+    val framework = layout.buildDirectory.dir("bin/iosSimulatorArm64/debugFramework/VIPTVShared.framework")
+    val output = rootProject.file("iosApp/Frameworks/VIPTVShared.xcframework")
+    inputs.dir(framework)
+    outputs.dir(output)
+    doFirst { output.deleteRecursively() }
+    commandLine(
+        "xcodebuild", "-create-xcframework",
+        "-framework", framework.get().asFile.absolutePath,
+        "-output", output.absolutePath,
+    )
+}

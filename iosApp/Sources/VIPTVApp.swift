@@ -5,15 +5,15 @@ import VIPTVShared
 struct VIPTVApp: App {
     var body: some Scene {
         WindowGroup {
-            ViewControllerContainer(MainViewController())
+            VIPTVControllerView()
         }
     }
 }
 
-/// Wraps a UIKit view controller inside a SwiftUI scene.
-struct ViewControllerContainer: UIViewControllerRepresentable {
-    let controller: UIViewController
+struct VIPTVControllerView: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        MainViewControllerKt.MainViewController()
+    }
 
-    func makeUIViewController(context: Context) -> UIViewController { controller }
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }

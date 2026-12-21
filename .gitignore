@@ -10,3 +10,4 @@ native/target/
 artifacts/
 __pycache__/
 *.pyc
+iosApp/Frameworks/

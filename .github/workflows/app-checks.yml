@@ -95,6 +95,49 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - name: Compile iOS main and test klibs
         run: ./gradlew --max-workers=4 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:compileTestKotlinIosSimulatorArm64
+  ios-simulator:
+    name: iOS simulator app and tests
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - name: Build iOS simulator app
+        run: bash tools/build_ios_app.sh
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-app
+          path: iosApp/build/VIPTVApp.app
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run iOS simulator tests
+        run: ./gradlew --max-workers=3 :composeApp:iosSimulatorArm64Test
+      - name: Upload iOS test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-test-results
+          path: composeApp/build/test-results/iosSimulatorArm64Test
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Launch simulator app and capture screenshot
+        run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/simulator.png
+      - name: Upload simulator screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-screenshot
+          path: iosApp/build/screenshot/simulator.png
+          if-no-files-found: error
+          retention-days: 14
   compile-android-app:
     name: compile Android app debug
     runs-on: ubuntu-latest
@@ -412,7 +455,7 @@ jobs:
   checks:
     name: app checks
     runs-on: ubuntu-latest
-    needs: [compile-android, compile-wasm, compile-ios, compile-android-app, native-prep, desktop-test, submodule-guard]
+    needs: [compile-android, compile-wasm, compile-ios, ios-simulator, compile-android-app, native-prep, desktop-test, submodule-guard]
     if: always()
     steps:
       - uses: actions/checkout@v7
