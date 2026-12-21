@@ -100,7 +100,7 @@ jobs:
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Verify and package desktop
         shell: bash
-        run: ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
+        run: scripts/ci/gradle-retry.sh ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
       - name: Verify bundled native runtime
         run: python3 tools/verify_desktop.py
       - name: Packaging diagnostics
@@ -152,7 +152,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.0'
       - name: Build Web independently
-        run: ./gradlew -Pkotlin.compiler.execution.strategy=in-process :composeApp:wasmJsBrowserDistribution
+        run: scripts/ci/gradle-retry.sh ./gradlew -Pkotlin.compiler.execution.strategy=in-process :composeApp:wasmJsBrowserDistribution
       - uses: actions/upload-artifact@v7
         with:
           name: web

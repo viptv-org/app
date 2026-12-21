@@ -23,7 +23,7 @@ prebuilt=()
     -x kmpPartiallyResolvedDependenciesChecker
 )
 
-run() { ./gradlew "${options[@]}" :composeApp:desktopTest "${prebuilt[@]}" "$@"; }
+run() { "$(dirname "$0")/gradle-retry.sh" ./gradlew "${options[@]}" :composeApp:desktopTest "${prebuilt[@]}" "$@"; }
 
 args=()
 while IFS= read -r test; do [[ -n $test ]] && args+=(--tests "$test"); done < "$filters"
