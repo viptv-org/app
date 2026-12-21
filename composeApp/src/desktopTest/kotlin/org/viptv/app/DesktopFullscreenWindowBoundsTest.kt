@@ -97,7 +97,7 @@ class DesktopFullscreenWindowBoundsTest {
                                 IntSize(pane.width, pane.height), config.defaultTransform.scaleX, compose, rendered)
                         }
                         suspend fun settle(step: String, done: () -> Boolean): Sample {
-                            val reached = withTimeoutOrNull(20_000) { while (!done()) delay(100); true } == true
+                            val reached = withTimeoutOrNull(WAIT_TIMEOUT * 2) { while (!done()) delay(100); true } == true
                             delay(1_500)
                             layer.needRender()
                             delay(500)
@@ -121,7 +121,7 @@ class DesktopFullscreenWindowBoundsTest {
                         settle("5-floating-native") { window.bounds == floating && state.placement == WindowPlacement.Floating }
                         if (mac) {
                             window.toFront(); window.requestFocus()
-                            withTimeoutOrNull(5_000) { while (!window.isFocused) delay(50) }
+                            withTimeoutOrNull(WAIT_TIMEOUT) { while (!window.isFocused) delay(50) }
                             val target = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
                                 ?: window.mostRecentFocusOwner ?: layer.canvas
                             pressControlCommandF(target)
