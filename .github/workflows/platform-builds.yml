@@ -113,6 +113,9 @@ jobs:
       - name: Verify the portable Linux mpv runtime
         if: runner.os == 'Linux'
         run: python3 tools/verify_linux_mpv_runtime.py --runtime "$RUNNER_TEMP/linux-mpv/runtime"
+      - name: Use the portable Linux mpv runtime
+        if: runner.os == 'Linux'
+        run: echo "VIPTV_MPV_RUNTIME_DIR=$RUNNER_TEMP/linux-mpv/runtime" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version: '1.25.11'
@@ -125,8 +128,6 @@ jobs:
           echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Verify and package desktop
         shell: bash
-        env:
-          VIPTV_MPV_RUNTIME_DIR: ${{ runner.os == 'Linux' && format('{0}/linux-mpv/runtime', runner.temp) || '' }}
         run: ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
       - name: Verify bundled native runtime
         run: python3 tools/verify_desktop.py

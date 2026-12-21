@@ -190,7 +190,6 @@ jobs:
     needs: linux-mpv-runtime
     env:
       GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: desktop
-      VIPTV_MPV_RUNTIME_DIR: ${{ runner.temp }}/linux-mpv/runtime
     steps:
       - uses: actions/checkout@v7
         with:
@@ -203,6 +202,8 @@ jobs:
         with:
           name: linux-mpv-runtime
           path: ${{ runner.temp }}/linux-mpv
+      - name: Use the portable Linux mpv runtime
+        run: echo "VIPTV_MPV_RUNTIME_DIR=$RUNNER_TEMP/linux-mpv/runtime" >> "$GITHUB_ENV"
       - name: Check CI coverage and native cache tooling
         run: python3 -m unittest discover -s scripts/ci/tests
       - name: Check the desktop update publishing tool
