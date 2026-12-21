@@ -1,7 +1,8 @@
 """Build the macOS libmpv runtime and its dependency closure from pinned sources.
 
 Every library is built for the deployment floor in tools/macos-deployment-target.txt,
-so nothing in the bundled closure needs a newer macOS than the app declares.
+so nothing in the bundled closure needs a newer macOS than the app declares. Needs
+Xcode command line tools plus meson, ninja, pkgconf, autoconf, automake and libtool.
 """
 from pathlib import Path
 import argparse

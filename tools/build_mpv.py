@@ -1,9 +1,10 @@
 """Bundle a native libmpv runtime; hash every byte before it enters JVM resources.
 
 Use VIPTV_MPV_RUNTIME_DIR for an audited, preassembled runtime (manifest.json plus
-flat native files). Linux/macOS can assemble from the installed development
-library; Windows requires a flat runtime including its dependent DLLs. Builds
-record exact hashes and host ABI; qualification applies only to that host.
+flat native files). macOS builds the runtime and its dependency closure from the
+sources pinned in tools/build_mpv_macos.py; Linux assembles from the installed
+development library; Windows requires a flat runtime including its dependent DLLs.
+Builds record exact hashes and host ABI; qualification applies only to that host.
 """
 from pathlib import Path
 import argparse, hashlib, json, os, platform, re, shutil, subprocess, tempfile
@@ -143,7 +144,7 @@ def build():
             import build_mpv_macos
             prefix = build_mpv_macos.ensure()
             library = prefix / 'lib/libmpv.2.dylib'
-            assert library.is_file(), 'Install mpv using Homebrew or set VIPTV_MPV_RUNTIME_DIR'
+            assert library.is_file(), 'The macOS mpv source build did not install libmpv'
             files, links, pending = {}, {}, [library]
             while pending:
                 file = pending.pop()
