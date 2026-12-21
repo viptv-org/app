@@ -26,7 +26,7 @@ internal fun TvPlaybackSettings(name: String?, prefs: TvSettingsPreferences, sca
     val deviceHeight = remember { deviceMaxVideoHeight() }
     val mutations = LocalPendingMutation.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-        TvSettingsHeading("Playback", scale, "These apply to ${name ?: "this profile"}’s profile.")
+        TvSettingsHeading("Playback", scale, profileScopeHeading(name))
         rows.forEachIndexed { index, row ->
             val requester = if (index == 0) initial else null
             when (row) {
