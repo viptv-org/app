@@ -167,7 +167,7 @@ class LeaseExpiryResumeTest {
         controller.closePlayer()
     }
 
-    @Test fun aStreamThatIsGoneFallsBackToBestMatchAtTheSavedPosition() = runTest {
+    @Test fun aStreamThatIsGoneLandsOnThePickerInsteadOfAnotherStream() = runTest {
         val server = Server(listOf(other, animeTime))
         val controller = controller(server)
         discoverAndPlay(controller, server, animeTime, 600_000)
@@ -176,11 +176,14 @@ class LeaseExpiryResumeTest {
         server.bestMatch = other
         returnToApp(controller)
 
-        assertEquals(2, server.opens.size)
-        assertEquals(other, server.grants[server.opens.last().getValue("stream_id").jsonPrimitive.content])
-        assertEquals(600.0, server.opens.last().getValue("position").jsonPrimitive.double)
-        assertEquals(Screen.Player, controller.state.value.screen)
-        assertNull(controller.state.value.error)
+        assertEquals(2, server.discoveries, "The restart resolution ran once")
+        assertEquals(1, server.opens.size, "A different stream is never admitted silently")
+        val state = controller.state.value
+        assertEquals(Screen.Sources, state.screen)
+        assertNull(state.playback)
+        assertContains(state.error.orEmpty(), "Choose the source again")
+        assertEquals(setOf(subsPlease, other), state.sources.mapNotNull { server.grants[it.id] }.toSet(), "The picker shows the fresh list")
+        assertTrue(state.sources.all { it.id in server.grants }, "The picker holds only live grants")
         controller.closePlayer()
     }
 
@@ -294,6 +297,27 @@ class LeaseExpiryResumeTest {
         assertEquals(Screen.Sources, state.screen)
         assertNull(state.playback)
         assertContains(state.error.orEmpty(), "Choose the source again")
+        controller.closePlayer()
+    }
+
+    @Test fun aBackendRestartWithOnlyOtherStreamsLeftOpensThePickerInsteadOfGuessing() = runTest {
+        val server = Server(listOf(other, animeTime))
+        val controller = controller(server)
+        discoverAndPlay(controller, server, animeTime, 540_000)
+        server.offered = listOf(subsPlease, other)
+        server.bestMatch = other
+        server.grants.clear()
+        server.heartbeat = { HttpStatusCode.NotFound }
+        advanceTimeBy(20_001); runCurrent()
+
+        assertEquals(2, server.discoveries, "The second resolution ran once")
+        assertEquals(1, server.opens.size, "Neither the best match nor the first ranked stream is admitted")
+        assertEquals(0, server.failedOpens.size)
+        val state = controller.state.value
+        assertEquals(Screen.Sources, state.screen)
+        assertNull(state.playback)
+        assertContains(state.error.orEmpty(), "Choose the source again")
+        assertEquals(setOf(subsPlease, other), state.sources.mapNotNull { server.grants[it.id] }.toSet())
         controller.closePlayer()
     }
 

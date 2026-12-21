@@ -15,7 +15,6 @@ internal fun RankedSources.equivalentOf(stale: SourceCandidate): SourceCandidate
     stale.source_fingerprint?.let { wanted -> rows.firstOrNull { it.source_fingerprint == wanted } }
         ?: rows.firstOrNull { it.sameStream(stale) }
         ?: stale.binge_group?.let { group -> rows.firstOrNull { it.provider_id == stale.provider_id && it.binge_group == group } }
-        ?: autoplayTarget()
 
 // Discovery grants expire on the server: a source that outlived its grant is found again by what it plays, never by its ID.
 internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandidate): SourceCandidate? {
