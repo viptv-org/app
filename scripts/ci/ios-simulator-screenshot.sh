@@ -4,6 +4,7 @@ set -euo pipefail
 app=${1:?usage: ios-simulator-screenshot.sh <app> <png>}
 out=${2:?usage: ios-simulator-screenshot.sh <app> <png>}
 bundle_id=org.viptv.iosapp
+log=${out%.png}.log
 
 udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -16,21 +17,18 @@ for runtime in sorted(devices, reverse=True):
 raise SystemExit("no available iPhone simulator")
 ')
 xcrun simctl boot "$udid" 2>/dev/null || true
-trap 'xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true; xcrun simctl shutdown "$udid" 2>/dev/null || true' EXIT
+trap 'xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true; xcrun simctl shutdown "$udid" 2>/dev/null || true; kill "$launch" 2>/dev/null || true; wait "$launch" 2>/dev/null || true' EXIT
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" "$app"
-launched=$(xcrun simctl launch "$udid" "$bundle_id")
-pid=${launched##*: }
-sleep 20
 mkdir -p "$(dirname "$out")"
+xcrun simctl launch --console "$udid" "$bundle_id" > "$log" 2>&1 &
+launch=$!
+sleep 20
 xcrun simctl io "$udid" screenshot "$out"
-alive=0
-ps -p "$pid" >/dev/null 2>&1 && alive=1
-xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -q "$bundle_id" && alive=1
-if [[ "$alive" -ne 1 ]]; then
-  echo "VIPTVApp is not running after launch (pid $pid)" >&2
-  xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'process == "VIPTVApp"' >&2 || true
-  find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'VIPTVApp*' -mmin -10 -exec head -c 8000 {} \; >&2 2>/dev/null || true
+if ! kill -0 "$launch" 2>/dev/null; then
+  echo "VIPTVApp exited after launch" >&2
+  cat "$log" >&2
+  xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'process == "VIPTVApp" OR process == "ReportCrash"' >&2 || true
   exit 1
 fi
 printf '%s\n' "$out"

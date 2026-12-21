@@ -136,7 +136,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ios-simulator-screenshot
-          path: iosApp/build/screenshot/simulator.png
+          path: iosApp/build/screenshot
           if-no-files-found: error
           retention-days: 14
   compile-android-app:
