@@ -1,0 +1,297 @@
+"""Build the macOS libmpv runtime and its dependency closure from pinned sources.
+
+Every library is built for the deployment floor in tools/macos-deployment-target.txt,
+so nothing in the bundled closure needs a newer macOS than the app declares.
+"""
+from pathlib import Path
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tarfile
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+FLOOR_FILE = ROOT / "tools/macos-deployment-target.txt"
+BUILD_ROOT = ROOT / "build/mpv-macos"
+
+SOURCES = [
+    {"name": "freetype", "version": "2.13.3", "filename": "freetype-2.13.3.tar.gz",
+     "url": "https://github.com/freetype/freetype/archive/refs/tags/VER-2-13-3.tar.gz",
+     "sha256": "bc5c898e4756d373e0d991bab053036c5eb2aa7c0d5c67e8662ddc6da40c4103"},
+    {"name": "fribidi", "version": "1.0.18", "filename": "fribidi-1.0.18.tar.xz",
+     "url": "https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
+     "sha256": "1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f"},
+    {"name": "harfbuzz", "version": "15.2.0", "filename": "harfbuzz-15.2.0.tar.xz",
+     "url": "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz",
+     "sha256": "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb"},
+    {"name": "libass", "version": "0.17.5", "filename": "libass-0.17.5.tar.xz",
+     "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
+     "sha256": "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc"},
+    {"name": "zimg", "version": "3.0.6", "filename": "zimg-3.0.6.tar.gz",
+     "url": "https://github.com/sekrit-twc/zimg/archive/refs/tags/release-3.0.6.tar.gz",
+     "sha256": "be89390f13a5c9b2388ce0f44a5e89364a20c1c57ce46d382b1fcc3967057577"},
+    {"name": "dav1d", "version": "1.5.5", "filename": "dav1d-1.5.5.tar.xz",
+     "url": "https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz",
+     "sha256": "ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e"},
+    {"name": "ffmpeg", "version": "9.1", "filename": "ffmpeg-9.1.tar.xz",
+     "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+     "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"},
+    {"name": "mpv", "version": "0.42.0", "filename": "mpv-0.42.0.tar.gz",
+     "url": "https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz",
+     "sha256": "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd"},
+]
+
+MESON_COMMON = [
+    "--libdir=lib", "--buildtype=release", "--default-library=shared", "--wrap-mode=nodownload",
+]
+
+MPV_OPTIONS = [
+    "-Dbuild-date=false", "-Dgpl=true", "-Dlibmpv=true", "-Dcplayer=true", "-Dtests=false", "-Dfuzzers=false",
+    "-Dlua=disabled", "-Djavascript=disabled", "-Dcplugins=disabled",
+    "-Dlibarchive=disabled", "-Dlibbluray=disabled", "-Dcdda=disabled", "-Ddvda=disabled", "-Ddvdnav=disabled",
+    "-Ddvbin=disabled", "-Duchardet=disabled", "-Drubberband=disabled", "-Dlcms2=disabled",
+    "-Dvapoursynth=disabled", "-Dzimg=disabled", "-Djpeg=disabled", "-Dsubrandr=disabled",
+    "-Dlibcurl=disabled", "-Dlibavdevice=disabled", "-Diconv=auto", "-Dzlib=auto",
+    "-Dvulkan=disabled", "-Dshaderc=disabled", "-Dspirv-cross=disabled", "-Dvdpau=disabled", "-Dvaapi=disabled",
+    "-Dcaca=disabled", "-Dsixel=disabled", "-Dxv=disabled", "-Dx11=disabled", "-Dx11-clipboard=disabled",
+    "-Dwayland=disabled", "-Ddrm=disabled", "-Dgbm=disabled", "-Degl=disabled", "-Dgl=disabled", "-Dplain-gl=disabled",
+    "-Dgl-cocoa=disabled", "-Dgl-x11=disabled", "-Dgl-win32=disabled", "-Degl-x11=disabled", "-Degl-wayland=disabled",
+    "-Degl-drm=disabled", "-Degl-angle=disabled", "-Degl-android=disabled", "-Dalsa=disabled", "-Djack=disabled",
+    "-Dpulse=disabled", "-Dpipewire=disabled", "-Dsdl2-audio=disabled", "-Dsdl2-video=disabled",
+    "-Dsdl2-gamepad=disabled", "-Doss-audio=disabled", "-Dsndio=disabled", "-Dopenal=disabled",
+    "-Daudiounit=disabled", "-Daudiotrack=disabled", "-Daaudio=disabled", "-Dopensles=disabled", "-Dwasapi=disabled",
+    "-Dcoreaudio=enabled", "-Davfoundation=disabled", "-Dcocoa=disabled", "-Dmacos-touchbar=disabled",
+    "-Dmacos-media-player=disabled", "-Dmacos-cocoa-cb=disabled", "-Dswift-build=disabled",
+    "-Dvideotoolbox-gl=disabled", "-Dvideotoolbox-pl=disabled", "-Dios-gl=disabled", "-Dandroid-media-ndk=disabled",
+    "-Dcuda-hwaccel=disabled", "-Dcuda-interop=disabled", "-Dd3d11=disabled", "-Ddirect3d=disabled",
+    "-Dd3d-hwaccel=disabled", "-Dd3d9-hwaccel=disabled", "-Ddmabuf-wayland=disabled", "-Damf=disabled",
+    "-Dmacos-10-15-4-features=disabled", "-Dmacos-11-features=enabled", "-Dmacos-11-3-features=enabled",
+    "-Dmacos-12-features=enabled", "-Dhtml-build=disabled", "-Dmanpage-build=disabled", "-Dpdf-build=disabled",
+]
+
+FFMPEG_OPTIONS = [
+    "--cc=clang", "--cxx=clang++", "--enable-shared", "--disable-static",
+    "--disable-programs", "--disable-doc", "--disable-debug",
+    "--disable-encoders", "--disable-muxers", "--disable-devices", "--disable-avdevice",
+    "--enable-videotoolbox", "--enable-audiotoolbox", "--enable-securetransport",
+    "--enable-libzimg", "--enable-libdav1d", "--disable-libass",
+    "--disable-xlib", "--disable-libxcb", "--disable-sdl2", "--disable-alsa", "--disable-libdrm",
+    "--disable-vaapi", "--disable-vdpau", "--disable-vulkan",
+]
+
+
+def floor():
+    return FLOOR_FILE.read_text().strip()
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as source:
+        for chunk in iter(lambda: source.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fingerprint():
+    payload = {"sources": SOURCES, "floor": floor(), "script": file_sha256(Path(__file__))}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def run(command, cwd=None, env=None):
+    print("+ " + " ".join(str(part) for part in command), flush=True)
+    subprocess.run(command, cwd=cwd, env=env, check=True)
+
+
+def download(source, directory):
+    target = directory / source["filename"]
+    if target.is_file() and file_sha256(target) == source["sha256"]:
+        return target
+    directory.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(target.name + ".part")
+    print(f"downloading {source['url']}", flush=True)
+    with urllib.request.urlopen(source["url"], timeout=180) as response, partial.open("wb") as output:
+        shutil.copyfileobj(response, output, 1 << 20)
+    digest = file_sha256(partial)
+    assert digest == source["sha256"], f"{source['name']} sha256 {digest} != pinned {source['sha256']}"
+    partial.replace(target)
+    return target
+
+
+def extract(archive, destination):
+    destination.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive) as tar:
+        try:
+            tar.extractall(destination, filter="data")
+        except TypeError:
+            tar.extractall(destination)
+    tops = [path for path in destination.iterdir() if path.is_dir()]
+    assert len(tops) == 1, tops
+    return tops[0]
+
+
+def tool_env(prefix, target):
+    flag = f"-mmacosx-version-min={target}"
+    env = dict(os.environ)
+    for name in ("CFLAGS", "CXXFLAGS"):
+        env[name] = f"{env.get(name, '').strip()} {flag}".strip()
+    env["LDFLAGS"] = f"{env.get('LDFLAGS', '').strip()} {flag}".strip()
+    env["CC"] = "clang"
+    env["CXX"] = "clang++"
+    env["MACOSX_DEPLOYMENT_TARGET"] = target
+    pkgconfig = str(prefix / "lib/pkgconfig")
+    env["PKG_CONFIG_LIBDIR"] = pkgconfig
+    env["PKG_CONFIG_PATH"] = pkgconfig
+    brew = shutil.which("brew")
+    if brew:
+        share = Path(subprocess.check_output([brew, "--prefix"], text=True).strip()) / "share/aclocal"
+        env["ACLOCAL_PATH"] = str(share)
+    return env
+
+
+def configure_build(ctx, source, options):
+    build = ctx["work"] / (source.name + "-build")
+    build.mkdir(parents=True, exist_ok=True)
+    run([str(source / "configure"), f"--prefix={ctx['prefix']}", f"--libdir={ctx['prefix'] / 'lib'}", *options],
+        cwd=build, env=ctx["env"])
+    run(["make", f"-j{ctx['jobs']}"], cwd=build, env=ctx["env"])
+    run(["make", "install"], cwd=build, env=ctx["env"])
+
+
+def meson_build(ctx, source, options):
+    build = ctx["work"] / (source.name + "-build")
+    flag = f"-mmacosx-version-min={ctx['target']}"
+    run([
+        "meson", "setup", str(build), str(source), f"--prefix={ctx['prefix']}", *MESON_COMMON,
+        f"-Dc_args={flag}", f"-Dc_link_args={flag}", f"-Dcpp_args={flag}", f"-Dcpp_link_args={flag}", *options,
+    ], env=ctx["env"])
+    run(["meson", "install", "-C", str(build)], env=ctx["env"])
+
+
+def collect_licenses(ctx, name, source):
+    licenses = ctx["prefix"] / "licenses"
+    licenses.mkdir(parents=True, exist_ok=True)
+    for path in sorted(source.iterdir()):
+        if path.is_file() and path.name.upper().startswith(("LICENSE", "COPYING", "COPYRIGHT")):
+            shutil.copy2(path, licenses / f"{name}-{path.name}")
+
+
+def build_freetype(ctx, source):
+    configure_build(ctx, source, [
+        "--enable-shared", "--disable-static",
+        "--with-zlib=no", "--with-bzip2=no", "--with-png=no", "--with-brotli=no", "--with-harfbuzz=no",
+    ])
+
+
+def build_fribidi(ctx, source):
+    meson_build(ctx, source, ["-Ddocs=false", "-Dtests=false", "-Dbin=false"])
+
+
+def build_harfbuzz(ctx, source):
+    meson_build(ctx, source, [
+        "-Dfreetype=enabled", "-Dglib=disabled", "-Dgobject=disabled", "-Dcairo=disabled", "-Dchafa=disabled",
+        "-Dicu=disabled", "-Dgraphite=disabled", "-Dgraphite2=disabled", "-Dfontations=disabled",
+        "-Dcoretext=disabled", "-Dgdi=disabled", "-Ddirectwrite=disabled", "-Dpng=disabled", "-Dzlib=disabled",
+        "-Dtests=disabled", "-Dintrospection=disabled", "-Ddocs=disabled", "-Ddoc_tests=disabled",
+        "-Dutilities=disabled", "-Dbenchmark=disabled", "-Dsubset=disabled", "-Draster=disabled",
+        "-Dvector=disabled", "-Dgpu=disabled", "-Dgpu_demo=disabled",
+    ])
+
+
+def build_libass(ctx, source):
+    configure_build(ctx, source, [
+        "--enable-shared", "--disable-static", "--enable-coretext", "--disable-fontconfig",
+        "--disable-libunibreak",
+    ])
+
+
+def build_zimg(ctx, source):
+    run(["sh", "autogen.sh"], cwd=source, env=ctx["env"])
+    configure_build(ctx, source, [
+        "--enable-shared", "--disable-static", "--disable-testapp", "--disable-example", "--disable-unit-test",
+    ])
+
+
+def build_dav1d(ctx, source):
+    meson_build(ctx, source, [
+        "-Denable_asm=true", "-Denable_tools=false", "-Denable_examples=false", "-Denable_tests=false",
+        "-Denable_docs=false",
+    ])
+
+
+def build_ffmpeg(ctx, source):
+    flag = f"-mmacosx-version-min={ctx['target']}"
+    build = ctx["work"] / "ffmpeg-build"
+    build.mkdir(parents=True, exist_ok=True)
+    run([str(source / "configure"), f"--prefix={ctx['prefix']}", f"--extra-cflags={flag}", f"--extra-ldflags={flag}",
+         *FFMPEG_OPTIONS], cwd=build, env=ctx["env"])
+    run(["make", f"-j{ctx['jobs']}"], cwd=build, env=ctx["env"])
+    run(["make", "install"], cwd=build, env=ctx["env"])
+
+
+def build_mpv(ctx, source):
+    meson_build(ctx, source, MPV_OPTIONS)
+
+
+BUILDERS = {
+    "freetype": build_freetype,
+    "fribidi": build_fribidi,
+    "harfbuzz": build_harfbuzz,
+    "libass": build_libass,
+    "zimg": build_zimg,
+    "dav1d": build_dav1d,
+    "ffmpeg": build_ffmpeg,
+    "mpv": build_mpv,
+}
+
+
+def ensure(force=False):
+    key = fingerprint()
+    prefix = BUILD_ROOT / "prefix"
+    marker = BUILD_ROOT / "fingerprint"
+    library = prefix / "lib/libmpv.2.dylib"
+    if not force and marker.is_file() and marker.read_text().strip() == key and library.is_file():
+        print(f"macOS mpv runtime: reusing {prefix}", flush=True)
+        return prefix
+    shutil.rmtree(prefix, ignore_errors=True)
+    shutil.rmtree(BUILD_ROOT / "work", ignore_errors=True)
+    prefix.mkdir(parents=True, exist_ok=True)
+    target = floor()
+    ctx = {
+        "prefix": prefix, "work": BUILD_ROOT / "work", "target": target,
+        "env": tool_env(prefix, target), "jobs": str(min(8, os.cpu_count() or 1)),
+    }
+    for source in SOURCES:
+        archive = download(source, BUILD_ROOT / "downloads")
+        work = ctx["work"] / source["name"]
+        shutil.rmtree(work, ignore_errors=True)
+        tree = extract(archive, work)
+        print(f"building {source['name']} {source['version']} for macOS {target}", flush=True)
+        BUILDERS[source["name"]](ctx, tree)
+        collect_licenses(ctx, source["name"], tree)
+    shutil.rmtree(ctx["work"], ignore_errors=True)
+    marker.write_text(key + "\n")
+    return prefix
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fingerprint", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--check-sources", action="store_true")
+    args = parser.parse_args()
+    if args.fingerprint:
+        print(fingerprint())
+        return
+    if args.check_sources:
+        for source in SOURCES:
+            download(source, BUILD_ROOT / "downloads")
+            print(f"{source['name']} {source['version']} {source['sha256'][:12]}")
+        return
+    print(ensure(force=args.force))
+
+
+if __name__ == "__main__":
+    main()

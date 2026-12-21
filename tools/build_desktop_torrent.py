@@ -30,6 +30,11 @@ if not go:
     raise SystemExit("Set GO to a Go 1.25+ executable")
 env = dict(os.environ, GOTOOLCHAIN="go1.25.11", CGO_ENABLED="1")
 env.setdefault("GOMAXPROCS", str(min(8, os.cpu_count() or 1)))
+deployment_target = (root / "tools/macos-deployment-target.txt").read_text().strip()
+if system == "Darwin":
+    env.setdefault("MACOSX_DEPLOYMENT_TARGET", deployment_target)
+    env.setdefault("CGO_CFLAGS", f"-mmacosx-version-min={deployment_target}")
+    env.setdefault("CGO_LDFLAGS", f"-mmacosx-version-min={deployment_target}")
 cache_key = None
 if not args.source and desktop_native_cache.cache_root() is not None:
     go_version = subprocess.check_output([go, "version"], text=True, env=env).strip()
@@ -42,7 +47,7 @@ if not args.source and desktop_native_cache.cache_root() is not None:
             "tools/desktop_native_cache.py",
         )
     }
-    build_env = {k: env[k] for k in ("GOTOOLCHAIN", "CGO_ENABLED", "CC", "CFLAGS", "LDFLAGS") if k in env}
+    build_env = {k: env[k] for k in ("GOTOOLCHAIN", "CGO_ENABLED", "CC", "CFLAGS", "LDFLAGS", "CGO_CFLAGS", "CGO_LDFLAGS", "MACOSX_DEPLOYMENT_TARGET") if k in env}
     cache_key = desktop_native_cache.compute_key(
         "desktop-torrent",
         {"system": system, "arch": arch, "revision": revision, "go": go_version, "scripts": scripts, "env": build_env},

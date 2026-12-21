@@ -71,9 +71,20 @@ jobs:
         with:
           path: ~/.cache/apt-debs
           key: ${{ env.APT_DEB_CACHE_KEY }}
-      - name: Install macOS mpv
+      - name: Install macOS native build tools
         if: runner.os == 'macOS'
-        run: brew install mpv ffmpeg-full
+        timeout-minutes: 12
+        run: brew install meson ninja pkgconf autoconf automake libtool
+      - name: Cache the macOS mpv runtime
+        if: runner.os == 'macOS'
+        uses: actions/cache@v6
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-${{ runner.arch }}-${{ hashFiles('tools/build_mpv_macos.py', 'tools/macos-deployment-target.txt') }}
+      - name: Pin the macOS deployment target
+        if: runner.os == 'macOS'
+        shell: bash
+        run: echo "MACOSX_DEPLOYMENT_TARGET=$(cat tools/macos-deployment-target.txt)" >> "$GITHUB_ENV"
       - uses: msys2/setup-msys2@v2
         if: runner.os == 'Windows'
         with:
@@ -103,6 +114,9 @@ jobs:
         run: ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
       - name: Verify bundled native runtime
         run: python3 tools/verify_desktop.py
+      - name: Check macOS minimum version
+        if: runner.os == 'macOS'
+        run: python3 tools/check_macos_min_version.py
       - name: Packaging diagnostics
         if: failure()
         shell: bash
