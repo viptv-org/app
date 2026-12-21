@@ -220,6 +220,17 @@ class DesktopMediaSessionTest {
         }
     }
 
+    @Test fun theMacNowPlayingKillSwitchHonorsThePropertyThenTheEnvironment() {
+        assertTrue(macNowPlayingEnabled(property = null, environment = null))
+        assertTrue(macNowPlayingEnabled(property = "1", environment = null))
+        assertTrue(macNowPlayingEnabled(property = null, environment = "true"))
+        assertTrue(macNowPlayingEnabled(property = "1", environment = "0"))
+        assertFalse(macNowPlayingEnabled(property = "0", environment = null))
+        assertFalse(macNowPlayingEnabled(property = null, environment = "0"))
+        assertFalse(macNowPlayingEnabled(property = null, environment = " OFF "))
+        assertFalse(macNowPlayingEnabled(property = "false", environment = "1"))
+    }
+
     @Test fun anUnreadableArtworkUrlYieldsNothing() = runBlocking {
         assertNull(fetchMediaSessionArtwork("file:///does/not/exist/viptv-poster.webp"))
         assertNull(fetchMediaSessionArtwork("ftp://media.example/poster.webp"))

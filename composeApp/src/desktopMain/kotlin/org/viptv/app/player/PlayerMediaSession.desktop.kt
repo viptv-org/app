@@ -59,4 +59,17 @@ internal actual fun PlayerMediaSession(
 }
 
 private fun macMediaSessionAvailable(): Boolean =
-    Platform.isMac() && !runCatching { GraphicsEnvironment.isHeadless() }.getOrDefault(true)
+    Platform.isMac() && !runCatching { GraphicsEnvironment.isHeadless() }.getOrDefault(true) && macNowPlayingEnabled()
+
+internal fun macNowPlayingEnabled(
+    property: String? = System.getProperty("viptv.macNowPlaying"),
+    environment: String? = System.getenv("VIPTV_MAC_NOW_PLAYING"),
+): Boolean {
+    val value = property ?: environment ?: return true
+    return !disabledFlag(value)
+}
+
+private val DisabledMediaSessionFlags = setOf("0", "false", "no", "off", "disabled")
+
+private fun disabledFlag(value: String): Boolean =
+    value.trim().lowercase() in DisabledMediaSessionFlags

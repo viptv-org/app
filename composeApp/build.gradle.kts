@@ -169,6 +169,18 @@ tasks.register("resolveDesktopTestRuntimeClasspath") {
     doLast { check(!runtime.isEmpty) }
 }
 
+tasks.register<JavaExec>("macMediaSessionSmoke") {
+    group = "verification"
+    description = "Run the macOS Now Playing and media-key bridge smoke test on a Mac"
+    dependsOn("compileKotlinDesktop", "compileTestKotlinDesktop")
+    classpath = files(
+        layout.buildDirectory.dir("classes/kotlin/desktop/test"),
+        layout.buildDirectory.dir("classes/kotlin/desktop/main"),
+        configurations.named("desktopTestRuntimeClasspath"),
+    )
+    mainClass.set("org.viptv.app.player.MacMediaSessionSmokeKt")
+}
+
 val hostPlatform = "${System.getProperty("os.name")}:${System.getProperty("os.arch")}"
 
 val mpvFingerprint = providers.exec {

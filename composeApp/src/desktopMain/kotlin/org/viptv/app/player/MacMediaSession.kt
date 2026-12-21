@@ -10,6 +10,10 @@ import com.sun.jna.Native
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
+import java.util.ArrayDeque
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToLong
 
 @Structure.FieldOrder("width", "height")
@@ -19,7 +23,7 @@ open class MediaPlayerSize : Structure() {
     class ByValue : MediaPlayerSize(), Structure.ByValue
 }
 
-private object MacObjectiveC {
+internal object MacObjectiveC {
     private const val FoundationPath = "/System/Library/Frameworks/Foundation.framework/Foundation"
     private const val AppKitPath = "/System/Library/Frameworks/AppKit.framework/AppKit"
     private const val MediaPlayerPath = "/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer"
@@ -31,17 +35,73 @@ private object MacObjectiveC {
         fun objc_autoreleasePoolPop(pool: Pointer)
     }
 
+    fun interface MainWork : Callback {
+        fun invoke(context: Pointer?)
+    }
+
+    private interface SystemDispatch : Library {
+        fun dispatch_async_f(queue: Pointer, context: Pointer?, work: MainWork)
+        fun pthread_main_np(): Int
+    }
+
     private val runtime: Runtime by lazy { Native.load("objc", Runtime::class.java) }
     private val send: Function by lazy { NativeLibrary.getInstance("objc").getFunction("objc_msgSend") }
     private val mediaPlayer: NativeLibrary by lazy { NativeLibrary.getInstance(MediaPlayerPath) }
+    private val system: SystemDispatch by lazy { Native.load("System", SystemDispatch::class.java) }
+    private val mainQueue: Pointer by lazy { NativeLibrary.getInstance("System").getGlobalVariableAddress("_dispatch_main_q") }
     private val loadedFrameworks: Unit by lazy {
         NativeLibrary.getInstance(FoundationPath)
         NativeLibrary.getInstance(AppKitPath)
         mediaPlayer
         Unit
     }
+    private val mainQueueLock = Any()
+    private val mainQueueWork = ArrayDeque<() -> Unit>()
+    private val pendingSyncWork = ConcurrentHashMap.newKeySet<MainWork>()
+    private val drainMainQueue = MainWork {
+        val work = synchronized(mainQueueLock) { mainQueueWork.pollFirst() }
+        if (work != null) runCatching { work() }
+    }.also { Native.setCallbackThreadInitializer(it, CallbackThreadInitializer(true, false, "viptv-media-main")) }
 
     fun loadFrameworks() { loadedFrameworks }
+
+    fun isMainThread(): Boolean = system.pthread_main_np() != 0
+
+    fun onMain(block: () -> Unit) {
+        if (isMainThread()) {
+            block()
+            return
+        }
+        synchronized(mainQueueLock) { mainQueueWork.addLast(block) }
+        system.dispatch_async_f(mainQueue, null, drainMainQueue)
+    }
+
+    fun onMainSync(block: () -> Unit) {
+        if (isMainThread()) {
+            block()
+            return
+        }
+        val latch = CountDownLatch(1)
+        var failure: Throwable? = null
+        val work = MainWork {
+            try {
+                block()
+            } catch (caught: Throwable) {
+                failure = caught
+            } finally {
+                latch.countDown()
+            }
+        }
+        Native.setCallbackThreadInitializer(work, CallbackThreadInitializer(true, false, "viptv-media-main"))
+        pendingSyncWork.add(work)
+        try {
+            system.dispatch_async_f(mainQueue, null, work)
+            check(latch.await(15, TimeUnit.SECONDS)) { "The main queue did not run the work" }
+        } finally {
+            pendingSyncWork.remove(work)
+        }
+        failure?.let { throw it }
+    }
 
     fun classNamed(name: String): Pointer =
         checkNotNull(runtime.objc_getClass(name)) { "Objective-C class $name is unavailable" }
@@ -67,6 +127,23 @@ private object MacObjectiveC {
 
     fun messageDouble(receiver: Pointer?, name: String): Double? =
         receiver?.let { send.invoke(Double::class.java, arrayOf(it, selector(name))) as? Double }
+
+    fun messageLong(receiver: Pointer?, name: String): Long? =
+        receiver?.let { send.invoke(Long::class.java, arrayOf(it, selector(name))) as? Long }
+
+    fun messageBool(receiver: Pointer?, name: String, vararg args: Any?): Boolean {
+        receiver ?: return false
+        return (send.invoke(Byte::class.java, arrayOf(receiver, selector(name), *args)) as? Byte)?.toInt() != 0
+    }
+
+    fun messageWithSize(receiver: Pointer?, name: String, width: Double, height: Double): Pointer? {
+        receiver ?: return null
+        val size = MediaPlayerSize.ByValue().apply {
+            this.width = width
+            this.height = height
+        }
+        return send.invoke(Pointer::class.java, arrayOf(receiver, selector(name), size)) as? Pointer
+    }
 
     fun string(value: String): Pointer? {
         val bytes = value.toByteArray(Charsets.UTF_8)
@@ -118,7 +195,11 @@ internal class MacMediaSession {
     private var artworkItem: Pointer? = null
     private var released = false
 
-    @Synchronized fun update(state: MediaSessionState?, callbacks: MacMediaCallbacks) {
+    fun update(state: MediaSessionState?, callbacks: MacMediaCallbacks) {
+        MacObjectiveC.onMain { updateOnMain(state, callbacks) }
+    }
+
+    @Synchronized private fun updateOnMain(state: MediaSessionState?, callbacks: MacMediaCallbacks) {
         if (released) return
         this.callbacks = callbacks
         lastState = state
@@ -134,7 +215,11 @@ internal class MacMediaSession {
         }.onFailure(::reportFailure)
     }
 
-    @Synchronized fun setArtwork(artwork: MediaSessionArtwork?, bytes: ByteArray?) {
+    fun setArtwork(artwork: MediaSessionArtwork?, bytes: ByteArray?) {
+        MacObjectiveC.onMain { setArtworkOnMain(artwork, bytes) }
+    }
+
+    @Synchronized private fun setArtworkOnMain(artwork: MediaSessionArtwork?, bytes: ByteArray?) {
         if (released) return
         runCatching {
             val (width, height) = mediaArtworkBounds(artwork?.sizes)
@@ -143,7 +228,11 @@ internal class MacMediaSession {
         }.onFailure(::reportFailure)
     }
 
-    @Synchronized fun release() {
+    fun release() {
+        MacObjectiveC.onMain { releaseOnMain() }
+    }
+
+    @Synchronized private fun releaseOnMain() {
         if (released) return
         released = true
         if (current === this) current = null
@@ -162,18 +251,26 @@ internal class MacMediaSession {
 
     @Synchronized private fun handleRemoteCommand(event: Pointer): Long {
         if (released) return StatusNoActionableNowPlayingItem
-        val state = lastState ?: return StatusNoActionableNowPlayingItem
         val commandPointer = MacObjectiveC.message(event, "command") ?: return StatusCommandFailed
         val command = commandPointers.entries.firstOrNull { it.value == commandPointer }?.key ?: return StatusCommandFailed
         val eventPosition = if (command == DesktopMediaCommand.ChangePosition) {
             MacObjectiveC.messageDouble(event, "positionTime")?.takeIf { it.isFinite() }?.let { (it * 1000.0).roundToLong() }
         } else null
+        return dispatchRemoteCommandLocked(command, eventPosition)
+    }
+
+    @Synchronized internal fun dispatchRemoteCommand(command: DesktopMediaCommand, eventPositionMillis: Long?): Long =
+        dispatchRemoteCommandLocked(command, eventPositionMillis)
+
+    private fun dispatchRemoteCommandLocked(command: DesktopMediaCommand, eventPositionMillis: Long?): Long {
+        if (released) return StatusNoActionableNowPlayingItem
+        val state = lastState ?: return StatusNoActionableNowPlayingItem
         val intent = mediaCommandIntent(
             command = command,
             playing = state.playing,
             positionMillis = state.position?.positionMillis ?: 0L,
             durationMillis = state.position?.durationMillis,
-            eventPositionMillis = eventPosition,
+            eventPositionMillis = eventPositionMillis,
             actions = state.actions,
         ) ?: return StatusCommandFailed
         val callbacks = callbacks ?: return StatusNoActionableNowPlayingItem
@@ -254,29 +351,30 @@ internal class MacMediaSession {
         artworkUrl = url
         artworkItem = null
         artworkImage = null
+        shownArtwork = null
         if (url != null && bytes != null && bytes.isNotEmpty()) {
             MacObjectiveC.autorelease {
                 val data = MacObjectiveC.data(bytes) ?: return@autorelease
                 val image = MacObjectiveC.message(
                     MacObjectiveC.message(MacObjectiveC.classNamed("NSImage"), "alloc"), "initWithData:", data)
-                if (image != null) {
-                    val size = MediaPlayerSize.ByValue().apply {
-                        this.width = width
-                        this.height = height
-                    }
-                    val item = MacObjectiveC.message(
-                        MacObjectiveC.message(MacObjectiveC.classNamed("MPMediaItemArtwork"), "alloc"),
-                        "initWithBoundsSize:requestHandler:", size, artworkBlock)
-                    if (item != null) {
-                        artworkImage = image
-                        artworkItem = item
-                    } else {
-                        MacObjectiveC.release(image)
-                    }
+                    ?: return@autorelease
+                shownArtwork = image
+                val size = MediaPlayerSize.ByValue().apply {
+                    this.width = width
+                    this.height = height
+                }
+                val item = MacObjectiveC.message(
+                    MacObjectiveC.message(MacObjectiveC.classNamed("MPMediaItemArtwork"), "alloc"),
+                    "initWithBoundsSize:requestHandler:", size, artworkBlock)
+                if (item != null) {
+                    artworkImage = image
+                    artworkItem = item
+                } else {
+                    shownArtwork = null
+                    MacObjectiveC.release(image)
                 }
             }
         }
-        shownArtwork = artworkImage
         MacObjectiveC.release(oldItem)
         MacObjectiveC.release(oldImage)
     }
@@ -284,6 +382,10 @@ internal class MacMediaSession {
     private fun reportFailure(failure: Throwable) {
         System.err.println("VIPTV_MEDIA_SESSION: ${failure::class.simpleName}")
     }
+
+    internal fun commandHandlerBlock(): Pointer = commandBlock
+
+    internal fun artworkHandlerBlock(): Pointer = artworkBlock
 
     private companion object {
         const val StatusSuccess = 0L
