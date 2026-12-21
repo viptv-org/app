@@ -23,3 +23,8 @@ internal class Media3SubtitleRenderersFactory(context: Context, private val offs
         built.mapTo(out) { Media3SubtitleDelayRenderer(it) { offsets.subtitleUs } }
     }
 }
+
+@UnstableApi
+internal fun media3RendererFactory(context: Context, offsets: PlaybackOffsets,
+    ready: (Media3PcmProbe) -> Unit): DefaultRenderersFactory =
+    Media3SubtitleRenderersFactory(context, offsets, ready).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)

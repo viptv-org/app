@@ -38,8 +38,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         media3DataSourceFactory(context, input.headers, LOCAL_TORRENT_READ_TIMEOUT_MS.takeIf { input.localTorrent }), extractors)
         .setSubtitleParserFactory(subtitleParsers)
     private var reportedHiddenEvents = 0
-    val player: ExoPlayer = ExoPlayer.Builder(context, Media3SubtitleRenderersFactory(context, input.offsets, subtitleCapture::set)
-        .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER))
+    val player: ExoPlayer = ExoPlayer.Builder(context, media3RendererFactory(context, input.offsets, subtitleCapture::set))
         .setMediaSourceFactory(sourceFactory)
         .build()
     private val subtitleAnalysis = AndroidSubtitleSyncWorker(scope, input.subtitleSync, subtitleCapture::get, subtitleDelivery, input.diagnostics)
@@ -122,7 +121,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, input.preferences.subtitleMode != "always")
         input.preferences.max_quality_height?.takeIf { it > 0 }?.let { selection.setMaxVideoSize(Int.MAX_VALUE, it) }
         player.trackSelectionParameters = selection.build()
-        player.setAudioAttributes(AudioAttributes.DEFAULT, true)
+        player.setAudioAttributes(Media3MovieAudioAttributes, true)
         player.setHandleAudioBecomingNoisy(true)
         player.addListener(listener)
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
@@ -287,7 +286,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             counters.ensureUpdated()
             val now = android.os.SystemClock.elapsedRealtime()
             val frames = counters.renderedOutputBufferCount
-            report("engine=Media3 rendered=$frames dropped=${counters.droppedBufferCount} fps=${(frames-diagnosticFrames)*1000.0/(now-diagnosticAt).coerceAtLeast(1)} width=${player.videoFormat?.width} height=${player.videoFormat?.height} source_fps=${player.videoFormat?.frameRate} audio_decoder=$audioDecoder video_decoder=$videoDecoder media_item_transitions=$mediaTransitions window_offset_ms=${windowOffsetMillis()}")
+            report("engine=Media3 rendered=$frames dropped=${counters.droppedBufferCount} fps=${(frames-diagnosticFrames)*1000.0/(now-diagnosticAt).coerceAtLeast(1)} width=${player.videoFormat?.width} height=${player.videoFormat?.height} source_fps=${player.videoFormat?.frameRate} audio_decoder=$audioDecoder video_decoder=$videoDecoder audio_sink_format=${subtitleCapture.get()?.sinkMimeType} audio_passthrough=${subtitleCapture.get()?.passthrough == true} media_item_transitions=$mediaTransitions window_offset_ms=${windowOffsetMillis()}")
             diagnosticFrames = frames; diagnosticAt = now
         } }
     }
