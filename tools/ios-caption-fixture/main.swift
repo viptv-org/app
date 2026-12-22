@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import CoreMedia
 import UIKit
 
@@ -60,13 +61,10 @@ final class FixtureController: UIViewController {
         player.replaceCurrentItem(with: item)
         player.isMuted = true
         Task { @MainActor in
-            do {
-                let groups = try await asset.load(.mediaSelectionGroups)
-                if let group = groups.first(where: { $0.mediaCharacteristics.contains(.legible) }),
-                   let option = group.options.first {
-                    item.select(option, in: group)
-                }
-            } catch {}
+            if let group = try? await asset.loadMediaSelectionGroup(for: .legible),
+               let option = group.options.first {
+                item.select(option, in: group)
+            }
             player.play()
         }
     }

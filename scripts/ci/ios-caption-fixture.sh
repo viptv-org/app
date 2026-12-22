@@ -78,7 +78,7 @@ capture() {
   SIMCTL_CHILD_CAPTION_FIXTURE_TEXT="$text" \
   SIMCTL_CHILD_CAPTION_FIXTURE_BACKGROUND="$background" \
     xcrun simctl launch "$udid" org.viptv.captionfixture >/dev/null
-  sleep 4
+  sleep 5
   xcrun simctl io "$udid" screenshot "$dir/$name.png" >/dev/null
   xcrun simctl terminate "$udid" org.viptv.captionfixture 2>/dev/null || true
   sleep 0.5
