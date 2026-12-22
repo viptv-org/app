@@ -7,6 +7,8 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
 import kotlin.math.roundToLong
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image as SkiaImage
 import platform.CoreFoundation.CFDataCreate
@@ -15,6 +17,7 @@ import platform.Foundation.CFBridgingRelease
 import platform.Foundation.NSDate
 import platform.Foundation.NSNumber
 import platform.Foundation.NSData
+import platform.Foundation.NSThread
 import platform.Foundation.timeIntervalSince1970
 import platform.MediaPlayer.MPChangePlaybackPositionCommandEvent
 import platform.MediaPlayer.MPMediaItemArtwork
@@ -43,29 +46,24 @@ import platform.MediaPlayer.MPSeekCommandEvent
 import platform.MediaPlayer.MPSeekCommandEventType
 import platform.UIKit.UIImage
 
-internal class IosMediaCallbacks(
-    val play: () -> Unit,
-    val pause: () -> Unit,
-    val seekTo: (Long) -> Unit,
-    val next: () -> Unit,
-    val previous: () -> Unit,
-)
+internal typealias IosRemoteCommandHandler = (MediaRemoteCommand, Long?, MediaSeekPhase?) -> Boolean
 
 internal class IosNowPlayingSession {
     private val infoCenter = MPNowPlayingInfoCenter.defaultCenter()
     private val commandCenter = MPRemoteCommandCenter.sharedCommandCenter()
     private val targets = mutableMapOf<MediaRemoteCommand, Any>()
     private val tracker = NowPlayingUpdateTracker()
-    private var callbacks: IosMediaCallbacks? = null
+    private var handler: IosRemoteCommandHandler? = null
     private var state: MediaSessionState? = null
     private var artworkUrl: String? = null
     private var artworkItem: MPMediaItemArtwork? = null
     private var released = false
     private var commandsRegistered = false
+    private var enabledCommands: Set<MediaRemoteCommand>? = null
 
-    fun start(callbacks: IosMediaCallbacks) {
+    fun start(handler: IosRemoteCommandHandler) {
         if (released) return
-        this.callbacks = callbacks
+        this.handler = handler
         if (!commandsRegistered) {
             commandsRegistered = true
             commandCenter.skipForwardCommand.preferredIntervals = listOf(NSNumber(double = MediaSeekStepMillis / 1000.0))
@@ -93,8 +91,6 @@ internal class IosNowPlayingSession {
 
     fun setArtwork(artwork: MediaSessionArtwork?, image: UIImage?) {
         if (released) return
-        val current = state?.metadata?.preferredArtwork()
-        if (current?.url != artwork?.url) return
         artworkUrl = artwork?.url
         artworkItem = image?.let { MPMediaItemArtwork(it) }
         state?.let(::publish)
@@ -103,7 +99,7 @@ internal class IosNowPlayingSession {
     fun release() {
         if (released) return
         released = true
-        callbacks = null
+        handler = null
         state = null
         for ((command, target) in targets) {
             remoteCommand(command)?.apply {
@@ -131,6 +127,8 @@ internal class IosNowPlayingSession {
 
     private fun applyCommands(state: MediaSessionState?) {
         val enabled = enabledMediaCommands(state?.actions.orEmpty())
+        if (enabled == enabledCommands) return
+        enabledCommands = enabled
         for (command in targets.keys) {
             remoteCommand(command)?.enabled = command in enabled
         }
@@ -138,8 +136,7 @@ internal class IosNowPlayingSession {
 
     private fun dispatch(command: MediaRemoteCommand, event: MPRemoteCommandEvent?): MPRemoteCommandHandlerStatus {
         if (released) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem
-        val current = state ?: return MPRemoteCommandHandlerStatusCommandFailed
-        val callback = callbacks ?: return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem
+        val handler = handler ?: return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem
         val eventPosition = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
             ?.takeIf { it.isFinite() }
             ?.let { (it * 1000.0).roundToLong() }
@@ -149,23 +146,8 @@ internal class IosNowPlayingSession {
             command == MediaRemoteCommand.SeekForward || command == MediaRemoteCommand.SeekBackward -> MediaSeekPhase.Begin
             else -> null
         }
-        val intent = mediaCommandIntent(
-            command = command,
-            playing = current.playing,
-            positionMillis = current.position?.positionMillis ?: 0L,
-            durationMillis = current.position?.durationMillis,
-            eventPositionMillis = eventPosition,
-            actions = current.actions,
-            seekPhase = seekPhase,
-        ) ?: return MPRemoteCommandHandlerStatusCommandFailed
-        when (intent) {
-            MediaRemoteIntent.Ignore -> Unit
-            MediaRemoteIntent.Play -> callback.play()
-            MediaRemoteIntent.Pause -> callback.pause()
-            is MediaRemoteIntent.SeekTo -> callback.seekTo(intent.positionMillis)
-            MediaRemoteIntent.Next -> callback.next()
-            MediaRemoteIntent.Previous -> callback.previous()
-        }
+        if (NSThread.isMainThread) return if (handler(command, eventPosition, seekPhase)) MPRemoteCommandHandlerStatusSuccess else MPRemoteCommandHandlerStatusCommandFailed
+        onMainThread { handler(command, eventPosition, seekPhase) }
         return MPRemoteCommandHandlerStatusSuccess
     }
 
@@ -202,6 +184,10 @@ internal suspend fun loadIosNowPlayingArtwork(context: coil3.PlatformContext, ur
         .size(512)
         .build()
     val image = (coil3.SingletonImageLoader.get(context).execute(request) as? coil3.request.SuccessResult)?.image ?: return null
+    return withContext(Dispatchers.Default) { nowPlayingImage(image) }
+}
+
+private fun nowPlayingImage(image: coil3.Image): UIImage? {
     val bitmap = image.toBitmap()
     val skia = SkiaImage.makeFromBitmap(bitmap)
     val png = try { skia.encodeToData(EncodedImageFormat.PNG)?.bytes } finally { skia.close() } ?: return null

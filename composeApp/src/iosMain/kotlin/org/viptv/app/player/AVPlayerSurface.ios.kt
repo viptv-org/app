@@ -18,10 +18,6 @@ import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSURL
-import platform.UIKit.UIApplication
-import platform.UIKit.UIApplicationDidEnterBackgroundNotification
-import platform.UIKit.UIApplicationState
-import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.darwin.NSObject
 
 private class AVPlayerLifetime { var active = false; var playRequest = 0L; var appliedInitialSeek = false }
@@ -32,9 +28,13 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     val player = remember(input.id) { AVPlayer().apply { volume = input.initialVolume.coerceIn(0f, 1f) } }
     val lifetime = remember(player) { AVPlayerLifetime() }
     var captionScale by remember { mutableStateOf(input.preferences.subtitle_font_scale.toFloat().takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f) }
-    val latestObserve by rememberUpdatedState(observe)
-    var backgrounded by remember { mutableStateOf(UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateBackground) }
+    val screenObserve by rememberUpdatedState(observe)
     val controller = remember { AVPlayerViewController() }
+    val owner = IosPlayback.owner
+    val playback = remember(player) {
+        OwnedPlayback(AVOwnedPlayer(player, input, controller), input.live, reopensToSeek = input.remoteSeek != null) { screenObserve(it) }
+    }
+    val latestObserve = remember(playback) { { fact: PlayerFact -> onMainThread { owner.observe(playback, fact) } } }
     val scope = rememberCoroutineScope()
     val subtitles = remember(player) { AVProviderSubtitles(player, input, scope) { latestObserve(it) } }
     var captionBackground by remember { mutableStateOf<String?>(input.preferences.subtitle_background_color) }
@@ -60,26 +60,15 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         input.providerSubtitles.collect { subtitles.sourcesChanged() }
     }
 
-    DisposableEffect(input.preview) {
-        if (input.preview) return@DisposableEffect onDispose { }
+    DisposableEffect(Unit) {
         val holder = Any()
         IosPlaybackAudioSession.hold(holder)
         onDispose { IosPlaybackAudioSession.release(holder) }
     }
 
-    DisposableEffect(player, backgrounded) {
-        controller.player = if (backgrounded) null else player
-        onDispose { }
-    }
-
-    DisposableEffect(Unit) {
-        val center = NSNotificationCenter.defaultCenter
-        val backgroundToken = center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, null) { _ -> backgrounded = true }
-        val foregroundToken = center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, null) { _ -> backgrounded = false }
-        onDispose {
-            center.removeObserver(backgroundToken)
-            center.removeObserver(foregroundToken)
-        }
+    DisposableEffect(playback) {
+        owner.open(playback)
+        onDispose { owner.close(playback) }
     }
 
     DisposableEffect(player) {
@@ -137,30 +126,17 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         commands.collect { command ->
             try {
                 when (command) {
-                    is PlayerCommand.Seek -> {
-                        input.subtitleSync.discontinuity()
-                        if (input.remoteSeek != null) input.remoteSeek.invoke(command.positionMillis)
-                        else player.seekToTime(CMTimeMakeWithSeconds(command.positionMillis.coerceAtLeast(0) / 1000.0, 600))
-                    }
+                    is PlayerCommand.Seek -> owner.seekTo(command.positionMillis)
                     is PlayerCommand.Volume -> player.volume = command.value.coerceIn(0f, 1f)
                     is PlayerCommand.SubtitleSize -> captionScale = command.value.takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f
                     is PlayerCommand.SubtitleBackground -> captionBackground = command.color
                     is PlayerCommand.SelectTrack -> subtitles.select(command.kind, command.id)
-                    is PlayerCommand.Speed -> player.rate = command.value.coerceIn(0.25, 2.0).toFloat()
+                    is PlayerCommand.Speed -> owner.changeSpeed(command.value)
                 }
-                latestObserve(PlayerFact.Properties(player.volume, player.rate.toDouble(), captionScale))
+                latestObserve(PlayerFact.Properties(player.volume, owner.speed, captionScale))
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(latestObserve)) }
         }
     }
-    LaunchedEffect(paused, player) {
-        val request = ++lifetime.playRequest
-        if (paused) {
-            player.pause()
-            latestObserve(PlayerFact.Status("Paused"))
-        } else {
-            player.play()
-            if (lifetime.active && lifetime.playRequest == request) latestObserve(PlayerFact.Status("Playing"))
-        }
-    }
+    LaunchedEffect(paused, playback) { owner.compose(playback, paused) }
 }

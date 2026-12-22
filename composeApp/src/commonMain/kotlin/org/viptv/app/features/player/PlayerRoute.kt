@@ -152,7 +152,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf, guide = guide, openGuide = openGuide,
         liveChannel = liveChannel, liveGuides = state.liveGuides, controlsVisibleChanged = controlsVisibleChanged,
         liveReconnecting = state.liveReconnecting,
-        replay = controller::replayPlayback,
+        replay = controller::replayPlayback, setPaused = controller::setPlaybackPaused,
         backToDetails = { controller.openDetailsFromPlayer(focusRelated = false) },
         moreLikeThis = if (hasRelated) ({ controller.openDetailsFromPlayer(focusRelated = true) }) else null,
         nextEpisodeLoading = state.nextEpisodeLoading,

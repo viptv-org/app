@@ -8,8 +8,9 @@ internal class PlaybackInterruptionHandler(
     private var resumeWhenEnded = false
 
     fun began(playing: Boolean) {
-        resumeWhenEnded = playing
-        if (playing) pause()
+        if (!playing) return
+        resumeWhenEnded = true
+        pause()
     }
 
     fun ended(shouldResume: Boolean) {
@@ -20,6 +21,8 @@ internal class PlaybackInterruptionHandler(
             play()
         }
     }
+
+    fun forget() { resumeWhenEnded = false }
 
     fun routeLost(playing: Boolean) {
         resumeWhenEnded = false

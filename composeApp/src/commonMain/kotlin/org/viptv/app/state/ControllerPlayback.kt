@@ -225,10 +225,12 @@ fun ApplicationController.retrySource(source: SourceCandidate) {
     playSource(source)
 }
 
-fun ApplicationController.pausePlayback() {
+fun ApplicationController.pausePlayback() = setPlaybackPaused(!mutable.value.paused)
+
+fun ApplicationController.setPlaybackPaused(paused: Boolean) {
     backgroundPlayback = null
     resumeAfterRenewal = null
-    val paused=!mutable.value.paused
+    if (mutable.value.paused == paused) return
     if (!paused) completionSeen = false
     updateState { next -> next.copy(paused = paused, playbackEnded = if (paused) next.playbackEnded else false) }
     if(paused && !completionSeen) saveProgress(false)
