@@ -13,8 +13,8 @@ REQUIRED = {
         "h264", "hevc", "av1", "vp9", "vp8", "mpeg2video", "mpeg1video", "mpeg4", "vc1", "mjpeg",
         "aac", "ac3", "eac3", "dca", "truehd", "mlp", "flac", "opus", "vorbis", "mp3", "mp2",
         "pcm_s16le", "pcm_s24le", "pcm_f32le", "alac",
-        "ass", "ssa", "subrip", "webvtt", "mov_text", "dvb_subtitle", "dvd_subtitle",
-        "hdmv_pgs_subtitle", "dvb_teletext", "eia_608", "libaribb24",
+        "ass", "ssa", "subrip", "webvtt", "mov_text", "dvbsub", "dvdsub", "pgssub", "ccaption",
+        "libaribb24",
     ),
     "demuxers": (
         "hls", "dash", "mpegts", "matroska", "mov", "mp4", "mpeg", "avi", "flv", "asf", "ogg", "wav",
@@ -25,7 +25,7 @@ REQUIRED = {
     ),
     "filters": (
         "scale", "format", "crop", "pad", "fps", "setpts", "asetpts", "aresample", "anull", "atempo", "volume",
-        "aformat", "null", "zscale", "tonemap", "yadif", "bwdif", "deinterlace", "hwdownload", "hwupload",
+        "aformat", "null", "zscale", "tonemap", "yadif", "bwdif", "hwdownload", "hwupload",
         "transpose", "overlay", "select",
     ),
     "bsfs": (

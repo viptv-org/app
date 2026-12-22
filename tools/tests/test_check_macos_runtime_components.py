@@ -12,7 +12,7 @@ DECODERS = """Decoders:
  ------
  V....D h264                 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)
  A....D aac                  AAC (Advanced Audio Coding)
- S..... hdmv_pgs_subtitle    HDMV Presentation Graphic Stream subtitles (codec hdmv_pgs_subtitle)
+ S..... pgssub               HDMV Presentation Graphic Stream subtitles (codec hdmv_pgs_subtitle)
 """
 
 DEMUXERS = """File formats:
@@ -47,14 +47,14 @@ extract_extradata
 
 class ComponentListingTest(unittest.TestCase):
     def test_names_skips_legends_headers_and_separators(self):
-        self.assertEqual({"h264", "aac", "hdmv_pgs_subtitle"}, checker.names(DECODERS))
+        self.assertEqual({"h264", "aac", "pgssub"}, checker.names(DECODERS))
         self.assertEqual({"mov", "mp4", "m4a", "3gp", "3g2", "mj2", "hls"}, checker.names(DEMUXERS))
         self.assertEqual({"file", "https", "rtmp"}, checker.names(PROTOCOLS))
         self.assertEqual({"acompressor", "scale", "zscale"}, checker.names(FILTERS))
         self.assertEqual({"aac_adtstoasc", "extract_extradata"}, checker.names(BSFS))
 
     def test_missing_components_are_reported(self):
-        required = ("h264", "hevc", "hdmv_pgs_subtitle")
+        required = ("h264", "hevc", "pgssub")
         missing = checker.report("decoders", required, checker.names(DECODERS))
         self.assertEqual(["hevc"], missing)
 
