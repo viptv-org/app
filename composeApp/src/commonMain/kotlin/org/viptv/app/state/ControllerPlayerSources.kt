@@ -14,7 +14,7 @@ fun ApplicationController.chooseAnotherSource() {
     val title = state.sourceTitle ?: return
     if (title.direct_play && state.playback?.live != true && playerChannel(state) == null) return
     updateState { it.copy(playerSources = true, error = null, errorCode = null) }
-    if (state.sources.any { it.id == state.playingSource?.id } && !state.findingSources) return
+    if (state.findingSources || state.sourceListComplete()) return
     loadPlayerSources(title)
 }
 
@@ -71,13 +71,17 @@ private fun ApplicationController.loadPlayerSources(title: Card) {
         sourcesStartPlayback = false
         sourcesManualSelection = true
     }
-    updateState { it.withoutSourceList().copy(findingSources = true) }
+    updateState { state ->
+        state.withSourceList(title, rows = state.playerSourceRows(state.sources), complete = false).copy(findingSources = true)
+    }
     lateinit var started: Job
     started = scope.launch(start = CoroutineStart.LAZY) {
         try {
             if (channel != null) {
                 val sources = liveSourcesOf(connection, local, profile, channel)
-                if (playerSourcesJob === started) updateState { it.withSourceList(title, rows = sources) }
+                if (playerSourcesJob === started) updateState { state ->
+                    state.withSourceList(title, rows = state.playerSourceRows(sources), complete = true)
+                }
             } else discoverSources(title)
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
