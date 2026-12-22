@@ -103,13 +103,13 @@ def launch(p, args):
         return p.chromium.launch(executable_path=str(newest), **options)
 
 
-def make_clip(directory: Path) -> bytes:
+def make_clip(directory: Path, seconds=5) -> bytes:
     path = directory / "clip.webm"
     subprocess.run([
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
         "-f", "lavfi", "-i", "testsrc=size=320x180:rate=15",
         "-f", "lavfi", "-i", "sine=frequency=440",
-        "-t", "5", "-c:v", "libvpx", "-b:v", "200k", "-c:a", "libopus", str(path),
+        "-t", str(seconds), "-c:v", "libvpx", "-b:v", "200k", "-c:a", "libopus", str(path),
     ], check=True)
     return path.read_bytes()
 

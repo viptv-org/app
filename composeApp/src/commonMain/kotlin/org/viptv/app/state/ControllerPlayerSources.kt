@@ -14,7 +14,7 @@ fun ApplicationController.chooseAnotherSource() {
     val title = state.sourceTitle ?: return
     if (title.direct_play && state.playback?.live != true && playerChannel(state) == null) return
     updateState { it.copy(playerSources = true, error = null, errorCode = null) }
-    if (state.sources.any { it.id == state.playingSource?.id } && !state.findingSources) return
+    if (state.findingSources || state.sourceListComplete()) return
     loadPlayerSources(title)
 }
 
@@ -57,6 +57,8 @@ internal fun ApplicationController.stopPlayerSources() {
     updateState { it.copy(findingSources = false) }
 }
 
+internal fun ApplicationController.pickerSearching(state: ApplicationState): Boolean = state.findingSources && playerSourcesJob != null
+
 private fun ApplicationController.playerChannel(state: ApplicationState): String? =
     (livePlaybackChannel ?: liveSurf.playing?.id)?.takeIf { state.playback?.live == true || state.sourceTitle?.identity?.kind in LIVE_KINDS }
 
@@ -71,14 +73,15 @@ private fun ApplicationController.loadPlayerSources(title: Card) {
         sourcesStartPlayback = false
         sourcesManualSelection = true
     }
-    updateState { it.withoutSourceList().copy(findingSources = true) }
     lateinit var started: Job
     started = scope.launch(start = CoroutineStart.LAZY) {
         try {
             if (channel != null) {
                 val sources = liveSourcesOf(connection, local, profile, channel)
-                if (playerSourcesJob === started) updateState { it.withSourceList(title, rows = sources) }
-            } else discoverSources(title)
+                if (playerSourcesJob === started) updateState { state ->
+                    state.withSourceList(title, rows = state.playerSourceRows(sources), complete = true)
+                }
+            } else discoverSources(title, listing = { playerSourcesJob === started && !mutable.value.viewerMovedOn(profile, title) })
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
             if (playerSourcesJob === started) updateState { it.copy(error = failureMessage(error), errorCode = (error as? RemoteFailure)?.code) }
@@ -87,5 +90,8 @@ private fun ApplicationController.loadPlayerSources(title: Card) {
         }
     }
     playerSourcesJob = started
+    updateState { state ->
+        state.withSourceList(title, rows = state.playerSourceRows(state.sources), complete = false).copy(findingSources = true)
+    }
     started.start()
 }

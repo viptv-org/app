@@ -76,6 +76,8 @@ class LateDetailPlaybackTest {
             awaitState(what = "playback") { controller.state.value.run { screen == Screen.Player && playback != null } }
             val run = Run(controller, device, requireNotNull(controller.state.value.playback))
             controller.observePlaybackFor(run.input, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
+            awaitState(what = "the segment lookup") { controller.playbackSegmentsJob != null }
+            controller.playbackSegmentsJob?.join()
             controller.updateState { it.copy(playbackSegments = PlaybackSegments(run.input, credits)) }
             val before = run.state.currentPlayback()
             assertSame(run.input, before.input)

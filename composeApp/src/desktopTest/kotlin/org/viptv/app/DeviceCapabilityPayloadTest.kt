@@ -115,7 +115,7 @@ class DeviceCapabilityPayloadTest {
         )
         try {
             remote.rankSources("7", candidates, context)
-            remote.rankSources("7", candidates)
+            remote.rankSources("7", candidates, RankingContext())
         } finally { remote.close() }
         assertEquals(listOf("a", "b"), bodies[0].getValue("ids").jsonArray.map { it.jsonPrimitive.content })
         assertEquals(2160, bodies[0].getValue("device_max_height").jsonPrimitive.int)
