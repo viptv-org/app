@@ -205,7 +205,7 @@ class AppUpdateUiTest {
             scene.render()
             scene.clickContaining("Install")
             assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
-            assertTrue(scene.shows("Writing the update. Android asks you to confirm before it installs."))
+            assertTrue(scene.shows("Writing the update."))
             assertEquals(1, scene.nodes().count { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null },
                 "A progress indicator is on screen")
             assertTrue(scene.shows("VIPTV restarts by itself when the update is installed."))
@@ -221,7 +221,7 @@ class AppUpdateUiTest {
             scene.render()
             scene.clickContaining("Install")
             assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
-            assertTrue(scene.shows("Writing the update. Android asks you to confirm before it installs."))
+            assertTrue(scene.shows("Writing the update."))
             scene.capture("phone-updating")
         }
     }
@@ -249,13 +249,33 @@ class AppUpdateUiTest {
         }
     }
 
-    @Test fun theUpdatingScreenWaitsBehindAndroidsConfirmation() {
+    @Test fun aPhoneSilentInstallNeverShowsTheConfirmLineUntilAndroidAsks() {
         updater.foreground(playing = false)
         Scene(390, 844) { ViptvTheme { Updates(television = false) } }.use { scene ->
             scene.render()
             scene.clickContaining("Install")
+            assertTrue(scene.shows("Installing the update."))
+            assertFalse(scene.shows("Confirm the update in the dialog Android is showing."))
+            scene.capture("phone-updating-installing")
+            platform.askConfirmation(); scene.render()
             assertTrue(scene.shows("Confirm the update in the dialog Android is showing."))
+            assertFalse(scene.shows("Installing the update."))
             scene.capture("phone-updating-confirm")
+        }
+    }
+
+    @Test fun aTvSilentInstallNeverShowsTheConfirmLineUntilAndroidAsks() {
+        updater.foreground(playing = false)
+        Scene(1920, 1080) { ViptvTheme(television = true) { Updates(television = true) } }.use { scene ->
+            scene.render()
+            scene.clickContaining("Install")
+            assertTrue(scene.shows("Installing the update."))
+            assertFalse(scene.shows("Confirm the update in the dialog Android is showing."))
+            scene.capture("tv-updating-installing")
+            platform.askConfirmation(); scene.render()
+            assertTrue(scene.shows("Confirm the update in the dialog Android is showing."))
+            assertFalse(scene.shows("Installing the update."))
+            scene.capture("tv-updating-confirm")
         }
     }
 

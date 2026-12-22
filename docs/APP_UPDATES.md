@@ -5,10 +5,12 @@ The Android app (phone, tablet, Android TV, Fire TV) and the desktop app
 to (app#64). A check fetches only `update.json`. A newer build raises
 **Update available** with its size; nothing downloads until the viewer chooses
 **Update**. The download then shows its progress, is verified, and is handed to
-the platform's installer. Android shows its own install confirmation; sideloaded
-installs cannot be silent. Desktop is covered in [Desktop](#desktop). The web
-reloads the page when a server asks for a newer build; iOS has no in-app
-delivery.
+the platform's installer. On Android 12 and newer, once VIPTV is its own
+installer of record, Android installs the update without its own confirmation
+dialog; older Android versions, Fire OS and updates where VIPTV is not the
+installer of record still show the system confirmation. Desktop is covered in
+[Desktop](#desktop). The web reloads the page when a server asks for a newer
+build; iOS has no in-app delivery.
 
 ## Versions
 
@@ -240,12 +242,18 @@ Only after the viewer chooses **Update** (prompt, About, or the server's
   screen. Back in the app with the permission allowed, the install continues.
   Where the screen does not exist (some Fire TV models), it gives the Fire TV
   path and **Try again**.
-- The APK goes to a `PackageInstaller` session and Android shows its
-  confirmation. Backing out of it acts as Later. Leaving it without an
-  answer (Home) makes the update ready again on the next return, and a new
-  Install starts a fresh session. Android itself refuses a
-  lower `versionCode` and a different signing key. The app never offers the
-  same or a lower `version_code`.
+- The APK goes to a `PackageInstaller` session. On Android 12 and newer the
+  session asks for no user action and declares
+  `UPDATE_PACKAGES_WITHOUT_USER_ACTION`; Android installs it silently when
+  VIPTV is the installer of record. Once committed, a silent install stays
+  **Installing the update.** across a return to the app until Android reports
+  success, failure or cancellation. Where Android still wants confirmation
+  (`STATUS_PENDING_USER_ACTION`), it shows its dialog: backing out of it acts
+  as Later, and leaving it without an answer (Home) makes the update ready
+  again on the next return, even if the confirmation request arrived while
+  VIPTV was in the background; a new Install starts a fresh session. Android
+  itself refuses a lower `versionCode` and a different signing key. The app
+  never offers the same or a lower `version_code`.
 
 ## Updating screen (app#139)
 
@@ -257,10 +265,11 @@ session and a line that the app will restart. Nothing behind it can be touched.
 
 | State | Screen |
 |---|---|
-| The APK is written into the `PackageInstaller` session | Progress bar and percent, **Writing the update. Android asks you to confirm before it installs.** |
+| The APK is written into the `PackageInstaller` session | Progress bar and percent, **Writing the update.** |
 | Android needs "Install unknown apps" (`NeedsPermission`) | **Allow updates**, the permission steps, **Open settings** (or **Try again** on Fire TV) · **Later**; no progress bar |
 | Once, on an Android 10+ TV that can't reopen VIPTV and has the overlay screen (`NeedsReopenPermission`) | **Let VIPTV reopen after updates**, **Open settings** · **Skip**; either is remembered (`reopen_step_done`) and continues the install, Back is Later |
-| The session is committed and Android shows its confirmation | **Confirm the update in the dialog Android is showing.** |
+| The session is committed; Android installs silently or prepares to replace the process, and has not asked for confirmation | Indeterminate progress, no percent, **Installing the update.** |
+| Android reported `STATUS_PENDING_USER_ACTION` and its confirmation dialog is up | Indeterminate progress, no percent, **Confirm the update in the dialog Android is showing.** |
 | Install failed or the viewer cancelled | The screen goes away; a failure returns as the prompt with **Try again** · **Later**, a cancel acts as Later |
 
 - On TV the screen takes focus, so the page behind cannot be operated. Back is ignored while

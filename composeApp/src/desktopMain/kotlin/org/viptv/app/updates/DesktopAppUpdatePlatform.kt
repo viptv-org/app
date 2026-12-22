@@ -66,7 +66,7 @@ internal class DesktopAppUpdatePlatform(
     override val installCopy get() = install.copy
     override val returnCancelsInstall get() = false
 
-    override suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit, result: (InstallResult) -> Unit) =
+    override suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit, confirming: () -> Unit, result: (InstallResult) -> Unit) =
         installer.install(downloads.requireVerified(feed), feed, progress, result)
 
     fun feedUrl(serverOrigin: String?): String? = updateFeedUrl(serverOrigin, build.feedOverride, desktopUpdateFeedPath(install.slug))
