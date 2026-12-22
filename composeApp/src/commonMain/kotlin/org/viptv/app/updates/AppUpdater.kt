@@ -21,7 +21,7 @@ sealed interface UpdateStatus {
     data class Ready(val feed: UpdateFeed) : UpdateStatus
     data class NeedsPermission(val feed: UpdateFeed, val settingsScreen: Boolean) : UpdateStatus
     data class NeedsReopenPermission(val feed: UpdateFeed) : UpdateStatus
-    data class Installing(val feed: UpdateFeed, val bytes: Long = 0, val confirming: Boolean = false) : UpdateStatus
+    data class Installing(val feed: UpdateFeed, val bytes: Long = 0, val committed: Boolean = false, val confirming: Boolean = false) : UpdateStatus
     data class Failed(val message: String, val feed: UpdateFeed? = null,
         val installAttempt: Boolean = false, val downloadAttempt: Boolean = false) : UpdateStatus
 }
@@ -67,7 +67,7 @@ interface AppUpdatePlatform {
     var reopenRoute: SavedReopenRoute?
     val installCopy: UpdateInstallCopy get() = AndroidInstallCopy
     val returnCancelsInstall: Boolean get() = true
-    suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit = {}, result: (InstallResult) -> Unit)
+    suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit = {}, confirming: () -> Unit = {}, result: (InstallResult) -> Unit)
 }
 
 class AppUpdater(
@@ -205,11 +205,11 @@ class AppUpdater(
         startInstall(feed)
     }
 
-    val handingOff: Boolean get() = (status as? UpdateStatus.Installing)?.confirming == true
+    val handingOff: Boolean get() = (status as? UpdateStatus.Installing)?.committed == true
 
     fun cancelInstall(): Boolean {
         val current = status as? UpdateStatus.Installing ?: return false
-        if (current.confirming) return false
+        if (current.committed) return false
         installing?.cancel()
         platform.reopenRoute = null
         mutable.update { it.copy(status = UpdateStatus.Ready(current.feed), snoozed = it.snoozed + current.feed.versionCode) }
@@ -236,12 +236,18 @@ class AppUpdater(
                 platform.install(feed, progress = { bytes ->
                     mutable.update { state ->
                         val shown = state.status
-                        if (shown is UpdateStatus.Installing && shown.feed == feed && !shown.confirming) state.copy(status = shown.copy(bytes = bytes))
+                        if (shown is UpdateStatus.Installing && shown.feed == feed && !shown.committed) state.copy(status = shown.copy(bytes = bytes))
+                        else state
+                    }
+                }, confirming = {
+                    mutable.update { state ->
+                        val shown = state.status
+                        if (shown is UpdateStatus.Installing && shown.feed == feed) state.copy(status = shown.copy(confirming = true))
                         else state
                     }
                 }) { result ->
                     when (result) {
-                        InstallResult.Success -> status = UpdateStatus.Installing(feed, feed.size, confirming = true)
+                        InstallResult.Success -> status = UpdateStatus.Installing(feed, feed.size, committed = true)
                         InstallResult.Cancelled -> {
                             platform.reopenRoute = null
                             status = UpdateStatus.Ready(feed)
@@ -255,8 +261,8 @@ class AppUpdater(
                 }
                 mutable.update { state ->
                     val shown = state.status
-                    if (shown is UpdateStatus.Installing && shown.feed == feed && !shown.confirming) {
-                        state.copy(status = shown.copy(bytes = feed.size, confirming = true))
+                    if (shown is UpdateStatus.Installing && shown.feed == feed && !shown.committed) {
+                        state.copy(status = shown.copy(bytes = feed.size, committed = true))
                     } else state
                 }
             } catch (cancelled: CancellationException) {

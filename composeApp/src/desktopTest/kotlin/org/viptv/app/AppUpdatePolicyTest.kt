@@ -69,9 +69,9 @@ class AppUpdatePolicyTest {
         assertFalse(showUpdatingScreen(UpdateStatus.Ready(feed)))
         assertFalse(showUpdatePrompt(UpdateStatus.NeedsPermission(feed, true), allowed = true, snoozedVersionCodes = emptySet()),
             "The prompt never sits on top of the Updating screen")
-        assertFalse(showUpdatePrompt(UpdateStatus.Installing(feed, confirming = true), allowed = true, snoozedVersionCodes = emptySet()))
+        assertFalse(showUpdatePrompt(UpdateStatus.Installing(feed, committed = true), allowed = true, snoozedVersionCodes = emptySet()))
         assertTrue(backIgnoredWhileUpdating(UpdateStatus.Installing(feed)))
-        assertTrue(backIgnoredWhileUpdating(UpdateStatus.Installing(feed, confirming = true)), "Android is replacing the process")
+        assertTrue(backIgnoredWhileUpdating(UpdateStatus.Installing(feed, committed = true)), "Android is replacing the process")
         assertFalse(backIgnoredWhileUpdating(UpdateStatus.NeedsPermission(feed, true)), "The permission step has nothing to cancel")
         assertFalse(backIgnoredWhileUpdating(UpdateStatus.Ready(feed)))
         assertFalse(backIgnoredWhileUpdating(UpdateStatus.Failed("x", feed, installAttempt = true)))
@@ -80,7 +80,7 @@ class AppUpdatePolicyTest {
 
     @Test fun backOnThePermissionStepActsAsLater() {
         assertEquals(UpdatingBack.Ignored, updatingBack(UpdateStatus.Installing(feed)))
-        assertEquals(UpdatingBack.Ignored, updatingBack(UpdateStatus.Installing(feed, confirming = true)))
+        assertEquals(UpdatingBack.Ignored, updatingBack(UpdateStatus.Installing(feed, committed = true)))
         assertEquals(UpdatingBack.Later, updatingBack(UpdateStatus.NeedsPermission(feed, settingsScreen = true)),
             "Before the session starts Back is Later")
         assertEquals(UpdatingBack.Later, updatingBack(UpdateStatus.NeedsPermission(feed, settingsScreen = false)),

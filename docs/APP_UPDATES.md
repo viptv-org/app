@@ -256,10 +256,11 @@ session and a line that the app will restart. Nothing behind it can be touched.
 
 | State | Screen |
 |---|---|
-| The APK is written into the `PackageInstaller` session | Progress bar and percent, **Writing the update. Android asks you to confirm before it installs.** |
+| The APK is written into the `PackageInstaller` session | Progress bar and percent, **Writing the update.** |
 | Android needs "Install unknown apps" (`NeedsPermission`) | **Allow updates**, the permission steps, **Open settings** (or **Try again** on Fire TV) · **Later**; no progress bar |
 | Once, on an Android 10+ TV that can't reopen VIPTV and has the overlay screen (`NeedsReopenPermission`) | **Let VIPTV reopen after updates**, **Open settings** · **Skip**; either is remembered (`reopen_step_done`) and continues the install, Back is Later |
-| The session is committed, waiting for Android's confirmation dialog or for the process to be replaced | **Confirm the update in the dialog Android is showing.** |
+| The session is committed; Android installs silently or prepares to replace the process, and has not asked for confirmation | Indeterminate progress, no percent, **Installing the update.** |
+| Android reported `STATUS_PENDING_USER_ACTION` and its confirmation dialog is up | Indeterminate progress, no percent, **Confirm the update in the dialog Android is showing.** |
 | Install failed or the viewer cancelled | The screen goes away; a failure returns as the prompt with **Try again** · **Later**, a cancel acts as Later |
 
 - On TV the screen takes focus, so the page behind cannot be operated. Back is ignored while

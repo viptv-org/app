@@ -26,6 +26,7 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
     private val installAction = application.packageName + ".UPDATE_INSTALL_STATUS"
     // Set where the install starts; the status receiver reads it on the main thread.
     @Volatile private var pendingResult: ((InstallResult) -> Unit)? = null
+    @Volatile private var pendingConfirmation: (() -> Unit)? = null
     private var receiverRegistered = false
 
     private val packageInfo get() = application.packageManager.getPackageInfo(application.packageName, 0)
@@ -94,11 +95,12 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
             }.commit()
         }
 
-    override suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit, result: (InstallResult) -> Unit) {
+    override suspend fun install(feed: UpdateFeed, progress: (bytes: Long) -> Unit, confirming: () -> Unit, result: (InstallResult) -> Unit) {
         // The file sat on disk since it was verified: check it again right before Android reads it.
         val apk = downloads.requireVerified(feed)
         registerReceiver()
         pendingResult = result
+        pendingConfirmation = confirming
         withContext(Dispatchers.IO) {
             val installer = application.packageManager.packageInstaller
             // A confirmation the viewer walked away from leaves its session open: start clean.
@@ -135,6 +137,7 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
                 Log.w("VIPTV_UPDATE", "Could not start the install session", error)
                 runCatching { installer.abandonSession(id) }
                 pendingResult = null
+                pendingConfirmation = null
                 throw error
             }
         }
@@ -142,13 +145,16 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
 
     private val installStatus = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (!intent.hasExtra(PackageInstaller.EXTRA_STATUS)) return
             val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             when (status) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                     @Suppress("DEPRECATION") val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                     if (confirm == null) finish(InstallResult.Failed)
-                    else try { application.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        catch (_: RuntimeException) { finish(InstallResult.Failed) }
+                    else try {
+                        application.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        pendingConfirmation?.invoke()
+                    } catch (_: RuntimeException) { finish(InstallResult.Failed) }
                 }
                 PackageInstaller.STATUS_SUCCESS -> finish(InstallResult.Success)
                 PackageInstaller.STATUS_FAILURE_ABORTED -> finish(InstallResult.Cancelled)
@@ -163,6 +169,7 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
     private fun finish(result: InstallResult) {
         val callback = pendingResult ?: return
         pendingResult = null
+        pendingConfirmation = null
         callback(result)
     }
 
