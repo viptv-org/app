@@ -20,6 +20,7 @@ import org.viptv.app.EngineRequests
 import org.viptv.app.FakeDownloads
 import org.viptv.app.FakeDownloads.Companion.NOW
 import org.viptv.app.connection.RemoteConnection
+import org.viptv.app.connection.airAtMillis
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.configureTransport
@@ -28,6 +29,8 @@ import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
 import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.downloads.DownloadRecord
+import org.viptv.app.downloads.DownloadResolution
+import org.viptv.app.downloads.downloadId
 import org.viptv.app.downloads.DownloadResolver
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadSink
@@ -44,6 +47,7 @@ import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Scope
+import org.viptv.engine.wire.SourceCandidate
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.test.Test
@@ -98,6 +102,7 @@ class AiringSmartDownloadTest {
         val searches = EngineRequests<Card>()
         val detailRequests = EngineRequests<String>()
         var maxParallelDetails = 0
+        var sourceAvailable: (Card) -> Boolean = { false }
         private var activeDetails = 0
         private val files = MemoryFiles()
         val network = MutableStateFlow(DownloadNetwork.Unmetered)
@@ -109,7 +114,9 @@ class AiringSmartDownloadTest {
                     if (network.value == DownloadNetwork.None) throw java.io.IOException("offline")
                     val json = headersOf(HttpHeaders.ContentType, "application/json")
                     val path = request.url.encodedPath
-                    if (path.startsWith("/api/meta/series/")) {
+                    if (path.startsWith("/download/")) {
+                        respond(ByteArray(16) { 1 }, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "16"))
+                    } else if (path.startsWith("/api/meta/series/")) {
                         val id = path.removePrefix("/api/meta/series/")
                         detailRequests += id
                         activeDetails++
@@ -130,6 +137,12 @@ class AiringSmartDownloadTest {
         }
         val engine: DownloadEngine
         val app: ApplicationController
+        private val resolver = DownloadResolver { record, _ ->
+            searches += record.card
+            if (!sourceAvailable(record.card)) throw DownloadUnavailable("No downloadable source found.")
+            DownloadResolution(SourceCandidate("source-${record.card.identity.id}", "catalog", "Source"),
+                "https://cdn.test/download/${record.card.identity.id}", emptyMap(), "video/mp4", 16)
+        }
 
         init {
             records.forEach { files.write(it.fileName, ByteArray(it.bytesDone.toInt())) }
@@ -141,10 +154,13 @@ class AiringSmartDownloadTest {
                 it.clockMillis = { now }
                 it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12")
             }
-            engine.resolver = DownloadResolver { record, _ ->
-                searches += record.card
-                throw DownloadUnavailable("No downloadable source found.")
-            }
+            engine.resolver = resolver
+        }
+
+        fun reopenEngine(): DownloadEngine {
+            engine.flush()
+            return DownloadEngine(files, client, network, scope.backgroundScope, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10,
+                validated = validated).also { it.resolver = resolver }
         }
 
         fun finish(card: Card, key: String, profile: String = "12") {
@@ -157,6 +173,17 @@ class AiringSmartDownloadTest {
     }
 
     private fun Harness.settle() = repeat(200) { scope.runCurrent(); scope.advanceTimeBy(1) }
+
+    private fun Harness.advanceTo(target: Long) {
+        val delta = target - now
+        if (delta > 0) {
+            now = target
+            scope.advanceTimeBy(delta)
+        }
+        settle()
+    }
+
+    private fun Harness.advanceBy(millis: Long) = advanceTo(now + millis)
 
     private fun scenario(
         now: Long = NOW,
@@ -177,11 +204,17 @@ class AiringSmartDownloadTest {
         }
     }
 
-    @Test fun theNextEpisodeIsQueuedAfterItAirsOnAQuietRefresh() = scenario(
-        episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day), episode("tt1", 3, NOW + 2 * day))),
+    @Test fun keepOneQueuesOnlyTheFirstAiredEpisodeUntilItIsFinished() = scenario(
+        episodes = mapOf("tt1" to listOf(
+            episode("tt1", 1, NOW - 2 * day),
+            episode("tt1", 2, NOW + day),
+            episode("tt1", 3, NOW + 2 * day),
+            episode("tt1", 4, NOW + 3 * day),
+        )),
     ) {
         val ep1 = episodes.getValue("tt1")[0]
         val ep2 = episodes.getValue("tt1")[1]
+        val ep3 = episodes.getValue("tt1")[2]
         finish(ep1, "finish-1")
         settle()
         assertTrue(searches.isEmpty())
@@ -207,7 +240,176 @@ class AiringSmartDownloadTest {
         now = NOW + 2 * day
         refresh()
         settle()
-        assertEquals(listOf(ep2.identity.id, episode("tt1", 3, NOW + 2 * day).identity.id), searches.map { it.identity.id })
+        assertEquals(listOf(ep2.identity.id), searches.map { it.identity.id }, "an unwatched window queues no further episode")
+        assertEquals(2, detailRequests.size, "a full window remembers no upcoming episode")
+
+        finish(ep2, "finish-2")
+        settle()
+        assertEquals(listOf(ep2.identity.id, ep3.identity.id), searches.map { it.identity.id })
+    }
+
+    @Test fun keepThreeWithAPartlyFullWindowFillsItAndThenStops() = scenario(
+        episodes = mapOf("tt1" to listOf(
+            episode("tt1", 1, NOW - day),
+            episode("tt1", 2, NOW - 2 * hour),
+            episode("tt1", 3, NOW - hour),
+            episode("tt1", 4, NOW + day),
+            episode("tt1", 5, NOW + 2 * day),
+        )),
+        keep = 3,
+    ) {
+        val ep2 = episodes.getValue("tt1")[1]
+        val ep3 = episodes.getValue("tt1")[2]
+        val ep4 = episodes.getValue("tt1")[3]
+        val ep5 = episodes.getValue("tt1")[4]
+        finish(episodes.getValue("tt1")[0], "finish-1")
+        settle()
+        assertEquals(listOf(ep2.identity.id, ep3.identity.id), searches.map { it.identity.id })
+
+        now = NOW + day
+        refresh()
+        settle()
+        assertEquals(listOf(ep2.identity.id, ep3.identity.id, ep4.identity.id), searches.map { it.identity.id })
+
+        now = NOW + 2 * day
+        refresh()
+        settle()
+        assertEquals(listOf(ep2.identity.id, ep3.identity.id, ep4.identity.id), searches.map { it.identity.id },
+            "the full window queues no episode after it airs")
+        assertEquals(2, detailRequests.size)
+        assertTrue(ep5.airAtMillis() != null)
+    }
+
+    @Test fun finishingWithADownloadedEpisodeAtKeepOneQueuesNothing() = scenario(
+        episodes = mapOf("tt1" to listOf(
+            episode("tt1", 5, NOW - 2 * day, watched = true),
+            episode("tt1", 6, NOW - day),
+            episode("tt1", 7, NOW + day),
+        )),
+        keep = 1,
+        records = listOf(
+            DownloadRecord(downloadId("12", episode("tt1", 6, NOW - day)), "12", episode("tt1", 6, NOW - day),
+                "Show tt1", DownloadState.Completed, addedAtMillis = 1),
+        ),
+    ) {
+        finish(episodes.getValue("tt1")[0], "finish-1")
+        settle()
+        assertTrue(searches.isEmpty())
+        assertEquals(1, engine.records().size)
+        now = NOW + day
+        refresh()
+        settle()
+        assertTrue(searches.isEmpty(), "a downloaded episode fills the keep one window; the next one is not queued")
+        assertEquals(1, detailRequests.size)
+    }
+
+    @Test fun aDeletedEpisodeStaysDeletedOnTheNextAir() = scenario(
+        episodes = mapOf("tt1" to listOf(
+            episode("tt1", 1, NOW - 3 * day),
+            episode("tt1", 2, NOW + day),
+            episode("tt1", 3, NOW + 2 * day),
+            episode("tt1", 4, NOW + 3 * day),
+        )),
+        keep = 2,
+    ) {
+        val ep2 = episodes.getValue("tt1")[1]
+        val ep3 = episodes.getValue("tt1")[2]
+        finish(episodes.getValue("tt1")[0], "finish-1")
+        settle()
+        now = NOW + day
+        refresh()
+        settle()
+        assertEquals(listOf(ep2.identity.id), searches.map { it.identity.id })
+        engine.delete(downloadId("12", ep2))
+        settle()
+        assertTrue(engine.records().isEmpty())
+        now = NOW + 2 * day
+        refresh()
+        settle()
+        assertEquals(listOf(ep2.identity.id, ep3.identity.id), searches.map { it.identity.id })
+        assertEquals(listOf(ep3.identity.id), engine.records().map { it.card.identity.id })
+    }
+
+    @Test fun aSmartEpisodeWithoutASourceIsSearchedAgainUntilASourceAppears() = scenario(
+        episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
+    ) {
+        val ep2 = episodes.getValue("tt1")[1]
+        finish(episodes.getValue("tt1")[0], "finish-1")
+        settle()
+        val t0 = NOW + day
+        now = t0
+        refresh()
+        settle()
+        val id = downloadId("12", ep2)
+        assertEquals(listOf(ep2.identity.id), searches.map { it.identity.id })
+        assertEquals(DownloadState.Queued, engine.record(id)!!.state)
+        assertEquals(t0 + hour, engine.record(id)!!.retryAtMillis)
+        advanceTo(t0 + hour)
+        assertEquals(2, searches.size)
+        assertEquals(DownloadState.Queued, engine.record(id)!!.state)
+        assertEquals(t0 + 4 * hour, engine.record(id)!!.retryAtMillis)
+        sourceAvailable = { it.identity.id == ep2.identity.id }
+        advanceTo(t0 + 2 * hour)
+        assertEquals(2, searches.size, "no search between retries")
+        advanceTo(t0 + 4 * hour)
+        assertEquals(DownloadState.Completed, engine.record(id)!!.state)
+        assertEquals(3, searches.size)
+    }
+
+    @Test fun aSmartEpisodeWithoutASourceFailsAfterThreeDays() = scenario(
+        episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
+    ) {
+        val ep2 = episodes.getValue("tt1")[1]
+        finish(episodes.getValue("tt1")[0], "finish-1")
+        settle()
+        val t0 = NOW + day
+        now = t0
+        refresh()
+        settle()
+        val id = downloadId("12", ep2)
+        assertEquals(DownloadState.Queued, engine.record(id)!!.state)
+        var guard = 0
+        while (engine.record(id)?.state == DownloadState.Queued && guard++ < 30) {
+            val at = engine.record(id)?.retryAtMillis ?: break
+            advanceTo(at)
+        }
+        assertEquals(DownloadState.Failed, engine.record(id)!!.state)
+        assertEquals("No downloadable source found.", engine.record(id)!!.failure)
+        assertTrue(now - t0 >= 3 * day)
+        assertTrue(now - t0 < 4 * day)
+        assertEquals(15, searches.size)
+    }
+
+    @Test fun aSmartEpisodeRetryIsPersistedAcrossARestart() = scenario(
+        episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
+    ) {
+        val ep2 = episodes.getValue("tt1")[1]
+        finish(episodes.getValue("tt1")[0], "finish-1")
+        settle()
+        val t0 = NOW + day
+        now = t0
+        refresh()
+        settle()
+        val id = downloadId("12", ep2)
+        val retryAt = engine.record(id)!!.retryAtMillis!!
+        assertEquals(1, searches.size)
+        now = t0 + 10 * 60_000L
+        val reopened = reopenEngine()
+        assertEquals(retryAt, reopened.record(id)!!.retryAtMillis)
+        settle()
+        assertEquals(1, searches.size, "a restart does not search again before retryAtMillis")
+    }
+
+    @Test fun aManualDownloadWithoutASourceFailsAtOnce() = scenario(
+        episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
+    ) {
+        val ep2 = episodes.getValue("tt1")[1]
+        app.downloadTitle(ep2)
+        settle()
+        val record = engine.record(downloadId("12", ep2))!!
+        assertEquals(DownloadState.Failed, record.state)
+        assertEquals("No downloadable source found.", record.failure)
+        assertEquals(1, searches.size)
     }
 
     @Test fun airTimeMovedLaterWaitsForTheNewTime() = scenario(
@@ -320,6 +522,25 @@ class AiringSmartDownloadTest {
         settle()
         assertTrue(searches.isEmpty())
         assertEquals(1, detailRequests.size)
+    }
+
+    @Test fun undoOfRemoveFromContinueWatchingRestoresThePendingEpisode() = scenario(
+        episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
+    ) {
+        val series = seriesCard("tt1")
+        app.mutable.value = app.mutable.value.copy(home = HomeSnapshot(Scope("server", "owner", "12", 1), 1,
+            rows = listOf(HomeRow(id = "continue", title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = listOf(series))),
+            complete = true))
+        finish(episodes.getValue("tt1")[0], "finish-1")
+        settle()
+        app.removeFromContinueWatching(series)
+        settle()
+        app.undoRemoveFromContinueWatching()
+        settle()
+        now = NOW + day
+        refresh()
+        settle()
+        assertEquals(listOf("tt1:1:2"), searches.map { it.identity.id })
     }
 
     @Test fun severalSeriesDueAtOnceAreQueuedOneAfterAnother() = scenario(
