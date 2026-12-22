@@ -52,5 +52,6 @@ private fun ApplicationController.clearDeletedSession(remote: RemoteConnection) 
     releaseRemotePlayback()
     connection = null
     remote.close()
+    seriesMemory.clear()
     mutable.value = ApplicationState(error = "Your account was deleted.")
 }

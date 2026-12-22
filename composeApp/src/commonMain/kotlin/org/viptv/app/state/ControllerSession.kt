@@ -468,6 +468,7 @@ fun ApplicationController.signOut() = run {
         resetLiveRequests()
         connection = null
         device?.close(); local = null
+        seriesMemory.clear()
         mutable.value = ApplicationState()
     }
 }

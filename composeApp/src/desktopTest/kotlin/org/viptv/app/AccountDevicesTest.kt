@@ -127,6 +127,28 @@ class AccountDevicesTest {
             assertEquals(1,requests,"Current browser must not dispatch per-device revocation")
         } finally { scope.cancel(); remote.close() }
     }
+
+    @Test fun signingOutEveryDeviceForgetsTheSeriesOnlyOnceTheServerAgreed(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var status = HttpStatusCode.ServiceUnavailable
+        val remote = RemoteConnection("https://watch.example",store,HttpClient(MockEngine {
+            respond("{}",status,headersOf(HttpHeaders.ContentType,"application/json"))
+        }),browserMode = true)
+        try {
+            val controller = ApplicationController(scope,store)
+            controller.connection = remote
+            val memory = savedSeriesMemory("1","2")
+            controller.seriesMemory = SeriesMemoryBook(memory)
+            controller.mutable.value = ApplicationState(screen = Screen.Settings,
+                accountDevices = kotlinx.serialization.json.Json.decodeFromString<AccountDevices>(accountFixture))
+            controller.signOutAllDevices(); controller.job?.join()
+            assertTrue(memory.remembers("1") && memory.remembers("2"))
+            status = HttpStatusCode.OK
+            controller.signOutAllDevices(); controller.job?.join()
+            assertNull(controller.connection)
+            assertFalse(memory.remembers("1") || memory.remembers("2"))
+        } finally { scope.cancel(); remote.close() }
+    }
 }
 
 internal const val accountFixture = """{"account":{"id":"1","username":"viewer","name":"Viewer","role":"member"},"devices":[{"id":"other-family","name":"Living room TV","kind":"device","created_at":1791896400,"current":false,"can_sign_out":true},{"id":"current-family","name":"","kind":"browser","created_at":1791982800,"current":true,"can_sign_out":false}],"can_sign_out_all":true}"""

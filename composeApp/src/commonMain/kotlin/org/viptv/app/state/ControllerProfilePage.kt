@@ -83,6 +83,7 @@ fun ApplicationController.deleteSelectedProfile(pin: String, householdPin: Strin
     val remote = connection
     unlockHousehold(remote, householdPin)
     if (local != null) requireNotNull(local).deleteProfile(id, pin) else requireNotNull(remote).deleteProfile(id)
+    seriesMemory.forgetProfile(id)
     val next = local?.bootstrap() ?: requireNotNull(connection).bootstrap()
     progressJob?.cancel(); subtitleDiscovery?.cancel(); liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
     cancelLiveFavoriteMutations()

@@ -47,9 +47,11 @@ internal object EmptySourceMemoryStore : SourceMemoryStore {
     override fun write(value: String) = Unit
 }
 
-internal expect fun platformSourceMemoryStore(): SourceMemoryStore
+internal enum class MemoryRecord { Sources, Series }
 
-private val memoryJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+internal expect fun platformSourceMemoryStore(record: MemoryRecord): SourceMemoryStore
+
+internal val memoryJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 internal fun decodeSourceMemory(raw: String?): SourceMemoryRecord = raw
     ?.let { runCatching { memoryJson.decodeFromString(SourceMemoryRecord.serializer(), it) }.getOrNull() }
@@ -72,24 +74,30 @@ internal fun sourceMemoryKey(profile: String, card: Card): String {
         ?: (if (card.parent_identity == null) card.identity.ids else emptyList())
             .firstOrNull { it.namespace == "imdb" && imdbIdPattern.matches(it.value) }?.value
         ?: title.ids.firstOrNull { it.namespace == "imdb" && imdbIdPattern.matches(it.value) }?.value
-    return "$profile\u001F${title.kind}:${imdb ?: title.id}"
+    return "${profileMemoryPrefix(profile)}${title.kind}:${imdb ?: title.id}"
 }
+
+internal fun profileMemoryPrefix(profile: String) = "$profile\u001F"
 
 private fun legacySourceMemoryKey(profile: String, card: Card): String {
     val title = rememberedTitle(card)
-    return "$profile\u001F${title.kind}:${title.id}"
+    return "${profileMemoryPrefix(profile)}${title.kind}:${title.id}"
 }
 
 // Tests build their own books; every platform entry point switches this on before it builds a controller.
 object SourceMemory {
-    @Volatile private var store: SourceMemoryStore = EmptySourceMemoryStore
+    @Volatile private var onDevice = false
 
     private var shared: SourceMemoryBook? = null
+    private var sharedSeries: SeriesMemoryBook? = null
 
-    fun useDeviceStorage() { store = platformSourceMemoryStore(); shared = null }
+    fun useDeviceStorage() { onDevice = true; shared = null; sharedSeries = null }
 
-    internal fun book(): SourceMemoryBook = if (store === EmptySourceMemoryStore) SourceMemoryBook(store)
-        else shared ?: SourceMemoryBook(store).also { shared = it }
+    internal fun book(): SourceMemoryBook = if (!onDevice) SourceMemoryBook()
+        else shared ?: SourceMemoryBook(platformSourceMemoryStore(MemoryRecord.Sources)).also { shared = it }
+
+    internal fun series(): SeriesMemoryBook = if (!onDevice) SeriesMemoryBook()
+        else sharedSeries ?: SeriesMemoryBook(platformSourceMemoryStore(MemoryRecord.Series)).also { sharedSeries = it }
 }
 
 internal enum class SourceChoice { None, Manual }

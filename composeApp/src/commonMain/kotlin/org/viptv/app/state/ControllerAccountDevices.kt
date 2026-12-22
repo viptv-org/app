@@ -68,7 +68,10 @@ fun ApplicationController.signOutAllDevices() = mutate(MutationTarget(MutationKi
     val remote = requireNotNull(connection)
     val owner = generation
     accountDeviceWrite { it.signOutAllDevices() }
-    if (connection === remote && generation == owner) disconnect()
+    if (connection === remote && generation == owner) {
+        seriesMemory.clear()
+        disconnect()
+    }
 }
 
 internal fun signOutDeviceTarget(id: String) = "Sign out device $id"
