@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.connection.AccountDevices
@@ -69,9 +69,7 @@ internal fun TvAccountDevices(snapshot: AccountDevices?, busy: Boolean, error: S
     fun requester(device: AccountDevice) = if (device.current || groups?.current == null && device == rows.firstOrNull()) first
         else requesters.getOrPut(device.id) { FocusRequester() }
     groups?.current?.let { requesters[it.id] = first }
-    Column(Modifier.fillMaxSize().onPreviewKeyEvent {
-        if (dialog == null && it.type == KeyEventType.KeyDown && (it.key == Key.Back || it.key == Key.Escape)) { back(); true } else false
-    }, verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
+    Column(Modifier.fillMaxSize().closesOnBack(close = back), verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
         TvSettingsHeading("Devices & sessions", scale, subtitle = devicesLead(snapshot))
         val loading = busy && snapshot == null
         if (loading || groups?.current != null) TvDeviceGroupLabel("This device", scale)

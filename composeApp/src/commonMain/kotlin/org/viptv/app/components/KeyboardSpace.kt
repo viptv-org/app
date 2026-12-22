@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -53,34 +51,9 @@ internal fun Modifier.backHidesKeyboardFirst(): Modifier = composed {
     }
 }
 
-internal class SimulatedSystemBack {
-    internal val callbacks = mutableStateListOf<() -> Unit>()
-    fun press() = callbacks.last().invoke()
-}
-
-internal val LocalSimulatedSystemBack = staticCompositionLocalOf<SimulatedSystemBack?> { null }
-
-@Composable
-internal expect fun PlatformSystemBack(onBack: () -> Unit)
-
-@Composable
-private fun SystemBack(onBack: () -> Unit) {
-    val simulated = LocalSimulatedSystemBack.current ?: return PlatformSystemBack(onBack)
-    val current by rememberUpdatedState(onBack)
-    DisposableEffect(simulated) {
-        val callback = { current() }
-        simulated.callbacks += callback
-        onDispose { simulated.callbacks -= callback }
-    }
-}
-
 @Composable
 internal fun AboveKeyboard(modifier: Modifier = Modifier, dismiss: (() -> Unit)? = null,
     content: @Composable BoxWithConstraintsScope.() -> Unit) {
-    if (dismiss != null) {
-        val shown = keyboardShown()
-        val keyboard = LocalSoftwareKeyboardController.current
-        SystemBack { if (shown) keyboard?.hide() else dismiss() }
-    }
-    BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard().backHidesKeyboardFirst(), content = content)
+    val back = if (dismiss == null) Modifier.backHidesKeyboardFirst() else Modifier.closesOnBack(close = dismiss)
+    BoxWithConstraints(modifier.fillMaxSize().aboveKeyboard().then(back), content = content)
 }

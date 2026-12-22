@@ -17,19 +17,18 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import org.jetbrains.compose.resources.painterResource
+import org.viptv.app.components.InputDialog
 import org.viptv.app.components.MediaMetadata
 import org.viptv.app.components.TitleLogo
 import org.viptv.app.components.hasMediaMetadata
@@ -84,7 +83,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
             if (relatedIndex >= 0) list.scrollToItem(relatedIndex)
         }
     }
-    Dialog(onDismissRequest = requestDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    InputDialog(onDismissRequest = requestDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val focusManager = LocalFocusManager.current
         LaunchedEffect(closeFocusOnOpen) {
             if (!closeFocusOnOpen) focusManager.clearFocus(force = true)
@@ -100,10 +99,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                     alpha = motion.progress
                     val s = 0.98f + 0.02f * motion.progress
                     scaleX = s; scaleY = s
-                }.widthIn(max = 800.dp).fillMaxWidth().fillMaxHeight().onPreviewKeyEvent { event ->
-                    // One step per press: the key-down dismisses and neither half reaches the page's Back as well.
-                    if (event.key == Key.Escape) { if (event.type == KeyEventType.KeyDown) requestDismiss(); true } else false
-                }.semantics { paneTitle = detail?.item?.title ?: "Title details" },
+                }.widthIn(max = 800.dp).fillMaxWidth().fillMaxHeight().semantics { paneTitle = detail?.item?.title ?: "Title details" },
                 color = Palette.dialog, shape = RoundedCornerShape(14.dp), shadowElevation = 24.dp) {
                 Box {
                     LazyColumn(state = list, contentPadding = PaddingValues(bottom = 30.dp), topEdgeFade = false) {

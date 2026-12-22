@@ -37,6 +37,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerHoldable
@@ -88,7 +89,7 @@ internal fun TvRemoteOverlay(
     var moreOpen by remember { mutableStateOf(false) }
     RemoteKeepScreenOn(true)
     RemoteHardwareVolume(controller.online, controller::volumeUp, controller::volumeDown)
-    Box(Modifier.fillMaxSize().background(Palette.background)
+    Box(Modifier.fillMaxSize().background(Palette.background).closesOnBack(close = onClose)
         .pointerClickable(interactionSource = null, indication = null) {}) {
         RemotePage(tv, controller, swipeMode, onClose,
             onDevices = { pickerOpen = true }, onMore = { moreOpen = true }, onPairAgain = { onPairAgain(tv) })
@@ -383,7 +384,7 @@ private fun RemoteMorePanel(
     onPairAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(RemoteScrim).pointerClickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(RemoteScrim).closesOnBack(close = onClose).pointerClickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.fillMaxWidth().clip(RemoteSheetShape).background(Palette.background).navigationBarsPadding()
             .pointerClickable {}.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -435,7 +436,7 @@ private fun RowScope.RemoteModeSegment(label: String, selected: Boolean, choose:
 
 @Composable
 private fun RemoteInputPanel(controller: TvRemoteController) {
-    Box(Modifier.fillMaxSize().background(RemoteScrim).pointerClickable { controller.closeInputs() }, contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(RemoteScrim).closesOnBack(close = controller::closeInputs).pointerClickable { controller.closeInputs() }, contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.fillMaxWidth().clip(RemoteSheetShape).background(Palette.background).navigationBarsPadding()
             .pointerClickable {}.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -9,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -21,17 +20,13 @@ import com.composables.icons.lucide.ScanQrCode
 import com.composables.icons.lucide.Smartphone
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvAddonEntryPage(address: String, addressChange: (String) -> Unit, busy: Boolean, error: String?,
     scale: Float, placeholderQr: Boolean, back: () -> Unit, install: () -> Unit) {
-    Box(Modifier.fillMaxSize().imePadding().onPreviewKeyEvent {
-        if (it.type != KeyEventType.KeyDown) false else when (it.key) {
-            Key.Back, Key.Escape -> { if (!busy) back(); true }
-            else -> false
-        }
-    }) {
+    Box(Modifier.fillMaxSize().imePadding().closesOnBack { if (!busy) back() }) {
         Column(Modifier.offset(96.dp * scale, 72.dp * scale).width(1700.dp * scale),
             verticalArrangement = Arrangement.spacedBy(8.dp * scale)) {
             Text("Add-ons", fontSize = (22 * scale).sp, lineHeight = (31.9f * scale).sp,

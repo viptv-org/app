@@ -1,6 +1,7 @@
 package org.viptv.app.features.entry
 
 import org.viptv.app.components.ImageWithFallback
+import org.viptv.app.components.InputDialog
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.background
@@ -50,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
@@ -65,7 +65,7 @@ import kotlin.math.abs
 @Composable
 internal fun AvatarPicker(profile: Profile?, busy: Boolean, layout: AvatarPickerLayout, dismiss: () -> Unit,
     choose: (AvatarPick, String) -> Unit, pinAvailable: Boolean = true) {
-    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+    InputDialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .75f)), contentAlignment = Alignment.Center) {
             val metrics = AvatarPickerMetrics.of(layout, maxWidth)
             val phone = layout == AvatarPickerLayout.Phone
@@ -83,7 +83,7 @@ internal fun AvatarPicker(profile: Profile?, busy: Boolean, layout: AvatarPicker
                     PickerButton("Cancel", layout, metrics, enabled = true, activate = dismiss)
                 }
                 AvatarChooser(profile?.avatarPick(), layout, metrics, enabled = !busy && (!needsPin || pin.length in 4..8),
-                    pick = { choose(it, pin) }, escape = dismiss, focusOnOpen = layout != AvatarPickerLayout.Phone && !needsPin) {
+                    pick = { choose(it, pin) }, focusOnOpen = layout != AvatarPickerLayout.Phone && !needsPin) {
                     if (needsPin) AppTextField(pin, { if (it.length <= 8 && it.all(Char::isDigit)) pin = it },
                         Modifier.padding(top = metrics.gap).focusRequester(pinField), label = "Current PIN",
                         visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code")
@@ -97,11 +97,11 @@ private enum class AvatarFocus { Chips, Grid, Pager }
 
 @Composable
 internal fun ColumnScope.AvatarChooser(selected: AvatarPick?, layout: AvatarPickerLayout, metrics: AvatarPickerMetrics, enabled: Boolean,
-    pick: (AvatarPick) -> Unit, escape: () -> Unit, focusOnOpen: Boolean,
+    pick: (AvatarPick) -> Unit, focusOnOpen: Boolean,
     downOut: (() -> Unit)? = null, onReturnFromBelow: ((() -> Unit) -> Unit)? = null,
     extra: @Composable () -> Unit = {}) {
     when (val state = rememberAvatarCatalog()) {
-        is AvatarCatalogState.Ready -> AvatarCatalogPage(state.catalog, selected, layout, metrics, enabled, pick, escape, focusOnOpen,
+        is AvatarCatalogState.Ready -> AvatarCatalogPage(state.catalog, selected, layout, metrics, enabled, pick, focusOnOpen,
             downOut, onReturnFromBelow, extra)
         else -> Text(if (state == AvatarCatalogState.Loading) "Loading avatars…" else "Avatars are unavailable on this device.",
             Modifier.padding(top = metrics.gap), color = Palette.secondary, fontSize = metrics.body)
@@ -110,7 +110,7 @@ internal fun ColumnScope.AvatarChooser(selected: AvatarPick?, layout: AvatarPick
 
 @Composable
 private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: AvatarPick?, layout: AvatarPickerLayout, metrics: AvatarPickerMetrics,
-    enabled: Boolean, pick: (AvatarPick) -> Unit, escape: () -> Unit, focusOnOpen: Boolean,
+    enabled: Boolean, pick: (AvatarPick) -> Unit, focusOnOpen: Boolean,
     downOut: (() -> Unit)?, onReturnFromBelow: ((() -> Unit) -> Unit)?, extra: @Composable () -> Unit) {
     val marked = selected?.takeIf { catalog.avatarPath(it.style, it.choice) != null }
         ?: DEFAULT_AVATAR.takeIf { catalog.avatarPath(it.style, it.choice) != null }
@@ -173,14 +173,11 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
         pagerNext = forward
         if (layout == AvatarPickerLayout.Television) requestFocusTarget(AvatarFocus.Grid)
     }
-    val escapeKeys = Modifier.onPreviewKeyEvent { event ->
-        if (event.type == KeyEventType.KeyDown && (event.key == Key.Escape || event.key == Key.Back)) { escape(); true } else false
-    }
 
     Text("${catalog.total} avatars. Pick a world, then pick your character.", Modifier.padding(top = metrics.gap / 2),
         color = Palette.secondary, fontSize = metrics.body, lineHeight = metrics.body * 1.3f)
     extra()
-    WorldChips(catalog.worlds, worldIndex, wraps, metrics, chipList, chips, escapeKeys, select = showWorld,
+    WorldChips(catalog.worlds, worldIndex, wraps, metrics, chipList, chips, select = showWorld,
         key = { event ->
             when (event.key) {
                 Key.DirectionLeft -> { if (worldIndex > 0) { showWorld(worldIndex - 1); requestFocusTarget(AvatarFocus.Chips) }; true }
@@ -211,7 +208,7 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
                         Column(Modifier.width(size)) {
                             AvatarTile(catalog.avatarUri(world.style, choice), world.label(choice), avatar == marked, enabled, size, metrics,
                                 Modifier.focusRequester(tiles[index]).focusProperties { canFocus = index == tile }
-                                    .onFocusChanged { if (it.isFocused) { active = index; focusedTile = index } else if (focusedTile == index) focusedTile = null }.then(escapeKeys)
+                                    .onFocusChanged { if (it.isFocused) { active = index; focusedTile = index } else if (focusedTile == index) focusedTile = null }
                                     .onPreviewKeyEvent { event ->
                                         event.type == KeyEventType.KeyDown && gridKey(event, index, choices.size, layout.columns, paging.pages > 1,
                                             move = { active = it; requestFocusTarget(AvatarFocus.Grid) },
@@ -231,7 +228,7 @@ private fun ColumnScope.AvatarCatalogPage(catalog: AvatarCatalog, selected: Avat
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = metrics.gap), verticalAlignment = Alignment.CenterVertically) {
-        val pagerKeys = Modifier.then(escapeKeys).onPreviewKeyEvent { event ->
+        val pagerKeys = Modifier.onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                 Key.DirectionLeft, Key.DirectionRight -> { pagerNext = event.key == Key.DirectionRight; requestFocusTarget(AvatarFocus.Pager); true }
                 Key.DirectionUp -> { requestFocusTarget(AvatarFocus.Grid); true }
@@ -275,11 +272,11 @@ private const val CAPTION_SCALE = .85f
 
 @Composable
 private fun WorldChips(worlds: List<AvatarWorld>, selected: Int, wraps: Boolean, metrics: AvatarPickerMetrics, list: LazyListState,
-    requesters: List<FocusRequester>, escapeKeys: Modifier, select: (Int) -> Unit, key: (KeyEvent) -> Boolean) {
+    requesters: List<FocusRequester>, select: (Int) -> Unit, key: (KeyEvent) -> Boolean) {
     val padding = Modifier.padding(vertical = metrics.gap)
     val chip: @Composable (Int, AvatarWorld) -> Unit = { index, world ->
         WorldChip(world.name, index == selected, metrics, Modifier.focusRequester(requesters[index])
-            .focusProperties { canFocus = index == selected }.then(escapeKeys)
+            .focusProperties { canFocus = index == selected }
             .onPreviewKeyEvent { event -> event.type == KeyEventType.KeyDown && key(event) }) { select(index) }
     }
     if (!wraps) {
