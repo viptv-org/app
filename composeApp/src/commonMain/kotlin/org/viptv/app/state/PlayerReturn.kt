@@ -9,7 +9,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.engine.wire.Card
-import org.viptv.engine.wire.MediaIdentity
 
 private val PLAYBACK_FLOW_SCREENS = setOf(Screen.Details, Screen.Sources, Screen.Player)
 
@@ -49,16 +48,6 @@ internal fun ApplicationState.keepingPlaybackReturns(before: ApplicationState): 
     return next
 }
 
-private fun sameDetailMedia(first: MediaIdentity?, second: MediaIdentity?): Boolean =
-    first != null && second != null && first.kind == second.kind && first.id == second.id && first.edition == second.edition
-
-private fun sameDetailCard(first: Card, second: Card): Boolean {
-    if (first === second) return true
-    if (first.identity.episode == null && second.identity.episode == null) return sameDetailMedia(first.identity, second.identity)
-    return sameEpisodeCoordinates(first, second) &&
-        (sameDetailMedia(first.identity, second.identity) || sameDetailMedia(first.parent_identity, second.parent_identity))
-}
-
 internal fun ApplicationController.cancelPlayingDetail() {
     synchronized(playingDetailGate) {
         playingDetailJob?.cancel()
@@ -93,7 +82,7 @@ internal fun ApplicationController.loadPlayingDetail(card: Card) {
     val device = local
     if (remote == null && device == null) return
     synchronized(playingDetailGate) {
-        if (playingDetailJob?.isActive == true && playingDetailCard?.let { sameDetailCard(it, card) } == true) return
+        if (playingDetailJob?.isActive == true && playingDetailCard?.let { sameTitle(it, card) } == true) return
         playingDetailJob?.cancel()
         playingDetailCard = card
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -107,7 +96,7 @@ internal fun ApplicationController.loadPlayingDetail(card: Card) {
                 updateState { now ->
                     val playing = now.screen == Screen.Player || now.inPlayerSettings()
                     val playingProfile = now.selectedProfile ?: now.playback?.profileId
-                    val same = now.sourceTitle?.let { sameDetailCard(it, card) } == true
+                    val same = now.sourceTitle?.let { sameTitle(it, card) } == true
                     if (!playing || playingProfile != profile || !same || now.playingTitleDetails()) now
                     else {
                         shown = true
