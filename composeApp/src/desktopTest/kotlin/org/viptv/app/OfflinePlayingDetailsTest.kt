@@ -37,6 +37,7 @@ import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
 import org.viptv.app.state.closePlayer
+import org.viptv.app.state.currentPlayback
 import org.viptv.app.state.navigateBack
 import org.viptv.app.state.observePlaybackFor
 import org.viptv.app.state.playDownload
@@ -233,6 +234,7 @@ class OfflinePlayingDetailsTest {
             awaitState(what = "the next downloaded episode plays with its own Details") {
                 val state = h.app.state.value
                 state.sourceTitle?.identity?.id == episodes[1].identity.id &&
+                    state.currentPlayback().input != null &&
                     state.detail?.episodes?.map { it.identity.id } == listOf(episodes[1].identity.id)
             }
             val playing = h.app.state.value
@@ -294,7 +296,8 @@ class OfflinePlayingDetailsTest {
                 h.awaitPlaying()
                 h.app.playEpisode(episodes[1])
                 awaitState(what = "the next episode plays offline") {
-                    h.app.state.value.sourceTitle?.identity?.id == episodes[1].identity.id && h.app.state.value.playback != null
+                    val state = h.app.state.value
+                    state.sourceTitle?.identity?.id == episodes[1].identity.id && state.currentPlayback().input != null
                 }
                 h.network.value = DownloadNetwork.Unmetered
                 h.awaitDetails()
