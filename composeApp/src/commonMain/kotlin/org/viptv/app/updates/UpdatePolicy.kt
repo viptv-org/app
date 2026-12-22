@@ -67,7 +67,8 @@ fun lastCheckLabel(lastCheckMillis: Long?, nowMillis: Long): String {
 data class UpdateAboutLines(val status: String, val lastCheck: String?)
 
 fun updateAboutLines(status: UpdateStatus, lastCheckMillis: Long?, nowMillis: Long): UpdateAboutLines {
-    val lastCheck = if (status == UpdateStatus.Unchecked && lastCheckMillis == null) null
-        else lastCheckLabel(lastCheckMillis, nowMillis)
-    return UpdateAboutLines(updateStatusLabel(status), lastCheck)
+    if (status == UpdateStatus.Unchecked) {
+        return UpdateAboutLines(if (lastCheckMillis == null) updateStatusLabel(status) else lastCheckLabel(lastCheckMillis, nowMillis), null)
+    }
+    return UpdateAboutLines(updateStatusLabel(status), lastCheckLabel(lastCheckMillis, nowMillis))
 }
