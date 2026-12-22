@@ -623,7 +623,8 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
             var started = false
             var latest: RankedSources? = null
             val activeSeed = seed.takeIf { activeReuse == null && !directPlay }
-            val clock = activeSeed?.clock ?: BestMatchClock()
+            val preview = activeSeed?.session?.takeIf { activeSeed.preview.settled || it.ranksWith(context) }
+            val clock = preview?.clock?.copy() ?: BestMatchClock()
             var phase: String? = null
             lateinit var ranking: ProgressiveSourceRanking
 
@@ -660,42 +661,47 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
                 startBestMatch(ranked, target, context.takeIf { activeReuse != null }, startOver = takeStartOver())
             }
 
+            fun show(ranked: RankedSources) {
+                if (!listed()) return
+                updateState { state ->
+                    val session = if (generation != operation) state.bestMatch else state.bestMatch?.takeIf { started }?.let { current ->
+                        current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
+                    }
+                    state.withSourceList(card, rows = state.playerSourceRows(withPickerDownload(ranked.rows, state.pickerDownload)), groups = ranked.groups).copy(bestMatch = session)
+                }
+                if (!ranking.failed) consider(ranked)
+            }
             ranking = ProgressiveSourceRanking(this,
                 rank = { rows -> (device?.rankSources(profile, rows, context) ?: requireNotNull(remote).rankSources(profile, rows, context)).copy(discoveryPhase = phase) },
-                show = { ranked ->
-                    if (!listed()) return@ProgressiveSourceRanking
-                    updateState { state ->
-                        val session = if (generation != operation) state.bestMatch else state.bestMatch?.takeIf { started }?.let { current ->
-                            current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
-                        }
-                        state.withSourceList(card, rows = state.playerSourceRows(withPickerDownload(ranked.rows, state.pickerDownload)), groups = ranked.groups).copy(bestMatch = session)
-                    }
-                    if (!ranking.failed) consider(ranked)
-                })
+                show = ::show)
             clock.arm(BestMatchClock.Timers(this, bestMatchGraceMillis, bestMatchCapMillis) { if (!ranking.failed) latest?.let(::consider) })
-            activeSeed?.let { consider(it.ranked) }
             val preferredWait = if (activeReuse != null && !preferredDiscovery) launch {
                 delay(PREFERRED_SOURCE_WAIT_MILLIS)
                 preferredWaitElapsed = true
                 if (!ranking.failed) latest?.let(::consider)
             } else null
-            val seeded = activeSeed?.preview?.rows.orEmpty()
+            fun listProducers(producers: List<SourceProducerOutcome>) {
+                if (listed()) updateState { it.withSourceList(card, producers = producers) }
+            }
+            val found = if (discoveryComplete) preview?.search?.value
+                else preview?.follow { search -> listProducers(search.producers); search.ranked?.let(::show) }
+            val seeded = activeSeed?.session?.search?.value?.ranked?.rows.orEmpty()
             fun withSeed(rows: List<SourceCandidate>): List<SourceCandidate> =
                 if (seeded.isEmpty()) rows else rows + seeded.filter { seed -> rows.none { it.id == seed.id } }
             val observed: (SourcesOutcome) -> Unit = { outcome ->
                 phase = outcome.discoveryPhase ?: phase
-                if (listed()) updateState { it.withSourceList(card, producers = producersLabelled(outcome.producers)) }
+                listProducers(producersLabelled(outcome.producers))
                 ranking.arrived(withSeed(outcome.candidates))
             }
-            val outcome = if (discoveryComplete) activeSeed!!.preview.let { SourcesOutcome(it.rows, it.torrentOnly, it.producers) } else try {
+            val outcome = found?.let { SourcesOutcome(it.ranked?.rows.orEmpty(), it.torrentOnly, it.producers) } ?: try {
                 device?.discoverSources(profile, card, context, observed) ?: requireNotNull(remote).sources(card, context.reuse, context.device, publish = observed)
             } catch (deadline: TimeoutCancellationException) {
                 clock.cancel(); preferredWait?.cancel(); ranking.finish(); throw deadline
             }
             phase = outcome.discoveryPhase ?: phase
-            if (!discoveryComplete) ranking.arrived(withSeed(outcome.candidates))
+            if (found == null) ranking.arrived(withSeed(outcome.candidates))
             val finished = ranking.finish()
-            val finalRanking = (if (finished?.rows?.isEmpty() == true && activeSeed != null) activeSeed.ranked else finished)?.copy(discoveryPhase = phase)
+            val finalRanking = (found?.ranked ?: finished)?.copy(discoveryPhase = phase)
             clock.cancel()
             preferredWait?.cancel()
             discoveryComplete = true
