@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import org.viptv.app.EngineRequests
 import org.viptv.app.FakeDownloads
 import org.viptv.app.FakeDownloads.Companion.NOW
 import org.viptv.app.connection.RemoteConnection
@@ -94,8 +95,8 @@ class AiringSmartDownloadTest {
         settings: DownloadSettings,
         records: List<DownloadRecord>,
     ) {
-        val searches = mutableListOf<Card>()
-        val detailRequests = mutableListOf<String>()
+        val searches = EngineRequests<Card>()
+        val detailRequests = EngineRequests<String>()
         var maxParallelDetails = 0
         private var activeDetails = 0
         private val files = MemoryFiles()
