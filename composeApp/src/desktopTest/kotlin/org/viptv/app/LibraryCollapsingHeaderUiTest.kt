@@ -27,6 +27,10 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
 class LibraryCollapsingHeaderUiTest {
+    private companion object {
+        // A finger leaves the touch slop on its first move, before a card's long-press timer can see it held still.
+        const val TouchSlopBreak = 32f
+    }
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
@@ -74,12 +78,13 @@ class LibraryCollapsingHeaderUiTest {
         suspend fun frames(count: Int = 16) = repeat(count) { scene.render(time.addAndGet(16_666_667L)).close(); delay(4) }
         suspend fun drag(distance: Float) {
             val start = Offset(center, height * if (distance < 0) 0.8f else 0.35f)
+            val gate = if (distance < 0) -minOf(abs(distance), TouchSlopBreak) else minOf(abs(distance), TouchSlopBreak)
+            val rest = distance - gate
+            val steps = 30
             var at = start
             scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch, timeMillis = time.get() / 1_000_000)
-            frames(2)
-            val steps = 30
             repeat(steps) {
-                at = start + Offset(0f, distance * (it + 1) / steps)
+                at = start + Offset(0f, if (it == 0) gate else gate + rest * it / (steps - 1))
                 scene.sendPointerEvent(PointerEventType.Move, at, type = PointerType.Touch, timeMillis = time.get() / 1_000_000)
                 frames(1)
             }
