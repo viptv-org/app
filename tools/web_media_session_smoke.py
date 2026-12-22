@@ -37,6 +37,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -264,7 +265,9 @@ def check_buffer(browser, args, origin, held, check):
             held.allow(share)
             page.wait_for_function(f"() => {LOADED} > {share - .05}", timeout=15000)
             drawn = -1
-            for _ in range(12):
+            # Well before the playhead itself could reach what is loaded.
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline:
                 page.wait_for_timeout(250)
                 loaded = page.evaluate(LOADED)
                 measured = drawn_buffer(page, args.out / f"buffer-{state.replace(' ', '-')}.png")
