@@ -230,7 +230,12 @@ internal class DownloadEngine(
         if (current.state != DownloadState.Failed && current.source != null && sameRelease(current.source, listOf(source)) != null) return false
         stopRunning(id)
         remove(all().filter { it.replaces == id }.map { it.id }.toSet())
-        change(id) { record ->
+        change(id, erased = {
+            if (current.state != DownloadState.Completed) {
+                files.delete(current.fileName)
+                current.subtitles.forEach { files.delete(it.fileName) }
+            }
+        }) { record ->
             val kept = record.previous ?: record.takeIf { it.state == DownloadState.Completed }?.let {
                 DownloadPrevious(it.revision, it.source, it.mimeType, it.bytesDone, it.subtitles, it.tracks, it.subtitlesFetched,
                     it.probeVersion, it.subtitlesListed)
@@ -240,10 +245,6 @@ internal class DownloadEngine(
                 bytesTotal = null, failure = null, retryAtMillis = null, smartRetries = 0, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false,
                 probeVersion = 0, subtitlesListed = false)
         } ?: return false
-        if (current.state != DownloadState.Completed) {
-            files.delete(current.fileName)
-            current.subtitles.forEach { files.delete(it.fileName) }
-        }
         wake.trySend(Unit)
         return true
     }
@@ -551,12 +552,12 @@ internal class DownloadEngine(
 
     private fun complete(id: String): DownloadRecord? {
         val before = record(id)
-        val done = change(id) { it.copy(state = DownloadState.Completed, bytesTotal = it.bytesDone, failure = null, previous = null, unchecked = true) } ?: return null
-        before?.previous?.let { previous ->
-            before.previousFileName?.let(files::delete)
-            previous.subtitles.forEach { files.delete(it.fileName) }
-        }
-        return done
+        return change(id, erased = {
+            before?.previous?.let { previous ->
+                before.previousFileName?.let(files::delete)
+                previous.subtitles.forEach { files.delete(it.fileName) }
+            }
+        }) { it.copy(state = DownloadState.Completed, bytesTotal = it.bytesDone, failure = null, previous = null, unchecked = true) }
     }
 
     private suspend fun settle(id: String) {
@@ -584,19 +585,18 @@ internal class DownloadEngine(
         if (owner == null) { change(file.id) { if (it.revision == file.revision) it.copy(unchecked = false) else it }; return }
         if (playingId == owner) return
         var old: DownloadRecord? = null
-        mutate { current ->
+        mutate(erased = { old?.let(::eraseFiles) }) { current ->
             val live = current.records.firstOrNull { it.id == file.id }
             old = current.records.firstOrNull { it.id == owner && live != null }
             if (live == null || old == null) current
             else current.copy(records = current.records.filter { it.id != file.id }.map { if (it.id == owner) it.replacedBy(live) else it })
         }
-        old?.let(::erase)
     }
 
     private fun rejectFile(file: DownloadRecord): Boolean {
         val owner = file.replaces ?: file.id
         var rejected = false
-        mutate { current ->
+        mutate(erased = { if (file.replaces != null) eraseFiles(file) }) { current ->
             rejected = current.records.any { it.id == file.id && it.revision == file.revision && it.unchecked }
             if (!rejected) return@mutate current
             val kept = current.records.firstOrNull { it.id == owner } ?: return@mutate current
@@ -609,7 +609,6 @@ internal class DownloadEngine(
                 listOfNotNull(next))
         }
         if (!rejected) return false
-        if (file.replaces != null) erase(file)
         wake.trySend(Unit)
         return true
     }
@@ -704,25 +703,26 @@ internal class DownloadEngine(
     }
 
     private fun remove(ids: Set<String>, evicted: Int = 0): Boolean {
-        var gone = emptyList<DownloadRecord>()
-        mutate { current ->
+        var gone: List<DownloadRecord> = emptyList()
+        mutate(erased = {
+            gone.forEach { if (it.replaces != null) stopRunning(it.id); eraseFiles(it) }
+        }) { current ->
             gone = current.records.filter { it.id in ids || it.replaces in ids }
             current.copy(records = current.records - gone.toSet(), evicted = current.evicted + evicted)
         }
-        gone.forEach { if (it.replaces != null) stopRunning(it.id); erase(it) }
         return gone.isNotEmpty()
     }
 
-    private fun erase(record: DownloadRecord) {
+    private fun eraseFiles(record: DownloadRecord) {
         files.delete(record.fileName)
         record.subtitles.forEach { files.delete(it.fileName) }
         record.previousFileName?.let(files::delete)
         record.previous?.subtitles?.forEach { files.delete(it.fileName) }
     }
 
-    private fun change(id: String, transform: (DownloadRecord) -> DownloadRecord): DownloadRecord? {
+    private fun change(id: String, erased: () -> Unit = {}, transform: (DownloadRecord) -> DownloadRecord): DownloadRecord? {
         var changed: DownloadRecord? = null
-        mutate { current ->
+        mutate(erased) { current ->
             current.copy(records = current.records.map { record ->
                 if (record.id == id) transform(record).also { changed = it } else record
             })
@@ -730,12 +730,13 @@ internal class DownloadEngine(
         return changed
     }
 
-    private fun mutate(transform: (DownloadBook) -> DownloadBook) {
+    private fun mutate(erased: () -> Unit = {}, transform: (DownloadBook) -> DownloadBook) {
         val changed = synchronized(lock) {
             val next = transform(book)
             if (next == book) false else { book = next; true }
         }
         if (!changed) return
+        erased()
         publish()
         saves.trySend(Unit)
     }
