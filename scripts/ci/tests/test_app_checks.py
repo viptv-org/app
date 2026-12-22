@@ -80,6 +80,17 @@ class AndroidHostTestJobTest(unittest.TestCase):
     def test_pull_requests_only_restore_the_gradle_cache(self):
         self.assertIn("cache-read-only: ${{ github.event_name == 'pull_request' }}", job('android-host-test'))
 
+    def test_the_robolectric_runtimes_are_restored_before_the_tests_and_saved_outside_pull_requests(self):
+        step = job('android-host-test')
+        restore = step.index('Restore the Robolectric Android runtimes')
+        tests = step.index('Run the Android host tests')
+        save = step.index('Save the Robolectric Android runtimes')
+        self.assertLess(restore, tests)
+        self.assertLess(tests, save)
+        saving = step[save:tests] if save < tests else step[save:]
+        self.assertIn("if: github.event_name != 'pull_request' && steps.robolectric.outputs.cache-hit != 'true'", saving)
+        self.assertEqual(2, step.count('path: ~/.m2/repository/org/robolectric'))
+
 
 class ShardCoverageTest(unittest.TestCase):
     def workflow_shards(self):

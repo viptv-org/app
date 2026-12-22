@@ -191,6 +191,13 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Restore the Robolectric Android runtimes
+        id: robolectric
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('composeApp/build.gradle.kts') }}
+          restore-keys: robolectric-${{ runner.os }}-
       - name: Run the Android host tests
         id: host
         shell: bash
@@ -202,6 +209,12 @@ jobs:
           scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:testAndroidHostTest || status=$?
           echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
           exit "$status"
+      - name: Save the Robolectric Android runtimes
+        if: github.event_name != 'pull_request' && steps.robolectric.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric.outputs.cache-primary-key }}
       - name: Report the host test count and duration
         if: always()
         env:
