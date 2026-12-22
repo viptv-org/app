@@ -5,6 +5,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- App updates (docs/APP_UPDATES.md): install a newer build of this app, signed with the same key. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Media controls: the notification that carries lock-screen and headset transport for the one player. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- App updates: "VIPTV updated, tap to open" where Android does not let the new build reopen itself. -->

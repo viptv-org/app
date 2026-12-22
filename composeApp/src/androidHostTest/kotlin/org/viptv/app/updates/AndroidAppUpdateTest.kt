@@ -24,6 +24,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowPackageInstaller
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -32,9 +34,19 @@ import kotlin.test.assertTrue
 import org.viptv.app.EngineRequests
 import org.viptv.app.RecordedList
 
+@Implements(PackageInstaller::class)
+class RecordingPackageInstaller : ShadowPackageInstaller() {
+    override fun createSession(params: PackageInstaller.SessionParams): Int {
+        recorded += params
+        return super.createSession(params)
+    }
+
+    companion object { val recorded = mutableListOf<PackageInstaller.SessionParams>() }
+}
+
 /** app#64: a fake feed on loopback, the real Android download, verification and PackageInstaller session. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], shadows = [RecordingPackageInstaller::class])
 class AndroidAppUpdateTest {
     private val application = RuntimeEnvironment.getApplication()
     private val apk = Random(64).nextBytes(300_000)
@@ -47,6 +59,7 @@ class AndroidAppUpdateTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
     @Before fun serve() {
+        RecordingPackageInstaller.recorded.clear()
         org.robolectric.shadows.ShadowLog.stream = System.out
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/updates/android/update.json") { exchange ->
@@ -140,6 +153,24 @@ class AndroidAppUpdateTest {
             .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION).putExtra(Intent.EXTRA_INTENT, confirm))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("android.content.pm.action.CONFIRM_INSTALL", shadowOf(application).nextStartedActivity?.action)
+    }
+
+    @Test @Config(sdk = [31]) fun androidTwelveAsksTheInstallerNotToRequireUserAction() {
+        assertEquals(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED, installedSessionRequireUserAction())
+    }
+
+    @Test @Config(sdk = [30]) fun androidElevenAndOlderLeaveAndroidToAskForConfirmation() {
+        assertEquals(0, installedSessionRequireUserAction())
+    }
+
+    private fun installedSessionRequireUserAction(): Int {
+        val platform = platform()
+        val feed = feed(platform)
+        runBlocking { platform.download(feed) {} }
+        runBlocking { platform.install(feed) {} }
+        val params = RecordingPackageInstaller.recorded.single()
+        val field = runCatching { PackageInstaller.SessionParams::class.java.getDeclaredField("requireUserAction") }.getOrNull()
+        return field?.getInt(params) ?: 0
     }
 
     @Test fun androidTenAndLaterReopenTheAppOnlyWithTheOverlayPermission() {
