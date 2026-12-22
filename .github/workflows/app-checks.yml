@@ -34,7 +34,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
@@ -54,7 +54,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - name: Set up Python for scoped integration contract validation
         if: github.event_name == 'workflow_dispatch' && inputs.validate_integration_contract
         uses: actions/setup-python@v7
@@ -92,7 +92,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - name: Restore the Kotlin/Native toolchain
         id: konan
         uses: actions/cache/restore@v6
@@ -147,19 +147,20 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Restore Android compiler and dependency caches
-        uses: actions/cache@v6
+        id: compilers
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             ~/.cargo/bin/cargo-ndk
             build/rust
-          key: android-check-compilers-${{ runner.os }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock') }}-${{ github.sha }}
+          key: android-check-compilers-${{ runner.os }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock') }}
           restore-keys: android-check-compilers-${{ runner.os }}-
       - name: Install pinned Android native toolchain
         shell: bash
@@ -173,6 +174,16 @@ jobs:
           sdkmanager 'ndk;28.2.13676358'
       - name: Compile Android app debug
         run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
+      - name: Save Android compiler and dependency caches
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.compilers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-ndk
+            build/rust
+          key: ${{ steps.compilers.outputs.cache-primary-key }}
   native-prep:
     name: build desktop natives and tests
     runs-on: ubuntu-latest
@@ -226,7 +237,7 @@ jobs:
         timeout-minutes: 12
         run: bash scripts/ci/install-apt-packages.sh
       - name: Save the apt deb cache
-        if: always() && steps.apt-debs.outputs.cache-hit != 'true'
+        if: always() && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/apt-debs
@@ -239,7 +250,9 @@ jobs:
       - name: Install pinned Rust
         if: steps.natives.outputs.cache-hit != 'true'
         run: rustup toolchain install 1.98.0 --profile minimal
-      - uses: actions/cache@v6
+      - name: Restore desktop compiler caches
+        id: compilers
+        uses: actions/cache/restore@v6
         if: steps.natives.outputs.cache-hit != 'true'
         with:
           path: |
@@ -268,6 +281,17 @@ jobs:
           wait "$engine" || status=1
           wait "$torrent" || status=1
           exit "$status"
+      - name: Save desktop compiler caches
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.natives.outputs.cache-hit != 'true' && steps.compilers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            build/rust
+          key: ${{ steps.compilers.outputs.cache-primary-key }}
       - name: Verify exact native outputs
         run: python3 scripts/ci/desktop-regression.py verify-natives --output "$RUNNER_TEMP/natives"
       - name: Save exact desktop natives
@@ -284,7 +308,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - name: Compile desktop classes and test resources
         shell: bash
         env:
@@ -314,7 +338,7 @@ jobs:
     needs: native-prep
     env:
       APT_PACKAGES: libegl1 libgl1 libdrm2 libgbm1 libvulkan1 libwayland-client0 libwayland-cursor0 libwayland-egl1
-      # Read-only shards restore this run's native-prep Gradle home, which holds the test runtime jars.
+      # Read-only shards restore the native-prep Gradle home edge saves, which holds the test runtime jars.
       GRADLE_BUILD_ACTION_CACHE_KEY_JOB: native-prep
       GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: desktop
     strategy:
@@ -348,7 +372,7 @@ jobs:
         shell: bash
         run: bash scripts/ci/install-apt-packages.sh
       - name: Save the apt deb cache
-        if: always() && steps.apt-debs.outputs.cache-hit != 'true'
+        if: always() && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/apt-debs
