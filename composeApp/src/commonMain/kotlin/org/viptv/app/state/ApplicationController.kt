@@ -139,7 +139,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var sourcesScrolled = false
     internal var sourcesStartPlayback = false
     internal var sourcesManualSelection = false
-    internal var playerSourcesJob: Job? = null
+    @Volatile internal var playerSourcesJob: Job? = null
     internal var pairingJob: Job? = null
     internal var vodMatchesJob: Job? = null
     internal var vodMatchesRequest = 0L
@@ -265,7 +265,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     private fun settle(current: Long) {
         synchronized(runGate) {
             if (generation != current) return
-            updateState { it.copy(starting = false, busy = false, findingSources = false,
+            updateState { it.copy(starting = false, busy = false, findingSources = pickerSearching(it),
                 sessionNotice = connection?.persistenceWarning ?: localPersistenceWarning) }
             checkPendingCrashReport()
         }
