@@ -41,15 +41,13 @@ internal fun Modifier.holdMenu(enabled: Boolean, onHold: (IntOffset) -> Unit): M
             launchPointerEvents(this, PointerEventPass.Main, stream)
             while (true) {
                 val down = stream.awaitDown()
-                stream.consumeAll = false
                 val at = down.position
                 val held = stream.awaitHold(down, timeout) { (it.position - at).getDistance() > slop }
                 if (held) {
-                    stream.consumeAll = true
+                    stream.markHolding()
                     current.value(IntOffset(at.x.roundToInt(), at.y.roundToInt()))
                 }
                 stream.awaitUp()
-                stream.consumeAll = false
             }
         }
     }

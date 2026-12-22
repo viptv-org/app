@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -31,15 +32,14 @@ fun Modifier.pointerHoldable(
     val start by rememberUpdatedState(onHoldStart)
     val end by rememberUpdatedState(onHoldEnd)
     return pointerInput(gate, holdMillis) {
-        val bounds = size
-        val padding = extendedTouchPadding
+        val outOfBounds: (PointerInputChange) -> Boolean = { it.isOutOfBounds(size, extendedTouchPadding) }
         coroutineScope {
             val stream = PointerHoldStream()
             launchPointerEvents(this, PointerEventPass.Final, stream)
             while (true) {
                 val down = stream.awaitDown()
                 gate.held = false
-                val held = stream.awaitHold(down, holdMillis) { it.isConsumed || it.isOutOfBounds(bounds, padding) }
+                val held = stream.awaitHold(down, holdMillis) { it.isConsumed || outOfBounds(it) }
                 if (!held) {
                     stream.awaitUp()
                     continue
@@ -50,7 +50,7 @@ fun Modifier.pointerHoldable(
                 try {
                     var inside = true
                     stream.awaitUp { event ->
-                        if (event.changes.any { it.isOutOfBounds(bounds, padding) }) inside = false
+                        if (event.changes.any(outOfBounds)) inside = false
                     }
                     releasedInside = inside
                 } finally {

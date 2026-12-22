@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -65,18 +66,27 @@ class HoldGestureTest {
             return scene.render(frame++ * 16_666_667L).use { Bitmap.makeFromImage(it) }
         }
 
-        fun press(position: Offset, timeMillis: Long, mouse: Boolean = false) =
+        private fun PointerButton?.pressed(): PointerButtons? = when (this) {
+            PointerButton.Primary -> PointerButtons(isPrimaryPressed = true)
+            PointerButton.Secondary -> PointerButtons(isSecondaryPressed = true)
+            PointerButton.Tertiary -> PointerButtons(isTertiaryPressed = true)
+            else -> null
+        }
+
+        fun press(position: Offset, timeMillis: Long, mouse: Boolean = false,
+            button: PointerButton? = if (mouse) PointerButton.Primary else null) =
             scene.sendPointerEvent(PointerEventType.Press, position, type = if (mouse) PointerType.Mouse else PointerType.Touch,
-                buttons = if (mouse) PointerButtons(isPrimaryPressed = true) else null,
-                button = if (mouse) PointerButton.Primary else null, timeMillis = timeMillis)
+                buttons = if (mouse) button.pressed() else null,
+                button = if (mouse) button else null, timeMillis = timeMillis)
 
         fun move(position: Offset, timeMillis: Long, mouse: Boolean = false) =
             scene.sendPointerEvent(PointerEventType.Move, position, type = if (mouse) PointerType.Mouse else PointerType.Touch,
                 buttons = if (mouse) PointerButtons(isPrimaryPressed = true) else null, timeMillis = timeMillis)
 
-        fun release(position: Offset, timeMillis: Long, mouse: Boolean = false) =
+        fun release(position: Offset, timeMillis: Long, mouse: Boolean = false,
+            button: PointerButton? = if (mouse) PointerButton.Primary else null) =
             scene.sendPointerEvent(PointerEventType.Release, position, type = if (mouse) PointerType.Mouse else PointerType.Touch,
-                buttons = PointerButtons(), button = if (mouse) PointerButton.Primary else null, timeMillis = timeMillis)
+                buttons = PointerButtons(), button = if (mouse) button else null, timeMillis = timeMillis)
 
         override fun close() = scene.close()
     }
@@ -309,6 +319,124 @@ class HoldGestureTest {
             s.framesDelayed(10, 4)
             assertEquals(1, ends.get(), "the gesture after a cancelled hold still works")
             assertEquals(0, clicks.get())
+        }
+    }
+
+    @Test fun holdingTheRightMouseButtonNeverOpensTheHoldMenu() = onEdt {
+        val holds = AtomicInteger()
+        val clicks = AtomicInteger()
+        Scene(holdTarget(holds, clicks)).use { s ->
+            s.press(at, 1_000, mouse = true, button = PointerButton.Secondary)
+            delay(600)
+            s.frames(4)
+            assertEquals(0, holds.get(), "a right-button hold does not open the hold menu")
+            s.release(at, 1_700, mouse = true, button = PointerButton.Secondary)
+            s.framesDelayed(4, 4)
+            s.press(at, 2_000, mouse = true)
+            awaitState(what = "the left-button hold") { s.frames(1); holds.get() == 1 }
+            s.release(at, 2_600, mouse = true)
+            s.framesDelayed(4, 4)
+            assertEquals(0, clicks.get())
+        }
+    }
+
+    @Test fun holdingRightOrMiddleOnAHoldableNeverStartsTheHold() = onEdt {
+        for (button in listOf(PointerButton.Secondary, PointerButton.Tertiary)) {
+            val starts = AtomicInteger()
+            val ends = AtomicInteger()
+            val clicks = AtomicInteger()
+            Scene(holdableTarget(starts, ends, clicks)).use { s ->
+                s.press(at, 1_000, mouse = true, button = button)
+                delay(350)
+                s.frames(4)
+                assertEquals(0, starts.get(), "$button does not start a hold")
+                s.release(at, 1_400, mouse = true, button = button)
+                s.framesDelayed(4, 4)
+                assertEquals(0, ends.get(), "$button has no hold to end")
+                s.press(at, 2_000, mouse = true)
+                awaitState(what = "the primary hold after $button") { s.frames(1); starts.get() == 1 }
+                s.release(at, 2_300, mouse = true)
+                s.framesDelayed(4, 4)
+                assertEquals(1, ends.get())
+            }
+        }
+    }
+
+    @Test fun aHoldableUsesItsNewBoundsAfterTheControlShrinks() = onEdt {
+        val width = mutableStateOf(200.dp)
+        val starts = AtomicInteger()
+        val ends = AtomicInteger()
+        val clicks = AtomicInteger()
+        Scene {
+            Box(Modifier.size(width.value, 100.dp).background(Palette.raised)
+                .pointerHoldable("Hold", RoundedCornerShape(8.dp),
+                    onHoldStart = { starts.incrementAndGet() }, onHoldEnd = { ends.incrementAndGet() }) { clicks.incrementAndGet() })
+        }.use { s ->
+            s.press(Offset(50f, 50f), 1_000)
+            s.frames(4)
+            width.value = 80.dp
+            s.frames(4)
+            s.move(Offset(120f, 50f), 1_050)
+            s.frames(4)
+            delay(350)
+            assertEquals(0, starts.get(), "a pointer outside the shrunk control cancels the hold")
+            assertEquals(0, ends.get(), "the cancelled hold never starts or ends")
+            s.release(Offset(120f, 50f), 1_400)
+            s.framesDelayed(4, 4)
+        }
+    }
+
+    @Test fun aHoldableUsesItsNewBoundsAfterTheControlGrows() = onEdt {
+        val width = mutableStateOf(80.dp)
+        val starts = AtomicInteger()
+        val ends = AtomicInteger()
+        val clicks = AtomicInteger()
+        Scene {
+            Box(Modifier.size(width.value, 100.dp).background(Palette.raised)
+                .pointerHoldable("Hold", RoundedCornerShape(8.dp),
+                    onHoldStart = { starts.incrementAndGet() }, onHoldEnd = { ends.incrementAndGet() }) { clicks.incrementAndGet() })
+        }.use { s ->
+            s.press(Offset(50f, 50f), 1_000)
+            s.frames(4)
+            width.value = 200.dp
+            s.frames(4)
+            s.move(Offset(120f, 50f), 1_050)
+            s.frames(4)
+            delay(350)
+            assertEquals(1, starts.get(), "a pointer inside the grown control keeps the hold")
+            s.release(Offset(120f, 50f), 1_400)
+            s.framesDelayed(4, 4)
+            assertEquals(1, ends.get())
+        }
+    }
+
+    @Test fun aTapRightAfterAReleasedHoldStillClicks() = onEdt {
+        val holds = AtomicInteger()
+        val clicks = AtomicInteger()
+        Scene(holdTarget(holds, clicks)).use { s ->
+            s.press(at, 1_000)
+            awaitState(what = "the hold") { s.frames(1); holds.get() == 1 }
+            s.release(at, 1_600)
+            s.press(at, 1_610)
+            s.release(at, 1_660)
+            s.framesDelayed(10, 4)
+            assertEquals(1, clicks.get(), "a tap right after the released hold clicks once")
+        }
+    }
+
+    @Test fun aTapRightAfterAReleasedHoldableHoldStillClicks() = onEdt {
+        val starts = AtomicInteger()
+        val ends = AtomicInteger()
+        val clicks = AtomicInteger()
+        Scene(holdableTarget(starts, ends, clicks)).use { s ->
+            s.press(at, 1_000)
+            awaitState(what = "the hold") { s.frames(1); starts.get() == 1 }
+            s.release(at, 1_300)
+            s.press(at, 1_310)
+            s.release(at, 1_360)
+            s.framesDelayed(10, 4)
+            assertEquals(1, ends.get(), "the hold ends on its release")
+            assertEquals(1, clicks.get(), "a tap right after the released hold clicks once")
         }
     }
 }
