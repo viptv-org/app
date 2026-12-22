@@ -24,7 +24,7 @@ class SourceMemoryLifecycleTest {
 
     private inner class Harness(val memory: Memory, val rowsFor: Map<String, List<SourceCandidate>>) {
         val fixture = LocalSetupFixture()
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         var clock: Long = 0L
         var failSources = false
 

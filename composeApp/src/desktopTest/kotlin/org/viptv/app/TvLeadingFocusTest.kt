@@ -60,7 +60,7 @@ class TvLeadingFocusTest {
         var focused by mutableStateOf(cards[0])
         var quiet by mutableStateOf(0L)
         var selected: org.viptv.app.features.home.TvBillboardSelection? = null
-        val enriched = mutableListOf<String>()
+        val enriched = RecordedList<String>()
         Fixture {
             val result = org.viptv.app.features.home.rememberTvBillboardSelection(
                 rememberUpdatedState(focused), { true }, { false }, { quiet },

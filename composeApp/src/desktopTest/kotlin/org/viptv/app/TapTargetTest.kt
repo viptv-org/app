@@ -22,6 +22,7 @@ import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
+import org.viptv.app.RecordedList
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -32,9 +33,9 @@ class TapTargetTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     @Test fun everyClickableTargetOnEveryPageIsAtLeast44dp() {
-        val uncaught = mutableListOf<Throwable>()
+        val uncaught = RecordedList<Throwable>()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { _, error -> synchronized(uncaught) { uncaught += error } }
+        Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught += error }
         val violations = try {
             buildList {
                 for (surface in listOf(Surfaces.phone, Surfaces.desktop1280)) {

@@ -1,5 +1,7 @@
 package org.viptv.app.cast
 
+import org.viptv.app.RecordedList
+
 import io.ktor.client.HttpClient
 import org.viptv.app.awaitState
 import io.ktor.client.engine.mock.*
@@ -56,8 +58,8 @@ class CastPlaybackRoutingTest {
     private class Sender : CastSender {
         override val link = MutableStateFlow<CastLink>(CastLink.Connected(CastDevice("Living Room TV")))
         override val events = MutableSharedFlow<CastEvent>(extraBufferCapacity = 16)
-        val loads = mutableListOf<CastLoad>()
-        val sent = mutableListOf<JsonObject>()
+        val loads = RecordedList<CastLoad>()
+        val sent = RecordedList<JsonObject>()
         override fun choose() {}
         override suspend fun load(load: CastLoad) { loads += load }
         override fun send(message: JsonObject) { sent += message }

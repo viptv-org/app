@@ -29,8 +29,8 @@ class RememberedSourcePlaybackTest {
     private inner class Harness(var rows: (Card) -> List<SourceCandidate> = { emptyList() }) {
         val fixture = LocalSetupFixture()
         val memory = Memory()
-        val discovered = mutableListOf<Card>()
-        val opened = mutableListOf<String>()
+        val discovered = RecordedList<Card>()
+        val opened = RecordedList<String>()
         val device = object : LocalConnection by fixture.local {
             override suspend fun detail(profile: String, card: Card, offset: Int): DetailSnapshot =
                 DetailSnapshot(series, episodes = listOf(episode(1, 1), episode(1, 2), otherEpisode(1, 1), otherEpisode(1, 2)))

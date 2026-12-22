@@ -21,8 +21,8 @@ class ProviderAffinityTest {
     }
 
     private class Device(fixture: LocalSetupFixture, private val rows: List<SourceCandidate>, private val failOpen: Boolean = false) {
-        val opened = mutableListOf<String>()
-        val contexts = mutableListOf<RankingContext>()
+        val opened = RecordedList<String>()
+        val contexts = RecordedList<RankingContext>()
         val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
                 publish(SourcesOutcome(rows))

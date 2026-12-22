@@ -24,6 +24,7 @@ import org.junit.Rule
 import org.viptv.app.App
 import org.viptv.app.DeterministicImageLoaderRule
 import org.viptv.app.EngineRequests
+import org.viptv.app.RecordedList
 import org.viptv.app.UiThreadRule
 import org.viptv.app.clickWhenReady
 import org.viptv.app.connection.*
@@ -61,8 +62,8 @@ class CastSourceSwitchUiTest {
     private class FakeSender(initial: CastLink = CastLink.Connected(CastDevice("Living Room TV"))) : CastSender {
         override val link = MutableStateFlow(initial)
         override val events = MutableSharedFlow<CastEvent>(extraBufferCapacity = 32)
-        val loads = mutableListOf<CastLoad>()
-        val sent = mutableListOf<JsonObject>()
+        val loads = RecordedList<CastLoad>()
+        val sent = RecordedList<JsonObject>()
         override fun choose() {}
         override suspend fun load(load: CastLoad) { loads += load }
         override fun send(message: JsonObject) { sent += message }
