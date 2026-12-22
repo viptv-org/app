@@ -185,9 +185,9 @@ internal fun MpvPlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boole
                         is PlayerCommand.Speed -> session.property("speed", command.value.coerceIn(.25, 2.0).toString())
                         is PlayerCommand.SubtitleSize -> session.property("sub-scale", command.value.coerceIn(.5f, 2f).toString())
                         is PlayerCommand.SubtitleBackground -> {
-                            val box = captionBoxArgb(command.color)
-                            session.property("sub-ass-override", if (box != null) "force" else "no")
-                            mpvSubtitleBoxOptions(box).forEach { (name, value) -> session.property(name, value) }
+                            val backing = captionBacking(command.color)
+                            session.property("sub-ass-override", if (backing is CaptionBacking.Box) "force" else "no")
+                            mpvCaptionBackingOptions(backing).forEach { (name, value) -> session.property(name, value) }
                         }
                         is PlayerCommand.SelectTrack -> if (command.kind == PlaybackTrackKind.Audio) {
                             requiredAudio.userSelected()
