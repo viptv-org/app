@@ -60,7 +60,9 @@ internal class MpvSession(input: PlaybackInput) {
                 } else mpvCheck(code)
             }
             option("config", "no"); option("terminal", "no"); option("input-default-bindings", "no")
-            option("load-scripts", "no"); option("osc", "no"); option("ytdl", "no")
+            api.setOptionalOption(handle, "load-scripts", "no")
+            api.setOptionalOption(handle, "osc", "no")
+            api.setOptionalOption(handle, "ytdl", "no")
             option("vo", "libmpv"); option("pause", "yes"); option("keep-open", "yes")
             option("volume", (input.initialVolume.coerceIn(0f, 1f) * 100f).toString())
             option("hwdec", "auto-safe"); option("network-timeout", "30")
