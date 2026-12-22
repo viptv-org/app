@@ -6,24 +6,40 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW_DIR = ROOT / '.github/workflows'
 
-PULL_REQUEST_EVENTS = ('pull_request', 'pull_request_target')
 BLOCK_MARKERS = ('>', '>-', '|', '|-', '>+', '|+')
+
+BRANCH_CACHE_GUARD = "(github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')"
+BRANCH_CACHE_READ_ONLY = "${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}"
+CACHED_REFS = ('refs/heads/edge', 'refs/heads/main')
+REF_EQUALS = re.compile(r"github\.ref == '([^']*)'")
+
+CACHE_SWITCHES = {
+    'actions/cache/save@': lambda inputs: False,
+    'actions/cache@': lambda inputs: False,
+    'gradle/actions/setup-gradle@': lambda inputs: read_only_off_edge_and_main(inputs.get('cache-read-only', '')),
+    'msys2/setup-msys2@': lambda inputs: cached_on_edge_or_main_only(inputs.get('cache', '')),
+    'actions/setup-go@': lambda inputs: inputs.get('cache', 'true').strip() == 'false'
+                                       or cached_on_edge_or_main_only(inputs.get('cache', '')),
+    'actions/setup-java@': lambda inputs: 'cache' not in inputs,
+    'actions/setup-python@': lambda inputs: 'cache' not in inputs,
+    'actions/setup-node@': lambda inputs: 'cache' not in inputs,
+}
 
 STEP_SAVERS = (
     ('actions/cache/save@', lambda step: True),
     ('actions/cache@', lambda step: True),
-    ('gradle/actions/setup-gradle@', lambda step: not read_only_on_pull_request(step['with'].get('cache-read-only', ''))),
+    ('gradle/actions/setup-gradle@', lambda step: True),
     ('msys2/setup-msys2@', lambda step: True),
-    ('actions/setup-go@', lambda step: step['with'].get('cache', 'true') != 'false'),
-    ('actions/setup-java@', lambda step: 'cache' in step['with']),
-    ('actions/setup-python@', lambda step: 'cache' in step['with']),
-    ('actions/setup-node@', lambda step: 'cache' in step['with']),
+    ('actions/setup-go@', lambda step: True),
+    ('actions/setup-java@', lambda step: True),
+    ('actions/setup-python@', lambda step: True),
+    ('actions/setup-node@', lambda step: True),
 )
 
-PULL_REQUEST_SAVES = {
+SAVE_EXCEPTIONS = {
     ('app-checks.yml', 'Save exact desktop natives'):
-        'the key hashes the native inputs, so the entry only serves the pull request that wrote '
-        'it, and a miss rebuilds the engine and the torrent worker on every push',
+        'the key hashes the native inputs, so the entry only serves the ref that wrote it, and a '
+        'miss rebuilds the engine and the torrent worker',
 }
 
 
@@ -126,49 +142,48 @@ def workflow_steps(text):
     return steps
 
 
-def triggers(text):
-    lines = text.splitlines()
-    for index, line in enumerate(lines):
-        match = re.fullmatch(r'on:(.*)', line)
-        if not match:
-            continue
-        inline = match.group(1).strip()
-        if inline:
-            return {part.strip() for part in inline.strip('[]').split(',') if part.strip()}
-        events = set()
-        for nested in lines[index + 1:]:
-            if not nested.strip() or nested.lstrip().startswith('#'):
-                continue
-            if indent_of(nested) == 0:
-                break
-            if indent_of(nested) == 2:
-                events.add(nested.strip().partition(':')[0])
-        return events
-    return set()
+def normalized(expression):
+    return re.sub(r'\s+', '', str(expression)).replace('${{', '').replace('}}', '')
 
 
-def read_only_on_pull_request(value):
-    return value.strip().replace(' ', '') in ('true', "${{github.event_name=='pull_request'}}")
+def read_only_off_edge_and_main(value):
+    return normalized(value) in ('true', normalized(BRANCH_CACHE_READ_ONLY))
 
 
-EVENT_NAME_IS = re.compile(r"github\.event_name == '([a-z_]+)'")
+def without_parens(text):
+    return re.sub(r'[()]', '', normalized(text))
 
 
-def excluded_events(condition):
-    excluded = {event for event in PULL_REQUEST_EVENTS if f"github.event_name != '{event}'" in condition}
-    named = EVENT_NAME_IS.findall(condition)
-    if named:
-        excluded |= set(PULL_REQUEST_EVENTS) - set(named)
-    if "github.ref == 'refs/heads/" in condition:
-        excluded |= set(PULL_REQUEST_EVENTS)
-    return excluded
+def cached_on_edge_or_main_only(value):
+    return without_parens(value) == without_parens(BRANCH_CACHE_GUARD)
 
 
-def saves_on_pull_request(step, events):
-    rule = next((rule for action, rule in STEP_SAVERS if step['uses'].startswith(action)), None)
-    if rule is None or not rule(step):
+def saves_cache(step):
+    return next((action for action, _ in STEP_SAVERS if step['uses'].startswith(action)), None) is not None
+
+
+def writes_cache_off_edge_and_main(step):
+    if not saves_cache(step):
         return False
-    return bool((set(events) & set(PULL_REQUEST_EVENTS)) - excluded_events(str(step['if'])))
+    action = next(action for action, _ in STEP_SAVERS if step['uses'].startswith(action))
+    if CACHE_SWITCHES[action](step['with']):
+        return False
+    return not saves_only_on_edge_or_main(step)
+
+
+def is_cached_ref_guard(condition):
+    text = condition.strip()
+    while text.startswith('(') and text.endswith(')'):
+        text = text[1:-1].strip()
+    refs = set(REF_EQUALS.findall(text))
+    if not refs or not refs <= set(CACHED_REFS):
+        return False
+    rest = REF_EQUALS.sub('', text).replace('||', '').replace('(', '').replace(')', '')
+    return not rest.strip()
+
+
+def saves_only_on_edge_or_main(step):
+    return any(is_cached_ref_guard(term) for term in str(step['if']).split('&&'))
 
 
 def cache_key(step):
@@ -186,9 +201,9 @@ class WorkflowParsingTest(unittest.TestCase):
             '  build:\n'
             '    steps:\n'
             '      - uses: actions/cache/save@v6\n'
-            "        if: >-\n"
+            '        if: >-\n'
             "          always() && steps.natives.outputs.cache-hit != 'true'\n"
-            "          && github.event_name != 'pull_request'\n"
+            "          && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')\n"
             '        with:\n'
             '          path: |\n'
             '            first\n'
@@ -200,25 +215,17 @@ class WorkflowParsingTest(unittest.TestCase):
         self.assertEqual(3, len(steps))
         self.assertEqual('build', steps[0]['job'])
         self.assertEqual('actions/cache/save@v6', steps[0]['uses'])
-        self.assertIn("github.event_name != 'pull_request'", steps[0]['if'])
+        self.assertTrue(saves_only_on_edge_or_main(steps[0]))
         self.assertEqual('exact-${{ runner.os }}', steps[0]['with']['key'])
         self.assertEqual(2, len(steps[0]['with']['path'].splitlines()))
         self.assertEqual('uses: not-a-step', steps[1]['run'])
         self.assertEqual('Last', steps[2]['name'])
 
-    def test_triggers_are_read_from_the_on_block(self):
-        self.assertEqual({'pull_request', 'push'}, triggers(
-            'on:\n  pull_request:\n    branches: [edge]\n  push:\n    branches: [edge]\npermissions:\n  contents: read\n'))
-        self.assertEqual({'workflow_dispatch'}, triggers('on:\n  workflow_dispatch:\n    inputs:\n      x:\n        type: string\n'))
-        self.assertEqual({'push', 'schedule'}, triggers('on: [push, schedule]\n'))
-        self.assertEqual(set(), triggers('permissions:\n  contents: read\n'))
-
     def test_this_repository_parses(self):
-        parsed = {path.name: (triggers(path.read_text()), workflow_steps(path.read_text())) for path in workflows()}
-        self.assertIn('pull_request', parsed['app-checks.yml'][0])
-        self.assertIn('pull_request', parsed['ios-simulator.yml'][0])
-        self.assertNotIn('pull_request', parsed['app-real-player.yml'][0])
-        self.assertTrue(any(step['with'].get('cache-read-only') for _, steps in parsed.values() for step in steps))
+        parsed = {path.name: workflow_steps(path.read_text()) for path in workflows()}
+        self.assertTrue(any(step['with'].get('cache-read-only') for step in parsed['app-checks.yml']))
+        self.assertTrue(any(step['uses'].startswith('gradle/actions/setup-gradle@') for step in parsed['ios-simulator.yml']))
+        self.assertTrue(any(step['uses'].startswith('actions/cache/save@') for step in parsed['android-release.yml']))
 
 
 class SaveRuleTest(unittest.TestCase):
@@ -226,58 +233,61 @@ class SaveRuleTest(unittest.TestCase):
         return {'name': '', 'uses': uses, 'if': condition, 'with': inputs}
 
     def test_read_only_expressions_are_accepted_exactly(self):
-        self.assertTrue(read_only_on_pull_request('true'))
-        self.assertTrue(read_only_on_pull_request("${{ github.event_name == 'pull_request' }}"))
-        self.assertFalse(read_only_on_pull_request(''))
-        self.assertFalse(read_only_on_pull_request('${{ github.event.pull_request.head.repo.full_name != github.repository }}'))
-        self.assertFalse(read_only_on_pull_request('false'))
+        self.assertTrue(read_only_off_edge_and_main(BRANCH_CACHE_READ_ONLY))
+        self.assertTrue(read_only_off_edge_and_main(BRANCH_CACHE_READ_ONLY.replace(' ', '')))
+        self.assertTrue(read_only_off_edge_and_main('true'))
+        self.assertFalse(read_only_off_edge_and_main(''))
+        self.assertFalse(read_only_off_edge_and_main('${{ github.event_name == \'pull_request\' }}'))
+        self.assertFalse(read_only_off_edge_and_main('${{ github.ref_name != github.event.repository.default_branch }}'))
+        self.assertFalse(read_only_off_edge_and_main('false'))
 
     def test_saving_steps_are_recognised(self):
-        events = {'pull_request', 'push'}
         for step in (self.step('actions/cache/save@v6'), self.step('actions/cache@v6'),
                      self.step('gradle/actions/setup-gradle@v4'), self.step('msys2/setup-msys2@v2'),
-                     self.step('actions/setup-go@v7'), self.step('actions/setup-java@v6', cache='gradle')):
-            self.assertTrue(saves_on_pull_request(step, events), step['uses'])
+                     self.step('actions/setup-go@v7')):
+            self.assertTrue(saves_cache(step), step['uses'])
+            self.assertTrue(writes_cache_off_edge_and_main(step), step['uses'])
         for step in (self.step('actions/checkout@v7'), self.step('actions/cache/restore@v6'),
+                     self.step('gradle/actions/setup-gradle@v4', **{'cache-read-only': BRANCH_CACHE_READ_ONLY}),
                      self.step('gradle/actions/setup-gradle@v4', **{'cache-read-only': 'true'}),
-                     self.step('actions/setup-java@v6'), self.step('actions/setup-go@v7', cache='false')):
-            self.assertFalse(saves_on_pull_request(step, events), step['uses'])
+                     self.step('msys2/setup-msys2@v2', cache=f"${{{{ {BRANCH_CACHE_GUARD} }}}}"),
+                     self.step('actions/setup-go@v7', cache='false')):
+            self.assertFalse(saves_cache(step) and writes_cache_off_edge_and_main(step), step['uses'])
 
-    def test_conditions_that_bar_pull_requests_are_recognised(self):
-        events = {'pull_request', 'push'}
-        for condition in ("github.event_name != 'pull_request'",
-                          "always() && github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true'",
-                          "github.event_name == 'push'",
-                          "github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'"):
-            self.assertFalse(saves_on_pull_request(self.step('actions/cache/save@v6', condition), events), condition)
-        self.assertTrue(saves_on_pull_request(self.step('actions/cache/save@v6', "github.event_name != 'pull_request'"),
-                                              {'pull_request_target', 'push'}))
-        self.assertFalse(saves_on_pull_request(self.step('actions/cache/save@v6'), {'push', 'schedule'}))
+    def test_only_edge_and_main_guards_are_recognised(self):
+        for condition in (BRANCH_CACHE_GUARD,
+                          f"{BRANCH_CACHE_GUARD} && steps.cache.outputs.cache-hit != 'true'",
+                          "always() && github.ref == 'refs/heads/main'",
+                          "github.ref == 'refs/heads/main' && steps.konan.outputs.cache-hit != 'true'"):
+            self.assertTrue(saves_only_on_edge_or_main(self.step('actions/cache/save@v6', condition)), condition)
+        self.assertTrue(saves_only_on_edge_or_main(
+            self.step('actions/cache/save@v6', "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/edge')")))
+        for condition in ('', "github.event_name != 'pull_request'", "github.ref_name == 'edge'",
+                          "github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'",
+                          "always() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')",
+                          "github.ref == 'refs/heads/fix/1234'", "github.ref != 'refs/heads/fix/1234'",
+                          "github.event_name == 'push' && github.ref_name == 'edge'"):
+            self.assertFalse(saves_only_on_edge_or_main(self.step('actions/cache/save@v6', condition)), condition)
 
 
 class WorkflowCacheSaveTest(unittest.TestCase):
-    def pull_request_saving_steps(self):
-        found = []
-        for path in workflows():
-            text = path.read_text()
-            events = triggers(text)
-            for step in workflow_steps(text):
-                if saves_on_pull_request(step, events):
-                    found.append((path.name, step))
-        return found
+    def saving_steps(self):
+        return [(path.name, step) for path in workflows() for step in workflow_steps(path.read_text()) if saves_cache(step)]
 
-    def test_pull_requests_only_restore_caches(self):
+    def test_no_workflow_writes_a_cache_off_edge_or_main(self):
         offenders = [
-            f'{name}: {step["job"]} / {step["name"] or step["uses"]} (line {step["line"]}) saves {cache_key(step) or step["uses"]}'
-            for name, step in self.pull_request_saving_steps()
-            if (name, step['name']) not in PULL_REQUEST_SAVES
+            f'{name}: {step["job"]} / {step["name"] or step["uses"]} (line {step["line"]}) saves '
+            f'{cache_key(step) or step["uses"]}'
+            for name, step in self.saving_steps()
+            if writes_cache_off_edge_and_main(step) and (name, step['name']) not in SAVE_EXCEPTIONS
         ]
-        self.assertEqual([], offenders, 'Pull request runs must only restore caches:\n' + '\n'.join(offenders))
+        self.assertEqual([], offenders, f'Write caches only on edge or main ({BRANCH_CACHE_GUARD}), '
+                                        'with a ref guard or the cache switch of the action:\n' + '\n'.join(offenders))
 
     def test_every_exception_still_saves_and_keys_on_its_inputs(self):
-        saving = {(name, step['name']): step for name, step in self.pull_request_saving_steps()}
-        for (name, step_name), reason in PULL_REQUEST_SAVES.items():
-            self.assertIn((name, step_name), saving, f'{name}: {step_name} no longer saves on a pull request')
+        saving = {(name, step['name']): step for name, step in self.saving_steps()}
+        for (name, step_name), reason in SAVE_EXCEPTIONS.items():
+            self.assertIn((name, step_name), saving, f'{name}: {step_name} no longer saves a cache')
             self.assertTrue(saving[(name, step_name)]['uses'].startswith('actions/cache/save@'),
                             f'{name}: {step_name} must save with an explicit step, not a restore-and-save action')
             self.assertNotRegex(cache_key(saving[(name, step_name)]), r'github\.(sha|run_id|run_number)\b',

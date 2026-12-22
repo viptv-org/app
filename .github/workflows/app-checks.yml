@@ -34,7 +34,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
@@ -54,7 +54,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - name: Set up Python for scoped integration contract validation
         if: github.event_name == 'workflow_dispatch' && inputs.validate_integration_contract
         uses: actions/setup-python@v7
@@ -92,7 +92,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - name: Restore the Kotlin/Native toolchain
         id: konan
         uses: actions/cache/restore@v6
@@ -147,7 +147,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
@@ -175,7 +175,7 @@ jobs:
       - name: Compile Android app debug
         run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
       - name: Save Android compiler and dependency caches
-        if: github.event_name != 'pull_request' && steps.compilers.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.compilers.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -235,7 +235,7 @@ jobs:
         timeout-minutes: 12
         run: bash scripts/ci/install-apt-packages.sh
       - name: Save the apt deb cache
-        if: always() && github.event_name != 'pull_request' && steps.apt-debs.outputs.cache-hit != 'true'
+        if: always() && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/apt-debs
@@ -280,7 +280,7 @@ jobs:
           wait "$torrent" || status=1
           exit "$status"
       - name: Save desktop compiler caches
-        if: github.event_name != 'pull_request' && steps.natives.outputs.cache-hit != 'true' && steps.compilers.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.natives.outputs.cache-hit != 'true' && steps.compilers.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -306,7 +306,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - name: Compile desktop classes and test resources
         shell: bash
         env:
@@ -370,7 +370,7 @@ jobs:
         shell: bash
         run: bash scripts/ci/install-apt-packages.sh
       - name: Save the apt deb cache
-        if: always() && github.event_name != 'pull_request' && steps.apt-debs.outputs.cache-hit != 'true'
+        if: always() && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/apt-debs
