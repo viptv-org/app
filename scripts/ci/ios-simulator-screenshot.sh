@@ -33,6 +33,11 @@ xcrun simctl install "$udid" "$app"
 mkdir -p "$(dirname "$out")"
 sleep 3
 xcrun simctl io "$udid" screenshot "$base-home.png"
+xcrun simctl launch --wait-for-debugger "$udid" "$bundle_id" >/dev/null 2>&1 || true
+sleep 3
+xcrun simctl io "$udid" screenshot "$base-launch-screen.png"
+xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true
+sleep 1
 xcrun simctl launch --console "$udid" "$bundle_id" > "$log" 2>&1 &
 launch=$!
 frame=0
