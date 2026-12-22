@@ -396,7 +396,7 @@ fun ApplicationController.closePlayer() {
     }
     lastProgress = null
     afterPlayback(live)
-    if (returnTo == Screen.Sources && mutable.value.let { !it.sourceListComplete() && it.selectedProfile != null } && !serverOffline() &&
+    if (returnTo == Screen.Sources && mutable.value.let { it.sourceListOwner != null && !it.sourceListComplete() && it.selectedProfile != null } && !serverOffline() &&
         (connection != null || local != null)) {
         sourcesManualSelection = true
         sourcesStartPlayback = false
