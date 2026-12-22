@@ -336,8 +336,9 @@ def build_libxml2(ctx, source):
     ])
     pkgconfig = ctx["prefix"] / "lib/pkgconfig/libxml-2.0.pc"
     if pkgconfig.is_file():
-        pkgconfig.write_text(pkgconfig.read_text().replace(
-            "Cflags: -I${includedir}", "Cflags: -I${includedir} -I${includedir}/libxml2"))
+        lines = ["Cflags: -I${includedir} -I${includedir}/libxml2" if line.startswith("Cflags:") else line
+                 for line in pkgconfig.read_text().splitlines()]
+        pkgconfig.write_text("\n".join(lines) + "\n")
 
 
 def run_captured(command, log, cwd=None, env=None):
