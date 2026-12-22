@@ -249,15 +249,27 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
     inputs.file(javaHome.map { file("$it/release") }).withPathSensitivity(PathSensitivity.NONE)
 }
 
-// The desktop updater and tools/publish_desktop_update.py read the version from these launcher options.
+// The desktop updater and tools/publish_desktop_update.py read the version from these launcher options;
+// tools/build_ios_app.sh reads the same two numbers from writeBuildVersion.
 fun desktopGitOutput(vararg args: String): String? = try {
     providers.exec { commandLine("git", *args); workingDir = rootDir; isIgnoreExitValue = true }
         .standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
 } catch (_: Exception) { null }
 val desktopCommitCount = desktopGitOutput("rev-list", "--count", "HEAD")?.toIntOrNull()
 val desktopCommitSha = desktopGitOutput("rev-parse", "--short=7", "HEAD")
-val desktopVersionCode = 1000 + (desktopCommitCount ?: 0)
-val desktopVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
+val buildVersionCode = 1000 + (desktopCommitCount ?: 0)
+val buildVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
+val buildVersionFile = layout.buildDirectory.file("version/build-version.properties")
+tasks.register("writeBuildVersion") {
+    val code = buildVersionCode
+    val name = buildVersionName
+    inputs.property("code", code)
+    inputs.property("name", name)
+    outputs.file(buildVersionFile)
+    doLast {
+        buildVersionFile.get().asFile.apply { parentFile.mkdirs() }.writeText("code=$code\nname=$name\n")
+    }
+}
 val desktopUpdateFeed = providers.gradleProperty("viptv.updateFeed").orNull.orEmpty()
 require(desktopUpdateFeed.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(desktopUpdateFeed)) {
     "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
@@ -266,7 +278,7 @@ compose.resources { publicResClass = true; packageOfResClass = "org.viptv.app.re
 compose.desktop {
     application {
         mainClass = "org.viptv.app.MainKt"
-        jvmArgs += listOf("-Dviptv.version.code=$desktopVersionCode", "-Dviptv.version.name=$desktopVersionName")
+        jvmArgs += listOf("-Dviptv.version.code=$buildVersionCode", "-Dviptv.version.name=$buildVersionName")
         if (desktopUpdateFeed.isNotEmpty()) jvmArgs += "-Dviptv.update.feed=$desktopUpdateFeed"
         if (hostIsMacOs) jvmArgs += listOf("-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua", "-Dapple.awt.application.name=VIPTV")
         nativeDistributions {
