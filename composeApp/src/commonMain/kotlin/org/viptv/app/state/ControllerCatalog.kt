@@ -613,7 +613,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
         val profile = requireNotNull(mutable.value.selectedProfile)
         val device = local
         val remote = connection
-        val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability).copy(
+        val context = rankingContext(profile, card,
             reuse = if (activeReuse != null) sourceMemory.context(profile, card) else SourceReuseContext())
         val preferences = mutable.value.preferences?.preferences
         pickerHidden = activeReuse != null || startPlayback || (!sourcesManualSelection && preferences?.source_selection == "best")

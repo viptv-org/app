@@ -1,6 +1,9 @@
 package org.viptv.app
 
 import kotlin.test.*
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.json.*
 import org.viptv.app.state.withCardPresentation
 import org.viptv.engine.wire.*
 
@@ -82,6 +85,29 @@ class DetailPresentationMergeTest {
         val merged = loaded.withCardPresentation(tapped).item
         assertEquals(listOf("A", "B", "C"), merged.metadata?.cast)
         assertEquals(2008, merged.metadata?.year)
+    }
+
+    @Test fun everyMetadataFieldSurvivesTheMergeFromEitherSide() {
+        val full = filledMetadata()
+        fun merged(loaded: CardMetadata, tapped: CardMetadata) =
+            DetailSnapshot(item = card(metadata = loaded), episodes = emptyList()).withCardPresentation(card(metadata = tapped)).item.metadata
+        assertEquals(full, merged(loaded = full, tapped = CardMetadata()), "The detail's fields stay")
+        assertEquals(full, merged(loaded = CardMetadata(), tapped = full), "The card's fields stay")
+    }
+
+    private fun filledMetadata(): CardMetadata {
+        val fields = CardMetadata.serializer().descriptor
+        return Json.decodeFromJsonElement(CardMetadata.serializer(), buildJsonObject {
+            for (index in 0 until fields.elementsCount) {
+                val name = fields.getElementName(index)
+                put(name, when (val kind = fields.getElementDescriptor(index).kind) {
+                    PrimitiveKind.STRING -> JsonPrimitive(name)
+                    PrimitiveKind.LONG, PrimitiveKind.INT, PrimitiveKind.DOUBLE -> JsonPrimitive(index + 1)
+                    StructureKind.LIST -> JsonArray(listOf(JsonPrimitive(name)))
+                    else -> error("Give $name ($kind) a value here")
+                })
+            }
+        })
     }
 
     @Test fun badgesOnlyGrow() {

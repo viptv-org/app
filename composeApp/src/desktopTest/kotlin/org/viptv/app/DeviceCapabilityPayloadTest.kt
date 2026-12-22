@@ -55,6 +55,12 @@ class DeviceCapabilityPayloadTest {
         assertEquals(buildJsonObject { ids() }, sourceRankingRequest(candidates, RankingContext()))
     }
 
+    @Test fun aKnownOriginalLanguageReachesBothRankings() {
+        val context = RankingContext(originalLanguage = "ja")
+        assertEquals(buildJsonObject { put("original_language", "ja") }, rankingContextJson(context))
+        assertEquals(buildJsonObject { ids(); put("original_language", "ja") }, sourceRankingRequest(candidates, context))
+    }
+
     @Test fun invalidEntriesAreDroppedAndListsAreCapped() {
         val context = RankingContext(device = DeviceCapability(
             maxHeight = 5000,

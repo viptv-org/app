@@ -295,7 +295,7 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     val device = local
     fallbackJob?.cancel()
     fallbackJob = scope.launch {
-        val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability)
+        val context = rankingContext(profile, card)
         val prepared = try { withTimeoutOrNull(NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS) { nextSourcePreparer.prepare(remote, device, profile, card, null, context) } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { null } ?: return@launch
@@ -466,7 +466,7 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
     override suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution {
         val remote = controller.connection ?: throw IllegalStateException("offline")
         val profile = record.profileId
-        val context = rankingContext(controller.seriesMemoryOf(profile, record.card), controller.sourceMemory.affinity(profile), controller.capability)
+        val context = controller.rankingContext(profile, record.card)
         val outcome = remote.sources(record.card, SourceReuseContext(), context.device)
         val ranked = remote.rankSources(profile, outcome.candidates, context)
         val pinned = record.source?.takeIf { record.pinned }
