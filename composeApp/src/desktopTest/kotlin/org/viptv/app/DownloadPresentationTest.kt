@@ -10,6 +10,8 @@ import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.DownloadStorage
 import org.viptv.app.features.downloads.*
+import org.viptv.app.format.gigabytes
+import org.viptv.app.format.sizeLabel
 import kotlin.test.*
 
 class DownloadPresentationTest {
