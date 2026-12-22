@@ -146,11 +146,11 @@ class DownloadReplacementTest {
     @Test fun aReplacementNeverRemovesAnotherDownload() = runBlocking<Unit> {
         val engine = engine(listOf(good))
         val other = engine.enqueue(listOf(DownloadRequest("p", episode(2), "Show"))).single()
-        awaitState(what = "the other download saved") { engine.record(other)?.unchecked == false }
+        awaitState(what = "the other download saved") { engine.record(other)?.let { it.state == DownloadState.Completed && !it.unchecked } == true }
         engine.updateSettings(engine.settings.value.copy(storageLimitBytes = PAYLOAD * 2L))
         engine.resolver = resolver(listOf(chinese, good))
         engine.enqueue(listOf(request()))
-        awaitState(what = "the search gave up") { "chinese" in rejected && !engine.items.value.last().replacing }
+        awaitState(what = "the search gave up") { "chinese" in rejected && engine.items.value.firstOrNull { it.id == id }?.let { it.state == DownloadState.Completed && !it.replacing } == true }
         assertEquals(setOf(id, other), engine.records().map { it.id }.toSet())
         assertEquals("chinese", engine.record(id)!!.source?.id)
         assertEquals(0, engine.evictionNotice.value)
