@@ -15,10 +15,11 @@ import platform.darwin.dispatch_get_main_queue
 internal fun embeddedCaptionText(cues: List<String>): String = cues.filter { it.isNotEmpty() }.joinToString("\n")
 
 internal class AVCaptionLayer {
+    private enum class Mode { Initial, Embedded, External, Hidden }
+
     var text by mutableStateOf("")
         private set
-    private var externalActive = false
-    private var embeddedActive = false
+    private var mode = Mode.Initial
     private var external = ""
     private var embedded = ""
     private var closed = false
@@ -26,44 +27,50 @@ internal class AVCaptionLayer {
     private fun publish() {
         text = when {
             closed -> ""
-            externalActive -> external
-            embeddedActive -> embedded
+            mode == Mode.External -> external
+            mode == Mode.Embedded -> embedded
             else -> ""
         }
     }
 
+    fun reset() {
+        if (closed) return
+        mode = Mode.Initial; external = ""; embedded = ""; publish()
+    }
+
     fun showExternal() {
         if (closed) return
-        externalActive = true; embeddedActive = false; external = ""; embedded = ""; publish()
+        mode = Mode.External; external = ""; embedded = ""; publish()
     }
 
     fun showEmbedded() {
-        if (closed) return
-        embeddedActive = true; externalActive = false; external = ""; embedded = ""; publish()
+        if (closed || mode == Mode.Embedded) return
+        mode = Mode.Embedded; external = ""; embedded = ""; publish()
     }
 
     fun hide() {
         if (closed) return
-        externalActive = false; embeddedActive = false; external = ""; embedded = ""; publish()
+        mode = Mode.Hidden; external = ""; embedded = ""; publish()
     }
 
     fun setExternal(value: String) {
-        if (closed || !externalActive) return
+        if (closed || mode != Mode.External) return
         external = value; publish()
     }
 
     fun deliverEmbedded(cues: List<String>) {
-        if (closed || !embeddedActive) return
+        if (closed || mode == Mode.External || mode == Mode.Hidden) return
+        mode = Mode.Embedded
         embedded = embeddedCaptionText(cues); publish()
     }
 
     fun flushEmbedded() {
-        if (closed || !embeddedActive) return
+        if (closed || mode != Mode.Embedded) return
         embedded = ""; publish()
     }
 
     fun close() {
-        closed = true; externalActive = false; embeddedActive = false; external = ""; embedded = ""; publish()
+        closed = true; mode = Mode.Hidden; external = ""; embedded = ""; publish()
     }
 }
 
@@ -75,7 +82,7 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
     fun attach(item: AVPlayerItem) {
         if (closed) return
         detach()
-        captions.hide()
+        captions.reset()
         val legible = AVPlayerItemLegibleOutput()
         legible.suppressesPlayerRendering = true
         legible.setDelegate(this, dispatch_get_main_queue())

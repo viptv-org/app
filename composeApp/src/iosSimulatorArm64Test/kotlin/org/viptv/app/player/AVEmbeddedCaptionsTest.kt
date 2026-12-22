@@ -22,6 +22,14 @@ class AVEmbeddedCaptionsTest {
     private fun AVEmbeddedCaptions.deliver(output: AVPlayerItemLegibleOutput, vararg cues: String) =
         legibleOutput(output, cues.map(::attributed), emptyList<Any>(), CMTimeMakeWithSeconds(0.0, 600))
 
+    @Test fun aCueDeliveredBeforeTheFirstSelectionShowsAndSelectionKeepsIt() {
+        val captions = AVCaptionLayer()
+        captions.deliverEmbedded(listOf("Early cue"))
+        assertEquals("Early cue", captions.text)
+        captions.showEmbedded()
+        assertEquals("Early cue", captions.text)
+    }
+
     @Test fun aCueIsShownAndAnEmptyDeliveryClearsIt() {
         val captions = AVCaptionLayer()
         captions.showEmbedded()
