@@ -105,6 +105,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         }
     } finally { updateState { next -> next.copy(openingStage = null) } } else null
     val opened = download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
+    val startPosition = positionMillis ?: opened.positionMillis
     // An open outlives the picker that started it: another profile or title meanwhile owns the player.
     if (mutable.value.viewerMovedOn(owner, title)) {
         sourceChoice = SourceChoice.None
@@ -114,7 +115,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         return
     }
     val card = requireNotNull(title)
-    val input = PlaybackInput(opened.id, opened.uri, opened.headers, opened.positionMillis, opened.profileId,
+    val input = PlaybackInput(opened.id, opened.uri, opened.headers, startPosition, opened.profileId,
         opened.revision, timelineOffsetMillis = opened.timelineOffsetMillis, durationMillis = opened.durationMillis, preferences = preferences, live = opened.live,
         diagnostics = playbackDiagnostics, mimeType = opened.mimeType ?: org.viptv.app.player.playbackMimeType(source.presentation?.delivery_format),
         requiredAudioIndex = opened.requiredAudioIndex, localTorrent = opened.localTorrent, title = card.title, startChosen = positionMillis != null,
