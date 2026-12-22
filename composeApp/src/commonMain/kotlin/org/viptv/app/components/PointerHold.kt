@@ -1,8 +1,5 @@
 package org.viptv.app.components
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -14,7 +11,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.coroutineScope
 
 internal const val PointerHoldMillis = 220L
 
@@ -34,24 +31,32 @@ fun Modifier.pointerHoldable(
     val start by rememberUpdatedState(onHoldStart)
     val end by rememberUpdatedState(onHoldEnd)
     return pointerInput(gate, holdMillis) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            gate.held = false
-            val ended = withTimeoutOrNull(holdMillis) { waitForUpOrCancellation(PointerEventPass.Initial); true }
-            if (ended != null) return@awaitEachGesture
-            gate.held = true
-            start()
-            var releasedInside = false
-            try {
-                var inside = true
-                do {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.changes.any { it.isOutOfBounds(size, extendedTouchPadding) }) inside = false
-                } while (event.changes.any { it.pressed })
-                releasedInside = inside
-            } finally {
-                if (!releasedInside) gate.held = false
-                end()
+        val bounds = size
+        val padding = extendedTouchPadding
+        coroutineScope {
+            val stream = PointerHoldStream()
+            launchPointerEvents(this, PointerEventPass.Final, stream)
+            while (true) {
+                val down = stream.awaitDown()
+                gate.held = false
+                val held = stream.awaitHold(down, holdMillis) { it.isConsumed || it.isOutOfBounds(bounds, padding) }
+                if (!held) {
+                    stream.awaitUp()
+                    continue
+                }
+                gate.held = true
+                start()
+                var releasedInside = false
+                try {
+                    var inside = true
+                    stream.awaitUp { event ->
+                        if (event.changes.any { it.isOutOfBounds(bounds, padding) }) inside = false
+                    }
+                    releasedInside = inside
+                } finally {
+                    if (!releasedInside) gate.held = false
+                    end()
+                }
             }
         }
     }.pointerClickable(onClickLabel = onClickLabel, role = Role.Button, shape = shape, hover = hover) {
