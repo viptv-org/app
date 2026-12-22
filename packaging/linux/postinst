@@ -8,6 +8,8 @@ LAUNCHER_AS_SERVICE_SCRIPTS
 
 case "$1" in
     configure)
+        XDG_DATA_DIRS=/usr/share/
+        export XDG_DATA_DIRS
         if [ ! -d /usr/share/applications ]; then
             install -d -m0755 /usr/share/applications
         fi

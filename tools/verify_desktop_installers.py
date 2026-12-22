@@ -205,7 +205,7 @@ def verify_msi(package, install, logs_dir):
     output = run_powershell("& '" + str(query_script).replace("'", "''") + "' -Msi '" + str(package).replace("'", "''") + "'")
     tables = json.loads(output)
     properties = tables["properties"]
-    require(properties.get("ProductName") == "VIPTV", f"ProductName is {properties.get('ProductName')}")
+    require(properties.get("ProductName") == "VIPTV", f"ProductName is {properties.get('ProductName')}: {tables}")
     require(any(row.get("UpgradeCode", "").lower() == UPGRADE_UUID for row in tables["upgrades"]),
             f"The Upgrade table does not use {UPGRADE_UUID}: {tables['upgrades']}")
     shortcut_names = [row.get("Name") for row in tables["shortcuts"]]
@@ -216,7 +216,6 @@ def verify_msi(package, install, logs_dir):
     require(len(aumids) == 2, f"Expected both shortcuts to carry {APP_ID}: {tables['shortcutProperties']}")
     require(properties.get("ALLUSERS") != "1", "The MSI is a per-machine install")
     report = {"package": str(package), "kind": "msi", "tables": tables}
-    (logs_dir / "msi-tables.json").write_text(json.dumps(tables, indent=2) + "\n")
     if install:
         install_log = logs_dir / "msiexec-install.log"
         uninstall_log = logs_dir / "msiexec-uninstall.log"
