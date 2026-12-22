@@ -9,6 +9,10 @@ object BuildVersion {
 
     val displayName: String get() = display(null)
 
+    val displayLine: String get() = displayLine(null)
+
+    fun displayLine(version: String?): String = display(version).let { if (it == DEVELOPMENT_BUILD) it else "Version $it" }
+
     fun display(version: String?): String =
         (version ?: name).trim().takeIf { it.isNotEmpty() && it != UNKNOWN_BUILD_VERSION } ?: DEVELOPMENT_BUILD
 
