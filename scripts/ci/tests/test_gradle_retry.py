@@ -144,6 +144,13 @@ class WorkflowCoverageTest(unittest.TestCase):
             with self.subTest(line=line.strip()):
                 self.assertIn('scripts/ci/gradle-retry.sh ./gradlew', line)
 
+    def test_the_baseline_profile_run_goes_through_the_retry_wrapper(self):
+        lines = self.gradle_lines(ROOT / 'tools/baseline_profile_ci.sh')
+        self.assertTrue(lines)
+        for line in lines:
+            with self.subTest(line=line.strip()):
+                self.assertIn('scripts/ci/gradle-retry.sh ./gradlew', line)
+
     def test_the_desktop_shard_runner_goes_through_the_retry_wrapper(self):
         retry = (ROOT / 'scripts/ci/desktop-test-retry.sh').read_text()
         self.assertIn('gradle-retry.sh" ./gradlew', retry)

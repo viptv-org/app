@@ -23,7 +23,8 @@ def main():
     parser.add_argument("--managed", action="store_true", help="Model unique gateway leases and absolute seek rebasing")
     parser.add_argument("--direct", action="store_true", help="Negotiate direct HLS; seeks stay in the actual renderer")
     parser.add_argument("--rolling", action="store_true", help="Advance the real playlist origin continuously for endurance QA")
-    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--root", type=Path)
+    parser.add_argument("--http", action="store_true")
     parser.add_argument("--media", type=Path, required=True)
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--bootstrap-delay-ms", type=int, default=0)
@@ -33,6 +34,7 @@ def main():
     parser.add_argument("--artwork", type=Path)
     args = parser.parse_args()
     assert not (args.direct and args.managed)
+    assert args.http or args.root
     maximum = len(list(args.media.glob("segment-*.ts")))
     assert maximum >= 16
     counts = Counter()
@@ -222,12 +224,15 @@ def main():
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    scheme = "http" if args.http else "https"
     if args.artwork:
-        card["poster"] = card["landscape"] = f"https://127.0.0.1:{server.server_port}/assets/fixture.jpg"
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(args.root / "fixture.crt", args.root / "fixture.key")
-    server.socket = context.wrap_socket(server.socket, server_side=True)
-    print(json.dumps({"origin": f"https://127.0.0.1:{server.server_port}", "port": server.server_port}), flush=True)
+        card["poster"] = card["landscape"] = f"{scheme}://127.0.0.1:{server.server_port}/assets/fixture.jpg"
+    if not args.http:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(args.root / "fixture.crt", args.root / "fixture.key")
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+    print(json.dumps({"origin": f"{scheme}://127.0.0.1:{server.server_port}", "port": server.server_port,
+                      "emulator_media_uri": f"http://10.0.2.2:{server.server_port}/media/index.m3u8" if args.http else None}), flush=True)
     server.serve_forever()
 
 
