@@ -50,7 +50,7 @@ EXPECT_AO=pulse $PROBE audio /runtime h264-aac.mp4
 PIPEWIRE = """
 rm -f /usr/lib/x86_64-linux-gnu/alsa-lib/libasound_module_*
 export XDG_RUNTIME_DIR=/run/user/0
-mkdir -p -m 700 $XDG_RUNTIME_DIR /etc/pipewire/pipewire.conf.d
+mkdir -p -m 700 $XDG_RUNTIME_DIR /etc/pipewire/pipewire.conf.d /run/systemd/seats /run/systemd/sessions /run/systemd/users /run/systemd/machines
 cat > /etc/pipewire/pipewire.conf.d/null-sink.conf <<'CONF'
 context.objects = [ { factory = adapter args = {
   factory.name = support.null-audio-sink node.name = null-sink media.class = Audio/Sink
