@@ -194,13 +194,30 @@ internal class DownloadEngine(
     }
 
     override fun updateSettings(settings: DownloadSettings) {
-        mutate { it.copy(settings = settings.record()) }
+        mutate { it.copy(settings = settings.record(), pendingNext = if (settings.keepNextEpisodes <= 0) emptyList() else it.pendingNext) }
         requeueWaiting()
         sweep()
         wake.trySend(Unit)
         fetchPendingSubtitles()
         checkPending()
     }
+
+    fun pendingNext(): List<PendingNext> = synchronized(lock) { book.pendingNext }
+
+    fun rememberPendingNext(entry: PendingNext) = mutate { current ->
+        current.copy(pendingNext = current.pendingNext.filterNot { it.profileId == entry.profileId && sameSeries(it.series, entry.series) } + entry)
+    }
+
+    fun forgetPendingNext(profileId: String, series: Card) = mutate { current ->
+        current.copy(pendingNext = current.pendingNext.filterNot { it.profileId == profileId && sameSeries(it.series, series) })
+    }
+
+    fun forgetAllPendingNext() = mutate { current ->
+        if (current.pendingNext.isEmpty()) current else current.copy(pendingNext = emptyList())
+    }
+
+    private fun sameSeries(first: Card, second: Card): Boolean =
+        org.viptv.app.connection.sameLookupIdentity(first.parent_identity ?: first.identity, second.parent_identity ?: second.identity)
 
     fun replaceSource(id: String, source: SourceCandidate): Boolean {
         val current = record(id) ?: return false

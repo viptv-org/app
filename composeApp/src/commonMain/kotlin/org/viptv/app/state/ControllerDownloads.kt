@@ -376,12 +376,63 @@ private fun ApplicationController.noteWatched(input: PlaybackInput, profile: Str
         if (mutable.value.selectedProfile != profile) return@launch
         val index = episodes.indexOfFirst { cardLookupKey(it) == cardLookupKey(card) }
         if (index < 0) return@launch
-        val aired = airedEpisodes(episodes, clockMillis()).mapTo(mutableSetOf(), ::cardLookupKey)
-        val next = episodes.drop(index + 1)
-            .filter { (it.identity.episode?.season ?: 1L) != 0L && cardLookupKey(it) in aired }
-            .take(keep)
-        engine.enqueue(next.map { DownloadRequest(profile, it, series.title, smart = true) })
+        val currentKeep = engine.settings.value.keepNextEpisodes
+        if (currentKeep <= 0) { engine.forgetPendingNext(profile, series); return@launch }
+        val now = clockMillis()
+        val next = smartNextEpisodes(episodes, index, currentKeep, profile, now)
+        if (next.isNotEmpty()) engine.enqueue(next.map { DownloadRequest(profile, it, series.title, smart = true) })
+        val pending = pendingNextAfter(episodes, index, card, profile, series, series.title, now)
+        if (pending != null) engine.rememberPendingNext(pending) else engine.forgetPendingNext(profile, series)
     }
+}
+
+internal suspend fun ApplicationController.queueDueNextEpisodes(owner: QuietOwner) {
+    val engine = downloadEngine ?: return
+    val keep = engine.settings.value.keepNextEpisodes
+    if (keep <= 0) { engine.forgetAllPendingNext(); return }
+    val now = clockMillis()
+    val due = engine.pendingNext().filter { it.profileId == owner.profile && it.airAtMillis <= now }.sortedBy { it.airAtMillis }
+    for (entry in due) {
+        if (!current(owner) || mutable.value.selectedProfile != entry.profileId) return
+        if (!downloadsOnline()) return
+        val episodes = try { seriesEpisodes(entry.series) }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { continue }
+        if (!current(owner) || mutable.value.selectedProfile != entry.profileId) return
+        refreshDueNext(entry, episodes, keep)
+    }
+}
+
+private fun ApplicationController.refreshDueNext(entry: PendingNext, episodes: List<Card>, keep: Int) {
+    val engine = downloadEngine ?: return
+    val anchorIndex = episodes.indexOfFirst { cardLookupKey(it) == cardLookupKey(entry.anchor) }
+        .takeIf { it >= 0 } ?: episodes.indexOfFirst { sameEpisodeCoordinates(it, entry.anchor) }
+    if (anchorIndex < 0) { engine.forgetPendingNext(entry.profileId, entry.series); return }
+    val now = clockMillis()
+    val next = smartNextEpisodes(episodes, anchorIndex, keep, entry.profileId, now)
+    if (next.isNotEmpty()) engine.enqueue(next.map { DownloadRequest(entry.profileId, it, entry.seriesTitle, smart = true) })
+    val pending = pendingNextAfter(episodes, anchorIndex, entry.anchor, entry.profileId, entry.series, entry.seriesTitle, now)
+    if (pending != null) engine.rememberPendingNext(pending) else engine.forgetPendingNext(entry.profileId, entry.series)
+}
+
+private fun regularEpisode(card: Card): Boolean = (card.identity.episode?.season ?: 1L) != 0L
+
+private fun ApplicationController.smartNextEpisodes(episodes: List<Card>, anchorIndex: Int, keep: Int, profile: String, now: Long): List<Card> {
+    val aired = airedEpisodes(episodes, now).mapTo(mutableSetOf(), ::cardLookupKey)
+    val downloaded = downloadEngine?.records().orEmpty().filter { it.profileId == profile }.mapTo(mutableSetOf()) { cardLookupKey(it.card) }
+    return episodes.drop(anchorIndex + 1)
+        .filter { regularEpisode(it) && cardLookupKey(it) in aired && !it.isFinished() && cardLookupKey(it) !in downloaded }
+        .take(keep)
+}
+
+private fun pendingNextAfter(episodes: List<Card>, anchorIndex: Int, anchor: Card, profile: String, series: Card,
+    seriesTitle: String?, now: Long): PendingNext? {
+    val aired = airedEpisodes(episodes, now).mapTo(mutableSetOf(), ::cardLookupKey)
+    val settled = episodes.indices.lastOrNull { it > anchorIndex && regularEpisode(episodes[it]) && cardLookupKey(episodes[it]) in aired } ?: anchorIndex
+    val settledAnchor = episodes.getOrNull(settled)?.takeIf { settled > anchorIndex } ?: anchor
+    val upcoming = episodes.drop(settled + 1).firstOrNull { regularEpisode(it) && it.airAtMillis()?.let { at -> at > now } == true }
+    val airAt = upcoming?.airAtMillis() ?: return null
+    return PendingNext(profile, series, seriesTitle, settledAnchor, airAt)
 }
 
 internal suspend fun ApplicationController.syncOfflineProgress() {

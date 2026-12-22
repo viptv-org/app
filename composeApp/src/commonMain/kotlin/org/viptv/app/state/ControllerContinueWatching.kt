@@ -167,6 +167,7 @@ fun ApplicationController.removeFromContinueWatching(card: Card) {
         removed.withRemovalNotice(REMOVED_FROM_CONTINUE, ++noticeSerial, continueWatching = offer)
     }
     val undo = mutable.value.continueUndo?.takeIf { it.profile == profile && cardLookupKey(it.card) == cardLookupKey(card) } ?: return
+    downloadEngine?.forgetPendingNext(profile, card)
     continueVisibilityJob = scope.launch {
         try {
             undo.identity = remote.hideFromContinueWatching(profile, card)

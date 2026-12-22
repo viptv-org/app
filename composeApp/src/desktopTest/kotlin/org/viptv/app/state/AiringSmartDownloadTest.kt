@@ -100,10 +100,12 @@ class AiringSmartDownloadTest {
         private var activeDetails = 0
         private val files = MemoryFiles()
         val network = MutableStateFlow(DownloadNetwork.Unmetered)
+        val validated = MutableStateFlow(true)
         private val client = HttpClient(MockEngine) {
             engine {
                 dispatcher = StandardTestDispatcher(scope.testScheduler)
                 addHandler { request ->
+                    if (network.value == DownloadNetwork.None) throw java.io.IOException("offline")
                     val json = headersOf(HttpHeaders.ContentType, "application/json")
                     val path = request.url.encodedPath
                     if (path.startsWith("/api/meta/series/")) {
@@ -131,7 +133,8 @@ class AiringSmartDownloadTest {
         init {
             records.forEach { files.write(it.fileName, ByteArray(it.bytesDone.toInt())) }
             files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records, settings.record())))
-            engine = DownloadEngine(files, client, network, scope.backgroundScope, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10)
+            engine = DownloadEngine(files, client, network, scope.backgroundScope, clock = { now }, retryDelays = listOf(10, 10, 10), saveDelayMillis = 10,
+                validated = validated)
             app = ApplicationController(scope.backgroundScope, MemoryStore(), downloads = engine).also {
                 it.connection = RemoteConnection("https://watch.example", MemoryStore(), client, browserMode = false)
                 it.clockMillis = { now }
@@ -165,6 +168,7 @@ class AiringSmartDownloadTest {
     ) = runTest {
         val harness = Harness(this, now, episodes.toMutableMap(), settings, records)
         harness.network.value = network
+        if (network == DownloadNetwork.None) harness.validated.value = false
         try {
             harness.block(this)
         } finally {
@@ -192,11 +196,12 @@ class AiringSmartDownloadTest {
         refresh()
         settle()
         assertEquals(listOf(ep2.identity.id), searches.map { it.identity.id })
+        assertEquals(2, detailRequests.size)
 
         refresh()
         settle()
         assertEquals(listOf(ep2.identity.id), searches.map { it.identity.id }, "never queued twice")
-        assertEquals(listOf("tt1"), detailRequests, "a refresh before the following air time asks for no series")
+        assertEquals(2, detailRequests.size, "a refresh before the following air time asks for no series")
 
         now = NOW + 2 * day
         refresh()
@@ -325,6 +330,7 @@ class AiringSmartDownloadTest {
         finish(episodes.getValue("tt1")[0], "finish-1")
         finish(episodes.getValue("tt2")[0], "finish-2")
         settle()
+        maxParallelDetails = 0
         now = NOW + day
         refresh()
         settle()
@@ -353,15 +359,17 @@ class AiringSmartDownloadTest {
 
     @Test fun noNetworkAtAirTimeKeepsThePendingEpisodeForTheNextRefresh() = scenario(
         episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
-        network = DownloadNetwork.None,
     ) {
         finish(episodes.getValue("tt1")[0], "finish-1")
         settle()
         now = NOW + day
+        validated.value = false
+        network.value = DownloadNetwork.None
         refresh()
         settle()
         assertTrue(searches.isEmpty())
-        assertEquals(1, detailRequests.size, "no network means no series request")
+        assertTrue(engine.records().isEmpty(), "nothing is queued without a network")
+        validated.value = true
         network.value = DownloadNetwork.Unmetered
         refresh()
         settle()

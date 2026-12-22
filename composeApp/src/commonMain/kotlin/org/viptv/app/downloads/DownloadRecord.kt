@@ -103,11 +103,21 @@ internal data class OfflineProgress(val profileId: String, val card: Card, val p
     val ended: Boolean, val atMillis: Long)
 
 @Serializable
+internal data class PendingNext(
+    val profileId: String,
+    val series: Card,
+    val seriesTitle: String?,
+    val anchor: Card,
+    val airAtMillis: Long,
+)
+
+@Serializable
 internal data class DownloadBook(
     val records: List<DownloadRecord> = emptyList(),
     val settings: DownloadSettingsRecord = DownloadSettingsRecord(),
     val progress: List<OfflineProgress> = emptyList(),
     val evicted: Int = 0,
+    val pendingNext: List<PendingNext> = emptyList(),
 )
 
 @Serializable
