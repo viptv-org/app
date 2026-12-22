@@ -62,6 +62,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.CardMetadata
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.MediaIdentity
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -169,7 +170,7 @@ class TitleLogoReadabilityTest {
     }
 
     private fun Surface.settled(logo: String?): IntArray = scene(logo).let { scene ->
-        try { repeat(5) { scene.render(it * FRAME_NANOS).close() }; scene.pixels(5) } finally { scene.close() }
+        try { for (frame in listOf(0, 1, 2, 3, 4, 60, 61, 120)) scene.render(frame * FRAME_NANOS).close(); scene.pixels(121) } finally { scene.close() }
     }
 
     private fun assertSamePixels(expected: IntArray, actual: IntArray, what: String) =
@@ -191,20 +192,30 @@ class TitleLogoReadabilityTest {
         }
     }
 
-    @Test @TestTimeout(180) fun darkLogosOfOneColourTakeTheTextColourOnEveryScreen() = withLoader {
-        for (surface in surfaces) {
+    @Test @TestTimeout(180) fun darkLogosOfOneColourTakeTheTextColourOnEveryScreen() {
+        for (surface in surfaces) withLoader {
             val expected = surface.settled(url("textcolour"))
-            for (name in listOf("black", "darkgrey")) assertSamePixels(expected, surface.settled(url(name)), "$name on ${surface.file}")
+            assertTrue(!expected.contentEquals(surface.settled(url("missing"))), "${surface.file} draws the logo")
+            for (name in listOf("black", "darkgrey")) for (visit in listOf("first load", "cache")) {
+                assertSamePixels(expected, surface.settled(url(name)), "$name from $visit on ${surface.file}")
+            }
         }
     }
 
-    @Test @TestTimeout(180) fun aLogoThatLosesTheNameLooksLikeADeadLinkOnEveryScreen() = withLoader {
-        for (surface in surfaces) {
-            val dead = surface.settled(url("missing"))
-            assertTrue(dead.count { brightness(it) > 200 } > 100, "${surface.file} shows the text title for a dead link")
-            assertSamePixels(dead, surface.settled(url("navyred")), "dark blue and red on ${surface.file}")
-            assertSamePixels(dead, surface.settled(url("navyred")), "dark blue and red from the cache on ${surface.file}")
+    @Test @TestTimeout(180) fun aLogoThatLosesTheNameGivesWayToTheTextOnEveryScreen() {
+        for (surface in surfaces) withLoader {
+            val text = surface.settled(url("missing")).count { brightness(it) > 200 }
+            assertTrue(text > 100, "${surface.file} shows the text title for a dead link")
+            val first = surface.settled(url("navyred"))
+            assertEquals(0, first.count { (it shr 16 and 0xFF) > 200 && (it shr 8 and 0xFF) < 60 }, "${surface.file} hides the artwork")
+            assertTrue(abs(first.count { brightness(it) > 200 } - text) <= 200, "${surface.file} shows the text title")
+            assertSamePixels(first, surface.settled(url("navyred")), "dark blue and red from the cache on ${surface.file}")
         }
+    }
+
+    @Test fun theLoadingScreenKeepsItsStatusUnderATitleThatIsText() = withLoader {
+        val screen = surfaces.single { it.file == "StartupProgressScreen" }
+        repeat(2) { assertSamePixels(screen.settled(null), screen.settled(url("navyred")), "a lost name on the loading screen") }
     }
 
     @Test fun theDarkArtworkIsNeverShownWhileItLoads() {

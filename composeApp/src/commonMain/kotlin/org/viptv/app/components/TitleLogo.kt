@@ -60,7 +60,7 @@ internal fun TitleLogo(
         if (normalizedLogo != null) {
             val sized = if (logoKeepsItsShape && logoRatio != null) logoModifier.aspectRatio(logoRatio) else logoModifier
             val drawn = if (logoAlpha >= 1f) sized else sized.graphicsLayer { alpha = logoAlpha }
-            Image(activePainter ?: asyncPainter, title, drawn, contentScale = contentScale, alignment = logoAlignment)
+            Image(loadedPainter ?: asyncPainter, title, drawn, contentScale = contentScale, alignment = logoAlignment)
         }
     }
 }
