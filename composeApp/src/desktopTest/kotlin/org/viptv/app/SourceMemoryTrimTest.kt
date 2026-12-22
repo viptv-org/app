@@ -3,6 +3,8 @@ package org.viptv.app
 import org.viptv.app.player.TimingOffsets
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
+import java.util.UUID
+import java.util.prefs.Preferences
 import kotlin.test.*
 
 class SourceMemoryTrimTest {
@@ -42,7 +44,7 @@ class SourceMemoryTrimTest {
         val restarted = SourceMemoryBook(StrictStore(8192, store.raw))
         assertNotNull(restarted.entry("default", show(200)))
         assertEquals(TimingOffsets(200_000, 400_000), restarted.offsets("default", offsetSource(200)))
-        assertEquals(listOf("channel-200"), restarted.recentChannels("default"))
+        assertEquals("channel-200", restarted.recentChannels("default").first())
         assertNull(restarted.entry("default", show(1)), "the oldest entry is dropped first")
     }
 
@@ -57,5 +59,21 @@ class SourceMemoryTrimTest {
         val restarted = SourceMemoryBook(StrictStore(8192, store.raw))
         assertNotNull(restarted.entry("default", show(60)))
         assertTrue(store.raw!!.length <= 8192)
+    }
+
+    @Test fun theDesktopStoreAcceptsAndReadsBackTheTrimmedRecord() {
+        val node = Preferences.userRoot().node("org/viptv/app/test/source-memory-${UUID.randomUUID()}")
+        try {
+            val store = DesktopSourceMemoryStore(node, "memory-v1")
+            val book = SourceMemoryBook(store)
+            for (n in 1..200) book.remember("default", show(n), source(n))
+            val saved = store.read()
+            assertNotNull(saved)
+            assertTrue(saved.length <= Preferences.MAX_VALUE_LENGTH)
+            assertEquals(Preferences.MAX_VALUE_LENGTH, sourceMemoryMaxLength())
+            val restarted = SourceMemoryBook(DesktopSourceMemoryStore(node, "memory-v1"))
+            assertNotNull(restarted.entry("default", show(200)))
+            assertNull(restarted.entry("default", show(1)))
+        } finally { runCatching { node.removeNode() } }
     }
 }

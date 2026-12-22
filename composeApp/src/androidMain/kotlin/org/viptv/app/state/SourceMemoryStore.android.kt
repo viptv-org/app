@@ -22,3 +22,5 @@ internal actual fun platformSourceMemoryStore(record: MemoryRecord): SourceMemor
     MemoryRecord.Sources -> "memory-v1"
     MemoryRecord.Series -> "series-v1"
 }) ?: EmptySourceMemoryStore
+
+internal actual fun sourceMemoryMaxLength(): Int = 16_000

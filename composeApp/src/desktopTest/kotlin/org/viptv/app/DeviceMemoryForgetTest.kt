@@ -16,6 +16,7 @@ import org.viptv.app.player.TimingOffsets
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import uniffi.viptv_core.SecretStore
+import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
@@ -241,6 +242,108 @@ class DeviceMemoryForgetTest {
             assertTrue(series.remembers("other"))
             assertFalse(series.remembers("default"), "still on the device after removing the profile")
         } finally { controller.job?.cancelAndJoin(); controller.libraryHydration?.cancelAndJoin(); local.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun leaveLocalClearsEverything() = runBlocking<Unit> {
+        val sessionStore = object : RemoteSessionStore {
+            var removed = 0
+            var memoryCleared = 0
+            override suspend fun savedConnection(): SavedConnection = SavedConnection.Local
+            override suspend fun read(): SavedRemoteSession? = null
+            override suspend fun save(session: SavedRemoteSession) = Unit
+            override suspend fun clear() { removed++ }
+            override suspend fun clearDeviceMemory() { memoryCleared++ }
+        }
+        val store = filled("default", "other")
+        val series = savedSeriesMemory("default", "other")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val controller = ApplicationController(scope, sessionStore)
+        controller.sourceMemory = SourceMemoryBook(store)
+        controller.seriesMemory = SeriesMemoryBook(series)
+        try {
+            controller.mutable.value = ApplicationState(localMode = true)
+            controller.leaveLocal(); controller.job!!.join()
+            assertEquals(emptyList(), left(store, "default"))
+            assertEquals(emptyList(), left(store, "other"))
+            assertFalse(series.remembers("default") || series.remembers("other"))
+            assertEquals(1, sessionStore.removed)
+            assertEquals(1, sessionStore.memoryCleared)
+        } finally { controller.disconnect(); scope.cancel() }
+    }
+
+    @Test fun everyPerProfileMemoryIsRegisteredAndCleared() = runBlocking<Unit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sessionStore = object : RemoteSessionStore {
+            val forgotten = mutableListOf<String>()
+            var allCleared = 0
+            override suspend fun read(): SavedRemoteSession? = null
+            override suspend fun save(session: SavedRemoteSession) = Unit
+            override suspend fun clear() = Unit
+            override suspend fun forgetProfileMemory(profile: String) { forgotten += profile }
+            override suspend fun clearDeviceMemory() { allCleared++ }
+        }
+        val controller = ApplicationController(scope, sessionStore)
+        try {
+            val fields = ApplicationController::class.java.declaredFields
+                .onEach { it.isAccessible = true }
+                .filter { ProfileMemory::class.java.isAssignableFrom(it.type) }
+            val registered = controller.profileMemories()
+            val missing = fields.filter { field -> registered.none { it === field.get(controller) } }.map { it.name }
+            assertEquals(emptyList(), missing, "add every per-profile memory field to profileMemories() so forgetProfileMemory and forgetAllDeviceMemory clear it")
+
+            val store = filled("1", "2")
+            controller.sourceMemory = SourceMemoryBook(store)
+            val series = savedSeriesMemory("1", "2")
+            controller.seriesMemory = SeriesMemoryBook(series)
+            controller.forgetProfileMemory("1")
+            assertEquals(emptyList(), left(store, "1"))
+            assertEquals(7, left(store, "2").size)
+            assertFalse(series.remembers("1"))
+            assertTrue(series.remembers("2"))
+            assertEquals(listOf("1"), sessionStore.forgotten)
+            controller.forgetAllDeviceMemory()
+            assertEquals(emptyList(), left(store, "2"))
+            assertFalse(series.remembers("2"))
+            assertEquals(1, sessionStore.allCleared)
+        } finally { controller.disconnect(); scope.cancel() }
+    }
+
+    @Test fun everyPerProfileMemoryBookImplementsProfileMemory() {
+        val state = File("src/commonMain/kotlin/org/viptv/app/state")
+        assertTrue(state.isDirectory, "run from the composeApp module: ${File(".").absolutePath}")
+        val declared = Regex("""class\s+(\w*MemoryBook)\b""")
+        val implement = Regex("""class\s+\w*MemoryBook\b[^\n]*:\s*[^\n{]*\bProfileMemory\b""")
+        val offenders = state.listFiles().orEmpty().filter { it.isFile && it.extension == "kt" && declared.containsMatchIn(it.readText()) && !implement.containsMatchIn(it.readText()) }
+            .map { it.name }
+        assertEquals(emptyList(), offenders, "make every per-profile memory store implement ProfileMemory and clear it from ApplicationController")
+    }
+
+    @Test fun theSessionStoreClearsOnlyTheProfilesMemoryItOwns() = runBlocking<Unit> {
+        val directory = Files.createTempDirectory("viptv-session-memory-")
+        val preferences = DesktopSessionPreferencesStore(directory)
+        val vault = object : SecretStore {
+            val values = ConcurrentHashMap<String, String>()
+            override fun get(key: String) = values[key]
+            override fun put(key: String, value: String) { values[key] = value }
+            override fun remove(key: String) { values.remove(key) }
+        }
+        val store = NativeRemoteSessionStore(remembersNavigation = true, preferencesFactory = { preferences }) { vault }
+        try {
+            store.saveNavigation("a", SavedNavigation("Discover"))
+            store.saveNavigation("b", SavedNavigation("Home"))
+            store.saveRecentSearches("a", listOf("dune"))
+            store.saveRecentSearches("b", listOf("andor"))
+            store.saveLastProfile(Profile("a", "A", null))
+            store.forgetProfileMemory("a")
+            assertNull(store.navigation("a"))
+            assertEquals("Home", store.navigation("b")?.screen)
+            assertEquals(emptyList(), store.recentSearches("a"))
+            assertEquals(listOf("andor"), store.recentSearches("b"))
+            assertNull(store.lastProfile())
+            store.clearDeviceMemory()
+            assertNull(store.navigation("b"))
+            assertEquals(emptyList(), store.recentSearches("b"))
+        } finally { store.clear(); directory.toFile().deleteRecursively() }
     }
 
     @Test fun anExpiredSessionOrLostConnectionKeepsTheMemory() = runBlocking<Unit> {

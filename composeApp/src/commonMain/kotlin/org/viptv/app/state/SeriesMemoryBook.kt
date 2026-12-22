@@ -3,7 +3,7 @@ package org.viptv.app.state
 import org.viptv.app.connection.SeriesMemory
 import org.viptv.engine.wire.Card
 
-internal class SeriesMemoryBook(private val store: SourceMemoryStore = EmptySourceMemoryStore) {
+internal class SeriesMemoryBook(private val store: SourceMemoryStore = EmptySourceMemoryStore) : ProfileMemory {
     private var series: Map<String, SeriesMemory> = runCatching { store.read() }.getOrNull()
         ?.let { runCatching { memoryJson.decodeFromString<Map<String, SeriesMemory>>(it) }.getOrNull() }.orEmpty()
 
@@ -17,9 +17,9 @@ internal class SeriesMemoryBook(private val store: SourceMemoryStore = EmptySour
 
     fun forget(profile: String, card: Card) = keep { it != sourceMemoryKey(profile, card) }
 
-    fun forgetProfile(profile: String) = keep { !it.startsWith(profileMemoryPrefix(profile)) }
+    override fun forgetProfile(profile: String) = keep { !it.startsWith(profileMemoryPrefix(profile)) }
 
-    fun clear() = keep { false }
+    override fun clear() = keep { false }
 
     private fun keep(wanted: (String) -> Boolean) {
         val kept = series.filterKeys(wanted)
@@ -27,12 +27,8 @@ internal class SeriesMemoryBook(private val store: SourceMemoryStore = EmptySour
     }
 
     private fun replace(next: Map<String, SeriesMemory>) {
-        series = next.entries.drop((next.size - MAX_SERIES).coerceAtLeast(0)).associate { it.toPair() }
-        var encoded = memoryJson.encodeToString(series)
-        while (encoded.length > MAX_LENGTH) {
-            series = series - series.keys.first()
-            encoded = memoryJson.encodeToString(series)
-        }
+        val (trimmed, encoded) = trimToLength(next.keepNewest(MAX_SERIES), MAX_LENGTH, { memoryJson.encodeToString(it) }, { it.withoutOldest() })
+        series = trimmed
         runCatching { store.write(encoded) }
     }
 

@@ -13,3 +13,5 @@ internal actual fun platformSourceMemoryStore(record: MemoryRecord): SourceMemor
     MemoryRecord.Sources -> "viptv.source.memory.v1"
     MemoryRecord.Series -> "viptv.series.memory.v1"
 })
+
+internal actual fun sourceMemoryMaxLength(): Int = 16_000

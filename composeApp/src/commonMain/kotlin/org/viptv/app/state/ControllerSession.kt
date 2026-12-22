@@ -408,6 +408,7 @@ fun ApplicationController.leaveLocal() {
         withNativeSessionStoreLock(sessionStore) {
             if (sessionStore.savedConnection() == SavedConnection.Local) sessionStore.clear()
         }
+        forgetAllDeviceMemory()
         disconnect()
     }
 }
@@ -468,7 +469,7 @@ fun ApplicationController.signOut() = run {
         resetLiveRequests()
         connection = null
         device?.close(); local = null
-        seriesMemory.clear()
+        forgetAllDeviceMemory()
         mutable.value = ApplicationState()
     }
 }

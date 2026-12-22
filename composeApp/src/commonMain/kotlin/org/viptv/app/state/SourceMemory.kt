@@ -51,6 +51,8 @@ internal enum class MemoryRecord { Sources, Series }
 
 internal expect fun platformSourceMemoryStore(record: MemoryRecord): SourceMemoryStore
 
+internal expect fun sourceMemoryMaxLength(): Int
+
 internal val memoryJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 internal fun decodeSourceMemory(raw: String?): SourceMemoryRecord = raw
@@ -102,7 +104,7 @@ object SourceMemory {
 
 internal enum class SourceChoice { None, Manual }
 
-internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySourceMemoryStore) {
+internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySourceMemoryStore) : ProfileMemory {
     private var record by mutableStateOf(decodeSourceMemory(runCatching { store.read() }.getOrNull()))
 
     var revision: Long = 0
@@ -125,18 +127,8 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
 
     private fun persist() {
         revision++
-        var encoded = encodeSourceMemory(record)
-        while (encoded.length > MAX_RECORD_LENGTH) {
-            record = when {
-                record.entries.isNotEmpty() -> record.copy(entries = record.entries - record.entries.keys.first())
-                record.offsets.isNotEmpty() -> record.copy(offsets = record.offsets - record.offsets.keys.first())
-                record.lastManual.isNotEmpty() -> record.copy(lastManual = record.lastManual - record.lastManual.keys.first())
-                record.crossTitle.isNotEmpty() -> record.copy(crossTitle = record.crossTitle - record.crossTitle.keys.first())
-                record.recentChannels.isNotEmpty() -> record.copy(recentChannels = record.recentChannels - record.recentChannels.keys.first())
-                else -> break
-            }
-            encoded = encodeSourceMemory(record)
-        }
+        val (trimmed, encoded) = trimToLength(record, sourceMemoryMaxLength(), ::encodeSourceMemory, SourceMemoryRecord::withoutOldest)
+        record = trimmed
         runCatching { store.write(encoded) }
     }
 
@@ -150,9 +142,7 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
         val remembered = RememberedSource(source.provider_id,
             source.audio_languages.map(String::trim).filter { it.isNotEmpty() && languageCode(it) != null }.distinct().take(MAX_LANGUAGES),
             source.presentation?.provider_name?.takeIf { it.durableSourceText() }, source.presentation?.source_id?.takeIf { it.durableSourceText() })
-        val merged = record.entries - key - legacyKey + (key to remembered)
-        val entries = if (merged.size <= MAX_ENTRIES) merged
-            else merged.entries.drop(merged.size - MAX_ENTRIES).associate { it.key to it.value }
+        val entries = (record.entries - key - legacyKey + (key to remembered)).keepNewest(MAX_ENTRIES)
         record = record.copy(
             entries = entries,
             lastManual = if (manual) record.lastManual + (profile to remembered) else record.lastManual,
@@ -184,10 +174,7 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
         val provider = providerId.trim().takeIf { it.isNotEmpty() && it.length <= MAX_AFFINITY_LENGTH && it.none(Char::isISOControl) }
             ?: return
         if (record.affinity[profile] == provider) return
-        val merged = record.affinity - profile + (profile to provider)
-        val affinity = if (merged.size <= MAX_PROFILES) merged
-            else merged.entries.drop(merged.size - MAX_PROFILES).associate { it.key to it.value }
-        record = record.copy(affinity = affinity)
+        record = record.copy(affinity = (record.affinity - profile + (profile to provider)).keepNewest(MAX_PROFILES))
         persist()
     }
 
@@ -199,8 +186,29 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
         val remembered = RememberedOffsets(clampOffset(value.audioUs), clampOffset(value.subtitleUs))
         if (record.offsets[key] == remembered.takeUnless { it == RememberedOffsets() }) return
         val merged = record.offsets - key + if (remembered == RememberedOffsets()) emptyMap() else mapOf(key to remembered)
-        record = record.copy(offsets = if (merged.size <= MAX_OFFSETS) merged
-            else merged.entries.drop(merged.size - MAX_OFFSETS).associate { it.key to it.value })
+        record = record.copy(offsets = merged.keepNewest(MAX_OFFSETS))
+        persist()
+    }
+
+    override fun forgetProfile(profile: String) {
+        val prefix = profileMemoryPrefix(profile)
+        val next = record.copy(
+            entries = record.entries.filterKeys { !it.startsWith(prefix) },
+            across = record.across - profile,
+            crossTitle = record.crossTitle - profile,
+            lastManual = record.lastManual - profile,
+            affinity = record.affinity - profile,
+            offsets = record.offsets.filterKeys { !it.startsWith(prefix) },
+            recentChannels = record.recentChannels - profile,
+        )
+        if (next == record) return
+        record = next
+        persist()
+    }
+
+    override fun clear() {
+        if (record == SourceMemoryRecord()) return
+        record = SourceMemoryRecord()
         persist()
     }
 
@@ -213,13 +221,23 @@ internal class SourceMemoryBook(private val store: SourceMemoryStore = EmptySour
     }
 
     companion object {
-        const val MAX_RECORD_LENGTH = 16_000
         const val MAX_OFFSETS = 48
         const val MAX_ENTRIES = 200
         const val MAX_LANGUAGES = 8
         const val MAX_PROFILES = 16
         const val MAX_AFFINITY_LENGTH = 128
     }
+}
+
+private fun SourceMemoryRecord.withoutOldest(): SourceMemoryRecord? = when {
+    entries.isNotEmpty() -> copy(entries = entries.withoutOldest()!!)
+    offsets.isNotEmpty() -> copy(offsets = offsets.withoutOldest()!!)
+    lastManual.isNotEmpty() -> copy(lastManual = lastManual.withoutOldest()!!)
+    crossTitle.isNotEmpty() -> copy(crossTitle = crossTitle.withoutOldest()!!)
+    recentChannels.isNotEmpty() -> copy(recentChannels = recentChannels.withoutOldest()!!)
+    affinity.isNotEmpty() -> copy(affinity = affinity.withoutOldest()!!)
+    across.isNotEmpty() -> copy(across = across.drop(1).toSet())
+    else -> null
 }
 
 internal fun SourceCandidate.matchesPreferred(memory: RememberedSource): Boolean =

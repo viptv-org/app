@@ -146,7 +146,7 @@ fun ApplicationController.deleteProfile(pin: String, householdPin: String = ""):
     }
     unlockHousehold(connection, householdPin)
     if (local != null) requireNotNull(local).deleteProfile(id,pin) else requireNotNull(connection).deleteProfile(id)
-    seriesMemory.forgetProfile(id)
+    forgetProfileMemory(id)
     val next=local?.bootstrap() ?: requireNotNull(connection).bootstrap()
     if (mutable.value.selectedProfile == id) {
         progressJob?.cancel(); subtitleDiscovery?.cancel(); liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
