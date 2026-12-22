@@ -2,9 +2,23 @@ package org.viptv.app.downloads
 
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import java.io.RandomAccessFile
 
 internal object MediaExtractorProbe : DownloadProbe {
-    override fun tracks(path: String): List<DownloadTrack> = formats(path) { formats ->
+    // MediaExtractor leaves Matroska subtitle tracks out of its list.
+    override suspend fun tracks(path: String): ProbedTracks =
+        listedTracks(path)?.let { ProbedTracks(it, subtitlesListed = true) } ?: ProbedTracks(extractorTracks(path))
+
+    private suspend fun listedTracks(path: String): List<DownloadTrack>? = RandomAccessFile(path, "r").use { file ->
+        containerTracks { offset, count ->
+            val bytes = ByteArray(minOf(count.toLong(), (file.length() - offset).coerceAtLeast(0)).toInt())
+            file.seek(offset)
+            file.readFully(bytes)
+            bytes
+        }
+    }
+
+    private fun extractorTracks(path: String): List<DownloadTrack> = formats(path) { formats ->
         formats.mapNotNull { format ->
             val kind = downloadTrackKind(format.getString(MediaFormat.KEY_MIME)) ?: return@mapNotNull null
             val language = if (format.containsKey(MediaFormat.KEY_LANGUAGE)) format.getString(MediaFormat.KEY_LANGUAGE) else null

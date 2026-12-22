@@ -48,7 +48,7 @@ class DownloadStandInTest {
 
     private val engine by lazy {
         val probe = object : DownloadProbe {
-            override fun tracks(path: String) = emptyList<DownloadTrack>()
+            override suspend fun tracks(path: String) = ProbedTracks(emptyList())
             override fun durationMillis(path: String) = if (files.size(path.removePrefix("/downloads/")) == clip.size.toLong()) 30_000L else episodeMillis
         }
         val client = HttpClient(MockEngine { request ->

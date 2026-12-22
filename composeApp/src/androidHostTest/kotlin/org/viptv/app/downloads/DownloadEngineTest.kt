@@ -15,8 +15,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Test
 import org.viptv.engine.wire.Card
@@ -268,7 +271,7 @@ class DownloadEngineTest {
     @Test fun theTrackProbeFillsTracks() = runBlocking<Unit> {
         val probed = EngineRequests<String>()
         val probe = DownloadProbe { path -> probed += path
-            listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("audio", "eng", null, true), DownloadTrack("subtitle", "eng", null, true)) }
+            ProbedTracks(listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("audio", "eng", null, true), DownloadTrack("subtitle", "eng", null, true))) }
         val engine = engine(MemoryFiles(), { url(1) }, probe = probe) { serve(it.headers[HttpHeaders.Range]) }
         val id = engine.enqueue(listOf(DownloadRequest("p", movie(), null))).single()
         val item = withTimeout(WAIT_TIMEOUT) { engine.items.first { list -> list.any { it.id == id && it.tracks.size == 3 } } }.first { it.id == id }
@@ -283,7 +286,7 @@ class DownloadEngineTest {
         files.write(old.fileName, ByteArray(10))
         files.writeBook(kotlinx.serialization.json.Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(old))))
         val probed = EngineRequests<String>()
-        val probe = DownloadProbe { path -> probed += path; listOf(DownloadTrack("audio", "jpn", null, true)) }
+        val probe = DownloadProbe { path -> probed += path; ProbedTracks(listOf(DownloadTrack("audio", "jpn", null, true))) }
         val engine = engine(files, { url(1) }, probe = probe) { serve(it.headers[HttpHeaders.Range]) }
         val item = withTimeout(WAIT_TIMEOUT) { engine.items.first { list -> list.any { it.id == old.id && it.tracks.isNotEmpty() } } }.first { it.id == old.id }
         assertEquals(listOf(DownloadTrack("audio", "jpn", null, true)), item.tracks)
@@ -292,12 +295,23 @@ class DownloadEngineTest {
         assertEquals(1, probed.size)
 
         val silent = DownloadRecord(downloadId("p", episode(1)), "p", episode(1), state = DownloadState.Completed, bytesDone = 10, bytesTotal = 10, addedAtMillis = 1)
-        val laterFiles = MemoryFiles().also { it.write(silent.fileName, ByteArray(10)); it.writeBook(kotlinx.serialization.json.Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(silent.copy(probed = true))))) }
+        val laterFiles = MemoryFiles().also { it.write(silent.fileName, ByteArray(10)); it.writeBook(kotlinx.serialization.json.Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(silent.copy(probeVersion = DOWNLOAD_PROBE_VERSION))))) }
         val calls = EngineRequests<String>()
-        val later = engine(laterFiles, { url(1) }, probe = DownloadProbe { calls += it; emptyList() }) { serve(it.headers[HttpHeaders.Range]) }
+        val later = engine(laterFiles, { url(1) }, probe = DownloadProbe { calls += it; ProbedTracks(emptyList()) }) { serve(it.headers[HttpHeaders.Range]) }
         later.probeIfMissing(silent.id)
         kotlinx.coroutines.delay(100)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun changesMadeAtTheSameTimeAllReachTheList() = runBlocking<Unit> {
+        val files = MemoryFiles()
+        val saved = (1..200).map { DownloadRecord("$it", "p", episode(it), state = DownloadState.Completed, addedAtMillis = 1) }
+        files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(saved)))
+        val engine = engine(files, { url(1) }) { serve(null) }
+        repeat(500) { round ->
+            listOf("1", "200").map { id -> launch(Dispatchers.Default) { engine.keep(id, round % 2 == 0) } }.joinAll()
+            assertEquals(engine.records().map { it.keep }, engine.items.value.map { it.keep }, "after change $round")
+        }
     }
 
     private fun MockRequestHandleScope.serve(range: String?) = if (range == null)

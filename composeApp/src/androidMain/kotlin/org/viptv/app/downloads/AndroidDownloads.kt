@@ -28,7 +28,7 @@ object AndroidDownloads {
             validated = network.validated)
         engine = created
         scope.launch {
-            created.items.map { items -> items.any { it.state == DownloadState.Resolving || it.state == DownloadState.Downloading } }
+            created.items.map { items -> items.any { it.replacing || it.state == DownloadState.Resolving || it.state == DownloadState.Downloading } }
                 .distinctUntilChanged()
                 .collect { busy ->
                     if (busy) runCatching { ContextCompat.startForegroundService(application, Intent(application, DownloadService::class.java)) }
