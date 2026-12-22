@@ -34,6 +34,14 @@ one action: **Check for updates**, **Download update** when a build is offered,
 **Cancel download** while it downloads (with a progress bar on phones) and
 **Install update** once a build is ready.
 
+Every client sends its version to a server in `X-VIPTV-Client:
+<platform>/<versionName>`, the same value About shows. Desktop reads the
+`viptv.version.name` launcher option, iOS its bundle version, Android its
+package version, and the web build, which has no version of its own, sends
+`unknown`. A desktop run started without the option (a development run) sends
+`0.1.0+unknown`. The server records the header in session activity and never
+compares it to reject or upgrade a client.
+
 ## Feed
 
 ```
