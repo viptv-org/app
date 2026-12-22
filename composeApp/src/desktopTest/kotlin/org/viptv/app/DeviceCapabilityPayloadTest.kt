@@ -61,6 +61,15 @@ class DeviceCapabilityPayloadTest {
         assertEquals(buildJsonObject { ids(); put("original_language", "ja") }, sourceRankingRequest(candidates, context))
     }
 
+    @Test fun aSoftwareOnlyCodecSendsTheLowestHeight() {
+        val device = assertNotNull(deviceCapabilityJson(DeviceCapability(videoCodecs = listOf(
+            VideoCodecSupport("avc", DecodeSupport.SUPPORTED, 2160),
+            VideoCodecSupport("av1", DecodeSupport.SUPPORTED, softwareOnly = true),
+            VideoCodecSupport("vp9", DecodeSupport.SUPPORTED),
+        ))))
+        assertEquals(listOf(2160, 144, null), device.getValue("video_codecs").jsonArray.map { it.jsonObject["max_height"]?.jsonPrimitive?.int })
+    }
+
     @Test fun invalidEntriesAreDroppedAndListsAreCapped() {
         val context = RankingContext(device = DeviceCapability(
             maxHeight = 5000,
