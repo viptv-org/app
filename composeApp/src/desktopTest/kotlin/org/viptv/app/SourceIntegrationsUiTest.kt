@@ -95,9 +95,10 @@ class SourceIntegrationsUiTest {
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         fun textField() = nodes().firstOrNull { it.config.contains(SemanticsActions.SetText) }
         fun clickConfigure(index: Int = 0) {
-            val buttons = nodes().filter { text(it) == "Configure" && it.config.contains(SemanticsActions.OnClick) }
-                .sortedBy { it.boundsInRoot.top }
-            assertTrue(buttons[index].config[SemanticsActions.OnClick].action!!.invoke())
+            scene.clickWhenReady(what = "Configure ${index + 1}") {
+                nodes().filter { text(it) == "Configure" && it.config.contains(SemanticsActions.OnClick) }
+                    .sortedBy { it.boundsInRoot.top }.getOrNull(index)
+            }
             advance()
         }
         fun typeKey(value: String) {
@@ -106,8 +107,9 @@ class SourceIntegrationsUiTest {
             advance()
         }
         fun clickSave() {
-            val save = nodes().last { text(it) == "Save" && it.config.contains(SemanticsActions.OnClick) }
-            assertTrue(save.config[SemanticsActions.OnClick].action!!.invoke())
+            scene.clickWhenReady(what = "Save") {
+                nodes().lastOrNull { text(it) == "Save" && it.config.contains(SemanticsActions.OnClick) }
+            }
         }
         override fun close() = scene.close()
     }
