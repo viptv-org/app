@@ -152,7 +152,7 @@ internal fun TvNavigation(selected: Screen, profile: Profile?, navigate: (Screen
                 if (profile != null) ProfileAvatar(profile, TvBarAvatar * scale, TvBarAvatar * scale / 2)
                 else Icon(Lucide.UserRound, null, Modifier.size(glyph), tint = tint)
             }) { menu = true }
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            InputMenu(menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Switch profile") }, onClick = { menu = false; navigate(Screen.Profiles) })
                 DropdownMenuItem(text = { Text("Settings") }, onClick = { menu = false; navigate(Screen.Settings) })
             }

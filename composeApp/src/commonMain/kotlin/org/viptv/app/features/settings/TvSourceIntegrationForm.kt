@@ -21,8 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.CircleCheck
 import com.composables.icons.lucide.Info
@@ -35,6 +33,7 @@ import com.composables.icons.lucide.SlidersHorizontal
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Tv
 import kotlinx.serialization.json.JsonObject
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
@@ -368,7 +367,7 @@ internal fun TvSourceRemoveConfirmation(schema: SourceIntegrationSchema, profile
         fields.size == 1 -> fields.first()
         else -> fields.dropLast(1).joinToString(", ") + " and " + fields.last()
     }
-    Popup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
+    InputPopup(onDismissRequest = dismiss) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .78f)), contentAlignment = Alignment.Center) {
             Column(Modifier.width(860.dp * scale).clip(RoundedCornerShape(24.dp * scale)).background(Palette.raised)
                 .padding(48.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {

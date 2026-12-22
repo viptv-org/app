@@ -295,11 +295,11 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     val device = local
     fallbackJob?.cancel()
     fallbackJob = scope.launch {
-        val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability)
+        val context = rankingContext(profile, card)
         val prepared = try { withTimeoutOrNull(NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS) { nextSourcePreparer.prepare(remote, device, profile, card, null, context) } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { null } ?: return@launch
-        if (mutable.value.selectedProfile != profile || mutable.value.sourceTitle?.let(::cardLookupKey) != cardLookupKey(card)) return@launch
+        if (mutable.value.viewerMovedOn(profile, card)) return@launch
         val ranked = prepared.ranked
         val automatic = ranked.automaticIds?.toSet()
         val notice = BestMatchFallback(cause.reason, prepared.source)
@@ -376,7 +376,10 @@ private fun ApplicationController.noteWatched(input: PlaybackInput, profile: Str
         if (mutable.value.selectedProfile != profile) return@launch
         val index = episodes.indexOfFirst { cardLookupKey(it) == cardLookupKey(card) }
         if (index < 0) return@launch
-        val next = episodes.drop(index + 1).filter { (it.identity.episode?.season ?: 1L) != 0L }.take(keep)
+        val aired = airedEpisodes(episodes, clockMillis()).mapTo(mutableSetOf(), ::cardLookupKey)
+        val next = episodes.drop(index + 1)
+            .filter { (it.identity.episode?.season ?: 1L) != 0L && cardLookupKey(it) in aired }
+            .take(keep)
         engine.enqueue(next.map { DownloadRequest(profile, it, series.title, smart = true) })
     }
 }
@@ -415,7 +418,7 @@ private fun ApplicationController.downloadEpisodes(series: Card, release: Source
     val engine = downloadEngine ?: return
     val profile = mutable.value.selectedProfile ?: return
     val detail = mutable.value.detail?.takeIf { cardLookupKey(it.item) == cardLookupKey(series) }
-    val known = detail?.let { choose(it.episodes) }.orEmpty()
+    val known = detail?.let { choose(airedEpisodes(it.episodes, clockMillis())) }.orEmpty()
     if (known.isNotEmpty()) enqueueDownloads(known.map { DownloadRequest(profile, it, series.title, release = release) })
     scope.launch {
         val episodes = try { seriesEpisodes(series) }
@@ -425,7 +428,7 @@ private fun ApplicationController.downloadEpisodes(series: Card, release: Source
             return@launch
         }
         if (mutable.value.selectedProfile != profile) return@launch
-        engine.enqueue(choose(episodes).map { DownloadRequest(profile, it, series.title, release = release) })
+        engine.enqueue(choose(airedEpisodes(episodes, clockMillis())).map { DownloadRequest(profile, it, series.title, release = release) })
         updateState { it.copy(downloads = engine.items.value) }
     }
 }
@@ -466,7 +469,7 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
     override suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution {
         val remote = controller.connection ?: throw IllegalStateException("offline")
         val profile = record.profileId
-        val context = rankingContext(controller.seriesMemoryOf(profile, record.card), controller.sourceMemory.affinity(profile), controller.capability)
+        val context = controller.rankingContext(profile, record.card)
         val outcome = remote.sources(record.card, SourceReuseContext(), context.device)
         val ranked = remote.rankSources(profile, outcome.candidates, context)
         val pinned = record.source?.takeIf { record.pinned }

@@ -112,6 +112,47 @@ class NativeSourceRankingTest {
         }
     }
 
+    private fun withAudio(vararg audio: String?, test: suspend (Fixture, (String?) -> SourceCandidate) -> Unit) = runBlocking<Unit> {
+        Fixture({ host ->
+            val streams = audio.withIndex().filter { (index, _) -> (index % 2 == 0) == (host == "cam.example") }.joinToString(",") { (index, language) ->
+                val reported = language?.let { ""","audio_languages":["$it"]""" }.orEmpty()
+                """{"title":"Film.2020.1080p.WEB-DL.mkv","quality_height":1080,"url":"https://media.example/$index.mp4"$reported}"""
+            }
+            """{"streams":[$streams]}"""
+        }).use { fixture ->
+            val rows = fixture.local.fetchLocalSources("default", card).candidates
+            assertEquals(audio.toSet(), rows.map { it.audio_languages.singleOrNull() }.toSet())
+            test(fixture) { language -> rows.single { it.audio_languages.singleOrNull() == language } }
+        }
+    }
+
+    private suspend fun Fixture.ranked(rows: List<SourceCandidate>, context: RankingContext) = local.rankSources("default", rows, context)
+
+    @Test fun originalAudioPrefersAJapaneseTitlesJapaneseSourceOverItsDubs() = withAudio("zh", "en", "ja") { fixture, row ->
+        val rows = listOf(row("zh"), row("en"), row("ja"))
+        val japanese = fixture.ranked(rows, RankingContext(originalLanguage = "ja"))
+        assertEquals(row("ja"), japanese.rows.first())
+        assertEquals(row("ja").id, japanese.groups.bestMatchId)
+        assertTrue(japanese.bestMatchFullyMatches)
+        assertFalse(fixture.ranked(rows.take(2), RankingContext(originalLanguage = "ja")).bestMatchFullyMatches, "A dub never counts as a full match")
+        assertEquals(rows, fixture.ranked(rows, RankingContext()).rows, "An unknown language prefers none")
+    }
+
+    @Test fun unnamedAudioOnAnEnglishTitleCountsAsTheEnglishTheProfileWants() = withAudio(null, "en") { fixture, row ->
+        fixture.local.updateProfilePreferences("default", fixture.local.profilePreferences("default").revision,
+            ProfilePreferences(preferred_audio_language = "en"))
+        val rows = listOf(row(null), row("en"))
+        assertEquals(rows, fixture.ranked(rows, RankingContext(originalLanguage = "en")).rows)
+        assertEquals(rows.reversed(), fixture.ranked(rows, RankingContext()).rows)
+    }
+
+    @Test fun theTitlesSavedAudioChoiceBeatsItsOriginalLanguage() = withAudio("ja", "en") { fixture, row ->
+        val saved = SourceReuseContext(title = SourceReuseMemory(row("en").provider_id, listOf("en")))
+        val ranked = fixture.ranked(listOf(row("en"), row("ja")), RankingContext(originalLanguage = "ja", reuse = saved))
+        assertEquals(row("ja"), ranked.rows.first(), "The language still orders the list")
+        assertEquals(row("en"), ranked.orderedStartCandidates(memory = true).first())
+    }
+
     @Test fun aReleaseWithOnlyChineseSubtitlesNeverBeatsOneThatDoesNotSay() = runBlocking<Unit> {
         val streams: (String) -> String = { host ->
             when (host) {

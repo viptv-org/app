@@ -16,11 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -55,7 +50,7 @@ internal fun PhoneSheet(
         leave = leave)
     if (!motion.presented) return
     DrawerPopup(dismiss) {
-        AboveKeyboard(dismiss = dismiss) {
+        AboveKeyboard {
             var sheetHeight by remember { mutableFloatStateOf(0f) }
             val drag = rememberSheetDrag(enabled = touch && dragEnabled, threshold = sheetHeight / 3f, dismiss = dismiss,
                 dismissSpec = leave, settleSpec = motionSpec(tween(Motion.response, easing = Motion.standard)))
@@ -66,10 +61,6 @@ internal fun PhoneSheet(
                 .onSizeChanged { sheetHeight = it.height.toFloat() }
                 .nestedScroll(drag.nestedScroll)
                 .shadow(24.dp, PhoneSheetShape).clip(PhoneSheetShape).background(Palette.surface).semantics { paneTitle = title }
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) { dismiss(); true }
-                    else false
-                }
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }.padding(bottom = drawerBottomInset())) {
                 Column(Modifier.fillMaxWidth().then(drag.handle)) {
                     SheetHandle(touch, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp))

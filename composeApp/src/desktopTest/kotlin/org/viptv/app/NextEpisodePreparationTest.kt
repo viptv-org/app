@@ -441,6 +441,24 @@ class NextEpisodePreparationTest {
         controller.closePlayer()
     }
 
+    @Test fun preparingNextAndItsFallbackBothRankWithTheSeriesOriginalLanguage() = runTest {
+        val series = detail().run { copy(item = item.copy(metadata = CardMetadata(original_language = "ja"))) }
+        val controller = controller(state().copy(detail = series))
+        controller.sourceMemory = SourceMemoryBook(Memory())
+        controller.sourceMemory.remember("profile", episode(2), nextSource)
+        var received: RankingContext? = null
+        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, context ->
+            received = context
+            preparedSource().run { copy(ranked = ranked.copy(reuseSupported = true, reuseIds = listOf(nextSource.id), reuseReady = true)) }
+        }
+        controller.progress(1_300_000); runCurrent()
+        assertEquals("ja", received?.originalLanguage)
+
+        controller.playEpisode(episode(2)); advanceTimeBy(2_000); runCurrent()
+        assertEquals("ja", controller.state.value.bestMatch?.reuseContext?.originalLanguage)
+        controller.closePlayer()
+    }
+
     @Test fun thePreparerReceivesTheProfileAndSeriesRememberedChoice() = runTest {
         val controller = controller()
         controller.sourceMemory = SourceMemoryBook(object : SourceMemoryStore {

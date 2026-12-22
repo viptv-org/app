@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,7 +29,6 @@ internal fun PhoneNextEpisode(next: Card, play: () -> Unit, credits: () -> Unit,
     val initial = remember { FocusRequester() }
     org.viptv.app.components.InputPopup(onDismissRequest = credits, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize().cancelsCountdown(countdown)
-            .onPreviewKeyEvent { it.key == Key.Escape && it.type == KeyEventType.KeyDown && run { credits(); true } }
             .background(Color.Black.copy(alpha = .35f)).windowInsetsPadding(insets)) {
             val compact = maxWidth < 640.dp
             val padding = if (maxWidth >= 800.dp) 56.dp else 24.dp

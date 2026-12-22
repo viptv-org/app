@@ -24,11 +24,10 @@ import org.viptv.app.components.PopoverMenuItem
 import org.viptv.app.components.holdMenu
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.secondaryClickMenu
+import org.viptv.app.connection.airedEpisodes
 import org.viptv.app.connection.seasonNumber
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadState
-import org.viptv.app.features.details.episodeUpcoming
-import org.viptv.app.features.details.lastReleasedOrder
 import org.viptv.app.state.isFinished
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -38,10 +37,8 @@ internal enum class TitleDownloadStyle { Phone, Tablet, Desktop }
 internal val NEXT_EPISODE_COUNTS = listOf(3, 5, 10)
 
 internal class SeriesDownloadPlan(episodes: List<Card>, index: Map<String, DownloadItem>, nowMillis: Long) {
-    private val released: List<Card> = lastReleasedOrder(episodes, nowMillis).let { last ->
-        episodes.filter { !episodeUpcoming(it, last, nowMillis) }
-            .sortedWith(compareBy({ it.identity.episode?.seasonNumber() ?: 0L }, { it.identity.episode?.episode ?: 0L }))
-    }
+    private val released: List<Card> = airedEpisodes(episodes, nowMillis)
+        .sortedWith(compareBy({ it.identity.episode?.seasonNumber() ?: 0L }, { it.identity.episode?.episode ?: 0L }))
     private val wanted: List<Card> = released.filter { card -> index[downloadKey(card)].let { it == null || it.state == DownloadState.Failed } }
 
     fun season(number: Long): List<Card> = wanted.filter { it.identity.episode?.seasonNumber() == number }

@@ -54,13 +54,19 @@ suspend fun RemoteConnection.rankSources(profile: String, candidates: List<Sourc
     if (candidates.size > SOURCE_RANKING_BATCH_SIZE) return rankSourcesBatched(candidates) { rankSources(profile, it, context) }
     suspend fun rank(memory: Boolean): JsonObject {
         val path = "/api/profiles/${profile.encodeURLPathPart()}/source-ranking"
-        val rankedContext = context.copy(providerAffinity = context.providerAffinity.takeIf { providerAffinitySupported })
         val observations: Map<String, JsonElement> = if (memory) context.reuse.json(preferredSourceDiscoverySupported) else emptyMap()
-        return try { call(path, HttpMethod.Post, JsonObject(sourceRankingRequest(candidates, rankedContext) + observations)).jsonObject }
-        catch (error: RemoteFailure) {
-            if (error.status != 400 || rankedContext.providerAffinity == null) throw error
-            providerAffinitySupported = false
-            call(path, HttpMethod.Post, JsonObject(sourceRankingRequest(candidates, context.copy(providerAffinity = null)) + observations)).jsonObject
+        while (true) {
+            val sent = context.copy(providerAffinity = context.providerAffinity.takeIf { providerAffinitySupported },
+                originalLanguage = context.originalLanguage.takeIf { originalLanguageSupported })
+            try { return call(path, HttpMethod.Post, JsonObject(sourceRankingRequest(candidates, sent) + observations)).jsonObject }
+            catch (error: RemoteFailure) {
+                when {
+                    error.status != 400 -> throw error
+                    sent.originalLanguage != null -> originalLanguageSupported = false
+                    sent.providerAffinity != null -> providerAffinitySupported = false
+                    else -> throw error
+                }
+            }
         }
     }
     var response = rank(sourceReuseSupported && context.reuse.present)
@@ -106,6 +112,7 @@ internal fun sourceRankingRequest(candidates: List<SourceCandidate>, context: Ra
     deviceCapabilityJson(context.device)?.let { put("device", it) }
     context.seriesMemory?.let(::seriesMemoryJson)?.let { put("series_memory", it) }
     affinityText(context.providerAffinity)?.let { put("provider_affinity", it) }
+    context.originalLanguage?.let { put("original_language", it) }
 }
 
 internal const val SOURCE_RANKING_BATCH_SIZE = 120
