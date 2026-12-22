@@ -25,69 +25,28 @@ done
 port=$(head -1 "$port_file")
 [[ "$port" =~ ^[0-9]+$ ]] || { cat "$port_file" >&2; exit 1; }
 
-app="$work/CaptionFixture.app"
-mkdir -p "$app"
-sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
-xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios16.0-simulator -sdk "$sdk" \
-  -o "$app/CaptionFixture" "$fixture/main.swift"
-cat > "$app/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleExecutable</key>
-    <string>CaptionFixture</string>
-    <key>CFBundleIdentifier</key>
-    <string>org.viptv.captionfixture</string>
-    <key>CFBundleName</key>
-    <string>CaptionFixture</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>1.0</string>
-    <key>CFBundleVersion</key>
-    <string>1</string>
-    <key>LSRequiresIPhoneOS</key>
-    <true/>
-    <key>MinimumOSVersion</key>
-    <string>16.0</string>
-    <key>NSAppTransportSecurity</key>
-    <dict>
-        <key>NSAllowsArbitraryLoads</key>
-        <true/>
-    </dict>
-    <key>UILaunchScreen</key>
-    <dict/>
-    <key>UIDeviceFamily</key>
-    <array>
-        <integer>1</integer>
-    </array>
-</dict>
-</plist>
-PLIST
-codesign --force --sign - --timestamp=none "$app" >/dev/null
-
 xcrun simctl terminate "$udid" org.viptv.iosapp 2>/dev/null || true
-xcrun simctl install "$udid" "$app"
+sleep 1
 
 capture() {
-  local name=$1 mode=$2 scale=$3 text=$4 background=$5
-  SIMCTL_CHILD_CAPTION_FIXTURE_URL="http://127.0.0.1:$port/index.m3u8" \
-  SIMCTL_CHILD_CAPTION_FIXTURE_MODE="$mode" \
-  SIMCTL_CHILD_CAPTION_FIXTURE_SCALE="$scale" \
-  SIMCTL_CHILD_CAPTION_FIXTURE_TEXT="$text" \
-  SIMCTL_CHILD_CAPTION_FIXTURE_BACKGROUND="$background" \
-    xcrun simctl launch "$udid" org.viptv.captionfixture >/dev/null
-  sleep 5
+  local name=$1 path=$2 background=$3 dark=$4
+  SIMCTL_CHILD_VIPTV_CAPTION_FIXTURE_URL="http://127.0.0.1:$port/$path" \
+  SIMCTL_CHILD_VIPTV_CAPTION_FIXTURE_BACKGROUND="$background" \
+  SIMCTL_CHILD_VIPTV_CAPTION_FIXTURE_TEXT="#FFFFFF" \
+  SIMCTL_CHILD_VIPTV_CAPTION_FIXTURE_SCALE="1.25" \
+  SIMCTL_CHILD_VIPTV_CAPTION_FIXTURE_DARK="$dark" \
+    xcrun simctl launch "$udid" org.viptv.iosapp >/dev/null
+  sleep 6
   xcrun simctl io "$udid" screenshot "$dir/$name.png" >/dev/null
-  xcrun simctl terminate "$udid" org.viptv.captionfixture 2>/dev/null || true
+  xcrun simctl terminate "$udid" org.viptv.iosapp 2>/dev/null || true
   sleep 0.5
 }
 
-capture caption-before none 1.0 '#FFFFFF' '#00000000'
-capture caption-outline outline 1.5 '#FFFFFF' '#00000000'
-capture caption-box box 1.25 '#FFD54A' '#B3000000'
+capture caption-white-none white/index.m3u8 '#00000000' 0
+capture caption-white-box white/index.m3u8 '#B3000000' 0
+capture caption-dark-none dark/index.m3u8 '#00000000' 1
+capture caption-dark-box dark/index.m3u8 '#B3000000' 1
 
-xcrun simctl spawn "$udid" log show --last 2m --style compact --predicate 'process == "CaptionFixture"' \
+xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'process == "VIPTVApp"' \
   > "$dir/caption-fixture.log" 2>&1 || true
-printf '%s\n' "$dir/caption-before.png" "$dir/caption-outline.png" "$dir/caption-box.png"
+printf '%s\n' "$dir/caption-white-none.png" "$dir/caption-white-box.png" "$dir/caption-dark-none.png" "$dir/caption-dark-box.png"
