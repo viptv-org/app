@@ -192,6 +192,8 @@ jobs:
         with:
           path: androidApp/build/generated/torrentRuntime
           key: ${{ steps.native-key.outputs.torrent }}
+      - name: Restore, fetch and save the Robolectric Android runtimes
+        uses: ./.github/actions/robolectric-runtimes
       - name: Build optimized universal release and host tests
         id: release
         shell: bash

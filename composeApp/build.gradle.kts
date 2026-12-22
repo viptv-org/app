@@ -169,6 +169,17 @@ tasks.register("resolveDesktopTestRuntimeClasspath") {
     doLast { check(!runtime.isEmpty) }
 }
 
+tasks.register("writeAndroidHostTestRuntimeClasspath") {
+    val hostTest = tasks.named<Test>("testAndroidHostTest")
+    doLast {
+        val runtime = hostTest.get().classpath.files
+        check(runtime.isNotEmpty())
+        val target = layout.buildDirectory.file("robolectric-classpath.txt").get().asFile
+        target.parentFile.mkdirs()
+        target.writeText(runtime.joinToString("\n") { it.absolutePath })
+    }
+}
+
 val hostPlatform = "${System.getProperty("os.name")}:${System.getProperty("os.arch")}"
 val hostIsMacOs = hostPlatform.startsWith("Mac")
 
