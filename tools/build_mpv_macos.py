@@ -9,8 +9,10 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import urllib.request
 
@@ -28,15 +30,30 @@ SOURCES = [
     {"name": "harfbuzz", "version": "15.2.0", "filename": "harfbuzz-15.2.0.tar.xz",
      "url": "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz",
      "sha256": "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb"},
+    {"name": "libunibreak", "version": "6.1", "filename": "libunibreak-6.1.tar.gz",
+     "url": "https://github.com/adah1972/libunibreak/releases/download/libunibreak_6_1/libunibreak-6.1.tar.gz",
+     "sha256": "cc4de0099cf7ff05005ceabff4afed4c582a736abc38033e70fdac86335ce93f"},
+    {"name": "libpng", "version": "1.6.59", "filename": "libpng-1.6.59.tar.xz",
+     "url": "https://downloads.sourceforge.net/project/libpng/libpng16/1.6.59/libpng-1.6.59.tar.xz",
+     "sha256": "d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389"},
     {"name": "libass", "version": "0.17.5", "filename": "libass-0.17.5.tar.xz",
      "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
      "sha256": "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc"},
     {"name": "zimg", "version": "3.0.6", "filename": "zimg-3.0.6.tar.gz",
      "url": "https://github.com/sekrit-twc/zimg/archive/refs/tags/release-3.0.6.tar.gz",
      "sha256": "be89390f13a5c9b2388ce0f44a5e89364a20c1c57ce46d382b1fcc3967057577"},
+    {"name": "aribb24", "version": "1.0.3", "filename": "aribb24-1.0.3.tar.gz",
+     "url": "https://github.com/nkoriyama/aribb24/archive/refs/tags/v1.0.3.tar.gz",
+     "sha256": "f61560738926e57f9173510389634d8c06cabedfa857db4b28fb7704707ff128"},
+    {"name": "uchardet", "version": "0.0.8", "filename": "uchardet-0.0.8.tar.xz",
+     "url": "https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz",
+     "sha256": "e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0"},
     {"name": "dav1d", "version": "1.5.5", "filename": "dav1d-1.5.5.tar.xz",
      "url": "https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz",
      "sha256": "ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e"},
+    {"name": "openssl", "version": "3.5.4", "filename": "openssl-3.5.4.tar.gz",
+     "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.4/openssl-3.5.4.tar.gz",
+     "sha256": "967311f84955316969bdb1d8d4b983718ef42338639c621ec4c34fddef355e99"},
     {"name": "ffmpeg", "version": "9.1", "filename": "ffmpeg-9.1.tar.xz",
      "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
      "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"},
@@ -74,7 +91,7 @@ MPV_OPTIONS = [
     "-Dlua=disabled", "-Djavascript=disabled", "-Dcplugins=disabled",
     "-Dlibarchive=disabled", "-Dlibbluray=disabled", "-Dcdda=disabled", "-Ddvda=disabled", "-Ddvdnav=disabled",
     "-Ddvbin=disabled", "-Duchardet=disabled", "-Drubberband=disabled", "-Dlcms2=disabled",
-    "-Dvapoursynth=disabled", "-Dzimg=disabled", "-Djpeg=disabled", "-Dsubrandr=disabled",
+    "-Dvapoursynth=disabled", "-Dzimg=disabled", "-Djpeg=disabled", "-Dsubrandr=disabled", "-Duchardet=enabled",
     "-Dlibcurl=disabled", "-Dlibavdevice=disabled", "-Diconv=auto", "-Dzlib=auto",
     "-Dvulkan=disabled", "-Dshaderc=disabled", "-Dspirv-cross=disabled", "-Dvdpau=disabled", "-Dvaapi=disabled",
     "-Dcaca=disabled", "-Dsixel=disabled", "-Dxv=disabled", "-Dx11=disabled", "-Dx11-clipboard=disabled",
@@ -95,9 +112,10 @@ MPV_OPTIONS = [
 
 FFMPEG_OPTIONS = [
     "--cc=clang", "--cxx=clang++", "--enable-shared", "--disable-static",
-    "--disable-programs", "--disable-doc", "--disable-debug",
+    "--enable-programs", "--disable-doc", "--disable-debug",
     "--disable-encoders", "--disable-muxers", "--disable-devices", "--disable-avdevice",
-    "--enable-videotoolbox", "--enable-audiotoolbox", "--enable-securetransport",
+    "--enable-videotoolbox", "--enable-audiotoolbox",
+    "--enable-openssl", "--enable-libxml2", "--enable-libaribb24",
     "--enable-libzimg", "--enable-libdav1d", "--disable-libass",
     "--disable-xlib", "--disable-libxcb", "--disable-sdl2", "--disable-alsa", "--disable-libdrm",
     "--disable-vaapi", "--disable-vdpau", "--disable-vulkan",
@@ -207,7 +225,7 @@ def collect_licenses(ctx, name, source):
     licenses = ctx["prefix"] / "licenses"
     licenses.mkdir(parents=True, exist_ok=True)
     for path in sorted(source.iterdir()):
-        if path.is_file() and path.name.upper().startswith(("LICENSE", "COPYING", "COPYRIGHT")):
+        if path.is_file() and path.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "COPYRIGHT")):
             shutil.copy2(path, licenses / f"{name}-{path.name}")
 
 
@@ -236,8 +254,43 @@ def build_harfbuzz(ctx, source):
 def build_libass(ctx, source):
     configure_build(ctx, source, [
         "--enable-shared", "--disable-static", "--enable-coretext", "--disable-fontconfig",
-        "--disable-libunibreak",
+        "--enable-libunibreak",
     ])
+
+
+def build_libpng(ctx, source):
+    configure_build(ctx, source, ["--enable-shared", "--disable-static"])
+
+
+def build_libunibreak(ctx, source):
+    configure_build(ctx, source, ["--enable-shared", "--disable-static"])
+
+
+def build_aribb24(ctx, source):
+    run(["sh", "bootstrap"], cwd=source, env=ctx["env"])
+    configure_build(ctx, source, ["--enable-shared", "--disable-static"])
+
+
+def build_uchardet(ctx, source):
+    flag = f"-mmacosx-version-min={ctx['target']}"
+    build = ctx["work"] / "uchardet-build"
+    run([
+        "cmake", "-S", str(source), "-B", str(build), f"-DCMAKE_INSTALL_PREFIX={ctx['prefix']}",
+        "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_LIBDIR=lib",
+        f"-DCMAKE_OSX_DEPLOYMENT_TARGET={ctx['target']}", f"-DCMAKE_C_FLAGS={flag}", f"-DCMAKE_CXX_FLAGS={flag}",
+        f"-DCMAKE_SHARED_LINKER_FLAGS={flag}", "-DBUILD_BINARY=OFF", "-DBUILD_SHARED_LIBS=ON",
+    ], env=ctx["env"])
+    run(["cmake", "--build", str(build), "--parallel", ctx["jobs"]], env=ctx["env"])
+    run(["cmake", "--install", str(build)], env=ctx["env"])
+
+
+def build_openssl(ctx, source):
+    run([
+        "perl", str(source / "Configure"), "darwin64-arm64-cc", f"--prefix={ctx['prefix']}",
+        "--libdir=lib", f"--openssldir={ctx['prefix'] / 'ssl'}", "shared", "no-tests", "no-apps",
+    ], cwd=source, env=ctx["env"])
+    run(["make", f"-j{ctx['jobs']}"], cwd=source, env=ctx["env"])
+    run(["make", "install_sw"], cwd=source, env=ctx["env"])
 
 
 def build_zimg(ctx, source):
@@ -254,12 +307,39 @@ def build_dav1d(ctx, source):
     ])
 
 
+def system_libxml2(ctx):
+    sdk = Path(subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip())
+    header = sdk / "usr/include/libxml2/libxml/xmlversion.h"
+    version = re.search(r'LIBXML_DOTTED_VERSION\s+"([^"]+)"', header.read_text()).group(1)
+    pkgconfig = ctx["prefix"] / "lib/pkgconfig"
+    pkgconfig.mkdir(parents=True, exist_ok=True)
+    (pkgconfig / "libxml-2.0.pc").write_text(
+        f"prefix={sdk}/usr\nlibdir=${{prefix}}/lib\nincludedir=${{prefix}}/include/libxml2\n\n"
+        f"Name: libxml\nVersion: {version}\nLibs: -L${{libdir}} -lxml2\nCflags: -I${{includedir}}\n"
+    )
+
+
+def run_captured(command, log, cwd=None, env=None):
+    print("+ " + " ".join(str(part) for part in command), flush=True)
+    with Path(log).open("wb") as output:
+        process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        for line in process.stdout:
+            output.write(line)
+            sys.stdout.buffer.write(line)
+            sys.stdout.flush()
+        code = process.wait()
+    if code:
+        raise subprocess.CalledProcessError(code, command)
+
+
 def build_ffmpeg(ctx, source):
     flag = f"-mmacosx-version-min={ctx['target']}"
     build = ctx["work"] / "ffmpeg-build"
     build.mkdir(parents=True, exist_ok=True)
-    run([str(source / "configure"), f"--prefix={ctx['prefix']}", f"--extra-cflags={flag}", f"--extra-ldflags={flag}",
-         *FFMPEG_OPTIONS], cwd=build, env=ctx["env"])
+    system_libxml2(ctx)
+    run_captured([str(source / "configure"), f"--prefix={ctx['prefix']}", f"--extra-cflags={flag}",
+                  f"--extra-ldflags={flag}", *FFMPEG_OPTIONS],
+                 ctx["prefix"] / "ffmpeg-configure.txt", cwd=build, env=ctx["env"])
     run(["make", f"-j{ctx['jobs']}"], cwd=build, env=ctx["env"])
     run(["make", "install"], cwd=build, env=ctx["env"])
 
@@ -287,9 +367,14 @@ BUILDERS = {
     "freetype": build_freetype,
     "fribidi": build_fribidi,
     "harfbuzz": build_harfbuzz,
+    "libunibreak": build_libunibreak,
+    "libpng": build_libpng,
     "libass": build_libass,
+    "aribb24": build_aribb24,
+    "uchardet": build_uchardet,
     "zimg": build_zimg,
     "dav1d": build_dav1d,
+    "openssl": build_openssl,
     "ffmpeg": build_ffmpeg,
     "libplacebo": build_libplacebo,
     "mpv": build_mpv,
