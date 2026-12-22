@@ -17,6 +17,12 @@ internal fun ApplicationController.rememberStartedSource(profile: String, card: 
     seriesMemory[SeriesMemoryKey(profile, key)] = SeriesMemory(provider, binge)
 }
 
+internal fun ApplicationController.forgetStartedSource(profile: String, card: Card, source: SourceCandidate) {
+    val key = SeriesMemoryKey(profile, seriesKey(card) ?: return)
+    val remembered = seriesMemory[key] ?: return
+    if (remembered == source.binge_group?.let { SeriesMemory(source.provider_id, it) }) seriesMemory.remove(key)
+}
+
 private fun seriesKey(card: Card): String? {
     val series = card.parent_identity ?: card.identity.takeIf { it.kind == "series" && it.episode != null }
         ?.copy(episode = null) ?: return null

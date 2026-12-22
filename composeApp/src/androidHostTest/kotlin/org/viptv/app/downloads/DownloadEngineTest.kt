@@ -268,7 +268,7 @@ class DownloadEngineTest {
     @Test fun theTrackProbeFillsTracks() = runBlocking<Unit> {
         val probed = EngineRequests<String>()
         val probe = DownloadProbe { path -> probed += path
-            listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("audio", "eng", null, true), DownloadTrack("subtitle", "eng", null, true)) }
+            ProbedTracks(listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("audio", "eng", null, true), DownloadTrack("subtitle", "eng", null, true))) }
         val engine = engine(MemoryFiles(), { url(1) }, probe = probe) { serve(it.headers[HttpHeaders.Range]) }
         val id = engine.enqueue(listOf(DownloadRequest("p", movie(), null))).single()
         val item = withTimeout(WAIT_TIMEOUT) { engine.items.first { list -> list.any { it.id == id && it.tracks.size == 3 } } }.first { it.id == id }
@@ -283,7 +283,7 @@ class DownloadEngineTest {
         files.write(old.fileName, ByteArray(10))
         files.writeBook(kotlinx.serialization.json.Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(old))))
         val probed = EngineRequests<String>()
-        val probe = DownloadProbe { path -> probed += path; listOf(DownloadTrack("audio", "jpn", null, true)) }
+        val probe = DownloadProbe { path -> probed += path; ProbedTracks(listOf(DownloadTrack("audio", "jpn", null, true))) }
         val engine = engine(files, { url(1) }, probe = probe) { serve(it.headers[HttpHeaders.Range]) }
         val item = withTimeout(WAIT_TIMEOUT) { engine.items.first { list -> list.any { it.id == old.id && it.tracks.isNotEmpty() } } }.first { it.id == old.id }
         assertEquals(listOf(DownloadTrack("audio", "jpn", null, true)), item.tracks)
@@ -292,9 +292,9 @@ class DownloadEngineTest {
         assertEquals(1, probed.size)
 
         val silent = DownloadRecord(downloadId("p", episode(1)), "p", episode(1), state = DownloadState.Completed, bytesDone = 10, bytesTotal = 10, addedAtMillis = 1)
-        val laterFiles = MemoryFiles().also { it.write(silent.fileName, ByteArray(10)); it.writeBook(kotlinx.serialization.json.Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(silent.copy(probed = true))))) }
+        val laterFiles = MemoryFiles().also { it.write(silent.fileName, ByteArray(10)); it.writeBook(kotlinx.serialization.json.Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(silent.copy(probeVersion = DOWNLOAD_PROBE_VERSION))))) }
         val calls = EngineRequests<String>()
-        val later = engine(laterFiles, { url(1) }, probe = DownloadProbe { calls += it; emptyList() }) { serve(it.headers[HttpHeaders.Range]) }
+        val later = engine(laterFiles, { url(1) }, probe = DownloadProbe { calls += it; ProbedTracks(emptyList()) }) { serve(it.headers[HttpHeaders.Range]) }
         later.probeIfMissing(silent.id)
         kotlinx.coroutines.delay(100)
         assertTrue(calls.isEmpty())

@@ -26,6 +26,8 @@ internal fun ApplicationController.startDownloads() {
     engine.resolver = RemoteDownloadResolver(this)
     engine.subtitleFetcher = RemoteDownloadSubtitles(this)
     engine.segmentFetcher = RemoteDownloadSegments(this)
+    engine.languages = { profile -> mutable.value.takeIf { it.selectedProfile == profile }?.preferences?.let { DownloadLanguages(it.preferences) } }
+    scope.launch { mutable.map { it.selectedProfile to it.preferences?.preferences }.distinctUntilChanged().collect { engine.checkPending() } }
     scope.launch {
         mutable.collect { state ->
             val items = engine.items.value
@@ -222,13 +224,14 @@ internal fun ApplicationController.offlineWithoutCopy(): Boolean {
 internal suspend fun ApplicationController.openDownload(id: String, profile: String, positionMillis: Long?): PlaybackInput {
     val engine = requireNotNull(downloadEngine)
     val record = engine.record(id)?.takeIf { it.state == DownloadState.Completed && it.profileId == profile } ?: throw LocalFailure(DOWNLOAD_GONE)
-    val path = engine.localFile(id) ?: throw LocalFailure(DOWNLOAD_GONE)
     engine.probeIfMissing(id)
     val resume = positionMillis ?: localResume(record, profile)
     engine.playing(id)
+    val path = engine.localFile(id) ?: run { engine.playing(null); throw LocalFailure(DOWNLOAD_GONE) }
+    val opened = engine.record(id) ?: record
     val input = PlaybackInput("$DOWNLOAD_PLAYBACK_PREFIX${kotlin.uuid.Uuid.random()}:$id", "file://$path", positionMillis = resume, profileId = profile,
-        durationMillis = record.durationMillis, mimeType = record.mimeType)
-    input.updateProviderSubtitles(record.subtitles.map { it.candidate() })
+        durationMillis = record.durationMillis, mimeType = opened.mimeType)
+    input.updateProviderSubtitles(opened.subtitles.map { it.candidate() })
     return input
 }
 
@@ -475,20 +478,28 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
             downloadBlockReason(candidate)?.let { throw DownloadUnavailable(it) }
             val delivery = try { remote.admitDownload(candidate) }
                 catch (_: DownloadSourceUnsupported) { throw DownloadUnavailable(DOWNLOAD_NEEDS_CONVERSION) }
-            controller.rememberStartedSource(profile, record.card, candidate)
             return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
-        val candidates = downloadCandidates(ranked, settings.maxQualityHeight)
-        val ordered = downloadOrder(candidates, record.source, record.release)
+        val languages = DownloadLanguages(controller.mutable.value.preferences?.preferences ?: ProfilePreferences())
+        val candidates = downloadCandidates(ranked, settings.maxQualityHeight, languages)
+            .filter { row -> record.rejected.none { sameRelease(it, listOf(row)) != null } }
+            .let { if (record.replaces == null) it else replacementCandidates(it, record, languages) }
+        val ordered = downloadOrder(candidates, record.source, record.release,
+            avoided = rejectedInSeries(controller.downloadEngine?.records().orEmpty(), record))
         for (candidate in ordered) {
             val delivery = try { remote.admitDownload(candidate) } catch (_: DownloadSourceUnsupported) { continue }
-            controller.rememberStartedSource(profile, record.card, candidate)
             return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
         throw DownloadUnavailable(if (candidates.isEmpty()) "No source for this title can be downloaded at this quality."
             else "No source for this title can be downloaded to this device.")
+    }
+
+    override fun passed(record: DownloadRecord) = controller.rememberStartedSource(record.profileId, record.card, record.source)
+
+    override fun rejected(record: DownloadRecord) {
+        record.source?.let { controller.forgetStartedSource(record.profileId, record.card, it) }
     }
 }
 
