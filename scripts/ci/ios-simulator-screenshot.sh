@@ -38,10 +38,10 @@ launch=$!
 frame=0
 capture() {
   frame=$((frame + 1))
-  xcrun simctl io "$udid" screenshot "$(printf '%s-launch-%02d.png' "$base" "$frame")"
+  xcrun simctl io "$udid" screenshot "$(printf '%s-launch-%02d.png' "$base" "$frame")" 2>/dev/null || true
 }
-for _ in 1 2 3 4 5 6; do capture; done
-for _ in $(seq 1 10); do sleep 3; capture; done
+for _ in $(seq 1 16); do capture; done
+for _ in $(seq 1 6); do sleep 3; capture; done
 for _ in $(seq 1 120); do
   xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep "^[0-9].*UIKitApplication:$bundle_id" >/dev/null && break
   sleep 1
