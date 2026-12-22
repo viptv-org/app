@@ -394,7 +394,7 @@ fun ApplicationController.closePlayer() {
     }
     lastProgress = null
     afterPlayback(live)
-    if (returnTo == Screen.Sources && mutable.value.pickerDownload != null && !sourcesDiscoveryComplete) retrySources()
+    if (returnTo == Screen.Sources && mutable.value.sourceListUnsearched()) retrySources()
     resumeAwaitingList()
 }
 

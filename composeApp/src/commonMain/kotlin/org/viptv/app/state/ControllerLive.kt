@@ -173,16 +173,12 @@ fun ApplicationController.playLive(channel: String) {
     liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
     sourceMemory.rememberChannel(profile, channel)
     cancelDetailSourcePreview()
-    sourcesDiscoveryComplete = false
     run(pending = { next ->
         next.copy(
             screen = if (enterPlayer) Screen.Player else next.screen,
             sourceReturnScreen = Screen.Live,
             detail = null,
             sourceTitle = card,
-            sources = emptyList(),
-            sourceProducers = emptyList(),
-            sourceGroups = org.viptv.app.connection.SourceGroups(),
             findingSources = true,
             liveGuideLoading = false,
             sourcesForDownload = false,
@@ -197,13 +193,13 @@ fun ApplicationController.playLive(channel: String) {
             playbackEnded = false,
             playbackSegments = if (enterPlayer) PlaybackSegments() else next.playbackSegments,
             navForward = emptyList(),
-        )
+        ).withoutSourceList()
     }) {
         val operation = generation
         try {
             val sources = liveSourcesOf(connection, local, profile, channel)
             if (generation != operation) return@run
-            updateState { next -> next.copy(sources = sources) }
+            updateState { next -> next.withSourceList(card, rows = sources) }
             val best = sources.firstOrNull()
             if (best == null) {
                 if (enterPlayer && mutable.value.screen == Screen.Player && mutable.value.playback == null) {
@@ -240,25 +236,21 @@ internal fun ApplicationController.chooseLiveSources(channel: String, forCast: B
     val profile = requireNotNull(mutable.value.selectedProfile)
     sourceMemory.rememberChannel(profile, channel)
     cancelDetailSourcePreview()
-    sourcesDiscoveryComplete = false
     updateState { next ->
         next.copy(
             screen = Screen.Sources,
             sourceReturnScreen = if (forCast) next.screen.castReturn(next) else Screen.Live,
             detail = if (forCast) next.detail else null,
             sourceTitle = card,
-            sources = emptyList(),
-            sourceProducers = emptyList(),
-            sourceGroups = org.viptv.app.connection.SourceGroups(),
             findingSources = true,
             liveGuideLoading = false,
             sourcesForDownload = false,
             sourcesForCast = forCast,
-        )
+        ).withoutSourceList()
     }
     try {
         val sources = liveSourcesOf(connection, local, profile, channel)
-        if (generation == operation) updateState { next -> next.copy(sources = sources) }
+        if (generation == operation) updateState { next -> next.withSourceList(card, rows = sources) }
     } finally { if (generation == operation) updateState { next -> next.copy(findingSources = false) } }
 }
 

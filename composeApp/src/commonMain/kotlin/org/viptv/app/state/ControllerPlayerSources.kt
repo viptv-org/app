@@ -5,7 +5,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.RemoteFailure
-import org.viptv.app.connection.SourceGroups
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -69,17 +68,16 @@ private fun ApplicationController.loadPlayerSources(title: Card) {
     playerSourcesJob?.cancel()
     if (channel == null) {
         sourcesScrolled = false
-        sourcesDiscoveryComplete = false
         sourcesStartPlayback = false
         sourcesManualSelection = true
     }
-    updateState { it.copy(sources = emptyList(), sourceProducers = emptyList(), sourceGroups = SourceGroups(), torrentOnlySources = 0, findingSources = true) }
+    updateState { it.withoutSourceList().copy(findingSources = true) }
     lateinit var started: Job
     started = scope.launch(start = CoroutineStart.LAZY) {
         try {
             if (channel != null) {
                 val sources = liveSourcesOf(connection, local, profile, channel)
-                if (playerSourcesJob === started) updateState { it.copy(sources = sources) }
+                if (playerSourcesJob === started) updateState { it.withSourceList(title, rows = sources) }
             } else discoverSources(title)
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {

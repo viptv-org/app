@@ -136,7 +136,6 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playbackSeasonGeneration = 0L
     internal var sourceDetailJob: Job? = null
     internal var sourcePreviewSession: DetailSourcePreviewSession? = null
-    internal var sourcesDiscoveryComplete = false
     internal var sourcesScrolled = false
     internal var sourcesStartPlayback = false
     internal var sourcesManualSelection = false
@@ -274,7 +273,7 @@ private class RunClaim(val prior: Job?, val generation: Long, val job: Job)
 // A write built from a snapshot drops whatever another coroutine published in between, so every state change publishes atomically.
 internal fun ApplicationController.updateState(change: (ApplicationState) -> ApplicationState) {
     mutable.update { before ->
-        val raw = change(before).keepingPlaybackReturns(before)
+        val raw = change(before).keepingPlaybackReturns(before).keepingOwnSources()
         val titleChanged = before.sourceTitle?.let(::cardLookupKey) != raw.sourceTitle?.let(::cardLookupKey)
         val changed = if (titleChanged && raw.failedOpens == before.failedOpens && raw.failedOpens.isNotEmpty())
             raw.copy(failedOpens = emptyList()) else raw
