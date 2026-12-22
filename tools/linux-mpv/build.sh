@@ -65,6 +65,7 @@ fetch "$LIBXML2_URL" "$LIBXML2_SHA256" "libxml2-$LIBXML2_VERSION.tar.xz"
 fetch "$NV_CODEC_HEADERS_URL" "$NV_CODEC_HEADERS_SHA256" "nv-codec-headers-$NV_CODEC_HEADERS_VERSION.tar.gz"
 fetch "$PIPEWIRE_URL" "$PIPEWIRE_SHA256" "pipewire-$PIPEWIRE_VERSION.tar.gz"
 fetch "$HARFBUZZ_URL" "$HARFBUZZ_SHA256" "harfbuzz-$HARFBUZZ_VERSION.tar.xz"
+fetch "$PATCHELF_URL" "$PATCHELF_SHA256" "patchelf-$PATCHELF_VERSION.tar.gz"
 fetch "$MPV_URL" "$MPV_SHA256" "mpv-$MPV_VERSION.tar.gz"
 
 mkdir -p "$work/host" "$PREFIX/lib/pkgconfig" "$PREFIX/include"
@@ -98,6 +99,11 @@ if [ ! -f "$PREFIX/lib/pkgconfig/libpipewire-0.3.pc" ]; then
 fi
 
 printf 'Name: sndio\nDescription: sndio\nVersion: 1.9.0\nLibs: -lsndio\n' > "$PREFIX/lib/pkgconfig/sndio.pc"
+
+if [ ! -x "$PREFIX/bin/patchelf" ]; then
+  extract "patchelf-$PATCHELF_VERSION.tar.gz" "$work/patchelf"
+  (cd "$work/patchelf" && CXXFLAGS=-O2 ./configure --prefix="$PREFIX" && make -C src -j "$JOBS" install)
+fi
 
 if ! have libunibreak; then
   extract "libunibreak-$LIBUNIBREAK_VERSION.tar.gz" "$work/libunibreak"
@@ -259,8 +265,9 @@ for file in "$stage"/*.so*; do
   esac
 done
 
-if LD_LIBRARY_PATH="$stage" ldd "$stage/libmpv.so.2" | grep -q 'not found'; then
-  LD_LIBRARY_PATH="$stage" ldd "$stage/libmpv.so.2"
+linked=$(LD_LIBRARY_PATH="$stage" ldd "$stage/libmpv.so.2") || { echo "$linked" >&2; exit 1; }
+if grep -q 'not found' <<< "$linked"; then
+  echo "$linked" >&2
   exit 1
 fi
 

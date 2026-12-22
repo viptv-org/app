@@ -10,7 +10,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
     libasound2-dev libbz2-dev libdrm-dev libegl1-mesa-dev libfontconfig1-dev libfreetype-dev \
     libfribidi-dev libgl1-mesa-dev libgnutls28-dev libgraphite2-dev libjack-jackd2-dev liblzma-dev \
     libpulse-dev libsndio-dev libtool libuchardet-dev libva-dev \
-    libvdpau-dev libx11-dev libxext-dev libxv-dev libzvbi-dev nasm patch patchelf pkg-config python3 python3-pip python3-setuptools \
+    libvdpau-dev libx11-dev libxext-dev libxv-dev libzvbi-dev nasm patch pkg-config python3 python3-pip python3-setuptools \
     xz-utils zlib1g-dev \
  && rm -rf /var/lib/apt/lists/* \
  && pip3 install --no-cache-dir meson==1.3.2 ninja==1.11.1.4
