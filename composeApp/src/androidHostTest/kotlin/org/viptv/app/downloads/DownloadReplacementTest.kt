@@ -231,7 +231,7 @@ class DownloadReplacementTest {
             it.subtitleFetcher = object : DownloadSubtitleFetcher {
                 override fun accepts(profileId: String) = true
                 override suspend fun fetch(record: DownloadRecord) =
-                    listOfNotNull(addOn?.let { language -> SubtitleCandidate("os", "opensubtitles", language, "Add-on") to ByteArray(5) })
+                    FetchedSubtitles(listOfNotNull(addOn?.let { language -> SubtitleCandidate("os", "opensubtitles", language, "Add-on") to ByteArray(5) }))
             }
             it.languages = { DownloadLanguages(profile) }
             it.resolver = resolver(releases, sizes)

@@ -22,7 +22,6 @@ import org.junit.After
 import org.junit.Test
 import org.viptv.app.RecordedList
 import org.viptv.app.awaitState
-import org.viptv.app.connection.LocalFailure
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RemoteConnection
@@ -40,6 +39,7 @@ import org.viptv.app.downloads.DownloadRequest
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
+import org.viptv.app.downloads.DownloadSubtitle
 import org.viptv.app.downloads.DownloadTrack
 import org.viptv.app.downloads.DownloadUnavailable
 import org.viptv.app.downloads.MatroskaFile
@@ -75,6 +75,8 @@ class DownloadSourceCheckTest {
         unchecked = true, tracks = listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("subtitle", "chi", null, true)))
     private val lookups = RecordedList<DownloadRecord?>()
     @Volatile private var unfinishedLookups = 0
+    @Volatile private var anotherFails = false
+    @Volatile private var content = HttpStatusCode.OK
     @Volatile private var engine: DownloadEngine? = null
 
     private val client = HttpClient(MockEngine { request ->
@@ -90,9 +92,12 @@ class DownloadSourceCheckTest {
             path.startsWith("/api/subtitles") -> {
                 lookups += engine?.record(record.id)
                 val listed = subtitles.takeIf { lookups.size > unfinishedLookups }
-                respond("""{"scope":{"connection_id":"c","account_id":"1","profile_id":"12","revision":1},"providers":[],"candidates":${listed ?: "[]"},"complete":${listed != null}}""",
+                val states = listOfNotNull(if (listed == null) "Failed" else "Ready", "Failed".takeIf { anotherFails })
+                val providers = states.mapIndexed { index, state -> """{"provider_id":"addon:$index","state":"$state"}""" }
+                respond("""{"scope":{"connection_id":"c","account_id":"1","profile_id":"12","revision":1},"providers":$providers,"candidates":${listed ?: "[]"},"complete":true}""",
                     HttpStatusCode.OK, json)
             }
+            path.startsWith("/api/subtitle-content") -> respond("{}", content, json)
             path == "/api/playback" -> {
                 val id = Json.parseToJsonElement(body).jsonObject.getValue("stream_id").jsonPrimitive.content
                 admitted += id
@@ -176,10 +181,42 @@ class DownloadSourceCheckTest {
         turns.scheduler.runCurrent()
     }
 
-    @Test fun anUnfinishedSubtitleLookupIsNotAnAnswer() = runBlocking<Unit> {
-        assertTrue(RemoteDownloadSubtitles(app).fetch(record).isEmpty())
+    @Test fun anAddOnThatFailedHasNotAnswered() = runBlocking<Unit> {
+        assertEquals(0 to true, fetchSubtitles())
         subtitles = null
-        assertFailsWith<LocalFailure> { RemoteDownloadSubtitles(app).fetch(record) }
+        assertEquals(0 to false, fetchSubtitles())
+    }
+
+    @Test fun anAddOnThatFailedNextToOneThatAnswered() = runBlocking<Unit> {
+        anotherFails = true
+        assertEquals(0 to false, fetchSubtitles())
+        subtitles = ENGLISH_ADD_ON.replace("eng", "fre")
+        assertEquals(0 to false, fetchSubtitles())
+        subtitles = ENGLISH_ADD_ON
+        assertEquals(1 to true, fetchSubtitles())
+        assertEquals("a", resolve("a" to "chi", "b" to "eng").source.id)
+    }
+
+    @Test fun aSubtitleFileThatCannotBeLoadedIsNotAnAnswer() = runBlocking<Unit> {
+        subtitles = ENGLISH_ADD_ON
+        content = HttpStatusCode.BadGateway
+        assertEquals(0 to false, fetchSubtitles())
+    }
+
+    @Test fun aSavedSubtitleIsNotLoadedAgain() = runBlocking<Unit> {
+        subtitles = ENGLISH_ADD_ON
+        val kept = record.copy(subtitles = listOf(DownloadSubtitle("earlier", "os", "eng", "English", "kept.sub")))
+        assertEquals(0 to true, fetchSubtitles(kept))
+    }
+
+    @Test fun afterTheWaitAnAddOnWithoutAnAnswerCountsAsEmpty() = runBlocking<Unit> {
+        subtitles = null
+        assertEquals("a", resolve("a" to "chi", "b" to "eng").source.id)
+        assertEquals("b", resolve("a" to "chi", "b" to "eng", record = record.copy(subtitlesUnanswered = true)).source.id)
+        signedIn(savedDownload(saved = saved.copy(subtitlesUnanswered = true, unchecked = false)), english).let { controller ->
+            val replacement = record.copy(id = "${record.id}#1", replaces = record.id, revision = 1)
+            assertEquals("b", RemoteDownloadResolver(controller).resolve(replacement, DownloadSettings()).source.id)
+        }
     }
 
     @Test fun aFullAnswerAfterAnUnfinishedLookupStoresTheSubtitles() = runBlocking<Unit> {
@@ -238,6 +275,8 @@ class DownloadSourceCheckTest {
     private suspend fun resolve(vararg listed: Pair<String, String?>, record: DownloadRecord = this.record) =
         RemoteDownloadResolver(app).also { languages = linkedMapOf(*listed) }.resolve(record, DownloadSettings())
 
+    private suspend fun fetchSubtitles(record: DownloadRecord = this.record) = RemoteDownloadSubtitles(app).fetch(record).let { it.files.size to it.complete }
+
     private fun source(id: String) = SourceCandidate(id, "addon", "Show $id", quality_height = 1080, delivery = "direct",
         source_fingerprint = "fp-$id", binge_group = "group-$id")
 
@@ -256,8 +295,8 @@ class DownloadSourceCheckTest {
 
     private fun message(record: DownloadRecord) = missingSubtitles(record.item(DownloadSettings()), english.preferences)
 
-    private fun savedDownload(owner: CoroutineScope = scope) = DownloadEngine(SavedFiles(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(saved)))),
-        client, MutableStateFlow(DownloadNetwork.Unmetered), owner).also { engine = it }
+    private fun savedDownload(owner: CoroutineScope = scope, saved: DownloadRecord = this.saved) = DownloadEngine(SavedFiles(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(saved)))),
+        client, MutableStateFlow(DownloadNetwork.Unmetered), owner, subtitlePauses = listOf(10)).also { engine = it }
 
     private fun signedIn(engine: DownloadEngine, preferences: PreferencesSnapshot?, owner: CoroutineScope = scope) =
         ApplicationController(owner, store, downloads = engine).also {
