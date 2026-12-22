@@ -124,6 +124,9 @@ private const val PosterHeight = 768
 private const val LandscapeWidth = 512
 private const val LandscapeHeight = 288
 
+// False where a new source needs a frame before its player exists and the platform draws none in the background.
+internal expect val opensPlaybackInBackground: Boolean
+
 @Composable
 internal expect fun PlayerMediaSession(
     state: MediaSessionState?,
