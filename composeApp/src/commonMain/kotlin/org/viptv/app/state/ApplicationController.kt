@@ -152,7 +152,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var stremioImport: StremioImportSession? = null
     internal var firstFrameSeen = false
     internal var startupBuffered: Float? = null
-    internal var presentedPlayback: PresentedPlayback? = null
+    internal var presentedPlayback: PlaybackKey? = null
     internal var fallbackJob: Job? = null
     internal var playingDetailJob: Job? = null
     internal var downloadGraceJob: Job? = null
