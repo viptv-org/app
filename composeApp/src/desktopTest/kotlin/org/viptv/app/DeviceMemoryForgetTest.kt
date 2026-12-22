@@ -274,7 +274,7 @@ class DeviceMemoryForgetTest {
     @Test fun everyPerProfileMemoryIsRegisteredAndCleared() = runBlocking<Unit> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val sessionStore = object : RemoteSessionStore {
-            val forgotten = mutableListOf<String>()
+            val forgotten = RecordedList<String>()
             var allCleared = 0
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
