@@ -27,6 +27,9 @@ import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
 import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.downloads.DownloadRecord
+import org.viptv.app.downloads.DownloadRequest
+import org.viptv.app.downloads.DownloadResolution
+import org.viptv.app.downloads.DownloadResolver
 import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
@@ -51,6 +54,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.EpisodeSeason
 import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -93,6 +97,10 @@ class OfflinePlayingDetailsTest {
         val progressWrites = EngineRequests<String>()
         @Volatile var firstDetailGate: CompletableDeferred<Unit>? = null
         @Volatile var detailAnswers: (Int) -> List<Card> = { episodes }
+        @Volatile var detailItem: () -> Card = { show }
+        @Volatile var detailFail: (Int) -> Boolean = { false }
+        @Volatile var bootstrapProfile: String = "12"
+        @Volatile var bigPayload: ByteArray? = null
         private val store = object : RemoteSessionStore {
             override suspend fun read() = if (savedSession) SavedRemoteSession("https://watch.example", "r1") else null
             override suspend fun save(session: SavedRemoteSession) = Unit
@@ -103,14 +111,21 @@ class OfflinePlayingDetailsTest {
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             when (request.url.encodedPath) {
                 "/api/auth/device/refresh" -> respond("""{"access_token":"a1","refresh_token":"r1"}""", HttpStatusCode.OK, json)
-                "/api/bootstrap" -> respond("""{"identity":{"profiles":[{"id":"12","name":"Me"}],"profile_id":"12"},"home":null}""", HttpStatusCode.OK, json)
+                "/api/bootstrap" -> respond("""{"identity":{"profiles":[{"id":"12","name":"Me"},{"id":"13","name":"Kids"}],"profile_id":"${bootstrapProfile}"},"home":null}""", HttpStatusCode.OK, json)
                 "/api/meta/series/tt1" -> {
                     val index = detailRequests.size + 1
                     detailRequests += index
                     if (index == 1) firstDetailGate?.await()
-                    val cards = detailAnswers(index)
-                    respond(Json.encodeToString(DetailSnapshot.serializer(),
-                        DetailSnapshot(show, episodes = cards, seasons = listOf(EpisodeSeason(1, cards.size.toLong(), 0)))), HttpStatusCode.OK, json)
+                    if (detailFail(index)) respond("{}", HttpStatusCode.InternalServerError, json)
+                    else {
+                        val cards = detailAnswers(index)
+                        respond(Json.encodeToString(DetailSnapshot.serializer(),
+                            DetailSnapshot(detailItem(), episodes = cards, seasons = listOf(EpisodeSeason(1, cards.size.toLong(), 0)))), HttpStatusCode.OK, json)
+                    }
+                }
+                "/big-download" -> {
+                    val payload = requireNotNull(bigPayload)
+                    respond(payload, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, payload.size.toString()))
                 }
                 "/api/resume" -> respond("""{"position_seconds":0.0,"reason":"no_record"}""", HttpStatusCode.OK, json)
                 "/api/segments" -> respond("""{"segments":[]}""", HttpStatusCode.OK, json)
@@ -327,5 +342,69 @@ class OfflinePlayingDetailsTest {
                 assertEquals(Screen.Downloads, h.app.state.value.screen, "offline start")
             } finally { h.close() }
         }
+    }
+
+    @Test fun aDetailThatNeverOwnsTheCardIsRequestedOnceAcrossFiftyDownloadSteps() = runBlocking<Unit> {
+        val h = Harness(initialNetwork = DownloadNetwork.Unmetered)
+        try {
+            h.detailItem = { Card(MediaIdentity("other", "series", emptyList()), provider_id = "catalog", title = "Other", badges = emptyList()) }
+            h.detailAnswers = { emptyList() }
+            h.app.playDownload(downloadId("12", episodes[0]))
+            h.awaitPlaying()
+            awaitState(what = "the first Details read") { h.detailRequests.size == 1 }
+            awaitState(what = "the first Details read to finish") { h.app.playingDetailJob?.isActive != true }
+
+            val payload = ByteArray(53 * 512 * 1024)
+            h.bigPayload = payload
+            val movie = Card(MediaIdentity("tt9", "movie", emptyList()), provider_id = "catalog", title = "Movie", badges = emptyList())
+            h.engine.resolver = DownloadResolver { record, _ ->
+                DownloadResolution(SourceCandidate("big-${record.card.identity.id}", "addon", "Big"), "https://cdn.test/big-download",
+                    emptyMap(), "video/mp4", payload.size.toLong())
+            }
+            h.engine.enqueue(listOf(DownloadRequest("12", movie, "Movie")))
+            awaitState(what = "the other download's 50 progress steps") {
+                val item = h.app.state.value.downloads.firstOrNull { it.card.identity.id == "tt9" }
+                item?.state == DownloadState.Completed && item.bytesDone == payload.size.toLong()
+            }
+            assertEquals(1, h.detailRequests.size)
+        } finally { h.close() }
+    }
+
+    @Test fun aFailedDetailsReadIsRequestedOnceMoreWhenTheServerReturns() = runBlocking<Unit> {
+        val h = Harness(initialNetwork = DownloadNetwork.Unmetered)
+        try {
+            h.detailFail = { index -> index == 1 }
+            h.app.playDownload(downloadId("12", episodes[0]))
+            h.awaitPlaying()
+            awaitState(what = "the failed Details read") { h.detailRequests.size == 1 }
+            awaitState(what = "the failed Details read to finish") { h.app.playingDetailJob?.isActive != true }
+            assertNull(h.app.state.value.detail)
+            h.app.backendOutcome(false)
+            awaitState(what = "offline") { h.app.state.value.offline }
+            h.app.backendOutcome(true)
+            awaitState(what = "online") { !h.app.state.value.offline }
+            h.awaitDetails()
+            assertEquals(2, h.detailRequests.size)
+        } finally { h.close() }
+    }
+
+    @Test fun offlineStartDropsDetailsWhenTheRestoredProfileIsAnother() = runBlocking<Unit> {
+        val h = Harness(savedSession = true, connectRemote = false)
+        try {
+            h.bootstrapProfile = "13"
+            h.app.restore()
+            awaitState(what = "the offline landing") { h.app.state.value.screen == Screen.Downloads && h.app.state.value.offline && !h.app.state.value.starting }
+            h.app.playDownload(downloadId("12", episodes[0]))
+            h.awaitPlaying()
+            h.network.value = DownloadNetwork.Unmetered
+            awaitState(what = "the playing title's Details during the offline start") {
+                h.app.state.value.detail?.takeIf { !h.app.state.value.detailShell } != null
+            }
+            assertNull(h.app.connection, "the restore still waits for local playback to end")
+            h.app.closePlayer()
+            awaitState(what = "the reconnect for another profile") { h.app.state.value.selectedProfile == "13" }
+            assertEquals(Screen.Downloads, h.app.state.value.screen)
+            assertNull(h.app.state.value.detail)
+        } finally { h.close() }
     }
 }

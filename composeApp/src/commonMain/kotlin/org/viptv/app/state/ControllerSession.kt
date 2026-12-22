@@ -165,7 +165,7 @@ fun ApplicationController.retryStartup() {
 internal fun ApplicationController.startOffline(pending: PendingRestore? = null) {
     offlineStart = true
     offlineLanding = true
-    updateState { withConnectivity(it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false)) }
+    updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false) }
     scope.launch {
         val last = try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null } ?: return@launch
         updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it }
@@ -214,6 +214,7 @@ private suspend fun ApplicationController.reconnectOnce(pending: PendingRestore?
         return true
     }
     val restored = outcome.getOrThrow()
+    val playedProfile = mutable.value.selectedProfile ?: mutable.value.playback?.profileId
     offerPlayingDetail(remote)
     try { mutable.first { it.screen != Screen.Player } }
     catch (error: CancellationException) { clearOfferedDetail(remote); remote.close(); throw error }
@@ -225,9 +226,11 @@ private suspend fun ApplicationController.reconnectOnce(pending: PendingRestore?
     downloadEngine?.serverReachable(true)
     val landing = offlineLanding
     val screen = before.screen.takeIf { restored.selected != null && !landing }
-    accept(restored, screen, keep = before.takeIf { screen == Screen.Details })
+    val keep = before.takeIf { screen == Screen.Details && restored.selected == playedProfile }
+    val landingScreen = if (screen == Screen.Details && keep == null) before.detailReturnScreen else screen
+    accept(restored, landingScreen, keep = keep)
     if (landing) resumeNavigation()
-    else if (!resumeReopen() && screen != null && screen in serverPages) navigate(screen, record = false)
+    else if (!resumeReopen() && landingScreen != null && landingScreen in serverPages) navigate(landingScreen, record = false)
     return true
 }
 
