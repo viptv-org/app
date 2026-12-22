@@ -157,6 +157,9 @@ class OfflinePlayingDetailsTest {
         suspend fun awaitDetails() = awaitState(what = "the playing title's Details") {
             app.state.value.detail?.takeIf { !app.state.value.detailShell } != null
         }
+        suspend fun awaitDownloadSegments() = awaitState(what = "the downloads to finish fetching after going online") {
+            engine.records().all { it.segments != null }
+        }
         suspend fun close() {
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
             client.close()
@@ -216,6 +219,7 @@ class OfflinePlayingDetailsTest {
 
             h.network.value = DownloadNetwork.Unmetered
             awaitState(what = "the first Details request") { h.detailRequests.size == 1 }
+            h.awaitDownloadSegments()
             h.app.backendOutcome(false)
             awaitState(what = "offline again while the answer is in flight") { h.app.state.value.offline }
             h.app.backendOutcome(true)
