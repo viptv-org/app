@@ -10,6 +10,7 @@ each stack of panels in a tab of its own:
 - jump: history.go(-2) with the profile menu open closes the menu, then goes back one page;
 - jump-panels: history.go(-2) over Source details in the source drawer closes both and stays on the title;
 - drawer-back, drawer-escape: Source details, the drawer and the title close one press at a time;
+- cold-escape: Escape on a title link opened cold, before any click, closes the title once;
 - player-back, player-escape: Source details and the player's drawer close, and the player stays.
 
 With --headed, Back, Forward and Escape are real key presses sent by `xdotool`, so Chromium
@@ -229,6 +230,14 @@ def drawer(press):
     return scenario
 
 
+def cold_escape(tab):
+    tab.open(TITLE, "Related Smoke Film")
+    tab.escape()
+    tab.until(tab.at("/", "Profile menu", hidden=["Choose source"]), "Escape before any click closes the title")
+    tab.escape()
+    tab.until(tab.at("/", "Profile menu"), "another Escape stays on Home")
+
+
 def player(press):
     def scenario(tab):
         tab.open(TITLE, "Related Smoke Film")
@@ -250,6 +259,7 @@ def player(press):
 SCENARIOS = {
     "home": home, "forward": forward, "confirm": confirm, "jump": jump, "jump-panels": jump_panels,
     "drawer-back": drawer(Tab.back), "drawer-escape": drawer(Tab.escape),
+    "cold-escape": cold_escape,
     "player-back": player(Tab.back), "player-escape": player(Tab.escape),
 }
 
