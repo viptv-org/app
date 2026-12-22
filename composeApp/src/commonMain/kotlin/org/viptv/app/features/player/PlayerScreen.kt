@@ -61,6 +61,7 @@ import org.viptv.app.components.hiddenPointerIcon
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.Motion
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.frameDelay
@@ -512,10 +513,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         surfHandled ?: when (val action = desktopPlayerShortcut(event, controlsFocused)) {
             null -> false
             DesktopPlayerAction.BackOrExitFullscreen -> {
-                if (menuOpen) false
+                if (menuOpen || sourcesOpen) false
                 else {
                     when {
-                        sourcesOpen -> closeSources()
                         sync != null -> sync = null
                         showTracks -> { showTracks = false; visible = true }
                         phonePanel != null -> dismissPanel()
@@ -679,10 +679,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         }
                     }
                 } else Modifier)
+                .closesOnBack(sourcesOpen, close = closeSources)
                 .onPreviewKeyEvent { event ->
-                if (sourcesOpen) {
-                    if (event.key != Key.Escape) false else { if (event.type == KeyEventType.KeyUp) closeSources(); true }
-                } else if (desktopShortcuts) {
+                if (sourcesOpen) false
+                else if (desktopShortcuts) {
                     if (handleDesktopShortcut(event)) true
                     else if (event.type != KeyEventType.KeyDown) false
                     else if (sync == null && !visible && !locked && !menuOpen && !showTracks && phonePanel == null && !showEnded && !stopped &&
