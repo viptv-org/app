@@ -66,7 +66,10 @@ cache diagnostics and the full-suite command.
   A push to `main` runs the macOS job only when the commit has no successful simulator run or the
   Kotlin/Native cache for its key is missing; `app checks` on `main` accepts the commit's earlier successful run
   and otherwise follows main's own run.
-  Each PR push gets its own simulator run and force-cancels the older ones, so a queued macOS job never blocks a later push.
+  A PR push starts the macOS job only when `scripts/ci/ios-run-needed.py` finds a change since the merge base that Linux
+  can't check for iOS; otherwise the wait passes at once and logs why. List a new file the macOS job uses there.
+  `gh workflow run ios-simulator.yml --ref <branch>` runs it for any branch; read the result in that run, it isn't among the PR's checks.
+  Each PR push has its own workflow run and force-cancels the older ones, so a queued macOS job never blocks a later push.
   `macos-requeue.yml` does the same for `platform-builds.yml`.
 - CI runs every Gradle invocation through `scripts/ci/gradle-retry.sh`, which reruns
   a build that failed on a transient repository error; `scripts/ci/tests` fails when
