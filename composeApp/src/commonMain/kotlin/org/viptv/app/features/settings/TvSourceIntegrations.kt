@@ -16,10 +16,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.*
 import kotlinx.serialization.json.JsonObject
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.readsInFull
@@ -124,7 +123,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     }
     }
     editingSource?.let { schema ->
-        Popup(onDismissRequest = { if (!busy) editingSource = null }, properties = PopupProperties(focusable = true)) {
+        InputPopup(onDismissRequest = { if (!busy) editingSource = null }) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 TvSourceIntegrationPage(schema, busy, error, { editingSource = null }, { configuration ->
                     configure(schema.plugin_id, configuration); editingSource = null

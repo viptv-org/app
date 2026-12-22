@@ -16,7 +16,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +26,7 @@ import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvRingReach
@@ -200,12 +200,7 @@ private fun TvVodMatchSearchPanel(query: String, queryChange: (String) -> Unit, 
 private fun TvVodMatchForm(form: VodMatchForm, saving: Boolean, error: String?, scale: Float,
     change: (String) -> Unit, save: () -> Unit, cancel: () -> Unit, canManage: Boolean = true) {
     val field = remember { FocusRequester() }
-    Column(Modifier.fillMaxSize().imePadding().onPreviewKeyEvent { event ->
-        if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-            Key.Back, Key.Escape -> { if (!saving) cancel(); true }
-            else -> false
-        }
-    }, verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+    Column(Modifier.fillMaxSize().imePadding().closesOnBack { if (!saving) cancel() }, verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
         Text(if (form.metadataId.isBlank()) "Match title" else "Edit match", fontSize = (44 * scale).sp,
             lineHeight = (52 * scale).sp, letterSpacing = (-0.88f * scale).sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)

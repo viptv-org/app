@@ -29,11 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ArtFailure
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.rememberFallbackImage
 import androidx.compose.foundation.Image
 import org.viptv.app.components.tvHold
@@ -152,7 +151,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
         CardCaptions(card, states, focus, scale)
         MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
         if (menu && menuOpen) {
-            Popup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }, properties = PopupProperties(focusable = true)) {
+            InputPopup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }) {
                 CardMenu(card, saved, removal, actions,
                     onDismiss = { menuOpen = false },
                     onPlay = { menuOpen = false; (actions?.play ?: open).invoke(card) },

@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,6 +22,7 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.frameDelay
@@ -84,12 +84,7 @@ internal fun TvLiveOrganizeScreen(
         Modifier
             .fillMaxSize()
             .background(Palette.background)
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) {
-                    onClose()
-                    true
-                } else false
-            },
+            .closesOnBack(close = onClose),
     ) {
         val scale = maxWidth / 1920.dp
         val reach = tvRingReach(scale)

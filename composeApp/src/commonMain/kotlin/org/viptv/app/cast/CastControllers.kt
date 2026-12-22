@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.Button
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.features.player.PlaybackSkipIcon
 import org.viptv.app.features.player.PlaybackSlider
@@ -237,7 +238,7 @@ private fun VolumeRow(session: CastSession, controller: CastController) {
 
 @Composable
 private fun CastSheetPanel(title: String, close: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).pointerClickable(hover = null, onClickLabel = "Close", onClick = close),
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).closesOnBack(close = close).pointerClickable(hover = null, onClickLabel = "Close", onClick = close),
         contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight(0.7f)
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(Palette.dialog)

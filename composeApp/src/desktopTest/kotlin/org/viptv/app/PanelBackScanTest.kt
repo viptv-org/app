@@ -1,0 +1,47 @@
+package org.viptv.app
+
+import java.io.File
+import kotlin.test.*
+
+class PanelBackScanTest {
+    private val sources = File("src").listFiles { dir -> dir.name.endsWith("Main") }.orEmpty().flatMap { root ->
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.map { it.relativeTo(root).invariantSeparatorsPath.substringAfter("org/viptv/app/") to it.readText() }
+    }
+
+    private val backKeyReaders = mapOf(
+        "components/SystemBack.kt" to "the shared rule itself",
+        "components/KeyboardSpace.kt" to "hides the keyboard first in a sheet whose window closes itself",
+        "features/live/LiveSurf.kt" to "clears a half-typed channel number; no panel is open",
+        "features/player/TvPlayerScreen.kt" to "leaves Back to the player's own order",
+    )
+
+    private val pageScrims = mapOf(
+        "features/sources/SourcesScreen.kt" to "the source drawer is a page: the controller's Back leaves it",
+    )
+
+    @Test fun noPanelListensForTheBackKeyItself() {
+        assertTrue(sources.size > 200, "run from the composeApp module, found ${sources.size} files")
+        val readers = sources.filter { (_, text) -> Regex("""\bKey\.Back\b""").containsMatchIn(text) }.map { it.first }.toSet()
+        assertEquals(emptySet(), readers - backKeyReaders.keys,
+            "a key listener misses the back swipe and any Back without focus: close the panel with Modifier.closesOnBack")
+        assertEquals(emptySet(), backKeyReaders.keys - readers, "drop files that no longer read Key.Back from this list")
+    }
+
+    @Test fun everyWindowOpensThroughTheSharedWrappers() {
+        val raw = Regex("""(?<![A-Za-z.])(Popup|Dialog|DropdownMenu|ModalBottomSheet|BasicAlertDialog|ExposedDropdownMenu)\s*\(""")
+        val found = sources.filter { (_, text) -> raw.containsMatchIn(text) }.map { it.first }
+        assertEquals(listOf("components/UserInput.kt"), found,
+            "open windows with InputPopup, InputMenu, InputDialog or DrawerPopup: they close on every kind of Back")
+    }
+
+    @Test fun everyPanelWithADismissScrimClosesOnBack() {
+        val scrim = Regex("""(?<!fun Modifier)\.dismissScrim\(|background\((RemoteScrim|Color\.Black\.copy\([^)]*\))\)[^\n]*lickable""")
+        val closes = Regex("""\bclosesOnBack\b|\bAboveKeyboard\(dismiss = |\b(InputPopup|InputDialog|DrawerPopup)\(""")
+        val panels = sources.flatMap { (path, text) -> functions(text).filter { scrim.containsMatchIn(it) }.map { path to it } }
+        assertTrue(panels.size >= 9, "scrim scan found ${panels.map { it.first }}")
+        val missing = panels.filterNot { (path, body) -> path in pageScrims || closes.containsMatchIn(body) }.map { it.first }
+        assertEquals(emptyList(), missing, "a panel the user can tap away must also close on Back: add Modifier.closesOnBack")
+    }
+
+    private fun functions(text: String) = text.split(Regex("""(?m)^(?=(?:@|internal |private |public )*(?:@\w+ )*(?:internal |private )?fun )"""))
+}
