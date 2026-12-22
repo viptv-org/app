@@ -33,6 +33,8 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     val scope = rememberCoroutineScope()
     val subtitles = remember(player) { AVProviderSubtitles(player, input, scope) { latestObserve(it) } }
     var captionBackground by remember { mutableStateOf<String?>(input.preferences.subtitle_background_color) }
+    val captionStyle = embeddedCaptionStyle(captionScale, input.preferences.subtitle_text_color, captionBackground)
+    val captionRules = remember(captionStyle) { embeddedCaptionTextStyleRules(captionStyle) }
 
     Box(modifier) {
       UIKitView(
@@ -64,6 +66,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             latestObserve(PlayerFact.Failed)
         }
         val item = url?.let { AVPlayerItem(uRL = it) }
+        item?.textStyleRules = captionRules
         player.replaceCurrentItemWithPlayerItem(item)
         val center = NSNotificationCenter.defaultCenter
         val endToken = center.addObserverForName(AVPlayerItemDidPlayToEndTimeNotification, `object` = item, queue = null) { _ ->
@@ -105,6 +108,9 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             player.pause()
             player.replaceCurrentItemWithPlayerItem(null)
         }
+    }
+    LaunchedEffect(player, captionRules) {
+        player.currentItem?.textStyleRules = captionRules
     }
     LaunchedEffect(player, commands) {
         commands.collect { command ->
