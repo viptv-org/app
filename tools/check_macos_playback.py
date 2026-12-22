@@ -1,9 +1,7 @@
 """Play the local fixtures through a macOS mpv runtime and assert real decode."""
 from pathlib import Path
 import argparse
-import hashlib
 import http.server
-import json
 import os
 import re
 import shutil
@@ -12,7 +10,8 @@ import subprocess
 import sys
 import tempfile
 import threading
-import zipfile
+
+import macos_packaged_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tools/linux-mpv/fixtures"
@@ -21,6 +20,13 @@ PREFIX = ROOT / "build/mpv-macos/prefix"
 
 STATUS = "VIPTV {pos=${time-pos}} {hw=${hwdec-current}} {sub=[${sub-text}]} {codec=${current-tracks/sub/codec}} {gamma=${video-params/gamma}}"
 LINE = re.compile(r"VIPTV \{pos=(?P<pos>\S+)\} \{hw=(?P<hw>\S*)\} \{sub=\[(?P<sub>.*?)\]\} \{codec=(?P<codec>\S*)\} \{gamma=(?P<gamma>\S*)\}")
+
+RUNTIME_LIBRARIES = (
+    "libmpv", "libass", "libavcodec", "libavformat", "libavfilter", "libavutil", "libswresample", "libswscale",
+    "libplacebo", "libzimg", "libdav1d", "libxml2", "libuchardet", "libunibreak", "libaribb24", "libfreetype",
+    "libfribidi", "libharfbuzz", "libpng16", "libssl", "libcrypto",
+)
+LOADED = re.compile(r"^dyld\[\d+\]: (?:<[^>]+> )?(.+\.dylib)\s*$", re.MULTILINE)
 
 TONE_MAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
 
@@ -37,14 +43,6 @@ CASES = (
     {"name": "mkv-hdr10-tonemap", "path": "hevc10-pq.mkv", "length": 2, "min_position": 0.8,
      "extra": ["--vf={tone_map}"], "gamma": "pq"},
 )
-
-
-def sha(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def certificate(directory):
@@ -86,17 +84,10 @@ def serve(root, key, cert):
     return server, server.server_address[1]
 
 
-def run_case(mpv, runtime, case, base, trust):
-    command = [str(mpv), "--no-config", "--vo=null", "--ao=null",
-               f"--length={case['length']}", f"--term-status-msg={STATUS}", "--hwdec=auto-safe"]
-    command += [option.format(fixtures=FIXTURES, tone_map=TONE_MAP) for option in case.get("extra", [])]
-    if case.get("serve"):
-        command.append(f"https://127.0.0.1:{base}/{case['serve']}")
-    else:
-        directory = EXTRA if case.get("extra_dir") else FIXTURES
-        command.append(str(directory / case["path"]))
-    env = dict(os.environ, SSL_CERT_FILE=str(trust), LD_LIBRARY_PATH=str(Path(runtime) / "lib"))
-    process = subprocess.run(command, capture_output=True, text=True, timeout=120, env=env)
+def play(mpv, url, env, length, extra=(), timeout=120):
+    command = [str(mpv), "--no-config", "--vo=null", "--ao=null", f"--length={length}",
+               f"--term-status-msg={STATUS}", "--hwdec=auto-safe", *extra, url]
+    process = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env)
     output = process.stdout + process.stderr
     position, hwdec, subtitle, codec, gamma = 0.0, "no", "", "", ""
     for match in LINE.finditer(output.replace("\r", "\n")):
@@ -109,8 +100,38 @@ def run_case(mpv, runtime, case, base, trust):
         subtitle = match.group("sub") if match.group("sub") else subtitle
         codec = match.group("codec") if match.group("codec") not in ("", "(unavailable)") else codec
         gamma = match.group("gamma") if match.group("gamma") not in ("", "(unavailable)") else gamma
-    return {"case": case, "returncode": process.returncode, "position": position, "hwdec": hwdec,
-            "subtitle": subtitle, "codec": codec, "gamma": gamma, "output": output}
+    return {"returncode": process.returncode, "position": position, "hwdec": hwdec, "subtitle": subtitle,
+            "codec": codec, "gamma": gamma, "output": output}
+
+
+def runtime_env(runtime, trust=None, print_libraries=False):
+    env = {key: value for key, value in os.environ.items() if key not in ("SSL_CERT_FILE", "SSL_CERT_DIR")}
+    if runtime is not None:
+        env["DYLD_LIBRARY_PATH"] = str(Path(runtime).resolve())
+        if print_libraries:
+            env["DYLD_PRINT_LIBRARIES"] = "1"
+    if trust is not None:
+        env["SSL_CERT_FILE"] = str(trust)
+    return env
+
+
+def loaded_runtime_libraries(output):
+    found = {}
+    for match in LOADED.finditer(output):
+        path = match.group(1)
+        name = Path(path).name
+        for library in RUNTIME_LIBRARIES:
+            if name.startswith(library + ".") or name == library + ".dylib":
+                found[library] = path
+    return found
+
+
+def run_case(mpv, runtime, case, base, trust):
+    url = (f"https://127.0.0.1:{base}/{case['serve']}" if case.get("serve")
+           else str((EXTRA if case.get("extra_dir") else FIXTURES) / case["path"]))
+    extra = [option.format(fixtures=FIXTURES, tone_map=TONE_MAP) for option in case.get("extra", [])]
+    result = play(mpv, url, runtime_env(runtime, trust=trust, print_libraries=True), case["length"], extra)
+    return {"case": case, **result, "loaded": loaded_runtime_libraries(result["output"])}
 
 
 def parse_time(value):
@@ -142,26 +163,6 @@ def check(result):
     return problems
 
 
-def verify_packaged_bytes(app, runtime):
-    if app.suffix != ".app":
-        bundles = sorted(path for path in app.glob("*.app") if path.is_dir())
-        assert len(bundles) == 1, f"Expected one app bundle in {app}, found {len(bundles)}"
-        app = bundles[0]
-    jars = list(Path(app).rglob("composeApp-desktop-*.jar"))
-    assert len(jars) == 1, f"Expected one app jar, found {len(jars)}"
-    prefix = "mpv-runtime/darwin-aarch64/"
-    with zipfile.ZipFile(jars[0]) as archive:
-        entries = {name[len(prefix):] for name in archive.namelist()
-                   if name.startswith(prefix) and not name.endswith("/")}
-        manifest = json.loads(archive.read(prefix + "manifest.json"))
-        expected = set(manifest["files"]) | {"manifest.json"}
-        assert entries == expected, (sorted(entries - expected), sorted(expected - entries))
-        for name, digest in manifest["files"].items():
-            packaged = hashlib.sha256(archive.read(prefix + name)).hexdigest()
-            assert packaged == digest, f"Packaged {name} differs from the runtime build"
-    print(f"packaged runtime bytes match the build input ({len(manifest['files'])} files)")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mpv", type=Path, default=PREFIX / "bin/mpv")
@@ -171,22 +172,35 @@ def main():
     args = parser.parse_args()
     if not args.mpv.is_file():
         raise SystemExit(f"mpv not found: {args.mpv}")
-    if args.app:
-        verify_packaged_bytes(args.app, args.runtime)
     work = Path(tempfile.mkdtemp(prefix="viptv-playback-"))
+    runtime = None
+    if args.app:
+        runtime, manifest = macos_packaged_runtime.extract(args.app, work, build_runtime=args.runtime)
+        print(f"extracted the packaged runtime from the app jar: {len(manifest['files'])} files equal to the build input")
     key, trust = certificate(work)
     server, port = serve(args.fixtures, key, trust)
     failures = []
     try:
         for case in CASES:
-            result = run_case(args.mpv, args.runtime, case, port, trust)
+            result = run_case(args.mpv, runtime, case, port, trust)
             problems = check(result)
+            if runtime is not None:
+                outside = {name: path for name, path in result["loaded"].items()
+                           if not Path(path).resolve().is_relative_to(runtime.resolve())}
+                missing = [name for name in ("libmpv", "libass", "libavcodec", "libavformat", "libavfilter", "libavutil",
+                                             "libplacebo", "libssl", "libcrypto") if name not in result["loaded"]]
+                if outside:
+                    problems.append(f"libraries loaded outside the packaged runtime: {outside}")
+                if missing:
+                    problems.append(f"libraries not observed in DYLD_PRINT_LIBRARIES: {missing}")
             failures += [(case["name"], problem) for problem in problems]
             print(f"{case['name']}: position={result['position']:.2f}s hwdec={result['hwdec']} "
                   f"subtitle={result['subtitle'][:40]!r} codec={result['codec']} gamma={result['gamma']} "
-                  f"{'ok' if not problems else 'FAIL'}")
+                  f"{len(result['loaded'])} runtime libs {'ok' if not problems else 'FAIL'}")
             for problem in problems:
                 print(f"  {problem}")
+        if runtime is not None:
+            print(f"mpv loaded {len(result['loaded'])} runtime libraries from the packaged copy")
     finally:
         server.shutdown()
         shutil.rmtree(work, ignore_errors=True)

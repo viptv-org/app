@@ -15,6 +15,10 @@ on:
         type: choice
         options: [none, cold, kotlin, native, corrupt]
         default: none
+      mpv_probe:
+        description: Probe the macOS runtime only
+        type: boolean
+        default: false
   push:
     branches: [main, experiment/kmp-v2]
 permissions:
@@ -24,9 +28,41 @@ concurrency:
   group: kmp-platforms-${{ inputs.android_only && github.run_id || github.ref }}
   cancel-in-progress: ${{ !inputs.android_only }}
 jobs:
+jobs:
+  mpv-probe:
+    if: ${{ inputs.mpv_probe }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install macOS native build tools
+        timeout-minutes: 15
+        run: brew install meson ninja pkgconf autoconf automake libtool cmake
+      - name: Restore the probe runtime
+        id: probe-runtime
+        uses: actions/cache/restore@v6
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-probe-${{ runner.arch }}-${{ hashFiles('tools/build_mpv_macos.py', 'tools/macos-deployment-target.txt') }}
+      - name: Build the macOS mpv runtime
+        id: probe-build
+        if: steps.probe-runtime.outputs.cache-hit != 'true'
+        run: python3 tools/build_mpv_macos.py
+      - name: Save the probe runtime
+        if: steps.probe-runtime.outputs.cache-hit != 'true' && steps.probe-build.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-probe-${{ runner.arch }}-${{ hashFiles('tools/build_mpv_macos.py', 'tools/macos-deployment-target.txt') }}
+      - name: Check macOS certificate trust
+        run: python3 tools/check_macos_certificates.py
+      - name: Play the fixtures
+        run: python3 tools/check_macos_playback.py
   desktop:
-    if: ${{ !inputs.android_only }}
-
+    if: ${{ !inputs.android_only && !inputs.mpv_probe }}
     strategy:
       fail-fast: false
       matrix:
@@ -217,6 +253,7 @@ jobs:
           path: composeApp/build/compose/binaries/main/*/*
           if-no-files-found: error
   android:
+    if: ${{ !inputs.mpv_probe }}
     uses: ./.github/workflows/android-release.yml
     secrets:
       ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
@@ -227,7 +264,7 @@ jobs:
       default_server: ${{ inputs.default_server || '' }}
       cache_experiment: ${{ inputs.cache_experiment || 'none' }}
   web:
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && !inputs.mpv_probe }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
