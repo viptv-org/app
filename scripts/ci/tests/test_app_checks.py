@@ -7,6 +7,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
+BRANCH_CACHE_GUARD = "(github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')"
+BRANCH_CACHE_READ_ONLY = "${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}"
 
 
 def load(name, path):
@@ -20,11 +22,17 @@ gate = load('gate', 'scripts/ci/check-app-jobs.py')
 regression = load('regression', 'scripts/ci/desktop-regression.py')
 
 
+def job(name):
+    workflow = (ROOT / '.github/workflows/app-checks.yml').read_text()
+    match = re.search(rf'^  {name}:\n(.*?)(?=^  [\w-]+:\n|\Z)', workflow, re.M | re.S)
+    if match is None:
+        raise AssertionError(f'app-checks.yml has no {name} job')
+    return match.group(1)
+
+
 class AppGateTest(unittest.TestCase):
     def jobs(self, event):
-        jobs = {name: {'result': 'success'} for name in (
-            'compile-android', 'submodule-guard', 'compile-wasm', 'compile-ios',
-            'compile-android-app', 'ios-simulator', 'native-prep', 'desktop-test', 'baseline-profile')}
+        jobs = {name: {'result': 'success'} for name in gate.expected(event)}
         jobs['compile-android' if event == 'pull_request' else 'submodule-guard']['result'] = 'skipped'
         return jobs
 
@@ -45,6 +53,42 @@ class AppGateTest(unittest.TestCase):
                 jobs = self.jobs(event)
                 del jobs[name]
                 self.assertFalse(gate.validate(jobs, event))
+
+    def test_the_gate_lists_exactly_the_jobs_app_checks_waits_for(self):
+        needs = re.search(r'^  checks:\n(?:.*\n)*?    needs: \[([^\]]+)\]', (ROOT / '.github/workflows/app-checks.yml').read_text(), re.M)
+        self.assertIsNotNone(needs)
+        waited = {name.strip() for name in needs.group(1).split(',')}
+        for event in ('push', 'pull_request'):
+            self.assertEqual(waited, set(gate.expected(event)))
+
+
+class AndroidHostTestJobTest(unittest.TestCase):
+    def test_the_job_runs_the_host_tests_through_the_retry_wrapper(self):
+        step = job('android-host-test')
+        gradle = [line for line in step.splitlines() if ':composeApp:testAndroidHostTest' in line]
+        self.assertEqual(1, len(gradle), step)
+        self.assertIn('scripts/ci/gradle-retry.sh ./gradlew', gradle[0])
+        self.assertIn('android-actions/setup-android@v4', step)
+
+    def test_the_job_reports_the_count_and_duration_even_when_tests_fail(self):
+        step = job('android-host-test')
+        report = re.search(r'- name: Report the host test count and duration\n(.*?)(?=\n      - |\Z)', step, re.S)
+        self.assertIsNotNone(report)
+        self.assertIn('if: always()', report.group(1))
+        self.assertIn('scripts/ci/android-host-tests.py summary', report.group(1))
+        self.assertIn('composeApp/build/test-results/testAndroidHostTest', report.group(1))
+        self.assertIn('HOST_TEST_SECONDS: ${{ steps.host.outputs.seconds }}', report.group(1))
+
+    def test_only_edge_and_main_write_the_caches_the_job_restores(self):
+        step = job('android-host-test')
+        self.assertIn(BRANCH_CACHE_READ_ONLY, step)
+        restore = step.index('Restore the Robolectric Android runtimes')
+        tests = step.index('Run the Android host tests')
+        save = step.index('Save the Robolectric Android runtimes')
+        self.assertLess(restore, tests)
+        self.assertLess(tests, save)
+        self.assertIn(f"if: {BRANCH_CACHE_GUARD} && steps.robolectric.outputs.cache-hit != 'true'", step[save:])
+        self.assertEqual(2, step.count('path: ~/.m2/repository/org/robolectric'))
 
 
 class ShardCoverageTest(unittest.TestCase):
@@ -90,14 +134,8 @@ class ShardCoverageTest(unittest.TestCase):
 
 
 class ShardGradleCacheTest(unittest.TestCase):
-    def job(self, name):
-        workflow = (ROOT / '.github/workflows/app-checks.yml').read_text()
-        match = re.search(rf'^  {name}:\n(.*?)(?=^  [\w-]+:\n|\Z)', workflow, re.M | re.S)
-        self.assertIsNotNone(match)
-        return match.group(1)
-
     def test_shards_restore_the_native_prep_gradle_home(self):
-        prep, shard = self.job('native-prep'), self.job('desktop-test')
+        prep, shard = job('native-prep'), job('desktop-test')
         instance = re.search(r'GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: (\S+)', prep)
         self.assertIsNotNone(instance)
         self.assertIn(f'GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: {instance.group(1)}', shard)

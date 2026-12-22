@@ -1,7 +1,7 @@
-"""Regenerate the small local playback fixtures the macOS runtime check plays.
+"""Regenerate the HEVC, E-AC-3 and PGS fixture the macOS runtime check plays.
 
-Needs an ffmpeg with libx264/libx265/aac/eac3; the outputs are committed under
-tools/playback-fixtures so the check never needs an encoder.
+Needs an ffmpeg with libx265 and eac3; the output is committed so the check never
+needs an encoder. The HLS, DASH, SRT and HDR fixtures live in tools/linux-mpv.
 """
 from pathlib import Path
 import argparse
@@ -61,44 +61,14 @@ def pgs(width, height, colour=(235, 128, 128, 255), start_ms=500, end_ms=2500):
 def build(directory):
     directory.mkdir(parents=True, exist_ok=True)
     source = ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"]
-
-    hls = directory / "hls"
-    hls.mkdir(exist_ok=True)
-    for stale in hls.glob("*"):
-        stale.unlink()
-    run([*source, "-t", "4", "-c:v", "libx264", "-preset", "veryfast", "-g", "25", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "64k", "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod",
-         "-hls_segment_filename", "segment%d.ts", "index.m3u8"], cwd=hls)
-
-    dash = directory / "dash"
-    dash.mkdir(exist_ok=True)
-    for stale in dash.glob("*"):
-        stale.unlink()
-    run([*source, "-t", "4", "-c:v", "libx264", "-preset", "veryfast", "-g", "25", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "64k", "-f", "dash", "-seg_duration", "1", "-use_template", "1",
-         "-use_timeline", "1", "manifest.mpd"], cwd=dash)
-
-    plain = directory / "h264.mkv"
-    run([*source, "-t", "4", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "64k", plain])
-
-    run([*source, "-t", "4", "-c:v", "libx265", "-preset", "veryfast", "-x265-params", "log-level=error",
-         "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-c:a", "eac3", "-b:a", "96k", directory / "hevc.mkv"])
     sup = directory / "captions.sup"
     sup.write_bytes(pgs(320, 180))
-    run(["-i", directory / "hevc.mkv", "-f", "sup", "-i", sup, "-map", "0:v", "-map", "0:a", "-map", "1:s",
-         "-c", "copy", "-metadata:s:s:0", "language=eng", directory / "hevc-eac3-pgs.mkv"])
-
+    video = directory / "video.h265.mkv"
     run([*source, "-t", "4", "-c:v", "libx265", "-preset", "veryfast", "-x265-params", "log-level=error",
-         "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084",
-         "-colorspace", "bt2020nc", "-tag:v", "hvc1", "-c:a", "aac", "-b:a", "64k", directory / "hdr.mkv"])
-
-    latin1 = directory / "latin1.srt"
-    latin1.write_bytes(
-        "1\n00:00:00,200 --> 00:00:03,500\nCaf\u00e9 \u00e0 No\u00ebl, tr\u00e8s cr\u00e8me br\u00fbl\u00e9e\n\n".encode("latin-1")
-    )
-
-    for stale in (sup, directory / "hevc.mkv"):
+         "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "-c:a", "eac3", "-b:a", "96k", video])
+    run(["-i", video, "-f", "sup", "-i", sup, "-map", "0:v", "-map", "0:a", "-map", "1:s",
+         "-c", "copy", "-metadata:s:s:0", "language=eng", directory / "hevc-eac3-pgs.mkv"])
+    for stale in (sup, video):
         stale.unlink()
 
 

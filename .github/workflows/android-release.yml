@@ -79,8 +79,8 @@ jobs:
         run: python3 tools/android_signing.py prepare "$RUNNER_TEMP/android-release.keystore"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-write-only: ${{ inputs.cache_experiment == 'cold' }}
-          cache-read-only: ${{ github.ref_name != github.event.repository.default_branch && github.event_name != 'workflow_dispatch' }}
+          cache-write-only: ${{ inputs.cache_experiment == 'cold' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
@@ -179,7 +179,7 @@ jobs:
           echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
           exit "$result"
       - name: Save exact engine outputs
-        if: steps.engine-cache.outputs.cache-hit != 'true' && (github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch')
+        if: steps.engine-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
         uses: actions/cache/save@v6
         with:
           path: |
@@ -187,7 +187,7 @@ jobs:
             androidApp/build/generated/subtitleLicenses
           key: ${{ steps.native-key.outputs.engine }}
       - name: Save exact torrent outputs
-        if: steps.torrent-cache.outputs.cache-hit != 'true' && (github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch')
+        if: steps.torrent-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
         uses: actions/cache/save@v6
         with:
           path: androidApp/build/generated/torrentRuntime
@@ -233,7 +233,7 @@ jobs:
               assert 'assets/torrent-runtime/PROVENANCE.md' in names
           PY
       - name: Save compiler and dependency caches
-        if: steps.compiler.outputs.cache-hit != 'true' && (github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch')
+        if: steps.compiler.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
         uses: actions/cache/save@v6
         with:
           path: |

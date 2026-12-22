@@ -15,7 +15,8 @@ import threading
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURES = ROOT / "tools/playback-fixtures"
+FIXTURES = ROOT / "tools/linux-mpv/fixtures"
+EXTRA = ROOT / "tools/playback-fixtures"
 PREFIX = ROOT / "build/mpv-macos/prefix"
 
 STATUS = "VIPTV {pos=${time-pos}} {hw=${hwdec-current}} {sub=[${sub-text}]} {codec=${current-tracks/sub/codec}} {gamma=${video-params/gamma}}"
@@ -24,16 +25,17 @@ LINE = re.compile(r"VIPTV \{pos=(?P<pos>\S+)\} \{hw=(?P<hw>\S*)\} \{sub=\[(?P<su
 TONE_MAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
 
 CASES = (
-    {"name": "hls-h264-aac-tls13", "path": "hls/index.m3u8", "serve": True, "length": 3,
-     "min_position": 1.5, "track": "hls"},
-    {"name": "dash-h264-aac-tls13", "path": "dash/manifest.mpd", "serve": True, "length": 3,
-     "min_position": 1.5, "track": "dash"},
-    {"name": "mkv-hevc-eac3-pgs", "path": "hevc-eac3-pgs.mkv", "length": 3, "min_position": 1.5,
-     "extra": ["--aid=1", "--sid=1"], "codec": "hdmv_pgs_subtitle"},
-    {"name": "mkv-h264-latin1-srt", "path": "h264.mkv", "length": 3, "min_position": 1.5,
-     "extra": ["--sub-file={fixtures}/latin1.srt"], "subtitle": "Caf\u00e9 \u00e0 No\u00ebl"},
-    {"name": "mkv-hdr10-tonemap", "path": "hdr.mkv", "length": 3, "min_position": 1.5,
-     "extra": [f"--vf={TONE_MAP}"], "gamma": "pq"},
+    {"name": "hls-h264-aac-tls13", "serve": "hls.m3u8", "length": 3, "min_position": 1.5},
+    {"name": "dash-h264-aac", "path": "dash.mpd", "length": 3, "min_position": 1.5},
+    {"name": "mkv-hevc-eac3-pgs", "path": "hevc-eac3-pgs.mkv", "extra_dir": True, "length": 3,
+     "min_position": 1.5, "extra": ["--aid=1", "--sid=1"], "codec": "hdmv_pgs_subtitle"},
+    {"name": "mp4-h264-polish-cp1250", "path": "h264-aac.mp4", "length": 3, "min_position": 1.5,
+     "extra": ["--sub-file={fixtures}/polish-cp1250.srt"], "subtitle": "Za\u017c\u00f3\u0142\u0107"},
+    {"name": "mp4-h264-cyrillic-cp1251", "path": "h264-aac.mp4", "length": 3, "min_position": 1.5,
+     "extra": ["--sub-file={fixtures}/cyrillic-cp1251.srt"], "subtitle": "\u041f\u0440\u0438\u0432\u0435\u0442"},
+    {"name": "mkv-av1", "path": "av1.mkv", "length": 2, "min_position": 0.8},
+    {"name": "mkv-hdr10-tonemap", "path": "hevc10-pq.mkv", "length": 2, "min_position": 0.8,
+     "extra": ["--vf={tone_map}"], "gamma": "pq"},
 )
 
 
@@ -87,11 +89,12 @@ def serve(root, key, cert):
 def run_case(mpv, runtime, case, base, trust):
     command = [str(mpv), "--no-config", "--vo=null", "--ao=null",
                f"--length={case['length']}", f"--term-status-msg={STATUS}", "--hwdec=auto-safe"]
-    command += [option.format(fixtures=FIXTURES) for option in case.get("extra", [])]
+    command += [option.format(fixtures=FIXTURES, tone_map=TONE_MAP) for option in case.get("extra", [])]
     if case.get("serve"):
-        command.append(f"https://127.0.0.1:{base}/{case['path']}")
+        command.append(f"https://127.0.0.1:{base}/{case['serve']}")
     else:
-        command.append(str(FIXTURES / case["path"]))
+        directory = EXTRA if case.get("extra_dir") else FIXTURES
+        command.append(str(directory / case["path"]))
     env = dict(os.environ, SSL_CERT_FILE=str(trust), LD_LIBRARY_PATH=str(Path(runtime) / "lib"))
     process = subprocess.run(command, capture_output=True, text=True, timeout=120, env=env)
     output = process.stdout + process.stderr
@@ -189,7 +192,7 @@ def main():
     if failures:
         print(f"FAIL: {len(failures)} playback problems")
         return 1
-    print("PASS: HLS over TLS 1.3, DASH, HEVC/E-AC-3/PGS, Latin-1 subtitles and the HDR tone map played")
+    print("PASS: HLS over TLS 1.3, DASH, HEVC/E-AC-3/PGS, cp1250 and cp1251 subtitles, AV1 and the HDR tone map played")
     return 0
 
 

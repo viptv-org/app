@@ -112,7 +112,7 @@ MPV_OPTIONS = [
 
 FFMPEG_OPTIONS = [
     "--cc=clang", "--cxx=clang++", "--enable-shared", "--disable-static",
-    "--enable-programs", "--disable-doc", "--disable-debug",
+    "--disable-doc", "--disable-debug",
     "--disable-encoders", "--disable-muxers", "--disable-devices", "--disable-avdevice",
     "--enable-videotoolbox", "--enable-audiotoolbox",
     "--enable-openssl", "--enable-libxml2", "--enable-libaribb24",

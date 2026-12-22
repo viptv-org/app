@@ -12,14 +12,13 @@ internal fun mpvDecoderCodecs(): Set<String>? = try {
     val api = MpvNative.api
     val handle = requireNotNull(api.mpv_create())
     try {
-        fun option(name: String, value: String) = api.setOption(handle, name, value)
-        fun optionalOption(name: String, value: String) { api.setOptionalOption(handle, name, value) }
+        fun option(name: String, value: String) = mpvCheck(api.mpv_set_option_string(handle, name, value))
         option("config", "no")
-        optionalOption("load-scripts", "no")
+        api.setOptionalOption(handle, "load-scripts", "no")
         option("terminal", "no")
         option("input-default-bindings", "no")
-        optionalOption("osc", "no")
-        optionalOption("ytdl", "no")
+        api.setOptionalOption(handle, "osc", "no")
+        api.setOptionalOption(handle, "ytdl", "no")
         option("vo", "null")
         option("hwdec", "no")
         mpvCheck(api.mpv_initialize(handle))

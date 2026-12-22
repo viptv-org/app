@@ -39,11 +39,19 @@ internal interface MpvNative : Library {
         val api: MpvNative by lazy {
             require(Native.POINTER_SIZE == 8) { "mpv desktop requires a 64-bit JVM" }
             val path = MpvRuntime.library()
-            Native.load(path, MpvNative::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8")).also {
+            Native.load(path, MpvNative::class.java, options()).also {
                 require(it.mpv_client_api_version() ushr 16 == 2L) { "Unsupported libmpv ABI" }
             }
         }
     }
+}
+
+private const val RTLD_LAZY = 1
+
+// JNA opens libraries RTLD_GLOBAL by default, which lets the bundled dependencies override the host's in GTK and drivers.
+private fun options(): Map<String, Any> = buildMap {
+    put(Library.OPTION_STRING_ENCODING, "UTF-8")
+    if (Platform.isLinux()) put(Library.OPTION_OPEN_FLAGS, RTLD_LAZY)
 }
 
 // One pinned, checksum-verified native runtime per platform; system libraries are QA-only.
@@ -125,14 +133,9 @@ internal object MpvRuntime {
 internal fun mpvCheck(code: Int) { check(code >= 0) { "mpv error $code" } }
 internal const val MPV_ERROR_OPTION_NOT_FOUND = -5
 
-internal fun MpvNative.setOption(handle: Pointer, name: String, value: String) = mpvCheck(mpv_set_option_string(handle, name, value))
-
-// Script and styling options configure optional libmpv features; a runtime built without them stays usable.
-internal fun MpvNative.setOptionalOption(handle: Pointer, name: String, value: String): Boolean {
+internal fun MpvNative.setOptionalOption(handle: Pointer, name: String, value: String) {
     val code = mpv_set_option_string(handle, name, value)
-    if (code == MPV_ERROR_OPTION_NOT_FOUND) return false
-    mpvCheck(code)
-    return true
+    check(code >= 0 || code == MPV_ERROR_OPTION_NOT_FOUND) { "mpv option $name failed: $code" }
 }
 
 // ABI layout from mpv/client.h; decode borrowed nodes before their owner advances.
