@@ -19,8 +19,8 @@ class BestMatchesDiscoveryTest {
         private val rankingFails: (Int) -> Boolean = { false }, private val fullyMatches: (Int) -> Boolean = { false }) {
         val firstRanked = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
-        val rankingCalls = mutableListOf<List<String>>()
-        val opened = mutableListOf<String>()
+        val rankingCalls = RecordedList<List<String>>()
+        val opened = RecordedList<String>()
         val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
                 publish(SourcesOutcome(firstBatch))

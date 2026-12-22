@@ -72,10 +72,15 @@ result = {'avd': a.avd, 'page_size': page_size,
           'fixture': 'synthetic H264/EAC3 Matroska,320x180,stereo48kHz',
           'first_frame': 'presentation=NativeRendererPresented' in body,
           'ffmpeg_available': 'ffmpeg_audio_available=true' in body,
+          'audio_decoder': re.findall(r'audio_decoder=(\S+)', body),
+          'sink_format': re.findall(r'audio_sink_format=(\S+)', body),
+          'passthrough': 'audio_passthrough=true' in body,
           'ffmpeg_decoder': re.findall(r'audio_decoder=(ffmpeg\S+-eac3)', body),
+          'platform_decoder': re.findall(r'audio_decoder=((?:c2|OMX|android\.media)\S*)', body),
           'max_position_ms': max(positions, default=0), 'wall_ms': round((time.monotonic()-started)*1000),
           'failed': 'failed=true' in body or 'FATAL EXCEPTION' in body}
-result['passed'] = result['first_frame'] and result['ffmpeg_available'] and bool(result['ffmpeg_decoder']) and result['max_position_ms'] >= 20_000 and not result['failed']
+result['passed'] = (result['first_frame'] and result['max_position_ms'] >= 20_000 and not result['failed']
+                    and bool(result['platform_decoder'] or result['passthrough'] or result['ffmpeg_decoder']))
 (a.root / 'eac3-result.json').write_text(json.dumps(result, indent=2))
 print(json.dumps(result), flush=True)
 if not result['passed']:

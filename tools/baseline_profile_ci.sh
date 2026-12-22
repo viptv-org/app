@@ -25,7 +25,7 @@ else:
     raise SystemExit("fixture media server did not start")
 PY
 media_uri="http://10.0.2.2:$port/media/index.m3u8"
-gradle=(./gradlew --max-workers=2 --console=plain -Pviptv.abis=x86_64 -Pviptv.torrentRuntime=false "-Pviptv.baselineMediaUri=$media_uri")
+gradle=(scripts/ci/gradle-retry.sh ./gradlew --max-workers=2 --console=plain -Pviptv.abis=x86_64 -Pviptv.torrentRuntime=false "-Pviptv.baselineMediaUri=$media_uri")
 find_benchmark_json() {
     find baselineprofile/build androidApp/build -name '*-benchmarkData.json' 2>/dev/null || true
 }

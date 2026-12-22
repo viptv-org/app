@@ -75,7 +75,7 @@ class AddonReconfigureTest {
             override suspend fun clear() = Unit
         }
         val remote = RemoteConnection("https://watch.example", store, client)
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val controller = ApplicationController(scope, store).also {
             it.connection = remote
             it.browserOpen = { url -> opened += url }

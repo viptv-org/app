@@ -8,6 +8,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.viptv.app.RecordedList
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -21,7 +22,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [36])
 class AndroidMediaSessionTest {
     private class PlayerStub(looper: Looper) : SimpleBasePlayer(looper) {
-        val seeks = mutableListOf<Long>()
+        val seeks = RecordedList<Long>()
         var playing = false
         var phase = Player.STATE_IDLE
         var positionMillis = 0L
@@ -51,8 +52,8 @@ class AndroidMediaSessionTest {
     }
 
     private class Controls {
-        val targets = mutableListOf<Long>()
-        val skips = mutableListOf<Long>()
+        val targets = RecordedList<Long>()
+        val skips = RecordedList<Long>()
     }
 
     private fun session(player: Player, controls: Controls, input: PlaybackInput = PlaybackInput("lease", "https://media.example/clip")) =

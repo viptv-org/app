@@ -47,7 +47,7 @@ class LeaseExpiryResumeTest {
         val refreshes = EngineRequests<String>()
         var bestMatch: Stream? = null
         var fingerprints = true
-        var missingGrantsUseNoCode = false
+        var notFoundWithoutCode = false
 
         fun expireEverything() { grants.clear(); access = "access-2" }
 
@@ -90,7 +90,7 @@ class LeaseExpiryResumeTest {
                             val id = start.getValue("stream_id").jsonPrimitive.content
                             if (id !in server.grants) {
                                 server.failedOpens += id
-                                json(if (server.missingGrantsUseNoCode) """{"error":"Resource not found"}"""
+                                json(if (server.notFoundWithoutCode) """{"error":"Resource not found"}"""
                                     else """{"error":"This source or playback session is unavailable in your account. Refresh the sources.","error_code":"source_not_found"}""", HttpStatusCode.NotFound)
                             }
                             else {
@@ -321,7 +321,7 @@ class LeaseExpiryResumeTest {
         controller.closePlayer()
     }
 
-    @Test fun aReopenAfterTheRestartDroppedItsGrantWithNoErrorCodeResolvesTheSourceAgain() = runTest {
+    @Test fun aReopenAfterTheRestartDroppedItsGrantResolvesTheSourceAgain() = runTest {
         val server = Server(listOf(other, animeTime))
         val controller = controller(server)
         discoverAndPlay(controller, server, animeTime, 360_000)
@@ -329,7 +329,6 @@ class LeaseExpiryResumeTest {
         controller.suspendPlayback(); controller.appForeground(false); runCurrent()
         advanceTimeBy(59 * 60_000); runCurrent()
         server.grants.clear()
-        server.missingGrantsUseNoCode = true
         server.heartbeat = { HttpStatusCode.Gone }
         returnToApp(controller)
 
@@ -342,6 +341,28 @@ class LeaseExpiryResumeTest {
         assertNull(state.error)
         assertFalse(state.paused)
         assertEquals("lease-2", state.playback?.id)
+        controller.closePlayer()
+    }
+
+    @Test fun aNotFoundWithOnlyTheBareMessageIsNotAnExpiredSourceGrant() = runTest {
+        val server = Server(listOf(other, animeTime))
+        val controller = controller(server)
+        discoverAndPlay(controller, server, animeTime, 360_000)
+        val stale = controller.state.value.sources.first { server.grants[it.id] == animeTime }.id
+        controller.suspendPlayback(); controller.appForeground(false); runCurrent()
+        advanceTimeBy(59 * 60_000); runCurrent()
+        server.grants.clear()
+        server.notFoundWithoutCode = true
+        server.heartbeat = { HttpStatusCode.Gone }
+        returnToApp(controller)
+
+        assertEquals(listOf(stale), server.failedOpens.toList())
+        assertEquals(1, server.discoveries, "A 404 with only the bare message is not a dropped grant")
+        assertEquals(1, server.opens.size)
+        val state = controller.state.value
+        assertEquals(Screen.Sources, state.screen)
+        assertNull(state.playback)
+        assertContains(state.error.orEmpty(), "Choose the source again")
         controller.closePlayer()
     }
 }

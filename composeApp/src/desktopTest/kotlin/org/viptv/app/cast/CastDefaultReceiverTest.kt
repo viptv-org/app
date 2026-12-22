@@ -1,5 +1,7 @@
 package org.viptv.app.cast
 
+import org.viptv.app.RecordedList
+
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,8 +24,8 @@ class CastDefaultReceiverTest {
     private class Sender : CastSender {
         override val link = MutableStateFlow<CastLink>(CastLink.Available)
         override val events = MutableSharedFlow<CastEvent>(extraBufferCapacity = 16)
-        val loads = mutableListOf<CastLoad>()
-        val sent = mutableListOf<JsonObject>()
+        val loads = RecordedList<CastLoad>()
+        val sent = RecordedList<JsonObject>()
         var gate: CompletableDeferred<Unit>? = null
         override fun choose() {}
         override suspend fun load(load: CastLoad) { gate?.await(); loads += load }
@@ -43,8 +45,8 @@ class CastDefaultReceiverTest {
     private class Host : CastHost {
         override val profileId = "adult"
         override val senderName = "Pixel 9"
-        val clients = mutableListOf<JsonObject>()
-        val calls = mutableListOf<String>()
+        val clients = RecordedList<JsonObject>()
+        val calls = RecordedList<String>()
         override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease {
             clients += client
             val id = "lease-${target.channelId ?: target.card.identity.id}-${clients.size - 1}"

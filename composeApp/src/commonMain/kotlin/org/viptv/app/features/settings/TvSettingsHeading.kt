@@ -18,3 +18,6 @@ internal fun TvSettingsHeading(title: String, scale: Float, subtitle: String? = 
         subtitle?.let { Text(it, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary) }
     }
 }
+
+internal fun profileScopeHeading(name: String?): String =
+    if (name.isNullOrBlank()) "These apply to this profile." else "These apply to $name’s profile."

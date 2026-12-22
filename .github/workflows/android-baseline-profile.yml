@@ -95,7 +95,7 @@ jobs:
           key: ${{ steps.native-key.outputs.engine }}
       - name: Build profile and benchmark APKs
         run: |
-          ./gradlew --max-workers=2 -Pviptv.abis=x86_64 -Pviptv.torrentRuntime=false \
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=2 -Pviptv.abis=x86_64 -Pviptv.torrentRuntime=false \
             :androidApp:assembleNonMinifiedRelease :androidApp:assembleBenchmarkRelease \
             :baselineprofile:assembleNonMinifiedRelease :baselineprofile:assembleBenchmarkRelease
       - name: Save exact engine outputs
@@ -221,7 +221,7 @@ jobs:
           key: ${{ steps.native-key.outputs.engine }}
       - name: Build profile APKs
         run: |
-          ./gradlew --max-workers=2 -Pviptv.abis=x86_64 -Pviptv.torrentRuntime=false \
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=2 -Pviptv.abis=x86_64 -Pviptv.torrentRuntime=false \
             :androidApp:assembleNonMinifiedRelease :baselineprofile:assembleNonMinifiedRelease
       - name: Save exact engine outputs
         if: steps.engine-cache.outputs.cache-hit != 'true'
