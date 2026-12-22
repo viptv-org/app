@@ -1,5 +1,6 @@
 package org.viptv.app.features.search
 
+import org.viptv.app.components.pageBottomMargin
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.responseSpec
@@ -82,7 +83,9 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val phone = maxWidth < 640.dp
     val gutter = pageGutter(false, tablet, browser, maxWidth)
-    Column(Modifier.fillMaxSize().imePadding().padding(vertical = if (phone) 8.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 18.dp)) {
+    val margin = if (phone) 8.dp else 24.dp
+    val bottomMargin = pageBottomMargin(margin)
+    Column(Modifier.fillMaxSize().imePadding().padding(top = margin, bottom = bottomMargin.page), verticalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 18.dp)) {
         if (!phone) Text(if (desktop && term.isNotBlank()) "Results for “$term”" else "Search",
             Modifier.padding(horizontal = gutter),
             style = if (desktop) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
@@ -124,7 +127,7 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
                 if (searchFailed(searchRows)) SearchFailureLine(copy, retry, Modifier.fillMaxWidth().padding(horizontal = gutter))
                 else Text(copy, Modifier.padding(horizontal = gutter), color = Palette.secondary)
             }
-            else -> SearchResults(visible, groups, answered, footer, restore, entrance, phone, tablet, browser, gutter, term, searchRows, retry, open)
+            else -> SearchResults(visible, groups, answered, footer, restore, entrance, phone, tablet, browser, gutter, bottomMargin.list, term, searchRows, retry, open)
         }
     }
 }
@@ -133,7 +136,7 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
 @Composable
 private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGroup>, answered: Boolean,
     footer: (@Composable (Modifier) -> Unit)?, restore: PageRestoreState, entrance: ListEntrance,
-    phone: Boolean, tablet: Boolean, browser: Boolean, gutter: Dp, term: String, searchRows: List<SearchResultRow>, retry: (() -> Unit)?, open: (Card) -> Unit) {
+    phone: Boolean, tablet: Boolean, browser: Boolean, gutter: Dp, bottomMargin: Dp, term: String, searchRows: List<SearchResultRow>, retry: (() -> Unit)?, open: (Card) -> Unit) {
     val useCarousels = !phone || browser || answered || groups.size > 1
     if (phone && !useCarousels && searchRows.isEmpty()) Text("Top results", Modifier.padding(horizontal = gutter), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     if (useCarousels) {
@@ -142,7 +145,7 @@ private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGr
             groups.indexOfFirst { group -> group.cards.any { searchCardKey(it) == restore.lastKey } }
         }
         PageRestore(column, restore, target = { anchorGroup.takeIf { it >= 0 } })
-        LazyColumn(Modifier.weight(1f), state = column, verticalArrangement = Arrangement.spacedBy(if (phone) 22.dp else 28.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f), state = column, verticalArrangement = Arrangement.spacedBy(if (phone) 22.dp else 28.dp), contentPadding = PaddingValues(bottom = 24.dp + bottomMargin)) {
             groups.forEach { group ->
                 item(key = group.id) {
                     SearchCarouselRow(group, term, phone, tablet, browser, gutter, restore, entrance, retry, open)
@@ -154,7 +157,7 @@ private fun ColumnScope.SearchResults(visible: List<Card>, groups: List<SearchGr
         val grid = rememberPageGridState()
         val anchored = restore.anchor(visible.size) { searchCardKey(visible[it]) }
         PageRestore(grid, restore, target = { restore.anchor(visible.size) { searchCardKey(visible[it]) } })
-        LazyVerticalGrid(GridCells.Fixed(3), modifier = Modifier.weight(1f), state = grid, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp)) {
+        LazyVerticalGrid(GridCells.Fixed(3), modifier = Modifier.weight(1f), state = grid, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 24.dp + bottomMargin)) {
             gridItemsIndexed(visible, key = { _, card -> searchCardKey(card) }) { index, card ->
                 val key = searchCardKey(card)
                 MediaCard(card, width = 112, portrait = true, showLabels = true,

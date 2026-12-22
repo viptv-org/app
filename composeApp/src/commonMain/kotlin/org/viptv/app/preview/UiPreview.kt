@@ -68,7 +68,8 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
         else -> PreviewData.sources
     }
     ViptvTheme(television, pointer = desktop || browser) { CompositionLocalProvider(LocalHomeGenres provides genres) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        ScreenRoot(television, touch = !television && !desktop && !browser, fullBleed = org.viptv.app.playerDrawsEdgeToEdge(current, television),
+            modifier = Modifier.fillMaxSize().background(Palette.background)) {
             val phone = maxWidth < 640.dp && !television && !desktop && !browser
             val tablet = !phone && !television && !desktop && !browser
             Column(Modifier.fillMaxSize()) {
@@ -164,7 +165,7 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                 }
             }
             if (phone && current !in listOf(Screen.Connect, Screen.Details, Screen.Sources, Screen.Settings, Screen.Profiles, Screen.ProfilePin, Screen.Player))
-                Box(Modifier.align(Alignment.BottomCenter)) { BottomNavigation(current, go) }
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomInset.current)) { BottomNavigation(current, go) }
         }
     } }
 }

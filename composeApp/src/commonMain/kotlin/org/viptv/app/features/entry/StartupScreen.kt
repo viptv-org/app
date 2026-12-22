@@ -20,13 +20,14 @@ import org.viptv.app.components.Brand
 import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.StartupProgressBar
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.theme.Palette
 
 @Composable
 internal fun StartupScreen(changeConnection: (() -> Unit)? = null, reason: String? = null, retry: (() -> Unit)? = null) {
     val opacity = remember { Animatable(0f) }
     LaunchedEffect(Unit) { opacity.animateTo(1f, tween(600, easing = CubicBezierEasing(0f, 0f, .58f, 1f))) }
-    BoxWithConstraints(Modifier.fillMaxSize().semantics { contentDescription = "Starting VIPTV" }) {
+    BoxWithConstraints(Modifier.fillMaxSize().pageBottomClearance().semantics { contentDescription = "Starting VIPTV" }) {
         val phone = maxWidth < 640.dp
         val tablet = maxWidth < 1024.dp
         val icon = if (phone) 44.dp else if (tablet) 60.dp else 72.dp

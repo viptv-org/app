@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,15 +22,14 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.window.PopupProperties
-
-// Android popups handle Back before Compose sees it; drawers take Back through AboveKeyboard(dismiss) instead.
-internal val DrawerPopupProperties = PopupProperties(focusable = true, dismissOnBackPress = false)
 
 internal val LocalKeyboardInsets = staticCompositionLocalOf<WindowInsets?> { null }
 
+internal val LocalPageKeyboardInsets = staticCompositionLocalOf<WindowInsets?> { null }
+
 @Composable
-internal fun keyboardInsets(): WindowInsets = LocalKeyboardInsets.current ?: WindowInsets.ime
+internal fun keyboardInsets(): WindowInsets = LocalKeyboardInsets.current
+    ?: LocalPageKeyboardInsets.current?.union(WindowInsets.ime) ?: WindowInsets.ime
 
 internal fun Modifier.aboveKeyboard(): Modifier = composed { windowInsetsPadding(keyboardInsets()) }
 
@@ -41,7 +41,7 @@ internal fun keyboardShown(): Boolean {
     val density = LocalDensity.current
     val simulated = LocalKeyboardInsets.current
     return if (simulated != null) simulated.getBottom(density) > 0
-    else platformKeyboardShown() || WindowInsets.ime.getBottom(density) > 0
+    else platformKeyboardShown() || keyboardInsets().getBottom(density) > 0
 }
 
 internal fun Modifier.backHidesKeyboardFirst(): Modifier = composed {
