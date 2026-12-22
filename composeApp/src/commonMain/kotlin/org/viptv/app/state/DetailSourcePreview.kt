@@ -39,18 +39,20 @@ internal class DetailSourcePreviewSession(val key: String, val card: Card) {
 
     fun ranked(ranked: RankedSources, usable: Boolean) {
         clock.observe(ranked)
-        search.update { it.copy(ranked = ranked, end = if (usable) it.end else PreviewEnd.Failed) }
+        search.update { it.copy(ranked = ranked, unranked = !usable) }
     }
 
     fun end(end: PreviewEnd) = search.update { it.copy(end = it.end ?: end) }
 
     suspend fun ranksWith(context: RankingContext): Boolean {
         wanted.complete(Unit)
-        return search.first { it.context != null || it.end != null }.context == context
+        val found = search.first { it.context != null || it.end != null }
+        return found.context == context || found.unranked && found.end == PreviewEnd.Finished
     }
 
     suspend fun follow(show: (PreviewSearch) -> Unit): PreviewSearch? =
-        search.onEach { if (it.end != PreviewEnd.Failed) show(it) }.first { it.end != null }.takeIf { it.end == PreviewEnd.Finished }
+        search.onEach { if (it.end != PreviewEnd.Failed && !it.unranked) show(it) }.first { it.end != null || it.unranked }
+            .takeIf { it.end == PreviewEnd.Finished }
 }
 
 internal enum class PreviewEnd { Finished, Failed }
@@ -58,6 +60,7 @@ internal enum class PreviewEnd { Finished, Failed }
 internal data class PreviewSearch(
     val context: RankingContext? = null,
     val ranked: RankedSources? = null,
+    val unranked: Boolean = false,
     val producers: List<SourceProducerOutcome> = emptyList(),
     val torrentOnly: Int = 0,
     val end: PreviewEnd? = null,
