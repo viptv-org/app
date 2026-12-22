@@ -208,10 +208,12 @@ class DownloadReplacementTest {
         awaitState(what = "the replacement started") { requests.contains("good") }
         engine.flush()
         before.cancel()
-        goodFile = CompletableDeferred(Unit)
+        goodFile = CompletableDeferred()
         val later = engine(listOf(chinese, good))
+        awaitState(what = "the restarted replacement asked for good") { requests.count { it == "good" } == 2 }
         assertEquals("chinese", later.record(id)!!.source?.id)
         assertEquals(DownloadState.Completed, later.items.value.single().state)
+        goodFile.complete(Unit)
         awaitState(what = "the replacement took over") { later.record(id)?.source?.id == "good" }
     }
 
