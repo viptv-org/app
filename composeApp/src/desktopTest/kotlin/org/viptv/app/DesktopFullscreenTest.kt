@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.ViptvTheme
@@ -37,11 +38,9 @@ class DesktopFullscreenTest {
         assertFalse(model.fullscreen)
         model.toggleFullscreen(bounds)
         assertTrue(model.fullscreen)
-        assertEquals(WindowPlacement.Floating, model.preFullscreen)
         assertEquals(bounds, model.floatingBounds)
         model.toggleFullscreen(bounds)
         assertEquals(WindowPlacement.Floating, model.placement)
-        assertNull(model.preFullscreen)
         assertEquals(bounds, model.takeFloatingBounds())
         assertNull(model.floatingBounds)
     }
@@ -54,29 +53,26 @@ class DesktopFullscreenTest {
         assertEquals(bounds, model.floatingBounds)
         model.toggleFullscreen(bounds)
         assertTrue(model.fullscreen)
-        assertEquals(WindowPlacement.Maximized, model.preFullscreen)
         assertEquals(bounds, model.floatingBounds, "fullscreen from maximized keeps the pre-maximize bounds")
         model.toggleFullscreen(bounds)
         assertEquals(WindowPlacement.Maximized, model.placement)
-        assertNull(model.preFullscreen)
         model.maximize(bounds)
         assertEquals(WindowPlacement.Floating, model.placement)
         assertEquals(bounds, model.takeFloatingBounds())
     }
 
     @Test fun theModelFollowsFullscreenEnteredAndLeftOutsideTheApp() {
-        val model = DesktopWindowPlacement()
-        model.follow(WindowPlacement.Fullscreen)
-        assertTrue(model.fullscreen)
-        assertEquals(WindowPlacement.Floating, model.preFullscreen)
-        model.follow(WindowPlacement.Fullscreen)
-        assertEquals(WindowPlacement.Floating, model.preFullscreen)
-        model.follow(WindowPlacement.Floating)
-        assertFalse(model.fullscreen)
-        assertNull(model.preFullscreen)
-        model.follow(WindowPlacement.Maximized)
-        model.follow(WindowPlacement.Fullscreen)
+        val window = WindowState()
+        val model = DesktopWindowPlacement(window)
         val bounds = DpSize(1000.dp, 600.dp) to DpOffset(20.dp, 30.dp)
+        window.placement = WindowPlacement.Fullscreen
+        assertTrue(model.fullscreen)
+        window.placement = WindowPlacement.Floating
+        assertFalse(model.fullscreen)
+        window.placement = WindowPlacement.Maximized
+        model.rememberResting()
+        window.placement = WindowPlacement.Fullscreen
+        model.rememberResting()
         model.toggleFullscreen(bounds)
         assertEquals(WindowPlacement.Maximized, model.placement, "the in-app button leaves a native fullscreen to where it came from")
     }
