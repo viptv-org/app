@@ -191,26 +191,26 @@ class PlayerStatePerPlaybackUiTest {
         } finally { player.close() }
     }
 
-    @Test fun phoneTryAgainAfterAClipThatEndedStartsClean() = clipThenTryAgain(phone = true, panel = "Up next")
+    @Test fun phoneTryAgainAfterAClipThatEndedStartsClean() = clipThenTryAgain(phone = true)
 
-    @Test fun desktopTryAgainAfterAClipThatEndedStartsClean() = clipThenTryAgain(panel = "Up next")
+    @Test fun desktopTryAgainAfterAClipThatEndedStartsClean() = clipThenTryAgain()
 
-    @Test fun tvTryAgainAfterAClipThatEndedStartsClean() = clipThenTryAgain(television = true, panel = "Play next episode")
+    @Test fun tvTryAgainAfterAClipThatEndedStartsClean() = clipThenTryAgain(television = true)
 
-    private fun clipThenTryAgain(phone: Boolean = false, television: Boolean = false, panel: String) {
+    private fun clipThenTryAgain(phone: Boolean = false, television: Boolean = false) {
         val player = Player(phone = phone, television = television, autoplay = true, initialSegments = emptyList())
         try {
             player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(30_000, 30_000))
             player.refuseAtTheEnd(); player.frames(40)
             assertTrue(player.hasText("This source isn’t ready yet"))
-            assertFalse(player.hasText(panel), "A clip that ended never offers the next episode")
+            assertFalse(player.offersNextEpisode(), "A clip that ended never offers the next episode")
             player.click("Try again"); player.frames(40)
             assertFalse(player.hasText("This source isn’t ready yet"))
+            assertFalse(player.offersNextEpisode(), "The clip's end is forgotten when the source is tried again")
             player.seconds(12.0); player.seconds(1.0)
-            assertFalse(player.hasText(panel), "The clip's end is forgotten when the source is tried again")
-            assertTrue(player.played.isEmpty())
+            assertTrue(player.played.isEmpty(), "No countdown ran out in the background")
             player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_799_000, 1_800_000), PlayerFact.Status("Ended")); player.frames(40)
-            assertTrue(player.hasText(panel), "The episode's own end still offers the next one")
+            assertTrue(player.offersNextEpisode(), "The episode's own end still offers the next one")
         } finally { player.close() }
     }
 
@@ -259,6 +259,7 @@ class PlayerStatePerPlaybackUiTest {
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         fun label(node: SemanticsNode) = text(node).ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
         fun hasText(value: String) = nodes().any { text(it) == value }
+        fun offersNextEpisode() = nodes().any { text(it).startsWith("Next episode in ") }
         fun click(value: String) {
             time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
                 nodes().filter { label(it) == value && it.config.contains(SemanticsActions.OnClick) }.maxByOrNull { it.boundsInWindow.top }

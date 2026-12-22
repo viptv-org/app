@@ -156,9 +156,12 @@ class PlayerFailurePageTest {
                 else PlayerScreen(null, true, {}, {}, { clicks.close++ }, title, phone = phone, tvExtras = extras, retry = { clicks.retry++ },
                     chooseSources = { clicks.choose++ }, failure = PlaybackFailure.NotReady, failedSource = source, tryAgain = { again++ })
             }.use { scene ->
-                assertPage(scene, description, listOf("Try again", "Choose another source"), headline = "This source isn’t ready yet")
+                assertPage(scene, description, listOf("Try again", "Choose another source"), back = !phone, headline = "This source isn’t ready yet")
                 assertFalse(nodes(scene).any { text(it) == "Try Fixture 1080p" }, "Try again stays on the source the person picked")
-                click(scene, "Try again"); click(scene, "Choose another source"); click(scene, "Back")
+                click(scene, "Try again"); click(scene, "Choose another source")
+                scene.clickWhenReady(what = "Back, an arrow in the phone's header") {
+                    nodes(scene).firstOrNull { label(it) == "Back" && it.config.contains(SemanticsActions.OnClick) }
+                }
                 assertEquals(listOf(1, 1, 1, 0), listOf(again, clicks.choose, clicks.close, clicks.retry))
             }
         }
