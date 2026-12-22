@@ -56,7 +56,6 @@ def main():
         command = [
             jpackage, "--type", "msi", "--app-image", str(app_image), "--dest", str(output),
             "--name", PACKAGE_NAME, "--app-version", version,
-            "--win-menu", "--win-menu-group", PACKAGE_NAME, "--win-shortcut",
             "--win-per-user-install", "--win-upgrade-uuid", UPGRADE_UUID,
             "--icon", str(ROOT / "composeApp/src/desktopMain/resources/viptv-app-icon.ico"),
             "--resource-dir", str(ROOT / "packaging/windows"),

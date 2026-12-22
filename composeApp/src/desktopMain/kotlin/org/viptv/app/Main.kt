@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
-import org.viptv.app.player.PlaybackKeepAwake
+import org.viptv.app.player.playbackAwakeKeeper
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.SourceMemory
 import org.viptv.app.state.closeForExit
@@ -34,7 +34,6 @@ import org.viptv.app.updates.updatePromptAllowed
 import org.viptv.app.updates.updateServerOrigin
 
 fun main() {
-    configureDesktopApplicationIdentity()
     // Suppress AWT's native resize background erase so expanding the window never flashes white.
     System.setProperty("sun.awt.noerasebackground", "true")
     SourceMemory.useDeviceStorage()
@@ -43,6 +42,8 @@ fun main() {
     if (System.getenv("VIPTV_TORRENT_BENCH_INPUT") != null) { launchDesktopTorrentBenchmark(); return }
     if (System.getenv("VIPTV_ENGINE_SMOKE_TEST") == "1") { verifyPackagedLocalEngine(); return }
     if (System.getenv("VIPTV_DESKTOP_PLAYER_QA") == "1") { launchDesktopPlayerQa(); return }
+    refreshLegacyLinuxDesktopEntry()
+    configureDesktopApplicationIdentity()
     if (System.getenv("VIPTV_UI_PREVIEW") == "1") launchUiPreview() else launchApplication()
 }
 
@@ -65,7 +66,7 @@ private fun launchApplication() = application {
         if (!closing) {
             closing = true
             visible = false
-            PlaybackKeepAwake.desktop.releaseAll()
+            playbackAwakeKeeper().releaseAll()
             scope.launch { controller.closeForExit(3_000) { exitApplication() } }
         }
     }

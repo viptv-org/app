@@ -170,6 +170,7 @@ tasks.register("resolveDesktopTestRuntimeClasspath") {
 }
 
 val hostPlatform = "${System.getProperty("os.name")}:${System.getProperty("os.arch")}"
+val hostIsMacOs = hostPlatform.startsWith("Mac")
 
 val mpvFingerprint = providers.exec {
     workingDir(rootProject.projectDir)
@@ -262,12 +263,15 @@ require(desktopUpdateFeed.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|
     "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
 
 val desktopHostOs = System.getProperty("os.name").orEmpty().lowercase()
-if (desktopHostOs.startsWith("windows")) {
+if (desktopHostOs.startsWith("linux")) {
     tasks.matching { it.name == "createDistributable" }.configureEach {
         doLast {
             val image = layout.buildDirectory.dir("compose/binaries/main/app/VIPTV").get().asFile
-            image.mkdirs()
-            rootProject.file("packaging/windows/set-shortcut-aumid.ps1").copyTo(File(image, "set-shortcut-aumid.ps1"), overwrite = true)
+            val legacyLauncher = File(image, "bin/VIPTV-Experiment")
+            rootProject.file("packaging/linux/legacy-launcher.sh").copyTo(legacyLauncher, overwrite = true)
+            legacyLauncher.setExecutable(true, false)
+            rootProject.file("composeApp/src/desktopMain/resources/viptv-app-icon-256.png")
+                .copyTo(File(image, "lib/VIPTV-Experiment.png"), overwrite = true)
         }
     }
 }
@@ -275,25 +279,41 @@ compose.resources { publicResClass = true; packageOfResClass = "org.viptv.app.re
 compose.desktop {
     application {
         mainClass = "org.viptv.app.MainKt"
-        jvmArgs += listOf(
+        val desktopJvmArgs = mutableListOf(
             "-Dviptv.version.code=$desktopVersionCode",
             "-Dviptv.version.name=$desktopVersionName",
-            "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
         )
+        if (desktopHostOs.startsWith("linux")) desktopJvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
+        jvmArgs += desktopJvmArgs
         if (desktopUpdateFeed.isNotEmpty()) jvmArgs += "-Dviptv.update.feed=$desktopUpdateFeed"
+        if (hostIsMacOs) jvmArgs += listOf("-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua", "-Dapple.awt.application.name=VIPTV")
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "VIPTV"
             packageVersion = "0.1.${desktopCommitCount ?: 0}"
             macOS {
+                packageName = "VIPTV"
                 packageVersion = "1.0.${desktopCommitCount ?: 0}"
+                bundleID = "org.viptv.app"
+                appCategory = "public.app-category.entertainment"
+                dockName = "VIPTV"
+                minimumSystemVersion = "13.0"
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.icns"))
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>CFBundleDisplayName</key>
+                        <string>VIPTV</string>
+                        <key>NSLocalNetworkUsageDescription</key>
+                        <string>VIPTV searches your local network only to find your TV.</string>
+                        <key>NSRequiresAquaSystemAppearance</key>
+                        <false/>
+                    """.trimIndent()
+                }
             }
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.ico"))
-                menu = true
-                menuGroup = "VIPTV"
-                shortcut = true
+                menu = false
+                shortcut = false
                 perUserInstall = true
                 upgradeUuid = "a5a940a6-54e6-45e7-b1b0-ee0842d07620"
             }
@@ -326,4 +346,19 @@ tasks.matching { it.name == "packageDeb" || it.name == "packageMsi" }.configureE
         val exit = process.waitFor()
         if (exit != 0) throw GradleException("Desktop installer packaging failed with exit code $exit\n$output")
     }
+}
+
+val iosSimulatorXcframework by tasks.registering(Exec::class) {
+    dependsOn("linkDebugFrameworkIosSimulatorArm64", "assembleIosSimulatorArm64MainResources")
+    workingDir(rootProject.projectDir)
+    val framework = layout.buildDirectory.dir("bin/iosSimulatorArm64/debugFramework/VIPTVShared.framework")
+    val output = rootProject.file("iosApp/Frameworks/VIPTVShared.xcframework")
+    inputs.dir(framework)
+    outputs.dir(output)
+    doFirst { output.deleteRecursively() }
+    commandLine(
+        "xcodebuild", "-create-xcframework",
+        "-framework", framework.get().asFile.absolutePath,
+        "-output", output.absolutePath,
+    )
 }

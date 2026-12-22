@@ -415,13 +415,19 @@ from the app image with the jpackage resources in `packaging/`:
 
 - **Windows MSI:** per-user install (`%LOCALAPPDATA%\Programs\VIPTV`, no admin),
   Start menu folder `VIPTV`, desktop shortcut, AppUserModelID `org.viptv.app`
-  on both the running process and the shortcuts, and a fixed `upgradeUuid`
+  through the shortcuts' `MsiShortcutProperty` rows, and a fixed `upgradeUuid`
   (`a5a940a6-54e6-45e7-b1b0-ee0842d07620`) so upgrades replace in place and a
-  silent `msiexec` update needs no UAC.
+  silent `msiexec` update needs no UAC. The old per-machine
+  `VIPTV-Experiment` MSI is detected by its upgrade code
+  (`1952dd5d-3e36-3d82-af00-5fe7099c2691`); the new installer asks for it to be
+  uninstalled first instead of leaving two copies.
 - **Linux `.deb`:** `Name=VIPTV`, `Categories=AudioVideo;Video;Player;`,
   `StartupWMClass=org.viptv.app` (the app sets the same AWT `WM_CLASS`) and
   `Icon=org.viptv.app` installed into the hicolor theme and removed on
   uninstall. The `viptv-experiment` package name stays for upgrade detection.
+  The package keeps `bin/VIPTV-Experiment` as a launcher for the old `.deb`
+  updater and `lib/VIPTV-Experiment.png` for old menu entries; the new build
+  rewrites an existing user-owned `viptv-experiment.desktop` on first launch.
 
 `tools/verify_desktop_installers.py` checks the packaged `.desktop`/MSI tables,
 installs and uninstalls the package, and confirms the running window's
@@ -441,7 +447,10 @@ $XDG_DATA_HOME/viptv-experiment/app/
 ```
 
 and a menu entry that runs `current/bin/VIPTV` with
-`StartupWMClass=org.viptv.app`. User data stays in
+`StartupWMClass=org.viptv.app`. A build installed by the old name keeps
+`versions/<code>/bin/VIPTV-Experiment`, a wrapper that runs `bin/VIPTV`, and
+`lib/VIPTV-Experiment.png`, so the old updater accepts and starts the archive;
+the first new launch rewrites its user menu entry. User data stays in
 `$XDG_DATA_HOME/viptv-experiment/` beside it, which an update never touches.
 
 **Install** unpacks the verified archive into `versions/.<code>.part`, checks

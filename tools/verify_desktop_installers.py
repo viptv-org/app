@@ -209,8 +209,11 @@ def verify_msi(package, install, logs_dir):
     require(any(row.get("UpgradeCode", "").lower() == UPGRADE_UUID for row in tables["upgrades"]),
             f"The Upgrade table does not use {UPGRADE_UUID}: {tables['upgrades']}")
     shortcut_names = [row.get("Name") for row in tables["shortcuts"]]
-    require(shortcut_names and all(name == "VIPTV" for name in shortcut_names), f"Unexpected shortcuts: {tables['shortcuts']}")
-    require(len(tables["shortcuts"]) >= 2, f"Expected Start menu and desktop shortcuts: {tables['shortcuts']}")
+    require(len(shortcut_names) == 2 and all(name == "VIPTV" for name in shortcut_names),
+            f"Expected Start menu and desktop shortcuts named VIPTV: {tables['shortcuts']}")
+    aumids = [row for row in tables["shortcutProperties"]
+              if row.get("Property") == "System.AppUserModel.ID" and row.get("Value") == APP_ID]
+    require(len(aumids) == 2, f"Expected both shortcuts to carry {APP_ID}: {tables['shortcutProperties']}")
     require(properties.get("ALLUSERS") != "1", "The MSI is a per-machine install")
     report = {"package": str(package), "kind": "msi", "tables": tables}
     (logs_dir / "msi-tables.json").write_text(json.dumps(tables, indent=2) + "\n")

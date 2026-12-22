@@ -8,6 +8,12 @@ LAUNCHER_AS_SERVICE_SCRIPTS
 
 case "$1" in
     configure)
+        if [ ! -d /usr/share/applications ]; then
+            install -d -m0755 /usr/share/applications
+        fi
+        if [ ! -d /usr/share/icons/hicolor ]; then
+            install -d -m0755 /usr/share/icons/hicolor
+        fi
         if [ ! -d /usr/share/desktop-directories ]; then
             install -d -m0755 /usr/share/desktop-directories
         fi

@@ -7,8 +7,9 @@ Serves a built web distribution next to a fake signed-in backend and, in Chromiu
 2. clicks Series, then Back and Forward walk /movies <-> /series;
 3. opens a title link cold, shows that title, reloads onto it, and Back goes Home;
 4. opens /search?q=... and searches for that term;
-5. opens an unknown path and lands on /;
-6. Ctrl-click and middle-click on a related-title card open its URL in a new tab, leaving the page as it was.
+5. opens the related title in place, then Back and Forward return to each title;
+6. opens an unknown path and lands on /;
+7. Ctrl-click and middle-click on a related-title card open its URL in a new tab, leaving the page as it was.
 
 No real account or server is involved: every /api request is answered here.
 
@@ -21,6 +22,7 @@ Exits 0 when every check passes and writes screenshots to --out.
 """
 import argparse
 import json
+import re
 import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler
@@ -160,7 +162,7 @@ def main():
                     with context.expect_page(timeout=10000) as opened:
                         click()
                     tab = opened.value
-                    tab.wait_for_load_state("commit")
+                    tab.wait_for_url(re.compile(rf"^{re.escape(origin)}/title/movie/{re.escape(RELATED)}(\?|$)"), timeout=10000)
                     check(tab.url.startswith(origin + f"/title/movie/{RELATED}"), f"{label} opens the card in a new tab ({tab.url})")
                     tab.close()
                 except Exception as error:
@@ -180,6 +182,20 @@ def main():
         check(settled("/search?q=dune"), f"a search link keeps its query ({address()})")
         check(wait_until(page, lambda: requested("/api/discover")), "the search link searched")
         shot("03-search")
+
+        page.goto(origin + title_path); ready()
+        if check(text("Related Smoke Film"), "the related card is on the reopened title page"):
+            box = visible_box(page.get_by_text("Related Smoke Film"))
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            related_path = f"/title/movie/{RELATED}?provider=stremio"
+            check(settled(related_path), f"opening the related title moves the address ({address()})")
+            page.go_back()
+            check(settled(title_path), f"Back returns to the first title ({address()})")
+            check(text("Smoke Film Title"), "Back shows the first title again")
+            page.go_forward()
+            check(settled(related_path), f"Forward returns to the related title ({address()})")
+            check(text("Related Smoke Film"), "Forward shows the related title again")
+            shot("05-title-forward")
 
         page.goto(origin + "/no/such/page"); ready()
         check(settled("/"), f"an unknown path falls back to Home ({address()})")
