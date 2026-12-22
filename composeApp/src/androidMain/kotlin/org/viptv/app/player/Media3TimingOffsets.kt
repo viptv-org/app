@@ -1,5 +1,7 @@
 package org.viptv.app.player
 
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
@@ -19,3 +21,7 @@ internal class Media3AudioDelaySink(sink: AudioSink, private val delayUs: () -> 
 internal class Media3SubtitleDelayRenderer(renderer: Renderer, private val delayUs: () -> Long) : ForwardingRenderer(renderer) {
     override fun render(positionUs: Long, elapsedRealtimeUs: Long) = super.render(positionUs - delayUs(), elapsedRealtimeUs)
 }
+
+@UnstableApi
+internal val Media3MovieAudioAttributes: AudioAttributes = AudioAttributes.Builder()
+    .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()

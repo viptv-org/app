@@ -39,7 +39,8 @@ internal class AndroidSubtitleSyncWorker(scope: CoroutineScope, private val sess
     init {
         workerScope.launch {
             combine(deliveryEligible, session.ui) { eligible, ui -> eligible && ui.providerSelected }.first { it }
-            while (isActive && (!deliveryEligible.value || !session.ui.value.providerSelected || !qualifiedFormat())) delay(100)
+            while (isActive && (!deliveryEligible.value || !session.ui.value.providerSelected || sinkFormatPending())) delay(100)
+            if (capture()?.passthrough == true) diagnostics?.invoke("subtitle_sync=unavailable passthrough=true")
             val supported = try { nativeAvailable() } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 diagnostics?.invoke("subtitle_sync=unavailable native=missing")
@@ -125,6 +126,9 @@ internal class AndroidSubtitleSyncWorker(scope: CoroutineScope, private val sess
     }
 
     private fun qualifiedFormat(): Boolean = capture()?.format?.let { it.sampleRate == 48_000 && it.channels == 2 } == true
+
+    // A passthrough track reaches the sink encoded, so sync stays unavailable for it rather than forcing a decode.
+    private fun sinkFormatPending(): Boolean = capture()?.let { !it.passthrough && it.format == null } ?: true
 
     fun close() {
         capture()?.observe(false)
