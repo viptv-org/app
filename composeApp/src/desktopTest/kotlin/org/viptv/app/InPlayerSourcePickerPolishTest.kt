@@ -18,19 +18,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import org.junit.Rule
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
+import org.viptv.app.features.sources.BrowserSourceDrawer
+import org.viptv.app.features.sources.SOURCE_DETAILS_LABEL
+import org.viptv.app.features.sources.SOURCE_MENU_TARGET_LABEL
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
@@ -49,15 +51,19 @@ class InPlayerSourcePickerPolishTest {
         SourceCandidate("s3", "addon:mediafusion", "MediaFusion 720p", detail = "Oak.Street.2026.720p", quality_height = 720),
     )
 
-    private inner class PickerScene(private val surface: TestSurface, private val streamsLabel: String) : AutoCloseable {
+    private inner class PickerScene(private val surface: TestSurface, private val streamsLabel: String,
+        private val picker: (@Composable (close: () -> Unit) -> Unit)? = null) : AutoCloseable {
+        var closed = 0
+        private lateinit var window: NavigationEventDispatcher
         private var frame = 0L
         var back: (() -> Unit)? = null
         var picked = 0
         val scene: ImageComposeScene = surface.scene(deterministicImages) {
             surface.Themed {
+                window = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
                 var open by remember { mutableStateOf(false) }
                 PlayerScreen(
-                    input = null, paused = true, toggle = {}, observe = {}, close = {},
+                    input = null, paused = true, toggle = {}, observe = {}, close = { closed++ },
                     title = if (surface == Surfaces.phone) liveTitle else null,
                     phone = surface == Surfaces.phone, television = surface.television,
                     desktopShortcuts = surface.desktop,
@@ -66,7 +72,8 @@ class InPlayerSourcePickerPolishTest {
                     backChanged = { back = it },
                     tvExtras = TvPlaybackExtras(),
                     sourcePicker = {
-                        if (open) PickerContent(
+                        if (open && picker != null) picker { open = false }
+                        else if (open) PickerContent(
                             onCancel = { open = false },
                             onPickPlaying = { picked++; open = false },
                         )
@@ -106,15 +113,15 @@ class InPlayerSourcePickerPolishTest {
             frames()
         }
 
+        fun shows(pane: String) = nodes(merged = false).any { it.config.getOrNull(SemanticsProperties.PaneTitle) == pane }
+
         fun openPicker() {
             click(streamsLabel)
             until("the picker to take focus") { focusedLabel() == "Cancel" }
         }
 
         fun pressEscape() {
-            scene.sendKeyEvent(KeyEvent(Key.Escape, KeyEventType.KeyDown))
-            frames(1)
-            scene.sendKeyEvent(KeyEvent(Key.Escape, KeyEventType.KeyUp))
+            scene.pressEscapeInWindow(window) { frames(1) }
             frames(2)
         }
 
@@ -148,6 +155,31 @@ class InPlayerSourcePickerPolishTest {
                     assertEquals(streamsLabel, picker.focusedLabel(), "${surface.name}: $method leaves focus on the control that opened the picker")
                 }
                 assertEquals(1, picker.picked, "${surface.name}: the playing-source pick was delivered")
+            }
+        }
+    }
+
+    @Test fun escapeClosesSourceDetailsThenThePickerAndLeavesThePlayerOpen() {
+        for (surface in listOf(Surfaces.desktop1280, Surfaces.web)) {
+            PickerScene(surface, "Streams") { close ->
+                val drawer = @Composable { SourcesScreen(movie, sources, false, null, {}, close) }
+                if (surface.browser) BrowserSourceDrawer(close, isPage = false, drawer) else drawer()
+            }.use { player ->
+                player.frames(20)
+                player.click("Streams")
+                player.until("the picker") { player.shows("Choose a source") }
+                player.click(SOURCE_MENU_TARGET_LABEL)
+                player.click(SOURCE_DETAILS_LABEL)
+                player.until("Source details") { player.shows(SOURCE_DETAILS_LABEL) }
+                player.frames(20)
+                player.pressEscape()
+                player.until("Source details to close") { !player.shows(SOURCE_DETAILS_LABEL) }
+                player.frames(30)
+                assertTrue(player.shows("Choose a source"), "${surface.name}: one Escape closes only Source details")
+                player.pressEscape()
+                player.until("the picker to close") { !player.shows("Choose a source") }
+                player.frames(30)
+                assertEquals(0, player.closed, "${surface.name}: the player takes no part of the two presses")
             }
         }
     }
