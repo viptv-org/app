@@ -63,14 +63,15 @@ internal fun SettingsInformation(section: String, local: Boolean, address: Strin
 @Composable
 private fun AppUpdateSettings(updater: AppUpdater) {
     val updates by updater.state.collectAsState()
+    val lines = updateAboutLines(updates.status, updates.lastCheckMillis, updater.nowMillis())
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(updateStatusLabel(updates.status), color = Palette.secondary)
+        Text(lines.status, color = Palette.secondary)
         val status = updates.status
         if (status is UpdateStatus.Downloading && !status.paused) {
             LinearProgressIndicator(progress = { downloadPercent(status) / 100f }, color = Palette.accent, trackColor = Palette.raised,
                 drawStopIndicator = {}, modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().height(6.dp).testTag("about-update-progress"))
         }
-        Text(lastCheckLabel(updates.lastCheckMillis, updater.nowMillis()), color = Palette.tertiary)
+        lines.lastCheck?.let { Text(it, color = Palette.tertiary) }
         val label = updateActionLabel(status)
         val enabled = status != UpdateStatus.Checking && status !is UpdateStatus.Installing
         if (updateActionProminent(status)) Button(updater::settingsAction, enabled = enabled) { Text(label) }

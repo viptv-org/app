@@ -36,6 +36,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -51,7 +52,13 @@ jobs:
           key: konan-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts') }}
           restore-keys: konan-ios-${{ runner.os }}-${{ runner.arch }}-
       - name: Build iOS simulator app
-        run: bash tools/build_ios_app.sh
+        run: bash tools/build_ios_app.sh --qa
+      - name: Check the built app's Info.plist
+        run: |
+          plutil -p iosApp/build/VIPTVApp.app/Info.plist
+          python3 tools/ios_plist.py check iosApp/build/VIPTVApp.app/Info.plist --qa --self-test
+          python3 tools/ios_plist.py write --out "$RUNNER_TEMP/release/Info.plist"
+          python3 tools/ios_plist.py check "$RUNNER_TEMP/release/Info.plist" --self-test
       - name: Save Kotlin/Native and its compiled dependency caches
         if: github.ref == 'refs/heads/main' && steps.konan.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -75,8 +82,21 @@ jobs:
           path: composeApp/build/test-results/iosSimulatorArm64Test
           if-no-files-found: ignore
           retention-days: 14
-      - name: Launch simulator app and capture screenshot
+      - name: Check whether the iOS shell or its capture changed
+        id: ios_shell
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          ios=false
+          if bash scripts/ci/ios-shell-changed.sh "$EVENT"; then ios=true; fi
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
+      - name: Launch simulator app and capture screenshots
         run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/simulator.png
+      - name: Capture the iPad screenshots
+        if: steps.ios_shell.outputs.ios == 'true'
+        env:
+          VIPTV_SIMULATOR_FAMILY: iPad
+        run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/ipad.png
       - name: Upload simulator screenshot
         if: always()
         uses: actions/upload-artifact@v7
