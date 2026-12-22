@@ -38,6 +38,8 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
+import org.viptv.app.connection.episodeUpcoming
+import org.viptv.app.connection.lastReleasedOrder
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
