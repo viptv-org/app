@@ -3,13 +3,14 @@ package org.viptv.app.connection
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
 import android.view.Display
+import androidx.media3.exoplayer.audio.AudioCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.viptv.app.player.Media3MovieAudioAttributes
 
 private const val DOLBY_VISION_MIME = "video/dolby-vision"
 
@@ -29,7 +30,7 @@ private val AUDIO_CODECS = listOf(
 
 private val AUDIO_ENCODINGS = mapOf(
     "audio/ac3" to setOf(AudioFormat.ENCODING_AC3),
-    "audio/eac3" to setOf(AudioFormat.ENCODING_E_AC3),
+    "audio/eac3" to setOf(AudioFormat.ENCODING_E_AC3, AudioFormat.ENCODING_E_AC3_JOC),
     "audio/true-hd" to setOf(AudioFormat.ENCODING_DOLBY_TRUEHD),
     "audio/vnd.dts" to setOf(AudioFormat.ENCODING_DTS, AudioFormat.ENCODING_DTS_HD),
 )
@@ -176,8 +177,9 @@ private fun displayHdrSupport(context: Context): List<HdrSupport> = runCatching 
     ).map { (hdr, type) -> HdrSupport(hdr, if (type in supported) DecodeSupport.SUPPORTED else DecodeSupport.UNSUPPORTED) }
 }.getOrElse { emptyList() }
 
-private fun passthroughEncodings(context: Context): Set<Int>? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
-    val manager = context.getSystemService(AudioManager::class.java) ?: return null
-    return manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).flatMap { it.encodings.toList() }.toSet()
-}
+internal fun passthroughEncodings(capabilities: AudioCapabilities): Set<Int> =
+    AUDIO_ENCODINGS.values.flatten().filter(capabilities::supportsEncoding).toSet()
+
+private fun passthroughEncodings(context: Context): Set<Int>? = runCatching {
+    passthroughEncodings(AudioCapabilities.getCapabilities(context, Media3MovieAudioAttributes, null))
+}.getOrNull()

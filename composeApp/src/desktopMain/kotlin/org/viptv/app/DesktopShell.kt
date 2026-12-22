@@ -30,10 +30,17 @@ internal class DesktopWindowControls(
     val maximized: Boolean = false,
     val fullscreen: Boolean = false,
     val toggleFullscreen: () -> Unit = {},
+    val doubleClickTitleBar: () -> Unit = maximize,
 )
 
+internal fun doubleClickTitleBar(setting: TitleBarDoubleClick, minimize: () -> Unit, maximize: () -> Unit) = when (setting) {
+    TitleBarDoubleClick.Maximize -> maximize()
+    TitleBarDoubleClick.Minimize -> minimize()
+    TitleBarDoubleClick.None -> Unit
+}
+
 internal fun titleBarDoubleClick(screen: Screen, controls: DesktopWindowControls): () -> Unit =
-    if (screen == Screen.Player) controls.toggleFullscreen else controls.maximize
+    if (screen == Screen.Player) controls.toggleFullscreen else controls.doubleClickTitleBar
 
 @Composable
 internal fun DesktopShell(
