@@ -479,16 +479,13 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
             return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
-        val candidates = downloadCandidates(ranked, settings.maxQualityHeight)
-        val ordered = downloadOrder(candidates, record.source, record.release)
-        for (candidate in ordered) {
+        for (candidate in downloadChoices(ranked, record, settings.maxQualityHeight)) {
             val delivery = try { remote.admitDownload(candidate) } catch (_: DownloadSourceUnsupported) { continue }
             controller.rememberStartedSource(profile, record.card, candidate)
             return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
-        throw DownloadUnavailable(if (candidates.isEmpty()) "No source for this title can be downloaded at this quality."
-            else "No source for this title can be downloaded to this device.")
+        throw DownloadUnavailable("No source for this title can be downloaded to this device.")
     }
 }
 
