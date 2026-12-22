@@ -61,7 +61,8 @@ cache diagnostics and the full-suite command.
   re-queues it when GitHub never gave it a runner (at most 5 times), holds a pull request's re-queue
   while an `edge` run of the workflow has no runner (at most 30 minutes), and fails on any other result.
   A push to `main` runs the macOS job only when the commit has no successful simulator run or the
-  Kotlin/Native cache for its key is missing; `app checks` on `main` accepts the commit's earlier successful run.
+  Kotlin/Native cache for its key is missing; `app checks` on `main` accepts the commit's earlier successful run
+  and otherwise follows main's own run.
   Each PR push gets its own simulator run and force-cancels the older ones, so a queued macOS job never blocks a later push.
   `macos-requeue.yml` does the same for `platform-builds.yml`.
 - CI runs every Gradle invocation through `scripts/ci/gradle-retry.sh`, which reruns

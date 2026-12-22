@@ -17,9 +17,10 @@ NOT_ACQUIRED = 'was not acquired by Runner'
 EVICTED = 'higher priority waiting request'
 PULL_REQUEST_HOLDBACK = 30 * 60
 EDGE_RUN_STALE = 30 * 60
-WAITING = ('queued', 'pending', 'waiting', 'requested')
+QUEUED_FOR_RUNNER = ('queued',)
 KONAN_CACHE_PREFIX = 'konan-ios-macOS-'
 GRADLE_FILES = ('build.gradle.kts', 'composeApp/build.gradle.kts')
+SIMULATOR_JOB = 'iOS simulator app and tests'
 
 
 class GitHub:
@@ -70,7 +71,11 @@ def konan_cache_hash(root='.'):
 
 
 def successful_run(github, workflow, sha):
-    return any(run['conclusion'] == 'success' for run in github.commit_runs(workflow, sha))
+    for run in github.commit_runs(workflow, sha):
+        if run['conclusion'] == 'success' and any(
+                job['name'] == SIMULATOR_JOB and job['conclusion'] == 'success' for job in github.jobs(run['id'])):
+            return True
+    return False
 
 
 def konan_cache_exists(github, digest):
@@ -142,10 +147,7 @@ def waiting_for_runner(github, run_id, now):
         if run['conclusion'] == 'success' or not recent(run, now):
             return False
         return lost_job(run, github.jobs(run_id), github.messages) is not None
-    jobs = github.jobs(run_id)
-    if not jobs:
-        return run['status'] in WAITING
-    return any(job['status'] in WAITING for job in jobs)
+    return any(job['status'] in QUEUED_FOR_RUNNER for job in github.jobs(run_id))
 
 
 def edge_waiting(github, run):
@@ -168,6 +170,12 @@ def end_replaced(github, run_id):
                 github.force_cancel(other['id'])
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         print(f'::warning::Replaced runs may still hold a runner: {error}', flush=True)
+
+
+def accept_or_find(github, workflow, event, branch, sha, sleep, accept_existing=False):
+    if accept_existing and retrying(lambda: successful_run(github, workflow, sha), sleep):
+        return None
+    return find(github, workflow, event, branch, sha, sleep)
 
 
 def follow(github, run_id, deadline, sleep=time.sleep, clock=time.monotonic):
@@ -238,15 +246,13 @@ def main():
         else:
             print(line.strip())
         return
-    if args.accept_result:
-        if not retrying(lambda: successful_run(github, args.workflow, args.sha), time.sleep):
-            print(f'::error::No successful {args.workflow} run exists for {args.sha}.', flush=True)
-            sys.exit(1)
-        print(f'Accepted the successful {args.workflow} run for {args.sha}.', flush=True)
-        return
     if args.end_replaced:
         return end_replaced(github, args.run_id)
-    run_id = args.run_id or find(github, args.workflow, args.event, args.branch, args.sha, time.sleep)
+    run_id = args.run_id or accept_or_find(github, args.workflow, args.event, args.branch, args.sha,
+                                           time.sleep, args.accept_result)
+    if run_id is None:
+        print(f'Accepted the successful {args.workflow} run for {args.sha}.', flush=True)
+        return
     print(f'Following https://github.com/{args.repo}/actions/runs/{run_id}', flush=True)
     problem = follow(github, run_id, time.monotonic() + args.minutes * 60)
     if problem:

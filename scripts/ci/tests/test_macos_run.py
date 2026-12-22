@@ -25,6 +25,14 @@ def sibling(run_id, status='queued', sha='old', repository=1):
     return {'id': run_id, 'status': status, 'head_sha': sha, 'head_repository': {'id': repository}, 'html_url': f'https://example.test/{run_id}'}
 
 
+def simulator_job(run_id, conclusion='success'):
+    return {'id': run_id * 10, 'name': macos.SIMULATOR_JOB, 'status': 'completed', 'conclusion': conclusion}
+
+
+def gate_run(run_id, sha='abc', conclusion='success', job='success'):
+    return {'id': run_id, 'head_sha': sha, 'conclusion': conclusion, 'job': job}
+
+
 def edge_run(run_id, status='queued', conclusion=None, jobs=None, updated=None, branch='edge', sha='edge'):
     moment = updated or datetime.now(timezone.utc)
     return {
@@ -155,7 +163,8 @@ class FollowTest(unittest.TestCase):
 
 class HoldbackTest(unittest.TestCase):
     def requeue_time(self, edge, event='pull_request', tick=None, limit=10_000):
-        github = FakeGitHub(attempt('cancelled', LOST), attempt('success', steps=9), event=event, edge=[edge])
+        edges = edge if isinstance(edge, list) else [edge]
+        github = FakeGitHub(attempt('cancelled', LOST), attempt('success', steps=9), event=event, edge=edges)
         self.assertIsNone(follow(github, limit=limit, tick=tick))
         self.assertEqual([70], github.requeued)
         return github.requeue_times[0]
@@ -200,6 +209,11 @@ class HoldbackTest(unittest.TestCase):
     def test_an_edge_run_is_never_held_back_by_a_queued_edge_run(self):
         self.assertEqual(0, self.requeue_time(edge_run(900), event='push'))
 
+    def test_a_pending_edge_run_behind_a_running_one_does_not_hold_a_pull_request(self):
+        running = edge_run(899, status='in_progress', jobs=[{'id': 89901, 'status': 'in_progress', 'conclusion': None, 'steps': [{}]}])
+        pending = edge_run(900, status='pending', jobs=[])
+        self.assertEqual(0, self.requeue_time([running, pending]))
+
 
 class MainGateTest(unittest.TestCase):
     def root(self):
@@ -218,20 +232,14 @@ class MainGateTest(unittest.TestCase):
         self.assertNotEqual(first, macos.konan_cache_hash(root))
 
     def fake(self, runs=(), caches=()):
-        class Fake:
-            def commit_runs(self, workflow, sha):
-                return [run for run in runs if run['head_sha'] == sha]
-
-            def caches(self, prefix):
-                return [cache for cache in caches if cache['key'].startswith(prefix)]
-        return Fake()
+        return GateFake(runs, caches)
 
     def test_main_starts_only_when_the_commit_has_no_successful_run_or_the_cache_is_missing(self):
         root = self.root()
         digest = macos.konan_cache_hash(root)
-        success = {'head_sha': 'abc', 'conclusion': 'success'}
-        failed = {'head_sha': 'abc', 'conclusion': 'failure'}
-        other = {'head_sha': 'other', 'conclusion': 'success'}
+        success = gate_run(1)
+        failed = gate_run(1, conclusion='failure', job='failure')
+        other = gate_run(2, sha='other')
         cache = {'key': f'konan-ios-macOS-ARM64-{digest}'}
         other_cache = {'key': f'konan-ios-macOS-ARM64-{"0" * 64}'}
         linux_cache = {'key': f'konan-ios-Linux-X64-{digest}'}
@@ -250,10 +258,91 @@ class MainGateTest(unittest.TestCase):
                 self.assertEqual(needed, macos.main_run_needed(self.fake(runs, caches), 'ios-simulator.yml', 'abc', root))
 
     def test_a_commit_with_a_successful_simulator_run_is_accepted(self):
-        fake = self.fake([{'head_sha': 'abc', 'conclusion': 'success'}, {'head_sha': 'other', 'conclusion': 'success'}])
+        fake = self.fake([gate_run(1), gate_run(2, sha='other')])
         self.assertTrue(macos.successful_run(fake, 'ios-simulator.yml', 'abc'))
         self.assertFalse(macos.successful_run(fake, 'ios-simulator.yml', 'missing'))
-        self.assertFalse(macos.successful_run(self.fake([{'head_sha': 'abc', 'conclusion': 'failure'}]), 'ios-simulator.yml', 'abc'))
+        self.assertFalse(macos.successful_run(self.fake([gate_run(1, conclusion='failure', job='failure')]), 'ios-simulator.yml', 'abc'))
+
+    def test_a_run_whose_simulator_job_was_skipped_is_not_a_successful_result(self):
+        skipped = gate_run(1, sha='abc', conclusion='success', job='skipped')
+        self.assertFalse(macos.successful_run(self.fake([skipped]), 'ios-simulator.yml', 'abc'))
+        self.assertFalse(macos.successful_run(self.fake([gate_run(1, sha='abc', job=None)]), 'ios-simulator.yml', 'abc'))
+
+
+class GateFake:
+    def __init__(self, runs=(), caches=()):
+        self.runs, self.cache_list = list(runs), list(caches)
+
+    def commit_runs(self, workflow, sha):
+        return [run for run in self.runs if run['head_sha'] == sha]
+
+    def caches(self, prefix):
+        return [cache for cache in self.cache_list if cache['key'].startswith(prefix)]
+
+    def jobs(self, run_id):
+        for run in self.runs:
+            if run['id'] == run_id:
+                return [simulator_job(run_id, run['job'])] if run.get('job') else []
+        return []
+
+
+class MainFollowFake(FakeGitHub):
+    def __init__(self, *attempts, earlier=(), **kwargs):
+        super().__init__(*attempts, event='push', **kwargs)
+        self.earlier = list(earlier)
+
+    def commit_runs(self, workflow, sha):
+        return [run for run in self.earlier if run['head_sha'] == sha]
+
+    def runs(self, workflow, event, branch, sha=''):
+        if event == 'push' and branch == 'edge':
+            return [edge for edge in self.edge if edge['head_branch'] == 'edge']
+        if sha:
+            return [sibling(5, sha='new')]
+        return super().runs(workflow, event, branch, sha)
+
+    def jobs(self, run_id):
+        for run in self.earlier:
+            if run['id'] == run_id:
+                return [simulator_job(run_id, run['job'])]
+        return super().jobs(run_id)
+
+
+class MainFollowTest(unittest.TestCase):
+    def result(self, github, accept=True, limit=10_000):
+        now = [0]
+
+        def sleep(seconds):
+            now[0] += seconds
+        github.clock = lambda: now[0]
+        run_id = macos.accept_or_find(github, 'ios-simulator.yml', 'push', 'main', 'new', sleep, accept)
+        if run_id is None:
+            return None
+        return macos.follow(github, run_id, limit, sleep=sleep, clock=lambda: now[0])
+
+    def test_a_successful_run_for_the_commit_is_accepted_straight_away(self):
+        github = MainFollowFake(attempt('success', steps=9), earlier=[gate_run(50, 'new')])
+        self.assertIsNone(self.result(github))
+        self.assertEqual([], github.requeued)
+
+    def test_without_a_result_yet_main_follows_and_requeues_its_own_run(self):
+        github = MainFollowFake(attempt('cancelled', LOST), attempt('success', steps=9))
+        self.assertIsNone(self.result(github))
+        self.assertEqual([70], github.requeued)
+
+    def test_without_a_result_yet_main_fails_when_its_own_run_fails(self):
+        github = MainFollowFake(attempt('failure', steps=9))
+        self.assertIn('finished as failure', self.result(github))
+        self.assertEqual([], github.requeued)
+
+    def test_an_earlier_failed_run_does_not_stop_main_from_passing_on_its_own_run(self):
+        github = MainFollowFake(attempt('success', steps=9), earlier=[gate_run(50, 'new', conclusion='failure', job='failure')])
+        self.assertIsNone(self.result(github))
+        self.assertEqual([], github.requeued)
+
+    def test_a_main_run_whose_simulator_job_was_skipped_is_not_a_successful_result(self):
+        github = MainFollowFake(attempt('success', steps=9), earlier=[gate_run(50, 'new', job='skipped')])
+        self.assertFalse(macos.successful_run(github, 'ios-simulator.yml', 'new'))
 
 
 class EndReplacedTest(unittest.TestCase):
@@ -304,6 +393,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('--konan-cache-hash', simulator)
         self.assertIn('--accept-result', checks)
         self.assertIn('[ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]', checks)
+        self.assertIn('--event "$EVENT" --branch "$BRANCH" --sha "$HEAD_SHA"', checks)
+        self.assertIn(f'name: {macos.SIMULATOR_JOB}', simulator)
 
     def test_a_stuck_macos_job_cannot_hold_a_pull_request_group(self):
         self.assertIsNone(re.search(r'runs-on:.*macos', self.text('app-checks.yml')))
