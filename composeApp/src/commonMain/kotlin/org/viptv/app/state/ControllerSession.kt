@@ -15,7 +15,7 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
     val origin = launchOrigin()
     if (origin != null) {
         val restored = launchRestore(operation, connect = { remoteFactory(origin, sessionStore) },
-            restore = { remote -> remote.restoreBrowser() }, quiet = quiet)
+            restore = { remote -> remote.restoreBrowser() }, retryUnattended = true, quiet = quiet)
         if (generation != operation) return@run
         if (restored == null) {
             val registration = connection?.registrationEnabled != false
