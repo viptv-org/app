@@ -2,9 +2,9 @@
 """Make a jpackage .deb install on every supported distribution.
 
 jpackage names the packages of the build host, such as libasound2t64, and does not see the
-libraries inside JARs. Its install script also fails without the menu directories, which only a
-desktop environment creates. Package with a portable JDK such as Temurin: a distribution's own JDK
-links that distribution's libraries and is refused.
+libraries inside JARs. Its install script also needs the system menu directories, which the
+packaging/linux postinst creates. Package with a portable JDK such as Temurin: a distribution's own
+JDK links that distribution's libraries and is refused.
 """
 import argparse
 from pathlib import Path
@@ -14,9 +14,6 @@ import tempfile
 
 from audit_linux_runtime import audit
 from package_linux import package_dependencies
-
-
-MENU_DIRECTORIES = ("usr", "usr/share", "usr/share/applications", "usr/share/desktop-directories")
 
 
 def rewrite(package: Path) -> str:
@@ -29,8 +26,6 @@ def rewrite(package: Path) -> str:
         if count != 1:
             raise SystemExit(f"{package.name}: expected one Depends field")
         control.write_text(text)
-        for directory in MENU_DIRECTORIES:
-            (tree / directory).mkdir(mode=0o755, exist_ok=True)
         output = Path(temporary) / package.name
         subprocess.run(["dpkg-deb", "--root-owner-group", "-b", str(tree), str(output)], check=True)
         output.replace(package)

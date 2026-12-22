@@ -45,6 +45,7 @@ fun main() {
     if (System.getenv("VIPTV_TORRENT_BENCH_INPUT") != null) { launchDesktopTorrentBenchmark(); return }
     if (System.getenv("VIPTV_ENGINE_SMOKE_TEST") == "1") { verifyPackagedLocalEngine(); return }
     if (System.getenv("VIPTV_DESKTOP_PLAYER_QA") == "1") { launchDesktopPlayerQa(); return }
+    configureDesktopApplicationIdentity()
     if (System.getenv("VIPTV_UI_PREVIEW") == "1") launchUiPreview() else launchApplication()
 }
 
@@ -91,7 +92,7 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
     val updateStatus = updates?.updater?.state?.collectAsState()?.value?.status
     val updating by rememberUpdatedState(updateStatus != null && showUpdatingScreen(updateStatus))
     val fullscreenShortcut = remember { DesktopFullscreenShortcut() }
-    DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible,
+    DesktopAppWindow(requestClose, "VIPTV", windowState, framed = !mac, visible = visible,
         onPreviewKeyEvent = { event -> fullscreenShortcut.handle(event, mac) || updating },
         onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
@@ -101,7 +102,7 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
             window.minimumSize = Dimension(420, 360)
         }
         val density = LocalDensity.current
-        val placement = remember { DesktopWindowPlacement() }
+        val placement = remember { DesktopWindowPlacement(windowState) }
         fun currentBounds(): FloatingBounds = windowState.size to with(density) { DpOffset(window.x.toDp(), window.y.toDp()) }
         // Restore the floating bounds in a separate effect: setting the size in the same click is swallowed while maximised or fullscreen.
         LaunchedEffect(windowState.placement) {
@@ -112,15 +113,9 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
                 }
             }
         }
-        val maximize = {
-            placement.maximize(currentBounds())
-            windowState.placement = placement.placement
-        }
-        LaunchedEffect(windowState.placement) { placement.follow(windowState.placement) }
-        val toggleFullscreen = {
-            placement.toggleFullscreen(currentBounds())
-            windowState.placement = placement.placement
-        }
+        val maximize = { placement.maximize(currentBounds()) }
+        LaunchedEffect(windowState.placement) { placement.rememberResting() }
+        val toggleFullscreen = { placement.toggleFullscreen(currentBounds()) }
         SideEffect { fullscreenShortcut.toggle = toggleFullscreen }
         val minimize = { windowState.isMinimized = true }
         val controls = DesktopWindowControls(minimize = minimize, maximize = maximize,

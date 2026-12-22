@@ -4,6 +4,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import kotlin.test.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,10 +23,12 @@ class DesktopAppUpdatePlatformTest {
     @AfterTest fun clean() { scope.cancel(); temp.toFile().deleteRecursively() }
 
     private fun updates(layout: DesktopInstall.LinuxArchive, code: Long = 1300, feedOverride: String? = null,
-        system: DesktopSystem = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile()))): DesktopUpdates {
+        system: DesktopSystem = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile())),
+        refreshLegacyDesktopEntry: () -> Unit = {}): DesktopUpdates {
         val build = DesktopBuild(code, "0.1.$code", feedOverride)
         val context = DesktopInstallContext(system, host, files, scope, code, "0.1.$code")
-        val platform = DesktopAppUpdatePlatform(build, layout, files, desktopInstaller(layout, context, 10_000))
+        val platform = DesktopAppUpdatePlatform(build, layout, files, desktopInstaller(layout, context, 10_000),
+            refreshLegacyDesktopEntry = refreshLegacyDesktopEntry)
         return DesktopUpdates(AppUpdater(platform, scope) { platform.feedUrl("https://viptv.example") }, platform)
     }
 
@@ -53,6 +57,39 @@ class DesktopAppUpdatePlatformTest {
         assertNull(files.pending, "Deleting the record tells the old build it can exit")
         assertEquals("0.1.1301", updates.updater.state.value.updatedTo)
         assertEquals(setOf("1300", "1301"), layout.versions.toFile().list()!!.toSet())
+    }
+
+    @Test fun aConfirmedStartRewritesTheLegacyMenuEntryButAnUnconfirmedOneDoesNot() {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        Files.createDirectories(layout.versions.resolve("1301"))
+        val dataHome = Files.createDirectories(temp.resolve("home/applications"))
+        val entry = dataHome.resolve("viptv-experiment.desktop")
+        val oldEntry = """
+            [Desktop Entry]
+            Type=Application
+            Name=VIPTV
+            Exec="${layout.root}/current/bin/VIPTV-Experiment"
+            Icon=${layout.root}/current/lib/VIPTV-Experiment.png
+            Terminal=false
+        """.trimIndent() + "\n"
+        entry.writeText(oldEntry)
+        var refreshes = 0
+        val refresh = {
+            refreshes++
+            refreshLegacyLinuxDesktopEntry(dataHome = temp.resolve("home").toString(), userHome = temp.toString())
+        }
+        files.pending = PendingUpdate(1300, 1301, "0.1.1301")
+        val oldBuild = updates(layout, code = 1300, refreshLegacyDesktopEntry = refresh)
+        oldBuild.platform.started(oldBuild.updater, rolledBack = null)
+        assertEquals(oldEntry, entry.readText(), "The old build must not rewrite the entry")
+        assertEquals(0, refreshes)
+
+        files.pending = PendingUpdate(1300, 1301, "0.1.1301")
+        val confirmed = updates(layout, code = 1301, refreshLegacyDesktopEntry = refresh)
+        confirmed.platform.started(confirmed.updater, rolledBack = null)
+        assertTrue(entry.readText().contains("bin/VIPTV\""))
+        assertTrue(entry.readText().contains("StartupWMClass=org.viptv.app"))
+        assertEquals(1, refreshes)
     }
 
     @Test fun anOldBuildThatOutlivedItsUpdateDropsTheStaleRecord() {
