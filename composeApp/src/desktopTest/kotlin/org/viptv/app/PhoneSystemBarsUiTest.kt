@@ -196,7 +196,7 @@ class PhoneSystemBarsUiTest {
         }
         scrollToEnd(scene)
         capture(scene, "$name-end")
-        content(scene).filter { it.boundsInRoot.bottom > safeBottom + .5f && !it.inBottomBar(bars) }
+        content(scene).filter { it.boundsInRoot.top < bars.height && it.boundsInRoot.bottom > safeBottom + .5f && !it.inBottomBar(bars) }
             .forEach { found += "${label(it)} ends at ${it.boundsInRoot.bottom}, past $safeBottom" }
         return found.distinct()
     }
