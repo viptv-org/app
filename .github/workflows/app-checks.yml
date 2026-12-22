@@ -246,13 +246,9 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
-      - name: Restore the Robolectric Android runtimes
+      - name: Restore, fetch and save the Robolectric Android runtimes
         id: robolectric
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('composeApp/build.gradle.kts') }}
-          restore-keys: robolectric-${{ runner.os }}-
+        uses: ./.github/actions/robolectric-runtimes
       - name: Run the Android host tests
         id: host
         shell: bash
@@ -264,12 +260,6 @@ jobs:
           scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:testAndroidHostTest || status=$?
           echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
           exit "$status"
-      - name: Save the Robolectric Android runtimes
-        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.robolectric.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: ${{ steps.robolectric.outputs.cache-primary-key }}
       - name: Report the host test count and duration
         if: always()
         env:
@@ -310,8 +300,12 @@ jobs:
         run: python3 -m unittest discover -s scripts/ci/tests
       - name: Check the desktop update publishing tool
         run: python3 -m unittest discover -s tools/tests -p 'test_publish_desktop_update.py'
+      - name: Check the desktop installer verification tool
+        run: python3 -m unittest discover -s tools/tests -p 'test_desktop_installers.py'
       - name: Check macOS minimum version tooling
         run: python3 -m unittest discover -s tools/tests -p 'test_check_macos_min_version.py'
+      - name: Check the macOS runtime component tooling
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_macos_runtime_components.py'
       - name: Prepare exact native cache identity
         id: selection
         run: python3 scripts/ci/desktop-regression.py prepare-natives --output "$RUNNER_TEMP/natives"

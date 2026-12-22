@@ -11,7 +11,7 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readLines
 
-internal const val DESKTOP_PACKAGE_NAME = "VIPTV-Experiment"
+internal const val DESKTOP_PACKAGE_NAME = "VIPTV"
 internal const val DEB_PACKAGE_NAME = "viptv-experiment"
 internal const val LINUX_LAUNCHER = "bin/$DESKTOP_PACKAGE_NAME"
 
@@ -107,7 +107,11 @@ internal fun detectDesktopInstall(
     arch: String,
     appPath: String?,
     dpkgList: Path = Paths.get("/var/lib/dpkg/info/$DEB_PACKAGE_NAME.list"),
-    windowsProgramDirs: List<String> = listOfNotNull(System.getenv("ProgramFiles"), System.getenv("LOCALAPPDATA")?.let { "$it\\Programs" }),
+    windowsProgramDirs: List<String> = listOfNotNull(
+        System.getenv("ProgramFiles"),
+        System.getenv("LOCALAPPDATA")?.let { "$it\\VIPTV" },
+        System.getenv("LOCALAPPDATA")?.let { "$it\\Programs" },
+    ),
 ): DesktopInstall? {
     if (appPath.isNullOrBlank()) return null
     return when (os) {

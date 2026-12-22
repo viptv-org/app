@@ -54,7 +54,7 @@ class SubtitleRenderingTest {
         val caption = Media3CaptionStyle(preferences)
         caption.attach(view)
         caption.size(scale)
-        if (stack) view.setStackedCues(cues) else view.setCues(cues)
+        if (stack) caption.show(view, cues) else view.setCues(cues)
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, width, height)
@@ -186,8 +186,7 @@ class SubtitleRenderingTest {
         val cue = fixture("multi-line-dialogue.srt").cuesAt(1_500_000)
         val free = glyphRows(cue, 1920, 1080).lowest
         val view = SubtitleView(RuntimeEnvironment.getApplication())
-        Media3CaptionStyle(ProfilePreferences()).attach(view)
-        view.setStackedCues(cue)
+        Media3CaptionStyle(ProfilePreferences()).run { attach(view); show(view, cue) }
         view.setPadding(0, 0, 0, 234)
         view.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, 1920, 1080)

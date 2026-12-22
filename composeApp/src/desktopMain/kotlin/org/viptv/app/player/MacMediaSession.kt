@@ -12,6 +12,7 @@ import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToLong
@@ -36,6 +37,8 @@ internal object MacObjectiveC {
         fun objc_initWeak(location: Pointer, value: Pointer): Pointer?
         fun objc_loadWeak(location: Pointer): Pointer?
         fun objc_destroyWeak(location: Pointer)
+        fun class_getMethodImplementation(type: Pointer, selector: Pointer): Pointer
+        fun class_addMethod(type: Pointer, selector: Pointer, implementation: Pointer, encoding: String): Byte
     }
 
     fun interface MainWork : Callback {
@@ -61,6 +64,7 @@ internal object MacObjectiveC {
     private val mainQueueLock = Any()
     private val mainQueueWork = ArrayDeque<() -> Unit>()
     private val pendingSyncWork = ConcurrentHashMap.newKeySet<MainWork>()
+    private val retainedBlocks = CopyOnWriteArrayList<Any>()
     private val drainMainQueue = MainWork {
         val work = synchronized(mainQueueLock) { mainQueueWork.pollFirst() }
         if (work != null) runCatching { work() }
@@ -188,6 +192,30 @@ internal object MacObjectiveC {
         runCatching { mediaPlayer.getGlobalVariableAddress(name).getPointer(0) }.getOrNull()
 
     fun release(value: Pointer?) { messageVoid(value, "release") }
+
+    fun implementation(type: Pointer, name: String): Function =
+        Function.getFunction(runtime.class_getMethodImplementation(type, selector(name)))
+
+    fun addMethod(type: Pointer, name: String, encoding: String, callback: Callback, thread: String): Boolean {
+        Native.setCallbackThreadInitializer(callback, CallbackThreadInitializer(true, false, thread))
+        retainedBlocks.add(callback)
+        return runtime.class_addMethod(type, selector(name), CallbackReference.getFunctionPointer(callback), encoding).toInt() != 0
+    }
+
+    fun globalBlock(callback: Callback, thread: String): Pointer {
+        Native.setCallbackThreadInitializer(callback, CallbackThreadInitializer(true, false, thread))
+        val descriptor = Memory(16)
+        descriptor.setLong(0, 0)
+        descriptor.setLong(8, 32)
+        val literal = Memory(32)
+        literal.setPointer(0, NativeLibrary.getInstance("System").getGlobalVariableAddress("_NSConcreteGlobalBlock"))
+        literal.setInt(8, 1 shl 28)
+        literal.setInt(12, 0)
+        literal.setPointer(16, CallbackReference.getFunctionPointer(callback))
+        literal.setPointer(24, descriptor)
+        retainedBlocks.addAll(listOf(callback, descriptor, literal))
+        return literal
+    }
 }
 
 private fun interface RemoteCommandBlock : Callback {
@@ -433,23 +461,7 @@ internal class MacMediaSession {
                 shownArtwork?.let { MacObjectiveC.message(MacObjectiveC.message(it, "retain"), "autorelease") }
             }
         }
-        private val commandBlock: Pointer by lazy { globalBlock(commandCallback) }
-        private val artworkBlock: Pointer by lazy { globalBlock(artworkCallback) }
-        private val retainedBlocks = mutableListOf<Any>()
-
-        private fun globalBlock(callback: Callback): Pointer {
-            Native.setCallbackThreadInitializer(callback, CallbackThreadInitializer(true, false, "viptv-media-session"))
-            val descriptor = Memory(16)
-            descriptor.setLong(0, 0)
-            descriptor.setLong(8, 32)
-            val literal = Memory(32)
-            literal.setPointer(0, NativeLibrary.getInstance("System").getGlobalVariableAddress("_NSConcreteGlobalBlock"))
-            literal.setInt(8, 1 shl 28)
-            literal.setInt(12, 0)
-            literal.setPointer(16, CallbackReference.getFunctionPointer(callback))
-            literal.setPointer(24, descriptor)
-            retainedBlocks.addAll(listOf(callback, descriptor, literal))
-            return literal
-        }
+        private val commandBlock: Pointer by lazy { MacObjectiveC.globalBlock(commandCallback, "viptv-media-session") }
+        private val artworkBlock: Pointer by lazy { MacObjectiveC.globalBlock(artworkCallback, "viptv-media-session") }
     }
 }

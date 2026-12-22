@@ -295,6 +295,7 @@ def desktop_icons():
     Linux launcher."""
     square = square_icon(DESKTOP_ICON_PX)
     save(DESKTOP_RESOURCES / "viptv-app-icon.png", square)
+    save(DESKTOP_RESOURCES / "viptv-app-icon-256.png", square.resize((256, 256), Image.Resampling.LANCZOS))
     for name, fmt in (("viptv-app-icon.ico", "ICO"), ("viptv-app-icon.icns", "ICNS")):
         path = DESKTOP_RESOURCES / name
         square.save(path, format=fmt)

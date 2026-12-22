@@ -15,10 +15,6 @@ on:
         type: choice
         options: [none, cold, kotlin, native, corrupt]
         default: none
-      mpv_probe:
-        description: Probe the macOS runtime build, components and fixtures only
-        type: boolean
-        default: false
   push:
     branches: [main, experiment/kmp-v2]
 permissions:
@@ -28,71 +24,8 @@ concurrency:
   group: kmp-platforms-${{ inputs.android_only && github.run_id || github.ref }}
   cancel-in-progress: ${{ !inputs.android_only }}
 jobs:
-  mpv-probe:
-    if: ${{ inputs.mpv_probe }}
-    runs-on: macos-15
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - name: Install macOS native build tools
-        timeout-minutes: 15
-        run: brew install meson ninja pkgconf autoconf automake libtool cmake ffmpeg-full mpv
-      - name: Restore the probe runtime
-        id: probe-runtime
-        uses: actions/cache/restore@v6
-        with:
-          path: build/mpv-macos
-          key: macos-mpv-probe-${{ runner.arch }}-${{ hashFiles('tools/build_mpv_macos.py', 'tools/macos-deployment-target.txt') }}
-      - name: Build the macOS mpv runtime
-        run: |
-          start=$SECONDS
-          python3 tools/build_mpv_macos.py
-          echo "PROBE cold build seconds: $((SECONDS - start))"
-          start=$SECONDS
-          python3 tools/build_mpv_macos.py
-          echo "PROBE warm reuse seconds: $((SECONDS - start))"
-      - name: Save the probe runtime
-        if: always() && steps.probe-runtime.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: build/mpv-macos
-          key: macos-mpv-probe-${{ runner.arch }}-${{ hashFiles('tools/build_mpv_macos.py', 'tools/macos-deployment-target.txt') }}
-      - name: Check the runtime components
-        run: python3 tools/check_macos_runtime_components.py
-      - name: Play the fixtures with the pinned runtime
-        run: python3 tools/check_macos_playback.py
-      - name: Compare against the Homebrew runtime
-        run: |
-          python3 - <<'PY'
-          import re, subprocess, sys
-          from pathlib import Path
-          sys.path.insert(0, 'tools')
-          import check_macos_runtime_components as c
-          brew = Path(subprocess.check_output(['brew', '--prefix'], text=True).strip())
-          old = brew / 'opt/ffmpeg-full/bin/ffmpeg'
-          if not old.is_file():
-              old = brew / 'bin/ffmpeg'
-          new = Path('build/mpv-macos/prefix/bin/ffmpeg')
-          for kind in c.REQUIRED:
-              before, after = c.listing(old, kind), c.listing(new, kind)
-              print(f"== {kind}: homebrew {len(before)} pinned {len(after)}")
-              print("removed:", ", ".join(sorted(before - after)) or "none")
-              print("added:", ", ".join(sorted(after - before)) or "none")
-          cases = [('h264', 'tools/linux-mpv/fixtures/h264-aac.mp4'), ('hevc', 'tools/playback-fixtures/hevc-eac3-pgs.mkv')]
-          players = [('homebrew', str(brew / 'bin/mpv')), ('pinned', 'build/mpv-macos/prefix/bin/mpv')]
-          for label, media in cases:
-              for name, mpv in players:
-                  process = subprocess.run([mpv, '--no-config', '--vo=null', '--ao=null', '--length=2', '--hwdec=auto-safe',
-                                            '--term-status-msg=VIPTV hw=${hwdec-current}', media],
-                                           capture_output=True, text=True, timeout=120)
-                  values = sorted(set(re.findall(r'VIPTV hw=(\S+)', process.stdout + process.stderr)))
-                  print(f"PROBE hwdec {label} {name}: {values} exit={process.returncode}")
-          PY
   desktop:
-    if: ${{ !inputs.android_only && !inputs.mpv_probe }}
+    if: ${{ !inputs.android_only }}
 
     strategy:
       fail-fast: false
@@ -169,7 +102,7 @@ jobs:
         if: runner.os == 'Windows'
         with:
           msystem: UCRT64
-          install: mingw-w64-ucrt-x86_64-mpv mingw-w64-ucrt-x86_64-binutils
+          install: mingw-w64-ucrt-x86_64-mpv mingw-w64-ucrt-x86_64-binutils mingw-w64-ucrt-x86_64-msitools
           cache: ${{ github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main' }}
       - name: Locate Windows mpv
         if: runner.os == 'Windows'
@@ -230,9 +163,23 @@ jobs:
           if-no-files-found: ignore
       - name: Verify bundled native runtime
         run: python3 tools/verify_desktop.py
+      - name: Verify Linux desktop installer
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          deb=$(find composeApp/build/compose/binaries/main/deb -name '*.deb' -print -quit)
+          command -v Xvfb >/dev/null && command -v xwininfo >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils >/dev/null; }
+          python3 tools/verify_desktop_installers.py --deb "$deb" --app-image composeApp/build/compose/binaries/main/app/VIPTV --logs-dir "$RUNNER_TEMP/installer-logs" --install --window-class --json-out "$RUNNER_TEMP/installer-logs/report.json"
       - name: Install the deb in clean distributions
         if: runner.os == 'Linux'
         run: python3 tools/verify_linux_deb.py --deb composeApp/build/compose/binaries/main/deb/*.deb
+      - name: Verify Windows MSI installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem composeApp/build/compose/binaries/main/msi -Filter *.msi | Select-Object -First 1 -ExpandProperty FullName
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/installer-logs" | Out-Null
+          python tools/verify_desktop_installers.py --msi $msi --logs-dir "$env:RUNNER_TEMP/installer-logs" --install --json-out "$env:RUNNER_TEMP/installer-logs/report.json"
       - name: Check macOS minimum version
         if: runner.os == 'macOS'
         run: python3 tools/check_macos_min_version.py
@@ -259,12 +206,17 @@ jobs:
           path: composeApp/build/compose/logs
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer-logs-${{ matrix.os }}
+          path: ${{ runner.temp }}/installer-logs
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.os }}
           path: composeApp/build/compose/binaries/main/*/*
           if-no-files-found: error
   android:
-    if: ${{ !inputs.mpv_probe }}
     uses: ./.github/workflows/android-release.yml
     secrets:
       ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
@@ -275,7 +227,7 @@ jobs:
       default_server: ${{ inputs.default_server || '' }}
       cache_experiment: ${{ inputs.cache_experiment || 'none' }}
   web:
-    if: ${{ !inputs.android_only && !inputs.mpv_probe }}
+    if: ${{ !inputs.android_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

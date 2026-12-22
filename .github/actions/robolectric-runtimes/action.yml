@@ -1,0 +1,34 @@
+name: Robolectric Android runtimes
+description: >-
+  Restore, fetch and save the Android runtimes the host tests download from
+  Maven Central, so no test class depends on a live download.
+outputs:
+  cache-hit:
+    description: Whether the restored cache already held the runtimes.
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Compute the Robolectric runtime cache key
+      id: key
+      shell: bash
+      run: |
+        key="$(python3 scripts/ci/robolectric-runtimes.py key --os '${{ runner.os }}')"
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+    - name: Restore the Robolectric Android runtimes
+      id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: robolectric-runtimes-v2-${{ runner.os }}-
+    - name: Fetch the Robolectric Android runtimes
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      run: python3 scripts/ci/robolectric-runtimes.py fetch --prune
+    - name: Save the Robolectric Android runtimes
+      if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: ${{ steps.key.outputs.key }}
