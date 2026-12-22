@@ -52,4 +52,5 @@ if ! kill -0 "$launch" 2>/dev/null; then
   cat "$log" >&2
   exit 1
 fi
+bash "$(dirname -- "$0")/ios-caption-fixture.sh" "$udid" "$(dirname -- "$out")"
 printf '%s\n' "$out"
