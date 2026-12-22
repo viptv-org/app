@@ -298,6 +298,7 @@ open class RemoteConnection(
     internal var castAppId: String? = null
     internal var sourceReuseSupported = false
     internal var providerAffinitySupported = true
+    internal var originalLanguageSupported = true
     internal val reuseAudioLanguages = mutableMapOf<String, String?>()
     internal val directAdmissions = mutableMapOf<String, Boolean>()
     internal var v4Supported = false
@@ -356,6 +357,7 @@ open class RemoteConnection(
             castAppId = castReceiverAppId(value["cast"])
             reuseAudioLanguages.clear()
             providerAffinitySupported = true
+            originalLanguageSupported = true
             requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
                 ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
             val identity = value.getValue("identity").jsonObject
@@ -430,6 +432,7 @@ open class RemoteConnection(
             castAppId = castReceiverAppId(value["cast"])
             reuseAudioLanguages.clear()
             providerAffinitySupported = true
+            originalLanguageSupported = true
             requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
                 ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
             val identity = value.getValue("identity").jsonObject

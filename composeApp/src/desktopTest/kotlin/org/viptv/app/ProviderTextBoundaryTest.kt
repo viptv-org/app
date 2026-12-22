@@ -77,7 +77,7 @@ class ProviderTextBoundaryTest {
         "health", "quality_label", "epg_source", "source", "sort", "show", "type", "status", "genre", "rated", "added",
         "values", "audio_languages", "subtitle_languages", "release_type", "dynamic_range", "audio_flags", "delivery",
         "video_codec", "dv_base_layer", "binge_group", "source_fingerprint", "container", "audio_codecs", "source_id",
-        "delivery_format", "language", "date", "released", "item_id", "media_type", "video_id", "sources", "state",
+        "delivery_format", "language", "original_language", "date", "released", "item_id", "media_type", "video_id", "sources", "state",
     )
 
     @Test fun everyProviderStringIsEitherDecodedOrNeverShown() {

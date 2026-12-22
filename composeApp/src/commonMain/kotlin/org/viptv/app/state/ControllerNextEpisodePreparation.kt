@@ -72,8 +72,8 @@ private fun ApplicationController.startNextEpisodePreparation(card: Card, key: N
     nextEpisodePreparationJob = scope.launch {
         val remembered = if (mutable.value.preferences.rememberedSourceReuseEnabled())
             sourceMemory.choice(key.profile, card) else null
-        val context = rankingContext(seriesMemoryOf(key.profile, card), sourceMemory.affinity(key.profile), capability).copy(
-            reuse = if (remembered != null) sourceMemory.context(key.profile, card) else SourceReuseContext(),
+        val context = rankingContext(key.profile, card,
+            reuse = if (remembered != null) sourceMemory.context(key.profile, card) else SourceReuseContext()).copy(
             preferredHeight = mutable.value.preferences?.preferences?.max_quality_height)
         val prepared = try { withTimeoutOrNull(NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS) {
             nextSourcePreparer.prepare(remote, device, key.profile, card, remembered, context) } }
@@ -202,7 +202,7 @@ private fun ApplicationController.stateContextFor(card: Card): RankingContext? {
     val profile = state.selectedProfile ?: return null
     if (!state.preferences.rememberedSourceReuseEnabled()) return null
     val reuse = sourceMemory.context(profile, card)
-    return RankingContext(reuse = reuse).takeIf { reuse.present }
+    return RankingContext(reuse = reuse, originalLanguage = originalLanguageOf(card)).takeIf { reuse.present }
 }
 
 internal fun RankedSources.rememberedTarget(remembered: RememberedSource, local: Boolean): SourceCandidate? =
@@ -218,8 +218,8 @@ internal suspend fun ApplicationController.successorSource(card: Card, sources: 
     if (asksForSource(card)) return null
     val profile = requireNotNull(mutable.value.selectedProfile)
     val remembered = if (mutable.value.preferences.rememberedSourceReuseEnabled()) sourceMemory.choice(profile, card) else null
-    val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability).copy(
-        reuse = if (remembered != null) sourceMemory.context(profile, card) else SourceReuseContext(),
+    val context = rankingContext(profile, card,
+        reuse = if (remembered != null) sourceMemory.context(profile, card) else SourceReuseContext()).copy(
         preferredHeight = mutable.value.preferences?.preferences?.max_quality_height)
     val ranked = local?.rankSources(profile, sources, context) ?: requireNotNull(connection).rankSources(profile, sources, context)
     return remembered?.let { ranked.rememberedTarget(it, local != null) }
