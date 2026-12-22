@@ -100,7 +100,7 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
             window.minimumSize = Dimension(420, 360)
         }
         val density = LocalDensity.current
-        val placement = remember { DesktopWindowPlacement() }
+        val placement = remember { DesktopWindowPlacement(windowState) }
         fun currentBounds(): FloatingBounds = windowState.size to with(density) { DpOffset(window.x.toDp(), window.y.toDp()) }
         // Restore the floating bounds in a separate effect: setting the size in the same click is swallowed while maximised or fullscreen.
         LaunchedEffect(windowState.placement) {
@@ -111,15 +111,9 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
                 }
             }
         }
-        val maximize = {
-            placement.maximize(currentBounds())
-            windowState.placement = placement.placement
-        }
-        LaunchedEffect(windowState.placement) { placement.follow(windowState.placement) }
-        val toggleFullscreen = {
-            placement.toggleFullscreen(currentBounds())
-            windowState.placement = placement.placement
-        }
+        val maximize = { placement.maximize(currentBounds()) }
+        LaunchedEffect(windowState.placement) { placement.rememberResting() }
+        val toggleFullscreen = { placement.toggleFullscreen(currentBounds()) }
         SideEffect { fullscreenShortcut.toggle = toggleFullscreen }
         val minimize = { windowState.isMinimized = true }
         val controls = DesktopWindowControls(minimize = minimize, maximize = maximize,

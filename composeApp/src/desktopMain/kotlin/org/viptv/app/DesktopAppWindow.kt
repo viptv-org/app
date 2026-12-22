@@ -43,7 +43,8 @@ internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: 
     onKeyEvent: (KeyEvent) -> Boolean = { false },
     content: @Composable FrameWindowScope.() -> Unit) {
     val decoration = remember { desktopWindowDecoration(desktopIsMac()) }
-    Window(onCloseRequest = onCloseRequest, title = title, state = state, visible = visible, undecorated = decoration.undecorated,
+    val transitions = remember(state) { if (desktopIsMac()) FullscreenTransitions(state) else null }
+    Window(onCloseRequest = onCloseRequest, title = title, state = transitions ?: state, visible = visible, undecorated = decoration.undecorated,
         icon = painterResource("viptv-app-icon.png"),
         onPreviewKeyEvent = onPreviewKeyEvent,
         onKeyEvent = onKeyEvent) {
@@ -55,6 +56,10 @@ internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: 
                 color = java.awt.Color(Palette.background.toArgb(), false),
             )
             onDispose { restoreDrag(); disposeBacking() }
+        }
+        if (transitions != null) LaunchedEffect(window, transitions) {
+            val stop = observeMacFullscreen(window, transitions::started, transitions::ended)
+            try { transitions.follow(ComposeWindowFullscreen(window)) } finally { stop() }
         }
         // A supporting window sits behind the pointer until it is activated; the activating press is consumed before Compose sees it.
         LaunchedEffect(window) { window.toFront(); window.requestFocus() }

@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 
 internal typealias FloatingBounds = Pair<DpSize, DpOffset>
 
@@ -32,14 +33,12 @@ internal fun isMacFullscreenShortcut(event: KeyEvent, mac: Boolean): Boolean =
     mac && event.type == KeyEventType.KeyDown && event.key == Key.F &&
         event.isCtrlPressed && event.isMetaPressed && !event.isAltPressed && !event.isShiftPressed
 
-internal class DesktopWindowPlacement(initial: WindowPlacement = WindowPlacement.Floating) {
-    var placement by mutableStateOf(initial)
-        private set
-    var preFullscreen by mutableStateOf<WindowPlacement?>(null)
-        private set
+internal class DesktopWindowPlacement(private val window: WindowState = WindowState()) {
+    private var resting = WindowPlacement.Floating
     var floatingBounds by mutableStateOf<FloatingBounds?>(null)
         private set
 
+    val placement get() = window.placement
     val fullscreen get() = placement == WindowPlacement.Fullscreen
     val maximized get() = placement == WindowPlacement.Maximized
 
@@ -51,30 +50,24 @@ internal class DesktopWindowPlacement(initial: WindowPlacement = WindowPlacement
 
     fun maximize(bounds: FloatingBounds) {
         if (placement == WindowPlacement.Maximized) {
-            placement = WindowPlacement.Floating
+            window.placement = WindowPlacement.Floating
         } else {
             floatingBounds = bounds
-            placement = WindowPlacement.Maximized
+            window.placement = WindowPlacement.Maximized
         }
     }
 
-    fun follow(actual: WindowPlacement) {
-        if (actual == placement) return
-        preFullscreen = when {
-            actual == WindowPlacement.Fullscreen -> placement
-            else -> null
-        }
-        placement = actual
+    fun rememberResting() {
+        if (!fullscreen) resting = placement
     }
 
     fun toggleFullscreen(bounds: FloatingBounds) {
-        if (placement == WindowPlacement.Fullscreen) {
-            placement = preFullscreen ?: WindowPlacement.Floating
-            preFullscreen = null
+        if (fullscreen) {
+            window.placement = resting
         } else {
-            preFullscreen = placement
+            rememberResting()
             if (placement == WindowPlacement.Floating) floatingBounds = bounds
-            placement = WindowPlacement.Fullscreen
+            window.placement = WindowPlacement.Fullscreen
         }
     }
 }
