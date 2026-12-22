@@ -299,7 +299,7 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
         val prepared = try { withTimeoutOrNull(NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS) { nextSourcePreparer.prepare(remote, device, profile, card, null, context) } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { null } ?: return@launch
-        if (mutable.value.selectedProfile != profile || mutable.value.sourceTitle?.let(::cardLookupKey) != cardLookupKey(card)) return@launch
+        if (mutable.value.viewerMovedOn(profile, card)) return@launch
         val ranked = prepared.ranked
         val automatic = ranked.automaticIds?.toSet()
         val notice = BestMatchFallback(cause.reason, prepared.source)

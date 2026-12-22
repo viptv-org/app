@@ -22,6 +22,7 @@ import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.DropdownMenuItem
 import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.InputMenu
 import org.viptv.app.components.TextButton
 import org.viptv.app.features.settings.TvDialogAction
 import org.viptv.app.features.settings.TvDialogField
@@ -63,7 +64,7 @@ internal fun HistoryRow(display: HistoryDisplay, phone: Boolean, open: (Card) ->
         }
         Box {
             AccessibleIconButton(Lucide.Ellipsis, "History actions", { menu = true }, iconSize = 18.dp, wash = null)
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            InputMenu(menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("View details") }, onClick = { menu = false; open(card) })
                 if (available) {
                     DropdownMenuItem(text = { Text(if (display.watched) "Mark unwatched" else "Mark watched") },

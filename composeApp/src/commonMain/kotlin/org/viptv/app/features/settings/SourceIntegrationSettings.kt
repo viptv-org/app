@@ -44,10 +44,7 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
     if (television) {
         val schema = editing
         if (schema != null) {
-            androidx.compose.ui.window.Popup(
-                onDismissRequest = { if (!busy) editing = null },
-                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-            ) {
+            org.viptv.app.components.InputPopup(onDismissRequest = { if (!busy) editing = null }) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     TvSourceIntegrationPage(schema, busy, error, { editing = null }, { configuration ->
                         configure(schema.plugin_id, configuration); editing = null

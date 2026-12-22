@@ -30,12 +30,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.Button
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.insetFocusOutline
@@ -316,7 +316,8 @@ internal fun DetailHeroTooltip(
     Box {
         content()
         if (visible) {
-            Popup(
+            InputPopup(
+                onDismissRequest = {},
                 alignment = Alignment.TopCenter,
                 offset = IntOffset(0, -with(density) { 36.dp.roundToPx() }),
                 properties = PopupProperties(focusable = false),

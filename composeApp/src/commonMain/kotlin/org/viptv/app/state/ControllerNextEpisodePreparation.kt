@@ -84,7 +84,7 @@ private fun ApplicationController.startNextEpisodePreparation(card: Card, key: N
         if (generation != nextEpisodePreparationGeneration) { lease?.let { releaseQuietly(it) }; return@launch }
         nextEpisodePreparedLease = lease
         updateState { latest ->
-            val current = latest.nextEpisodePreparation?.takeIf { cardLookupKey(it.card) == cardLookupKey(card) } ?: return@updateState latest
+            val current = latest.nextEpisodePreparation?.takeIf { sameTitle(it.card, card) } ?: return@updateState latest
             latest.copy(nextEpisodePreparation = current.copy(source = prepared?.source, ranked = prepared?.ranked,
                 status = if (prepared?.source != null) NextEpisodePreparationStatus.Ready else NextEpisodePreparationStatus.Unavailable,
                 preparedAtMillis = prepared?.source?.let { clockMillis() }, rankingContext = prepared?.context))
@@ -184,7 +184,7 @@ private suspend fun ApplicationController.promotePreparedDelivery(source: Source
         fallbackPreparedHandoff(source, ranked)
         return
     }
-    if (mutable.value.selectedProfile != profile || mutable.value.sourceTitle?.let(::cardLookupKey) != cardLookupKey(card)) {
+    if (mutable.value.viewerMovedOn(profile, card)) {
         closePlaybackQuietly(promoted)
         return
     }
