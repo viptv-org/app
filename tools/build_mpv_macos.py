@@ -260,6 +260,10 @@ def build_libass(ctx, source):
 
 def build_libpng(ctx, source):
     configure_build(ctx, source, ["--enable-shared", "--disable-static"])
+    pkgconfig = ctx["prefix"] / "lib/pkgconfig"
+    alias = pkgconfig / "libpng.pc"
+    if not alias.is_file() and (pkgconfig / "libpng16.pc").is_file():
+        shutil.copy2(pkgconfig / "libpng16.pc", alias)
 
 
 def build_libunibreak(ctx, source):
