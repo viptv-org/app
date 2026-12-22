@@ -5,7 +5,7 @@ internal const val CAPTION_NO_BOX = "#00000000"
 internal val CAPTION_WHITE = 0xFFFFFFFF.toInt()
 
 // Profile colours are #RRGGBB or Android #AARRGGBB; anything else keeps the renderer's own default.
-internal fun captionArgb(value: String?): Int? {
+private fun captionArgb(value: String?): Int? {
     if (value == null || value.length !in setOf(7, 9) || value.firstOrNull() != '#' ||
         value.drop(1).any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) return null
     val hex = value.drop(1).toLongOrNull(16) ?: return null
@@ -14,8 +14,17 @@ internal fun captionArgb(value: String?): Int? {
 
 internal fun captionTextArgb(value: String?): Int = captionArgb(value) ?: CAPTION_WHITE
 
-// A fully transparent box is None, so every renderer has to cancel its own default box instead of skipping an override.
-internal fun captionBoxArgb(value: String?): Int? = captionArgb(value)?.takeUnless { it ushr 24 == 0 }
+internal sealed interface CaptionBacking {
+    data class Box(val argb: Int) : CaptionBacking
+    data object Outline : CaptionBacking
+}
+
+// Text never goes without one of the two: a fully transparent or unreadable box is None, which is an outline.
+internal fun captionBacking(background: String?): CaptionBacking =
+    captionArgb(background)?.takeUnless { it ushr 24 == 0 }?.let(CaptionBacking::Box) ?: CaptionBacking.Outline
+
+// Width of the outline on each side of a glyph, as a share of the text size.
+internal const val CAPTION_OUTLINE_EM = .05f
 
 // CSS eight-digit hex is #RRGGBBAA, not Android's #AARRGGBB.
 internal fun captionCssColour(argb: Int): String = buildString {

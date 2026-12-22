@@ -79,7 +79,7 @@ internal class MpvSession(input: PlaybackInput) {
                 subtitleOption("sub-ass-override", "force")
                 style.primaryColor?.let { subtitleOption("sub-color", mpvSubtitleColour(it)) }
             }
-            mpvSubtitleBoxOptions(caption.style?.backgroundColor).forEach { (name, value) -> subtitleOption(name, value) }
+            mpvCaptionBackingOptions(captionBacking(input.preferences.subtitle_background_color)).forEach { (name, value) -> subtitleOption(name, value) }
             if (input.headers.isNotEmpty()) setHeaders(input.headers)
             mpvCheck(api.mpv_initialize(handle))
         } catch (failure: Throwable) {
