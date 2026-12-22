@@ -333,8 +333,9 @@ def system_libxml2(ctx):
     pkgconfig = ctx["prefix"] / "lib/pkgconfig"
     pkgconfig.mkdir(parents=True, exist_ok=True)
     (pkgconfig / "libxml-2.0.pc").write_text(
-        f"prefix={sdk}/usr\nlibdir=${{prefix}}/lib\nincludedir=${{prefix}}/include/libxml2\n\n"
-        f"Name: libxml\nVersion: {version}\nLibs: -L${{libdir}} -lxml2\nCflags: -I${{includedir}}\n"
+        f"prefix={sdk}/usr\nlibdir=${{prefix}}/lib\nincludedir=${{prefix}}/include\n\n"
+        f"Name: libxml\nVersion: {version}\nLibs: -L${{libdir}} -lxml2\n"
+        f"Cflags: -I${{includedir}} -I${{includedir}}/libxml2\n"
     )
 
 
