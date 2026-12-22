@@ -66,7 +66,7 @@ jobs:
         shell: bash
         run: bash scripts/ci/install-apt-packages.sh
       - name: Save the apt deb cache
-        if: always() && runner.os == 'Linux' && steps.apt-debs.outputs.cache-hit != 'true'
+        if: always() && runner.os == 'Linux' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/apt-debs
@@ -79,6 +79,7 @@ jobs:
         with:
           msystem: UCRT64
           install: mingw-w64-ucrt-x86_64-mpv mingw-w64-ucrt-x86_64-binutils
+          cache: ${{ github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main' }}
       - name: Locate Windows mpv
         if: runner.os == 'Windows'
         shell: msys2 {0}
@@ -103,7 +104,7 @@ jobs:
         if: runner.os == 'Linux' && steps.mpv-runtime.outputs.cache-hit != 'true'
         run: python3 tools/build_linux_mpv_runtime.py --output "$RUNNER_TEMP/linux-mpv/runtime" --cache "$RUNNER_TEMP/linux-mpv-sources"
       - name: Save the portable Linux mpv runtime
-        if: runner.os == 'Linux' && steps.mpv-runtime.outputs.cache-hit != 'true'
+        if: runner.os == 'Linux' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.mpv-runtime.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/linux-mpv/runtime
@@ -129,7 +130,7 @@ jobs:
         env:
           VIPTV_DESKTOP_WINDOW_TEST: ${{ runner.os != 'Linux' && '1' || '' }}
           VIPTV_WINDOW_SHOTS: ${{ runner.temp }}/window-shots
-        run: scripts/ci/gradle-retry.sh ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
+        run: scripts/ci/gradle-retry.sh ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
       - uses: actions/upload-artifact@v7
         if: always()
         with:

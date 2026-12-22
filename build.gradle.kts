@@ -6,5 +6,6 @@ plugins {
     id("com.android.kotlin.multiplatform.library") version "9.1.0" apply false
     id("com.android.application") version "9.1.0" apply false
     id("com.android.library") version "9.1.0" apply false
+    id("androidx.baselineprofile") version "1.5.0" apply false
     kotlin("android") version "2.4.21" apply false
 }

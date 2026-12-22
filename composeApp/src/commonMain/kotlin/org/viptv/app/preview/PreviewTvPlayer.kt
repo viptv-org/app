@@ -7,8 +7,10 @@ import org.viptv.app.features.player.*
 import org.viptv.app.player.*
 import org.viptv.app.state.Screen
 
+internal const val PreviewNativeClip = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
+
 @Composable
-internal fun PreviewTvPlayer(variant: String, go: (Screen) -> Unit, backChanged: ((() -> Unit)?) -> Unit) {
+internal fun PreviewTvPlayer(variant: String, go: (Screen) -> Unit, backChanged: ((() -> Unit)?) -> Unit, previewMediaUri: String? = null) {
     val scene = when {
         variant.startsWith("Tracks") -> TvPlayerScene.Tracks
         variant.startsWith("Error") -> TvPlayerScene.Error
@@ -18,7 +20,7 @@ internal fun PreviewTvPlayer(variant: String, go: (Screen) -> Unit, backChanged:
         else -> TvPlayerScene.entries.find { it.name == variant } ?: TvPlayerScene.Controls
     }
     val native = variant == "Native"
-    val input = remember(native) { if (native) PlaybackInput("tv-player-native-qa", "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4") else null }
+    val input = remember(native, previewMediaUri) { if (native) PlaybackInput("tv-player-native-qa", previewMediaUri ?: PreviewNativeClip) else null }
     val facts = remember { MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16) }
     LaunchedEffect(variant) {
         if (variant == "BufferFast") { delay(250); facts.emit(PlayerFact.Status("Playing")) }

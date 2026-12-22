@@ -24,6 +24,7 @@ import org.viptv.app.features.browse.TvBrowseScreen
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PlaybackInput
 import org.viptv.app.features.library.LibraryScreen
 import org.viptv.app.features.library.TvLibraryScreen
 import org.viptv.app.features.live.LiveScreen
@@ -41,7 +42,8 @@ import org.viptv.app.theme.*
 @Composable
 fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, browser: Boolean = false,
     desktop: Boolean = false, screen: Screen? = null, navigate: ((Screen) -> Unit)? = null, searchTerm: String? = null,
-    search: ((String) -> Unit)? = null, handheld: Boolean = false, tvDetailVariant: String = "Movie", entryBackChanged: ((() -> Unit)?) -> Unit = {}) {
+    search: ((String) -> Unit)? = null, handheld: Boolean = false, tvDetailVariant: String = "Movie", entryBackChanged: ((() -> Unit)?) -> Unit = {},
+    previewMediaUri: String? = null) {
     var selected by remember { mutableStateOf(initialScreen) }
     var liveTitle by remember { mutableStateOf<org.viptv.engine.wire.Card?>(null) }
     var term by remember { mutableStateOf("the w") }
@@ -93,10 +95,14 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                                 else if (!browser && tvDetailVariant in listOf("PairingDevice", "PairingBrowser", "PairingDeviceLoading", "PairingBrowserLoading"))
                                     PreviewNativePairing(desktop, tvDetailVariant) { go(Screen.Profiles) }
                                 else ConnectScreen(browser, "https://your-server.example", false, null, { go(Screen.Profiles) }, { _, _, _ -> }, desktop, phone, false, entryBackChanged)
-                            Screen.Player -> if (television && liveTitle == null) PreviewTvPlayer(tvDetailVariant, go, entryBackChanged)
-                                else PlayerScreen(null, true, {}, {}, { go(if (liveTitle == null) Screen.Home else Screen.Live) }, liveTitle ?: PreviewData.playerTitle, if (liveTitle == null) PlayerFact.Progress(842000, 3132000) else PlayerFact.Progress(0, null), phone = handheld, previewFrame = liveTitle?.landscape ?: PreviewData.playerFrame, television = television, backChanged = entryBackChanged,
-                                    tvExtras = if (liveTitle == null) TvPlaybackExtras(episodes = PreviewData.playerEpisodes, nextEpisode = PreviewData.playerNextEpisode, sourceLabel = "Streams") else TvPlaybackExtras(),
-                                    playEpisode = {}, chooseSources = {})
+                            Screen.Player -> if (television && liveTitle == null) PreviewTvPlayer(tvDetailVariant, go, entryBackChanged, previewMediaUri)
+                                else {
+                                    val native = liveTitle == null && tvDetailVariant == "Native"
+                                    val nativeInput = remember(native, previewMediaUri) { if (native) PlaybackInput("player-native-qa", previewMediaUri ?: PreviewNativeClip) else null }
+                                    PlayerScreen(nativeInput, !native, {}, {}, { go(if (liveTitle == null) Screen.Home else Screen.Live) }, liveTitle ?: PreviewData.playerTitle, if (native) null else if (liveTitle == null) PlayerFact.Progress(842000, 3132000) else PlayerFact.Progress(0, null), phone = handheld, previewFrame = liveTitle?.landscape ?: if (native) null else PreviewData.playerFrame, television = television, backChanged = entryBackChanged,
+                                        tvExtras = if (liveTitle == null) TvPlaybackExtras(episodes = PreviewData.playerEpisodes, nextEpisode = PreviewData.playerNextEpisode, sourceLabel = "Streams") else TvPlaybackExtras(),
+                                        playEpisode = {}, chooseSources = {})
+                                }
                             Screen.Details -> if (television && tvDetailVariant in listOf("SeriesSeasons", "SeriesDelayed")) PreviewTvSeasons(tvDetailVariant, go)
                                 else if (television) TvDetailsScreen(
                                 if (tvDetailVariant == "Series") PreviewTvDetails.series else PreviewTvDetails.movie,
@@ -116,7 +122,7 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                                             groups = org.viptv.app.connection.interimSourceGroups(previewSources))
                                     }
                                 }
-                                else SourcesScreen(PreviewData.hero, previewSources, false, null, {}, { go(Screen.Details) }, PreviewData.detail, tablet = tablet,
+                                else SourcesScreen(PreviewData.hero, previewSources, false, null, { go(Screen.Player) }, { go(Screen.Details) }, PreviewData.detail, tablet = tablet,
                                     groups = org.viptv.app.connection.interimSourceGroups(previewSources))
                             Screen.Calendar -> if (television) TvCalendarScreen(PreviewTvCalendar.days, PreviewTvCalendar.entries,
                                 { go(Screen.Details) }, { go(Screen.Settings) }, PreviewTvCalendar.actions, { go(Screen.Sources) })
