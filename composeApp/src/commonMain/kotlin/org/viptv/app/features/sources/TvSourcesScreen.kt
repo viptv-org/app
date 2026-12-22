@@ -84,6 +84,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
             val producer = sourceProducerFor(producers, provider)
             val pending = loadingMore && !opening
             val notice = sourceProducerNotice(producer, discoveryPending = pending, hasRows = visible.isNotEmpty())
+                ?: sourceIntegrationProducerNotice(producers).takeIf { visible.isEmpty() && error == null && provider == null }
             LaunchedEffect(offered) {
                 val id = provider ?: return@LaunchedEffect
                 if (offered.none { it.sourceFilterId() == id }) provider = null

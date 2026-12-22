@@ -286,7 +286,7 @@ class TvLongNamesUiTest {
         Case("source-integrations-xtream", focus = true) { requester ->
             Box(Modifier.padding(48.dp)) {
                 TvSourceIntegrations(
-                    snapshot = SourceIntegrationSnapshot(), busy = false, error = null, retry = {}, configure = { _, _ -> }, remove = {},
+                    snapshot = SourceIntegrationSnapshot(), busy = false, error = null, retry = {}, configure = { _, _, _ -> }, remove = {},
                     scale = S, first = requester, sidebar = remember { FocusRequester() }, profileName = "Viewer", canManage = true,
                     connections = listOf(XtreamConnection(1, longRowTitle, XtreamScopes(true, true, true, true), true,
                         XtreamRefresh("succeeded", null, counts = XtreamRefreshCounts(1234567, 2345678, 3456789)))),
