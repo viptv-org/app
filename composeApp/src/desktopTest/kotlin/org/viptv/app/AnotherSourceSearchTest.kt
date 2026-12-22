@@ -23,6 +23,8 @@ class AnotherSourceSearchTest {
         val started = CompletableDeferred<Unit>()
         @Volatile var gate: CompletableDeferred<Unit>? = null
         @Volatile var firstBatch: List<SourceCandidate> = emptyList()
+        val opened = EngineRequests<String>()
+        @Volatile var opening: CompletableDeferred<Unit>? = null
         override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
             searched += card.identity.id
             started.complete(Unit)
@@ -36,7 +38,11 @@ class AnotherSourceSearchTest {
             val ranked = sources.sortedByDescending { it.quality_height }
             return RankedSources(ranked, interimSourceGroups(ranked), bestMatchFullyMatches = true)
         }
-        override suspend fun openSource(id: String): PlaybackInput = PlaybackInput("open-$id", "https://media.example/$id.mp4", profileId = "owner")
+        override suspend fun openSource(id: String): PlaybackInput {
+            opened += id
+            opening?.await()
+            return PlaybackInput("open-$id", "https://media.example/$id.mp4", profileId = "owner")
+        }
         override suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?) = Unit
     }
 
@@ -171,5 +177,65 @@ class AnotherSourceSearchTest {
                 assertSame(playing, listed.playback)
             } finally { fixture.close(controller) }
         }
+    }
+
+    private fun searchWhileOpening(block: suspend (ApplicationController, Device, search: CompletableDeferred<Unit>) -> Unit) = runBlocking<Unit> {
+        val fixture = LocalSetupFixture()
+        val search = CompletableDeferred<Unit>()
+        val device = Device(fixture, rows).apply { gate = search; firstBatch = listOf(plain) }
+        val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }, bestMatchNoticeMillis = 1_000L)
+        controller.local = device
+        controller.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "owner", localMode = true,
+            detail = DetailSnapshot(movie, episodes = emptyList()), detailReturnScreen = Screen.Home,
+            preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")))
+        try { block(controller, device, search) } finally { fixture.close(controller) }
+    }
+
+    private suspend fun ApplicationController.awaitFirstRow() = awaitState(what = "the first discovered row") {
+        state.value.run { playerSources && findingSources && sources.any { it.id == plain.id } }
+    }
+
+    private suspend fun ApplicationController.assertSearchFinishes(search: CompletableDeferred<Unit>) {
+        search.complete(Unit)
+        awaitState(what = "the finished source search") { state.value.run { !findingSources && sourceListOwner?.complete == true } }
+        assertTrue(state.value.sources.map { it.id }.containsAll(listOf(plain.id, best.id)), "every searched row is listed")
+    }
+
+    @Test fun aSearchStartedWhileASourceOpensStillShowsAsSearchingOnceItPlays() = searchWhileOpening { controller, device, search ->
+        val opening = CompletableDeferred<Unit>()
+        device.opening = opening
+        ApplicationCastHost(controller).playHere(CastTarget(movie, source = cast), positionMillis = 0L)
+        awaitState(what = "the cast source opening") { device.opened.size == 1 }
+        controller.chooseAnotherSource()
+        controller.awaitFirstRow()
+        opening.complete(Unit)
+        awaitState(what = "the cast source playing here") { controller.state.value.run { playback != null && !busy } }
+        assertTrue(controller.state.value.findingSources, "the search still runs, so the picker still says so")
+        controller.assertSearchFinishes(search)
+    }
+
+    @Test fun aSearchStartedBeforeASourceOpensStillShowsAsSearchingWhileItOpens() = searchWhileOpening { controller, device, search ->
+        val leaving = CompletableDeferred<Unit>()
+        controller.progressJob = leaving
+        ApplicationCastHost(controller).playHere(CastTarget(movie, source = cast), positionMillis = 0L)
+        controller.chooseAnotherSource()
+        controller.awaitFirstRow()
+        leaving.complete(Unit)
+        awaitState(what = "the cast source opening") { device.opened.size == 1 }
+        assertTrue(controller.state.value.findingSources, "the search still runs, so the picker still says so")
+        controller.assertSearchFinishes(search)
+    }
+
+    @Test fun aFallbackToTheNextSourceKeepsTheRunningSearchAndItsRows() = searchWhileOpening { controller, device, search ->
+        ApplicationCastHost(controller).playHere(CastTarget(movie, source = cast), positionMillis = 0L)
+        awaitState(what = "the cast source playing here") { controller.state.value.run { playback != null && !busy } }
+        controller.updateState { it.copy(bestMatch = BestMatchSession(listOf(cast, best), tried = listOf(cast.id), playingId = cast.id)) }
+        controller.startFailed(PlaybackFailureOrigin.StartTimeout, controller.state.value.playback)
+        controller.chooseAnotherSource()
+        controller.awaitFirstRow()
+        awaitState(what = "the next source playing") { controller.state.value.run { playingSource?.id == best.id && playback != null && !busy } }
+        assertEquals(listOf(cast.id, best.id), device.opened.snapshot())
+        assertTrue(controller.state.value.findingSources, "the search still runs, so the picker still says so")
+        controller.assertSearchFinishes(search)
     }
 }

@@ -1,16 +1,15 @@
 package org.viptv.app.components
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
 
 @Composable
 internal fun Modifier.secondaryClickMenu(enabled: Boolean, onMenu: (IntOffset) -> Unit): Modifier {
@@ -35,24 +34,20 @@ internal fun Modifier.holdMenu(enabled: Boolean, onHold: (IntOffset) -> Unit): M
     val current = rememberUpdatedState(onHold)
     if (!enabled) return this
     return pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            val at = down.position
-            val lifted = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                var up = false
-                while (!up) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                    up = change == null || !change.pressed || (change.position - at).getDistance() > viewConfiguration.touchSlop
+        val slop = viewConfiguration.touchSlop
+        val timeout = viewConfiguration.longPressTimeoutMillis
+        coroutineScope {
+            val stream = PointerHoldStream()
+            launchPointerEvents(this, PointerEventPass.Main, stream)
+            while (true) {
+                val down = stream.awaitDown()
+                val at = down.position
+                val held = stream.awaitHold(down, timeout) { (it.position - at).getDistance() > slop }
+                if (held) {
+                    stream.markHolding()
+                    current.value(IntOffset(at.x.roundToInt(), at.y.roundToInt()))
                 }
-                true
-            }
-            if (lifted != null) return@awaitEachGesture
-            current.value(IntOffset(at.x.roundToInt(), at.y.roundToInt()))
-            var pressed = true
-            while (pressed) {
-                val event = awaitPointerEvent()
-                event.changes.forEach { it.consume() }
-                pressed = event.changes.any { it.pressed }
+                stream.awaitUp()
             }
         }
     }

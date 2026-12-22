@@ -94,6 +94,7 @@ class FakeGitHub:
         return [sibling(9)] if self.newer else [sibling(5, sha='new')]
 
     def requeue(self, run_id, job_id):
+        self.calls += 1
         self.requeued.append(job_id)
         self.requeue_times.append(self.clock())
         if self.refuse:
@@ -148,18 +149,28 @@ class FollowTest(unittest.TestCase):
         self.assertIn('newer run', follow(github))
         self.assertEqual([], github.requeued)
 
-    def test_requeues_are_bounded_and_the_message_names_the_shortage(self):
-        github = FakeGitHub(*[attempt('cancelled', LOST)] * 20)
-        self.assertIn('no free runner', follow(github))
-        self.assertEqual(macos.MAX_REQUEUES, len(github.requeued))
+    def test_a_run_without_a_runner_is_requeued_for_as_long_as_the_job_may_wait(self):
+        budget = macos.FOLLOW_MINUTES * 60
+        lost = [attempt('cancelled', LOST)] * 200
+        github = FakeGitHub(*lost, attempt('success', steps=9))
+        self.assertIsNone(follow(github, limit=budget))
+        self.assertEqual(200, len(github.requeued))
+        github = FakeGitHub(*lost * 2)
+        problem = follow(github, limit=budget)
+        for part in ('https://example.test/run', 'ran out of time', f're-queues for want of a runner: {len(github.requeued)}', 'Nothing in this change failed'):
+            self.assertIn(part, problem)
+        self.assertGreater(github.requeue_times[-1], budget - 5 * 60)
 
-    def test_a_requeue_with_a_lost_reply_is_not_repeated_and_a_refused_one_is_bounded(self):
+    def test_a_requeue_with_a_lost_reply_is_not_repeated_and_a_refused_one_is_tried_again(self):
         github = FakeGitHub(attempt('cancelled', LOST), attempt('success', steps=9), lose_reply=True)
         self.assertIsNone(follow(github))
         self.assertEqual([70], github.requeued)
-        github = FakeGitHub(attempt('cancelled', LOST), refuse=True)
-        self.assertIsNotNone(follow(github))
-        self.assertEqual(macos.MAX_REQUEUES, len(github.requeued))
+        github = FakeGitHub(attempt('cancelled', LOST), attempt('success', steps=9), refuse=True)
+
+        def accepts_again(github, now):
+            github.refuse = now < 3600
+        self.assertIsNone(follow(github, tick=accepts_again))
+        self.assertGreaterEqual(github.requeue_times[-1], 3600)
 
     def test_api_errors_are_retried_and_waiting_ends_at_the_deadline(self):
         self.assertIsNone(follow(FakeGitHub(attempt('success', steps=9), errors=3)))
@@ -293,6 +304,7 @@ class RequestBudgetTest(unittest.TestCase):
         cases = {
             'running': FakeGitHub(attempt(None)),
             'held pull request': FakeGitHub(attempt('cancelled', LOST), attempt(None), edge=[edge_run(900), edge_run(901)]),
+            'refused re-queue': FakeGitHub(attempt('cancelled', LOST), refuse=True),
             'held edge commit': FakeGitHub(attempt('cancelled', LOST), event='push', branch='edge',
                                            checks=[check(50, 'new'), check(40, 'older')]),
         }
@@ -496,6 +508,13 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual("${{ github.event_name == 'pull_request' }}", checks.group(2))
         simulator = re.search(r'^concurrency:\n  group: (.+)\n', self.text('ios-simulator.yml'), re.M).group(1)
         self.assertNotIn('github.sha', simulator)
+
+    def test_a_waiting_job_outlasts_the_time_the_script_follows_a_run(self):
+        for name in ('app-checks.yml', 'macos-requeue.yml'):
+            with self.subTest(name):
+                job = self.text(name).split('macos-run.py')[0]
+                self.assertGreaterEqual(int(re.findall(r'timeout-minutes: (\d+)', job)[-1]), macos.FOLLOW_MINUTES + 15)
+                self.assertNotIn('--minutes', self.text(name))
 
     def test_every_macos_workflow_is_followed(self):
         named = {path.name for path in (ROOT / '.github/workflows').glob('*.yml') if re.search(r'^\s*(runs-on|os):.*macos', path.read_text(), re.M)}

@@ -73,7 +73,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player,
             playingSource = source, openingSource = source, openingStage = null,
             playback = null, playbackSegments = PlaybackSegments(), presentation = null,
-            findingSources = if (keepFinding) next.findingSources else false,
+            findingSources = if (keepFinding) next.findingSources else pickerSearching(next),
         )
     }
     stopping?.join()
