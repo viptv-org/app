@@ -197,7 +197,7 @@ class DesktopFullscreenWindowBoundsTest {
     }
 
     private class MacTransitions : FullscreenListener {
-        private val starts = mutableListOf<Boolean>()
+        private val starts = RecordedList<Boolean>()
         private var last: Boolean? = null
         var running = false
             private set
