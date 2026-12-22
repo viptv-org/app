@@ -21,6 +21,7 @@ data class VideoCodecSupport(
     val maxHeight: Int? = null,
     val tenBit: Boolean = false,
     val maxLevel: Int? = null,
+    val softwareOnly: Boolean = false,
 )
 
 @Immutable
@@ -52,6 +53,8 @@ internal expect suspend fun platformDeviceCapability(): DeviceCapability
 private const val PROBE_TIMEOUT_MILLIS = 1_500L
 private const val MAX_ENTRIES = 8
 private const val MAX_MEMORY_LENGTH = 128
+// Ranking marks a taller source as risky and has no field for software decoding.
+private const val LOWEST_WIRE_HEIGHT = 144
 
 private val probeGate = Mutex()
 private var probed: DeviceCapability? = null
@@ -84,7 +87,7 @@ internal fun deviceCapabilityJson(device: DeviceCapability): JsonObject? {
             video.forEach { entry -> addJsonObject {
                 put("codec", entry.codec)
                 put("support", entry.support.wire)
-                wireHeight(entry.maxHeight)?.let { put("max_height", it) }
+                (if (entry.softwareOnly) LOWEST_WIRE_HEIGHT else wireHeight(entry.maxHeight))?.let { put("max_height", it) }
             } }
         }
         if (device.dolbyVision != DecodeSupport.UNKNOWN) put("dolby_vision", device.dolbyVision.wire)
@@ -106,7 +109,7 @@ internal fun seriesMemoryJson(memory: SeriesMemory): JsonObject? {
     }
 }
 
-internal fun wireHeight(value: Int?): Int? = value?.takeIf { it in 144..4320 }
+internal fun wireHeight(value: Int?): Int? = value?.takeIf { it in LOWEST_WIRE_HEIGHT..4320 }
 
 private fun capabilityName(value: String): Boolean =
     value.length in 1..16 && value.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-' }

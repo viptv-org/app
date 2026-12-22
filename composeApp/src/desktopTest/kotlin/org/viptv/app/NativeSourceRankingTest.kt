@@ -176,6 +176,28 @@ class NativeSourceRankingTest {
         }
     }
 
+    @Test fun aSoftwareOnlyCodecRanksBelowOneTheHardwareDecodes() = runBlocking<Unit> {
+        val streams: (String) -> String = { host ->
+            when (host) {
+                "cam.example" -> """{"streams":[{"title":"Film.2020.2160p.WEB-DL.AV1.mkv","quality_height":2160,"url":"https://media.example/av1.mp4"}]}"""
+                else -> """{"streams":[{"title":"Film.2020.1080p.WEB-DL.AVC.mkv","quality_height":1080,"url":"https://media.example/avc.mp4"}]}"""
+            }
+        }
+        Fixture(streams).use { fixture ->
+            val candidates = fixture.local.fetchLocalSources("default", card).candidates
+            val av1 = candidates.single { it.video_codec == "av1" }
+            val avc = candidates.single { it.video_codec == "avc" }
+            suspend fun ranked(decoder: VideoCodecSupport) = fixture.local.rankSources("default", candidates, RankingContext(
+                device = DeviceCapability(videoCodecs = listOf(VideoCodecSupport("avc", DecodeSupport.SUPPORTED, 2160), decoder))))
+            val hardware = VideoCodecSupport("av1", DecodeSupport.SUPPORTED, 2160)
+            assertEquals(listOf(av1.id, avc.id), ranked(hardware).rows.map { it.id })
+            assertEquals(listOf(avc.id, av1.id), ranked(hardware.copy(maxHeight = 1080)).rows.map { it.id }, "The hardware height limit still applies")
+            val software = ranked(VideoCodecSupport("av1", DecodeSupport.SUPPORTED, softwareOnly = true))
+            assertEquals(listOf(avc.id, av1.id), software.rows.map { it.id })
+            assertEquals(listOf(avc.id, av1.id), software.groups.bestMatches, "A risky row can still be tried")
+        }
+    }
+
     @Test fun anUnsupportedCodecLeavesTheBestMatches() = runBlocking<Unit> {
         val streams: (String) -> String = { host ->
             when (host) {
