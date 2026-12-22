@@ -42,7 +42,7 @@ internal data class TvSettingsPreferences(
     val subtitleLanguage: String = "English",
     val audioLanguage: String = "Original language",
     val subtitleSize: String = "Large",
-    val subtitleBackground: String = "Shadow",
+    val subtitleBackground: String = "None",
     val subtitleColor: Long = 0xFFFFFFFF,
     val subtitleBackgroundColor: String = "#00000000",
 )
