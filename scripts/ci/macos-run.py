@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-MAX_REQUEUES = 5
+FOLLOW_MINUTES = 330
 NOT_ACQUIRED = 'was not acquired by Runner'
 EVICTED = 'higher priority waiting request'
 PULL_REQUEST_HOLDBACK = 30 * 60
@@ -192,9 +192,10 @@ def accept_or_find(github, workflow, event, branch, sha, sleep, accept_existing=
 
 def follow(github, run_id, deadline, sleep=time.sleep, clock=time.monotonic):
     """Return None when the run succeeds, otherwise why it did not."""
-    requeues, attempt, held_attempt, held = 0, 0, None, None
+    requeues, attempt, held_attempt, held, name = 0, 0, None, None, f'Run {run_id}'
     while clock() < deadline:
         run = retrying(lambda: github.run(run_id), sleep)
+        name = run['html_url']
         if held_attempt != run['run_attempt']:
             held_attempt, held = run['run_attempt'], None
         if run['status'] != 'completed' or run['run_attempt'] <= attempt:
@@ -207,9 +208,6 @@ def follow(github, run_id, deadline, sleep=time.sleep, clock=time.monotonic):
             return f"{run['html_url']} finished as {run['conclusion']}."
         if retrying(lambda: superseded(github, run), sleep):
             return f"{run['html_url']} was replaced by a newer run."
-        if requeues == MAX_REQUEUES:
-            return (f"GitHub had no free runner for {run['html_url']} after {requeues + 1} attempts. "
-                    'Nothing in this change failed; re-run this job when runners are available.')
         if retrying(lambda: older_edge_checks_unfinished(github, run), sleep):
             if held is None:
                 held = clock()
@@ -224,15 +222,16 @@ def follow(github, run_id, deadline, sleep=time.sleep, clock=time.monotonic):
                 sleep(HOLD_POLL)
                 continue
             print(f"Held {run['html_url']} for {PULL_REQUEST_HOLDBACK // 60} minutes; re-queueing it.", flush=True)
-        requeues += 1
-        print(f"No runner picked up {run['html_url']}; re-queueing ({requeues} of {MAX_REQUEUES}).", flush=True)
+        print(f"No runner picked up {run['html_url']}; re-queueing it (re-queues so far: {requeues}).", flush=True)
         try:
             github.requeue(run_id, lost)
             attempt = run['run_attempt']
+            requeues += 1
         except (OSError, subprocess.TimeoutExpired) as error:
             print(f'GitHub API: {error}', flush=True)
-            sleep(30)
-    return f'Run {run_id} was still waiting for a runner or running when this job ran out of time.'
+            sleep(HOLD_POLL)
+    return (f'{name} had no result when this job ran out of time (re-queues for want of a runner: {requeues}). '
+            'Nothing in this change failed; re-run this job to keep waiting.')
 
 
 def main():
@@ -249,7 +248,7 @@ def main():
     parser.add_argument('--konan-cache-hash', action='store_true')
     parser.add_argument('--root', default='.')
     parser.add_argument('--out')
-    parser.add_argument('--minutes', type=int, default=330)
+    parser.add_argument('--minutes', type=int, default=FOLLOW_MINUTES)
     args = parser.parse_args()
     if args.konan_cache_hash:
         print(konan_cache_hash(args.root))
@@ -266,13 +265,14 @@ def main():
         return
     if args.end_replaced:
         return end_replaced(github, args.run_id)
+    deadline = time.monotonic() + args.minutes * 60
     run_id = args.run_id or accept_or_find(github, args.workflow, args.event, args.branch, args.sha,
                                            time.sleep, args.accept_result)
     if run_id is None:
         print(f'Accepted the successful {args.workflow} run for {args.sha}.', flush=True)
         return
     print(f'Following https://github.com/{args.repo}/actions/runs/{run_id}', flush=True)
-    problem = follow(github, run_id, time.monotonic() + args.minutes * 60)
+    problem = follow(github, run_id, deadline)
     if problem:
         print(f'::error::{problem}')
         sys.exit(1)
