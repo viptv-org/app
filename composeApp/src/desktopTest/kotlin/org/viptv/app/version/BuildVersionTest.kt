@@ -28,6 +28,7 @@ class BuildVersionTest {
 
     @Test fun aBuildReportsTheVersionItsLauncherWasStartedWith() = withLauncherVersion("0.1.2589+b006f28") {
         assertEquals("0.1.2589+b006f28", BuildVersion.name)
+        assertEquals("0.1.2589+b006f28", BuildVersion.displayName)
         assertEquals("desktop-windows/0.1.2589+b006f28", clientIdentity(ClientPlatform.DesktopWindows, BuildVersion.name))
         assertEquals("0.1.2589+b006f28", DesktopBuild.current()?.versionName)
     }
@@ -39,6 +40,8 @@ class BuildVersionTest {
     @Test fun aRunWithoutVersionPropertiesStillStarts() = withLauncherVersion(null) {
         assertNull(DesktopBuild.current())
         assertEquals(UNKNOWN_BUILD_VERSION, BuildVersion.name)
+        assertEquals("Development build", BuildVersion.displayName)
+        assertEquals("Development build", BuildVersion.display(UNKNOWN_BUILD_VERSION))
         assertEquals("desktop-linux/$UNKNOWN_BUILD_VERSION", clientIdentity(ClientPlatform.DesktopLinux, BuildVersion.name))
     }
 }

@@ -1,3 +1,6 @@
 package org.viptv.app.version
 
-internal actual fun packagedBuildVersion(): String? = null
+import kotlinx.browser.document
+
+internal actual fun packagedBuildVersion(): String? =
+    document.querySelector("meta[name=viptv-version]")?.getAttribute("content")?.trim()?.takeIf(String::isNotEmpty)

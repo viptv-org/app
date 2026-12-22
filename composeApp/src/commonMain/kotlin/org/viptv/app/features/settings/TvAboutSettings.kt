@@ -45,7 +45,7 @@ internal fun TvAboutSettings(local: Boolean, address: String?, profileName: Stri
     val updates = updater?.state?.collectAsState()?.value
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
         TvSettingsHeading("About", scale)
-        TvSettingsRow("Version", updates?.versionName ?: BuildVersion.name, scale, requester = initial, left = sidebar) { panel = TvAboutPanel.Build }
+        TvSettingsRow("Version", BuildVersion.display(updates?.versionName), scale, requester = initial, left = sidebar) { panel = TvAboutPanel.Build }
         if (updater != null && updates != null) {
             TvSettingsRow(updateActionLabel(updates.status), subtitle = updateStatusLabel(updates.status), scale = scale,
                 value = lastCheckLabel(updates.lastCheckMillis, updater.nowMillis()), left = sidebar, rowHeight = 112) { updater.settingsAction() }
@@ -76,7 +76,7 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
     when (panel) {
         TvAboutPanel.Build -> AboutDialogFrame("Build", scale, dismiss) {
             val updates = LocalAppUpdater.current?.state?.collectAsState()?.value
-            AboutParagraph("VIPTV ${updates?.versionName ?: BuildVersion.name}", scale)
+            AboutParagraph("VIPTV ${BuildVersion.display(updates?.versionName)}", scale)
             AboutParagraph(if (updates != null) "Updates come from the server you are signed in to. VIPTV checks when you open the app or come back to it, never while you watch. When a new build is out it asks first and downloads it only after you choose Update."
                 else "Experimental native build. There is no update check in this build: updates are installed with a new build.",
                 scale, Palette.secondary)
@@ -104,7 +104,7 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
             }
         }
         TvAboutPanel.Diagnostics -> AboutDialogFrame("Diagnostics report", scale, dismiss) {
-            AboutDetail("App version", LocalAppUpdater.current?.state?.collectAsState()?.value?.versionName ?: BuildVersion.name, scale)
+            AboutDetail("App version", BuildVersion.display(LocalAppUpdater.current?.state?.collectAsState()?.value?.versionName), scale)
             AboutDetail("Connection", if (local) "Local mode" else address ?: "Not connected", scale)
             AboutDetail("Profile", profileName ?: "No profile selected", scale)
             AboutDetail("Add-ons", "$enabledCount of $addonCount enabled", scale)
