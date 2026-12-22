@@ -8,7 +8,7 @@ internal data class DesktopBuild(val versionCode: Long, val versionName: String,
     companion object {
         fun current(): DesktopBuild? {
             val code = System.getProperty("viptv.version.code")?.toLongOrNull() ?: return null
-            return DesktopBuild(code, System.getProperty("viptv.version.name").orEmpty().ifBlank { code.toString() },
+            return DesktopBuild(code, desktopBuildVersionName() ?: code.toString(),
                 System.getProperty("viptv.update.feed")?.takeIf { it.isNotBlank() })
         }
     }

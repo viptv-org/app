@@ -36,6 +36,15 @@ one action: **Check for updates**, **Download update** when a build is offered,
 **Cancel download** while it downloads (with a progress bar on phones) and
 **Install update** once a build is ready.
 
+Every client sends its version to a server in `X-VIPTV-Client:
+<platform>/<versionName>`, the same version About shows. Desktop reads the
+`viptv.version.name` launcher option, the web build the `viptv-version` meta
+tag `wasmJsBrowserDistribution` writes into `index.html`, iOS its bundle
+version, and Android its package version. A build without a version (a
+development run) sends `0.1.0+unknown`, and About shows **Development build**.
+The server records the header in session activity and never compares it to
+reject or upgrade a client.
+
 ## Feed
 
 ```
