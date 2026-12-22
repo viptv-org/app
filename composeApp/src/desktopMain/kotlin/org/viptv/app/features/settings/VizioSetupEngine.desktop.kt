@@ -3,7 +3,6 @@ package org.viptv.app.features.settings
 import coil3.PlatformContext
 import java.net.Inet4Address
 import java.net.NetworkInterface
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -18,7 +17,7 @@ import org.viptv.app.smartcast.SmartCastDiscovery
 import org.viptv.app.smartcast.SsdpDiscovery
 import org.viptv.app.smartcast.desktopSmartCastDeviceId
 import org.viptv.app.smartcast.desktopSmartCastDeviceName
-import org.viptv.engine.wire.VizioControllerOutputKind
+import org.viptv.app.smartcast.relocateSmartCastTv
 import org.viptv.engine.wire.VizioPairingChallenge
 
 internal actual fun vizioSetupEngine(context: PlatformContext): VizioSetupEngine? = DesktopVizioSetupEngine()
@@ -74,9 +73,9 @@ internal class DesktopVizioSetupEngine(
     private val localSubnets: () -> List<String> = { desktopLocalSubnets(activeDesktopInterfaces()) },
     private val tokens: SmartCastCredentialStore = DesktopSmartCastTokenStore(),
     private val deviceIdProvider: () -> String = { desktopSmartCastDeviceId() },
-    private val clientFactory: (tvOrigin: String, deviceId: String, deviceName: String, tokenStore: SmartCastCredentialStore) -> SmartCastClient =
-        { tvOrigin, deviceId, deviceName, tokenStore ->
-            SmartCastClient.create(tvOrigin, deviceId, deviceName, tokenStore, pinCertificate = false)
+    private val clientFactory: (tvOrigin: String, deviceId: String, deviceName: String, tokenStore: SmartCastCredentialStore, pinCertificate: Boolean) -> SmartCastClient =
+        { tvOrigin, deviceId, deviceName, tokenStore, pinCertificate ->
+            SmartCastClient.create(tvOrigin, deviceId, deviceName, tokenStore, pinCertificate = pinCertificate)
         },
 ) : VizioSetupEngine {
     private val deviceId by lazy(deviceIdProvider)
@@ -103,14 +102,10 @@ internal class DesktopVizioSetupEngine(
 
     override suspend fun probe(origin: String): VizioTv? = discovery.probe(origin)
 
-    override suspend fun beginPair(tv: VizioTv): VizioPairingChallenge? = withContext(Dispatchers.IO) {
-        val client = clientFactory(tv.origin, deviceId, desktopSmartCastDeviceName, tokens)
+    override suspend fun beginPair(tv: VizioTv): VizioPairStart = withContext(Dispatchers.IO) {
+        val client = clientFactory(tv.origin, deviceId, desktopSmartCastDeviceName, tokens, false)
         try {
-            val output = client.run("beginPair")
-            if (output.kind != VizioControllerOutputKind.COMPLETE) return@withContext null
-            vizioChallenge(output.result)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
+            vizioStartResult(client.run("beginPair"))
         } finally {
             client.close()
         }
@@ -118,7 +113,7 @@ internal class DesktopVizioSetupEngine(
 
     override suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult =
         withContext(Dispatchers.IO) {
-            val client = clientFactory(tv.origin, deviceId, desktopSmartCastDeviceName, tokens)
+            val client = clientFactory(tv.origin, deviceId, desktopSmartCastDeviceName, tokens, false)
             try {
                 val input = buildJsonObject {
                     put("challengeType", challenge.challengeType)
@@ -134,7 +129,7 @@ internal class DesktopVizioSetupEngine(
 
     override suspend fun cancelPair(tv: VizioTv) {
         withContext(Dispatchers.IO) {
-            val client = clientFactory(tv.origin, deviceId, desktopSmartCastDeviceName, tokens)
+            val client = clientFactory(tv.origin, deviceId, desktopSmartCastDeviceName, tokens, false)
             try {
                 client.run("cancelPair")
             } finally {
@@ -142,6 +137,24 @@ internal class DesktopVizioSetupEngine(
             }
         }
     }
+
+    override suspend fun unpair(tv: VizioTv) {
+        withContext(Dispatchers.IO) {
+            val client = clientFactory(tv.origin, deviceId, desktopSmartCastDeviceName, tokens, true)
+            try {
+                client.unpair()
+            } finally {
+                client.close()
+            }
+        }
+    }
+
+    override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean): Boolean = relocateSmartCastTv(
+        tv, tokens,
+        connect = { tvOrigin, credentials -> clientFactory(tvOrigin, deviceId, desktopSmartCastDeviceName, credentials, true) },
+        search = { onResult -> search(vizioSearchLimit, onResult) },
+        moved = moved,
+    )
 
     private suspend fun ssdpHosts(): List<String> = coroutineScope {
         val subnets = localSubnets()

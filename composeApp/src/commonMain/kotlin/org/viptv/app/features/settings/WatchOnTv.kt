@@ -3,6 +3,11 @@ package org.viptv.app.features.settings
 import androidx.compose.runtime.*
 import coil3.PlatformContext
 import coil3.compose.LocalPlatformContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -38,7 +43,10 @@ internal fun decodeWatchOnTv(raw: String?): WatchOnTvPreferences = raw
     ?: WatchOnTvPreferences()
 
 @Stable
-internal class WatchOnTvState(private val store: DeviceRecordStore) {
+internal class WatchOnTvState(
+    private val store: DeviceRecordStore,
+    private val unpair: (VizioTv) -> Unit = {},
+) {
     var value by mutableStateOf(decodeWatchOnTv(runCatching { store.read() }.getOrNull()).normalized())
         private set
     var repairTv by mutableStateOf<VizioTv?>(null)
@@ -60,15 +68,29 @@ internal class WatchOnTvState(private val store: DeviceRecordStore) {
         if (value.devices.any { it.origin == origin }) change(value.copy(selectedOrigin = origin))
     }
 
-    fun update(tv: VizioTv) {
-        if (value.devices.none { it.origin == tv.origin }) return
-        change(value.copy(devices = value.devices.map { if (it.origin == tv.origin) tv else it }))
+    fun update(tv: VizioTv) { move(tv.origin, tv) }
+
+    fun move(from: String, tv: VizioTv): Boolean {
+        if (value.devices.none { it.origin == from }) return false
+        change(value.copy(
+            devices = value.devices.mapNotNull {
+                when (it.origin) {
+                    from -> tv
+                    tv.origin -> null
+                    else -> it
+                }
+            },
+            selectedOrigin = if (value.selectedOrigin == from) tv.origin else value.selectedOrigin,
+        ))
+        return true
     }
 
     fun remove(origin: String) {
+        val tv = value.devices.firstOrNull { it.origin == origin } ?: return
         val rest = value.devices.filterNot { it.origin == origin }
-        change(value.copy(devices = rest,
+        change(value.copy(devices = rest, optedIn = false,
             selectedOrigin = if (value.selectedOrigin == origin) rest.firstOrNull()?.origin else value.selectedOrigin))
+        unpair(tv)
     }
 
     fun optOut() = change(WatchOnTvPreferences(tipDismissed = value.tipDismissed))
@@ -91,10 +113,25 @@ internal class WatchOnTvState(private val store: DeviceRecordStore) {
     }
 }
 
+private val unpairScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+private fun unpairInBackground(context: PlatformContext, tv: VizioTv) {
+    unpairScope.launch {
+        try {
+            vizioSetupEngine(context)?.unpair(tv)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
+    }
+}
+
 @Composable
 internal fun rememberWatchOnTvState(): WatchOnTvState {
     val context = LocalPlatformContext.current
-    return remember(context) { WatchOnTvState(deviceRecordStore(context, DeviceRecord.WatchOnTv)) }
+    return remember(context) {
+        WatchOnTvState(deviceRecordStore(context, DeviceRecord.WatchOnTv)) { tv -> unpairInBackground(context, tv) }
+    }
 }
 
 internal expect fun watchOnTvAvailable(context: PlatformContext): Boolean

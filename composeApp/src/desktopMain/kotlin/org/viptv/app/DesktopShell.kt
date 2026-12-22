@@ -129,6 +129,7 @@ internal fun DesktopShell(
                                         controller.showSettingsPage(SettingsPage("Watch on TV"))
                                     },
                                     onUpdateDevice = watchOnTvState::update,
+                                    onMoveDevice = { from, to -> watchOnTvState.move(from.origin, to) },
                                     engineFactory = remoteEngineFactory?.let { factory -> { factory(remoteTv.origin) } },
                                 )
                             }
