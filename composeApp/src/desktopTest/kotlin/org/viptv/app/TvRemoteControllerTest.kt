@@ -22,7 +22,7 @@ import kotlin.test.*
 class TvRemoteControllerTest {
 
     private class FakeEngine : VizioRemoteEngine {
-        val operations = mutableListOf<Pair<String, JsonObject>>()
+        val operations = RecordedList<Pair<String, JsonObject>>()
         val outputs = ArrayDeque<VizioControllerOutput>()
         var closedBy = 0
 

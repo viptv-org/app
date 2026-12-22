@@ -168,7 +168,7 @@ class PublicArtworkTest {
 
     @Test fun everyProxiedArtworkRequestIsFetchedAtItsDecodeWidth() = runBlocking {
         ViptvClientIdentity.registerServer(ACTIVE)
-        val fetched = mutableListOf<String>()
+        val fetched = RecordedList<String>()
         val context = PlatformContext.INSTANCE
         val loader = buildImageLoader(context, null, networkFetcher = Fetcher.Factory { data: coil3.Uri, _, _ ->
             Fetcher { fetched += data.toString(); ImageFetchResult(Bitmap().apply { allocN32Pixels(4, 4) }.asImage(), false, DataSource.NETWORK) }
@@ -186,7 +186,7 @@ class PublicArtworkTest {
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test fun heroArtworkIsFetchedAtItsSlotWidthTimesDensity() = runBlocking {
         ViptvClientIdentity.registerServer(ACTIVE)
-        val fetched = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val fetched = RecordedList<String>()
         val context = PlatformContext.INSTANCE
         val previous = SingletonImageLoader.get(context)
         val loader = buildImageLoader(context, null, networkFetcher = Fetcher.Factory { data: coil3.Uri, _, _ ->

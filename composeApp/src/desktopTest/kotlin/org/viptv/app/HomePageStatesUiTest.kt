@@ -119,7 +119,7 @@ class HomePageStatesUiTest {
     }
 
     @Test fun everyLayoutDrawsTheSameBlockForHomeWithNothingToShow() = kotlinx.coroutines.runBlocking {
-        val failures = mutableListOf<String>()
+        val failures = RecordedList<String>()
         for (layout in layouts) for (case in listOf(Case.NoCatalogs, Case.NoTitles, Case.FailedFirstLoad)) {
             val frame = Frame(layout.width, layout.height, page(case, layout))
             try {
@@ -155,7 +155,7 @@ class HomePageStatesUiTest {
     }
 
     @Test fun thePageStateIsNotACardOnEveryLayout() = kotlinx.coroutines.runBlocking {
-        val failures = mutableListOf<String>()
+        val failures = RecordedList<String>()
         for (layout in layouts) {
             val frame = Frame(layout.width, layout.height, page(Case.FailedFirstLoad, layout))
             try {
@@ -184,7 +184,7 @@ class HomePageStatesUiTest {
     }
 
     @Test fun aFailedActionKeepsTheHeroAndRowsOnEveryLayout() = kotlinx.coroutines.runBlocking {
-        val failures = mutableListOf<String>()
+        val failures = RecordedList<String>()
         for (layout in layouts) {
             val frame = Frame(layout.width, layout.height, page(Case.FailedAction, layout))
             try {

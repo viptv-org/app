@@ -24,7 +24,7 @@ class RemoteCalendarTest {
 
     @Test fun publishesFirstPageBeforeFetchingTheRemainingPagesAndUsesServerCursor() = runBlocking {
         val second = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
-        val snapshots = mutableListOf<List<CalendarEntry>>()
+        val snapshots = RecordedList<List<CalendarEntry>>()
         val client = HttpClient(MockEngine { request ->
             val page = when (request.url.parameters["skip"]) {
                 "0" -> {

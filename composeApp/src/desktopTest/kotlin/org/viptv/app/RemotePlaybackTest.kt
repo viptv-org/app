@@ -145,7 +145,7 @@ class RemotePlaybackTest {
     }
 
     private class FakeTorrents(val supported: Boolean, val failure: Exception? = null) : LocalTorrents {
-        val events = mutableListOf<String>()
+        val events = RecordedList<String>()
         var acquired: JsonObject? = null
         override val capability = buildJsonObject { put("version", 2); put("network_policy", "public_discovery_verified_v2") }
         override suspend fun negotiate(remote: RemoteConnection): Boolean { events += "negotiate"; return supported }

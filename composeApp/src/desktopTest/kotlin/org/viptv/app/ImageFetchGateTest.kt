@@ -30,6 +30,7 @@ import org.viptv.app.images.imagePriority
 import org.viptv.app.images.priority
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import org.viptv.app.RecordedList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -113,7 +114,7 @@ class ImageFetchGateTest {
         val gate = ImageFetchGate(slots = 3, heroReserve = 1)
         val inFlight = AtomicInteger()
         val peak = AtomicInteger()
-        val seen = java.util.Collections.synchronizedList(mutableListOf<ImagePriority>())
+        val seen = RecordedList<ImagePriority>()
         val network = object : Fetcher.Factory<Uri> {
             override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher {
                 seen += options.imagePriority

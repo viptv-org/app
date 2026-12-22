@@ -20,7 +20,7 @@ class PasskeySettingsModelTest {
     }
 
     private class FakeAccount(var current: PasskeySecurity?) : PasskeyAccount {
-        val calls = mutableListOf<String>()
+        val calls = RecordedList<String>()
         var stepUpMethod: String? = null
         var failNext: Exception? = null
         private fun requireStepUp(passkeyOnly: Boolean = false) {

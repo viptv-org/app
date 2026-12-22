@@ -54,7 +54,7 @@ class DesktopVizioWiringUiTest {
     }
 
     private class FakeRemoteEngine : VizioRemoteEngine {
-        val operations = mutableListOf<Pair<String, JsonObject>>()
+        val operations = RecordedList<Pair<String, JsonObject>>()
         override suspend fun run(operation: String, input: JsonObject): VizioControllerOutput {
             operations += operation to input
             return VizioControllerOutput(VizioControllerOutputKind.COMPLETE, null, null, null, null, false)

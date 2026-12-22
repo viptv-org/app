@@ -101,8 +101,8 @@ class DesktopMenuTest {
     }
 
     @Test fun editCommandsReachTheTextInputWithoutReenteringAwtDispatch() {
-        val received = mutableListOf<Int>()
-        val dispatched = mutableListOf<Int>()
+        val received = RecordedList<Int>()
+        val dispatched = RecordedList<Int>()
         val input = object : JPanel() {
             override fun processKeyEvent(event: KeyEvent) { dispatched += event.id }
         }

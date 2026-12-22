@@ -6,6 +6,7 @@ struct VIPTVApp: App {
     var body: some Scene {
         WindowGroup {
             VIPTVControllerView()
+                .ignoresSafeArea()
         }
     }
 }

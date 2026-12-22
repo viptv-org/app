@@ -40,6 +40,7 @@ fun main() {
     System.setProperty("sun.awt.noerasebackground", "true")
     SourceMemory.useDeviceStorage()
     if (System.getenv("VIPTV_MPV_SMOKE_TEST") != null) { org.viptv.app.player.mpv.verifyPackagedMpv(); return }
+    if (System.getenv("VIPTV_MAC_NOW_PLAYING_SMOKE_TEST") != null) { org.viptv.app.player.verifyPackagedMacNowPlaying(); return }
     if (System.getenv("VIPTV_TORRENT_SMOKE_TEST") != null) { verifyPackagedTorrentRuntime(); return }
     if (System.getenv("VIPTV_TORRENT_BENCH_INPUT") != null) { launchDesktopTorrentBenchmark(); return }
     if (System.getenv("VIPTV_ENGINE_SMOKE_TEST") == "1") { verifyPackagedLocalEngine(); return }

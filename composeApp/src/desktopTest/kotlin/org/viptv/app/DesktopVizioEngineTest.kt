@@ -59,7 +59,7 @@ class DesktopVizioEngineTest {
 
     private class FakeDriver(responses: List<VizioControllerOutput>) : SmartCastDriver {
         private val queue = ArrayDeque(responses)
-        val started = mutableListOf<Pair<String, String>>()
+        val started = RecordedList<Pair<String, String>>()
         var credentialValue: String? = null
         var closed = false
 
