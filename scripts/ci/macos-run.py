@@ -1,13 +1,12 @@
 """Follow a workflow run to its result, re-queueing jobs that GitHub never gave a runner, or end the runs it replaced.
 
-A pull request is held back for at most 30 minutes while an edge run of the same workflow has no runner.
+A pull request is held back for at most 30 minutes while an edge run of the same workflow is queued for a runner or about to be re-queued.
 An edge commit waits for its turn: only the oldest edge commit whose app checks are unfinished re-queues a run.
 A push to main needs the iOS simulator only when the commit has no successful simulator run or its Kotlin/Native cache is missing.
 """
 import argparse
 import hashlib
 import json
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import subprocess
 import sys
@@ -17,11 +16,9 @@ FOLLOW_MINUTES = 330
 NOT_ACQUIRED = 'was not acquired by Runner'
 EVICTED = 'higher priority waiting request'
 PULL_REQUEST_HOLDBACK = 30 * 60
-EDGE_RUN_STALE = 30 * 60
 RUN_POLL = 60
 HOLD_POLL = 120
 APP_CHECKS = 'app-checks.yml'
-QUEUED_FOR_RUNNER = ('queued',)
 KONAN_CACHE_PREFIX = 'konan-ios-macOS-'
 GRADLE_FILES = ('build.gradle.kts', 'composeApp/build.gradle.kts')
 SIMULATOR_JOB = 'iOS simulator app and tests'
@@ -138,40 +135,26 @@ def superseded(github, run):
     return any(other['id'] > run['id'] for other in siblings(github, run))
 
 
-def recent(run, now):
-    updated = run.get('updated_at')
-    if not updated:
-        return False
-    return now - datetime.fromisoformat(updated.replace('Z', '+00:00')) <= timedelta(seconds=EDGE_RUN_STALE)
-
-
-def waiting_for_runner(github, run_id, now):
-    run = github.run(run_id)
-    if run['status'] == 'completed':
-        if run['conclusion'] == 'success' or not recent(run, now):
-            return False
-        return lost_job(run, github.jobs(run_id), github.messages) is not None
-    return any(job['status'] in QUEUED_FOR_RUNNER for job in github.jobs(run_id))
+def edge_turn(github):
+    """The edge commit whose lost simulator run is re-queued: the oldest with unfinished app checks."""
+    unfinished = [check for check in github.runs(APP_CHECKS, 'push', 'edge') if check['status'] != 'completed']
+    return min(unfinished, key=lambda check: check['id'])['head_sha'] if unfinished else None
 
 
 def edge_waiting(github, run):
-    now = datetime.now(timezone.utc)
+    turn = edge_turn(github)
     for other in github.runs(workflow_name(run), 'push', 'edge'):
-        if other['id'] == run['id'] or other['head_branch'] != 'edge':
-            continue
-        if other['status'] == 'completed' and not recent(other, now):
-            continue
-        if waiting_for_runner(github, other['id'], now):
-            return True
+        if other['status'] != 'completed':
+            if any(job['status'] == 'queued' for job in github.jobs(other['id'])):
+                return True
+        elif other['conclusion'] != 'success' and other['head_sha'] == turn:
+            if lost_job(other, github.jobs(other['id']), github.messages) is not None:
+                return True
     return False
 
 
 def older_edge_checks_unfinished(github, run):
-    if run['event'] != 'push' or run['head_branch'] != 'edge':
-        return False
-    checks = github.runs(APP_CHECKS, 'push', 'edge')
-    own = [check['id'] for check in checks if check['head_sha'] == run['head_sha']]
-    return bool(own) and any(check['id'] < min(own) and check['status'] != 'completed' for check in checks)
+    return run['event'] == 'push' and run['head_branch'] == 'edge' and edge_turn(github) not in (None, run['head_sha'])
 
 
 def end_replaced(github, run_id):
