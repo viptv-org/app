@@ -44,9 +44,10 @@ class AboutUpdateLinesTest {
         fun count(value: String) = nodes().count { value in text(it) }
         fun shows(value: String) = count(value) > 0
         fun click(value: String) {
-            val node = nodes().first { it.config.contains(SemanticsActions.OnClick) && (value in text(it) ||
-                it.children.any { child -> value in text(child) }) }
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && (value in text(it) ||
+                    it.children.any { child -> value in text(child) }) }
+            }
             render()
         }
         override fun close() = scene.close()
