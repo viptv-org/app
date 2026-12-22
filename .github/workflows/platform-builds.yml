@@ -133,22 +133,22 @@ jobs:
         run: brew install meson ninja pkgconf autoconf automake libtool cmake
       - name: Compute the macOS mpv runtime key
         if: runner.os == 'macOS'
-        id: mpv-key
+        id: macos-mpv-key
         shell: bash
         run: echo "key=$(python3 tools/build_mpv_macos.py --fingerprint)" >> "$GITHUB_OUTPUT"
       - name: Restore the macOS mpv runtime
         if: runner.os == 'macOS'
-        id: mpv-runtime
+        id: macos-mpv-runtime
         uses: actions/cache/restore@v6
         with:
           path: build/mpv-macos
-          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.mpv-key.outputs.key }}
+          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-mpv-key.outputs.key }}
       - name: Save the macOS mpv runtime
-        if: always() && runner.os == 'macOS' && steps.mpv-runtime.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
+        if: always() && runner.os == 'macOS' && steps.macos-mpv-runtime.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
         uses: actions/cache/save@v6
         with:
           path: build/mpv-macos
-          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.mpv-key.outputs.key }}
+          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-mpv-key.outputs.key }}
       - name: Pin the macOS deployment target
         if: runner.os == 'macOS'
         shell: bash
