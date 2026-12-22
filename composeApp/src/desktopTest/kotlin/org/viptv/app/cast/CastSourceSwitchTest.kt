@@ -1,5 +1,7 @@
 package org.viptv.app.cast
 
+import org.viptv.app.RecordedList
+
 import org.viptv.app.awaitState
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
@@ -40,8 +42,8 @@ class CastSourceSwitchTest {
     private class FakeSender(initial: CastLink = CastLink.Connected(CastDevice("Living Room TV"))) : CastSender {
         override val link = MutableStateFlow(initial)
         override val events = MutableSharedFlow<CastEvent>(extraBufferCapacity = 32)
-        val loads = mutableListOf<CastLoad>()
-        val sent = mutableListOf<JsonObject>()
+        val loads = RecordedList<CastLoad>()
+        val sent = RecordedList<JsonObject>()
         override fun choose() {}
         override suspend fun load(load: CastLoad) { loads += load }
         override fun send(message: JsonObject) { sent += message }

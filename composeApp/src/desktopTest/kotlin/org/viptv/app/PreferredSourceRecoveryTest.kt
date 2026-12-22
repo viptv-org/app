@@ -19,8 +19,8 @@ class PreferredSourceRecoveryTest {
         val alternate = preferred.copy(id = "preferred-alt", label = "Alternative")
         val wrong = SourceCandidate("ineligible", "supplier-b", "Rejected by Core", audio_languages = listOf("en"))
         val backup = SourceCandidate("backup", "supplier-c", "Backup", audio_languages = listOf("en"))
-        val exclusions = mutableListOf<Boolean>()
-        val opened = mutableListOf<String>()
+        val exclusions = RecordedList<Boolean>()
+        val opened = RecordedList<String>()
         val device = object : LocalConnection by fixture.local, PreferredSourceDiscovery {
             override suspend fun discoverSources(profile: String, card: Card, context: RankingContext, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
                 exclusions += context.excludePreferred
@@ -63,7 +63,7 @@ class PreferredSourceRecoveryTest {
         val fixture = LocalSetupFixture()
         val rows = listOf("b", "c", "d", "e").map { SourceCandidate(it, "supplier-a", it, audio_languages = listOf("en")) }
         var discoveries = 0
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val device = object : LocalConnection by fixture.local, PreferredSourceDiscovery {
             override suspend fun discoverSources(profile: String, card: Card, context: RankingContext, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
                 discoveries++

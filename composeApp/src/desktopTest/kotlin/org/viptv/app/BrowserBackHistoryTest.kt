@@ -13,7 +13,7 @@ import kotlin.test.*
 
 class BrowserBackHistoryTest {
     private class Tab : SessionHistory {
-        val entries = mutableListOf<Int?>(null, null)
+        val entries = RecordedList<Int?>().apply { add(null); add(null) }
         var position = 1
         var left = false
         private val moves = ArrayDeque<Int>()

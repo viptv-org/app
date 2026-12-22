@@ -20,7 +20,7 @@ class BestMatchFallbackTest {
         SourceCandidate(id, "addon:$id", "Source $id", quality_height = height, release_type = releaseType, dynamic_range = dynamicRange, delivery = "direct")
 
     private class Fallback(fixture: LocalSetupFixture, val rows: List<SourceCandidate>) {
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
                 publish(SourcesOutcome(rows))
@@ -62,7 +62,7 @@ class BestMatchFallbackTest {
 
     @Test fun anAdmissionFailureBeforeThePlayerOpensFallsBackWithinTheAttemptLimit() = runTest {
         val fixture = LocalSetupFixture()
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val rows = listOf(row("a"), row("b"))
         val device = object : LocalConnection by fixture.local {
             override suspend fun openSource(id: String): PlaybackInput {
@@ -258,7 +258,7 @@ class BestMatchFallbackTest {
     @Test fun theNextSourceSavesTheLivePositionBeforeItOpens() = runTest {
         val fixture = LocalSetupFixture()
         val rows = listOf(row("a"), row("b"))
-        val events = mutableListOf<String>()
+        val events = RecordedList<String>()
         var saved: Long? = null
         val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {

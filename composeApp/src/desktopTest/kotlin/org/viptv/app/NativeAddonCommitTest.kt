@@ -39,7 +39,7 @@ class NativeAddonCommitTest {
         }
         val controller = ApplicationController(this); controller.local = native
         controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default")
-        val results = mutableListOf<Boolean>()
+        val results = RecordedList<Boolean>()
         try {
             controller.installAddon("https://fixture.example/manifest.json", results::add); controller.job!!.join()
             assertEquals(listOf(true), results, "Ancillary native reads must not turn a committed installation into failure")

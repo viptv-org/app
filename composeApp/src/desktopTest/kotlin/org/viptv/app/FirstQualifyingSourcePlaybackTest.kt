@@ -19,7 +19,7 @@ class FirstQualifyingSourcePlaybackTest {
         val firstRanked = CompletableDeferred<Unit>()
         val cancelled = CompletableDeferred<Unit>()
         val gate = CompletableDeferred<Unit>()
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
                 try {

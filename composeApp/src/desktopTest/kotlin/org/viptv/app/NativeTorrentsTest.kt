@@ -17,7 +17,7 @@ class NativeTorrentsTest {
     }
 
     private class Worker(val observe: MutableList<JsonObject>) : TorrentRuntimePort {
-        val commands = mutableListOf<JsonObject>()
+        val commands = RecordedList<JsonObject>()
         var alive = true
         override fun call(command: JsonObject, timeoutMillis: Long): JsonObject {
             commands += command

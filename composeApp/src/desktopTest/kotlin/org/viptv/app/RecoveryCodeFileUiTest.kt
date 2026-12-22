@@ -29,7 +29,7 @@ class RecoveryCodeFileUiTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class Saver : TextFileSaver {
-        val files = mutableListOf<Pair<String, String>>()
+        val files = RecordedList<Pair<String, String>>()
         var finish: (() -> Unit)? = null
         override fun save(name: String, text: String, finished: () -> Unit) { files += name to text; finish = finished }
     }
