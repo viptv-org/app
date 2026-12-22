@@ -2,6 +2,8 @@ package org.viptv.app.player
 
 import android.os.Looper
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import com.google.common.util.concurrent.Futures
@@ -28,10 +30,11 @@ class AndroidMediaSessionTest {
         var positionMillis = 0L
         var bufferedMillis = 0L
         var durationMillis: Long? = null
+        var metadata = MediaMetadata.EMPTY
         override fun getState(): State = State.Builder()
             .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
             .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setPlaylist(listOf(MediaItemData.Builder("title")
+            .setPlaylist(listOf(MediaItemData.Builder("title").setMediaMetadata(metadata)
                 .setDurationUs(durationMillis?.let { it * 1000 } ?: C.TIME_UNSET).build()))
             .setPlaybackState(phase)
             .setContentPositionMs(positionMillis)
@@ -48,6 +51,10 @@ class AndroidMediaSessionTest {
         }
         override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
             seeks += positionMs; return Futures.immediateVoidFuture()
+        }
+        override fun handleReplaceMediaItems(fromIndex: Int, toIndex: Int, mediaItems: List<MediaItem>): ListenableFuture<*> {
+            mediaItems.firstOrNull()?.mediaMetadata?.let { metadata = it; invalidateState() }
+            return Futures.immediateVoidFuture()
         }
     }
 
@@ -129,6 +136,45 @@ class AndroidMediaSessionTest {
         assertTrue(controls.targets.isEmpty())
     }
 
+    @Test fun theSessionCarriesTheEpisodeArtworkShowEpisodeLineAndType() {
+        val player = PlayerStub(Looper.getMainLooper())
+        val active = session(player, Controls())
+        active.metadata(requireNotNull(media3Metadata(episodeMetadata("The Long Night", "Example Show", "S1 E3"))))
+        val shown = requireNotNull(active.session.player.mediaMetadata)
+        assertEquals("Example Show", shown.title)
+        assertEquals("S1 E3 · The Long Night", shown.subtitle)
+        assertEquals("S1 E3", shown.albumTitle)
+        assertEquals("https://media.example/landscape.jpg", shown.artworkUri.toString())
+        assertEquals(MediaMetadata.MEDIA_TYPE_TV_SHOW, shown.mediaType)
+        active.close()
+    }
+
+    @Test fun theSessionCarriesTheMovieTitleArtworkAndTypeWithoutAnEpisodeLine() {
+        val player = PlayerStub(Looper.getMainLooper())
+        val active = session(player, Controls())
+        active.metadata(requireNotNull(media3Metadata(MediaSessionMetadata("Movie", kind = MediaSessionKind.Movie,
+            artwork = listOf(MediaSessionArtwork("https://media.example/poster.jpg", "512x768"))))))
+        val shown = requireNotNull(active.session.player.mediaMetadata)
+        assertEquals("Movie", shown.title)
+        assertNull(shown.artist)
+        assertNull(shown.albumTitle)
+        assertEquals("https://media.example/poster.jpg", shown.artworkUri.toString())
+        assertEquals(MediaMetadata.MEDIA_TYPE_MOVIE, shown.mediaType)
+        active.close()
+    }
+
+    @Test fun aNewTitleClearsThePreviousArtwork() {
+        val player = PlayerStub(Looper.getMainLooper())
+        val active = session(player, Controls())
+        active.metadata(requireNotNull(media3Metadata(episodeMetadata("The Long Night", "Example Show", "S1 E3"))))
+        assertNotNull(requireNotNull(active.session.player.mediaMetadata).artworkUri)
+        active.metadata(requireNotNull(media3Metadata(MediaSessionMetadata("Plain Title", kind = MediaSessionKind.Video))))
+        val shown = requireNotNull(active.session.player.mediaMetadata)
+        assertEquals("Plain Title", shown.title)
+        assertNull(shown.artworkUri)
+        active.close()
+    }
+
     @Test fun anActiveSessionIsPublishedForTheServiceAndWithdrawnWithThePlayer() {
         val media = session(PlayerStub(Looper.getMainLooper()), Controls())
         val application = RuntimeEnvironment.getApplication()
@@ -142,3 +188,9 @@ class AndroidMediaSessionTest {
 
 private inline fun <T> AndroidMediaSession.use(block: (AndroidMediaSession) -> T): T =
     try { block(this) } finally { close() }
+
+private fun episodeMetadata(title: String, series: String?, album: String) = MediaSessionMetadata(
+    title, series, album, MediaSessionKind.Episode,
+    artwork = listOf(MediaSessionArtwork("https://media.example/poster.jpg", "512x768"),
+        MediaSessionArtwork("https://media.example/landscape.jpg", "512x288", landscape = true)),
+)
