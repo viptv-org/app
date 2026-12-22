@@ -482,18 +482,13 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
         val languages = DownloadLanguages(controller.mutable.value.preferences?.preferences ?: ProfilePreferences())
-        val candidates = downloadCandidates(ranked, settings.maxQualityHeight, languages)
-            .filter { row -> record.rejected.none { sameRelease(it, listOf(row)) != null } }
-            .let { if (record.replaces == null) it else replacementCandidates(it, record, languages) }
-        val ordered = downloadOrder(candidates, record.source, record.release,
-            avoided = rejectedInSeries(controller.downloadEngine?.records().orEmpty(), record))
-        for (candidate in ordered) {
+        val avoided = rejectedInSeries(controller.downloadEngine?.records().orEmpty(), record)
+        for (candidate in downloadChoices(ranked, record, settings.maxQualityHeight, languages, avoided)) {
             val delivery = try { remote.admitDownload(candidate) } catch (_: DownloadSourceUnsupported) { continue }
             return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
-        throw DownloadUnavailable(if (candidates.isEmpty()) "No source for this title can be downloaded at this quality."
-            else "No source for this title can be downloaded to this device.")
+        throw DownloadUnavailable("No source for this title can be downloaded to this device.")
     }
 
     override fun passed(record: DownloadRecord) = controller.rememberStartedSource(record.profileId, record.card, record.source)

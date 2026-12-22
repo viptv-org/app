@@ -3,9 +3,15 @@ package org.viptv.app.downloads
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.failsHardFilter
+import org.viptv.app.connection.seasonNumber
 import org.viptv.app.connection.subtitleMode
+import org.viptv.app.player.ExpectedTitle
+import org.viptv.app.player.declaredBytes
 import org.viptv.app.player.languageCode
+import org.viptv.app.player.runtimeMillis
 import org.viptv.app.player.signsOnlySubtitle
+import org.viptv.app.player.usualRuntimeMillis
+import org.viptv.app.state.FALLBACK_REASON_NOT_READY
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SubtitleCandidate
 
@@ -73,6 +79,33 @@ internal fun sameRelease(stale: SourceCandidate, rows: List<SourceCandidate>): S
             it.provider_id == stale.provider_id && it.label == stale.label &&
                 it.presentation?.size_bytes != null && it.presentation?.size_bytes == stale.presentation?.size_bytes
         }
+
+internal const val DOWNLOAD_SOURCE_LIMIT = 3
+internal const val DOWNLOAD_NOT_READY = "$FALLBACK_REASON_NOT_READY."
+
+internal fun downloadChoices(ranked: RankedSources, record: DownloadRecord, maxQualityHeight: Int?,
+    languages: DownloadLanguages = DownloadLanguages(ProfilePreferences()), avoided: List<SourceCandidate> = emptyList()): List<SourceCandidate> {
+    val candidates = downloadCandidates(ranked, maxQualityHeight, languages)
+        .filter { source -> record.rejected.none { sameRelease(it, listOf(source)) != null } }
+        .let { if (record.replaces == null) it else replacementCandidates(it, record, languages) }
+    if (candidates.isNotEmpty()) return downloadOrder(candidates, record.source, record.release, avoided)
+    val notReady = record.rejected.isNotEmpty() || ranked.rows.any { it.delivery != "torrent" && it.debrid_cached == false }
+    throw DownloadUnavailable(if (notReady) DOWNLOAD_NOT_READY else "No source for this title can be downloaded at this quality.")
+}
+
+internal fun DownloadRecord.expectedTitle(records: List<DownloadRecord>): ExpectedTitle {
+    val episode = card.identity.episode
+    val season = records.filter { it.id != id && it.profileId == profileId && card.parent_identity != null && it.card.parent_identity == card.parent_identity &&
+        it.card.identity.episode?.season == episode?.season }
+    return ExpectedTitle(
+        savedMillis = maxOf(positionMillis, durationMillis ?: 0),
+        runtimeMillis = card.runtimeMillis,
+        seasonMillis = usualRuntimeMillis(season.map { it.card }),
+        special = episode?.seasonNumber() == 0L,
+        notCached = source?.debrid_cached == false,
+        declaredBytes = source?.declaredBytes,
+    )
+}
 
 internal const val DOWNLOAD_NEEDS_CONVERSION = "Needs the server to convert it, so it can't be saved to this device."
 internal const val DOWNLOAD_TORRENT_ONLY = "Torrent sources can't be saved to this device."

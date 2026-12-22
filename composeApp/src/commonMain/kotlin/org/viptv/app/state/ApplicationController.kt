@@ -159,6 +159,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var downloadGraceJob: Job? = null
     internal var startDeadlineJob: Job? = null
     internal var declaredFailure: DeclaredPlaybackFailure? = null
+    internal var refusedStandIn: RefusedStandIn? = null
     internal var playbackFailureReporter: ((PlaybackFailureRecord) -> Unit)? = null
     internal var audioNoticeDismissed: Any? = null
     internal var playbackStall: Job? = null
