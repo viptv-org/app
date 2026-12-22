@@ -257,12 +257,12 @@ fun desktopGitOutput(vararg args: String): String? = try {
 } catch (_: Exception) { null }
 val desktopCommitCount = desktopGitOutput("rev-list", "--count", "HEAD")?.toIntOrNull()
 val desktopCommitSha = desktopGitOutput("rev-parse", "--short=7", "HEAD")
-val buildVersionCode = 1000 + (desktopCommitCount ?: 0)
-val buildVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
+val desktopVersionCode = 1000 + (desktopCommitCount ?: 0)
+val desktopVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
 val buildVersionFile = layout.buildDirectory.file("version/build-version.properties")
 tasks.register("writeBuildVersion") {
-    val code = buildVersionCode
-    val name = buildVersionName
+    val code = desktopVersionCode
+    val name = desktopVersionName
     inputs.property("code", code)
     inputs.property("name", name)
     outputs.file(buildVersionFile)
@@ -274,16 +274,43 @@ val desktopUpdateFeed = providers.gradleProperty("viptv.updateFeed").orNull.orEm
 require(desktopUpdateFeed.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(desktopUpdateFeed)) {
     "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
 
+val desktopHostOs = System.getProperty("os.name").orEmpty().lowercase()
+if (desktopHostOs.startsWith("linux")) {
+    tasks.matching { it.name == "createDistributable" }.configureEach {
+        val images = layout.buildDirectory.dir("compose/binaries/main/app")
+        val legacyLauncherScript = rootProject.file("packaging/linux/legacy-launcher.sh")
+        val legacyIcon = rootProject.file("composeApp/src/desktopMain/resources/viptv-app-icon-256.png")
+        doLast {
+            val image = images.get().asFile.resolve("VIPTV")
+            val legacyLauncher = File(image, "bin/VIPTV-Experiment")
+            legacyLauncherScript.copyTo(legacyLauncher, overwrite = true)
+            legacyLauncher.setExecutable(true, false)
+            legacyIcon.copyTo(File(image, "lib/VIPTV-Experiment.png"), overwrite = true)
+            // jpackage's Linux launcher reads its launch data with one pipe read and crashes when more than 4096 bytes arrive in pieces.
+            images.get().asFile.walk().filter { it.extension == "cfg" && it.parentFile.name == "app" }.forEach { config ->
+                val lines = config.readLines()
+                val main = lines.first { it.startsWith("app.classpath=") }
+                config.writeText(lines.filter { it == main || !it.startsWith("app.classpath=") }
+                    .joinToString("\n", postfix = "\n") { if (it == main) "$it\napp.classpath=\$APPDIR/*" else it })
+            }
+        }
+    }
+}
 compose.resources { publicResClass = true; packageOfResClass = "org.viptv.app.resources" }
 compose.desktop {
     application {
         mainClass = "org.viptv.app.MainKt"
-        jvmArgs += listOf("-Dviptv.version.code=$buildVersionCode", "-Dviptv.version.name=$buildVersionName")
+        val desktopJvmArgs = mutableListOf(
+            "-Dviptv.version.code=$desktopVersionCode",
+            "-Dviptv.version.name=$desktopVersionName",
+        )
+        if (desktopHostOs.startsWith("linux")) desktopJvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
+        jvmArgs += desktopJvmArgs
         if (desktopUpdateFeed.isNotEmpty()) jvmArgs += "-Dviptv.update.feed=$desktopUpdateFeed"
         if (hostIsMacOs) jvmArgs += listOf("-Dapple.awt.application.appearance=NSAppearanceNameDarkAqua", "-Dapple.awt.application.name=VIPTV")
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = if (hostIsMacOs) "VIPTV" else "VIPTV-Experiment"
+            packageName = "VIPTV"
             packageVersion = "0.1.${desktopCommitCount ?: 0}"
             macOS {
                 packageName = "VIPTV"
@@ -306,10 +333,45 @@ compose.desktop {
             }
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.ico"))
+                menu = false
+                shortcut = false
+                perUserInstall = true
+                upgradeUuid = "a5a940a6-54e6-45e7-b1b0-ee0842d07620"
             }
             linux {
-                iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.png"))
+                packageName = "viptv-experiment"
+                iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon-256.png"))
+                appCategory = "video"
+                menuGroup = "AudioVideo;Video;Player"
+                shortcut = true
             }
+        }
+    }
+}
+tasks.matching { it.name == "packageDeb" || it.name == "packageMsi" }.configureEach {
+    val target = if (name == "packageDeb") "linux" else "windows"
+    val outputName = if (name == "packageDeb") "deb" else "msi"
+    val appImage = layout.buildDirectory.dir("compose/binaries/main/app/VIPTV")
+    val outputDir = layout.buildDirectory.dir("compose/binaries/main/$outputName")
+    val packagingJdk = System.getProperty("java.home")
+    val installerScript = rootProject.file("tools/package_desktop_installer.py")
+    val portableScript = rootProject.file("tools/make_deb_portable.py")
+    if (target == "linux") inputs.file(portableScript)
+    doLast {
+        val process = ProcessBuilder(
+            "python3",
+            installerScript.absolutePath,
+            "--os", target,
+            "--app-image", appImage.get().asFile.absolutePath,
+            "--output-dir", outputDir.get().asFile.absolutePath,
+            "--java-home", packagingJdk,
+        ).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        val exit = process.waitFor()
+        if (exit != 0) throw GradleException("Desktop installer packaging failed with exit code $exit\n$output")
+        if (target == "linux") {
+            val portable = ProcessBuilder("python3", portableScript.path, outputDir.get().asFile.path).inheritIO().start()
+            check(portable.waitFor() == 0) { "Making the .deb portable failed" }
         }
     }
 }
@@ -327,27 +389,4 @@ val iosSimulatorXcframework by tasks.registering(Exec::class) {
         "-framework", framework.get().asFile.absolutePath,
         "-output", output.absolutePath,
     )
-}
-
-if (hostPlatform.startsWith("Linux")) tasks.matching { it.name == "createDistributable" }.configureEach {
-    val images = layout.buildDirectory.dir("compose/binaries/main/app")
-    doLast {
-        // jpackage's Linux launcher reads its launch data with one pipe read and crashes when more than 4096 bytes arrive in pieces.
-        images.get().asFile.walk().filter { it.extension == "cfg" && it.parentFile.name == "app" }.forEach { config ->
-            val lines = config.readLines()
-            val main = lines.first { it.startsWith("app.classpath=") }
-            config.writeText(lines.filter { it == main || !it.startsWith("app.classpath=") }
-                .joinToString("\n", postfix = "\n") { if (it == main) "$it\napp.classpath=\$APPDIR/*" else it })
-        }
-    }
-}
-
-tasks.matching { it.name == "packageDeb" }.configureEach {
-    val script = rootProject.file("tools/make_deb_portable.py")
-    val packages = layout.buildDirectory.dir("compose/binaries/main/deb")
-    inputs.file(script)
-    doLast {
-        val process = ProcessBuilder("python3", script.path, packages.get().asFile.path).inheritIO().start()
-        check(process.waitFor() == 0) { "Making the .deb portable failed" }
-    }
 }
