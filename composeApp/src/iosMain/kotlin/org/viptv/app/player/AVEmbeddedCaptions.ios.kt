@@ -1,0 +1,112 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package org.viptv.app.player
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.cinterop.CValue
+import platform.AVFoundation.*
+import platform.CoreMedia.CMTime
+import platform.Foundation.NSAttributedString
+import platform.darwin.NSObject
+import platform.darwin.dispatch_get_main_queue
+
+internal fun embeddedCaptionText(cues: List<String>): String = cues.filter { it.isNotEmpty() }.joinToString("\n")
+
+internal class AVCaptionLayer {
+    var text by mutableStateOf("")
+        private set
+    private var externalActive = false
+    private var embeddedActive = false
+    private var external = ""
+    private var embedded = ""
+    private var closed = false
+
+    private fun publish() {
+        text = when {
+            closed -> ""
+            externalActive -> external
+            embeddedActive -> embedded
+            else -> ""
+        }
+    }
+
+    fun showExternal() {
+        if (closed) return
+        externalActive = true; embeddedActive = false; external = ""; embedded = ""; publish()
+    }
+
+    fun showEmbedded() {
+        if (closed) return
+        embeddedActive = true; externalActive = false; external = ""; embedded = ""; publish()
+    }
+
+    fun hide() {
+        if (closed) return
+        externalActive = false; embeddedActive = false; external = ""; embedded = ""; publish()
+    }
+
+    fun setExternal(value: String) {
+        if (closed || !externalActive) return
+        external = value; publish()
+    }
+
+    fun deliverEmbedded(cues: List<String>) {
+        if (closed || !embeddedActive) return
+        embedded = embeddedCaptionText(cues); publish()
+    }
+
+    fun flushEmbedded() {
+        if (closed || !embeddedActive) return
+        embedded = ""; publish()
+    }
+
+    fun close() {
+        closed = true; externalActive = false; embeddedActive = false; external = ""; embedded = ""; publish()
+    }
+}
+
+internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObject(), AVPlayerItemLegibleOutputPushDelegateProtocol {
+    private var output: AVPlayerItemLegibleOutput? = null
+    private var item: AVPlayerItem? = null
+    private var closed = false
+
+    fun attach(item: AVPlayerItem) {
+        if (closed) return
+        detach()
+        captions.hide()
+        val legible = AVPlayerItemLegibleOutput()
+        legible.suppressesPlayerRendering = true
+        legible.setDelegate(this, dispatch_get_main_queue())
+        item.addOutput(legible)
+        output = legible
+        this.item = item
+    }
+
+    fun detach() {
+        output?.setDelegate(null, null)
+        val currentItem = item
+        val currentOutput = output
+        if (currentItem != null && currentOutput != null) currentItem.removeOutput(currentOutput)
+        output = null
+        item = null
+    }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        detach()
+        captions.hide()
+    }
+
+    override fun legibleOutput(output: AVPlayerItemLegibleOutput, didOutputAttributedStrings: List<*>, nativeSampleBuffers: List<*>, forItemTime: CValue<CMTime>) {
+        if (closed || output != this.output) return
+        captions.deliverEmbedded(didOutputAttributedStrings.mapNotNull { (it as? NSAttributedString)?.string })
+    }
+
+    override fun outputSequenceWasFlushed(output: AVPlayerItemOutput) {
+        if (closed || output != this.output) return
+        captions.flushEmbedded()
+    }
+}
