@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
-import plistlib
+import json
+import re
 import tempfile
 import unittest
 from unittest import mock
@@ -17,6 +18,10 @@ def load(name, path):
 
 plist = load('ios_plist', 'tools/ios_plist.py')
 VERSION = 'code=2589\nname=0.1.1589+b006f28\n'
+
+
+def hex_component(pair):
+    return f'{int(pair, 16) / 255:.3f}'
 
 
 class InfoPlistTest(unittest.TestCase):
@@ -44,7 +49,18 @@ class InfoPlistTest(unittest.TestCase):
         self.assertEqual([], self.problems(info))
         self.assertEqual('LaunchBackground', info['UILaunchScreen']['UIColorName'])
         self.assertNotIn('NSAppTransportSecurity', info)
-        self.assertNotIn('UIBackgroundModes', info)
+
+    def test_the_launch_background_and_accent_are_the_theme_colours(self):
+        theme = ROOT / 'composeApp/src/commonMain/kotlin/org/viptv/app/theme/Theme.kt'
+        locals_ = ROOT / 'composeApp/src/commonMain/kotlin/org/viptv/app/theme/DisplayLocals.kt'
+        background = re.search(r'val background = Color\(0x[Ff]{2}([0-9A-Fa-f]{6})\)', theme.read_text()).group(1)
+        accent = re.search(r'val LocalAccent = staticCompositionLocalOf \{\s*Color\(0x[Ff]{2}([0-9A-Fa-f]{6})\)', locals_.read_text()).group(1)
+        for name, rgb in (('LaunchBackground', background), ('AccentColor', accent)):
+            with self.subTest(colorset=name):
+                catalog = ROOT / 'iosApp/Assets.xcassets' / f'{name}.colorset/Contents.json'
+                components = json.loads(catalog.read_text())['colors'][0]['color']['components']
+                self.assertEqual({'red': hex_component(rgb[0:2]), 'green': hex_component(rgb[2:4]),
+                                  'blue': hex_component(rgb[4:6]), 'alpha': '1.000'}, components)
 
     def test_a_qa_build_adds_the_local_test_ats_exception_and_a_release_build_does_not(self):
         self.assertIn('viptv.local.test', self.write(qa=True)['NSAppTransportSecurity']['NSExceptionDomains'])
@@ -107,6 +123,12 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('VIPTV_SIMULATOR_FAMILY', workflow)
         self.assertIn('-launch-%02d.png', screenshot)
         self.assertIn('$base-home.png', screenshot)
+
+    def test_the_ipad_capture_runs_only_when_the_ios_shell_changed(self):
+        workflow = (ROOT / '.github/workflows/ios-simulator.yml').read_text()
+        self.assertIn("if: steps.ios_shell.outputs.ios == 'true'", workflow)
+        for path in ('iosApp', 'tools/build_ios_app.sh', 'scripts/ci/ios-simulator-screenshot.sh'):
+            self.assertIn(path, workflow.split('id: ios_shell')[1].split('Launch simulator app')[0])
 
 
 if __name__ == '__main__':

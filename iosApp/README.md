@@ -23,7 +23,7 @@ exception; a release build keeps default ATS. Run the simulator tests with
 `UILaunchScreen` as the `LaunchBackground` colour from `Assets.xcassets` (the app
 background, so nothing flashes white before the first Compose frame), the
 `AppIcon`, ProMotion, the orientations the responsive UI already lays out, and a
-dark appearance. `UIBackgroundModes` is not here: app#1672 owns the audio session.
+dark appearance.
 
 `CFBundleShortVersionString` and `CFBundleVersion` in the checked-in plist are
 placeholders. `:composeApp:writeBuildVersion` records the git version the desktop

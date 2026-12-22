@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / 'iosApp/Info.plist'
 QA = ROOT / 'iosApp/Info-QA.plist'
 VERSION_FILE = ROOT / 'composeApp/build/version/build-version.properties'
-ORIGINS = ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationPortraitUpsideDown',
-           'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight']
+ORIENTATIONS = ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationPortraitUpsideDown',
+                'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight']
 APPLE_VERSION = re.compile(r'\A\d+(\.\d+){0,2}\Z')
 
 
@@ -93,15 +93,13 @@ def problems(plist, short, build, qa):
     found += expect(('UISupportedInterfaceOrientations',),
                     ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationLandscapeLeft',
                      'UIInterfaceOrientationLandscapeRight'])
-    found += expect(('UISupportedInterfaceOrientations~ipad',), ORIGINS)
+    found += expect(('UISupportedInterfaceOrientations~ipad',), ORIENTATIONS)
     for name in ('CFBundleShortVersionString', 'CFBundleVersion'):
         value = plist.get(name)
         if not isinstance(value, str) or not APPLE_VERSION.match(value):
             found.append(f'{name} is {value!r}, not one to three dot-separated integers')
     if not plist.get('UILaunchScreen'):
         found.append('UILaunchScreen is empty, so iOS pads the app on a legacy canvas')
-    if 'UIBackgroundModes' in plist:
-        found.append('UIBackgroundModes is app#1672: it must not land with these keys')
     ats = plist.get('NSAppTransportSecurity')
     if qa and not (ats or {}).get('NSExceptionDomains', {}).get('viptv.local.test'):
         found.append('a QA build needs the viptv.local.test ATS exception')

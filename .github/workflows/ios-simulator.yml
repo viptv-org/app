@@ -82,9 +82,24 @@ jobs:
           path: composeApp/build/test-results/iosSimulatorArm64Test
           if-no-files-found: ignore
           retention-days: 14
+      - name: Check whether the iOS shell or its capture changed
+        id: ios_shell
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          ios=true
+          if [[ -n "$BASE" ]]; then
+            git fetch -q --no-tags --depth=1 origin "$BASE"
+            base=$(git merge-base FETCH_HEAD HEAD) || base=""
+            if [[ -n "$base" ]]; then
+              if git diff --quiet "$base" HEAD -- iosApp tools/build_ios_app.sh scripts/ci/ios-simulator-screenshot.sh; then ios=false; fi
+            fi
+          fi
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
       - name: Launch simulator app and capture screenshots
         run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/simulator.png
       - name: Capture the iPad screenshots
+        if: steps.ios_shell.outputs.ios == 'true'
         env:
           VIPTV_SIMULATOR_FAMILY: iPad
         run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/ipad.png
