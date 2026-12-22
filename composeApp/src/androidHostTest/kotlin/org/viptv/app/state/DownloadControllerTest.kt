@@ -128,13 +128,16 @@ class DownloadControllerTest {
         assertTrue(progressWrites().isEmpty())
 
         network.value = DownloadNetwork.Unmetered
+        awaitState(what = "the playing title's Details") { app.state.value.let { state -> state.detail?.takeIf { !state.detailShell }?.ownsCard(episodes[0]) == true } }
         awaitState(what = "the offline progress synced") { engine.pendingProgress().isEmpty() }
         val sent = Json.parseToJsonElement(progressWrites().single()).jsonObject
         assertEquals(600_000, sent.getValue("record").jsonObject.getValue("position_millis").jsonPrimitive.long)
 
         app.closePlayer()
-        assertEquals(Screen.Downloads, app.state.value.screen)
+        assertEquals(Screen.Details, app.state.value.screen)
         assertEquals(600_000, engine.record(id)?.positionMillis)
+        app.navigateBack()
+        assertEquals(Screen.Downloads, app.state.value.screen)
     }
 
     @Test fun finishingAnEpisodeWithSmartDownloadsQueuesTheNextOnes() = runBlocking<Unit> {

@@ -370,7 +370,7 @@ fun ApplicationController.closePlayer() {
     val live = mutable.value.playback?.live == true
     cancelDownloadGrace()
     cancelSourceDetail()
-    playingDetailJob?.cancel(); playingDetailJob = null
+    cancelPlayingDetail()
     sourcePreviewSession?.adopted = false
     cancelSeekReopen()
     cancelLiveRecovery()
