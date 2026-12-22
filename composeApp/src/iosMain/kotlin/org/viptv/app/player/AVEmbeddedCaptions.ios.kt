@@ -6,9 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.cinterop.CValue
+import kotlinx.cinterop.objcPtr
 import platform.AVFoundation.*
 import platform.CoreMedia.CMTime
 import platform.Foundation.NSAttributedString
+import platform.Foundation.NSLog
 import platform.darwin.NSObject
 import platform.darwin.dispatch_get_main_queue
 
@@ -31,6 +33,7 @@ internal class AVCaptionLayer {
             mode == Mode.Embedded -> embedded
             else -> ""
         }
+        NSLog("VIPTVFC publish mode=${mode.name} text=${text.length}")
     }
 
     fun reset() {
@@ -59,12 +62,14 @@ internal class AVCaptionLayer {
     }
 
     fun deliverEmbedded(cues: List<String>) {
+        NSLog("VIPTVFC deliverEmbedded mode=${mode.name} cues=${cues.size}")
         if (closed || mode == Mode.External || mode == Mode.Hidden) return
         mode = Mode.Embedded
         embedded = embeddedCaptionText(cues); publish()
     }
 
     fun flushEmbedded() {
+        NSLog("VIPTVFC flushEmbedded mode=${mode.name}")
         if (closed || mode != Mode.Embedded) return
         embedded = ""; publish()
     }
@@ -80,6 +85,7 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
     private var closed = false
 
     fun attach(item: AVPlayerItem) {
+        NSLog("VIPTVFC attach closed=$closed")
         if (closed) return
         detach()
         captions.reset()
@@ -108,11 +114,13 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
     }
 
     override fun legibleOutput(output: AVPlayerItemLegibleOutput, didOutputAttributedStrings: List<*>, nativeSampleBuffers: List<*>, forItemTime: CValue<CMTime>) {
+        NSLog("VIPTVFC legibleOutput count=${didOutputAttributedStrings.size} match=${output.objcPtr() == this.output?.objcPtr()}")
         if (closed || output != this.output) return
         captions.deliverEmbedded(didOutputAttributedStrings.mapNotNull { (it as? NSAttributedString)?.string })
     }
 
     override fun outputSequenceWasFlushed(output: AVPlayerItemOutput) {
+        NSLog("VIPTVFC flushed match=${output.objcPtr() == this.output?.objcPtr()}")
         if (closed || output != this.output) return
         captions.flushEmbedded()
     }
