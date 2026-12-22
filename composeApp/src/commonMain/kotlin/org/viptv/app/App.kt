@@ -145,7 +145,7 @@ fun App(
                 controller::downloadNext, controller::downloadSeries, controller::chooseDownloadSource, controller::changeDownloadSource,
                 controller::playDownload,
                 openPage = { controller.navigate(Screen.Downloads) }, notice = { controller.showNotice(it) },
-                detailsOpened = controller::downloadOpened)
+                detailsOpened = controller::downloadOpened, deleteSeriesDownloads = controller::deleteSeriesDownloads)
         }
     }
     val downloadIndex = downloadActions?.let { org.viptv.app.features.downloads.rememberDownloadIndex(it) } ?: emptyMap()

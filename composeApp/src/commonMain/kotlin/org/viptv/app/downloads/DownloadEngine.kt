@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.Json
+import org.viptv.app.connection.airAtMillis
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.player.standInClip
 import org.viptv.engine.wire.Card
@@ -205,19 +206,25 @@ internal class DownloadEngine(
     fun pendingNext(): List<PendingNext> = synchronized(lock) { book.pendingNext }
 
     fun rememberPendingNext(entry: PendingNext) = mutate { current ->
-        current.copy(pendingNext = current.pendingNext.filterNot { it.profileId == entry.profileId && sameSeries(it.series, entry.series) } + entry)
+        current.copy(pendingNext = current.pendingNext.filterNot { it.matches(entry.profileId, entry.series) } + entry)
     }
 
-    fun forgetPendingNext(profileId: String, series: Card) = mutate { current ->
-        current.copy(pendingNext = current.pendingNext.filterNot { it.profileId == profileId && sameSeries(it.series, series) })
+    fun forgetPendingNext(profileId: String, series: Card): PendingNext? {
+        var removed: PendingNext? = null
+        mutate { current ->
+            val gone = current.pendingNext.filter { it.matches(profileId, series) }
+            if (gone.isEmpty()) current
+            else {
+                removed = gone.firstOrNull()
+                current.copy(pendingNext = current.pendingNext - gone.toSet())
+            }
+        }
+        return removed
     }
 
     fun forgetAllPendingNext() = mutate { current ->
         if (current.pendingNext.isEmpty()) current else current.copy(pendingNext = emptyList())
     }
-
-    private fun sameSeries(first: Card, second: Card): Boolean =
-        org.viptv.app.connection.sameLookupIdentity(first.parent_identity ?: first.identity, second.parent_identity ?: second.identity)
 
     fun replaceSource(id: String, source: SourceCandidate): Boolean {
         val current = record(id) ?: return false
@@ -231,7 +238,7 @@ internal class DownloadEngine(
             }
             record.copy(revision = maxOf(record.revision, kept?.revision ?: 0) + 1, previous = kept, source = source, pinned = true,
                 release = source, url = null, headers = emptyMap(), mimeType = null, state = DownloadState.Queued, bytesDone = 0,
-                bytesTotal = null, failure = null, retryAtMillis = null, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false,
+                bytesTotal = null, failure = null, retryAtMillis = null, smartRetries = 0, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false,
                 probeVersion = 0, subtitlesListed = false)
         } ?: return false
         if (current.state != DownloadState.Completed) {
@@ -385,7 +392,10 @@ internal class DownloadEngine(
                 settle(record.id)
                 return
             } catch (error: CancellationException) { throw error }
-            catch (error: DownloadUnavailable) { fail(record.id, error.message); return }
+            catch (error: DownloadUnavailable) {
+                if (retrySmartSource(record, error)) return
+                fail(record.id, error.message); return
+            }
             catch (error: DownloadDeferred) {
                 change(record.id) { it.copy(state = DownloadState.Queued, retryAtMillis = clock() + error.retryAfterMillis) }
                 return
@@ -414,6 +424,24 @@ internal class DownloadEngine(
                 delay(retryDelays[attempt++])
             }
         }
+    }
+
+    private fun retrySmartSource(record: DownloadRecord, error: DownloadUnavailable): Boolean {
+        if (!record.smart || record.replaces != null || record.url != null) return false
+        if (error.message == DOWNLOAD_NEEDS_CONVERSION || error.message == DOWNLOAD_TORRENT_ONLY) return false
+        val airAt = record.card.airAtMillis() ?: return false
+        val now = clock()
+        val age = now - airAt
+        if (age < 0 || age >= SMART_SOURCE_WAIT_MILLIS) return false
+        val delay = when (record.smartRetries) {
+            0 -> SMART_FIRST_RETRY_MILLIS
+            1 -> SMART_SECOND_RETRY_MILLIS
+            else -> SMART_LATER_RETRY_MILLIS
+        }
+        change(record.id) {
+            it.copy(state = DownloadState.Queued, failure = null, retryAtMillis = now + delay, smartRetries = it.smartRetries + 1)
+        }
+        return true
     }
 
     suspend fun remoteTracks(source: DownloadResolution): List<DownloadTrack>? = remoteTracks(client, source.url, source.headers)
@@ -743,6 +771,10 @@ internal class DownloadEngine(
     private companion object {
         const val SPACE_CHECK_BYTES = 8L shl 20
         const val REPORT_BYTES = 512L shl 10
+        const val SMART_FIRST_RETRY_MILLIS = 60L * 60_000L
+        const val SMART_SECOND_RETRY_MILLIS = 3L * 60L * 60_000L
+        const val SMART_LATER_RETRY_MILLIS = 6L * 60L * 60_000L
+        const val SMART_SOURCE_WAIT_MILLIS = 3L * 24L * 60L * 60_000L
         val REPLACING = setOf(DownloadState.Queued, DownloadState.Resolving, DownloadState.Downloading)
     }
 }

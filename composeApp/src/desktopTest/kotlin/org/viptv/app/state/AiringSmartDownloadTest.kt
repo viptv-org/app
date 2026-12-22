@@ -102,7 +102,7 @@ class AiringSmartDownloadTest {
         val searches = EngineRequests<Card>()
         val detailRequests = EngineRequests<String>()
         var maxParallelDetails = 0
-        var sourceAvailable: (Card) -> Boolean = { false }
+        var sourceAvailable: (Card) -> Boolean = { true }
         private var activeDetails = 0
         private val files = MemoryFiles()
         val network = MutableStateFlow(DownloadNetwork.Unmetered)
@@ -333,6 +333,7 @@ class AiringSmartDownloadTest {
     @Test fun aSmartEpisodeWithoutASourceIsSearchedAgainUntilASourceAppears() = scenario(
         episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
     ) {
+        sourceAvailable = { false }
         val ep2 = episodes.getValue("tt1")[1]
         finish(episodes.getValue("tt1")[0], "finish-1")
         settle()
@@ -359,6 +360,7 @@ class AiringSmartDownloadTest {
     @Test fun aSmartEpisodeWithoutASourceFailsAfterThreeDays() = scenario(
         episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
     ) {
+        sourceAvailable = { false }
         val ep2 = episodes.getValue("tt1")[1]
         finish(episodes.getValue("tt1")[0], "finish-1")
         settle()
@@ -383,6 +385,7 @@ class AiringSmartDownloadTest {
     @Test fun aSmartEpisodeRetryIsPersistedAcrossARestart() = scenario(
         episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
     ) {
+        sourceAvailable = { false }
         val ep2 = episodes.getValue("tt1")[1]
         finish(episodes.getValue("tt1")[0], "finish-1")
         settle()
@@ -403,6 +406,7 @@ class AiringSmartDownloadTest {
     @Test fun aManualDownloadWithoutASourceFailsAtOnce() = scenario(
         episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
     ) {
+        sourceAvailable = { false }
         val ep2 = episodes.getValue("tt1")[1]
         app.downloadTitle(ep2)
         settle()
@@ -537,6 +541,43 @@ class AiringSmartDownloadTest {
         settle()
         app.undoRemoveFromContinueWatching()
         settle()
+        now = NOW + day
+        refresh()
+        settle()
+        assertEquals(listOf("tt1:1:2"), searches.map { it.identity.id })
+    }
+
+    @Test fun deletingAllDownloadsOfASeriesDropsItsPendingEntry() = scenario(
+        episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
+        records = listOf(
+            DownloadRecord(downloadId("12", episode("tt1", 1, NOW - day)), "12", episode("tt1", 1, NOW - day),
+                "Show tt1", DownloadState.Completed, addedAtMillis = 1),
+        ),
+    ) {
+        finish(episodes.getValue("tt1")[0], "finish-1")
+        settle()
+        app.deleteSeriesDownloads(engine.items.value)
+        settle()
+        assertTrue(engine.records().isEmpty())
+        now = NOW + day
+        refresh()
+        settle()
+        assertTrue(searches.isEmpty())
+        assertEquals(1, detailRequests.size)
+    }
+
+    @Test fun deletingOneEpisodeKeepsItsSeriesPendingEntry() = scenario(
+        episodes = mapOf("tt1" to listOf(episode("tt1", 1, NOW - day), episode("tt1", 2, NOW + day))),
+        records = listOf(
+            DownloadRecord(downloadId("12", episode("tt1", 1, NOW - day)), "12", episode("tt1", 1, NOW - day),
+                "Show tt1", DownloadState.Completed, addedAtMillis = 1),
+        ),
+    ) {
+        finish(episodes.getValue("tt1")[0], "finish-1")
+        settle()
+        engine.delete(engine.items.value.single().id)
+        settle()
+        assertTrue(engine.records().isEmpty())
         now = NOW + day
         refresh()
         settle()
