@@ -3,6 +3,7 @@
 
 Libraries that choose their SIMD from CPUID at runtime legitimately contain v3 instructions, so the
 instruction scan skips them; tools/verify_linux_mpv_containers.py plays them on a baseline CPU instead.
+Bundled libraries carry private names, or GTK and drivers in the same process would resolve to them.
 """
 from pathlib import Path
 import hashlib
@@ -18,8 +19,10 @@ MPV_RUNTIME_PREFIX = "mpv-runtime/linux-x86-64/"
 MPV_GLIBC_FLOOR = (2, 31)
 IMAGE_FLOORS = {"GLIBC": (2, 34), "GLIBCXX": (3, 4, 22), "CXXABI": (1, 3, 9), "GCC": (4, 2, 0)}
 BASELINE_VARIANTS = {"amd64", "x86-64", "x86-64-baseline", "baseline"}
+PRIVATE_PREFIX = "libviptv-"
 RUNTIME_DISPATCHED_LIBRARIES = {
-    "libavcodec", "libavfilter", "libavutil", "libswresample", "libswscale", "libass", "libdav1d", "libzimg",
+    PRIVATE_PREFIX + name
+    for name in ("avcodec", "avfilter", "avutil", "swresample", "swscale", "ass", "dav1d", "zimg")
 }
 HOST_MPV_LIBRARIES = {
     "ld-linux-x86-64.so.2", "libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1",
@@ -79,6 +82,10 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def upstream_name(name: str) -> str:
+    return "lib" + name[len(PRIVATE_PREFIX):] if name.startswith(PRIVATE_PREFIX) else name
+
+
 def check_mpv_runtime(runtime: Path, manifest: dict) -> list:
     issues = []
     if manifest.get("platform") != MPV_PLATFORM:
@@ -99,8 +106,8 @@ def check_mpv_runtime(runtime: Path, manifest: dict) -> list:
             continue
         if sha256(path) != digest:
             issues.append(f"mpv runtime checksum mismatch: {name}")
-        if name in FORBIDDEN_MPV_LIBRARIES:
-            issues.append(f"mpv runtime bundles host library {name}")
+        if upstream_name(name) in FORBIDDEN_MPV_LIBRARIES:
+            issues.append(f"mpv runtime bundles host library {upstream_name(name)}")
     for path in sorted(runtime.rglob("*")):
         if not path.is_file() or path.name == "manifest.json":
             continue
@@ -109,8 +116,11 @@ def check_mpv_runtime(runtime: Path, manifest: dict) -> list:
                 continue
         label = f"mpv-runtime/{path.name}"
         entry = elf_requirements(path)
-        if path.name in FORBIDDEN_MPV_LIBRARIES:
-            issues.append(f"mpv runtime bundles host library {path.name}")
+        if path.name != library and not path.name.startswith(PRIVATE_PREFIX):
+            issues.append(f"{label}: keeps a name that host libraries can resolve to")
+        for soname in entry["sonames"]:
+            if soname != path.name:
+                issues.append(f"{label}: declares the soname {soname}")
         issues.extend(baseline_issues(label, entry))
         issues.extend(floor_issues(label, entry["version_needs"], {"GLIBC": MPV_GLIBC_FLOOR}))
         for name in entry["needed"]:

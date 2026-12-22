@@ -138,6 +138,9 @@ jobs:
           if-no-files-found: ignore
       - name: Verify bundled native runtime
         run: python3 tools/verify_desktop.py
+      - name: Install the deb in clean distributions
+        if: runner.os == 'Linux'
+        run: python3 tools/verify_linux_deb.py --deb composeApp/build/compose/binaries/main/deb/*.deb
       - name: Packaging diagnostics
         if: failure()
         shell: bash

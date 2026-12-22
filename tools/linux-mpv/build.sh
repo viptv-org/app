@@ -64,6 +64,7 @@ fetch "$LIBUNIBREAK_URL" "$LIBUNIBREAK_SHA256" "libunibreak-$LIBUNIBREAK_VERSION
 fetch "$LIBXML2_URL" "$LIBXML2_SHA256" "libxml2-$LIBXML2_VERSION.tar.xz"
 fetch "$NV_CODEC_HEADERS_URL" "$NV_CODEC_HEADERS_SHA256" "nv-codec-headers-$NV_CODEC_HEADERS_VERSION.tar.gz"
 fetch "$PIPEWIRE_URL" "$PIPEWIRE_SHA256" "pipewire-$PIPEWIRE_VERSION.tar.gz"
+fetch "$HARFBUZZ_URL" "$HARFBUZZ_SHA256" "harfbuzz-$HARFBUZZ_VERSION.tar.xz"
 fetch "$MPV_URL" "$MPV_SHA256" "mpv-$MPV_VERSION.tar.gz"
 
 mkdir -p "$work/host" "$PREFIX/lib/pkgconfig" "$PREFIX/include"
@@ -122,6 +123,13 @@ if ! have libdav1d; then
   extract "dav1d-$DAV1D_VERSION.tar.gz" "$work/dav1d"
   meson_build dav1d "$work/dav1d" \
     -Denable_asm=true -Denable_tools=false -Denable_tests=false -Denable_docs=false
+fi
+
+if ! have libharfbuzz; then
+  extract "harfbuzz-$HARFBUZZ_VERSION.tar.xz" "$work/harfbuzz"
+  meson_build harfbuzz "$work/harfbuzz" \
+    -Dfreetype=enabled -Dgraphite2=enabled -Dglib=disabled -Dgobject=disabled -Dcairo=disabled -Dchafa=disabled \
+    -Dicu=disabled -Dintrospection=disabled -Dtests=disabled -Ddocs=disabled -Dutilities=disabled
 fi
 
 if ! have libass; then
@@ -231,20 +239,25 @@ if [ "$used" != "$listed" ]; then
   exit 1
 fi
 
+renames=()
 for file in "$stage"/*.so*; do
   name=$(basename "$file")
-  patchelf --set-soname "$name" "$file"
-  patchelf --set-rpath '$ORIGIN' "$file"
-  strip --strip-unneeded "$file"
+  case $name in
+    libmpv.so.2|libviptv-*) ;;
+    *) renames+=(--replace-needed "$name" "libviptv-${name#lib}") ;;
+  esac
 done
-
-while IFS= read -r file; do
+for file in "$stage"/*.so*; do
   name=$(basename "$file")
-  if [[ $name =~ $host_lib ]]; then
-    echo "refusing to bundle host library $name" >&2
-    exit 1
-  fi
-done < <(find "$stage" -type f -name '*.so*')
+  strip --strip-unneeded "$file"
+  patchelf "${renames[@]}" "$file"
+  patchelf --set-rpath '$ORIGIN' "$file"
+  case $name in
+    libmpv.so.2|libviptv-*) ;;
+    *) patchelf --set-soname "libviptv-${name#lib}" "$file"
+       mv "$file" "$stage/libviptv-${name#lib}" ;;
+  esac
+done
 
 if LD_LIBRARY_PATH="$stage" ldd "$stage/libmpv.so.2" | grep -q 'not found'; then
   LD_LIBRARY_PATH="$stage" ldd "$stage/libmpv.so.2"
@@ -254,7 +267,7 @@ fi
 cp "$LICENSES"/LICENSE* "$LICENSES"/NOTICE.txt "$stage/"
 
 versions=()
-for name in MPV FFMPEG LIBASS ZIMG LIBPLACEBO DAV1D LIBUNIBREAK LIBXML2; do
+for name in MPV FFMPEG LIBASS HARFBUZZ ZIMG LIBPLACEBO DAV1D LIBUNIBREAK LIBXML2; do
   variable=${name}_VERSION
   versions+=("${name,,} ${!variable}")
 done

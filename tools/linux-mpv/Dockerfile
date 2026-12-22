@@ -8,7 +8,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
  && apt-get -o Acquire::Check-Valid-Until=false install -y --no-install-recommends \
     autoconf automake binutils build-essential ca-certificates curl file \
     libasound2-dev libbz2-dev libdrm-dev libegl1-mesa-dev libfontconfig1-dev libfreetype-dev \
-    libfribidi-dev libgl1-mesa-dev libgnutls28-dev libharfbuzz-dev libjack-jackd2-dev liblzma-dev \
+    libfribidi-dev libgl1-mesa-dev libgnutls28-dev libgraphite2-dev libjack-jackd2-dev liblzma-dev \
     libpulse-dev libsndio-dev libtool libuchardet-dev libva-dev \
     libvdpau-dev libx11-dev libxext-dev libxv-dev libzvbi-dev nasm patch patchelf pkg-config python3 python3-pip python3-setuptools \
     xz-utils zlib1g-dev \

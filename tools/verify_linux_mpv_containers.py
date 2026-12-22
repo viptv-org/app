@@ -61,6 +61,12 @@ pipewire & sleep 1
 wireplumber & sleep 3
 EXPECT_AO=pipewire $PROBE audio /runtime h264-aac.mp4
 """
+COEXIST = """
+$PROBE coexist /runtime libgtk-3.so.0 libgtk-4.so.1 libgio-2.0.so.0 libpango-1.0.so.0 libsecret-1.so.0 \\
+  libfontconfig.so.1 libfreetype.so.6 libharfbuzz.so.0 libcurl.so.4 libsystemd.so.0 libdbus-1.so.3 \\
+  libpulse.so.0 libpipewire-0.3.so.0 libGL.so.1 libGLX_mesa.so.0 libEGL_mesa.so.0 libgbm.so.1 libva.so.2 libvdpau.so.1 \\
+  $(ls /usr/lib64/dri/*_drv_video.so /usr/lib64/libgallium*.so /usr/lib64/libvulkan_*.so /usr/lib64/gio/modules/*.so)
+"""
 BASELINE_CPU = """
 PROBE="qemu-x86_64 -cpu qemu64 /probe/smoke-probe"
 code=0; $PROBE avx2 || code=$?
@@ -73,6 +79,9 @@ SCENARIOS = {
     "fedora 42": ("fedora:42", "dnf install -y -q gnutls libstdc++ glibc-gconv-extra", BARE + PLAY + SUBTITLES + NETWORK),
     "pulseaudio": ("ubuntu:22.04", f"{APT} libgnutls30 pulseaudio", PULSE),
     "pipewire": ("debian:12", f"{APT} libgnutls30 pipewire wireplumber dbus", PIPEWIRE),
+    "host libraries": ("fedora:42", "dnf install -y -q gnutls gtk3 gtk4 libsecret glib-networking libcurl pulseaudio-libs "
+                       "pipewire-libs mesa-libGL mesa-libEGL mesa-libgbm mesa-dri-drivers mesa-va-drivers mesa-vulkan-drivers "
+                       "libva libvdpau", COEXIST),
     "baseline cpu": ("debian:12", f"{APT} libgnutls30 qemu-user", BASELINE_CPU),
 }
 

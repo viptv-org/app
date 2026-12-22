@@ -39,11 +39,19 @@ internal interface MpvNative : Library {
         val api: MpvNative by lazy {
             require(Native.POINTER_SIZE == 8) { "mpv desktop requires a 64-bit JVM" }
             val path = MpvRuntime.library()
-            Native.load(path, MpvNative::class.java, mapOf(Library.OPTION_STRING_ENCODING to "UTF-8")).also {
+            Native.load(path, MpvNative::class.java, options()).also {
                 require(it.mpv_client_api_version() ushr 16 == 2L) { "Unsupported libmpv ABI" }
             }
         }
     }
+}
+
+private const val RTLD_LAZY = 1
+
+// JNA opens libraries RTLD_GLOBAL by default, which lets the bundled dependencies override the host's in GTK and drivers.
+private fun options(): Map<String, Any> = buildMap {
+    put(Library.OPTION_STRING_ENCODING, "UTF-8")
+    if (Platform.isLinux()) put(Library.OPTION_OPEN_FLAGS, RTLD_LAZY)
 }
 
 // One pinned, checksum-verified native runtime per platform; system libraries are QA-only.

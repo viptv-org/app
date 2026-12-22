@@ -54,6 +54,13 @@ LAZILY_LOADED_BY_MPV = {
 }
 
 
+def package_dependencies(external_sonames):
+    unknown = set(external_sonames) - DEPENDENCIES.keys()
+    if unknown:
+        raise SystemExit(f"Unmapped external libraries: {sorted(unknown)}; review official package ownership before packaging")
+    return ", ".join(sorted({DEPENDENCIES[name] for name in external_sonames} | LAZILY_LOADED_BY_MPV))
+
+
 def package_version(image):
     for config in sorted((image / "lib/app").glob("*.cfg")):
         found = re.search(r"-Dviptv\.version\.code=(\d+)", config.read_text())
@@ -89,16 +96,13 @@ def main():
         if not shutil.which(tool, path=environment["PATH"]):
             parser.error(f"Missing build tool {tool}; use verified isolated tools, not a system installation")
     result = audit(args.image)
-    unknown = set(result["external_sonames"]) - DEPENDENCIES.keys()
-    if unknown:
-        parser.error(f"Unmapped external libraries: {sorted(unknown)}; review official package ownership before packaging")
+    dependencies = package_dependencies(result["external_sonames"])
     for family, requirement in result["minimum_symbol_versions"].items():
         version = tuple(map(int, requirement["version"].split("_", 1)[1].split(".")))
         if family not in FLOORS or version > FLOORS[family]:
             parser.error(f"ABI floor {requirement['version']} exceeds reviewed dependency baseline; rebuild with portable JDK or review minimum distribution")
     subprocess.run(["python3", str(root / "tools/verify_desktop.py"), "--image", str(args.image)], check=True)
     # jpackage adds xdg-utils itself when --linux-shortcut is enabled.
-    dependencies = ", ".join(sorted({DEPENDENCIES[name] for name in result["external_sonames"]} | LAZILY_LOADED_BY_MPV))
     args.output.mkdir(parents=True)
     # JDK21's stock postinst calls xdg-desktop-menu, whose generic system mode
     # requires this standard directory even when installing only a .desktop file.

@@ -1,6 +1,8 @@
 package org.viptv.app.player.mpv
 
 import com.sun.jna.Memory
+import com.sun.jna.NativeLibrary
+import com.sun.jna.Platform
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.PointerByReference
 import kotlinx.coroutines.delay
@@ -9,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.player.PlaybackInput
+import java.awt.Desktop
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -82,6 +85,13 @@ internal fun verifyPackagedMpv() = runBlocking {
             }
         } finally { session.closeAfterRenderer() }
         withTimeout(5_000) { session.closed.await() }
+    }
+    if (Platform.isLinux()) check(runCatching { NativeLibrary.getProcess().getGlobalVariableAddress("mpv_create") }.isFailure) {
+        "libmpv symbols are visible to host libraries"
+    }
+    if (System.getenv("VIPTV_MPV_SMOKE_DESKTOP") == "1") {
+        check(Desktop.isDesktopSupported()) { "AWT desktop integration is unavailable after loading mpv" }
+        check(Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) { "the browser is unavailable after loading mpv" }
     }
     System.getenv("VIPTV_MPV_SMOKE_MEDIA")?.takeIf { it.isNotBlank() }?.let { playFixture(it) }
     Files.writeString(Path.of(requireNotNull(System.getenv("VIPTV_MPV_SMOKE_TEST"))), "verified-mpv-runtime")

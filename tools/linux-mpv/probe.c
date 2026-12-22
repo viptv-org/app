@@ -6,7 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 #define SYMBOLS(X) \
     X(mpv_create) X(mpv_initialize) X(mpv_set_option_string) X(mpv_set_property_string) \
@@ -18,12 +20,14 @@ SYMBOLS(DECLARE)
 
 static const char *const USAGE =
     "usage: smoke-probe play|bench|audio|subtitle|list <runtime-dir> <media> [option=value ...]\n"
+    "       smoke-probe coexist <runtime-dir> <host-library>...\n"
     "       smoke-probe avx2\n"
     "  play      render decoded frames through the software render context\n"
     "  bench     decode everything untimed and report frames per second\n"
     "  audio     require an advancing audio clock on the output $EXPECT_AO\n"
     "  subtitle  require subtitle text equal to $EXPECT_SUBTITLE\n"
     "  list      print outputs, decoders, demuxers, protocols and hwdecs\n"
+    "  coexist   load each host library alone, after libmpv and before libmpv\n"
     "  avx2      execute one AVX2 instruction, which a baseline CPU rejects\n";
 
 static const char *const TONE_MAP =
@@ -177,15 +181,44 @@ static int play(mpv_handle *mpv, mpv_render_context *render) {
     return 0;
 }
 
+static int loads(const char *first, const char *second) {
+    fflush(NULL);
+    pid_t child = fork();
+    if (child < 0) fail("fork", child);
+    if (child == 0) {
+        const char *libraries[] = {first, second};
+        for (int i = 0; i < 2; i++) {
+            if (!libraries[i] || dlopen(libraries[i], RTLD_NOW | RTLD_LOCAL)) continue;
+            fprintf(stderr, "%s%s%s: %s\n", libraries[i], i ? " after " : "", i ? first : "", dlerror());
+            _exit(1);
+        }
+        _exit(0);
+    }
+    int status = 0;
+    return waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+static int coexist(const char *library, int count, char **hosts) {
+    int failures = 0;
+    for (int i = 0; i < count; i++) {
+        int ok = loads(hosts[i], NULL) && loads(library, hosts[i]) && loads(hosts[i], library);
+        printf("mpv coexist: %s %s\n", hosts[i], ok ? "ok" : "FAILED");
+        failures += !ok;
+    }
+    return failures != 0;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "avx2")) return avx2();
     if (argc < 4) { fputs(USAGE, stderr); return 2; }
     const char *mode = argv[1];
     int is_play = !strcmp(mode, "play"), is_bench = !strcmp(mode, "bench");
     int is_audio = !strcmp(mode, "audio"), is_subtitle = !strcmp(mode, "subtitle"), is_list = !strcmp(mode, "list");
-    if (!(is_play || is_bench || is_audio || is_subtitle || is_list)) { fputs(USAGE, stderr); return 2; }
+    int is_coexist = !strcmp(mode, "coexist");
+    if (!(is_coexist || is_play || is_bench || is_audio || is_subtitle || is_list)) { fputs(USAGE, stderr); return 2; }
     char library[4096];
     snprintf(library, sizeof library, "%s/libmpv.so.2", argv[2]);
+    if (is_coexist) return coexist(library, argc - 3, argv + 3);
     void *handle = dlopen(library, RTLD_NOW | RTLD_LOCAL);
     if (!handle) { fprintf(stderr, "dlopen %s: %s\n", library, dlerror()); return 1; }
 #define RESOLVE(name) \

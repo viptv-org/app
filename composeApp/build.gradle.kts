@@ -316,3 +316,13 @@ val iosSimulatorXcframework by tasks.registering(Exec::class) {
         "-output", output.absolutePath,
     )
 }
+
+tasks.matching { it.name == "packageDeb" }.configureEach {
+    val script = rootProject.file("tools/set_deb_dependencies.py")
+    val packages = layout.buildDirectory.dir("compose/binaries/main/deb")
+    inputs.file(script)
+    doLast {
+        val process = ProcessBuilder("python3", script.path, packages.get().asFile.path).inheritIO().start()
+        check(process.waitFor() == 0) { "Rewriting the .deb dependencies failed" }
+    }
+}

@@ -84,7 +84,9 @@ class LinuxDesktopCheckTest(unittest.TestCase):
             self.assertTrue(any("checksum mismatch" in issue for issue in issues), issues)
 
     def test_only_runtime_dispatched_libraries_may_contain_v3_instructions(self):
-        for name, allowed in (("libavcodec.so.62", True), ("libavformat.so.62", False), ("libplacebo.so.351", False)):
+        for name, allowed in (
+            ("libviptv-avcodec.so.62", True), ("libviptv-avformat.so.62", False), ("libviptv-placebo.so.351", False),
+        ):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
                 runtime = Path(directory) / "runtime"
                 runtime.mkdir()
@@ -104,11 +106,23 @@ class LinuxDesktopCheckTest(unittest.TestCase):
             issues = check.check_mpv_runtime(runtime, manifest_for(runtime))
             self.assertTrue(any("libpulse.so.0, which is neither bundled" in issue for issue in issues), issues)
 
+    def test_bundled_library_with_a_name_the_host_uses_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Path(directory) / "runtime"
+            runtime.mkdir()
+            self.baseline_library(runtime)
+            self.baseline_library(runtime, "libz.so.1")
+            subprocess.run(["gcc", "-shared", "-Wl,-soname,libglib-2.0.so.0",
+                            "-o", str(runtime / "libviptv-glib-2.0.so.0")], check=True)
+            issues = check.check_mpv_runtime(runtime, manifest_for(runtime))
+            self.assertTrue(any("libz.so.1: keeps a name" in issue for issue in issues), issues)
+            self.assertTrue(any("declares the soname libglib-2.0.so.0" in issue for issue in issues), issues)
+
     def test_forbidden_host_library_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             runtime = Path(directory)
             self.baseline_library(runtime)
-            self.baseline_library(runtime, "libc.so.6")
+            self.baseline_library(runtime, "libviptv-c.so.6")
             manifest = manifest_for(runtime)
             (runtime / "manifest.json").write_text(json.dumps(manifest))
             issues = check.check_mpv_runtime(runtime, manifest)
