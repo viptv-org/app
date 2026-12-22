@@ -440,7 +440,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/desktop-flakes.py file-issues --results results
   baseline-profile:
-    name: baseline profile freshness
+    name: baseline profile coverage
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -451,7 +451,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Check baseline profile freshness and coverage
+      - name: Check baseline profile coverage
         run: python3 tools/check_baseline_profile.py
       - name: Check baseline profile tooling
         run: python3 -m unittest discover -s tools/tests -p 'test_baseline_profile.py'

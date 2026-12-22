@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Fail when the shipped Android baseline profile is stale or misses key journeys."""
+"""Fail when the shipped Android baseline profile is broken or misses key journeys; warn when it is stale."""
 import argparse
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -47,7 +48,7 @@ def commits_since(root, source, paths=("composeApp/src",)):
     return int(result.stdout.strip())
 
 
-def check(root, max_commits=DEFAULT_MAX_COMMITS, skip_age=False):
+def check(root, max_commits=DEFAULT_MAX_COMMITS):
     root = Path(root)
     baseline_path = root / PROFILE_DIR / "baseline-prof.txt"
     startup_path = root / PROFILE_DIR / "startup-prof.txt"
@@ -57,7 +58,7 @@ def check(root, max_commits=DEFAULT_MAX_COMMITS, skip_age=False):
         if not path.is_file():
             errors.append(f"missing {path.relative_to(root)}")
     if errors:
-        return errors, {}
+        return errors, [], {}
     baseline = profile_lines(baseline_path)
     startup = profile_lines(startup_path)
     if not baseline:
@@ -76,15 +77,16 @@ def check(root, max_commits=DEFAULT_MAX_COMMITS, skip_age=False):
     commit = source[0].strip() if source else ""
     if not SOURCE_SHA.match(commit):
         errors.append(f"{SOURCE_FILE} does not contain a commit SHA")
-        return errors, {"baseline_rules": len(baseline), "startup_rules": len(startup)}
+        return errors, [], {"baseline_rules": len(baseline), "startup_rules": len(startup)}
     ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=root)
     if ancestor.returncode != 0:
         errors.append(f"profile source commit {commit} is not an ancestor of HEAD")
-        return errors, {"baseline_rules": len(baseline), "startup_rules": len(startup), "source_commit": commit}
+        return errors, [], {"baseline_rules": len(baseline), "startup_rules": len(startup), "source_commit": commit}
     count = commits_since(root, commit)
-    if not skip_age and count > max_commits:
-        errors.append(f"profile is stale: {count} commits touched composeApp/src since {commit} (limit {max_commits})")
-    return errors, {
+    warnings = []
+    if count > max_commits:
+        warnings.append(f"baseline profile is stale: {count} commits touched composeApp/src since {commit} (limit {max_commits})")
+    return errors, warnings, {
         "baseline_rules": len(baseline),
         "startup_rules": len(startup),
         "source_commit": commit,
@@ -92,11 +94,17 @@ def check(root, max_commits=DEFAULT_MAX_COMMITS, skip_age=False):
     }
 
 
+def warn(message):
+    print(f"::warning::{message}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+            stream.write(f"**Warning:** {message}\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--max-commits", type=int, default=DEFAULT_MAX_COMMITS)
-    parser.add_argument("--skip-age", action="store_true")
     parser.add_argument("--coverage-only", type=Path, metavar="PROFILE")
     args = parser.parse_args()
     if args.coverage_only:
@@ -105,7 +113,9 @@ def main():
             raise SystemExit(f"FAIL: {args.coverage_only} has no rules for: {', '.join(missing)}")
         print(f"PASS: {args.coverage_only} covers required journeys")
         return
-    errors, stats = check(args.root, args.max_commits, args.skip_age)
+    errors, warnings, stats = check(args.root, args.max_commits)
+    for warning in warnings:
+        warn(warning)
     if errors:
         for error in errors:
             print(f"FAIL: {error}", file=sys.stderr)

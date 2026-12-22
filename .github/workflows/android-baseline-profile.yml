@@ -8,7 +8,6 @@ on:
       - 'baselineprofile/**'
       - 'androidApp/build.gradle.kts'
       - 'androidApp/src/release/generated/**'
-      - 'composeApp/src/commonMain/kotlin/org/viptv/app/preview/**'
       - 'tools/baseline_profile_ci.sh'
       - 'tools/baseline_profile_report.py'
       - 'tools/check_baseline_profile.py'
@@ -287,7 +286,7 @@ jobs:
           python3 tools/merge_baseline_profiles.py --input tv --input phone \
             --output androidApp/src/release/generated/baselineProfiles \
             --source "$SOURCE_SHA" --source-file androidApp/src/release/generated/baselineProfileSource.txt
-          python3 tools/check_baseline_profile.py --skip-age
+          python3 tools/check_baseline_profile.py
           git diff --stat -- androidApp/src/release/generated
       - uses: actions/upload-artifact@v7
         with:
@@ -297,3 +296,22 @@ jobs:
             androidApp/src/release/generated/baselineProfiles/startup-prof.txt
             androidApp/src/release/generated/baselineProfileSource.txt
           if-no-files-found: error
+  profile-issue:
+    name: file baseline profile issue
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [tv, phone, merge]
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: File or update the issue when the profile is stale or the run failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/baseline-profile-issue.py
