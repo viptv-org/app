@@ -7,7 +7,7 @@ import org.viptv.engine.wire.Card
 enum class DownloadState { Queued, Resolving, Downloading, Paused, WaitingForNetwork, WaitingForSpace, Completed, Failed }
 
 @Serializable
-data class DownloadTrack(val kind: String, val language: String?, val label: String?, val embedded: Boolean)
+data class DownloadTrack(val kind: String, val language: String?, val label: String?, val embedded: Boolean, val forced: Boolean = false)
 
 data class DownloadItem(
     val id: String,
@@ -29,6 +29,10 @@ data class DownloadItem(
     val sourceDetail: String? = null,
     val format: String? = null,
     val tracks: List<DownloadTrack> = emptyList(),
+    val tracksKnown: Boolean = false,
+    val subtitlesListed: Boolean = false,
+    val namedSubtitles: List<String> = emptyList(),
+    val replacing: Boolean = false,
 )
 
 data class DownloadStorage(val usedBytes: Long, val freeBytes: Long)
