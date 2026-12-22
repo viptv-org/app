@@ -1,0 +1,21 @@
+--- a/audio/out/ao.c
++++ b/audio/out/ao.c
+@@ -178,2 +178,7 @@
+     };
++    if (!viptv_host_load(name)) {
++        mp_msg(log, MSGL_V, "Audio output %s: host library unavailable\n", name);
++        talloc_free(log);
++        return NULL;
++    }
+     struct ao_opts *opts = mp_get_config_group(NULL, global, &ao_conf);
+--- a/audio/out/ao_sndio.c
++++ b/audio/out/ao_sndio.c
+@@ -22,6 +22,8 @@
+ #include <errno.h>
+ #include <sndio.h>
+ 
++int sio_flush(struct sio_hdl *);
++
+ #include "config.h"
+ 
+ #include "options/m_option.h"

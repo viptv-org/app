@@ -427,7 +427,7 @@ from the app image with the jpackage resources in `packaging/`:
   uninstall. The `viptv-experiment` package name stays for upgrade detection.
   The package keeps `bin/VIPTV-Experiment` as a launcher for the old `.deb`
   updater and `lib/VIPTV-Experiment.png` for old menu entries; the new build
-  rewrites an existing user-owned `viptv-experiment.desktop` on first launch.
+  rewrites an existing user-owned `viptv-experiment.desktop` once the new build confirms its start.
 
 `tools/verify_desktop_installers.py` checks the packaged `.desktop`/MSI tables,
 installs and uninstalls the package, and confirms the running window's

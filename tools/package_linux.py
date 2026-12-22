@@ -19,6 +19,7 @@ import tempfile
 import time
 
 from audit_linux_runtime import audit
+from linux_desktop_check import IMAGE_FLOORS as FLOORS
 
 
 DEPENDENCIES = {
@@ -38,10 +39,25 @@ DEPENDENCIES = {
     "libXtst.so.6": "libxtst6",
     "libasound.so.2": "libasound2t64 | libasound2",
     "libdbus-1.so.3": "libdbus-1-3",
+    "libdrm.so.2": "libdrm2",
     "libfontconfig.so.1": "libfontconfig1",
+    "libgnutls.so.30": "libgnutls30",
+    "libva.so.2": "libva2",
+    "libva-drm.so.2": "libva-drm2",
+    "libva-x11.so.2": "libva-x11-2",
+    "libvdpau.so.1": "libvdpau1",
     "libz.so.1": "zlib1g",
 }
-FLOORS = {"GLIBC": (2, 34), "GLIBCXX": (3, 4, 22), "CXXABI": (1, 3, 9), "GCC": (4, 2, 0)}
+LAZILY_LOADED_BY_MPV = {
+    "libasound2t64 | libasound2", "libdrm2", "libpulse0", "libva2", "libva-drm2", "libva-x11-2", "libvdpau1",
+}
+
+
+def package_dependencies(external_sonames):
+    unknown = set(external_sonames) - DEPENDENCIES.keys()
+    if unknown:
+        raise SystemExit(f"Unmapped external libraries: {sorted(unknown)}; review official package ownership before packaging")
+    return ", ".join(sorted({DEPENDENCIES[name] for name in external_sonames} | LAZILY_LOADED_BY_MPV))
 
 
 def package_version(image):
@@ -79,24 +95,29 @@ def main():
         if not shutil.which(tool, path=environment["PATH"]):
             parser.error(f"Missing build tool {tool}; use verified isolated tools, not a system installation")
     result = audit(args.image)
-    unknown = set(result["external_sonames"]) - DEPENDENCIES.keys()
-    if unknown:
-        parser.error(f"Unmapped external libraries: {sorted(unknown)}; review official package ownership before packaging")
     for family, requirement in result["minimum_symbol_versions"].items():
         version = tuple(map(int, requirement["version"].split("_", 1)[1].split(".")))
         if family not in FLOORS or version > FLOORS[family]:
             parser.error(f"ABI floor {requirement['version']} exceeds reviewed dependency baseline; rebuild with portable JDK or review minimum distribution")
     subprocess.run(["python3", str(root / "tools/verify_desktop.py"), "--image", str(args.image)], check=True)
-    dependencies = ", ".join(sorted({DEPENDENCIES[name] for name in result["external_sonames"]}))
+    dependencies = package_dependencies(result["external_sonames"])
     args.output.mkdir(parents=True)
     resource_directory = args.output.resolve() / "jpackage-resources"
     resource_directory.mkdir()
     packaging_linux = root / "packaging/linux"
     for name in ("VIPTV.desktop", "postinst", "prerm"):
         shutil.copyfile(packaging_linux / name, resource_directory / name)
-    directory_guard = ("        if [ ! -d /usr/share/desktop-directories ]; then\n"
-                       "            install -d -m0755 /usr/share/desktop-directories\n"
-                       "        fi\n")
+    directory_guards = (
+        "        if [ ! -d /usr/share/applications ]; then\n"
+        "            install -d -m0755 /usr/share/applications\n"
+        "        fi\n",
+        "        if [ ! -d /usr/share/icons/hicolor ]; then\n"
+        "            install -d -m0755 /usr/share/icons/hicolor\n"
+        "        fi\n",
+        "        if [ ! -d /usr/share/desktop-directories ]; then\n"
+        "            install -d -m0755 /usr/share/desktop-directories\n"
+        "        fi\n",
+    )
     command = [str(args.java_home / "bin/jpackage"), "--type", "deb", "--app-image", str(args.image),
                "--dest", str(args.output.resolve()), "--name", "VIPTV", "--app-version", package_version(args.image),
                "--linux-package-name", "viptv-experiment", "--linux-app-release", "2", "--linux-shortcut",
@@ -119,7 +140,9 @@ def main():
         control_directory = Path(extracted) / "control"
         subprocess.run(["dpkg-deb", "-e", str(package), str(control_directory)], env=environment, check=True)
         packaged_postinst = (control_directory / "postinst").read_text()
-        if directory_guard not in packaged_postinst or packaged_postinst.index(directory_guard) > packaged_postinst.index("xdg-desktop-menu install"):
+        if any(guard not in packaged_postinst for guard in directory_guards):
+            raise RuntimeError("Debian installer directory prerequisite was not packaged")
+        if packaged_postinst.index(directory_guards[2]) > packaged_postinst.index("xdg-desktop-menu install"):
             raise RuntimeError("Debian installer directory prerequisite was not packaged before menu installation")
         (args.output / "postinst.txt").write_text(packaged_postinst)
         subprocess.run(["dpkg-deb", "-x", str(package), extracted], env=environment, check=True)
