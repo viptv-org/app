@@ -58,7 +58,7 @@ internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: 
             onDispose { restoreDrag(); disposeBacking() }
         }
         if (transitions != null) LaunchedEffect(window, transitions) {
-            val stop = observeMacFullscreen(window, transitions::started, transitions::ended)
+            val stop = MacFullscreenEvents.watch(window, transitions)
             try { transitions.follow(ComposeWindowFullscreen(window)) } finally { stop() }
         }
         // A supporting window sits behind the pointer until it is activated; the activating press is consumed before Compose sees it.

@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -22,8 +21,14 @@ internal interface NativeFullscreen {
     fun set(fullscreen: Boolean)
 }
 
+internal interface FullscreenListener {
+    fun started(fullscreen: Boolean)
+    fun ended(fullscreen: Boolean)
+    fun toggled() {}
+}
+
 // macOS drops a fullscreen request while it animates, so Compose gets this state and never asks the window for fullscreen itself.
-internal class FullscreenTransitions(private val requests: WindowState) : WindowState {
+internal class FullscreenTransitions(private val requests: WindowState) : WindowState, FullscreenListener {
     private lateinit var native: NativeFullscreen
     private lateinit var scope: CoroutineScope
     private var deadline: Job? = null
@@ -57,15 +62,19 @@ internal class FullscreenTransitions(private val requests: WindowState) : Window
         snapshotFlow { requests.placement }.collect { requested() }
     }
 
-    fun started(fullscreen: Boolean) {
+    override fun toggled() {
+        requests.placement = if (requests.placement == WindowPlacement.Fullscreen) resting else WindowPlacement.Fullscreen
+    }
+
+    override fun started(fullscreen: Boolean) {
         if (moving != fullscreen) requests.placement = if (fullscreen) WindowPlacement.Fullscreen else resting
         moving = fullscreen
         covering = true
-        settleAfter(TRANSITION_LIMIT)
+        expect(fullscreen)
     }
 
-    fun ended(fullscreen: Boolean) {
-        val superseded = moving != null && (requests.placement == WindowPlacement.Fullscreen) != fullscreen
+    override fun ended(fullscreen: Boolean) {
+        val superseded = moving == fullscreen && (requests.placement == WindowPlacement.Fullscreen) != fullscreen
         if (superseded) move(!fullscreen) else settle(fullscreen)
     }
 
@@ -79,14 +88,16 @@ internal class FullscreenTransitions(private val requests: WindowState) : Window
         moving = fullscreen
         covering = true
         native.set(fullscreen)
-        settleAfter(START_LIMIT)
+        expect(fullscreen)
     }
 
-    private fun settleAfter(limit: Duration) {
+    // A refused or failed transition never reports its end; a running one shows in the window's style at once.
+    private fun expect(fullscreen: Boolean) {
         deadline?.cancel()
         deadline = scope.launch {
-            delay(limit)
-            settle(native.fullscreen)
+            delay(START_LIMIT)
+            if (native.fullscreen == fullscreen) delay(TRANSITION_LIMIT)
+            ended(native.fullscreen)
         }
     }
 
@@ -107,7 +118,7 @@ internal class FullscreenTransitions(private val requests: WindowState) : Window
     }
 
     private companion object {
-        val START_LIMIT = 2.seconds
-        val TRANSITION_LIMIT = 10.seconds
+        val START_LIMIT = 3.seconds
+        val TRANSITION_LIMIT = 15.seconds
     }
 }

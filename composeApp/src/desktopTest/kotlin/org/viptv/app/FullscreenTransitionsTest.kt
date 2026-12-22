@@ -1,6 +1,7 @@
 package org.viptv.app
 
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
@@ -31,9 +32,13 @@ class FullscreenTransitionsTest {
         var refuses = false
         var abandons = false
         var animating = false
+        var animation = 600L
         val accepted = mutableListOf<Boolean>()
 
-        override fun set(fullscreen: Boolean) { if (fullscreen != this.fullscreen) toggle() }
+        override fun set(fullscreen: Boolean) {
+            assertFalse(animating, "macOS drops a request, or breaks off the transition, while it animates")
+            if (fullscreen != this.fullscreen) toggle()
+        }
 
         fun toggle() {
             if (animating || refuses) return
@@ -43,14 +48,16 @@ class FullscreenTransitionsTest {
             scope.launch {
                 delay(50)
                 transitions.started(target)
-                delay(300)
+                fullscreen = target
+                delay(100)
                 compose.size = if (target) screen else floating
                 compose.placement = if (target) Fullscreen else Floating
-                delay(300)
+                delay(animation - 100)
                 animating = false
-                if (abandons) { compose.size = floating; return@launch }
-                fullscreen = target
-                transitions.ended(target)
+                if (abandons) {
+                    fullscreen = !target
+                    compose.size = if (target) floating else screen
+                } else transitions.ended(target)
             }
         }
     }
@@ -87,7 +94,7 @@ class FullscreenTransitionsTest {
     }
 
     @Test fun leavingWhileTheWindowEntersIsAppliedWhenItHasEntered() {
-        for (wait in listOf(0L, 40, 60, 340, 360, 640)) window {
+        for (wait in listOf(0L, 40, 60, 140, 160, 640)) window {
             request(Fullscreen)
             pass(wait)
             assertTrue(window.animating)
@@ -99,7 +106,7 @@ class FullscreenTransitionsTest {
     }
 
     @Test fun enteringWhileTheWindowLeavesIsAppliedWhenItHasLeft() {
-        for (wait in listOf(0L, 40, 60, 340, 360, 640)) window {
+        for (wait in listOf(0L, 40, 60, 140, 160, 640)) window {
             request(Fullscreen)
             assertRests(Fullscreen, "entered")
             request(Floating)
@@ -109,6 +116,27 @@ class FullscreenTransitionsTest {
             assertRests(Fullscreen, "entered ${wait}ms into the exit transition")
             assertEquals(listOf(true, false, true), window.accepted)
         }
+    }
+
+    @Test fun aSlowTransitionKeepsTheRequest() = window {
+        window.animation = 9_000
+        request(Fullscreen)
+        pass(5_000)
+        request(Floating)
+        pass(14_000)
+        assertRests(Floating, "left after a slow enter")
+        assertEquals(listOf(true, false), window.accepted)
+    }
+
+    @Test fun theGreenButtonJoinsTheSameQueue() = window {
+        fun click() { transitions.toggled(); deliver() }
+        click()
+        assertRests(Fullscreen, "clicked at rest")
+        click()
+        pass(200)
+        click()
+        assertRests(Fullscreen, "clicked again while leaving")
+        assertEquals(listOf(true, false, true), window.accepted)
     }
 
     @Test fun twoOppositeRequestsDuringATransitionLeaveOnlyTheLast() = window {
@@ -129,7 +157,7 @@ class FullscreenTransitionsTest {
     }
 
     @Test fun togglesDuringATransitionAlternateFromTheLastRequest() = window {
-        val bounds = state.size to androidx.compose.ui.unit.DpOffset(80.dp, 80.dp)
+        val bounds = state.size to DpOffset(80.dp, 80.dp)
         repeat(3) { model.toggleFullscreen(bounds); deliver(); pass(30) }
         assertRests(Fullscreen, "three presses")
         repeat(3) { model.toggleFullscreen(bounds); deliver(); pass(100) }

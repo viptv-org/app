@@ -17,15 +17,16 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.sun.jna.Pointer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skiko.SkikoRenderDelegate
 import org.junit.Assume.assumeTrue
 import org.viptv.app.guardrails.TestTimeout
+import org.viptv.app.player.MacObjectiveC
 import org.viptv.app.theme.Palette
 import java.awt.Component
 import java.awt.GraphicsEnvironment
@@ -80,7 +81,7 @@ class DesktopFullscreenWindowBoundsTest {
                 }
                 LaunchedEffect(Unit) {
                     val transitions = MacTransitions()
-                    val stop = if (mac) observeMacFullscreen(window, transitions::started, transitions::ended) else ({})
+                    val stop = if (mac) MacFullscreenEvents.watch(window, transitions) else ({})
                     try {
                         while (!window.isShowing || window.width == 0) delay(50)
                         val layer = requireNotNull(findDesktopSkiaLayer(window))
@@ -109,9 +110,9 @@ class DesktopFullscreenWindowBoundsTest {
                                 true
                             } == true
                             val taken = sample(step)
-                            if (!reached) failures += "$step never settled: $taken"
                             samples += taken
                             withContext(Dispatchers.IO) { capture(shots, step, taken.screen, mac) }
+                            check(reached) { "$step never settled: $taken" }
                             return taken
                         }
                         fun fills(screen: Rectangle) = window.bounds == screen
@@ -146,6 +147,15 @@ class DesktopFullscreenWindowBoundsTest {
                             delay(50)
                             state.placement = WindowPlacement.Floating
                             settle("5d-floating-requested-last") { transitions.ends(false) && window.bounds == floating }
+                            state.placement = WindowPlacement.Fullscreen
+                            transitions.awaitStart(true)
+                            clickGreenButton(window.windowHandle)
+                            settle("5e-floating-green-button-while-entering") { transitions.ends(false) && window.bounds == floating }
+                            allowFullscreen(window.windowHandle, false)
+                            state.placement = WindowPlacement.Fullscreen
+                            delay(100)
+                            settle("5f-floating-refused") { state.placement == WindowPlacement.Floating && window.bounds == floating }
+                            allowFullscreen(window.windowHandle, true)
                             window.toFront(); window.requestFocus()
                             withTimeoutOrNull(WAIT_TIMEOUT) { while (!window.isFocused) delay(50) }
                             val target = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
@@ -186,23 +196,31 @@ class DesktopFullscreenWindowBoundsTest {
         assertTrue(floating.all { it.window == floating.first().window }, "leaving fullscreen restores the floating bounds\n$report")
     }
 
-    private class MacTransitions {
+    private class MacTransitions : FullscreenListener {
         private val starts = mutableListOf<Boolean>()
         private var last: Boolean? = null
         var running = false
             private set
 
-        fun started(fullscreen: Boolean) { starts += fullscreen; running = true }
-        fun ended(fullscreen: Boolean) { last = fullscreen; running = false }
+        override fun started(fullscreen: Boolean) { starts += fullscreen; running = true }
+        override fun ended(fullscreen: Boolean) { last = fullscreen; running = false }
         fun ends(fullscreen: Boolean) = !desktopIsMac() || !running && last == fullscreen
         suspend fun awaitStart(fullscreen: Boolean) {
             val before = starts.size
-            withTimeout(WAIT_TIMEOUT) { while (starts.drop(before).none { it == fullscreen }) delay(5) }
+            awaitState { fullscreen in starts.drop(before) }
         }
     }
 
     private fun assertClose(expected: IntSize, actual: IntSize, message: String) {
         assertTrue(close(expected, actual), "$message\nexpected $expected, was $actual")
+    }
+
+    private fun clickGreenButton(window: Long) = MacObjectiveC.onMain {
+        MacObjectiveC.messageVoid(MacObjectiveC.message(Pointer(window), "standardWindowButton:", 2L), "performClick:", null as Pointer?)
+    }
+
+    private fun allowFullscreen(window: Long, allowed: Boolean) = MacObjectiveC.onMainSync {
+        MacObjectiveC.messageVoid(Pointer(window), "setCollectionBehavior:", if (allowed) 1L shl 7 else 1L shl 9)
     }
 
     private fun pressControlCommandF(target: Component) {

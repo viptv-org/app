@@ -37,6 +37,8 @@ internal object MacObjectiveC {
         fun objc_initWeak(location: Pointer, value: Pointer): Pointer?
         fun objc_loadWeak(location: Pointer): Pointer?
         fun objc_destroyWeak(location: Pointer)
+        fun class_getMethodImplementation(type: Pointer, selector: Pointer): Pointer
+        fun class_addMethod(type: Pointer, selector: Pointer, implementation: Pointer, encoding: String): Byte
     }
 
     fun interface MainWork : Callback {
@@ -190,6 +192,15 @@ internal object MacObjectiveC {
         runCatching { mediaPlayer.getGlobalVariableAddress(name).getPointer(0) }.getOrNull()
 
     fun release(value: Pointer?) { messageVoid(value, "release") }
+
+    fun implementation(type: Pointer, name: String): Function =
+        Function.getFunction(runtime.class_getMethodImplementation(type, selector(name)))
+
+    fun addMethod(type: Pointer, name: String, encoding: String, callback: Callback, thread: String): Boolean {
+        Native.setCallbackThreadInitializer(callback, CallbackThreadInitializer(true, false, thread))
+        retainedBlocks.add(callback)
+        return runtime.class_addMethod(type, selector(name), CallbackReference.getFunctionPointer(callback), encoding).toInt() != 0
+    }
 
     fun globalBlock(callback: Callback, thread: String): Pointer {
         Native.setCallbackThreadInitializer(callback, CallbackThreadInitializer(true, false, thread))
