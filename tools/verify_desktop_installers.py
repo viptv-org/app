@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -159,29 +160,6 @@ def verify_window_class(app_image, logs_dir=None):
                     xvfb.kill()
 
 
-MSI_QUERY_SCRIPT = r"""
-param([string]$Msi)
-$installer = New-Object -ComObject WindowsInstaller.Installer
-$db = $installer.OpenDatabase($Msi, 0)
-function Emit([string]$name, [string]$sql, [string[]]$fields) {
-    Write-Output ("@@TABLE`t" + $name + "`t" + ($fields -join "`t"))
-    $view = $db.OpenView($sql)
-    $view.Execute()
-    while ($true) {
-        $record = $view.Fetch()
-        if ($null -eq $record) { break }
-        $values = @()
-        for ($i = 1; $i -le $fields.Count; $i++) { $values += $record.GetString($i) }
-        Write-Output ($values -join "`t")
-    }
-    $view.Close()
-}
-Emit 'properties' 'SELECT Property, Value FROM Property' @('Property', 'Value')
-Emit 'shortcuts' 'SELECT Shortcut, Directory_, Name, Target FROM Shortcut' @('Shortcut', 'Directory_', 'Name', 'Target')
-Emit 'directories' 'SELECT Directory, Directory_Parent, DefaultDir FROM Directory' @('Directory', 'Directory_Parent', 'DefaultDir')
-try { Emit 'upgrades' 'SELECT UpgradeCode FROM Upgrade' @('UpgradeCode') } catch {}
-try { Emit 'shortcutProperties' 'SELECT Shortcut_, Property, Value FROM MsiShortcutProperty' @('Shortcut_', 'Property', 'Value') } catch {}
-"""
 
 
 def run_powershell(script, args=(), cwd=None):
@@ -192,26 +170,35 @@ def run_powershell(script, args=(), cwd=None):
     return result.stdout.strip()
 
 
-def parse_msi_tables(text):
-    tables = {}
-    fields = []
-    section = None
-    for line in text.splitlines():
-        if line.startswith("@@TABLE\t"):
-            parts = line.split("\t")
-            section = parts[1]
-            fields = parts[2:]
-            tables[section] = []
-        elif section is not None and line:
-            values = line.split("\t")
-            if len(values) < len(fields):
-                values += [""] * (len(fields) - len(values))
-            tables[section].append(dict(zip(fields, values)))
-    tables.setdefault("properties", [])
-    tables["properties"] = {row.get("Property"): row.get("Value") for row in tables["properties"]}
-    for key in ("shortcuts", "directories", "upgrades", "shortcutProperties"):
-        tables.setdefault(key, [])
-    return tables
+def msiinfo_path():
+    for name in ("msiinfo", "msiinfo.exe"):
+        found = shutil.which(name)
+        if found:
+            return Path(found)
+    prefix = os.environ.get("VIPTV_MPV_PREFIX")
+    if prefix:
+        candidate = Path(prefix) / "bin" / ("msiinfo.exe" if platform.system() == "Windows" else "msiinfo")
+        if candidate.is_file():
+            return candidate
+    raise SystemExit("msiinfo is required to verify the MSI tables")
+
+
+def read_msi_table(tool, package, table, fields):
+    result = subprocess.run([str(tool), "export", str(package), table], capture_output=True, text=True)
+    if result.returncode != 0:
+        return []
+    lines = result.stdout.splitlines()
+    if len(lines) < 3:
+        return []
+    header = lines[0].split("\t")
+    rows = []
+    for line in lines[3:]:
+        if not line:
+            continue
+        values = line.split("\t")
+        rows.append({field: values[header.index(field)] if field in header and header.index(field) < len(values) else ""
+                     for field in fields})
+    return rows
 
 
 def verify_msi(package, install, logs_dir):
@@ -220,15 +207,18 @@ def verify_msi(package, install, logs_dir):
     require(package.is_file(), f"No MSI at {package}")
     logs_dir = Path(logs_dir).resolve() if logs_dir else Path(tempfile.mkdtemp(prefix="viptv-msi-verify-"))
     logs_dir.mkdir(parents=True, exist_ok=True)
-    query_script = logs_dir / "query-msi.ps1"
-    query_script.write_text(MSI_QUERY_SCRIPT)
-    output = run_powershell("& '" + str(query_script).replace("'", "''") + "' -Msi '" + str(package).replace("'", "''") + "'")
-    tables = parse_msi_tables(output)
-    (logs_dir / "msi-tables.txt").write_text(output + "\n")
+    tool = msiinfo_path()
+    tables = {
+        "properties": {row["Property"]: row["Value"] for row in read_msi_table(tool, package, "Property", ["Property", "Value"])},
+        "shortcuts": read_msi_table(tool, package, "Shortcut", ["Shortcut", "Directory_", "Name", "Target"]),
+        "directories": read_msi_table(tool, package, "Directory", ["Directory", "Directory_Parent", "DefaultDir"]),
+        "upgrades": read_msi_table(tool, package, "Upgrade", ["UpgradeCode"]),
+        "shortcutProperties": read_msi_table(tool, package, "MsiShortcutProperty", ["Shortcut_", "Property", "Value"]),
+    }
     (logs_dir / "msi-tables.json").write_text(json.dumps(tables, indent=2) + "\n")
     properties = tables["properties"]
     require(properties.get("ProductName") == "VIPTV", f"ProductName is {properties.get('ProductName')}: {tables}")
-    require(any(row.get("UpgradeCode", "").lower() == UPGRADE_UUID for row in tables["upgrades"]),
+    require(any(row.get("UpgradeCode", "").strip("{}").lower() == UPGRADE_UUID for row in tables["upgrades"]),
             f"The Upgrade table does not use {UPGRADE_UUID}: {tables['upgrades']}")
     shortcut_names = [row.get("Name") for row in tables["shortcuts"]]
     require(len(shortcut_names) == 2 and all(name == "VIPTV" for name in shortcut_names),
