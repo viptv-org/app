@@ -28,8 +28,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --end-replaced
+  plan:
+    name: decide whether main needs a simulator run
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the commit's simulator run and Kotlin/Native cache
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --workflow ios-simulator.yml
+          --main-run-needed --sha "$GITHUB_SHA" --out "$GITHUB_OUTPUT"
   ios-simulator:
     name: iOS simulator app and tests
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -44,12 +67,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
+      - name: Compute the Kotlin/Native cache hash
+        id: konan-key
+        run: echo "hash=$(python3 scripts/ci/macos-run.py --konan-cache-hash)" >> "$GITHUB_OUTPUT"
       - name: Restore Kotlin/Native and its compiled dependency caches
         id: konan
         uses: actions/cache/restore@v6
         with:
           path: ~/.konan
-          key: konan-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts') }}
+          key: konan-ios-${{ runner.os }}-${{ runner.arch }}-${{ steps.konan-key.outputs.hash }}
           restore-keys: konan-ios-${{ runner.os }}-${{ runner.arch }}-
       - name: Build iOS simulator app
         run: bash tools/build_ios_app.sh --qa

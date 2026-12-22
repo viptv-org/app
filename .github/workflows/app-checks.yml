@@ -120,6 +120,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ github.head_ref || github.ref_name }}
+      EVENT: ${{ github.event_name }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -128,9 +130,11 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: gh workflow run ios-simulator.yml --ref "$BRANCH"
       - name: Wait for the simulator run, re-queueing it when GitHub has no macOS runner
-        run: >-
-          python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --workflow ios-simulator.yml
-          --event "$GITHUB_EVENT_NAME" --branch "$BRANCH" --sha "${{ github.event.pull_request.head.sha || github.sha }}"
+        run: |
+          accept=()
+          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then accept+=(--accept-result); fi
+          python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --workflow ios-simulator.yml \
+            --event "$EVENT" --branch "$BRANCH" --sha "$HEAD_SHA" "${accept[@]}"
   compile-android-app:
     name: compile Android app debug
     runs-on: ubuntu-latest
