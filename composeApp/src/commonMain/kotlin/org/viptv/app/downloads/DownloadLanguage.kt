@@ -39,10 +39,12 @@ internal fun missingSubtitles(item: DownloadItem, preferences: ProfilePreference
     if (item.state != DownloadState.Completed || !item.tracksKnown) null
     else DownloadLanguages(preferences).missing(item.tracks, item.subtitlesListed, item.namedSubtitles)
 
+internal fun DownloadRecord.unfit(source: SourceCandidate): Boolean = unfit.any { sameRelease(it, listOf(source)) != null }
+
 internal fun DownloadRecord.picked(): Boolean =
     pinned || release?.binge_group != null && release.binge_group == source?.binge_group && release.provider_id == source.provider_id
 
-internal fun rejectedInSeries(records: List<DownloadRecord>, record: DownloadRecord): List<SourceCandidate> {
+internal fun unfitInSeries(records: List<DownloadRecord>, record: DownloadRecord): List<SourceCandidate> {
     val series = record.card.parent_identity ?: return emptyList()
-    return records.filter { it.id != record.id && it.profileId == record.profileId && it.card.parent_identity == series }.flatMap { it.rejected }
+    return records.filter { it.id != record.id && it.profileId == record.profileId && it.card.parent_identity == series }.flatMap { it.unfit }
 }

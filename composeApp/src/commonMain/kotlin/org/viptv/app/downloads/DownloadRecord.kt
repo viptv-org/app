@@ -43,6 +43,7 @@ internal data class DownloadRecord(
     val replaces: String? = null,
     val replacements: Int = 0,
     val replacementBytes: Long = 0,
+    val unfit: List<SourceCandidate> = emptyList(),
     val rejected: List<SourceCandidate> = emptyList(),
 ) {
     val fileName: String get() = downloadFileName(replaces ?: id, revision)
@@ -57,7 +58,7 @@ internal data class DownloadRecord(
         if (picked() || replacements >= MAX_REPLACEMENTS || replacementBytes >= MAX_REPLACEMENT_BYTES) null
         else (revision + replacements + 1).let { next ->
             DownloadRecord("$id#$next", profileId, card, seriesTitle, addedAtMillis = addedAtMillis, revision = next, unchecked = true,
-                replaces = id, replacementBytes = replacementBytes, rejected = rejected)
+                replaces = id, replacementBytes = replacementBytes, unfit = unfit, rejected = rejected)
         }
 
     fun replacedBy(file: DownloadRecord): DownloadRecord = copy(revision = file.revision, source = file.source, mimeType = file.mimeType,

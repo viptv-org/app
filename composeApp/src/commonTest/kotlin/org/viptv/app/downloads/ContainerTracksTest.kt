@@ -1,6 +1,15 @@
 package org.viptv.app.downloads
 
 import kotlinx.coroutines.test.runTest
+import org.viptv.app.downloads.MatroskaFile.EBML
+import org.viptv.app.downloads.MatroskaFile.cluster
+import org.viptv.app.downloads.MatroskaFile.element
+import org.viptv.app.downloads.MatroskaFile.entry
+import org.viptv.app.downloads.MatroskaFile.hex
+import org.viptv.app.downloads.MatroskaFile.number
+import org.viptv.app.downloads.MatroskaFile.segment
+import org.viptv.app.downloads.MatroskaFile.tracks
+import org.viptv.app.downloads.MatroskaFile.videoEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -65,25 +74,9 @@ class ContainerTracksTest {
         file.copyOfRange(from, minOf(from + count, file.size))
     }
 
-    private fun hex(value: String) = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-    private fun number(value: Int, length: Int) = ByteArray(length) { (value ushr (8 * (length - 1 - it))).toByte() }
-
-    private fun element(id: String, content: ByteArray) = hex(id) + byteArrayOf(0x08) + number(content.size, 4) + content
-    private fun segment(content: ByteArray) = hex("18538067") + hex("01FFFFFFFFFFFFFF") + content
-    private fun cluster() = element("1F43B675", ByteArray(50))
-    private fun tracks(entries: ByteArray) = element("1654AE6B", entries)
-    private fun videoEntry() = element("AE", element("83", byteArrayOf(1)))
-    private fun entry(type: Int, language: String? = null, name: String? = null, extra: ByteArray = ByteArray(0)) = element("AE",
-        element("83", byteArrayOf(type.toByte())) + (language?.let { element("22B59C", it.encodeToByteArray()) } ?: ByteArray(0)) +
-            (name?.let { element("536E", it.encodeToByteArray()) } ?: ByteArray(0)) + extra)
-
     private fun box(type: String, content: ByteArray) = number(content.size + 8, 4) + type.encodeToByteArray() + content
     private fun tkhd(id: Int) = box("tkhd", ByteArray(12) + number(id, 4) + ByteArray(68))
     private fun media(handler: String, language: String?) = box("mdia", box("mdhd", ByteArray(20) + packed(language) + ByteArray(2)) +
         box("hdlr", ByteArray(8) + handler.encodeToByteArray() + ByteArray(13)) + box("minf", ByteArray(80_000)))
     private fun packed(language: String?) = number(language?.fold(0) { value, letter -> (value shl 5) or (letter.code - 0x60) } ?: 0, 2)
-
-    private companion object {
-        val EBML = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte(), 0x84.toByte(), 0x42, 0x86.toByte(), 0x81.toByte(), 1)
-    }
 }

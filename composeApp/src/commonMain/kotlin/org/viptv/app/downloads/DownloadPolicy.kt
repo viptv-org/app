@@ -88,7 +88,7 @@ internal fun downloadChoices(ranked: RankedSources, record: DownloadRecord, maxQ
     val candidates = downloadCandidates(ranked, maxQualityHeight, languages)
         .filter { source -> record.rejected.none { sameRelease(it, listOf(source)) != null } }
         .let { if (record.replaces == null) it else replacementCandidates(it, record, languages) }
-    if (candidates.isNotEmpty()) return downloadOrder(candidates, record.source, record.release, avoided)
+    if (candidates.isNotEmpty()) return downloadOrder(candidates, record.source, record.release, avoided).sortedBy(record::unfit)
     val notReady = record.rejected.isNotEmpty() || ranked.rows.any { it.delivery != "torrent" && it.debrid_cached == false }
     throw DownloadUnavailable(if (notReady) DOWNLOAD_NOT_READY else "No source for this title can be downloaded at this quality.")
 }
@@ -119,7 +119,7 @@ internal fun downloadBlockReason(source: SourceCandidate): String? = when {
 private val STREAMED_FORMATS = setOf("hls", "m3u8", "dash", "mpd")
 
 internal fun replacementCandidates(candidates: List<SourceCandidate>, record: DownloadRecord, languages: DownloadLanguages): List<SourceCandidate> =
-    candidates.filter { languages.names(it) && (it.presentation?.size_bytes ?: 0) <= MAX_REPLACEMENT_BYTES - record.replacementBytes }
+    candidates.filter { languages.names(it) && !record.unfit(it) && (it.presentation?.size_bytes ?: 0) <= MAX_REPLACEMENT_BYTES - record.replacementBytes }
 
 private fun sameGroup(a: SourceCandidate, b: SourceCandidate): Boolean =
     a.binge_group != null && a.binge_group == b.binge_group && a.provider_id == b.provider_id

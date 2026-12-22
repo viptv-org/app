@@ -4,7 +4,6 @@ internal fun interface ByteRanges {
     suspend fun read(offset: Long, count: Int): ByteArray
 }
 
-// Null when the container is not Matroska or MP4, or its track list can't be read in full.
 internal suspend fun containerTracks(ranges: ByteRanges): List<DownloadTrack>? {
     val window = ByteWindow(ranges)
     return try {

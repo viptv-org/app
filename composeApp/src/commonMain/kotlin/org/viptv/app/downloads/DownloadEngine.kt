@@ -43,7 +43,7 @@ internal interface DownloadSink {
 }
 
 internal class DownloadResolution(val source: SourceCandidate, val url: String, val headers: Map<String, String>,
-    val mimeType: String?, val sizeBytes: Long?)
+    val mimeType: String?, val sizeBytes: Long?, val unfit: List<SourceCandidate> = emptyList())
 
 internal fun interface DownloadResolver {
     fun accepts(profileId: String): Boolean = true
@@ -398,6 +398,8 @@ internal class DownloadEngine(
         }
     }
 
+    suspend fun remoteTracks(source: DownloadResolution): List<DownloadTrack>? = remoteTracks(client, source.url, source.headers)
+
     private suspend fun resolve(record: DownloadRecord): DownloadRecord {
         val resolver = resolverValue?.takeIf { it.accepts(record.profileId) } ?: throw ExpiredUrl()
         change(record.id) { it.copy(state = DownloadState.Resolving, failure = null, retryAtMillis = null) }
@@ -408,7 +410,8 @@ internal class DownloadEngine(
         val total = resolution.sizeBytes ?: resolution.source.presentation?.size_bytes ?: record.bytesTotal.takeIf { keepBytes }
         return change(record.id) {
             it.copy(state = DownloadState.Downloading, source = resolution.source, url = resolution.url, headers = resolution.headers,
-                mimeType = resolution.mimeType, bytesTotal = total, bytesDone = if (keepBytes) it.bytesDone else 0)
+                mimeType = resolution.mimeType, bytesTotal = total, bytesDone = if (keepBytes) it.bytesDone else 0,
+                unfit = (it.unfit + resolution.unfit).distinct())
         } ?: throw CancellationException("removed")
     }
 
@@ -555,7 +558,7 @@ internal class DownloadEngine(
             if (!rejected) return@mutate current
             val kept = current.records.firstOrNull { it.id == owner } ?: return@mutate current
             val counted = if (kept.picked()) kept.copy(unchecked = false) else kept.copy(unchecked = false,
-                rejected = kept.rejected + listOfNotNull(file.source),
+                unfit = (kept.unfit + file.unfit + listOfNotNull(file.source)).distinct(),
                 replacementBytes = kept.replacementBytes + if (file.replaces != null) file.bytesDone else 0)
             val next = counted.replacement()
             val updated = if (next == null) counted else counted.copy(replacements = counted.replacements + 1)

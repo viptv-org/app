@@ -70,7 +70,7 @@ class DownloadReplacementTest {
         assertEquals('g'.code.toByte(), files.bytes(engine.localFile(id)!!.substringAfterLast('/')).first())
         awaitState(what = "the good release remembered") { passed.toList() == listOf("good") }
         assertEquals(listOf("chinese"), rejected.toList())
-        assertEquals(listOf("chinese"), engine.record(id)!!.rejected.map { it.id })
+        assertEquals(listOf("chinese"), engine.record(id)!!.unfit.map { it.id })
         assertEquals(done.bytesDone, engine.storage.value.usedBytes)
     }
 
@@ -102,7 +102,7 @@ class DownloadReplacementTest {
         assertEquals(listOf("chinese", "chinese"), requests.toList())
         assertEquals(listOf(0, 0), engine.records().map { it.replacements })
         assertEquals(listOf("en", "en"), engine.items.value.map { missingSubtitles(it, profile) })
-        assertTrue(engine.records().all { it.rejected.isEmpty() && !it.unchecked })
+        assertTrue(engine.records().all { it.unfit.isEmpty() && !it.unchecked })
         assertTrue(passed.isEmpty())
     }
 
@@ -243,7 +243,7 @@ class DownloadReplacementTest {
     private fun resolver(releases: List<SourceCandidate>, sizes: Map<String, Long> = emptyMap()) = object : DownloadResolver {
         override suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution {
             val row = record.source?.takeIf { record.pinned } ?: record.release?.takeIf { record.replaces == null }
-                ?: releases.firstOrNull { it !in record.rejected } ?: throw DownloadUnavailable("No source")
+                ?: releases.firstOrNull { it !in record.rejected + record.unfit } ?: throw DownloadUnavailable("No source")
             return DownloadResolution(row, "https://media.test/${row.id}", emptyMap(), "video/x-matroska", sizes[row.id])
         }
         override fun passed(record: DownloadRecord) { passed += record.source!!.id }

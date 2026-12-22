@@ -18,6 +18,7 @@ private const val DOWNLOAD_PLAYBACK_PREFIX = "download:"
 private const val DOWNLOAD_GONE = "This download is no longer on this device."
 private const val EPISODE_PAGE_LIMIT = 128
 private const val EPISODE_PAGE_COUNT = 40
+private const val REMOTE_CHECK_LIMIT = 3
 
 val ApplicationController.downloads: Downloads? get() = downloadEngine
 
@@ -482,13 +483,35 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
         val languages = DownloadLanguages(controller.mutable.value.preferences?.preferences ?: ProfilePreferences())
-        val avoided = rejectedInSeries(controller.downloadEngine?.records().orEmpty(), record)
+        val avoided = unfitInSeries(controller.downloadEngine?.records().orEmpty(), record)
+        val failing = mutableListOf<DownloadResolution>()
+        var listed: List<DownloadTrack>? = null
         for (candidate in downloadChoices(ranked, record, settings.maxQualityHeight, languages, avoided)) {
+            if (failing.isNotEmpty() && record.unfit(candidate)) break
             val delivery = try { remote.admitDownload(candidate) } catch (_: DownloadSourceUnsupported) { continue }
-            return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
-                ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
+            val found = DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
+                ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes, failing.map { it.source })
+            val settled = record.unfit(candidate) || record.copy(source = candidate).picked() || record.source?.let { sameRelease(it, listOf(candidate)) } != null
+            if (settled || failing.size >= REMOTE_CHECK_LIMIT) return found
+            val tracks = controller.downloadEngine?.remoteTracks(found) ?: return found
+            if (languages.missing(tracks, subtitlesListed = true, candidate.subtitle_languages) == null) return found
+            val addOn = listed ?: addOnSubtitles(record, candidate, settings).also { listed = it } ?: return found
+            if (languages.missing(tracks + addOn, subtitlesListed = true, candidate.subtitle_languages) == null) return found
+            controller.forgetStartedSource(profile, record.card, candidate)
+            failing += found
         }
-        throw DownloadUnavailable("No source for this title can be downloaded to this device.")
+        val best = failing.firstOrNull()?.takeIf { record.replaces == null }
+            ?: throw DownloadUnavailable("No source for this title can be downloaded to this device.")
+        return DownloadResolution(best.source, best.url, best.headers, best.mimeType, best.sizeBytes, failing.drop(1).map { it.source })
+    }
+
+    private suspend fun addOnSubtitles(record: DownloadRecord, source: SourceCandidate, settings: DownloadSettings): List<DownloadTrack>? {
+        if (!settings.downloadSubtitles) return emptyList()
+        val found = try { controller.connection?.subtitles(record.card)?.takeIf { it.complete } ?: return null }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { return null }
+        return downloadSubtitleChoice(found.candidates, controller.mutable.value.preferences?.preferences ?: ProfilePreferences(), source)
+            .map { DownloadTrack("subtitle", it.language, it.label, embedded = false) }
     }
 
     override fun passed(record: DownloadRecord) = controller.rememberStartedSource(record.profileId, record.card, record.source)
