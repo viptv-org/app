@@ -81,7 +81,7 @@ jobs:
               print(f"== {kind}: homebrew {len(before)} pinned {len(after)}")
               print("removed:", ", ".join(sorted(before - after)) or "none")
               print("added:", ", ".join(sorted(after - before)) or "none")
-          cases = [('h264', 'tools/playback-fixtures/h264.mkv'), ('hevc', 'tools/playback-fixtures/hevc-eac3-pgs.mkv')]
+          cases = [('h264', 'tools/linux-mpv/fixtures/h264-aac.mp4'), ('hevc', 'tools/playback-fixtures/hevc-eac3-pgs.mkv')]
           players = [('homebrew', str(brew / 'bin/mpv')), ('pinned', 'build/mpv-macos/prefix/bin/mpv')]
           for label, media in cases:
               for name, mpv in players:
