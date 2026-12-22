@@ -91,9 +91,7 @@ jobs:
       - name: Compute the portable Linux mpv runtime cache key
         if: runner.os == 'Linux'
         id: mpv-key
-        run: |
-          digest=$(cat tools/linux-mpv/Dockerfile tools/linux-mpv/build.sh tools/linux-mpv/pins.env tools/linux-mpv/probe.c native/mpv/NOTICE.txt native/mpv/LICENSE.GPL native/mpv/LICENSE.LGPL | sha256sum | cut -d' ' -f1)
-          echo "key=linux-mpv-runtime-v1-$digest" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(python3 tools/build_linux_mpv_runtime.py --print-cache-key)" >> "$GITHUB_OUTPUT"
       - name: Restore the portable Linux mpv runtime
         if: runner.os == 'Linux'
         id: mpv-runtime

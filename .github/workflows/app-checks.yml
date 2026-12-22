@@ -194,9 +194,7 @@ jobs:
         run: python3 -m unittest discover -s tools/tests -p 'test_linux_desktop_check.py'
       - name: Compute the portable Linux mpv runtime cache key
         id: key
-        run: |
-          digest=$(cat tools/linux-mpv/Dockerfile tools/linux-mpv/build.sh tools/linux-mpv/pins.env tools/linux-mpv/probe.c native/mpv/NOTICE.txt native/mpv/LICENSE.GPL native/mpv/LICENSE.LGPL | sha256sum | cut -d' ' -f1)
-          echo "key=linux-mpv-runtime-v1-$digest" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(python3 tools/build_linux_mpv_runtime.py --print-cache-key)" >> "$GITHUB_OUTPUT"
       - name: Restore the portable Linux mpv runtime
         id: runtime
         uses: actions/cache/restore@v6
@@ -218,8 +216,8 @@ jobs:
           key: ${{ steps.key.outputs.key }}
       - name: Verify the portable Linux mpv runtime
         run: python3 tools/verify_linux_mpv_runtime.py --runtime "$RUNNER_TEMP/linux-mpv/runtime"
-      - name: Play the media fixture in older distributions
-        run: python3 tools/verify_linux_mpv_containers.py --runtime "$RUNNER_TEMP/linux-mpv/runtime" --probe "$RUNNER_TEMP/linux-mpv/smoke-probe" --fixture tools/linux-mpv/fixture.mp4
+      - name: Play the fixtures in older distributions and on a baseline CPU
+        run: python3 tools/verify_linux_mpv_containers.py --runtime "$RUNNER_TEMP/linux-mpv/runtime" --probe "$RUNNER_TEMP/linux-mpv/smoke-probe"
       - name: Upload the portable Linux mpv runtime
         uses: actions/upload-artifact@v7
         with:

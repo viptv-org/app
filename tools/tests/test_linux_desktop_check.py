@@ -83,6 +83,27 @@ class LinuxDesktopCheckTest(unittest.TestCase):
             issues = check.check_mpv_runtime(runtime, manifest)
             self.assertTrue(any("checksum mismatch" in issue for issue in issues), issues)
 
+    def test_only_runtime_dispatched_libraries_may_contain_v3_instructions(self):
+        for name, allowed in (("libavcodec.so.62", True), ("libavformat.so.62", False), ("libplacebo.so.351", False)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                runtime = Path(directory) / "runtime"
+                runtime.mkdir()
+                self.baseline_library(runtime)
+                self.v3_library(runtime, name)
+                issues = check.check_mpv_runtime(runtime, manifest_for(runtime))
+                self.assertEqual(allowed, not issues, issues)
+
+    def test_unbundled_library_outside_the_host_set_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Path(directory) / "runtime"
+            runtime.mkdir()
+            self.baseline_library(runtime)
+            pulse = compile_library(Path(directory), "libpulse.so.0", "int pulse(void) { return 0; }\n", "x86-64")
+            subprocess.run(["gcc", "-shared", "-fPIC", "-Wl,--no-as-needed", "-Wl,-soname,libmpv.so.2", str(pulse),
+                            "-o", str(runtime / "libmpv.so.2")], check=True)
+            issues = check.check_mpv_runtime(runtime, manifest_for(runtime))
+            self.assertTrue(any("libpulse.so.0, which is neither bundled" in issue for issue in issues), issues)
+
     def test_forbidden_host_library_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             runtime = Path(directory)

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Linux x86-64 desktop runtime policy: glibc floors, baseline ISA and no v3 instructions."""
+"""Linux x86-64 desktop runtime policy: glibc floors, host libraries and baseline ISA.
+
+Libraries that choose their SIMD from CPUID at runtime legitimately contain v3 instructions, so the
+instruction scan skips them; tools/verify_linux_mpv_containers.py plays them on a baseline CPU instead.
+"""
 from pathlib import Path
 import hashlib
 import json
@@ -14,12 +18,16 @@ MPV_RUNTIME_PREFIX = "mpv-runtime/linux-x86-64/"
 MPV_GLIBC_FLOOR = (2, 31)
 IMAGE_FLOORS = {"GLIBC": (2, 34), "GLIBCXX": (3, 4, 22), "CXXABI": (1, 3, 9), "GCC": (4, 2, 0)}
 BASELINE_VARIANTS = {"amd64", "x86-64", "x86-64-baseline", "baseline"}
-FORBIDDEN_MPV_LIBRARIES = {
-    "ld-linux-x86-64.so.2", "libc.so.6", "libm.so.6", "libmvec.so.1", "libpthread.so.0",
-    "libdl.so.2", "librt.so.1", "libresolv.so.2", "libutil.so.1", "libanl.so.1",
-    "libstdc++.so.6", "libgcc_s.so.1",
-    "libdbus-1.so.3", "libsystemd.so.0", "libgnutls.so.30", "libpulse.so.0", "libpipewire-0.3.so.0",
-    "libasound.so.2", "libjack.so.0", "libsdl2-2.0.so.0", "libudev.so.1",
+RUNTIME_DISPATCHED_LIBRARIES = {
+    "libavcodec", "libavfilter", "libavutil", "libswresample", "libswscale", "libass", "libdav1d", "libzimg",
+}
+HOST_MPV_LIBRARIES = {
+    "ld-linux-x86-64.so.2", "libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1",
+    "libresolv.so.2", "libstdc++.so.6", "libgcc_s.so.1", "libgnutls.so.30",
+}
+FORBIDDEN_MPV_LIBRARIES = HOST_MPV_LIBRARIES | {
+    "libmvec.so.1", "libutil.so.1", "libanl.so.1", "libdbus-1.so.3", "libsystemd.so.0",
+    "libpulse.so.0", "libpipewire-0.3.so.0", "libasound.so.2", "libjack.so.0", "libsndio.so.7", "libsdl2-2.0.so.0", "libudev.so.1",
     "libGL.so.1", "libEGL.so.1", "libGLX.so.0", "libOpenGL.so.0", "libGLdispatch.so.0",
     "libvulkan.so.1", "libdrm.so.2", "libgbm.so.1", "libwayland-client.so.0",
     "libva.so.2", "libva-drm.so.2", "libva-x11.so.2", "libva-wayland.so.2", "libvdpau.so.1",
@@ -105,7 +113,10 @@ def check_mpv_runtime(runtime: Path, manifest: dict) -> list:
             issues.append(f"mpv runtime bundles host library {path.name}")
         issues.extend(baseline_issues(label, entry))
         issues.extend(floor_issues(label, entry["version_needs"], {"GLIBC": MPV_GLIBC_FLOOR}))
-        samples = v3_instruction_samples(path)
+        for name in entry["needed"]:
+            if name not in files and name not in HOST_MPV_LIBRARIES:
+                issues.append(f"{label}: needs {name}, which is neither bundled nor on every host")
+        samples = [] if path.name.split(".")[0] in RUNTIME_DISPATCHED_LIBRARIES else v3_instruction_samples(path)
         if samples:
             issues.append(f"{label}: uses x86-64-v3 instructions, for example: {'; '.join(samples)}")
     return issues

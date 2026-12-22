@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the portable Linux x86-64 libmpv runtime in the pinned Debian bullseye container."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -10,6 +11,15 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = "viptv-linux-mpv:local"
+
+
+def cache_key() -> str:
+    recipe = ROOT / "tools/linux-mpv"
+    inputs = [path for path in recipe.iterdir() if path.is_file()] + list((ROOT / "native/mpv").glob("[LN]*"))
+    digest = hashlib.sha256()
+    for path in sorted(inputs):
+        digest.update(f"{path.relative_to(ROOT)} {hashlib.sha256(path.read_bytes()).hexdigest()}\n".encode())
+    return f"linux-mpv-runtime-v2-{digest.hexdigest()}"
 
 
 def docker_command() -> list:
@@ -31,11 +41,17 @@ def build_image(base: list, tag: str = IMAGE) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True, help="New runtime directory")
+    parser.add_argument("--output", type=Path, help="New runtime directory")
+    parser.add_argument("--print-cache-key", action="store_true", help="Print the key of everything the build reads")
     parser.add_argument("--probe", type=Path, help="Optional output path for the smoke probe binary")
     parser.add_argument("--cache", type=Path, help="Optional persistent source archive cache")
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("JOBS", "4")))
     args = parser.parse_args()
+    if args.print_cache_key:
+        print(cache_key())
+        return
+    if not args.output:
+        parser.error("--output is required")
     output = args.output.resolve()
     if output.exists():
         parser.error("--output must not already exist")

@@ -30,7 +30,7 @@ def main():
         raise SystemExit(f"Linux mpv runtime check failed with {len(issues)} issue(s)")
     print(f"Linux mpv runtime verified: {len(manifest['files'])} files, {len(libraries)} libraries, "
           f"{total / (1 << 20):.1f} MiB, glibc floor {'.'.join(map(str, MPV_GLIBC_FLOOR))}, "
-          f"maximum GLIBC symbol {maximum[1] if maximum else 'none'}, no x86-64-v3 instructions")
+          f"maximum GLIBC symbol {maximum[1] if maximum else 'none'}, no x86-64-v3 instructions outside CPUID-dispatched libraries")
 
 
 if __name__ == "__main__":

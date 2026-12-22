@@ -49,6 +49,9 @@ DEPENDENCIES = {
     "libvdpau.so.1": "libvdpau1",
     "libz.so.1": "zlib1g",
 }
+LAZILY_LOADED_BY_MPV = {
+    "libasound2t64 | libasound2", "libdrm2", "libpulse0", "libva2", "libva-drm2", "libva-x11-2", "libvdpau1",
+}
 
 
 def package_version(image):
@@ -95,7 +98,7 @@ def main():
             parser.error(f"ABI floor {requirement['version']} exceeds reviewed dependency baseline; rebuild with portable JDK or review minimum distribution")
     subprocess.run(["python3", str(root / "tools/verify_desktop.py"), "--image", str(args.image)], check=True)
     # jpackage adds xdg-utils itself when --linux-shortcut is enabled.
-    dependencies = ", ".join(sorted({DEPENDENCIES[name] for name in result["external_sonames"]}))
+    dependencies = ", ".join(sorted({DEPENDENCIES[name] for name in result["external_sonames"]} | LAZILY_LOADED_BY_MPV))
     args.output.mkdir(parents=True)
     # JDK21's stock postinst calls xdg-desktop-menu, whose generic system mode
     # requires this standard directory even when installing only a .desktop file.
