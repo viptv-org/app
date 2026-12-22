@@ -164,6 +164,16 @@ class DesktopFullscreenWindowBoundsTest {
                             settle("6-fullscreen-shortcut") { transitions.ends(true) && fills(window.graphicsConfiguration.bounds) }
                             pressControlCommandF(target)
                             settle("7-floating-shortcut") { transitions.ends(false) && window.bounds == floating }
+                            for (full in listOf(true, false)) {
+                                awaitState { window.isFocused }
+                                val before = transitions.starts.size
+                                withContext(Dispatchers.IO) { holdControlCommandF() }
+                                val step = if (full) "7a-fullscreen-shortcut-held" else "7b-floating-shortcut-held"
+                                settle(step) {
+                                    transitions.ends(full) && window.bounds == if (full) window.graphicsConfiguration.bounds else floating
+                                }
+                                assertEquals(listOf(full), transitions.starts.drop(before), "$step: a held shortcut is one transition")
+                            }
                         }
                         state.size = DpSize(900.dp, 560.dp)
                         settle("8-resized") { window.width != floating.width }
@@ -197,7 +207,7 @@ class DesktopFullscreenWindowBoundsTest {
     }
 
     private class MacTransitions : FullscreenListener {
-        private val starts = RecordedList<Boolean>()
+        val starts = RecordedList<Boolean>()
         private var last: Boolean? = null
         var running = false
             private set
@@ -228,6 +238,14 @@ class DesktopFullscreenWindowBoundsTest {
         for (id in listOf(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED)) {
             target.dispatchEvent(KeyEvent(target, id, System.currentTimeMillis(), modifiers, KeyEvent.VK_F, 'f'))
         }
+    }
+
+    private fun holdControlCommandF() {
+        val robot = Robot().apply { autoDelay = 40 }
+        val chord = listOf(KeyEvent.VK_CONTROL, KeyEvent.VK_META, KeyEvent.VK_F)
+        chord.forEach(robot::keyPress)
+        repeat(50) { robot.keyPress(KeyEvent.VK_F) }
+        chord.reversed().forEach(robot::keyRelease)
     }
 
     private fun capture(dir: File, step: String, screen: Rectangle, mac: Boolean) {
