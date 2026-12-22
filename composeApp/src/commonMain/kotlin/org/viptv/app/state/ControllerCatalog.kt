@@ -386,12 +386,11 @@ private fun ApplicationController.resolveSourceTarget(card: Card, navigation: Lo
     val profile = mutable.value.selectedProfile ?: return
     val remote = connection
     val device = local
-    val selection = cardLookupKey(card)
     val entryScreen = mutable.value.screen
-    fun current() = navigationGeneration == navigation && mutable.value.selectedProfile == profile &&
+    fun current() = navigationGeneration == navigation &&
         connection === remote && local === device &&
         (mutable.value.screen in listOf(Screen.Sources, Screen.Details, Screen.Player) || mutable.value.screen == entryScreen) &&
-        mutable.value.sourceTitle?.let(::cardLookupKey) == selection
+        !mutable.value.viewerMovedOn(profile, card)
     sourceDetailJob = scope.launch {
         job?.let { retired -> retired.cancel(); retired.join() }
         val detail = try { device?.detail(profile, card) ?: requireNotNull(remote).detail(card) }
@@ -467,12 +466,11 @@ private fun ApplicationController.loadSourceDetail(card: Card, navigation: Long,
     val profile = mutable.value.selectedProfile ?: return
     val remote = connection
     val device = local
-    val selection = cardLookupKey(card)
     val entryScreen = mutable.value.screen
-    fun current() = navigationGeneration == navigation && mutable.value.selectedProfile == profile &&
+    fun current() = navigationGeneration == navigation &&
         connection === remote && local === device &&
         (mutable.value.screen in listOf(Screen.Sources, Screen.Details, Screen.Player) || mutable.value.screen == entryScreen) &&
-        mutable.value.sourceTitle?.let(::cardLookupKey) == selection
+        !mutable.value.viewerMovedOn(profile, card)
     sourceDetailJob = scope.launch {
         val detail = try {
             withTimeoutOrNull(12_000) { device?.detail(profile, card) ?: requireNotNull(remote).detail(card) }

@@ -22,11 +22,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
@@ -79,8 +74,7 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
     val apply = { next: ProfilePreferences -> draft = next; onPreferences(next) }
     val initial = remember { FocusRequester() }
     org.viptv.app.components.InputPopup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
-        BoxWithConstraints(Modifier.fillMaxSize().alpha(reveal)
-            .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && run { close(); true } }) {
+        BoxWithConstraints(Modifier.fillMaxSize().alpha(reveal)) {
             Box(Modifier.fillMaxSize().dismissScrim(close))
             val panel = if (phone) Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.82f)
                 else Modifier.align(Alignment.BottomEnd).padding(end = 150.dp, bottom = bottomInset).widthIn(max = 680.dp).fillMaxWidth().heightIn(max = 520.dp)

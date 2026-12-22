@@ -278,7 +278,7 @@ private class RunClaim(val prior: Job?, val generation: Long, val job: Job)
 internal fun ApplicationController.updateState(change: (ApplicationState) -> ApplicationState) {
     mutable.update { before ->
         val raw = change(before).keepingPlaybackReturns(before).keepingOwnSources()
-        val titleChanged = before.sourceTitle?.let(::cardLookupKey) != raw.sourceTitle?.let(::cardLookupKey)
+        val titleChanged = !sameTitle(before.sourceTitle, raw.sourceTitle)
         val changed = if (titleChanged && raw.failedOpens == before.failedOpens && raw.failedOpens.isNotEmpty())
             raw.copy(failedOpens = emptyList()) else raw
         if (titleChanged) startupBuffered = null

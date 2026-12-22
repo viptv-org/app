@@ -95,9 +95,9 @@ internal fun ApplicationController.loadPlayingDetail(card: Card) {
                 var shown = false
                 updateState { now ->
                     val playing = now.screen == Screen.Player || now.inPlayerSettings()
-                    val playingProfile = now.selectedProfile ?: now.playback?.profileId
-                    val same = now.sourceTitle?.let { sameTitle(it, card) } == true
-                    if (!playing || playingProfile != profile || !same || now.playingTitleDetails()) now
+                    val movedOn = if (now.selectedProfile == null) now.playback?.profileId != profile || now.viewerMovedOn(null, card)
+                        else now.viewerMovedOn(profile, card)
+                    if (!playing || movedOn || now.playingTitleDetails()) now
                     else {
                         shown = true
                         now.copy(detail = detail.withCardPresentation(card).withOpenedProgress(card), detailShell = false, detailHistory = emptyList(),

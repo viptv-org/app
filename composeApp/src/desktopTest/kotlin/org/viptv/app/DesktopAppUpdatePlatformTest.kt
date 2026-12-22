@@ -141,7 +141,7 @@ class DesktopAppUpdatePlatformTest {
             updater.accept()
             assertIs<UpdateStatus.Downloading>(updater.state.value.status, "Update shows the download in the same frame")
             awaitState(what = "the new build starts while the Updating screen says so") {
-                system.started.isNotEmpty() && (updater.state.value.status as? UpdateStatus.Installing)?.confirming == true
+                system.started.isNotEmpty() && (updater.state.value.status as? UpdateStatus.Installing)?.committed == true
             }
             assertEquals(SelfInstallCopy.confirming, updater.installCopy.confirming)
             assertEquals(1301, currentVersionCode(layout))

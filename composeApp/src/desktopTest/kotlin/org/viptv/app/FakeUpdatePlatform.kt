@@ -27,6 +27,7 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     var permissionOpened = 0
     val installs = RecordedList<UpdateFeed>()
     var installResult: ((InstallResult) -> Unit)? = null
+    var installConfirming: (() -> Unit)? = null
     var installGate: CompletableDeferred<Unit>? = null
     var installProgress: Long? = 50L
     var installFailure: Exception? = null
@@ -60,9 +61,11 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     override fun openInstallPermissionScreen(): Boolean { permissionOpened++; return permissionScreen }
     override fun hasReopenPermissionScreen() = reopenScreen
     override fun openReopenPermissionScreen(): Boolean { reopenOpened++; return reopenScreenOpens }
-    override suspend fun install(feed: UpdateFeed, progress: (Long) -> Unit, result: (InstallResult) -> Unit) {
+    fun askConfirmation() { installConfirming?.invoke() }
+
+    override suspend fun install(feed: UpdateFeed, progress: (Long) -> Unit, confirming: () -> Unit, result: (InstallResult) -> Unit) {
         installFailure?.let { throw it }
-        installs += feed; installResult = result
+        installs += feed; installConfirming = confirming; installResult = result
         installProgress?.let(progress)
         try {
             installGate?.await()

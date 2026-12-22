@@ -12,12 +12,16 @@ private fun sameMedia(first: MediaIdentity?, second: MediaIdentity?): Boolean =
     first != null && second != null && first.kind == second.kind && first.id == second.id && first.edition == second.edition
 
 // A detail read adds ids and changes the metadata origin of the same title, so the lookup key is too strict here.
-internal fun sameTitle(first: Card, second: Card): Boolean {
+internal fun sameTitle(first: Card?, second: Card?): Boolean {
+    if (first == null || second == null) return first == second
     if (first === second) return true
     if (first.identity.episode == null && second.identity.episode == null) return sameMedia(first.identity, second.identity)
     return sameEpisodeCoordinates(first, second) &&
         (sameMedia(first.identity, second.identity) || sameMedia(first.parent_identity, second.parent_identity))
 }
+
+internal fun ApplicationState.viewerMovedOn(profile: String?, title: Card?): Boolean =
+    selectedProfile != profile || !sameTitle(sourceTitle, title)
 
 internal fun ApplicationState.withSourceList(card: Card, rows: List<SourceCandidate>? = null, groups: SourceGroups? = null,
     producers: List<SourceProducerOutcome>? = null, torrentOnly: Int? = null, complete: Boolean? = null): ApplicationState {

@@ -106,7 +106,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     } finally { updateState { next -> next.copy(openingStage = null) } } else null
     val opened = download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
     // An open outlives the picker that started it: another profile or title meanwhile owns the player.
-    if (mutable.value.selectedProfile != owner || mutable.value.sourceTitle?.let(::cardLookupKey) != title?.let(::cardLookupKey)) {
+    if (mutable.value.viewerMovedOn(owner, title)) {
         sourceChoice = SourceChoice.None
         endDownloadPlayback(download)
         withContext(NonCancellable) { runCatching { lease?.close() } }

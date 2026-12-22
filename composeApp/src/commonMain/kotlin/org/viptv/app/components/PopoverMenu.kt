@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import org.viptv.app.theme.Palette
@@ -85,7 +84,6 @@ internal fun PopoverMenu(
             .onPreviewKeyEvent { event ->
                 if (!expanded || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
-                    Key.Back, Key.Escape -> { onDismissRequest(); true }
                     Key.DirectionDown -> if (television) { menuFocus.moveFocus(FocusDirection.Down); true } else false
                     Key.DirectionUp -> if (television) { menuFocus.moveFocus(FocusDirection.Up); true } else false
                     Key.DirectionLeft, Key.DirectionRight -> television

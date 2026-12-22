@@ -91,9 +91,6 @@ private object WindowOrigin : PopupPositionProvider {
         IntOffset.Zero
 }
 
-// Android popups handle Back before Compose sees it; drawers take Back through AboveKeyboard(dismiss) instead.
-private val DrawerPopupProperties = PopupProperties(focusable = true, dismissOnBackPress = false)
-
 internal expect val EdgeToEdgeDrawerProperties: PopupProperties
 
 @Composable
@@ -103,14 +100,15 @@ internal expect fun FillDrawerWindow()
 @Composable
 internal fun DrawerPopup(dismiss: () -> Unit, content: @Composable () -> Unit) {
     if (LocalPhoneBars.current == null) {
-        InputPopup(onDismissRequest = dismiss, properties = DrawerPopupProperties, content = content)
+        InputPopup(onDismissRequest = dismiss, content = content)
         return
     }
     val keyboard = keyboardInsets()
-    InputPopup(WindowOrigin, onDismissRequest = dismiss, properties = EdgeToEdgeDrawerProperties) {
-        FillDrawerWindow()
-        CompositionLocalProvider(LocalPageKeyboardInsets provides keyboard, LocalBottomInset provides 0.dp,
-            LocalBottomClearance provides 0.dp, content = content)
+    CompositionLocalProvider(LocalPageKeyboardInsets provides keyboard, LocalBottomInset provides 0.dp, LocalBottomClearance provides 0.dp) {
+        InputPopup(WindowOrigin, onDismissRequest = dismiss, properties = EdgeToEdgeDrawerProperties) {
+            FillDrawerWindow()
+            content()
+        }
     }
 }
 
