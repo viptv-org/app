@@ -1,8 +1,13 @@
 package org.viptv.app
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -15,7 +20,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -29,6 +33,9 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
+import org.viptv.app.components.OpenPage
+import org.viptv.app.components.openPanel
+import org.viptv.app.features.details.DetailHeroTooltip
 import org.viptv.app.features.sources.SOURCE_DETAILS_LABEL
 import org.viptv.app.features.sources.SOURCE_MENU_TARGET_LABEL
 import org.viptv.app.state.*
@@ -117,6 +124,8 @@ class BrowserSourceDrawerTest {
         val density = if (captureDir != null) 2f else 1f
         val tab = FakeBrowserTab()
         private lateinit var window: NavigationEventDispatcher
+        val panel get() = window.history.value.openPanel()
+        var over by mutableStateOf<(@Composable () -> Unit)?>(null)
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         val scene: ImageComposeScene
@@ -133,9 +142,10 @@ class BrowserSourceDrawerTest {
                 window = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
                 val back = remember { GlobalBack(controller) }
                 val state by controller.state.collectAsState()
-                NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = back.canGoBack(state), onBackCompleted = back::back)
+                NavigationBackHandler(rememberNavigationEventState(OpenPage), isBackEnabled = back.canGoBack(state), onBackCompleted = back::back)
                 tab.popstate = rememberBrowserBackHistory(tab, controller, back)::moved
                 App(browser = true, providedController = controller, manageControllerLifecycle = false, entryBackChanged = back.routeBackChanged)
+                over?.invoke()
                 appLoader = SingletonImageLoader.get(context)
             }
         }
@@ -324,8 +334,11 @@ class BrowserSourceDrawerTest {
             app.openDetailsAndScroll()
             val address = assertNotNull(app.tab.address)
             assertTrue(address.startsWith("/title/series/$show"), address)
+            assertNull(app.panel, "the Details dialog is a page")
             app.chooseEpisode()
+            assertNull(app.panel, "so is the drawer")
             app.openSourceDetails()
+            assertNotNull(app.panel, "Source details is a panel")
             val addresses = app.tab.addresses
             app.assertOnlySourceDetailsCloses { app.tab.pressBack() }
             assertEquals(addresses, app.tab.addresses, "the panel leaves the tab's history as it was")
@@ -347,12 +360,41 @@ class BrowserSourceDrawerTest {
             app.until("the profile menu") { app.shows("Switch profile") }
             app.frames()
             app.tab.pressBack()
+            app.frames(2)
+            assertNull(app.panel, "a menu that is closing takes no second Back")
             app.until("the profile menu to close") { !app.shows("Switch profile") }
             assertFalse(app.tab.left, "Back closed the menu, not the site")
             assertEquals(Screen.Home, app.controller.state.value.screen)
             app.frames()
             app.tab.pressBack()
             assertTrue(app.tab.left)
+        }
+    }
+
+    @Test fun browserBackClosesAConfirmationBeforeTheSiteIsLeft() {
+        BrowserApp().use { app ->
+            app.until("Home") { app.nodes().any { text(it).contains("Continue Watching") } }
+            app.over = { AlertDialog(onDismissRequest = { app.over = null }, confirmButton = {}, text = { Text("Leave this device?") }) }
+            app.until("the confirmation") { app.shows("Leave this device?") }
+            app.frames()
+            app.tab.pressBack()
+            app.until("the confirmation to close") { !app.shows("Leave this device?") }
+            app.frames()
+            assertFalse(app.tab.left, "Back closed the confirmation, not the site")
+            app.tab.pressBack()
+            assertTrue(app.tab.left)
+        }
+    }
+
+    @Test fun aHoverLabelLeavesBackToThePage() {
+        BrowserApp().use { app ->
+            app.openDetailsAndScroll()
+            app.over = { DetailHeroTooltip(visible = true, label = "Hover label") {} }
+            app.until("the label") { app.shows("Hover label") }
+            app.frames()
+            assertNull(app.panel, "a label is no panel")
+            app.escape()
+            app.until("Details to close") { app.controller.state.value.screen == Screen.Home }
         }
     }
 

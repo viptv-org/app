@@ -20,8 +20,10 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 
 internal class OpenPanel : NavigationEventInfo()
+internal data object OpenPage : NavigationEventInfo()
 
-internal fun NavigationEventHistory.openPanel(): OpenPanel? = mergedHistory.getOrNull(currentIndex) as? OpenPanel
+// Compose's own dialogs and menus register here with an info of their own, so only a page is named.
+internal fun NavigationEventHistory.openPanel(): NavigationEventInfo? = mergedHistory.getOrNull(currentIndex).takeIf { it != OpenPage }
 
 // Keys go through the dispatcher too: an outer panel sees them first, and only the dispatcher knows which panel is on top.
 internal fun Modifier.closesOnBack(enabled: Boolean = true, isPage: Boolean = false, close: () -> Unit): Modifier = composed {
@@ -29,7 +31,7 @@ internal fun Modifier.closesOnBack(enabled: Boolean = true, isPage: Boolean = fa
     val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher ?: return@composed this
     val keyboardShown by rememberUpdatedState(keyboardShown())
     val keyboard = LocalSoftwareKeyboardController.current
-    val info = remember(isPage) { if (isPage) NavigationEventInfo.None else OpenPanel() }
+    val info = remember(isPage) { if (isPage) OpenPage else OpenPanel() }
     NavigationBackHandler(rememberNavigationEventState(info), isBackEnabled = enabled,
         onBackCompleted = { if (keyboardShown && keyboard != null) keyboard.hide() else close() })
     onPreviewKeyEvent { event ->

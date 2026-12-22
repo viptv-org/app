@@ -1,7 +1,6 @@
 package org.viptv.app
 
 import androidx.compose.runtime.*
-import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -17,6 +16,7 @@ import org.viptv.app.state.WebRoutes
 import org.viptv.app.state.openWebLocation
 import org.viptv.app.state.webTitle
 import org.viptv.app.components.LocalOpenTitleInNewTab
+import org.viptv.app.components.OpenPage
 import org.viptv.app.components.back
 import org.viptv.engine.wire.Card
 import org.w3c.dom.PopStateEvent
@@ -39,7 +39,7 @@ internal fun BrowserApp() {
     val pictureInPicture = rememberBrowserPictureInPicture()
     val fullscreenHost = remember { BrowserPlayerFullscreenHost() }
     // Escape that the focused content and any open dialog or menu let pass.
-    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = back.canGoBack(state),
+    NavigationBackHandler(rememberNavigationEventState(OpenPage), isBackEnabled = back.canGoBack(state),
         onBackCompleted = { if (!fullscreen.consumeRecentExternalExit()) back.back() })
     BrowserHistory(controller, back)
     BodyEscape(fullscreen)
