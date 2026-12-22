@@ -12,7 +12,9 @@ runs:
     - name: Compute the Robolectric runtime cache key
       id: key
       shell: bash
-      run: echo "key=$(python3 scripts/ci/robolectric-runtimes.py key --os '${{ runner.os }}')" >> "$GITHUB_OUTPUT"
+      run: |
+        key="$(python3 scripts/ci/robolectric-runtimes.py key --os '${{ runner.os }}')"
+        echo "key=$key" >> "$GITHUB_OUTPUT"
     - name: Restore the Robolectric Android runtimes
       id: restore
       uses: actions/cache/restore@v6
@@ -23,7 +25,7 @@ runs:
     - name: Fetch the Robolectric Android runtimes
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
-      run: python3 scripts/ci/robolectric-runtimes.py fetch
+      run: python3 scripts/ci/robolectric-runtimes.py fetch --prune
     - name: Save the Robolectric Android runtimes
       if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6

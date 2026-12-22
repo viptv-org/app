@@ -99,7 +99,8 @@ python3 scripts/ci/robolectric-runtimes.py key --os Linux
 ```
 
 An unrelated `composeApp/build.gradle.kts` edit is therefore an exact hit with no
-fetch and no save, and a save keeps only the runtimes the current key needs.
+fetch and no save. CI fetches with `--prune`, so a save keeps only the runtimes
+the current key needs; leave it out locally, where `~/.m2` is shared.
 `scripts/ci/tests/test_robolectric_runtimes.py` fails a workflow that runs
 `:composeApp:testAndroidHostTest` without that step.
 

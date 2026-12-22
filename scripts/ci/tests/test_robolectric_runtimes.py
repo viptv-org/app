@@ -236,15 +236,17 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(3, len(run.fetches()))
         self.assertEqual([20, 40], slept)
 
-    def test_a_fetched_run_keeps_only_the_runtimes_of_the_current_key(self):
+    def test_only_a_pruning_fetch_removes_the_runtimes_of_another_key(self):
         tree = self.tree()
         group = tree.directory / 'm2/org/robolectric'
         stale = group / 'android-all-instrumented/16-robolectric-1-i7'
         stale.mkdir(parents=True)
         needed = group / 'android-all-instrumented/17-robolectric-1-i7/a.jar'
-        run = Runner(tree.directory, [0], jars=[str(needed)])
-        self.assertEqual(0, runtimes.fetch(root=tree.directory, run=run, sleep=lambda s: None,
-                                           log=lambda text: None))
+        run = Runner(tree.directory, [0, 0], jars=[str(needed)])
+        self.assertEqual(0, runtimes.fetch(root=tree.directory, run=run, sleep=lambda s: None, log=lambda text: None))
+        self.assertTrue(stale.exists())
+        self.assertEqual(0, runtimes.fetch(root=tree.directory, run=run, sleep=lambda s: None, log=lambda text: None,
+                                           keep_only_wanted=True))
         self.assertFalse(stale.exists())
 
 
@@ -275,7 +277,7 @@ class SharedStepTest(unittest.TestCase):
         self.assertNotIn('hashFiles', step)
         fetch = step.index('Fetch the Robolectric Android runtimes')
         self.assertIn("if: steps.restore.outputs.cache-hit != 'true'", step[fetch:fetch + 200])
-        self.assertIn('python3 scripts/ci/robolectric-runtimes.py fetch', step[fetch:])
+        self.assertIn('python3 scripts/ci/robolectric-runtimes.py fetch --prune', step[fetch:])
         save = step.index('Save the Robolectric Android runtimes')
         self.assertIn(f"if: {BRANCH_CACHE_GUARD} && steps.restore.outputs.cache-hit != 'true'", step[save:])
         self.assertIn('key: ${{ steps.key.outputs.key }}', step[save:])

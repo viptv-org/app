@@ -105,7 +105,7 @@ def prune(jars, log=say):
 
 
 def fetch(attempts=3, backoff=20, timeout=600, root=ROOT, run=subprocess.run,
-          sleep=time.sleep, log=say):
+          sleep=time.sleep, log=say, keep_only_wanted=False):
     wanted = levels(root)
     resolved = Path(root) / RUNTIME_LIST
     for attempt in range(1, attempts + 1):
@@ -118,7 +118,8 @@ def fetch(attempts=3, backoff=20, timeout=600, root=ROOT, run=subprocess.run,
         except subprocess.TimeoutExpired:
             status = f'timed out after {timeout}s'
         if status == 0:
-            prune(resolved.read_text().split(), log=log)
+            if keep_only_wanted:
+                prune(resolved.read_text().split(), log=log)
             return 0
         if attempt < attempts:
             delay = backoff * attempt
@@ -140,6 +141,8 @@ def main(argv=None):
                               default=int(os.environ.get('ROBOLECTRIC_FETCH_BACKOFF', 20)))
     fetch_parser.add_argument('--timeout', type=int,
                               default=int(os.environ.get('ROBOLECTRIC_FETCH_TIMEOUT', 600)))
+    fetch_parser.add_argument('--prune', action='store_true',
+                              help='delete every other Robolectric artifact from the Maven repository')
     args = parser.parse_args(argv)
     if args.command == 'levels':
         print(' '.join(str(level) for level in levels()))
@@ -147,7 +150,8 @@ def main(argv=None):
     if args.command == 'key':
         print(cache_key(args.os))
         return 0
-    return fetch(attempts=args.attempts, backoff=args.backoff, timeout=args.timeout)
+    return fetch(attempts=args.attempts, backoff=args.backoff, timeout=args.timeout,
+                 keep_only_wanted=args.prune)
 
 
 if __name__ == '__main__':
