@@ -47,8 +47,9 @@ internal fun TvAboutSettings(local: Boolean, address: String?, profileName: Stri
         TvSettingsHeading("About", scale)
         TvSettingsRow("Version", BuildVersion.display(updates?.versionName), scale, requester = initial, left = sidebar) { panel = TvAboutPanel.Build }
         if (updater != null && updates != null) {
-            TvSettingsRow(updateActionLabel(updates.status), subtitle = updateStatusLabel(updates.status), scale = scale,
-                value = lastCheckLabel(updates.lastCheckMillis, updater.nowMillis()), left = sidebar, rowHeight = 112) { updater.settingsAction() }
+            val lines = updateAboutLines(updates.status, updates.lastCheckMillis, updater.nowMillis())
+            TvSettingsRow(updateActionLabel(updates.status), subtitle = lines.status, scale = scale,
+                value = lines.lastCheck, left = sidebar, rowHeight = 112) { updater.settingsAction() }
         }
         TvSettingsRow("Connected to", scale = scale, value = if (local) "Local mode" else address ?: "Not connected", left = sidebar) {
             panel = TvAboutPanel.Connection }
