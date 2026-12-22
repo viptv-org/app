@@ -21,7 +21,11 @@ SYSTEM_CERT_FILE = "/etc/ssl/cert.pem"
 
 
 def default_cert_file(runtime):
-    library = ctypes.CDLL(str(Path(runtime) / "libcrypto.3.dylib"))
+    runtime = Path(runtime)
+    library_path = runtime / "libcrypto.3.dylib"
+    if not library_path.is_file():
+        library_path = runtime / "lib" / "libcrypto.3.dylib"
+    library = ctypes.CDLL(str(library_path))
     library.X509_get_default_cert_file.restype = ctypes.c_char_p
     value = library.X509_get_default_cert_file()
     return value.decode() if value else None
