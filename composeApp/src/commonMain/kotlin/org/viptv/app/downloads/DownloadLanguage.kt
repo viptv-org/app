@@ -9,11 +9,11 @@ import org.viptv.engine.wire.SourceCandidate
 internal const val MAX_REPLACEMENTS = 2
 internal const val MAX_REPLACEMENT_BYTES = 5L shl 30
 
-internal class DownloadLanguages(preferences: ProfilePreferences) {
-    val wanted: String = languageCode(preferences.preferred_subtitle_language) ?: languageCode(preferences.preferred_audio_language) ?: "en"
-    private val subtitles = preferences.subtitleMode != "never"
+internal class DownloadLanguages(preferences: ProfilePreferences?) {
+    val wanted: String = languageCode(preferences?.preferred_subtitle_language) ?: languageCode(preferences?.preferred_audio_language) ?: "en"
+    private val subtitles = preferences != null && preferences.subtitleMode != "never"
     private val understood = setOfNotNull(wanted,
-        languageCode(preferences.preferred_audio_language)?.takeIf { preferences.subtitleMode != "always" })
+        languageCode(preferences?.preferred_audio_language)?.takeIf { preferences?.subtitleMode != "always" })
 
     fun missing(tracks: List<DownloadTrack>, subtitlesListed: Boolean, named: List<String>): String? {
         if (!subtitles) return null

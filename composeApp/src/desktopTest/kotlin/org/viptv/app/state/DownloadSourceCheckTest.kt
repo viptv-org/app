@@ -19,30 +19,38 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Test
 import org.viptv.app.RecordedList
+import org.viptv.app.awaitState
+import org.viptv.app.connection.LocalFailure
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.configureTransport
+import org.viptv.app.downloads.DOWNLOAD_PROBE_VERSION
+import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
 import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.downloads.DownloadRecord
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadSink
+import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.DownloadTrack
 import org.viptv.app.downloads.DownloadUnavailable
 import org.viptv.app.downloads.MatroskaFile
 import org.viptv.app.downloads.downloadId
+import org.viptv.app.downloads.missingSubtitles
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DownloadSourceCheckTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -57,6 +65,11 @@ class DownloadSourceCheckTest {
     private val admitted = RecordedList<String>()
     @Volatile private var subtitles: String? = """[]"""
     @Volatile private var languages = emptyMap<String, String?>()
+    private val saved = record.copy(state = DownloadState.Completed, source = source("a"), probeVersion = DOWNLOAD_PROBE_VERSION, subtitlesListed = true,
+        unchecked = true, tracks = listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("subtitle", "chi", null, true)))
+    private val lookups = RecordedList<DownloadRecord?>()
+    @Volatile private var unfinishedLookups = 0
+    @Volatile private var engine: DownloadEngine? = null
 
     private val client = HttpClient(MockEngine { request ->
         val json = headersOf(HttpHeaders.ContentType, "application/json")
@@ -68,9 +81,12 @@ class DownloadSourceCheckTest {
                 """{"id":"$it","name":"Show $it","source_addon_id":"addon","quality_height":1080,"delivery":"direct","source_fingerprint":"fp-$it","source_binge_group":"group-$it"}""" }}]}""",
                 HttpStatusCode.OK, json)
             path.endsWith("/source-ranking") -> respond("""{"streams":[${names.joinToString(",") { """{"id":"$it"}""" }}]}""", HttpStatusCode.OK, json)
-            path.startsWith("/api/subtitles") -> subtitles.let { listed ->
+            path.startsWith("/api/subtitles") -> {
+                lookups += engine?.record(record.id)
+                val listed = subtitles.takeIf { lookups.size > unfinishedLookups }
                 respond("""{"scope":{"connection_id":"c","account_id":"1","profile_id":"12","revision":1},"providers":[],"candidates":${listed ?: "[]"},"complete":${listed != null}}""",
-                    HttpStatusCode.OK, json) }
+                    HttpStatusCode.OK, json)
+            }
             path == "/api/playback" -> {
                 val id = Json.parseToJsonElement(body).jsonObject.getValue("stream_id").jsonPrimitive.content
                 admitted += id
@@ -86,11 +102,9 @@ class DownloadSourceCheckTest {
             else -> respond("{}", HttpStatusCode.OK, json)
         }
     }) { configureTransport() }
-    private val app = ApplicationController(scope, store, downloads = DownloadEngine(NoFiles, client, MutableStateFlow(DownloadNetwork.None), scope)).also {
-        it.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12", preferences = PreferencesSnapshot(preferences =
-            ProfilePreferences(preferred_audio_language = "en", preferred_subtitle_language = "en", subtitle_mode = "foreign")))
-    }
+    private val english = PreferencesSnapshot(preferences =
+        ProfilePreferences(preferred_audio_language = "en", preferred_subtitle_language = "en", subtitle_mode = "foreign"))
+    private val app = signedIn(DownloadEngine(NoFiles, client, MutableStateFlow(DownloadNetwork.None), scope), english)
 
     @After fun close() = scope.cancel()
 
@@ -117,7 +131,7 @@ class DownloadSourceCheckTest {
     }
 
     @Test fun addOnSubtitlesInTheWantedLanguageKeepTheBestSource() = runBlocking<Unit> {
-        subtitles = """[{"id":"s","provider_id":"os","language":"eng","label":"English"}]"""
+        subtitles = ENGLISH_ADD_ON
         assertEquals("a", resolve("a" to "chi", "b" to "eng").source.id)
         assertEquals(listOf("a"), admitted.toList())
     }
@@ -127,6 +141,49 @@ class DownloadSourceCheckTest {
         assertEquals("a", resolve("a" to null, "b" to "eng").source.id)
         subtitles = null
         assertEquals("a", resolve("a" to "chi", "b" to "eng").source.id)
+    }
+
+    @Test fun nothingIsSkippedBeforeThePreferencesAreKnown() = runBlocking<Unit> {
+        app.mutable.value = app.mutable.value.copy(preferences = null)
+        assertEquals("a", resolve("a" to "chi", "b" to "eng").source.id)
+    }
+
+    @Test fun addOnSubtitlesWaitForThePreferences() {
+        assertTrue(RemoteDownloadSubtitles(app).accepts("12"))
+        app.mutable.value = app.mutable.value.copy(preferences = null)
+        assertFalse(RemoteDownloadSubtitles(app).accepts("12"))
+    }
+
+    @Test fun addOnSubtitlesAreLookedUpWhenThePreferencesArrive() = runBlocking<Unit> {
+        subtitles = ENGLISH_ADD_ON
+        val engine = savedDownload()
+        val waiting = signedIn(engine, preferences = null)
+        waiting.updateState { it.copy(preferences = english) }
+        awaitState(what = "the add-on subtitle stored") { engine.record(record.id)!!.subtitles.map { it.language } == listOf("eng") }
+    }
+
+    @Test fun anUnfinishedSubtitleLookupIsNotAnAnswer() = runBlocking<Unit> {
+        assertTrue(RemoteDownloadSubtitles(app).fetch(record).isEmpty())
+        subtitles = null
+        assertFailsWith<LocalFailure> { RemoteDownloadSubtitles(app).fetch(record) }
+    }
+
+    @Test fun aFullAnswerAfterAnUnfinishedLookupStoresTheSubtitles() = runBlocking<Unit> {
+        subtitles = ENGLISH_ADD_ON
+        val engine = askedAgainAfterAnUnfinishedLookup()
+        awaitState(what = "the file accepted") { !engine.record(record.id)!!.unchecked }
+        val done = engine.record(record.id)!!
+        assertEquals(listOf("eng"), done.subtitles.map { it.language })
+        assertNull(message(done))
+        assertEquals(0, done.replacements)
+    }
+
+    @Test fun onlyAFullAnswerShowsTheMessageAndStartsAReplacement() = runBlocking<Unit> {
+        val engine = askedAgainAfterAnUnfinishedLookup()
+        awaitState(what = "a replacement started") { engine.record(record.id)!!.replacements == 1 }
+        val done = engine.record(record.id)!!
+        assertEquals("en", message(done))
+        assertTrue(done.subtitles.isEmpty())
     }
 
     @Test fun aReleaseThePersonPickedIsNotSkipped() = runBlocking<Unit> {
@@ -154,6 +211,34 @@ class DownloadSourceCheckTest {
     private fun source(id: String) = SourceCandidate(id, "addon", "Show $id", quality_height = 1080, delivery = "direct",
         source_fingerprint = "fp-$id", binge_group = "group-$id")
 
+    private suspend fun askedAgainAfterAnUnfinishedLookup(): DownloadEngine {
+        unfinishedLookups = 1
+        val engine = savedDownload()
+        signedIn(engine, english)
+        awaitState(what = "a second lookup") { engine.wakeUp(); lookups.size == 2 }
+        val between = lookups.last()!!
+        assertFalse(between.subtitlesFetched)
+        assertTrue(between.unchecked && between.subtitles.isEmpty())
+        assertNull(message(between))
+        assertEquals(0, between.replacements)
+        return engine
+    }
+
+    private fun message(record: DownloadRecord) = missingSubtitles(record.item(DownloadSettings()), english.preferences)
+
+    private fun savedDownload() = DownloadEngine(SavedFiles(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(saved)))),
+        client, MutableStateFlow(DownloadNetwork.Unmetered), scope).also { engine = it }
+
+    private fun signedIn(engine: DownloadEngine, preferences: PreferencesSnapshot?) = ApplicationController(scope, store, downloads = engine).also {
+        it.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12", preferences = preferences)
+    }
+
+    private class SavedFiles(private val book: String) : DownloadFiles by NoFiles {
+        override fun write(name: String, bytes: ByteArray) = Unit
+        override fun readBook() = book
+    }
+
     private object NoFiles : DownloadFiles {
         override fun size(name: String) = 0L
         override fun open(name: String, append: Boolean): DownloadSink = error("nothing is saved")
@@ -166,5 +251,8 @@ class DownloadSourceCheckTest {
         override fun writeBook(text: String) = Unit
     }
 
-    private companion object { const val UNREADABLE = "unreadable" }
+    private companion object {
+        const val UNREADABLE = "unreadable"
+        const val ENGLISH_ADD_ON = """[{"id":"s","provider_id":"os","language":"eng","label":"English"}]"""
+    }
 }

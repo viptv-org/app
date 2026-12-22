@@ -28,7 +28,7 @@ internal fun ApplicationController.startDownloads() {
     engine.subtitleFetcher = RemoteDownloadSubtitles(this)
     engine.segmentFetcher = RemoteDownloadSegments(this)
     engine.languages = { profile -> mutable.value.takeIf { it.selectedProfile == profile }?.preferences?.let { DownloadLanguages(it.preferences) } }
-    scope.launch { mutable.map { it.selectedProfile to it.preferences?.preferences }.distinctUntilChanged().collect { engine.checkPending() } }
+    scope.launch { mutable.map { it.selectedProfile to it.preferences?.preferences }.distinctUntilChanged().collect { engine.wakeUp() } }
     scope.launch {
         mutable.collect { state ->
             val items = engine.items.value
@@ -482,7 +482,7 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
             return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
-        val languages = DownloadLanguages(controller.mutable.value.preferences?.preferences ?: ProfilePreferences())
+        val languages = DownloadLanguages(controller.mutable.value.preferences?.preferences)
         val avoided = unfitInSeries(controller.downloadEngine?.records().orEmpty(), record)
         val failing = mutableListOf<DownloadResolution>()
         var listed: List<DownloadTrack>? = null
@@ -523,12 +523,14 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
 
 internal class RemoteDownloadSubtitles(private val controller: ApplicationController) : DownloadSubtitleFetcher {
     override fun accepts(profileId: String): Boolean =
-        controller.connection != null && controller.mutable.value.selectedProfile == profileId
+        controller.connection != null && controller.mutable.value.let { it.selectedProfile == profileId && it.preferences != null }
 
     override suspend fun fetch(record: DownloadRecord): List<Pair<org.viptv.engine.wire.SubtitleCandidate, ByteArray>> {
         val remote = controller.connection ?: throw IllegalStateException("offline")
         val preferences = controller.mutable.value.preferences?.preferences ?: ProfilePreferences()
-        val chosen = downloadSubtitleChoice(remote.subtitles(record.card).candidates, preferences, record.source)
+        val found = remote.subtitles(record.card)
+        val chosen = downloadSubtitleChoice(found.candidates, preferences, record.source)
+        if (!found.complete && chosen.none { !org.viptv.app.player.signsOnlySubtitle(it.label, forced = false) }) throw LocalFailure("Some subtitle add-ons didn't answer.")
         return chosen.map { it to remote.subtitleContent(it.id).encodeToByteArray() }
     }
 }

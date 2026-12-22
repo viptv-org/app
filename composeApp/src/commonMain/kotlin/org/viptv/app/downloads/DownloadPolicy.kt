@@ -56,7 +56,7 @@ internal fun expired(records: List<DownloadRecord>, settings: DownloadSettings, 
         at != null && at <= nowMillis && record.id != playingId && !record.state.active
     }
 
-internal fun downloadCandidates(ranked: RankedSources, maxQualityHeight: Int?, languages: DownloadLanguages = DownloadLanguages(ProfilePreferences())): List<SourceCandidate> {
+internal fun downloadCandidates(ranked: RankedSources, maxQualityHeight: Int?, languages: DownloadLanguages = DownloadLanguages(null)): List<SourceCandidate> {
     val usable = ranked.rows.filter { source ->
         source.delivery != "torrent" && !source.failsHardFilter() &&
             (maxQualityHeight == null || (source.quality_height ?: 0) <= maxQualityHeight)
@@ -84,7 +84,7 @@ internal const val DOWNLOAD_SOURCE_LIMIT = 3
 internal const val DOWNLOAD_NOT_READY = "$FALLBACK_REASON_NOT_READY."
 
 internal fun downloadChoices(ranked: RankedSources, record: DownloadRecord, maxQualityHeight: Int?,
-    languages: DownloadLanguages = DownloadLanguages(ProfilePreferences()), avoided: List<SourceCandidate> = emptyList()): List<SourceCandidate> {
+    languages: DownloadLanguages = DownloadLanguages(null), avoided: List<SourceCandidate> = emptyList()): List<SourceCandidate> {
     val candidates = downloadCandidates(ranked, maxQualityHeight, languages)
         .filter { source -> record.rejected.none { sameRelease(it, listOf(source)) != null } }
         .let { if (record.replaces == null) it else replacementCandidates(it, record, languages) }
