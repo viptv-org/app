@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tools/linux-mpv/fixtures"
 EXTRA = ROOT / "tools/playback-fixtures"
 PREFIX = ROOT / "build/mpv-macos/prefix"
+PACKAGING_INPUT = ROOT / "composeApp/build/mpvResources/mpv-runtime/darwin-aarch64"
 
 STATUS = "VIPTV {pos=${time-pos}} {hw=${hwdec-current}} {sub=[${sub-text}]} {codec=${current-tracks/sub/codec}} {gamma=${video-params/gamma}}"
 LINE = re.compile(r"VIPTV \{pos=(?P<pos>\S+)\} \{hw=(?P<hw>\S*)\} \{sub=\[(?P<sub>.*?)\]\} \{codec=(?P<codec>\S*)\} \{gamma=(?P<gamma>\S*)\}")
@@ -166,7 +167,7 @@ def check(result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mpv", type=Path, default=PREFIX / "bin/mpv")
-    parser.add_argument("--runtime", type=Path, default=PREFIX)
+    parser.add_argument("--packaging-input", type=Path, default=PACKAGING_INPUT)
     parser.add_argument("--app", type=Path)
     parser.add_argument("--fixtures", type=Path, default=FIXTURES)
     args = parser.parse_args()
@@ -175,8 +176,8 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="viptv-playback-"))
     runtime = None
     if args.app:
-        runtime, manifest = macos_packaged_runtime.extract(args.app, work, build_runtime=args.runtime)
-        print(f"extracted the packaged runtime from the app jar: {len(manifest['files'])} files equal to the build input")
+        runtime, manifest = macos_packaged_runtime.extract(args.app, work, packaging_input=args.packaging_input)
+        print(f"extracted the packaged runtime from the app jar: {len(manifest['files'])} files equal to the packaging input")
     key, trust = certificate(work)
     server, port = serve(args.fixtures, key, trust)
     failures = []

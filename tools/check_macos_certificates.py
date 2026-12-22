@@ -13,6 +13,7 @@ import macos_packaged_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIX = ROOT / "build/mpv-macos/prefix"
+PACKAGING_INPUT = ROOT / "composeApp/build/mpvResources/mpv-runtime/darwin-aarch64"
 FIXTURE_COMMIT = "037e5790a7b86ccf6a59c88cfe86d282c1786aea"
 REMOTE = f"https://raw.githubusercontent.com/viptv-org/app/{FIXTURE_COMMIT}/tools/linux-mpv/fixtures/h264-aac.mp4"
 CERTIFICATE = re.compile(r"certificate|unable to verify|self[- ]signed|SSL peer|CERT", re.IGNORECASE)
@@ -81,6 +82,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mpv", type=Path, default=PREFIX / "bin/mpv")
     parser.add_argument("--runtime", type=Path, default=PREFIX)
+    parser.add_argument("--packaging-input", type=Path, default=PACKAGING_INPUT)
     parser.add_argument("--app", type=Path)
     args = parser.parse_args()
     if not args.mpv.is_file():
@@ -90,8 +92,8 @@ def main():
     try:
         runtime = args.runtime
         if args.app:
-            runtime, manifest = macos_packaged_runtime.extract(args.app, work, build_runtime=args.runtime)
-            print(f"extracted the packaged runtime: {len(manifest['files'])} files equal to the build input")
+            runtime, manifest = macos_packaged_runtime.extract(args.app, work, packaging_input=args.packaging_input)
+            print(f"extracted the packaged runtime: {len(manifest['files'])} files equal to the packaging input")
         failures += check_default_certificate_file(runtime)
         failures += check_remote(args.mpv, runtime)
         failures += check_self_signed(args.mpv, runtime, work)

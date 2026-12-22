@@ -16,7 +16,7 @@ def bundle(app):
     return bundles[0]
 
 
-def extract(app, destination, build_runtime=None):
+def extract(app, destination, packaging_input=None):
     app = bundle(app)
     jars = list(app.rglob("composeApp-desktop-*.jar"))
     assert len(jars) == 1, f"Expected one app jar, found {len(jars)}"
@@ -31,8 +31,8 @@ def extract(app, destination, build_runtime=None):
         for name, digest in manifest["files"].items():
             data = archive.read(PREFIX + name)
             assert hashlib.sha256(data).hexdigest() == digest, f"Packaged {name} differs from its manifest"
-            if build_runtime is not None and (Path(build_runtime) / "lib" / name).is_file():
-                assert (Path(build_runtime) / "lib" / name).read_bytes() == data, f"Packaged {name} differs from the build input"
+            if packaging_input is not None and (Path(packaging_input) / name).is_file():
+                assert (Path(packaging_input) / name).read_bytes() == data, f"Packaged {name} differs from the packaging input"
             output = target / name
             output.write_bytes(data)
             if name.endswith(".dylib"):
