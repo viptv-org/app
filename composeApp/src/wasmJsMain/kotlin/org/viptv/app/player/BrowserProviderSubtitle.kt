@@ -4,10 +4,11 @@ package org.viptv.app.player
 import kotlinx.browser.document
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import org.viptv.app.components.DomListeners
 import org.w3c.dom.*
 
 internal suspend fun selectBrowserSubtitle(input: PlaybackInput, video: HTMLVideoElement, id: Int?,
-    tracks: MutableMap<Int, HTMLTrackElement>, blobs: MutableList<String>, cueLine: () -> Int, suppressEmbedded: () -> Unit = {},
+    tracks: MutableMap<Int, HTMLTrackElement>, listeners: DomListeners, blobs: MutableList<String>, cueLine: () -> Int, suppressEmbedded: () -> Unit = {},
     failed: (String) -> Unit): String? {
     val candidate = input.providerSubtitle(id)
     if (id != null) requireNotNull(candidate)
@@ -18,8 +19,8 @@ internal suspend fun selectBrowserSubtitle(input: PlaybackInput, video: HTMLVide
         val uri = subtitleBlob(content.decodeToString()).also { blobs.add(it) }
         chosen = (document.createElement("track") as HTMLTrackElement).apply {
             kind = "subtitles"; label = candidate.label; srclang = candidate.language; src = uri
-            onload = { placeProviderCues(this, input.timelineOffsetMillis / 1000.0, cueLine()); null }
-            onerror = { _, _, _, _, _ -> if (track.mode == TextTrackMode.SHOWING) failed("track-load-failed"); null }
+            listeners.on(this, "load") { placeProviderCues(this, input.timelineOffsetMillis / 1000.0, cueLine()) }
+            listeners.on(this, "error") { if (track.mode == TextTrackMode.SHOWING) failed("track-load-failed") }
             video.appendChild(this)
         }
         tracks[requireNotNull(id)] = chosen

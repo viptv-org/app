@@ -145,7 +145,7 @@ fun App(
                 controller::downloadNext, controller::downloadSeries, controller::chooseDownloadSource, controller::changeDownloadSource,
                 controller::playDownload,
                 openPage = { controller.navigate(Screen.Downloads) }, notice = { controller.showNotice(it) },
-                detailsOpened = controller::downloadOpened)
+                detailsOpened = controller::downloadOpened, deleteSeriesDownloads = controller::deleteSeriesDownloads)
         }
     }
     val downloadIndex = downloadActions?.let { org.viptv.app.features.downloads.rememberDownloadIndex(it) } ?: emptyMap()
@@ -535,6 +535,7 @@ fun App(
                         controller.showSettingsPage(SettingsPage("Watch on TV"))
                     },
                     onUpdateDevice = watchOnTvState::update,
+                    onMoveDevice = { from, to -> watchOnTvState.move(from.origin, to) },
                 )
             }
             if (state.findingSources && state.screen != Screen.Sources && state.screen != Screen.Player && state.playback == null && state.sourceTitle?.direct_play != true) {

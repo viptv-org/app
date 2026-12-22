@@ -75,10 +75,9 @@ class SmartCastClient(
         }
     }
 
-    fun forget() {
-        driver.cancel()
-        driver.clearCredential()
+    suspend fun unpair() {
         tokenStore.clear(tvOrigin)
+        try { run("unpair") } finally { driver.clearCredential() }
     }
 
     fun close() {

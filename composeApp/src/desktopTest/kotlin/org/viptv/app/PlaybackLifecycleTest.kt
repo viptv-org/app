@@ -1,8 +1,7 @@
 package org.viptv.app
 
 import kotlinx.coroutines.runBlocking
-import org.viptv.app.player.PlaybackInput
-import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.*
 import org.viptv.app.connection.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
@@ -132,5 +131,54 @@ class PlaybackLifecycleTest {
             controller.progressJob?.join()
             remote.close()
         }
+    }
+
+    @Test fun lockScreenPauseAndPlayReachTheControllerAndSaveThePositionWithNoScreen() = runBlocking {
+        val positions = EngineRequests<Long>()
+        val client = HttpClient(MockEngine { request ->
+            val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+            positions += body.getValue("record").jsonObject.getValue("position_millis").jsonPrimitive.long
+            respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { configureTransport() }
+        val controller = ApplicationController(this)
+        val input = PlaybackInput("attempt", "https://media.example/movie.mp4", profileId = "profile")
+        controller.connection = RemoteConnection("https://watch.example", client = client, browserMode = false)
+        controller.mutable.value = ApplicationState(screen = Screen.Player, playback = input,
+            sourceTitle = Card(MediaIdentity("movie", "movie", emptyList()), provider_id = "metadata", title = "Movie", badges = emptyList()))
+        val player = object : OwnedPlayer {
+            override var rate = 0.0
+            override val advancing get() = rate != 0.0
+            override var positionMillis = 50_000L
+            override val durationMillis = 100_000L
+            override fun play(speed: Double) { rate = speed }
+            override fun pause() { rate = 0.0 }
+            override fun seekTo(positionMillis: Long, settled: () -> Unit) { this.positionMillis = positionMillis; settled() }
+            override fun showVideo(visible: Boolean) = Unit
+        }
+        val owner = PlaybackOwner(publish = { })
+        val playback = OwnedPlayback(player) { controller.observePlaybackFor(input, it) }
+        owner.attach(PlaybackControls(controller::setPlaybackPaused, { }, { }, { }))
+        owner.describe(MediaSessionState(MediaSessionMetadata("Movie"), playing = true, position = null,
+            actions = setOf(MediaSessionAction.Play, MediaSessionAction.Pause)))
+        owner.open(playback)
+        owner.compose(playback, paused = false)
+        try {
+            val lifecycle = controller.foregroundObserver()
+            owner.enteredBackground()
+            lifecycle.onStateChanged(NoOwner, Lifecycle.Event.ON_STOP)
+            assertFalse(controller.state.value.paused)
+            owner.observe(playback, PlayerFact.Progress(61_000, 100_000)); controller.progressJob?.join()
+            owner.observe(playback, PlayerFact.Progress(63_000, 100_000)); controller.progressJob?.join()
+            repeat(2) { owner.command(MediaRemoteCommand.Pause) }
+            assertTrue(controller.state.value.paused)
+            controller.progressJob?.join()
+            assertEquals(63_000L, positions.last(), "The pause saves the position without waiting for the timer")
+            assertEquals(1, positions.count { it == 63_000L })
+            repeat(2) { owner.command(MediaRemoteCommand.Play) }
+            assertFalse(controller.state.value.paused)
+            owner.observe(playback, PlayerFact.Status("Ended")); controller.progressJob?.join()
+            assertTrue(controller.state.value.playbackEnded)
+            assertEquals(100_000L, positions.last())
+        } finally { controller.cancelPlaybackStall(); controller.cancelNextEpisode(); client.close() }
     }
 }

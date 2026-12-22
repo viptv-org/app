@@ -39,7 +39,7 @@ private val HEIGHT_TIERS = listOf(720, 1080, 1440, 2160)
 
 internal data class DecoderFact(
     val mime: String,
-    val hardware: Boolean,
+    val hardware: Boolean?,
     val maxHeight: Int?,
     val tenBit: Boolean = false,
     val maxLevel: Int? = null,
@@ -66,13 +66,14 @@ internal fun videoCodecSupports(facts: List<DecoderFact>): List<VideoCodecSuppor
         val matching = facts.filter { it.mime == mime }
         if (matching.isEmpty()) VideoCodecSupport(codec, DecodeSupport.UNSUPPORTED)
         else {
-            val hardware = matching.filter { it.hardware }
+            val hardware = matching.filter { it.hardware == true }
             VideoCodecSupport(
                 codec = codec,
                 support = DecodeSupport.SUPPORTED,
                 maxHeight = hardware.mapNotNull { it.maxHeight }.maxOrNull(),
                 tenBit = hardware.any { it.tenBit },
                 maxLevel = hardware.mapNotNull { it.maxLevel }.maxOrNull(),
+                softwareOnly = matching.all { it.hardware == false },
             )
         }
     }
@@ -94,7 +95,7 @@ internal fun audioCodecSupports(facts: List<DecoderFact>, passthrough: Set<Int>?
 private fun decoderFacts(decoders: List<MediaCodecInfo>): List<DecoderFact> = decoders.flatMap { info ->
     val hardware = hardwareDecode(info)
     info.supportedTypes.map { mime ->
-        if (!hardware) DecoderFact(mime, hardware = false, maxHeight = null)
+        if (hardware != true) DecoderFact(mime, hardware = hardware, maxHeight = null)
         else {
             val capabilities = runCatching { info.getCapabilitiesForType(mime) }.getOrNull()
             val maxHeight = capabilities?.videoCapabilities?.let { video ->
@@ -162,9 +163,9 @@ private fun avcWireLevel(level: Int): Int? = when {
     else -> null
 }
 
-// isHardwareAccelerated needs API 29; older devices answer no hardware height rather than guess.
-private fun hardwareDecode(info: MediaCodecInfo): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && info.isHardwareAccelerated
+// isHardwareAccelerated needs API 29; older devices answer null rather than guess.
+private fun hardwareDecode(info: MediaCodecInfo): Boolean? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.isHardwareAccelerated else null
 
 private fun displayHdrSupport(context: Context): List<HdrSupport> = runCatching {
     val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)

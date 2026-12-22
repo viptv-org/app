@@ -327,12 +327,12 @@ internal class MacMediaSession {
         ) ?: return StatusCommandFailed
         val callbacks = callbacks ?: return StatusNoActionableNowPlayingItem
         when (intent) {
-            DesktopMediaIntent.Ignore -> Unit
-            DesktopMediaIntent.Play -> callbacks.play()
-            DesktopMediaIntent.Pause -> callbacks.pause()
-            is DesktopMediaIntent.SeekTo -> callbacks.seekTo(intent.positionMillis)
-            DesktopMediaIntent.Next -> callbacks.next()
-            DesktopMediaIntent.Previous -> callbacks.previous()
+            MediaRemoteIntent.Ignore -> Unit
+            MediaRemoteIntent.Play -> callbacks.play()
+            MediaRemoteIntent.Pause -> callbacks.pause()
+            is MediaRemoteIntent.SeekTo -> callbacks.seekTo(intent.positionMillis)
+            MediaRemoteIntent.Next -> callbacks.next()
+            MediaRemoteIntent.Previous -> callbacks.previous()
         }
         return StatusSuccess
     }

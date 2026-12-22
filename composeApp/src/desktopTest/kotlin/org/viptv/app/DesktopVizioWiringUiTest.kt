@@ -110,7 +110,8 @@ class DesktopVizioWiringUiTest {
                 localMode = true,
             )
         }
-        val watchState = WatchOnTvState(MemoryWatchStore())
+        val unpaired = mutableListOf<VizioTv>()
+        val watchState = WatchOnTvState(MemoryWatchStore()) { unpaired += it }
         val scene = ImageComposeScene(1440, 1200, Density(1f)) {
             val state by controller.state.collectAsState()
             CompositionLocalProvider(LocalWatchOnTv provides watchState) {
@@ -132,7 +133,9 @@ class DesktopVizioWiringUiTest {
             probe.await("Paired TVs list") { probe.hasText("Paired TVs") && probe.hasText("Living Room") }
             assertTrue(probe.hasText("Add a TV"), probe.texts().toString())
             assertTrue(probe.hasText("Pair again"), probe.texts().toString())
-            assertTrue(probe.hasText("Forget Living Room"), probe.texts().toString())
+            probe.clickText("Forget Living Room")
+            assertTrue(probe.hasText("Set up a TV"), "The forgotten TV leaves at once: ${probe.texts()}")
+            assertEquals(listOf(livingRoom), unpaired)
         } finally {
             scene.close()
             controller.disconnect()

@@ -2,6 +2,7 @@ package org.viptv.app.downloads
 
 import kotlinx.serialization.Serializable
 import org.viptv.app.connection.cardLookupKey
+import org.viptv.app.connection.sameLookupIdentity
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -29,6 +30,7 @@ internal data class DownloadRecord(
     val durationMillis: Long? = null,
     val smart: Boolean = false,
     val retryAtMillis: Long? = null,
+    val smartRetries: Int = 0,
     val subtitles: List<DownloadSubtitle> = emptyList(),
     val tracks: List<DownloadTrack> = emptyList(),
     val pinned: Boolean = false,
@@ -105,11 +107,25 @@ internal data class OfflineProgress(val profileId: String, val card: Card, val p
     val ended: Boolean, val atMillis: Long)
 
 @Serializable
+internal data class PendingNext(
+    val profileId: String,
+    val series: Card,
+    val seriesTitle: String?,
+    val anchor: Card,
+    val airAtMillis: Long,
+    val storedAtMillis: Long = 0,
+)
+
+internal fun PendingNext.matches(profileId: String, series: Card): Boolean =
+    this.profileId == profileId && sameLookupIdentity(this.series.parent_identity ?: this.series.identity, series.parent_identity ?: series.identity)
+
+@Serializable
 internal data class DownloadBook(
     val records: List<DownloadRecord> = emptyList(),
     val settings: DownloadSettingsRecord = DownloadSettingsRecord(),
     val progress: List<OfflineProgress> = emptyList(),
     val evicted: Int = 0,
+    val pendingNext: List<PendingNext> = emptyList(),
 )
 
 @Serializable

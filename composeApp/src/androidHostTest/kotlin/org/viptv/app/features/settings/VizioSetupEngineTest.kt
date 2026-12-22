@@ -33,7 +33,9 @@ class VizioSetupEngineTest {
         assertEquals(VizioPairResult.Paired, vizioFinishResult(VizioControllerOutputKind.COMPLETE, null))
         assertEquals(VizioPairResult.Rejected, vizioFinishResult(VizioControllerOutputKind.ERROR, VizioFailureKind.AUTHENTICATION))
         assertEquals(VizioPairResult.Rejected, vizioFinishResult(VizioControllerOutputKind.ERROR, VizioFailureKind.INVALIDPARAMETER))
-        assertEquals(VizioPairResult.Failed, vizioFinishResult(VizioControllerOutputKind.ERROR, VizioFailureKind.TRANSPORT))
-        assertEquals(VizioPairResult.Failed, vizioFinishResult(VizioControllerOutputKind.REQUEST, null))
+        assertEquals(VizioPairResult.Failed(VizioPairProblem.Unreachable), vizioFinishResult(VizioControllerOutputKind.ERROR, VizioFailureKind.TRANSPORT))
+        assertEquals(VizioPairResult.Failed(VizioPairProblem.TooManyDevices), vizioFinishResult(VizioControllerOutputKind.ERROR, VizioFailureKind.TOOMANYPAIREDDEVICES))
+        assertEquals(VizioPairResult.Failed(VizioPairProblem.Busy), vizioFinishResult(VizioControllerOutputKind.ERROR, VizioFailureKind.BUSY))
+        assertEquals(VizioPairResult.Failed(VizioPairProblem.Refused), vizioFinishResult(VizioControllerOutputKind.REQUEST, null))
     }
 }

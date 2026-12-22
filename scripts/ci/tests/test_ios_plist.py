@@ -50,6 +50,7 @@ class InfoPlistTest(unittest.TestCase):
         info = self.write(qa=False)
         self.assertEqual([], self.problems(info))
         self.assertEqual('LaunchBackground', info['UILaunchScreen']['UIColorName'])
+        self.assertEqual(['audio'], info['UIBackgroundModes'])
         self.assertNotIn('NSAppTransportSecurity', info)
 
     def test_the_launch_background_and_accent_are_the_theme_colours(self):

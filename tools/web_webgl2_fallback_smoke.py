@@ -28,17 +28,14 @@ import argparse
 import mimetypes
 import re
 import shutil
-import ssl
-import subprocess
 import sys
 import tempfile
-import threading
 from collections import Counter
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 from PIL import Image
+from web_smoke_server import SmokeHandler, serve_https
 
 # Both flags together: the browser reports neither webgl nor webgl2, which is what a blocked
 # GPU or disabled hardware acceleration looks like to the app.
@@ -86,11 +83,7 @@ def launch(p, args, flags):
 
 
 def static_server(dist: Path, keys: Path):
-
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
+    class Handler(SmokeHandler):
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             file = (dist / path.lstrip("/")).resolve()
@@ -104,14 +97,7 @@ def static_server(dist: Path, keys: Path):
             self.end_headers()
             self.wfile.write(data)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1",
-                    "-keyout", str(keys / "key.pem"), "-out", str(keys / "cert.pem")], check=True, capture_output=True)
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.load_cert_chain(keys / "cert.pem", keys / "key.pem")
-    server.socket = tls.wrap_socket(server.socket, server_side=True)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
+    return serve_https(Handler, keys)
 
 
 def channel(value):
@@ -212,6 +198,7 @@ def main():
     finally:
         server.shutdown()
         shutil.rmtree(keys, ignore_errors=True)
+    server.check_errors(check)
     print(f"screenshot in {args.out}")
     sys.exit(1 if failures else 0)
 

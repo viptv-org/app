@@ -1,0 +1,41 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package org.viptv.app.player
+
+import platform.AVFoundation.*
+import platform.AVKit.AVPlayerViewController
+import platform.CoreMedia.CMTimeGetSeconds
+import platform.CoreMedia.CMTimeMakeWithSeconds
+
+internal class AVOwnedPlayer(private val player: AVPlayer, private val input: PlaybackInput, private val video: AVPlayerViewController) : OwnedPlayer {
+    init {
+        player.audiovisualBackgroundPlaybackPolicy = AVPlayerAudiovisualBackgroundPlaybackPolicyContinuesIfPossible
+        // AVKit would otherwise write its own Now Playing entry over ours.
+        video.updatesNowPlayingInfoCenter = false
+    }
+
+    override val rate: Double get() = player.rate.toDouble()
+    override val advancing: Boolean get() = player.timeControlStatus == AVPlayerTimeControlStatusPlaying
+    override val positionMillis: Long get() = input.mediaProgress(millis(CMTimeGetSeconds(player.currentTime())) ?: 0L, null).positionMillis
+    override val durationMillis: Long? get() =
+        input.mediaProgress(0L, player.currentItem?.let { millis(CMTimeGetSeconds(it.duration)) }?.takeIf { it > 0 }).durationMillis
+
+    // AVPlayer.play() always starts at normal speed.
+    override fun play(speed: Double) { player.rate = speed.toFloat() }
+
+    override fun pause() = player.pause()
+
+    override fun seekTo(positionMillis: Long, settled: () -> Unit) {
+        input.subtitleSync.discontinuity()
+        val reopen = input.remoteSeek
+        if (reopen != null) return reopen(positionMillis)
+        val time = CMTimeMakeWithSeconds(input.mediaSeekPosition(positionMillis) / 1000.0, 600)
+        // AVFoundation throws when a seek with a completion handler reaches an item that is not ready.
+        if (player.currentItem?.status == AVPlayerItemStatusReadyToPlay) player.seekToTime(time) { _ -> onMainThread(settled) }
+        else { player.seekToTime(time); settled() }
+    }
+
+    override fun showVideo(visible: Boolean) { video.player = if (visible) player else null }
+
+    private fun millis(seconds: Double): Long? = seconds.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }
+}
