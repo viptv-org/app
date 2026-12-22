@@ -28,7 +28,6 @@ concurrency:
   group: kmp-platforms-${{ inputs.android_only && github.run_id || github.ref }}
   cancel-in-progress: ${{ !inputs.android_only }}
 jobs:
-jobs:
   mpv-probe:
     if: ${{ inputs.mpv_probe }}
     runs-on: macos-15
