@@ -39,23 +39,50 @@ internal fun refreshLegacyLinuxDesktopEntry(
     userHome: String = System.getProperty("user.home").orEmpty(),
 ) {
     if (!System.getProperty("os.name").orEmpty().startsWith("Linux")) return
-    val data = dataHome?.takeIf { it.isNotBlank() } ?: "$userHome/.local/share"
-    val entry = File(data, "applications/viptv-experiment.desktop")
-    if (!entry.isFile) return
-    val lines = entry.readLines()
-    if (lines.none { it.startsWith("Exec=") && it.contains("bin/VIPTV-Experiment") }) return
-    val updated = lines.map { line ->
-        when {
-            line.startsWith("Exec=") -> line.replace("bin/VIPTV-Experiment", "bin/VIPTV")
-            line.startsWith("Icon=") -> line.replace("lib/VIPTV-Experiment.png", "lib/VIPTV.png")
-            else -> line
+    runCatching {
+        val data = dataHome?.takeIf { it.isNotBlank() } ?: "$userHome/.local/share"
+        val entry = File(data, "applications/viptv-experiment.desktop")
+        if (!entry.isFile) return@runCatching
+        val lines = entry.readLines()
+        if (lines.none { execPath(it)?.endsWith("/bin/VIPTV-Experiment") == true }) return@runCatching
+        val updated = lines.map { line ->
+            when {
+                line.startsWith("Exec=") -> updateExec(line)
+                line.startsWith("Icon=") -> updateIcon(line)
+                else -> line
+            }
+        }.toMutableList()
+        if (updated.none { it.startsWith("StartupWMClass=") }) {
+            val nameIndex = updated.indexOfFirst { it.startsWith("Name=") }
+            updated.add((nameIndex.takeIf { it >= 0 } ?: 0) + 1, "StartupWMClass=$DESKTOP_APP_ID")
         }
-    }.toMutableList()
-    if (updated.none { it.startsWith("StartupWMClass=") }) {
-        val nameIndex = updated.indexOfFirst { it.startsWith("Name=") }
-        updated.add((nameIndex.takeIf { it >= 0 } ?: 0) + 1, "StartupWMClass=$DESKTOP_APP_ID")
+        val temporary = File(entry.parentFile, "${entry.name}.tmp")
+        try {
+            Files.write(temporary.toPath(), (updated.joinToString("\n") + "\n").toByteArray())
+            Files.move(temporary.toPath(), entry.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
     }
-    val temporary = File(entry.parentFile, "${entry.name}.tmp")
-    Files.write(temporary.toPath(), (updated.joinToString("\n") + "\n").toByteArray())
-    Files.move(temporary.toPath(), entry.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+}
+
+private fun execPath(line: String): String? {
+    val value = line.removePrefix("Exec=")
+    return when {
+        value.startsWith("\"") -> value.substringAfter('"').substringBefore('"')
+        else -> value.substringBefore(' ')
+    }.takeIf { it.isNotBlank() }
+}
+
+private fun updateExec(line: String): String {
+    val path = execPath(line) ?: return line
+    if (!path.endsWith("/bin/VIPTV-Experiment")) return line
+    val replacement = path.removeSuffix("VIPTV-Experiment") + "VIPTV"
+    return line.replace(path, replacement)
+}
+
+private fun updateIcon(line: String): String {
+    val path = line.removePrefix("Icon=")
+    if (!path.endsWith("/lib/VIPTV-Experiment.png")) return line
+    return "Icon=" + path.removeSuffix("VIPTV-Experiment.png") + "VIPTV.png"
 }

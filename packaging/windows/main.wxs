@@ -87,11 +87,13 @@
       <ComponentGroupRef Id="FileAssociations"/>
     </Feature>
 
-    <Property Id="VIPTV_EXPERIMENT_DIR">
-      <DirectorySearch Id="ViptvExperimentDir" Path="[ProgramFiles64Folder]VIPTV-Experiment" />
+    <Property Id="VIPTV_EXPERIMENT_EXE">
+      <DirectorySearch Id="ViptvExperimentDir" Path="[ProgramFiles64Folder]VIPTV-Experiment">
+        <FileSearch Id="ViptvExperimentExe" Name="VIPTV-Experiment.exe" />
+      </DirectorySearch>
     </Property>
 
-    <Condition Message="Uninstall VIPTV-Experiment before installing VIPTV.">NOT VIPTV_EXPERIMENT_FOUND AND NOT VIPTV_EXPERIMENT_DIR</Condition>
+    <Condition Message="Uninstall VIPTV-Experiment before installing VIPTV.">NOT VIPTV_EXPERIMENT_FOUND AND NOT VIPTV_EXPERIMENT_EXE</Condition>
 
     <DirectoryRef Id="ViptvMenuFolder">
       <Component Id="ViptvStartMenuShortcut" Guid="*">
