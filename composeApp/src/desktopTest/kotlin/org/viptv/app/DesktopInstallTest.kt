@@ -37,13 +37,16 @@ class DesktopInstallTest {
     }
 
     @Test fun windowsUpdatesOnlyAnInstallUnderTheProgramDirectories() {
-        val programs = listOf("C:\\Program Files", "C:\\Users\\a\\AppData\\Local\\Programs")
+        val programs = listOf("C:\\Program Files", "C:\\Users\\a\\AppData\\Local\\VIPTV", "C:\\Users\\a\\AppData\\Local\\Programs")
         val found = assertIs<DesktopInstall.WindowsMsi>(detectDesktopInstall(DesktopOs.Windows, "x64",
             "C:\\Program Files\\VIPTV\\VIPTV.exe", windowsProgramDirs = programs))
         assertEquals("windows-x64", found.slug)
         assertEquals("msi", found.kind)
         assertNull(detectDesktopInstall(DesktopOs.Windows, "x64", "D:\\Downloads\\VIPTV\\VIPTV.exe",
             windowsProgramDirs = programs))
+        val userInstall = assertIs<DesktopInstall.WindowsMsi>(detectDesktopInstall(DesktopOs.Windows, "x64",
+            "C:\\Users\\a\\AppData\\Local\\VIPTV\\VIPTV.exe", windowsProgramDirs = programs))
+        assertEquals("windows-x64", userInstall.slug)
     }
 
     @Test fun macReplacesAWritableBundleAndOtherwiseOpensTheDiskImage() {

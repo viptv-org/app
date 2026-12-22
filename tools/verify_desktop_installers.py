@@ -234,7 +234,7 @@ def verify_msi(package, install, logs_dir):
         installed = subprocess.run(["msiexec.exe", "/i", str(package), "/qn", "/l*v", str(install_log)])
         require(installed.returncode == 0, f"msiexec install failed with {installed.returncode}")
         local = Path(os.environ["LOCALAPPDATA"])
-        executable = local / "Programs" / "VIPTV" / "VIPTV.exe"
+        executable = local / "VIPTV" / "VIPTV.exe"
         program_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "VIPTV" / "VIPTV.exe"
         require(executable.is_file(), f"Per-user executable missing at {executable}")
         require(not program_files.exists(), f"A per-machine copy was installed at {program_files}")

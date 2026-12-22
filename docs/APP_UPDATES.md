@@ -386,7 +386,7 @@ installed; another kind reads as invalid update information.
 |---|---|---|---|---|
 | Linux, user-owned | the launcher is `<root>/versions/<code>/bin/VIPTV` and `<root>/current` is a link | `linux-x64` | `archive` | `.tar.gz` of the `createDistributable` app image |
 | Linux, `.deb` | `/var/lib/dpkg/info/viptv-experiment.list` lists the launcher | `linux-x64-deb` | `deb` | `packageDeb` output |
-| Windows | the launcher is under `%LOCALAPPDATA%\Programs` (or `%ProgramFiles%`) | `windows-x64` | `msi` | `packageMsi` output |
+| Windows | the launcher is under `%LOCALAPPDATA%\VIPTV` (or `%ProgramFiles%`) | `windows-x64` | `msi` | `packageMsi` output |
 | macOS | the launcher is inside a `.app` bundle | `macos-arm64` / `macos-x64` | `dmg` | `packageDmg` output |
 
 `tools/publish_desktop_update.py` writes the feed and copies the artifact:
@@ -413,7 +413,7 @@ build's commit count.
 `tools/package_desktop_installer.py` rebuilds the Linux `.deb` and Windows `.msi`
 from the app image with the jpackage resources in `packaging/`:
 
-- **Windows MSI:** per-user install (`%LOCALAPPDATA%\Programs\VIPTV`, no admin),
+- **Windows MSI:** per-user install (`%LOCALAPPDATA%\VIPTV`, no admin),
   Start menu folder `VIPTV`, desktop shortcut, AppUserModelID `org.viptv.app`
   through the shortcuts' `MsiShortcutProperty` rows, and a fixed `upgradeUuid`
   (`a5a940a6-54e6-45e7-b1b0-ee0842d07620`) so upgrades replace in place and a
