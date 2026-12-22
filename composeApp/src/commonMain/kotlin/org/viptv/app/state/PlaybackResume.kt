@@ -4,8 +4,7 @@ import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.components.isWatched
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.connection.seasonNumber
-import org.viptv.app.features.details.episodeUpcoming
-import org.viptv.app.features.details.lastReleasedOrder
+import org.viptv.app.connection.airedEpisodes
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.MediaIdentity
@@ -79,17 +78,14 @@ private val REGULAR_EPISODE_ORDER = compareBy<Card>(
     { it.identity.episode?.episode ?: Long.MAX_VALUE },
 )
 
-internal fun releasedRegularEpisodes(episodes: List<Card>, nowMillis: Long = epochMillis()): List<Card> {
-    val lastReleased = lastReleasedOrder(episodes, nowMillis)
-    return episodes.asSequence()
+internal fun releasedRegularEpisodes(episodes: List<Card>, nowMillis: Long = epochMillis()): List<Card> =
+    airedEpisodes(episodes, nowMillis).asSequence()
         .filter { card ->
             val coordinates = card.identity.episode
-            coordinates != null && coordinates.seasonNumber() > 0L && coordinates.episode > 0L &&
-                !episodeUpcoming(card, lastReleased, nowMillis)
+            coordinates != null && coordinates.seasonNumber() > 0L && coordinates.episode > 0L
         }
         .sortedWith(REGULAR_EPISODE_ORDER)
         .toList()
-}
 
 internal fun sameEpisodeCoordinates(first: Card, second: Card): Boolean {
     val a = first.identity.episode ?: return false

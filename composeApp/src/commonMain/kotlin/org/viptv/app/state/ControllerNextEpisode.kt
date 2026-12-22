@@ -33,8 +33,7 @@ fun ApplicationController.loadNextEpisode(force: Boolean = false) {
     val detail = state.detail
     fun current() = nextEpisodeGeneration == operation && nextEpisodeKey == key &&
         mutable.value.screen == Screen.Player && mutable.value.playback === input &&
-        mutable.value.selectedProfile == owner && mutable.value.sourceTitle?.identity == card.identity &&
-        mutable.value.sourceTitle?.metadata_origin == key.origin && mutable.value.sourceTitle?.parent_identity == parent && mutable.value.sourceTitle?.provider_id == card.provider_id &&
+        !mutable.value.viewerMovedOn(owner, card) &&
         mutable.value.home?.scope?.owner() == key.homeScope && connection === key.remote && local === key.local
     updateState { next -> next.copy(nextEpisode = null, nextEpisodeStatus = ContinuationStatus.PENDING, nextEpisodeLoading = true) }
     nextEpisodeJob = scope.launch {

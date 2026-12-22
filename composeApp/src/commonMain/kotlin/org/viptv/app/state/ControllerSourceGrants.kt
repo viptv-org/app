@@ -23,7 +23,7 @@ internal suspend fun ApplicationController.rediscoveredSource(stale: SourceCandi
     val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability)
     val outcome = remote.sources(card, SourceReuseContext(), context.device)
     val ranked = remote.rankSources(profile, outcome.candidates, context)
-    if (mutable.value.selectedProfile != profile || mutable.value.sourceTitle?.let(::cardLookupKey) != cardLookupKey(card)) return null
+    if (mutable.value.viewerMovedOn(profile, card)) return null
     updateState { it.withSourceList(card, ranked.rows, ranked.groups, producersLabelled(outcome.producers)) }
     return ranked.equivalentOf(stale)
 }

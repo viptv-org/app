@@ -3,7 +3,6 @@ package org.viptv.app.state
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import org.viptv.app.connection.cardLookupKey
 import org.viptv.engine.wire.Card
 
 private val PLAYBACK_FLOW_SCREENS = setOf(Screen.Details, Screen.Sources, Screen.Player)
@@ -52,7 +51,6 @@ internal fun ApplicationController.loadPlayingDetail(card: Card) {
     val remote = connection?.takeIf { !serverOffline() }
     val device = local
     if (remote == null && device == null) return
-    val key = cardLookupKey(card)
     playingDetailJob?.cancel()
     playingDetailJob = scope.launch {
         val detail = try { withTimeoutOrNull(12_000) { device?.detail(profile, card) ?: requireNotNull(remote).detail(card) } }
@@ -62,7 +60,7 @@ internal fun ApplicationController.loadPlayingDetail(card: Card) {
         var shown = false
         updateState { now ->
             val playing = now.screen == Screen.Player || now.inPlayerSettings()
-            if (!playing || now.selectedProfile != profile || now.sourceTitle?.let(::cardLookupKey) != key || now.playingTitleDetails()) now
+            if (!playing || now.viewerMovedOn(profile, card) || now.playingTitleDetails()) now
             else {
                 shown = true
                 now.copy(detail = detail.withCardPresentation(card).withOpenedProgress(card), detailShell = false, detailHistory = emptyList(),
