@@ -15,8 +15,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Test
 import org.viptv.engine.wire.Card
@@ -298,6 +301,17 @@ class DownloadEngineTest {
         later.probeIfMissing(silent.id)
         kotlinx.coroutines.delay(100)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun changesMadeAtTheSameTimeAllReachTheList() = runBlocking<Unit> {
+        val files = MemoryFiles()
+        val saved = (1..200).map { DownloadRecord("$it", "p", episode(it), state = DownloadState.Completed, addedAtMillis = 1) }
+        files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(saved)))
+        val engine = engine(files, { url(1) }) { serve(null) }
+        repeat(500) { round ->
+            listOf("1", "200").map { id -> launch(Dispatchers.Default) { engine.keep(id, round % 2 == 0) } }.joinAll()
+            assertEquals(engine.records().map { it.keep }, engine.items.value.map { it.keep }, "after change $round")
+        }
     }
 
     private fun MockRequestHandleScope.serve(range: String?) = if (range == null)

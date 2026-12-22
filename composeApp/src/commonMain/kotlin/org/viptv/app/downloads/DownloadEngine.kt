@@ -95,6 +95,7 @@ internal class DownloadEngine(
 ) : Downloads {
     private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val lock = SynchronizedObject()
+    private val publishing = SynchronizedObject()
     private var book = load()
     private val itemFlow = MutableStateFlow(emptyList<DownloadItem>())
     private val storageFlow = MutableStateFlow(DownloadStorage(0, 0))
@@ -697,7 +698,7 @@ internal class DownloadEngine(
         saves.trySend(Unit)
     }
 
-    private fun publish() {
+    private fun publish() = synchronized(publishing) {
         val current = synchronized(lock) { book }
         val settings = current.settings.settings()
         settingsFlow.value = settings
