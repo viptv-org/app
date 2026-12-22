@@ -146,7 +146,7 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     }
 }
 
-// The desktop updater, tools/publish_desktop_update.py and the web page read the version from these values.
+// The desktop updater, tools/publish_desktop_update.py, the web page and tools/build_ios_app.sh read the version from these values.
 fun desktopGitOutput(vararg args: String): String? = try {
     providers.exec { commandLine("git", *args); workingDir = rootDir; isIgnoreExitValue = true }
         .standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
@@ -155,6 +155,17 @@ val desktopCommitCount = desktopGitOutput("rev-list", "--count", "HEAD")?.toIntO
 val desktopCommitSha = desktopGitOutput("rev-parse", "--short=7", "HEAD")
 val desktopVersionCode = 1000 + (desktopCommitCount ?: 0)
 val desktopVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
+val buildVersionFile = layout.buildDirectory.file("version/build-version.properties")
+tasks.register("writeBuildVersion") {
+    val code = desktopVersionCode
+    val name = desktopVersionName
+    inputs.property("code", code)
+    inputs.property("name", name)
+    outputs.file(buildVersionFile)
+    doLast {
+        buildVersionFile.get().asFile.apply { parentFile.mkdirs() }.writeText("code=$code\nname=$name\n")
+    }
+}
 
 tasks.matching { it.name == "wasmJsBrowserDistribution" }.configureEach {
     val nodeExecutor = rootProject.provider {
