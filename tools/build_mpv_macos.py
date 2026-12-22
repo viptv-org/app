@@ -299,6 +299,7 @@ def build_uchardet(ctx, source):
     run([
         "cmake", "-S", str(source), "-B", str(build), f"-DCMAKE_INSTALL_PREFIX={ctx['prefix']}",
         "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+        f"-DCMAKE_INSTALL_NAME_DIR={ctx['prefix'] / 'lib'}",
         f"-DCMAKE_OSX_DEPLOYMENT_TARGET={ctx['target']}", f"-DCMAKE_C_FLAGS={flag}", f"-DCMAKE_CXX_FLAGS={flag}",
         f"-DCMAKE_SHARED_LINKER_FLAGS={flag}", "-DBUILD_BINARY=OFF", "-DBUILD_SHARED_LIBS=ON",
     ], env=ctx["env"])
