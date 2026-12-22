@@ -13,9 +13,10 @@ fresh Chromium context, and checks that
 Three fresh visitors each fill the form by clicking where the fields are drawn:
 `enter` presses Enter in Password (app#96), `keyboard` presses Enter in Username
 to move to Password and Enter again to sign in, and `button` clicks Sign in.
+A fourth (`autofill`) has both fields filled by script, as a password manager does.
 
-The fourth visitor (`password`) signs in, picks the profile, opens
-Settings › Password, reads the boxes and computed visibility of the three native
+The fifth visitor (`password`) signs in, picks the profile, opens
+Settings › Account & security › Password, reads the boxes and computed visibility of the three native
 fields there (a Compose interop node with no exact width collapses to 0×N and stays
 `visibility: hidden` at 0,0), types into all three, and submits the change.
 
@@ -44,7 +45,7 @@ element has since rewritten), not an app defect. See viptv-org/app#105.
 Three more scenarios type into fields other than the sign-in form, in the built-in UI preview
 (no backend involved): `search` types into the Search page field, `settings` types into
 the add-on filter in Settings and checks that the filtered list follows, and `dialog` types
-into the Name field of the Add profile dialog. Both compare the
+into the Name field of the Add a profile dialog. Both compare the
 field's value with what was typed after the page has settled.
 
 `--repeat N` runs every selected scenario N times, each in a fresh browser context.
@@ -67,14 +68,14 @@ from urllib.parse import quote, urlsplit
 
 from playwright.sync_api import sync_playwright
 
-SIGNIN_SCENARIOS = ("enter", "keyboard", "button", "password")
+SIGNIN_SCENARIOS = ("enter", "keyboard", "button", "autofill", "password")
 # scenario: (preview route, opener button, textbox name, text to type, text the page then shows, focused on open)
 FIELD_SCENARIOS = {
     "search":  ("/#ui-preview/Search/Movie", None, "Search", "the wild robot 2024 smoke", None, True),
     "settings": ("/#ui-preview/Settings/Addons", None, "Search add-ons", "Add-on B", "Showing 1 of 3 add-ons", False),
-    "dialog":  ("/#ui-preview/Profiles/Locked", "Add profile", "Name", "Kids Room 01", None, True),
-    "escape":  ("/#ui-preview/Profiles/Locked", "Add profile", "Name", "", None, True),
-    "tab":     ("/#ui-preview/Profiles/Locked", "Add profile", "Name", "", None, True),
+    "dialog":  ("/#ui-preview/Profiles/Locked", "Add a profile", "Name", "Kids Room 01", None, True),
+    "escape":  ("/#ui-preview/Profiles/Locked", "Add a profile", "Name", "", None, True),
+    "tab":     ("/#ui-preview/Profiles/Locked", "Add a profile", "Name", "", None, True),
 }
 SCENARIOS = SIGNIN_SCENARIOS + tuple(FIELD_SCENARIOS) + ("device", "device-signin", "device-app")
 USERNAME = "smoke-visitor"
@@ -84,6 +85,14 @@ NEW_PASSWORD = "smoke-new-password-446"
 
 # The change-password form renders three native inputs: current, new, confirmation.
 PASSWORD_FIELDS = (CURRENT_PASSWORD, NEW_PASSWORD, NEW_PASSWORD)
+
+# What a password manager does to a field: it sets the value and sends plain events, without a key or input data.
+AUTOFILL = """(input, value) => {
+  input.dispatchEvent(new Event('keydown', { bubbles: true }));
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}"""
 
 # Any canvas, including ones Compose places inside a shadow root.
 CANVAS_COUNT = """() => {
@@ -137,7 +146,7 @@ def click_box(page, box, settle):
 
 
 def click_role(page, check, scenario, role, name, settle):
-    box = visible_box(page.get_by_role(role, name=name))
+    box = visible_box(page.get_by_role(role, name=name, exact=True))
     if not check(box is not None, f"[{scenario}] the {role} '{name}' is on the page"):
         return False
     click_box(page, box, settle)
@@ -191,7 +200,7 @@ def fake_backend(dist: Path, log: list, keys: Path, session: dict):
                 if path == "/api/auth/status":
                     return self.reply_json(200, {"authenticated": session.get("device_authenticated", False)})
                 if path == "/api/auth/me":
-                    return self.reply_json(200, {"account": {"username": USERNAME}})
+                    return self.reply_json(200, {"account": {"id": "smoke-account", "username": USERNAME, "name": "Smoke Visitor", "role": "member"}})
                 # A change-password route that answers a GET with 405 is available; 404 would hide the Password row.
                 if path == "/api/auth/password":
                     return self.reply_json(405, {"error": "Method not allowed"})
@@ -355,12 +364,13 @@ def visit_password(browser, origin, args, log, check):
         return context.close()
     if not click_control(page, check, scenario, "Settings", args.settle):
         return context.close()
-    if not check(wait_until(page, lambda: page.get_by_text("Password").count() > 0),
-                 f"[{scenario}] Settings lists the Password page"):
-        shot("03-settings")
-        return context.close()
-    if not click_control(page, check, scenario, "Password", args.settle):
-        return context.close()
+    for label in ("Account & security", "Password"):
+        # A row's name also carries its value.
+        row = page.get_by_role("button", name=re.compile(f"^{label}"))
+        if not check(wait_until(page, lambda: visible_box(row) is not None), f"[{scenario}] Settings lists '{label}'"):
+            shot("03-settings")
+            return context.close()
+        click_box(page, visible_box(row), args.settle)
 
     inputs = page.locator("input.viptv-cred-input")
     if not check(wait_until(page, lambda: inputs.count() == len(PASSWORD_FIELDS)),
@@ -431,7 +441,7 @@ def visit(browser, origin, scenario, args, log, check):
     def click(role, name):
         # Compose mirrors its semantics into an accessibility DOM inside its shadow root; the pointer
         # goes to the canvas at that node's position, exactly where the visitor sees the control.
-        target = page.get_by_role(role, name=name)
+        target = page.get_by_role(role, name=name, exact=True)
         box = target.bounding_box() if target.count() == 1 else None
         if not check(box is not None, f"[{scenario}] the {role} '{name}' is on the page"):
             return False
@@ -439,15 +449,19 @@ def visit(browser, origin, scenario, args, log, check):
         page.wait_for_timeout(args.settle)
         return True
 
-    if not click("textbox", "Username"):
-        return context.close()
-    page.keyboard.type(USERNAME, delay=args.type_delay)
-    if scenario == "keyboard":
-        page.keyboard.press("Enter")  # Enter in Username moves to Password
-        page.wait_for_timeout(args.settle)
-    elif not click("textbox", "Password"):
-        return context.close()
-    page.keyboard.type(PASSWORD, delay=args.type_delay)
+    if scenario == "autofill":
+        for field, value in (("username", USERNAME), ("password", PASSWORD)):
+            page.locator(f'input.viptv-cred-input[name="{field}"]').evaluate(AUTOFILL, value)
+    else:
+        if not click("textbox", "Username"):
+            return context.close()
+        page.keyboard.type(USERNAME, delay=args.type_delay)
+        if scenario == "keyboard":
+            page.keyboard.press("Enter")  # Enter in Username moves to Password
+            page.wait_for_timeout(args.settle)
+        elif not click("textbox", "Password"):
+            return context.close()
+        page.keyboard.type(PASSWORD, delay=args.type_delay)
     page.wait_for_timeout(400)
     shot("02-form-filled")
     if scenario in ("enter", "keyboard"):
