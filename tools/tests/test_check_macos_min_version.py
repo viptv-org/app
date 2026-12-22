@@ -125,6 +125,14 @@ class MinVersionTest(unittest.TestCase):
             self.assertEqual(code, 0, output)
             self.assertIn("Mach-O slices: 1 in 1 files", output)
 
+    def test_finds_the_single_bundle_in_the_packaging_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = bundle(Path(directory))
+            self.assertEqual(app, checker.resolve_bundle(Path(directory)))
+            (Path(directory) / "Second.app").mkdir()
+            with self.assertRaises(SystemExit):
+                checker.resolve_bundle(Path(directory))
+
     def test_reports_slices_that_are_not_macos(self):
         with tempfile.TemporaryDirectory() as directory:
             app = bundle(Path(directory))

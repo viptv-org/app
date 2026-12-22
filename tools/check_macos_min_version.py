@@ -8,7 +8,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FLOOR_FILE = ROOT / "tools/macos-deployment-target.txt"
-DEFAULT_APP = ROOT / "composeApp/build/compose/binaries/main/app/VIPTV-Experiment.app"
+DEFAULT_IMAGE = ROOT / "composeApp/build/compose/binaries/main/app"
 
 MH_MAGIC = 0xfeedface
 MH_MAGIC_64 = 0xfeedfacf
@@ -196,13 +196,22 @@ def inspect(app):
     return 0
 
 
+def resolve_bundle(image):
+    if image.suffix == ".app":
+        return image
+    bundles = sorted(path for path in image.glob("*.app") if path.is_dir())
+    if len(bundles) != 1:
+        raise SystemExit(f"Expected one app bundle in {image}, found {len(bundles)}")
+    return bundles[0]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", nargs="?", type=Path, default=DEFAULT_APP)
+    parser.add_argument("image", nargs="?", type=Path, default=DEFAULT_IMAGE)
     args = parser.parse_args()
-    if not args.app.is_dir():
-        raise SystemExit(f"App bundle not found: {args.app}")
-    return inspect(args.app)
+    if not args.image.is_dir():
+        raise SystemExit(f"Packaging output not found: {args.image}")
+    return inspect(resolve_bundle(args.image))
 
 
 if __name__ == "__main__":
