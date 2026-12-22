@@ -7,7 +7,6 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-BRANCH_CACHE_GUARD = "(github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')"
 BRANCH_CACHE_READ_ONLY = "${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}"
 
 
@@ -79,16 +78,13 @@ class AndroidHostTestJobTest(unittest.TestCase):
         self.assertIn('composeApp/build/test-results/testAndroidHostTest', report.group(1))
         self.assertIn('HOST_TEST_SECONDS: ${{ steps.host.outputs.seconds }}', report.group(1))
 
-    def test_only_edge_and_main_write_the_caches_the_job_restores(self):
+    def test_the_job_restores_the_robolectric_runtimes_before_the_tests(self):
         step = job('android-host-test')
         self.assertIn(BRANCH_CACHE_READ_ONLY, step)
-        restore = step.index('Restore the Robolectric Android runtimes')
+        restore = step.index('uses: ./.github/actions/robolectric-runtimes')
         tests = step.index('Run the Android host tests')
-        save = step.index('Save the Robolectric Android runtimes')
         self.assertLess(restore, tests)
-        self.assertLess(tests, save)
-        self.assertIn(f"if: {BRANCH_CACHE_GUARD} && steps.robolectric.outputs.cache-hit != 'true'", step[save:])
-        self.assertEqual(2, step.count('path: ~/.m2/repository/org/robolectric'))
+        self.assertEqual(1, step.count('uses: ./.github/actions/robolectric-runtimes'))
 
 
 class ShardCoverageTest(unittest.TestCase):
