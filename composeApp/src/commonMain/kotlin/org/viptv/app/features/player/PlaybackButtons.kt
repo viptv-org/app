@@ -1,6 +1,5 @@
 package org.viptv.app.features.player
 
-import org.viptv.app.components.reportsUserInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -25,6 +24,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.theme.Palette
+import org.viptv.app.components.InputMenu
 import org.viptv.app.components.Motion
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.IconButton
@@ -107,7 +107,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     val speedAction: @Composable () -> Unit = {
         if (!live) Box {
             TextButton(onClick = { speeds = true }, pressedScale = Motion.control) { Text(playbackSpeed(speed)) }
-            DropdownMenu(speeds, onDismissRequest = { speeds = false }, modifier = Modifier.reportsUserInput()) {
+            InputMenu(speeds, onDismissRequest = { speeds = false }) {
                 listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).forEach { choice ->
                     DropdownMenuItem(text = { Text(playbackSpeed(choice)) }, onClick = { setSpeed(choice); speeds = false })
                 }

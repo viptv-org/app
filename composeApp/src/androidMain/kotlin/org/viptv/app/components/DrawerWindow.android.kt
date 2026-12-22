@@ -12,7 +12,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 private val stopsAtNavigationBar = Build.VERSION.SDK_INT < Build.VERSION_CODES.R
 
 // Below API 30 Compose measures an unclipped popup without the navigation bar, so there the window sets its own size.
-internal actual val EdgeToEdgeDrawerProperties = PopupProperties(focusable = true, dismissOnBackPress = false,
+internal actual val EdgeToEdgeDrawerProperties = PopupProperties(focusable = true, dismissOnBackPress = true,
     dismissOnClickOutside = true, securePolicy = SecureFlagPolicy.Inherit, excludeFromSystemGesture = true,
     clippingEnabled = false, usePlatformDefaultWidth = stopsAtNavigationBar)
 

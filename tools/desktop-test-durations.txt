@@ -315,6 +315,8 @@
 3.232 org.viptv.app.PageRestoreUiTest
 0.002 org.viptv.app.PairingQrPayloadTest
 0.053 org.viptv.app.PairingScanScreenTest
+0.851 org.viptv.app.PanelBackScanTest
+57.374 org.viptv.app.PanelBackTest
 0.141 org.viptv.app.ParentControlsTest
 1.527 org.viptv.app.ParentControlsUiTest
 0.093 org.viptv.app.ParentRequiredStateTest

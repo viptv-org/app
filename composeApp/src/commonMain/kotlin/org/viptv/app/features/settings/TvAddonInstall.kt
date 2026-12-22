@@ -13,18 +13,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pointerToggleable
@@ -154,14 +152,9 @@ internal fun TvAddonInstallConfirm(
     val previewReady = !previewing && previewError == null
     val canConfirm = !busy && previewReady
 
-    Popup(onDismissRequest = cancel, properties = PopupProperties(focusable = true)) {
+    InputPopup(onDismissRequest = { if (!busy) cancel() }) {
         Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = .78f)).onPreviewKeyEvent {
-                if (it.type == KeyEventType.KeyDown && (it.key == Key.Back || it.key == Key.Escape)) {
-                    if (!busy) cancel()
-                    true
-                } else false
-            },
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = .78f)),
             contentAlignment = Alignment.Center,
         ) {
             Column(

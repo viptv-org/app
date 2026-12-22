@@ -15,8 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusColumn
 import org.viptv.app.resources.Res
@@ -166,7 +165,7 @@ private fun ThirdPartyPanel(scale: Float, dismiss: () -> Unit) = AboutDialogFram
 private fun AboutDialogFrame(title: String, scale: Float, dismiss: () -> Unit, width: Dp = 880.dp,
     content: @Composable ColumnScope.() -> Unit) {
     val close = remember { FocusRequester() }
-    Popup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
+    InputPopup(onDismissRequest = dismiss) {
         TvFocusColumn(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)), contentAlignment = Alignment.Center) {
                 Column(Modifier.width(width * scale).clip(RoundedCornerShape(24.dp * scale)).background(Color(0xFF202023))

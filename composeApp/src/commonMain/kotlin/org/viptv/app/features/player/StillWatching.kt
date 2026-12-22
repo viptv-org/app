@@ -11,7 +11,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -80,8 +79,7 @@ private fun StillWatchingBackdrop(next: Card) {
 internal fun StillWatchingPrompt(show: String?, next: Card, keepWatching: () -> Unit, back: () -> Unit, insets: WindowInsets) {
     val initial = remember { FocusRequester() }
     org.viptv.app.components.InputPopup(onDismissRequest = back, properties = PopupProperties(focusable = true)) {
-        BoxWithConstraints(Modifier.fillMaxSize().testTag(StillWatchingPromptTag)
-            .onPreviewKeyEvent { it.key == Key.Escape && it.type == KeyEventType.KeyDown && run { back(); true } }) {
+        BoxWithConstraints(Modifier.fillMaxSize().testTag(StillWatchingPromptTag)) {
             StillWatchingBackdrop(next)
             val stacked = maxWidth < 560.dp
             Column(Modifier.align(Alignment.Center).windowInsetsPadding(insets).padding(horizontal = 24.dp).widthIn(max = if (stacked) 560.dp else 760.dp),

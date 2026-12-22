@@ -36,8 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.connection.RatingLabel
 import org.viptv.app.components.pointerToggleable
@@ -69,12 +68,11 @@ internal fun Modifier.tvDialogFocusWatch(stop: TvDialogStop?) =
 @Composable
 internal fun TvDialogPanel(scale: Float, title: String, stops: List<TvDialogStop>, focus: TvDialogStop?, dismiss: () -> Unit,
     actions: @Composable FlowRowScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) {
-    Popup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
+    InputPopup(onDismissRequest = dismiss) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f)).imePadding().onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             val current = stops.indexOfFirst { it.focused }
             when (event.key) {
-                Key.Back, Key.Escape -> { dismiss(); true }
                 Key.DirectionUp -> { walkStops(stops, current, -1); true }
                 Key.DirectionDown -> { walkStops(stops, current, 1); true }
                 else -> false
