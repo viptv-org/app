@@ -57,16 +57,14 @@ import json
 import mimetypes
 import re
 import shutil
-import ssl
-import subprocess
 import sys
 import tempfile
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from playwright.sync_api import sync_playwright
+from web_smoke_server import SmokeHandler, serve_https
 
 SIGNIN_SCENARIOS = ("enter", "keyboard", "button", "autofill", "password")
 # scenario: (preview route, opener button, textbox name, text to type, text the page then shows, focused on open)
@@ -177,10 +175,7 @@ LOG_LOCK = threading.Lock()
 
 def fake_backend(dist: Path, log: list, keys: Path, session: dict):
 
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
+    class Handler(SmokeHandler):
         def record(self, body=None):
             with LOG_LOCK:
                 log.append({"method": self.command, "path": self.path.split("?", 1)[0], "body": body})
@@ -242,14 +237,7 @@ def fake_backend(dist: Path, log: list, keys: Path, session: dict):
                 return self.reply_json(200, {"csrf_token": "smoke-csrf"})
             return self.reply_json(404, {"error": "Not in the smoke fake"})
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1",
-                    "-keyout", str(keys / "key.pem"), "-out", str(keys / "cert.pem")], check=True, capture_output=True)
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.load_cert_chain(keys / "cert.pem", keys / "key.pem")
-    server.socket = tls.wrap_socket(server.socket, server_side=True)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
+    return serve_https(Handler, keys)
 
 
 def visit_field(browser, origin, scenario, args, check):
@@ -620,6 +608,7 @@ def main():
     finally:
         server.shutdown()
         shutil.rmtree(keys, ignore_errors=True)
+    server.check_errors(check)
     print(f"screenshots in {args.out}")
     sys.exit(1 if failures else 0)
 

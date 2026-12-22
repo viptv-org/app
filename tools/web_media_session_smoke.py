@@ -32,17 +32,16 @@ import json
 import mimetypes
 import re
 import shutil
-import ssl
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
+from web_smoke_server import SmokeHandler, serve_https
 
 FLOWER_URL = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
 TITLE = "Flower · Public QA clip"
@@ -152,10 +151,7 @@ class HeldClip:
 
 
 def static_server(dist: Path, clip: bytes, keys: Path, held: HeldClip | None = None):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
-
+    class Handler(SmokeHandler):
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path == "/held.webm" and held:
@@ -198,14 +194,7 @@ def static_server(dist: Path, clip: bytes, keys: Path, held: HeldClip | None = N
             self.end_headers()
             self.wfile.write(data)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1",
-                    "-keyout", str(keys / "key.pem"), "-out", str(keys / "cert.pem")], check=True, capture_output=True)
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.load_cert_chain(keys / "cert.pem", keys / "key.pem")
-    server.socket = tls.wrap_socket(server.socket, server_side=True)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
+    return serve_https(Handler, keys)
 
 
 # The brightness along one row of a screenshot.
@@ -383,6 +372,7 @@ def main():
     finally:
         server.shutdown()
         shutil.rmtree(keys, ignore_errors=True)
+    server.check_errors(check)
     print(f"screenshot in {args.out}")
     sys.exit(1 if failures else 0)
 
