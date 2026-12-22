@@ -102,7 +102,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         val televisionLive = input?.live == true || liveReconnecting || televisionChannel != null ||
             title?.let { it.isLiveCard() || isLiveChannelTitle(it) } == true
         val sessionMetadata = rememberPlaybackSessionMetadata(input, title, mediaCard, show, televisionLive, televisionChannel,
-            televisionChannel?.let { liveGuides[it.id]?.programs }.orEmpty(), liveNowMillis, null)
+            televisionChannel?.let { liveGuides[it.id]?.programs }.orEmpty(), liveNowMillis)
         CompositionLocalProvider(LocalPlaybackSessionMetadata provides sessionMetadata) {
             TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
                 previewFrame = previewFrame, initialFacts = listOfNotNull(preview), externalFacts = externalFacts, playbackKey = playbackKey,
@@ -426,7 +426,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         }
     }
     val sessionMetadata = rememberPlaybackSessionMetadata(input, title, mediaCard, show, isLive, displayedLiveChannel,
-        displayedLivePrograms, liveClockMillis, duration)
+        displayedLivePrograms, liveClockMillis)
     val sessionNext = if (isLive) nextChannel != null else hasNextEpisode
     val sessionPrevious = if (isLive) previousChannel != null else previousEpisode != null
     val mediaState = mediaSessionState(MediaSessionSnapshot(

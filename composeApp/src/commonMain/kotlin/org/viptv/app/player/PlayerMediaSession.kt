@@ -15,7 +15,6 @@ internal data class MediaSessionMetadata(
     val artist: String? = null,
     val album: String? = null,
     val kind: MediaSessionKind = MediaSessionKind.Video,
-    val durationMillis: Long? = null,
     val artwork: List<MediaSessionArtwork> = emptyList(),
 )
 

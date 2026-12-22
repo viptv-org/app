@@ -23,12 +23,10 @@ class AndroidSessionMetadataTest {
         landscapeUrl?.let { MediaSessionArtwork(it, "512x288", landscape = true) },
     )
 
-    private fun media3(metadata: MediaSessionMetadata, durationMillis: Long? = null) =
-        requireNotNull(media3Metadata(metadata.copy(durationMillis = durationMillis)))
+    private fun media3(metadata: MediaSessionMetadata) = requireNotNull(media3Metadata(metadata))
 
-    @Test fun anEpisodeShowsItsSeriesEpisodeLineArtworkTypeAndDuration() {
-        val metadata = media3(MediaSessionMetadata("The Long Night", "Example Show", "S1 E3", MediaSessionKind.Episode, artwork = artwork()),
-            durationMillis = 3_132_000)
+    @Test fun anEpisodeShowsItsSeriesEpisodeLineArtworkAndType() {
+        val metadata = media3(MediaSessionMetadata("The Long Night", "Example Show", "S1 E3", MediaSessionKind.Episode, artwork = artwork()))
         assertEquals("Example Show", metadata.title)
         assertEquals("Example Show", metadata.displayTitle)
         assertEquals("S1 E3 · The Long Night", metadata.artist)
@@ -36,7 +34,15 @@ class AndroidSessionMetadataTest {
         assertEquals("S1 E3", metadata.albumTitle)
         assertEquals(landscape, metadata.artworkUri.toString())
         assertEquals(MediaMetadata.MEDIA_TYPE_TV_SHOW, metadata.mediaType)
-        assertEquals(3_132_000L, metadata.durationMs)
+    }
+
+    @Test fun theItemCarriesNoLengthBecauseTheSessionPlayerReportsIt() {
+        val episode = media3(MediaSessionMetadata("The Long Night", "Example Show", "S1 E3", MediaSessionKind.Episode, artwork = artwork()))
+        val movie = media3(MediaSessionMetadata("Movie", kind = MediaSessionKind.Movie, artwork = artwork()))
+        val live = media3(MediaSessionMetadata("Channel 1 HD", "The Nine O'Clock News", kind = MediaSessionKind.Channel, artwork = artwork()))
+        assertNull(episode.durationMs)
+        assertNull(movie.durationMs)
+        assertNull(live.durationMs)
     }
 
     @Test fun anEpisodeWithoutASeriesNameFallsBackToItsOwnTitle() {

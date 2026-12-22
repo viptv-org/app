@@ -26,7 +26,6 @@ internal fun rememberPlaybackSessionMetadata(
     channel: LiveSurfChannel?,
     programs: List<LiveProgram>,
     liveNowMillis: Long?,
-    durationMillis: Long?,
 ): MediaSessionMetadata? {
     var clock by remember(liveNowMillis) { mutableStateOf(liveNowMillis ?: liveClock().nowMillis) }
     LaunchedEffect(live, liveNowMillis) {
@@ -44,9 +43,8 @@ internal fun rememberPlaybackSessionMetadata(
     val sessionCard = mediaCard ?: title
     val card = if (live) channelCard ?: sessionCard else sessionCard
     val picture = if (live) channelCard ?: title else title ?: sessionCard
-    return remember(card, picture, show, live, channel?.name, programme, input?.title, durationMillis) {
+    return remember(card, picture, show, live, channel?.name, programme, input?.title) {
         mediaSessionMetadata(card, picture, show, if (live) channel?.name else null, input?.title, programme)
-            ?.copy(durationMillis = durationMillis)
     }
 }
 

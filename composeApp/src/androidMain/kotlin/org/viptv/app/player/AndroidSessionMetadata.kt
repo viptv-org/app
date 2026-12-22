@@ -19,7 +19,6 @@ internal fun media3Metadata(metadata: MediaSessionMetadata?): MediaMetadata? = m
         .setAlbumTitle(value.album)
         .setArtworkUri(notificationArtwork(value)?.let { Uri.parse(it.url) })
         .setMediaType(value.kind.media3Type)
-        .setDurationMs(value.durationMillis)
         .build()
 }
 

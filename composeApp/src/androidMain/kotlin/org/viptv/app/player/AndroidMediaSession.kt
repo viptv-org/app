@@ -12,6 +12,7 @@ internal class AndroidMediaSession(context: Context, player: Player,
     titleClock: (positionMillis: Long, durationMillis: Long?) -> PlayerFact.Progress,
     seek: (Long) -> Unit, skip: (Long) -> Unit) {
     private val bitmapLoader = CoilBitmapLoader(context.applicationContext)
+    private var appliedMetadata: MediaMetadata? = null
     private val seekPlayer = object : ForwardingPlayer(player) {
         private fun title(mediaMillis: Long) = titleClock(mediaMillis, null).positionMillis
         private fun titleDuration(mediaMillis: Long) =
@@ -34,9 +35,10 @@ internal class AndroidMediaSession(context: Context, player: Player,
         .build()
 
     fun metadata(value: MediaMetadata) {
+        if (value == appliedMetadata) return
         val player = session.player
         val item = player.currentMediaItem ?: return
-        if (item.mediaMetadata == value) return
+        appliedMetadata = value
         player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(value).build())
     }
 

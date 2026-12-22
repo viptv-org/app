@@ -120,6 +120,32 @@ class PlayerMediaSessionTest {
         assertEquals(setOf(MediaSessionAction.Play, MediaSessionAction.Pause, MediaSessionAction.SeekTo), state.actions)
     }
 
+    @Test fun liveProgressFactsWithAGrowingWindowKeepTheChannelMetadataEqual() {
+        val channel = Card(MediaIdentity("live-1", "live", emptyList()), provider_id = "fixture", title = "Channel 1", badges = emptyList(), poster = poster)
+        fun state(windowMillis: Long) = requireNotNull(mediaSessionState(MediaSessionSnapshot(
+            metadata = requireNotNull(mediaSessionMetadata(channel, channel, null, "Channel 1 HD", null, "The Nine O'Clock News")),
+            live = true, ended = false, stopped = false, paused = false,
+            positionMillis = 30_000, durationMillis = windowMillis, playbackRate = 1.0, seekable = false, next = false, previous = false,
+        )))
+        val first = state(600_000)
+        val later = state(960_000)
+        assertEquals(first.metadata, later.metadata)
+        assertNull(first.position)
+        assertNull(later.position)
+    }
+
+    @Test fun aGrowingPlaylistDurationChangesThePositionNotTheMetadata() {
+        fun state(observedMillis: Long) = requireNotNull(mediaSessionState(MediaSessionSnapshot(
+            metadata = requireNotNull(mediaSessionMetadata(movie(), movie(), null, null, null)),
+            live = false, ended = false, stopped = false, paused = false,
+            positionMillis = 120_000, durationMillis = observedMillis, playbackRate = 1.0, seekable = true, next = false, previous = false,
+        )))
+        val first = state(600_000)
+        val later = state(1_200_000)
+        assertEquals(first.metadata, later.metadata)
+        assertEquals(1_200_000L, requireNotNull(later.position).durationMillis)
+    }
+
     @Test fun aLiveStreamHasNoPositionOrSeekAction() {
         val channel = Card(MediaIdentity("live-1", "live", emptyList()), provider_id = "fixture", title = "Channel 1", badges = emptyList())
         val metadata = requireNotNull(mediaSessionMetadata(channel, channel, null, "Channel 1", null))
