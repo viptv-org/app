@@ -52,7 +52,7 @@ internal suspend fun addonBytes(client: HttpClient, url: String): ByteArray {
     val kind = when { current.path.contains("/catalog/") -> "catalog"; current.path.contains("/meta/") -> "metadata"; current.path.contains("/manifest") -> "manifest"; else -> "addon" }
     repeat(4) { redirects ->
         val reply: AddonReply = client.prepareGet(current.toString()) {
-            header(HttpHeaders.UserAgent, "VIPTV-Experiment/0.1")
+            header(HttpHeaders.UserAgent, "VIPTV/0.1")
         }.execute { response ->
             if (response.status.value in 300..399) {
                 return@execute AddonReply.Moved(response.headers[HttpHeaders.Location]

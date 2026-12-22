@@ -28,7 +28,7 @@ esac
 
 mkdir -p "$work/image"
 tar -xzf "$source" -C "$work/image" --strip-components=1 --no-same-owner
-[ -x "$work/image/bin/VIPTV-Experiment" ] || die "$source is not a VIPTV desktop archive"
+[ -x "$work/image/bin/VIPTV" ] || die "$source is not a VIPTV desktop archive"
 code=$(grep -ho -- '-Dviptv\.version\.code=[0-9]*' "$work"/image/lib/app/*.cfg | head -n1 | cut -d= -f2)
 [ -n "$code" ] || die "$source has no version"
 
@@ -43,8 +43,9 @@ cat > "$data/applications/viptv-experiment.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=VIPTV
-Exec="$root/current/bin/VIPTV-Experiment"
-Icon=$root/current/lib/VIPTV-Experiment.png
+Exec="$root/current/bin/VIPTV"
+Icon=$root/current/lib/VIPTV.png
+StartupWMClass=org.viptv.app
 Categories=AudioVideo;Video;Player;
 Terminal=false
 EOF

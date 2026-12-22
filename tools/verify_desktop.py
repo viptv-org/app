@@ -33,7 +33,7 @@ def main():
     root=Path(__file__).resolve().parents[1]
     parser=argparse.ArgumentParser();parser.add_argument('--image',type=Path);parser.add_argument('--receipt',type=Path);parser.add_argument('--allow-candidate',action='store_true');args=parser.parse_args()
     image=(args.image or root/'composeApp/build/compose/binaries/main/app').resolve()
-    launchers=[p for p in image.rglob('*') if p.is_file() and p.name in ('VIPTV','VIPTV-Experiment','VIPTV-Experiment.exe') and p.parent.name in ('bin','MacOS','VIPTV','VIPTV-Experiment')]
+    launchers=[p for p in image.rglob('*') if p.is_file() and p.name in ('VIPTV','VIPTV.exe') and p.parent.name in ('bin','MacOS','VIPTV')]
     if len(launchers)!=1:raise SystemExit(f'Expected one packaged launcher, found{len(launchers)}')
     launcher=launchers[0];arch='aarch64' if platform.machine().lower() in ['aarch64','arm64'] else 'x86-64';system=platform.system();prefix,library={'Linux':('linux','libviptv_core.so'),'Darwin':('darwin','libviptv_core.dylib'),'Windows':('win32','viptv_core.dll')}[system];resource=prefix+'-'+arch+'/'+library
     if system=='Darwin':verify_macos_bundle(image)
@@ -63,6 +63,10 @@ def main():
        torrent_seen.append(manifest)
     assert len(native)==1 and native[0]['sha256']==expected_hash,'Packaged Rust resource differs from current platform packaging input'
     assert len(mpv_seen)==1,'Expected exactly one checksummed mpv runtime'
+    if system=='Linux':
+     from linux_desktop_check import check_linux_image
+     issues=check_linux_image(image)
+     if issues:print('\n'.join(issues));raise SystemExit('Linux x86-64 glibc floor and baseline ISA check failed')
     assert len(torrent_seen)==1,'Expected exactly one packaged torrent worker'
     releases=[p for p in image.rglob('release') if 'runtime' in p.parts];assert len(releases)==1
     runtime={line.split('=',1)[0]:line.split('=',1)[1].strip('"') for line in releases[0].read_text().splitlines() if '=' in line};assert runtime.get('JAVA_VERSION')
@@ -77,9 +81,12 @@ def main():
      assert torrent_process.returncode==0 and torrent_result.is_file() and torrent_result.read_text().strip()=='verified-torrent-worker','Packaged torrent control/cache lifecycle failed'
      receipt={'image':str(image),'launcher_sha256':sha(launcher.read_bytes()),'bundled_java_version':runtime['JAVA_VERSION'],'bundled_java_modules':runtime.get('MODULES'),'native_resource':native[0],'current_native_input_sha256':expected_hash,'mpv_runtime':mpv_seen[0],'launcher_jvm_sqlite_smoke_passed':True,'smoke_seconds':round(time.monotonic()-start,3),'physical_device_or_user_vault_access':False,'scope':'Executed current host platform only; does not qualify unavailable Windows/macOS runners or package-manager installation.'}
      mpv_result=Path(temporary)/'mpv-result.txt'
-     mpv_process=subprocess.run([str(launcher)],env={**os.environ,'VIPTV_MPV_SMOKE_TEST':str(mpv_result)},capture_output=True,text=True,timeout=45)
+     mpv_env={**os.environ,'VIPTV_MPV_SMOKE_TEST':str(mpv_result)}
+     if system=='Linux':mpv_env['VIPTV_MPV_SMOKE_MEDIA']=str(root/'tools/linux-mpv/fixtures/h264-aac.mp4')
+     mpv_process=subprocess.run([str(launcher)],env=mpv_env,capture_output=True,text=True,timeout=60)
      assert mpv_process.returncode==0 and mpv_result.is_file() and mpv_result.read_text()=='verified-mpv-runtime','Packaged mpv load/render/shutdown failed'
      receipt['mpv_runtime_lifecycle_passed']=True
+     receipt['linux_x86_64_floor_and_baseline_passed']=system=='Linux'
      if system=='Darwin':
       for flag,expected in [(None,'verified-mac-now-playing'),('0','mac-now-playing-disabled')]:
        now_playing_result=Path(temporary)/f'now-playing-{flag or "on"}.txt';now_playing_env={**os.environ,'VIPTV_MAC_NOW_PLAYING_SMOKE_TEST':str(now_playing_result)};now_playing_env.pop('VIPTV_MAC_NOW_PLAYING',None)

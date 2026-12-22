@@ -1,0 +1,38 @@
+#!/bin/sh
+# postinst script for APPLICATION_PACKAGE
+
+set -e
+
+package_type=deb
+LAUNCHER_AS_SERVICE_SCRIPTS
+
+case "$1" in
+    configure)
+        XDG_DATA_DIRS=/usr/share/
+        export XDG_DATA_DIRS
+        if [ ! -d /usr/share/applications ]; then
+            install -d -m0755 /usr/share/applications
+        fi
+        if [ ! -d /usr/share/icons/hicolor ]; then
+            install -d -m0755 /usr/share/icons/hicolor
+        fi
+        if [ ! -d /usr/share/desktop-directories ]; then
+            install -d -m0755 /usr/share/desktop-directories
+        fi
+DESKTOP_COMMANDS_INSTALL
+        if [ -f /opt/viptv-experiment/lib/VIPTV.png ]; then
+            XDG_DATA_DIRS=/usr/share/ xdg-icon-resource install --novendor --mode system --context apps --size 256 /opt/viptv-experiment/lib/VIPTV.png org.viptv.app || true
+        fi
+LAUNCHER_AS_SERVICE_COMMANDS_INSTALL
+    ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+
+    *)
+        echo "postinst called with unknown argument \`$1'" >&2
+        exit 1
+    ;;
+esac
+
+exit 0
