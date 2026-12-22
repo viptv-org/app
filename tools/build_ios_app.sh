@@ -44,7 +44,10 @@ cp "$root/composeApp/src/desktopMain/resources/viptv-app-icon.png" "$assets/AppI
 minimum=$(plutil -extract MinimumOSVersion raw "$root/iosApp/Info.plist")
 xcrun actool "$assets" --compile "$app" --platform iphonesimulator --minimum-deployment-target "$minimum" \
   --target-device iphone --target-device ipad --app-icon AppIcon --accent-color AccentColor --include-all-app-icons \
+  --output-partial-info-plist "$root/iosApp/build/actool-info.plist" \
   --output-format human-readable-text --warnings --notices
+plutil -p "$root/iosApp/build/actool-info.plist"
+test -f "$app/Assets.car"
 
 version=(--version-file "$root/composeApp/build/version/build-version.properties" --out "$app/Info.plist")
 if [[ "$qa" == 1 ]]; then version+=(--qa); fi

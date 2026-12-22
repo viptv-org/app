@@ -36,6 +36,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -54,8 +55,8 @@ jobs:
         run: bash tools/build_ios_app.sh --qa
       - name: Check the built app's Info.plist
         run: |
-          python3 tools/ios_plist.py check iosApp/build/VIPTVApp.app/Info.plist --qa --self-test
           plutil -p iosApp/build/VIPTVApp.app/Info.plist
+          python3 tools/ios_plist.py check iosApp/build/VIPTVApp.app/Info.plist --qa --self-test
           python3 tools/ios_plist.py write --out "$RUNNER_TEMP/release/Info.plist"
           python3 tools/ios_plist.py check "$RUNNER_TEMP/release/Info.plist" --self-test
       - name: Save Kotlin/Native and its compiled dependency caches
