@@ -79,7 +79,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         val timeObserver = player.addPeriodicTimeObserverForInterval(
             CMTimeMakeWithSeconds(0.05, 600), queue = null,
         ) { time: CValue<CMTime> ->
-            if (disposed) return@addPeriodicTimeObserverForInterval
+            if (disposed || item?.status != AVPlayerItemStatusReadyToPlay) return@addPeriodicTimeObserverForInterval
             if (!input.live && !lifetime.appliedInitialSeek && input.positionMillis > 0 && item != null) {
                 val itemDuration = CMTimeGetSeconds(item.duration)
                 if (itemDuration.isFinite() && itemDuration > 0) {

@@ -69,7 +69,8 @@ internal class ApplicationCastHost(private val app: ApplicationController) : Cas
             target.channelId?.let(app::playLive) ?: app.playTitle(target.card)
             return
         }
-        app.updateState { it.copy(sourceTitle = target.card, sources = listOf(source), sourcesForCast = false, sourceReturnScreen = it.screen.castReturn(it)) }
+        app.updateState { it.copy(sourceTitle = target.card, sourcesForCast = false, sourceReturnScreen = it.screen.castReturn(it))
+            .withSourceList(target.card, rows = listOf(source), complete = false) }
         app.openSource(source, forceGateway = false, positionMillis = positionMillis)
     }
 

@@ -203,6 +203,7 @@ class AppUpdaterTest {
         updater.foreground(false); advanceUntilIdle()
         updater.install(); advanceUntilIdle()
         assertIs<UpdateStatus.Installing>(updater.state.value.status)
+        platform.askConfirmation()
         updater.foreground(false); advanceUntilIdle()
         assertIs<UpdateStatus.Ready>(updater.state.value.status)
         assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
@@ -361,7 +362,7 @@ class AppUpdaterTest {
         assertTrue(updater.handingOff)
         assertFalse(updater.cancelInstall())
         updater.foreground(false); advanceUntilIdle()
-        assertEquals(UpdateStatus.Installing(platform.installs.single(), 100, confirming = true),
+        assertEquals(UpdateStatus.Installing(platform.installs.single(), 100, committed = true),
             updater.state.value.status)
     }
 
@@ -499,12 +500,17 @@ class AppUpdaterTest {
         updater.install(); advanceUntilIdle()
         val writing = assertIs<UpdateStatus.Installing>(updater.state.value.status)
         assertEquals(50, writing.bytes, "The screen shows the session write")
+        assertFalse(writing.committed)
         assertFalse(writing.confirming)
         assertTrue(showUpdatingScreen(updater.state.value.status))
         assertTrue(backIgnoredWhileUpdating(updater.state.value.status))
         platform.installGate!!.complete(Unit); advanceUntilIdle()
+        val installing = assertIs<UpdateStatus.Installing>(updater.state.value.status)
+        assertTrue(installing.committed, "The session is committed")
+        assertFalse(installing.confirming, "Android has not asked for its confirmation")
+        platform.askConfirmation()
         val confirming = assertIs<UpdateStatus.Installing>(updater.state.value.status)
-        assertTrue(confirming.confirming, "Android shows its own confirmation from here")
+        assertTrue(confirming.confirming, "Android asked for its confirmation")
         assertTrue(backIgnoredWhileUpdating(updater.state.value.status))
     }
 
@@ -518,9 +524,63 @@ class AppUpdaterTest {
         val status = assertIs<UpdateStatus.Installing>(updater.state.value.status, "The session write is still running")
         assertEquals(50, status.bytes)
         platform.installGate!!.complete(Unit); advanceUntilIdle()
-        assertTrue(assertIs<UpdateStatus.Installing>(updater.state.value.status).confirming)
+        assertTrue(assertIs<UpdateStatus.Installing>(updater.state.value.status).committed)
+        platform.askConfirmation()
         updater.foreground(playing = false); advanceUntilIdle()
         assertIs<UpdateStatus.Ready>(updater.state.value.status)
+    }
+
+    @Test fun aSilentCommittedInstallStaysInstallingWhenTheAppReturns() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        val committed = assertIs<UpdateStatus.Installing>(updater.state.value.status)
+        assertTrue(committed.committed)
+        assertFalse(committed.confirming)
+        updater.foreground(false); advanceUntilIdle()
+        val still = assertIs<UpdateStatus.Installing>(updater.state.value.status, "A silent install is not cancelled by returning")
+        assertTrue(still.committed)
+        assertFalse(still.confirming)
+        assertTrue(showUpdatingScreen(updater.state.value.status))
+        updater.install(); advanceUntilIdle()
+        assertEquals(1, platform.installs.size, "install() starts no second session while Android is installing")
+    }
+
+    @Test fun anInstallAndroidAskedToConfirmGoesBackToReadyOnReturn() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        platform.askConfirmation()
+        assertTrue(assertIs<UpdateStatus.Installing>(updater.state.value.status).confirming)
+        updater.foreground(false); advanceUntilIdle()
+        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+    }
+
+    @Test fun aConfirmationAskedWhileInTheBackgroundGoesBackToReadyOnReturn() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        updater.foreground(false); advanceUntilIdle()
+        assertIs<UpdateStatus.Installing>(updater.state.value.status)
+        platform.askConfirmation()
+        updater.foreground(false); advanceUntilIdle()
+        assertIs<UpdateStatus.Ready>(updater.state.value.status)
+    }
+
+    @Test fun aSilentInstallThatFailsAfterAReturnOffersTryAgain() = runTest {
+        val platform = downloaded(1301)
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        updater.foreground(false); advanceUntilIdle()
+        assertIs<UpdateStatus.Installing>(updater.state.value.status)
+        platform.installResult!!(InstallResult.Failed); advanceUntilIdle()
+        val failed = assertIs<UpdateStatus.Failed>(updater.state.value.status)
+        assertEquals("Android didn't install the update.", failed.message)
+        assertTrue(showUpdatePrompt(failed, true, updater.state.value.snoozed), "The failure offers Try again")
     }
 
     @Test fun cancellingOrFailingTheInstallTakesTheUpdatingScreenAway() = runTest {

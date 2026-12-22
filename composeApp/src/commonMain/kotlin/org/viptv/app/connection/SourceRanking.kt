@@ -42,7 +42,7 @@ internal fun RankedSources.sourcePageReady(memory: Boolean, preferredOnly: Boole
     return ready && sourceStartIds(memory).any { id -> rows.any { it.id == id } }
 }
 
-internal fun SourceCandidate.failsHardFilter(): Boolean = release_type == "cam" || three_d ||
+internal fun SourceCandidate.failsHardFilter(): Boolean = release_type == "cam" || three_d || debrid_cached == false ||
     (delivery == "torrent" && seeders?.let { it < 5 } == true)
 
 // TODO(backend#21, core#12): drop once every ranking supplies `best_match_ids`.

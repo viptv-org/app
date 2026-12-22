@@ -24,7 +24,7 @@ data class DetailSourcePreview(
     val sourceCountLabel: String get() = "${rows.size} ${if (rows.size == 1) "source" else "sources"}"
 }
 
-internal class DetailSourcePreviewSession(val key: String) {
+internal class DetailSourcePreviewSession(val key: String, val card: Card) {
     var job: Job? = null
     var adopted = false
     var ranked: RankedSources? = null

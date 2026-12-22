@@ -9,15 +9,20 @@ log="$base.log"
 unified="$base-unified.log"
 diagnostics="$base-diagnostics.txt"
 
-udid=$(xcrun simctl list devices available -j | python3 -c '
-import json, re, sys
+udid=$(xcrun simctl list devices available -j | VIPTV_SIMULATOR_FAMILY="${VIPTV_SIMULATOR_FAMILY:-iPhone}" python3 -c '
+import json, os, re, sys
 devices = json.load(sys.stdin)["devices"]
-phones = [d for runtime in sorted(devices, reverse=True) for d in devices[runtime]
-          if d.get("isAvailable") and d["name"].startswith("iPhone")]
-island = [d for d in phones if re.fullmatch(r"iPhone 1[4-9] Pro|iPhone (1[5-9]|[2-9][0-9])( Pro)?", d["name"])]
-if not phones:
-    raise SystemExit("no available iPhone simulator")
-device = (island or phones)[0]
+family = os.environ["VIPTV_SIMULATOR_FAMILY"]
+available = [d for runtime in sorted(devices, reverse=True) for d in devices[runtime]
+             if d.get("isAvailable") and d["name"].startswith(family)]
+if not available:
+    raise SystemExit(f"no available {family} simulator")
+if family == "iPad":
+    big = [d for d in available if re.search(r"13-inch|12.9-inch", d["name"])]
+    device = (big or available)[0]
+else:
+    island = [d for d in available if re.fullmatch(r"iPhone 1[4-9] Pro|iPhone (1[5-9]|[2-9][0-9])( Pro)?", d["name"])]
+    device = (island or available)[0]
 print(device["name"], file=sys.stderr)
 print(device["udid"])
 ')
@@ -26,8 +31,22 @@ trap 'xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true; xcrun sim
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" "$app"
 mkdir -p "$(dirname "$out")"
+sleep 3
+xcrun simctl io "$udid" screenshot "$base-home.png"
+xcrun simctl launch --wait-for-debugger "$udid" "$bundle_id" >/dev/null 2>&1 || true
+sleep 3
+xcrun simctl io "$udid" screenshot "$base-launch-screen.png"
+xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true
+sleep 1
 xcrun simctl launch --console "$udid" "$bundle_id" > "$log" 2>&1 &
 launch=$!
+frame=0
+capture() {
+  frame=$((frame + 1))
+  xcrun simctl io "$udid" screenshot "$(printf '%s-launch-%02d.png' "$base" "$frame")" 2>/dev/null || true
+}
+for _ in $(seq 1 16); do capture; done
+for _ in $(seq 1 6); do sleep 3; capture; done
 for _ in $(seq 1 120); do
   xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep "^[0-9].*UIKitApplication:$bundle_id" >/dev/null && break
   sleep 1

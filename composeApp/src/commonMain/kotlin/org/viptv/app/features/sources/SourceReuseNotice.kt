@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -23,7 +24,7 @@ import org.viptv.engine.wire.Card
 internal fun SourceReuseNotice(card: Card, choose: () -> Unit) {
     var manual by remember(card.identity) { mutableStateOf(false) }
     LaunchedEffect(card.identity) { frameDelay(700); manual = true }
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().pageBottomClearance().padding(24.dp), contentAlignment = Alignment.BottomCenter) {
         Snackbar(
             modifier = Modifier.widthIn(max = 640.dp).testTag("source-reuse-notice")
                 .semantics { liveRegion = LiveRegionMode.Polite },

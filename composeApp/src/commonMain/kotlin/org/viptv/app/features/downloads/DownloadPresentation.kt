@@ -1,11 +1,13 @@
 package org.viptv.app.features.downloads
 
+import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.seasonNumber
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.DownloadStorage
 import org.viptv.app.downloads.DownloadTrack
+import org.viptv.app.downloads.missingSubtitles
 import org.viptv.app.player.languageName
 import org.viptv.app.features.sources.providerLabel
 import org.viptv.app.features.sources.qualityLabel
@@ -120,6 +122,11 @@ internal fun downloadSourceLine(item: DownloadItem): String? {
 internal fun downloadRowStatus(item: DownloadItem, settings: DownloadSettings, nowMillis: Long): String? =
     if (item.state == DownloadState.Completed && !item.watched && downloadSourceLine(item) != null) "Kept".takeIf { item.keep }
     else downloadStateLine(item, settings, nowMillis)
+
+internal fun missingSubtitlesLine(item: DownloadItem, preferences: ProfilePreferences?): String? {
+    val language = missingSubtitles(item, preferences ?: return null)?.let(::languageName) ?: return null
+    return "No $language subtitles" + if (item.replacing) ". Trying another source." else ""
+}
 
 internal class DownloadFact(val label: String, val value: String)
 

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.viptv.app.features.player.*
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.state.playerScreenKey
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.*
@@ -190,12 +191,36 @@ class PlayerStatePerPlaybackUiTest {
         } finally { player.close() }
     }
 
+    @Test fun phoneTryAgainAfterAClipThatEndedStartsClean() = clipThenTryAgain(phone = true)
+
+    @Test fun desktopTryAgainAfterAClipThatEndedStartsClean() = clipThenTryAgain()
+
+    @Test fun tvTryAgainAfterAClipThatEndedStartsClean() = clipThenTryAgain(television = true)
+
+    private fun clipThenTryAgain(phone: Boolean = false, television: Boolean = false) {
+        val player = Player(phone = phone, television = television, autoplay = true, initialSegments = emptyList())
+        try {
+            player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(30_000, 30_000))
+            player.refuseAtTheEnd(); player.frames(40)
+            assertTrue(player.hasText("This source isn’t ready yet"))
+            assertFalse(player.offersNextEpisode(), "A clip that ended never offers the next episode")
+            player.click("Try again"); player.frames(40)
+            assertFalse(player.hasText("This source isn’t ready yet"))
+            assertFalse(player.offersNextEpisode(), "The clip's end is forgotten when the source is tried again")
+            player.seconds(12.0); player.seconds(1.0)
+            assertTrue(player.played.isEmpty(), "No countdown ran out in the background")
+            player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_799_000, 1_800_000), PlayerFact.Status("Ended")); player.frames(40)
+            assertTrue(player.offersNextEpisode(), "The episode's own end still offers the next one")
+        } finally { player.close() }
+    }
+
     private inner class Player(phone: Boolean = false, val television: Boolean = false, autoplay: Boolean = false,
         initialSegments: List<TvSkipRange> = credits) {
         val width = if (television) 1920 else 844
         val height = if (television) 1080 else 390
         private var number by mutableStateOf(1L)
         var segments by mutableStateOf(initialSegments)
+        private var failure by mutableStateOf<PlaybackFailure?>(null)
         val played = mutableListOf<Long>()
         private val facts = MutableSharedFlow<PlayerFact>(extraBufferCapacity = 16)
         private var back: (() -> Unit)? = null
@@ -211,7 +236,8 @@ class PlayerStatePerPlaybackUiTest {
                         played += card.identity.episode!!.episode
                         number = card.identity.episode!!.episode
                         segments = emptyList()
-                    }, backChanged = { back = it }, playbackKey = "episode-$number", autoplayNext = autoplay)
+                    }, backChanged = { back = it }, playbackKey = playerScreenKey("episode-$number", failure), autoplayNext = autoplay,
+                    failure = failure, tryAgain = { failure = null })
             }
         } }
         fun frames(count: Int = 16) = repeat(count) { time += 16_666_667L; scene.renderSettlingFrame(time, it, count) }
@@ -220,6 +246,7 @@ class PlayerStatePerPlaybackUiTest {
             repeat(4) { time += 1_000_000; scene.renderSettlingFrame(time, it, 4) }
         }
         fun facts(vararg values: PlayerFact) { values.forEach { assertTrue(facts.tryEmit(it)); frames() }; frames() }
+        fun refuseAtTheEnd() { assertTrue(facts.tryEmit(PlayerFact.Status("Ended"))); failure = PlaybackFailure.NotReady }
         fun back() { back!!.invoke() }
         fun dismiss() { if (television) back() else click("Watch credits") }
         fun seek(fraction: Float) {
@@ -232,6 +259,7 @@ class PlayerStatePerPlaybackUiTest {
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         fun label(node: SemanticsNode) = text(node).ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
         fun hasText(value: String) = nodes().any { text(it) == value }
+        fun offersNextEpisode() = nodes().any { text(it).startsWith("Next episode in ") }
         fun click(value: String) {
             time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
                 nodes().filter { label(it) == value && it.config.contains(SemanticsActions.OnClick) }.maxByOrNull { it.boundsInWindow.top }

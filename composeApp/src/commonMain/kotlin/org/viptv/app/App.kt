@@ -205,7 +205,7 @@ fun App(
         LocalDownloadsShown provides (downloadActions != null)) {
     org.viptv.app.components.UserInputRoot(controller::viewerInput) {
     ViptvTheme(television, pointer = browser || desktopChrome, activationKeys = surface.bindsActivationKeys) {
-        BoxWithConstraints(Modifier.fillMaxSize()
+        ScreenRoot(television, surface == InputSurface.Touch, fullBleed = playerDrawsEdgeToEdge(contentScreen, television), modifier = Modifier.fillMaxSize()
             // Observed, never consumed: an aged Home waits until the viewer stops interacting.
             .onPreviewKeyEvent { controller.userActivity(); false }
             // Neither the banner nor the notice takes focus: Up from a page's topmost control is how the D-pad
@@ -219,8 +219,7 @@ fun App(
             }
             .onFocusChanged { appHasFocus = it.hasFocus }
             .pointerInput(controller) { awaitPointerEventScope { observeViewerInput(controller::userActivity) } }
-            .background(if (browser && contentScreen == Screen.Player) androidx.compose.ui.graphics.Color.Transparent else Palette.background)
-            .then(if (playerDrawsEdgeToEdge(contentScreen, television)) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
+            .background(if (browser && contentScreen == Screen.Player) androidx.compose.ui.graphics.Color.Transparent else Palette.background)) {
             val unreachable = startupUnreachable(state, browser)
             if (state.starting || unreachable) {
                 val reason = state.error?.takeIf { unreachable && !state.starting }
@@ -232,7 +231,7 @@ fun App(
                     DisposableEffect(controller) { entryBackChanged(controller::disconnect); onDispose { entryBackChanged(null) } }
                     StartupScreen(controller::disconnect, reason, retry)
                 }
-                return@BoxWithConstraints
+                return@ScreenRoot
             }
             val compact = maxWidth < 640.dp && !television
             val touch = surface == InputSurface.Touch
@@ -253,7 +252,11 @@ fun App(
                 label = "cast mini drop",
             )
             val castMiniOverlay = castMini != null && !browser && !tablet
-            val bottomClearance = navClearance + if (castMiniOverlay) org.viptv.app.cast.CastMiniHeight else 0.dp
+            val castMiniDocked = castMini != null && tablet
+            val bottomInset = LocalBottomInset.current
+            val castMiniBase = Modifier.background(Palette.raised).padding(bottom = bottomInset)
+            val bottomClearance = if (castMiniDocked) 0.dp
+                else navClearance + bottomInset + if (castMiniOverlay) org.viptv.app.cast.CastMiniHeight else 0.dp
             val animeAvailable = state.animeAvailable
             val showsGenreChip = touch && contentScreen == Screen.Home
             LaunchedEffect(showsGenreChip, state.selectedProfile, state.home?.scope, state.home?.revision) { if (showsGenreChip) controller.loadHomeGenres() }
@@ -410,7 +413,7 @@ fun App(
                             Screen.Downloads -> routes.SaveableStateProvider("${state.selectedProfile}:downloads") {
                                 downloadActions?.let { actions ->
                                     org.viptv.app.features.downloads.DownloadsScreen(actions, state.offline, { controller.navigate(Screen.Home) }, showTitle = !phone,
-                                        status = offlineStatus)
+                                        status = offlineStatus, preferences = state.preferences?.preferences)
                                 }
                             }
                             Screen.ContinueWatching -> routes.SaveableStateProvider("${state.selectedProfile}:continue") {
@@ -457,14 +460,14 @@ fun App(
                                 DetailsAndSources(contentScreen, state, controller, television, tablet, browser = browser)
                         }
                         }
-                        if (tablet && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast)
+                        if (tablet && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast, castMiniBase)
                         }
                     }
                     if (browser && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast)
                   } }
                   if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = navClearance)
                       .offset { androidx.compose.ui.unit.IntOffset(0, castMiniDrop.value.roundToPx()) }) {
-                      org.viptv.app.cast.CastMiniController(castMini, controller.cast)
+                      org.viptv.app.cast.CastMiniController(castMini, controller.cast, castMiniBase)
                   }
                   if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
                       PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden || keyboard)
