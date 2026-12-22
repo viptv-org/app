@@ -2,17 +2,18 @@ package org.viptv.app.state
 
 import java.util.prefs.Preferences
 
-private class DesktopSourceMemoryStore : SourceMemoryStore {
+private class DesktopSourceMemoryStore(private val key: String) : SourceMemoryStore {
     private val node = Preferences.userRoot().node("org/viptv/app/source-memory")
 
-    override fun read(): String? = node.get("memory-v1", null)
+    override fun read(): String? = node.get(key, null)
 
     override fun write(value: String) {
-        node.put("memory-v1", value)
+        node.put(key, value)
         node.flush()
     }
 }
 
-private val desktopSourceMemory by lazy { DesktopSourceMemoryStore() }
-
-internal actual fun platformSourceMemoryStore(): SourceMemoryStore = desktopSourceMemory
+internal actual fun platformSourceMemoryStore(record: MemoryRecord): SourceMemoryStore = DesktopSourceMemoryStore(when (record) {
+    MemoryRecord.Sources -> "memory-v1"
+    MemoryRecord.Series -> "series-v1"
+})

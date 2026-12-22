@@ -34,7 +34,6 @@ class DownloadReplacementTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val profile = ProfilePreferences(preferred_audio_language = "en", preferred_subtitle_language = "en", subtitle_mode = "foreign")
     private val requests = RecordedList<String>()
-    private val passed = RecordedList<String>()
     private val rejected = RecordedList<String>()
     private val files = MemoryFiles()
     @Volatile private var clip: String? = null
@@ -68,7 +67,6 @@ class DownloadReplacementTest {
         assertEquals(DownloadState.Completed to false, done.state to done.replacing)
         assertNull(missingSubtitles(done, profile))
         assertEquals('g'.code.toByte(), files.bytes(engine.localFile(id)!!.substringAfterLast('/')).first())
-        awaitState(what = "the good release remembered") { passed.toList() == listOf("good") }
         assertEquals(listOf("chinese"), rejected.toList())
         assertEquals(listOf("chinese"), engine.record(id)!!.unfit.map { it.id })
         assertEquals(done.bytesDone, engine.storage.value.usedBytes)
@@ -84,7 +82,6 @@ class DownloadReplacementTest {
         assertEquals("en", missingSubtitles(item, profile))
         assertEquals(listOf("chinese", "french", "spanish"), requests.toList())
         assertEquals(item.bytesDone, engine.storage.value.usedBytes)
-        assertTrue(passed.isEmpty())
     }
 
     @Test fun withNoOtherSourceTheFirstFileStays() = runBlocking<Unit> {
@@ -103,13 +100,12 @@ class DownloadReplacementTest {
         assertEquals(listOf(0, 0), engine.records().map { it.replacements })
         assertEquals(listOf("en", "en"), engine.items.value.map { missingSubtitles(it, profile) })
         assertTrue(engine.records().all { it.unfit.isEmpty() && !it.unchecked })
-        assertTrue(passed.isEmpty())
     }
 
     @Test fun addOnSubtitlesInTheWantedLanguageKeepTheFile() = runBlocking<Unit> {
         val engine = engine(listOf(chinese, good), addOn = "en")
         engine.enqueue(listOf(request()))
-        awaitState(what = "the release remembered") { passed.toList() == listOf("chinese") }
+        awaitState(what = "the file accepted") { engine.accepted(id) }
         assertEquals(listOf("chinese"), requests.toList())
         assertNull(missingSubtitles(engine.items.value.single(), profile))
     }
@@ -117,7 +113,7 @@ class DownloadReplacementTest {
     @Test fun aTrackWithoutALanguageKeepsTheFile() = runBlocking<Unit> {
         val engine = engine(listOf(untagged, good))
         engine.enqueue(listOf(request()))
-        awaitState(what = "the release remembered") { passed.toList() == listOf("untagged") }
+        awaitState(what = "the file accepted") { engine.accepted(id) }
         assertEquals(listOf("untagged"), requests.toList())
         assertNull(missingSubtitles(engine.items.value.single(), profile))
     }
@@ -146,7 +142,7 @@ class DownloadReplacementTest {
     @Test fun aReplacementNeverRemovesAnotherDownload() = runBlocking<Unit> {
         val engine = engine(listOf(good))
         val other = engine.enqueue(listOf(DownloadRequest("p", episode(2), "Show"))).single()
-        awaitState(what = "the other download saved") { engine.record(other)?.unchecked == false }
+        awaitState(what = "the other download saved") { engine.accepted(other) }
         engine.updateSettings(engine.settings.value.copy(storageLimitBytes = PAYLOAD * 2L))
         engine.resolver = resolver(listOf(chinese, good))
         engine.enqueue(listOf(request()))
@@ -246,9 +242,10 @@ class DownloadReplacementTest {
                 ?: releases.firstOrNull { it !in record.rejected + record.unfit } ?: throw DownloadUnavailable("No source")
             return DownloadResolution(row, "https://media.test/${row.id}", emptyMap(), "video/x-matroska", sizes[row.id])
         }
-        override fun passed(record: DownloadRecord) { passed += record.source!!.id }
         override fun rejected(record: DownloadRecord) { rejected += record.source!!.id }
     }
+
+    private fun DownloadEngine.accepted(id: String) = record(id)?.let { it.state == DownloadState.Completed && !it.unchecked } == true
 
     private fun request() = DownloadRequest("p", episode(1), "Show")
 

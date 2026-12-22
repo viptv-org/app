@@ -48,7 +48,6 @@ internal class DownloadResolution(val source: SourceCandidate, val url: String, 
 internal fun interface DownloadResolver {
     fun accepts(profileId: String): Boolean = true
     suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution
-    fun passed(record: DownloadRecord) {}
     fun rejected(record: DownloadRecord) {}
 }
 
@@ -521,8 +520,6 @@ internal class DownloadEngine(
         val reads = listOfNotNull(probeTracks(done), fetchSubtitles(done))
         withTimeoutOrNull(settleMillis) { reads.joinAll() }
         checkLanguage(id)
-        val kept = record(done.replaces ?: id) ?: return
-        if (kept.revision == done.revision && !failsLanguage(kept)) resolverValue?.passed(kept)
     }
 
     private fun failsLanguage(record: DownloadRecord): Boolean {

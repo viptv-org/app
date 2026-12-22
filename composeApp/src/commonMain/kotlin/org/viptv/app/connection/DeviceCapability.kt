@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 enum class DecodeSupport(val wire: String) {
@@ -39,6 +40,7 @@ data class DeviceCapability(
 )
 
 @Immutable
+@Serializable
 data class SeriesMemory(val providerId: String, val bingeGroup: String)
 
 @Immutable
