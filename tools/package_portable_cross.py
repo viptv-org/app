@@ -9,7 +9,7 @@ build + structural verification only; see the receipt's "qualification" field.
 
 Usage: python3 tools/package_portable_cross.py --target windows|mac --output DIR
 Prerequisite: a fresh `packageAppImage` desktop build producing
-composeApp/build/compose/binaries/main/app/VIPTV-Experiment (or pass --image).
+composeApp/build/compose/binaries/main/app/VIPTV (or pass --image).
 """
 import argparse
 import hashlib
@@ -54,7 +54,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=["windows", "mac"], required=True)
     parser.add_argument("--image", type=Path,
-                        default=root / "composeApp/build/compose/binaries/main/app/VIPTV-Experiment")
+                        default=root / "composeApp/build/compose/binaries/main/app/VIPTV")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.output.exists():
@@ -62,7 +62,7 @@ def main():
     if not HOST_JLINK.exists():
         parser.error("Host JDK 21 jlink required at /usr/lib/jvm/java-21-openjdk")
     if not (args.image / "lib/app/.jpackage.xml").is_file():
-        parser.error("--image must name the built VIPTV-Experiment app image")
+        parser.error("--image must name the built VIPTV app image")
 
     jdk_dir = root / "build/jdks"
     jdk_dir.mkdir(parents=True, exist_ok=True)
@@ -87,7 +87,7 @@ def main():
     started = time.monotonic()
     staging = Path(tempfile.mkdtemp(prefix="viptv-portable-"))
     try:
-        app_root = staging / "VIPTV-Experiment"
+        app_root = staging / "VIPTV"
         app_root.mkdir(parents=True)
         # Platform-neutral application payload.
         shutil.copytree(args.image / "lib/app", app_root / "lib/app")
@@ -100,22 +100,22 @@ def main():
         subprocess.run(jlink_cmd, check=True)
         # Launcher.
         if args.target == "windows":
-            launcher = app_root / "VIPTV-Experiment.cmd"
+            launcher = app_root / "VIPTV.cmd"
             launcher.write_bytes((
                 "@echo off\r\n"
                 "setlocal\r\n"
                 "set DIR=%~dp0\r\n"
                 "\"%DIR%runtime\\bin\\java.exe\" -cp \"%DIR%lib\\app\\*\" org.viptv.app.MainKt %*\r\n").encode())
-            entry = "VIPTV-Experiment.cmd"
+            entry = "VIPTV.cmd"
             exe = runtime / "bin/java.exe"
         else:
-            launcher = app_root / "VIPTV-Experiment"
+            launcher = app_root / "VIPTV"
             launcher.write_bytes((
                 "#!/bin/sh\n"
                 "DIR=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\n"
                 "exec \"$DIR/runtime/bin/java\" -cp \"$DIR/lib/app/*\" org.viptv.app.MainKt \"$@\"\n").encode())
             launcher.chmod(0o755)
-            entry = "VIPTV-Experiment"
+            entry = "VIPTV"
             exe = runtime / "bin/java"
         # Target-side structural checks.
         release_text = (runtime / "release").read_text()
@@ -135,7 +135,7 @@ def main():
         assert 'OS_NAME' not in release_text or True
         # Zip.
         args.output.mkdir(parents=True)
-        package = args.output / f"VIPTV-Experiment-0.1.0-portable-{'win-x64' if args.target == 'windows' else 'mac-aarch64'}.zip"
+        package = args.output / f"VIPTV-0.1.0-portable-{'win-x64' if args.target == 'windows' else 'mac-aarch64'}.zip"
         with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
             for path in sorted(app_root.rglob("*")):
                 if path.is_file() or path.is_symlink():
