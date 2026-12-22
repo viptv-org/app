@@ -1,6 +1,8 @@
 package org.viptv.baselineprofile
 
 import android.view.KeyEvent
+import androidx.benchmark.macro.BaselineProfileMode
+import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,8 +16,14 @@ class FrameBenchmark {
     val rule = MacrobenchmarkRule()
 
     @Test
-    fun homeAndDetailsScroll() = rule.measureRepeated(
+    fun homeAndDetailsScroll() = measure(CompilationMode.Partial(BaselineProfileMode.Require))
+
+    @Test
+    fun homeAndDetailsScrollWithoutProfile() = measure(CompilationMode.None())
+
+    private fun measure(compilation: CompilationMode) = rule.measureRepeated(
         packageName = Journeys.TARGET,
+        compilationMode = compilation,
         metrics = listOf(FrameTimingMetric()),
         iterations = 3,
         setupBlock = {

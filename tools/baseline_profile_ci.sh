@@ -73,8 +73,15 @@ if [[ "$mode" == "tv" ]]; then
     fi
     cp "${files[@]}" "$work/after/"
     apk=$(find androidApp/build/outputs/apk/benchmarkRelease -name '*.apk' | head -n 1)
-    adb install -r "$apk" > "$work/logs/install.log" 2>&1 || true
-    adb shell cmd package compile -f -m speed-profile org.viptv.experiment > "$work/logs/compile.log" 2>&1 || true
-    adb shell dumpsys package dexopt > "$work/logs/dexopt.txt" 2>&1 || true
+    adb install -r "$apk" > "$work/logs/install.log" 2>&1
+    adb shell am broadcast --include-stopped-packages -a androidx.profileinstaller.action.INSTALL_PROFILE \
+        org.viptv.experiment/androidx.profileinstaller.ProfileInstallReceiver > "$work/logs/profile-install.log" 2>&1
+    adb shell cmd package compile -f -m speed-profile org.viptv.experiment > "$work/logs/compile.log" 2>&1
+    adb shell dumpsys package dexopt > "$work/logs/dexopt.txt" 2>&1
+    if ! grep -A3 -F "[org.viptv.experiment]" "$work/logs/dexopt.txt" | grep -F "status=speed-profile"; then
+        cat "$work/logs/profile-install.log" "$work/logs/compile.log"
+        echo "ART did not compile the APK with its baseline profile" >&2
+        exit 1
+    fi
     adb shell dumpsys package org.viptv.experiment > "$work/logs/package.txt" 2>&1 || true
 fi

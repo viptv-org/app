@@ -122,7 +122,7 @@ fun UiPreview(initialScreen: Screen = Screen.Home, television: Boolean = false, 
                                             groups = org.viptv.app.connection.interimSourceGroups(previewSources))
                                     }
                                 }
-                                else SourcesScreen(PreviewData.hero, previewSources, false, null, {}, { go(Screen.Details) }, PreviewData.detail, tablet = tablet,
+                                else SourcesScreen(PreviewData.hero, previewSources, false, null, { go(Screen.Player) }, { go(Screen.Details) }, PreviewData.detail, tablet = tablet,
                                     groups = org.viptv.app.connection.interimSourceGroups(previewSources))
                             Screen.Calendar -> if (television) TvCalendarScreen(PreviewTvCalendar.days, PreviewTvCalendar.entries,
                                 { go(Screen.Details) }, { go(Screen.Settings) }, PreviewTvCalendar.actions, { go(Screen.Sources) })
