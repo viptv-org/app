@@ -14,12 +14,16 @@ delivery.
 
 `androidApp/build.gradle.kts` derives the version from git, for debug and
 release builds alike, so the same commit always builds the same version. The
-desktop build (`composeApp/build.gradle.kts`) derives the same code and name:
+desktop build (`composeApp/build.gradle.kts`) derives the same code and name,
+and `:composeApp:writeBuildVersion` hands them to the iOS bundle:
 
 | Field | Value | Example |
 |---|---|---|
 | `versionCode` | `1000 + git rev-list --count HEAD` | `1312` |
 | `versionName` | `0.1.<count>+<7-char sha>` | `0.1.312+a1b2c3d` |
+
+iOS keeps only the numeric part Apple accepts: `CFBundleShortVersionString`
+`0.1.<count>` and `CFBundleVersion` the version code.
 
 A later commit on `main` always has a higher count, so every new `main` build
 has a higher `versionCode`. A branch build has the count of its own history.
@@ -33,6 +37,15 @@ Settings › About shows the version, the update state, the last check time and
 one action: **Check for updates**, **Download update** when a build is offered,
 **Cancel download** while it downloads (with a progress bar on phones) and
 **Install update** once a build is ready.
+
+Every client sends its version to a server in `X-VIPTV-Client:
+<platform>/<versionName>`, the same version About shows. Desktop reads the
+`viptv.version.name` launcher option, the web build the `viptv-version` meta
+tag `wasmJsBrowserDistribution` writes into `index.html`, iOS its bundle
+version, and Android its package version. A build without a version (a
+development run) sends `0.1.0+unknown`, and About shows **Development build**.
+The server records the header in session activity and never compares it to
+reject or upgrade a client.
 
 ## Feed
 

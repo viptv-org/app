@@ -146,6 +146,27 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     }
 }
 
+// The desktop updater, tools/publish_desktop_update.py, the web page and tools/build_ios_app.sh read the version from these values.
+fun desktopGitOutput(vararg args: String): String? = try {
+    providers.exec { commandLine("git", *args); workingDir = rootDir; isIgnoreExitValue = true }
+        .standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
+} catch (_: Exception) { null }
+val desktopCommitCount = desktopGitOutput("rev-list", "--count", "HEAD")?.toIntOrNull()
+val desktopCommitSha = desktopGitOutput("rev-parse", "--short=7", "HEAD")
+val desktopVersionCode = 1000 + (desktopCommitCount ?: 0)
+val desktopVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
+val buildVersionFile = layout.buildDirectory.file("version/build-version.properties")
+tasks.register("writeBuildVersion") {
+    val code = desktopVersionCode
+    val name = desktopVersionName
+    inputs.property("code", code)
+    inputs.property("name", name)
+    outputs.file(buildVersionFile)
+    doLast {
+        buildVersionFile.get().asFile.apply { parentFile.mkdirs() }.writeText("code=$code\nname=$name\n")
+    }
+}
+
 tasks.matching { it.name == "wasmJsBrowserDistribution" }.configureEach {
     val nodeExecutor = rootProject.provider {
         val spec = rootProject.extensions.findByName("kotlinWasmNodeJsSpec")
@@ -154,7 +175,19 @@ tasks.matching { it.name == "wasmJsBrowserDistribution" }.configureEach {
     }
     val distributionDir = layout.buildDirectory.dir("dist/wasmJs/productionExecutable")
     val script = rootProject.file("tools/precompress-web.mjs")
+    val version = desktopVersionName
     doLast {
+        val index = distributionDir.get().asFile.resolve("index.html")
+        val html = index.readText()
+        val meta = "<meta name=\"viptv-version\" content=\"$version\">"
+        val anchor = "<meta name=\"color-scheme\" content=\"dark\">"
+        val stamped = when {
+            Regex("<meta name=\"viptv-version\"[^>]*>").containsMatchIn(html) -> html.replace(Regex("<meta name=\"viptv-version\"[^>]*>"), meta)
+            anchor in html -> html.replaceFirst(anchor, "$anchor\n    $meta")
+            else -> throw GradleException("index.html has no color-scheme meta to place the build version after")
+        }
+        index.writeText(stamped)
+        check(meta in index.readText()) { "index.html is missing the build version meta tag" }
         val process = ProcessBuilder(nodeExecutor.get(), script.absolutePath, distributionDir.get().asFile.absolutePath)
             .inheritIO()
             .start()
@@ -249,27 +282,6 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
     inputs.file(javaHome.map { file("$it/release") }).withPathSensitivity(PathSensitivity.NONE)
 }
 
-// The desktop updater and tools/publish_desktop_update.py read the version from these launcher options;
-// tools/build_ios_app.sh reads the same two numbers from writeBuildVersion.
-fun desktopGitOutput(vararg args: String): String? = try {
-    providers.exec { commandLine("git", *args); workingDir = rootDir; isIgnoreExitValue = true }
-        .standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
-} catch (_: Exception) { null }
-val desktopCommitCount = desktopGitOutput("rev-list", "--count", "HEAD")?.toIntOrNull()
-val desktopCommitSha = desktopGitOutput("rev-parse", "--short=7", "HEAD")
-val desktopVersionCode = 1000 + (desktopCommitCount ?: 0)
-val desktopVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
-val buildVersionFile = layout.buildDirectory.file("version/build-version.properties")
-tasks.register("writeBuildVersion") {
-    val code = desktopVersionCode
-    val name = desktopVersionName
-    inputs.property("code", code)
-    inputs.property("name", name)
-    outputs.file(buildVersionFile)
-    doLast {
-        buildVersionFile.get().asFile.apply { parentFile.mkdirs() }.writeText("code=$code\nname=$name\n")
-    }
-}
 val desktopUpdateFeed = providers.gradleProperty("viptv.updateFeed").orNull.orEmpty()
 require(desktopUpdateFeed.isEmpty() || Regex("(https://|http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/)[^\"\\\\\\s]*").matches(desktopUpdateFeed)) {
     "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
