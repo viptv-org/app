@@ -2,8 +2,8 @@
 
 Robolectric resolves one android-all-instrumented jar per API level the host
 tests ask for, and it does that inside the test JVM, so a refused download fails
-test classes. This script downloads them before the tests start, with retries,
-and never runs a test itself. Which jars exist for which API level comes from
+test classes. This script downloads them before the tests start, retrying from a
+mirror when Maven Central refuses, and never runs a test itself. Which jars exist for which API level comes from
 Robolectric's own SDK table, so a Robolectric upgrade needs no change here.
 """
 
@@ -23,6 +23,10 @@ RUNTIME_LIST = Path('composeApp/build/robolectric-runtimes.txt')
 WRITE_CLASSPATH = ':composeApp:writeAndroidHostTestRuntimeClasspath'
 RESOLVER = Path('scripts/ci/RobolectricRuntimes.java')
 KEY_PREFIX = 'robolectric-runtimes-v2'
+REPOSITORIES = (
+    'https://repo1.maven.org/maven2',
+    'https://maven-central.storage-download.googleapis.com/maven2',
+)
 
 CONFIG = re.compile(r'@Config\(([^)]*)\)')
 SDK = re.compile(r'sdk\s*=\s*(\[[^\]]*\]|[^,)]+)')
@@ -109,9 +113,11 @@ def fetch(attempts=3, backoff=20, timeout=600, root=ROOT, run=subprocess.run,
     wanted = levels(root)
     resolved = Path(root) / RUNTIME_LIST
     for attempt in range(1, attempts + 1):
+        repository = REPOSITORIES[(attempt - 1) % len(REPOSITORIES)]
         log(f'attempt {attempt} of {attempts}: Android runtimes for API '
-            f'{", ".join(str(level) for level in wanted)}')
-        command = [java(), '-cp', classpath(root, run), str(Path(root) / RESOLVER), str(resolved),
+            f'{", ".join(str(level) for level in wanted)} from {repository}')
+        command = [java(), '-cp', classpath(root, run), f'-Drobolectric.dependency.repo.url={repository}',
+                   str(Path(root) / RESOLVER), str(resolved),
                    *[str(level) for level in wanted]]
         try:
             status = run(command, cwd=root, timeout=timeout).returncode

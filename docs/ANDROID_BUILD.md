@@ -79,7 +79,8 @@ inside the test JVM, into `~/.m2/repository/org/robolectric`; a refused download
 fails every test class that needs that runtime. Every CI job that runs the host
 tests starts with `.github/actions/robolectric-runtimes`, which restores the
 runtimes from the cache and, on a cache miss, fetches them before the tests
-start, with retries and backoff:
+start. Attempts alternate between Maven Central and Google's mirror of it, with
+backoff:
 
 ```sh
 python3 scripts/ci/robolectric-runtimes.py fetch

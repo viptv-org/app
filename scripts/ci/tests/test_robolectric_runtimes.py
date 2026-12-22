@@ -182,8 +182,8 @@ class Runner:
         if status == 'timeout':
             raise subprocess.TimeoutExpired(command, timeout)
         if status == 0:
-            Path(command[4]).parent.mkdir(parents=True, exist_ok=True)
-            Path(command[4]).write_text('\n'.join(self.jars) + '\n')
+            Path(command[5]).parent.mkdir(parents=True, exist_ok=True)
+            Path(command[5]).write_text('\n'.join(self.jars) + '\n')
         return subprocess.CompletedProcess(command, status)
 
     def fetches(self):
@@ -214,7 +214,7 @@ class FetchTest(unittest.TestCase):
         fetched, = run.fetches()
         self.assertEqual('/jars/robolectric.jar' + os.pathsep + '/jars/guava.jar', fetched[2])
         self.assertEqual([str(tree.directory / 'scripts/ci/RobolectricRuntimes.java'),
-                          str(tree.directory / runtimes.RUNTIME_LIST), '26', '36'], fetched[3:])
+                          str(tree.directory / runtimes.RUNTIME_LIST), '26', '36'], fetched[4:])
         self.assertTrue(fetched[0].endswith('java'))
         self.assertEqual([], slept)
 
@@ -223,6 +223,12 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(0, status)
         self.assertEqual(3, len(run.fetches()))
         self.assertEqual([20, 40], slept)
+
+    def test_a_refused_attempt_moves_to_the_other_repository(self):
+        _, run, _, _ = self.fetch([1, 1, 0])
+        central, mirror = runtimes.REPOSITORIES
+        self.assertEqual([f'-Drobolectric.dependency.repo.url={url}' for url in (central, mirror, central)],
+                         [call[3] for call in run.fetches()])
 
     def test_a_download_that_never_returns_is_a_failed_attempt(self):
         status, run, slept, _ = self.fetch(['timeout', 0])
