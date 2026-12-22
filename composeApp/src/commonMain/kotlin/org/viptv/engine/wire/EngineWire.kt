@@ -76,6 +76,7 @@ data class CardMetadata(
     val certification: String? = null,
     val alternate_titles: List<String> = emptyList(),
     val cast: List<String> = emptyList(),
+    val original_language: String? = null,
 )
 
 @Serializable
