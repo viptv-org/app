@@ -194,7 +194,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
             val configurePending: (String) -> Boolean = { plugin -> state.mutations.isPending(sourceIntegrationConfigureTarget(plugin)) }
             val configureError: (String) -> String? = { plugin -> state.mutations.failure(sourceIntegrationConfigureTarget(plugin)) }
             if (television) TvSourceIntegrations(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
-                controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration,
+                controller::refreshSourceIntegrations, { plugin, configuration, saved -> controller.configureSourceIntegration(plugin, configuration, saved) }, controller::removeSourceIntegration,
                 scale, first, sidebar, profileName, integrationWrites,
                 connections, state.xtreamDefaultLive, state.xtreamNotice, xtreamCanManage, xtreamManageNote,
                 controller::createXtreamConnection, controller::updateXtreamConnection, controller::replaceXtreamPassword,
@@ -202,7 +202,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 controller::deleteXtreamConnection, controller::refreshXtreamConnections, onOpenLiveOrganize = openOrganize,
                 configurePending = configurePending, configureError = configureError)
             else SourceIntegrationSettings(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
-                controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration,
+                controller::refreshSourceIntegrations, { plugin, configuration, saved -> controller.configureSourceIntegration(plugin, configuration, saved) }, controller::removeSourceIntegration,
                 television = false, profileName = profileName, origin = origin, tvScale = scale, first = first, left = sidebar,
                 canManage = integrationWrites, xtreamConnections = connections, xtreamDefaultLive = state.xtreamDefaultLive,
                 xtreamNotice = state.xtreamNotice, xtreamCanManage = xtreamCanManage, xtreamManageNote = xtreamManageNote,

@@ -30,7 +30,7 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
-    retry: () -> Unit, configure: (String, JsonObject) -> Unit, remove: (String) -> Unit,
+    retry: () -> Unit, configure: (String, JsonObject, () -> Unit) -> Unit, remove: (String) -> Unit,
     scale: Float, first: FocusRequester, sidebar: FocusRequester, profileName: String?, canManage: Boolean,
     connections: List<XtreamConnection>?, defaultLive: Long?, notice: String?, xtreamCanManage: Boolean, manageNote: String?,
     createXtream: (String, String, String, String, XtreamScopes) -> Unit,
@@ -127,14 +127,13 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
         val saving = configurePending(schema.plugin_id)
         val failure = configureError(schema.plugin_id)
         var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
-        LaunchedEffect(saving, failure) {
-            if (attempted && !saving && failure == null) { editingSource = null; attempted = false }
-        }
         InputPopup(onDismissRequest = { if (!saving) editingSource = null }) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editingSource = null }, { configuration ->
                     attempted = true
-                    configure(schema.plugin_id, configuration)
+                    configure(schema.plugin_id, configuration) {
+                        if (editingSource?.plugin_id == schema.plugin_id) editingSource = null
+                    }
                 }, scale, profileName, null)
             }
         }

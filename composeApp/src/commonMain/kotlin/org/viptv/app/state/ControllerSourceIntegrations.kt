@@ -26,7 +26,8 @@ fun ApplicationController.refreshSourceIntegrations() = run { loadSourceIntegrat
 
 internal fun sourceIntegrationConfigureTarget(plugin: String) = MutationTarget(MutationKind.SourceIntegration, "configure:$plugin")
 
-fun ApplicationController.configureSourceIntegration(plugin: String, configuration: JsonObject) {
+fun ApplicationController.configureSourceIntegration(plugin: String, configuration: JsonObject, onSaved: () -> Unit = {}) {
+    val controller = this
     mutate(sourceIntegrationConfigureTarget(plugin), ownsControllerJob = true) {
         val owner = addonOperationOwner()
         val profile = requireNotNull(owner.profile)
@@ -34,6 +35,8 @@ fun ApplicationController.configureSourceIntegration(plugin: String, configurati
         owner.device?.configureSourceIntegration(profile, revision, plugin, configuration)
             ?: requireNotNull(owner.remote).configureSourceIntegration(profile, revision, plugin, configuration)
         profileConfigurationChanged(owner)
+        owner.requireCurrent(controller)
+        onSaved()
     }
 }
 

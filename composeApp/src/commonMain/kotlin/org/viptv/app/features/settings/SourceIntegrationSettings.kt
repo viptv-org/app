@@ -23,7 +23,7 @@ import com.composables.icons.lucide.*
 
 @Composable
 internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
-    retry: () -> Unit, configure: (String, JsonObject) -> Unit, remove: (String) -> Unit, television: Boolean = false,
+    retry: () -> Unit, configure: (String, JsonObject, () -> Unit) -> Unit, remove: (String) -> Unit, television: Boolean = false,
     profileName: String? = null, origin: String? = null, tvScale: Float = 1f, first: androidx.compose.ui.focus.FocusRequester? = null,
     left: androidx.compose.ui.focus.FocusRequester? = null, canManage: Boolean = true,
     onOpenLiveOrganize: (() -> Unit)? = null,
@@ -48,14 +48,13 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
             val saving = configurePending(schema.plugin_id)
             val failure = configureError(schema.plugin_id)
             var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
-            LaunchedEffect(saving, failure) {
-                if (attempted && !saving && failure == null) { editing = null; attempted = false }
-            }
             org.viptv.app.components.InputPopup(onDismissRequest = { if (!saving) editing = null }) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
                     TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editing = null }, { configuration ->
                         attempted = true
-                        configure(schema.plugin_id, configuration)
+                        configure(schema.plugin_id, configuration) {
+                            if (editing?.plugin_id == schema.plugin_id) editing = null
+                        }
                     }, tvScale, profileName, origin)
                 }
             }
@@ -105,13 +104,12 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
         val saving = configurePending(schema.plugin_id)
         val failure = configureError(schema.plugin_id)
         var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
-        LaunchedEffect(saving, failure) {
-            if (attempted && !saving && failure == null) { editing = null; attempted = false }
-        }
         val dismiss = { if (!saving) editing = null }
         val save: (JsonObject) -> Unit = { configuration ->
             attempted = true
-            configure(schema.plugin_id, configuration)
+            configure(schema.plugin_id, configuration) {
+                if (editing?.plugin_id == schema.plugin_id) editing = null
+            }
         }
         SourceIntegrationForm(schema, saving, if (attempted) failure else null, dismiss, save = save)
     }
