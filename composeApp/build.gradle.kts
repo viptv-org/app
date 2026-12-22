@@ -134,6 +134,7 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     useJUnitPlatform()
     val guardrailReports = layout.buildDirectory.dir("reports/test-guardrails")
     systemProperty("viptv.testTimeoutSeconds", providers.gradleProperty("viptv.testTimeoutSeconds").orElse("60").get())
+    environment("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null") // Skiko's system theme query waits out the desktop portal's D-Bus timeout on the first frame.
     systemProperty("viptv.testLeakCheck", providers.gradleProperty("viptv.testLeakCheck").orElse("true").get())
     systemProperty("viptv.testGuardrailReports", "build/reports/test-guardrails")
     systemProperty("viptv.precompressWebScript", rootProject.file("tools/precompress-web.mjs").absolutePath)
