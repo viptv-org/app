@@ -105,7 +105,7 @@ class DownloadReplacementTest {
     @Test fun addOnSubtitlesInTheWantedLanguageKeepTheFile() = runBlocking<Unit> {
         val engine = engine(listOf(chinese, good), addOn = "en")
         engine.enqueue(listOf(request()))
-        awaitState(what = "the file accepted") { engine.record(id)?.unchecked == false }
+        awaitState(what = "the file accepted") { engine.accepted(id) }
         assertEquals(listOf("chinese"), requests.toList())
         assertNull(missingSubtitles(engine.items.value.single(), profile))
     }
@@ -113,7 +113,7 @@ class DownloadReplacementTest {
     @Test fun aTrackWithoutALanguageKeepsTheFile() = runBlocking<Unit> {
         val engine = engine(listOf(untagged, good))
         engine.enqueue(listOf(request()))
-        awaitState(what = "the file accepted") { engine.record(id)?.unchecked == false }
+        awaitState(what = "the file accepted") { engine.accepted(id) }
         assertEquals(listOf("untagged"), requests.toList())
         assertNull(missingSubtitles(engine.items.value.single(), profile))
     }
@@ -142,7 +142,7 @@ class DownloadReplacementTest {
     @Test fun aReplacementNeverRemovesAnotherDownload() = runBlocking<Unit> {
         val engine = engine(listOf(good))
         val other = engine.enqueue(listOf(DownloadRequest("p", episode(2), "Show"))).single()
-        awaitState(what = "the other download saved") { engine.record(other)?.unchecked == false }
+        awaitState(what = "the other download saved") { engine.accepted(other) }
         engine.updateSettings(engine.settings.value.copy(storageLimitBytes = PAYLOAD * 2L))
         engine.resolver = resolver(listOf(chinese, good))
         engine.enqueue(listOf(request()))
@@ -244,6 +244,8 @@ class DownloadReplacementTest {
         }
         override fun rejected(record: DownloadRecord) { rejected += record.source!!.id }
     }
+
+    private fun DownloadEngine.accepted(id: String) = record(id)?.let { it.state == DownloadState.Completed && !it.unchecked } == true
 
     private fun request() = DownloadRequest("p", episode(1), "Show")
 
