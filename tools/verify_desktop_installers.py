@@ -204,7 +204,17 @@ def verify_msi(package, install, logs_dir):
     query_script.write_text(MSI_QUERY_SCRIPT)
     output = run_powershell("& '" + str(query_script).replace("'", "''") + "' -Msi '" + str(package).replace("'", "''") + "'")
     tables = json.loads(output)
+    for key in ("shortcuts", "directories", "upgrades", "shortcutProperties"):
+        value = tables.get(key)
+        if isinstance(value, dict):
+            tables[key] = [value]
+        elif value is None:
+            tables[key] = []
     properties = tables["properties"]
+    if not isinstance(properties, dict):
+        properties = {row.get("Property"): row.get("Value") for row in properties if isinstance(row, dict)}
+        tables["properties"] = properties
+    (logs_dir / "msi-tables.json").write_text(json.dumps(tables, indent=2) + "\n")
     require(properties.get("ProductName") == "VIPTV", f"ProductName is {properties.get('ProductName')}: {tables}")
     require(any(row.get("UpgradeCode", "").lower() == UPGRADE_UUID for row in tables["upgrades"]),
             f"The Upgrade table does not use {UPGRADE_UUID}: {tables['upgrades']}")
