@@ -149,12 +149,15 @@ def verify_packaged_bytes(app, runtime):
         app = bundles[0]
     jars = list(Path(app).rglob("composeApp-desktop-*.jar"))
     assert len(jars) == 1, f"Expected one app jar, found {len(jars)}"
+    prefix = "mpv-runtime/darwin-aarch64/"
     with zipfile.ZipFile(jars[0]) as archive:
-        entries = [name for name in archive.namelist() if name.startswith("mpv-runtime/darwin-aarch64/")]
-        manifest = json.loads(archive.read("mpv-runtime/darwin-aarch64/manifest.json"))
-        assert len(entries) == len(manifest["files"]) + 1, (len(entries), len(manifest["files"]))
+        entries = {name[len(prefix):] for name in archive.namelist()
+                   if name.startswith(prefix) and not name.endswith("/")}
+        manifest = json.loads(archive.read(prefix + "manifest.json"))
+        expected = set(manifest["files"]) | {"manifest.json"}
+        assert entries == expected, (sorted(entries - expected), sorted(expected - entries))
         for name, digest in manifest["files"].items():
-            packaged = hashlib.sha256(archive.read("mpv-runtime/darwin-aarch64/" + name)).hexdigest()
+            packaged = hashlib.sha256(archive.read(prefix + name)).hexdigest()
             assert packaged == digest, f"Packaged {name} differs from the runtime build"
     print(f"packaged runtime bytes match the build input ({len(manifest['files'])} files)")
 
