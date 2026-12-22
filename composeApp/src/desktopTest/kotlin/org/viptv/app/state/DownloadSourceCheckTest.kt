@@ -12,7 +12,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -156,10 +158,17 @@ class DownloadSourceCheckTest {
 
     @Test fun addOnSubtitlesAreLookedUpWhenThePreferencesArrive() = runBlocking<Unit> {
         subtitles = ENGLISH_ADD_ON
-        val engine = savedDownload()
-        val waiting = signedIn(engine, preferences = null)
+        val turns = StandardTestDispatcher()
+        val engine = savedDownload(scope + turns)
+        val waiting = signedIn(engine, preferences = null, scope + turns)
+        turns.scheduler.runCurrent()
         waiting.updateState { it.copy(preferences = english) }
-        awaitState(what = "the add-on subtitle stored") { engine.record(record.id)!!.subtitles.map { it.language } == listOf("eng") }
+        awaitState(what = "the add-on subtitle stored") {
+            turns.scheduler.runCurrent()
+            engine.record(record.id)!!.subtitles.map { it.language } == listOf("eng")
+        }
+        scope.cancel()
+        turns.scheduler.runCurrent()
     }
 
     @Test fun anUnfinishedSubtitleLookupIsNotAnAnswer() = runBlocking<Unit> {
@@ -226,13 +235,14 @@ class DownloadSourceCheckTest {
 
     private fun message(record: DownloadRecord) = missingSubtitles(record.item(DownloadSettings()), english.preferences)
 
-    private fun savedDownload() = DownloadEngine(SavedFiles(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(saved)))),
-        client, MutableStateFlow(DownloadNetwork.Unmetered), scope).also { engine = it }
+    private fun savedDownload(owner: CoroutineScope = scope) = DownloadEngine(SavedFiles(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(saved)))),
+        client, MutableStateFlow(DownloadNetwork.Unmetered), owner).also { engine = it }
 
-    private fun signedIn(engine: DownloadEngine, preferences: PreferencesSnapshot?) = ApplicationController(scope, store, downloads = engine).also {
-        it.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12", preferences = preferences)
-    }
+    private fun signedIn(engine: DownloadEngine, preferences: PreferencesSnapshot?, owner: CoroutineScope = scope) =
+        ApplicationController(owner, store, downloads = engine).also {
+            it.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+            it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "12", preferences = preferences)
+        }
 
     private class SavedFiles(private val book: String) : DownloadFiles by NoFiles {
         override fun write(name: String, bytes: ByteArray) = Unit
