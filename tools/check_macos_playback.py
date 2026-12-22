@@ -130,6 +130,9 @@ def check(result):
     errors = [line for line in result["output"].splitlines() if re.search(r"\berror:", line)]
     if errors:
         problems.append(f"mpv reported {errors[:2]}")
+    if problems:
+        tail = [line for line in result["output"].splitlines() if line.strip()][-6:]
+        problems.append("output: " + " | ".join(tail))
     if case.get("subtitle") and case["subtitle"] not in result["subtitle"]:
         problems.append(f"subtitle {result['subtitle']!r} lacks {case['subtitle']!r}")
     if case.get("codec") and case["codec"] not in result["codec"]:

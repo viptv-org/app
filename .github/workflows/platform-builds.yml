@@ -40,6 +40,12 @@ jobs:
       - name: Install macOS native build tools
         timeout-minutes: 15
         run: brew install meson ninja pkgconf autoconf automake libtool cmake ffmpeg-full mpv
+      - name: Restore the probe runtime
+        id: probe-runtime
+        uses: actions/cache/restore@v6
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-probe-${{ runner.arch }}-${{ hashFiles('tools/build_mpv_macos.py', 'tools/macos-deployment-target.txt') }}
       - name: Build the macOS mpv runtime
         run: |
           start=$SECONDS
@@ -48,6 +54,12 @@ jobs:
           start=$SECONDS
           python3 tools/build_mpv_macos.py
           echo "PROBE warm reuse seconds: $((SECONDS - start))"
+      - name: Save the probe runtime
+        if: always() && steps.probe-runtime.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-probe-${{ runner.arch }}-${{ hashFiles('tools/build_mpv_macos.py', 'tools/macos-deployment-target.txt') }}
       - name: Check the runtime components
         run: python3 tools/check_macos_runtime_components.py
       - name: Play the fixtures with the pinned runtime
