@@ -21,9 +21,9 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.features.details.DesktopEpisodeRow
 import org.viptv.app.features.details.DetailEpisodeCard
 import org.viptv.app.features.details.TvEpisodeCard
-import org.viptv.app.features.details.episodeUpcoming
+import org.viptv.app.connection.episodeUpcoming
+import org.viptv.app.connection.lastReleasedOrder
 import org.viptv.app.features.details.episodeUpcomingText
-import org.viptv.app.features.details.lastReleasedOrder
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card

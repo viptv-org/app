@@ -380,7 +380,10 @@ private fun ApplicationController.noteWatched(input: PlaybackInput, profile: Str
         if (mutable.value.selectedProfile != profile) return@launch
         val index = episodes.indexOfFirst { cardLookupKey(it) == cardLookupKey(card) }
         if (index < 0) return@launch
-        val next = episodes.drop(index + 1).filter { (it.identity.episode?.season ?: 1L) != 0L }.take(keep)
+        val aired = airedEpisodes(episodes, clockMillis()).mapTo(mutableSetOf(), ::cardLookupKey)
+        val next = episodes.drop(index + 1)
+            .filter { (it.identity.episode?.season ?: 1L) != 0L && cardLookupKey(it) in aired }
+            .take(keep)
         engine.enqueue(next.map { DownloadRequest(profile, it, series.title, smart = true) })
     }
 }
@@ -419,7 +422,7 @@ private fun ApplicationController.downloadEpisodes(series: Card, release: Source
     val engine = downloadEngine ?: return
     val profile = mutable.value.selectedProfile ?: return
     val detail = mutable.value.detail?.takeIf { cardLookupKey(it.item) == cardLookupKey(series) }
-    val known = detail?.let { choose(it.episodes) }.orEmpty()
+    val known = detail?.let { choose(airedEpisodes(it.episodes, clockMillis())) }.orEmpty()
     if (known.isNotEmpty()) enqueueDownloads(known.map { DownloadRequest(profile, it, series.title, release = release) })
     scope.launch {
         val episodes = try { seriesEpisodes(series) }
@@ -429,7 +432,7 @@ private fun ApplicationController.downloadEpisodes(series: Card, release: Source
             return@launch
         }
         if (mutable.value.selectedProfile != profile) return@launch
-        engine.enqueue(choose(episodes).map { DownloadRequest(profile, it, series.title, release = release) })
+        engine.enqueue(choose(airedEpisodes(episodes, clockMillis())).map { DownloadRequest(profile, it, series.title, release = release) })
         updateState { it.copy(downloads = engine.items.value) }
     }
 }
