@@ -194,7 +194,7 @@ class PhoneSystemBarsUiTest {
             if (bounds.top < bars.top - .5f) found += "${label(node)} at $bounds sits under the status bar"
             if (bounds.left < bars.left - .5f || bounds.right > bars.width - bars.right + .5f) found += "${label(node)} at $bounds sits under a side bar"
         }
-        scrollToEnd(scene)
+        scrollToEnd(scene); frames(scene, 24)
         capture(scene, "$name-end")
         content(scene).filter { it.boundsInRoot.top < bars.height && it.boundsInRoot.bottom > safeBottom + .5f && !it.inBottomBar(bars) }
             .forEach { found += "${label(it)} ends at ${it.boundsInRoot.bottom}, past $safeBottom" }
