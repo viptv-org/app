@@ -50,8 +50,7 @@ internal fun cacheChip(label: String, delivery: String?): CacheChip? {
 
 internal fun sourceHeading(title: org.viptv.engine.wire.Card?, detail: org.viptv.engine.wire.DetailSnapshot?): String? {
     val episode = title?.identity?.episode ?: return title?.title
-    val name = detail?.item?.title ?: return title.title
-    return "$name · S${episode.seasonNumber()} E${episode.episode}"
+    return "${detail?.item?.title ?: title.title} · S${episode.seasonNumber()} E${episode.episode}"
 }
 
 private val DEBRID_TAG = Regex("""\[(TB|RD|AD|PM|DL)\s*([^\]]*?)]""")

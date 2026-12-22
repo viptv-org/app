@@ -35,11 +35,11 @@ fun ApplicationController.previewDetailSources(card: Card) {
     val key = detailSourcePreviewKey(target, profile)
     if (sourcePreviewSession?.key == key) return
     val state = mutable.value
-    if (sourcesDiscoveryComplete && !state.findingSources && !state.sourcesForDownload &&
+    if (state.sourceListOwner?.complete == true && !state.findingSources && !state.sourcesForDownload &&
         state.sources.isNotEmpty() && state.sourceTitle != null &&
         detailSourcePreviewKey(state.sourceTitle, profile) == key) {
         cancelDetailSourcePreview()
-        sourcePreviewSession = DetailSourcePreviewSession(key)
+        sourcePreviewSession = DetailSourcePreviewSession(key, target)
         updateState {
             it.copy(detailSourcePreview = DetailSourcePreview(
                 rows = state.sources, groups = state.sourceGroups, producers = state.sourceProducers,
@@ -48,7 +48,7 @@ fun ApplicationController.previewDetailSources(card: Card) {
         return
     }
     cancelDetailSourcePreview()
-    val session = DetailSourcePreviewSession(key)
+    val session = DetailSourcePreviewSession(key, target)
     sourcePreviewSession = session
     updateState { it.copy(detailSourcePreview = DetailSourcePreview()) }
     session.job = scope.launch {
@@ -152,15 +152,15 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
 
 private fun ApplicationController.publishDetailSourcePreview(session: DetailSourcePreviewSession, preview: DetailSourcePreview) {
     if (sourcePreviewSession !== session) return
-    if (!session.adopted || mutable.value.screen != Screen.Sources) {
+    val listed = session.adopted && mutable.value.screen == Screen.Sources && mutable.value.sourceTitle?.let { sameTitle(it, session.card) } == true
+    if (!listed) {
         updateState { it.copy(detailSourcePreview = preview) }
         return
     }
     val unavailable = preview.settled && preview.failed && preview.rows.isEmpty()
     updateState {
-        it.copy(detailSourcePreview = preview, sources = preview.rows, sourceGroups = preview.groups,
-            sourceProducers = preview.producers, torrentOnlySources = preview.torrentOnly, findingSources = !preview.settled,
-            error = if (unavailable) SOURCES_UNAVAILABLE_LABEL else it.error)
+        it.withSourceList(session.card, preview.rows, preview.groups, preview.producers, preview.torrentOnly, complete = preview.settled && !preview.failed)
+            .copy(detailSourcePreview = preview, findingSources = !preview.settled, error = if (unavailable) SOURCES_UNAVAILABLE_LABEL else it.error)
     }
 }
 

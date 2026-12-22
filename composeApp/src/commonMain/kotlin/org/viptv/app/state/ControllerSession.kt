@@ -437,7 +437,6 @@ fun ApplicationController.disconnect() {
     } }
     if(finishing!=null && prior!=null) scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { finishing.join(); prior.close() } } else prior?.close()
     cancelDetailSourcePreview()
-    sourcesDiscoveryComplete = false
     mutable.value = ApplicationState()
 }
 
@@ -466,7 +465,6 @@ fun ApplicationController.signOut() = run {
         progressRetryJob?.cancel(); progressRetryJob = null; pendingProgress = null
         cancelDetailSourcePreview()
         cancelDiscoveryMediaTypesRefresh()
-        sourcesDiscoveryComplete = false
         resetLiveRequests()
         connection = null
         device?.close(); local = null
@@ -478,7 +476,6 @@ internal fun ApplicationController.expireSession(remote: RemoteConnection?, devi
     if (remote == null || connection !== remote || local !== device) return
     cancelDetailSourcePreview()
     cancelDiscoveryMediaTypesRefresh()
-    sourcesDiscoveryComplete = false
     stopReconnecting()
     releasePlaybackSession()
     resetLiveRequests()
@@ -489,7 +486,6 @@ internal fun ApplicationController.expireSession(remote: RemoteConnection?, devi
 
 internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = null, busy: Boolean = false) {
     cancelDetailSourcePreview()
-    sourcesDiscoveryComplete = false
     startupRetryJob?.cancel(); startupRetryJob = null
     startupFailures = 0
     startSnapshot(value)

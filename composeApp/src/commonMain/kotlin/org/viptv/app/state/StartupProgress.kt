@@ -1,7 +1,5 @@
 package org.viptv.app.state
 
-import org.viptv.app.connection.cardLookupKey
-
 // The opening screen's stages, in the order a start passes through them.
 enum class StartupStage { Discovery, Opening, Buffering }
 
@@ -30,7 +28,7 @@ internal data class StartupSignals(
 private const val OPENING_START = 1f / 3f
 private const val BUFFERING_START = 2f / 3f
 
-internal fun ApplicationState.startupSignals(bufferedFraction: Float?, presented: PresentedPlayback?): StartupSignals = StartupSignals(
+internal fun ApplicationState.startupSignals(bufferedFraction: Float?, presented: PlaybackKey?): StartupSignals = StartupSignals(
     resolvingDetails = findingSources && error == null && detailFailure == null &&
         playTapTitle != null && (detail == null || detailShell) && sources.isEmpty() && sourceProducers.isEmpty() &&
         !(sourceTitle?.identity?.episode != null && sourceTitle.metadata_origin != null),
@@ -46,9 +44,7 @@ internal fun ApplicationState.startupSignals(bufferedFraction: Float?, presented
     presented = presented != null && presented == presentedPlayback(),
 )
 
-internal data class PresentedPlayback(val title: String?, val source: String?)
-
-internal fun ApplicationState.presentedPlayback(): PresentedPlayback = PresentedPlayback(sourceTitle?.let(::cardLookupKey), playingSource?.id)
+internal fun ApplicationState.presentedPlayback(): PlaybackKey = PlaybackKey(sourceTitle, playingSource?.id)
 
 internal fun startupProgress(previous: StartupProgress?, signals: StartupSignals): StartupProgress? {
     if (!signals.inFlight) return null

@@ -131,7 +131,7 @@ private fun downloadedSourcesFor(engine: DownloadEngine, state: ApplicationState
 internal fun ApplicationController.offerDownload(id: String, startOver: Boolean) {
     val record = downloadEngine?.record(id)?.takeIf { it.state == DownloadState.Completed } ?: return
     sourcesManualSelection = true
-    updateState { it.copy(screen = Screen.Sources, pendingAction = null, pickerDownload = id, sources = withPickerDownload(it.sources, id)) }
+    updateState { it.copy(screen = Screen.Sources, pendingAction = null).withSourceList(record.card, rows = withPickerDownload(it.sources, id)).copy(pickerDownload = id) }
     if (downloadGraceJob?.isActive == true) return
     downloadGraceJob = scope.launch {
         delay(bestMatchGraceMillis)
@@ -150,11 +150,7 @@ internal fun ApplicationController.withPickerDownload(rows: List<SourceCandidate
 
 internal fun ApplicationController.pickerDownloadFor(card: Card, current: String?): String? {
     val record = current?.let { downloadEngine?.record(it) } ?: return null
-    val same = cardLookupKey(record.card) == cardLookupKey(card) || record.card.identity.episode?.let { episode ->
-        card.identity.episode?.let { it.season == episode.season && it.episode == episode.episode } == true &&
-            record.card.parent_identity?.let { parent -> card.parent_identity?.let { sameLookupIdentity(it, parent) } } == true
-    } ?: sameLookupIdentity(record.card.identity, card.identity)
-    return current.takeIf { same }
+    return current.takeIf { sameTitle(record.card, card) }
 }
 
 internal fun ApplicationController.cancelDownloadGrace() {
@@ -307,7 +303,7 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
         val ranked = prepared.ranked
         val automatic = ranked.automaticIds?.toSet()
         val notice = BestMatchFallback(cause.reason, prepared.source)
-        updateState { it.copy(sources = ranked.rows, sourceGroups = ranked.groups, fallbackNotice = notice,
+        updateState { it.withSourceList(card, ranked.rows, ranked.groups).copy(fallbackNotice = notice,
             bestMatch = BestMatchSession(ranked.rows.filter { row -> automatic == null || row.id in automatic }, tried = listOf(prepared.source.id),
                 playingId = prepared.source.id, fromDownload = true)) }
         delay(bestMatchNoticeMillis)
