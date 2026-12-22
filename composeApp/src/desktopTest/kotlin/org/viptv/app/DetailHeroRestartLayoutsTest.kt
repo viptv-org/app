@@ -105,7 +105,7 @@ class DetailHeroRestartLayoutsTest {
     )
 
     @Test fun everyHeroRestartsTheEpisodeItResumes() = onEdt {
-        val started = mutableListOf<Card>()
+        val started = RecordedList<Card>()
         for (layout in layouts) {
             started.clear()
             layout.page(partway) { started += it }.use { page ->
@@ -120,7 +120,7 @@ class DetailHeroRestartLayoutsTest {
     }
 
     @Test fun everyHeroRestartsAPartWayMovieFromItsOwnStart() = onEdt {
-        val started = mutableListOf<Card>()
+        val started = RecordedList<Card>()
         for (layout in layouts) {
             started.clear()
             layout.page(partWayMovie) { started += it }.use { page ->
@@ -149,7 +149,7 @@ class DetailHeroRestartLayoutsTest {
     }
 
     @Test fun aTitleWithNothingToResumeOffersNoRestart() = onEdt {
-        val started = mutableListOf<Card>()
+        val started = RecordedList<Card>()
         for (layout in layouts) {
             started.clear()
             layout.page(unwatched) { started += it }.use { page ->

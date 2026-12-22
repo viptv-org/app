@@ -1,10 +1,12 @@
 package org.viptv.app.player
 
+import org.viptv.app.RecordedList
+
 import kotlin.test.*
 
 class PlaybackKeepAwakeTest {
     private class RecordingBackend : PlaybackAwakeBackend {
-        val calls = mutableListOf<String>()
+        val calls = RecordedList<String>()
         var acquireFailure: Throwable? = null
         var releaseFailure: Throwable? = null
 

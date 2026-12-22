@@ -19,8 +19,8 @@ class DetailSourcePreviewTest {
     private inner class Harness(var rows: (Card) -> List<SourceCandidate> = { listOf(row("a"), row("b", 720)) },
         private val episodes: List<Card> = listOf(episode(1, 1), episode(1, 2, progress = 0.4))) {
         val fixture = LocalSetupFixture()
-        val discovered = mutableListOf<Card>()
-        val opened = mutableListOf<String>()
+        val discovered = RecordedList<Card>()
+        val opened = RecordedList<String>()
         @Volatile var publishAfter: CompletableDeferred<Unit>? = null
         val device = object : LocalConnection by fixture.local {
             override suspend fun detail(profile: String, card: Card, offset: Int): DetailSnapshot =

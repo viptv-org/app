@@ -125,7 +125,7 @@ class InstantPlayerStartupTest {
         val detailStarted = CompletableDeferred<Unit>()
         val discoveryStarted = CompletableDeferred<Unit>()
         val openStarted = CompletableDeferred<Unit>()
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
 
         val device = object : LocalConnection by fixture.local {
             override suspend fun detail(profile: String, card: Card, offset: Int): DetailSnapshot {

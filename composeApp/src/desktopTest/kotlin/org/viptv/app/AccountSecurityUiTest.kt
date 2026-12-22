@@ -43,7 +43,7 @@ class AccountSecurityUiTest {
 
     private class Fake(var identity: AccountIdentity, passkey: Boolean = false) {
         var passkeyStepUps = 0
-        val passkeyFailures = mutableListOf<Exception>()
+        val passkeyFailures = RecordedList<Exception>()
         val names = mutableListOf<String>()
         val usernames = mutableListOf<String>()
         val stepUps = mutableListOf<Pair<String, String?>>()
@@ -52,7 +52,7 @@ class AccountSecurityUiTest {
         var steppedUp = false
         var nameFailures = mutableListOf<Exception>()
         var usernameFailures = mutableListOf<Exception>()
-        var recoveryFailures = mutableListOf<Exception>()
+        var recoveryFailures = RecordedList<Exception>()
         var stepUpFailures = mutableListOf<Exception>()
         var savedIdentity: AccountIdentity? = null
         var madeKit: RecoveryKit? = null
@@ -274,7 +274,7 @@ class AccountSecurityUiTest {
     }
 
     private class Keys(var current: PasskeySecurity) : PasskeyAccount {
-        val calls = mutableListOf<String>()
+        val calls = RecordedList<String>()
         override suspend fun security() = current
         override suspend fun stepUpWithPasskey(authenticator: PasskeyAuthenticator) { calls += "step-up:passkey" }
         override suspend fun register(authenticator: PasskeyAuthenticator, name: String) = AccountPasskey("new", name, created_at = 300)

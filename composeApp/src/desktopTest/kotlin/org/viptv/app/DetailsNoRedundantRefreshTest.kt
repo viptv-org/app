@@ -104,8 +104,8 @@ class DetailsNoRedundantRefreshTest {
         },
     ) {
         val fixture = LocalSetupFixture()
-        val discovered = mutableListOf<Card>()
-        val detailReads = mutableListOf<Card>()
+        val discovered = RecordedList<Card>()
+        val detailReads = RecordedList<Card>()
         @Volatile var sourcesGate: CompletableDeferred<Unit>? = null
         @Volatile var openGate: CompletableDeferred<Unit>? = null
 

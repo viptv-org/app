@@ -17,7 +17,7 @@ class FakeDownloads(items: List<DownloadItem> = emptyList(), storage: DownloadSt
     override val storage = MutableStateFlow(storage)
     override val settings = MutableStateFlow(settings)
     override val evictionNotice = MutableStateFlow(evicted)
-    val calls = mutableListOf<String>()
+    val calls = RecordedList<String>()
 
     override fun updateSettings(settings: DownloadSettings) { calls += "settings"; this.settings.value = settings }
     override fun pause(id: String) { calls += "pause:$id" }

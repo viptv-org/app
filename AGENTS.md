@@ -61,6 +61,10 @@ cache diagnostics and the full-suite command.
   re-queues it when GitHub never gave it a runner (at most 5 times) and fails on any other result.
   Each PR push gets its own simulator run and force-cancels the older ones, so a queued macOS job never blocks a later push.
   `macos-requeue.yml` does the same for `platform-builds.yml`.
+- CI runs every Gradle invocation through `scripts/ci/gradle-retry.sh`, which reruns
+  a build that failed on a transient repository error; `scripts/ci/tests` fails when
+  a workflow calls `./gradlew` directly. In CI `settings.gradle.kts` asks Google's
+  Maven Central mirror first and falls back to `mavenCentral()`.
 
 ## Wire types
 

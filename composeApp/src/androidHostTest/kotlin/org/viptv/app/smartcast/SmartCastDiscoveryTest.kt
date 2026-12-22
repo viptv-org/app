@@ -1,5 +1,7 @@
 package org.viptv.app.smartcast
 
+import org.viptv.app.RecordedList
+
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -29,7 +31,7 @@ class SmartCastDiscoveryTest {
     private fun candidate(host: String, port: Int) = VizioDiscoveryCandidate("$host:$port", port)
 
     @Test fun deduplicatesAHostAcrossItsTwoPorts() = runTest {
-        val probed = mutableListOf<String>()
+        val probed = RecordedList<String>()
         val probe: suspend (String) -> VizioTv? = { origin -> probed += origin; VizioTv("TV", origin) }
         val discovery = SmartCastDiscovery(
             FakeNative(listOf(candidate("200.0.0.1", 7345), candidate("200.0.0.1", 9000), candidate("200.0.0.2", 7345))),
@@ -63,14 +65,14 @@ class SmartCastDiscoveryTest {
     }
 
     @Test fun probeAcceptsBareAddressesAndCanonicalizesTheOrigin() = runTest {
-        val probed = mutableListOf<String>()
+        val probed = RecordedList<String>()
         val discovery = SmartCastDiscovery(FakeNative(emptyList()), { origin -> probed += origin; null })
         discovery.probe("200.0.0.9")
         assertEquals(listOf("https://200.0.0.9:7345"), probed)
     }
 
     @Test fun theScanAsksTheCurrentPortBeforeTheLegacyOne() = runTest {
-        val probed = mutableListOf<String>()
+        val probed = RecordedList<String>()
         val discovery = SmartCastDiscovery(
             FakeNative(listOf(candidate("200.0.2.1", 9000), candidate("200.0.2.1", 7345))),
             { origin -> probed += origin; null },

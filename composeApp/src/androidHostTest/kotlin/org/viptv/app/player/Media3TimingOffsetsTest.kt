@@ -5,6 +5,7 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.viptv.app.RecordedList
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
@@ -21,7 +22,7 @@ class Media3TimingOffsetsTest {
             else -> null
         }
     } as AudioSink
-    private val rendered = mutableListOf<Long>()
+    private val rendered = RecordedList<Long>()
     private val text = Proxy.newProxyInstance(Renderer::class.java.classLoader, arrayOf(Renderer::class.java)) { _, method, args ->
         if (method.name == "render") rendered += args!![0] as Long
         null
