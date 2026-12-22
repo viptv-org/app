@@ -142,11 +142,11 @@ class DownloadReplacementTest {
     @Test fun aReplacementNeverRemovesAnotherDownload() = runBlocking<Unit> {
         val engine = engine(listOf(good))
         val other = engine.enqueue(listOf(DownloadRequest("p", episode(2), "Show"))).single()
-        awaitState(what = "the other download saved") { engine.accepted(other) }
+        awaitState(what = "the other download saved") { engine.record(other)?.let { it.state == DownloadState.Completed && !it.unchecked } == true }
         engine.updateSettings(engine.settings.value.copy(storageLimitBytes = PAYLOAD * 2L))
         engine.resolver = resolver(listOf(chinese, good))
         engine.enqueue(listOf(request()))
-        awaitState(what = "the search gave up") { "chinese" in rejected && !engine.items.value.last().replacing }
+        awaitState(what = "the search gave up") { "chinese" in rejected && engine.items.value.firstOrNull { it.id == id }?.let { it.state == DownloadState.Completed && !it.replacing } == true }
         assertEquals(setOf(id, other), engine.records().map { it.id }.toSet())
         assertEquals("chinese", engine.record(id)!!.source?.id)
         assertEquals(0, engine.evictionNotice.value)
@@ -204,10 +204,12 @@ class DownloadReplacementTest {
         awaitState(what = "the replacement started") { requests.contains("good") }
         engine.flush()
         before.cancel()
-        goodFile = CompletableDeferred(Unit)
+        goodFile = CompletableDeferred()
         val later = engine(listOf(chinese, good))
+        awaitState(what = "the restarted replacement asked for good") { requests.count { it == "good" } == 2 }
         assertEquals("chinese", later.record(id)!!.source?.id)
         assertEquals(DownloadState.Completed, later.items.value.single().state)
+        goodFile.complete(Unit)
         awaitState(what = "the replacement took over") { later.record(id)?.source?.id == "good" }
     }
 

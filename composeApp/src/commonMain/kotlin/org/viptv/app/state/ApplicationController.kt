@@ -154,7 +154,10 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var startupBuffered: Float? = null
     internal var presentedPlayback: PlaybackKey? = null
     internal var fallbackJob: Job? = null
+    internal val playingDetailGate = SynchronizedObject()
     internal var playingDetailJob: Job? = null
+    internal var playingDetailCard: org.viptv.engine.wire.Card? = null
+    @Volatile internal var offeredDetailRemote: RemoteConnection? = null
     internal var downloadGraceJob: Job? = null
     internal var startDeadlineJob: Job? = null
     internal var declaredFailure: DeclaredPlaybackFailure? = null
@@ -225,13 +228,13 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     }
 
     // The operation starts on a later dispatch, so whatever the next frame must draw goes in `pending`.
-    internal fun run(pending: (ApplicationState) -> ApplicationState = { it }, operation: suspend () -> Unit) {
+    internal fun run(pending: (ApplicationState) -> ApplicationState = { it }, quiet: Boolean = false, operation: suspend () -> Unit) {
         detailPagingJob?.cancel(); detailPagingJob = null
         val claimed = synchronized(runGate) {
             val prior = job
             val current = ++generation
             rememberShownList()
-            updateState { pending(it).copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
+            if (!quiet) updateState { pending(it).copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
             val started = scope.launch(start = CoroutineStart.LAZY) {
                 try { prior?.join(); operation() }
                 catch (e: CancellationException) { throw e }
