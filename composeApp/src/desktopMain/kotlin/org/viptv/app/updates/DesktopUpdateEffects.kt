@@ -22,7 +22,7 @@ internal enum class WindowClose { Exit, Stay, ExitAfterInstall }
 internal fun AppUpdater?.windowClose(): WindowClose = when {
     this == null -> WindowClose.Exit
     cancelInstall() -> WindowClose.Stay
-    handingOff -> WindowClose.ExitAfterInstall
+    handingOff && relaunchesAfterUpdate -> WindowClose.ExitAfterInstall
     else -> WindowClose.Exit
 }
 
