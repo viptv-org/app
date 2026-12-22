@@ -36,6 +36,9 @@ SOURCES = [
     {"name": "libpng", "version": "1.6.59", "filename": "libpng-1.6.59.tar.xz",
      "url": "https://downloads.sourceforge.net/project/libpng/libpng16/1.6.59/libpng-1.6.59.tar.xz",
      "sha256": "d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389"},
+    {"name": "libxml2", "version": "2.14.6", "filename": "libxml2-2.14.6.tar.xz",
+     "url": "https://download.gnome.org/sources/libxml2/2.14/libxml2-2.14.6.tar.xz",
+     "sha256": "7ce458a0affeb83f0b55f1f4f9e0e55735dbfc1a9de124ee86fb4a66b597203a"},
     {"name": "libass", "version": "0.17.5", "filename": "libass-0.17.5.tar.xz",
      "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
      "sha256": "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc"},
@@ -326,17 +329,15 @@ def build_dav1d(ctx, source):
     ])
 
 
-def system_libxml2(ctx):
-    sdk = Path(subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip())
-    header = sdk / "usr/include/libxml2/libxml/xmlversion.h"
-    version = re.search(r'LIBXML_DOTTED_VERSION\s+"([^"]+)"', header.read_text()).group(1)
-    pkgconfig = ctx["prefix"] / "lib/pkgconfig"
-    pkgconfig.mkdir(parents=True, exist_ok=True)
-    (pkgconfig / "libxml-2.0.pc").write_text(
-        f"prefix={sdk}/usr\nlibdir=${{prefix}}/lib\nincludedir=${{prefix}}/include\n\n"
-        f"Name: libxml\nVersion: {version}\nLibs: -L${{libdir}} -lxml2\n"
-        f"Cflags: -I${{includedir}} -I${{includedir}}/libxml2\n"
-    )
+def build_libxml2(ctx, source):
+    system_zlib(ctx)
+    configure_build(ctx, source, [
+        "--enable-shared", "--disable-static", "--without-python", "--without-lzma", "--without-iconv",
+    ])
+    pkgconfig = ctx["prefix"] / "lib/pkgconfig/libxml-2.0.pc"
+    if pkgconfig.is_file():
+        pkgconfig.write_text(pkgconfig.read_text().replace(
+            "Cflags: -I${includedir}", "Cflags: -I${includedir} -I${includedir}/libxml2"))
 
 
 def run_captured(command, log, cwd=None, env=None):
@@ -356,7 +357,6 @@ def build_ffmpeg(ctx, source):
     flag = f"-mmacosx-version-min={ctx['target']}"
     build = ctx["work"] / "ffmpeg-build"
     build.mkdir(parents=True, exist_ok=True)
-    system_libxml2(ctx)
     run_captured([str(source / "configure"), f"--prefix={ctx['prefix']}", f"--extra-cflags={flag}",
                   f"--extra-ldflags={flag}", *FFMPEG_OPTIONS],
                  ctx["prefix"] / "ffmpeg-configure.txt", cwd=build, env=ctx["env"])
@@ -389,6 +389,7 @@ BUILDERS = {
     "harfbuzz": build_harfbuzz,
     "libunibreak": build_libunibreak,
     "libpng": build_libpng,
+    "libxml2": build_libxml2,
     "libass": build_libass,
     "aribb24": build_aribb24,
     "uchardet": build_uchardet,
