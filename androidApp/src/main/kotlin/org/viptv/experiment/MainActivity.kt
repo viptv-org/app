@@ -2,7 +2,9 @@ package org.viptv.experiment
 
 import android.app.UiModeManager
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -81,7 +83,7 @@ open class MainActivity : ComponentActivity() {
             }
             val updateBack = updater?.state?.collectAsState()?.value?.let { updatingBack(it.status) } ?: UpdatingBack.Page
             BackHandler(enabled = updateBack != UpdatingBack.Page || entryBack != null || state.systemBackStaysInApp()) {
-                when (updateBack) {
+                if (!pageTakesBackKey()) when (updateBack) {
                     UpdatingBack.Ignored -> Unit
                     UpdatingBack.Later -> updater?.dismissPendingInstall()
                     UpdatingBack.Page -> entryBack?.invoke() ?: controller.navigateSystemBack()
@@ -145,6 +147,9 @@ open class MainActivity : ComponentActivity() {
         applicationModel?.controller?.resumePlayback()
         applicationModel?.updater?.returnedFromSettings()
     }
+    // From API 33 Back arrives as a callback only, so a page or panel that takes the Back key is offered it here first.
+    private fun pageTakesBackKey(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).map { window.superDispatchKeyEvent(KeyEvent(it, KeyEvent.KEYCODE_BACK)) }.any { it }
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         drawPhoneBehindBars()
