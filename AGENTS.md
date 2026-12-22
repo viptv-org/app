@@ -60,7 +60,7 @@ cache diagnostics and the full-suite command.
 - `.github/workflows/ios-simulator.yml` runs on macOS: `bash tools/build_ios_app.sh --qa` builds the unsigned simulator app, asserts its `Info.plist` with `tools/ios_plist.py`, `:composeApp:iosSimulatorArm64Test` runs the simulator tests, and `scripts/ci/ios-simulator-screenshot.sh` installs the app and captures the home screen, the launch frames and the first frame on a phone and on an iPad.
   The `ios-simulator` job in `app checks` waits for that run through `scripts/ci/macos-run.py`, which
   re-queues it when GitHub never gave it a runner (at most 5 times), holds a pull request's re-queue
-  while an `edge` run of the workflow has no runner (at most 30 minutes), and fails on any other result.
+  while an `edge` run of the workflow is queued for a runner or about to be re-queued (at most 30 minutes), and fails on any other result.
   On `edge` only the oldest commit with unfinished `app checks` re-queues; newer ones wait for it.
   All waits share the repository token's 1,000 API requests an hour, so keep the script's poll intervals.
   A push to `main` runs the macOS job only when the commit has no successful simulator run or the
