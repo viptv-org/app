@@ -108,7 +108,7 @@ internal fun DesktopTitleBar(
         Row(Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(start = if (simple) 14.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (mac) {
-                DesktopWindowButtons(true, minimize, maximize, close, barHeight = barHeight)
+                Spacer(Modifier.width(MacTrafficLightsWidth))
                 if (simple) Spacer(Modifier.width(8.dp))
             }
             if (simple) {
@@ -176,7 +176,7 @@ internal fun DesktopTitleBar(
                 if (!mini && cast != null) ChromeButton(ChromeIcon.Remote, "Watch on TV", Palette.text, cast)
                 if (!mini && remote != null) ChromeButton(ChromeIcon.Remote, "TV remote", Palette.text, remote)
             }
-            if (!mac) DesktopWindowButtons(false, minimize, maximize, close, barHeight = barHeight, maximized = maximized)
+            if (!mac) DesktopWindowButtons(minimize, maximize, close, barHeight = barHeight, maximized = maximized)
             else Spacer(Modifier.width(12.dp))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).align(Alignment.BottomCenter).background(Color(0xFF1E1E21)))
@@ -186,8 +186,9 @@ internal fun DesktopTitleBar(
 @Composable
 internal fun DesktopWindowOnlyTitleBar(mac: Boolean, controls: DesktopWindowControls) =
     DesktopTitleBar(ApplicationState(), mac, {}, {}, {}, controls.minimize, controls.maximize, controls.close, Modifier,
-        maximized = controls.maximized, onDoubleClick = controls.maximize, windowOnly = true)
+        maximized = controls.maximized, onDoubleClick = controls.doubleClickTitleBar, windowOnly = true)
 
+private val MacTrafficLightsWidth = 70.dp
 private val SearchField = Color(0xFF1E1E21)
 private val SearchFieldHover = Color.White.copy(alpha = .08f).compositeOver(SearchField)
 

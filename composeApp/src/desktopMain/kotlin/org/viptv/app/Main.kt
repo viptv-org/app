@@ -88,8 +88,10 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
     }
     val updateStatus = updates?.updater?.state?.collectAsState()?.value?.status
     val updating by rememberUpdatedState(updateStatus != null && showUpdatingScreen(updateStatus))
+    val fullscreenShortcut = remember { DesktopFullscreenShortcut() }
     DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible,
-        onPreviewKeyEvent = { updating }, onKeyEvent = playerKeys::dispatchFallback) {
+        onPreviewKeyEvent = { event -> fullscreenShortcut.handle(event, mac) || updating },
+        onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
         val base = remember { desktopDataDirectory() }
         LaunchedEffect(window) {
@@ -112,12 +114,16 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
             placement.maximize(currentBounds())
             windowState.placement = placement.placement
         }
+        LaunchedEffect(windowState.placement) { placement.follow(windowState.placement) }
         val toggleFullscreen = {
             placement.toggleFullscreen(currentBounds())
             windowState.placement = placement.placement
         }
-        val controls = DesktopWindowControls(minimize = { windowState.isMinimized = true }, maximize = maximize,
-            close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen)
+        SideEffect { fullscreenShortcut.toggle = toggleFullscreen }
+        val minimize = { windowState.isMinimized = true }
+        val controls = DesktopWindowControls(minimize = minimize, maximize = maximize,
+            close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen,
+            doubleClickTitleBar = { doubleClickTitleBar(if (mac) macTitleBarDoubleClick() else TitleBarDoubleClick.Maximize, minimize, maximize) })
         updates?.let { DesktopUpdateEffects(it, controller, window) }
         val state by controller.state.collectAsState()
         if (mac) {
