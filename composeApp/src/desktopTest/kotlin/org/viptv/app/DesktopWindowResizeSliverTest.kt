@@ -87,7 +87,7 @@ class DesktopWindowResizeSliverTest {
             canvasId to 32,
             lateChildId to 32,
         )
-        val appliedCalls = mutableListOf<Pair<Long, Long>>()
+        val appliedCalls = RecordedList<Pair<Long, Long>>()
         var flushCount = 0
 
         val ops = object : X11BackingOps {

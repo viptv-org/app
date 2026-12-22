@@ -15,8 +15,8 @@ class NextEpisodePlaybackTest {
     private fun playing() = PlaybackInput("current", "https://media.example/fixture.mp4", profileId = "owner")
 
     private class Device(fixture: LocalSetupFixture, private val rows: List<SourceCandidate>) : LocalConnection by fixture.local {
-        val opened = mutableListOf<String>()
-        val recorded = mutableListOf<Pair<Long, String>>()
+        val opened = RecordedList<String>()
+        val recorded = RecordedList<Pair<Long, String>>()
         val releasing = CompletableDeferred<Unit>()
         val listening = CompletableDeferred<Unit>()
         var holdOpen = false

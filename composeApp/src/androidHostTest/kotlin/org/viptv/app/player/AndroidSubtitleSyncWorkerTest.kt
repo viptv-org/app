@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.viptv.app.RecordedList
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
@@ -84,7 +85,7 @@ class AndroidSubtitleSyncWorkerTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val capture = probe()
         val session = session()
-        val epochs = mutableListOf<Long>()
+        val epochs = RecordedList<Long>()
         val delivery = MutableStateFlow(true)
         val worker = AndroidSubtitleSyncWorker(this, session, { capture }, delivery,
             workerDispatcher = dispatcher, mainDispatcher = dispatcher, nativeAvailable = { true }, engineFactory = { target ->

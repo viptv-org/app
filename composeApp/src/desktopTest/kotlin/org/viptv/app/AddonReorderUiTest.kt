@@ -92,7 +92,7 @@ class AddonReorderUiTest {
     }
 
     @Test fun reorderModeMovesRowsAndDisablesTheEnds(): Unit = runBlocking {
-        val saves = mutableListOf<List<String>>()
+        val saves = RecordedList<List<String>>()
         Scene(1280, 900) { PhoneList(fixtures, saves) }.use { scene ->
             scene.settle()
             assertNull(scene.node("Move Torrentio up"), "rows keep their switches until Reorder is on")
@@ -108,7 +108,7 @@ class AddonReorderUiTest {
     }
 
     @Test fun aFilteredListSwapsWithTheNextShownAddonAndKeepsHiddenOnesInPlace(): Unit = runBlocking {
-        val saves = mutableListOf<List<String>>()
+        val saves = RecordedList<List<String>>()
         Scene(1280, 900) { PhoneList(fixtures, saves) }.use { scene ->
             scene.settle()
             scene.click("Reorder"); scene.settle()
@@ -145,7 +145,7 @@ class AddonReorderUiTest {
     }
 
     @Test fun tvMovesKeepFocusOnTheMoveAndThenOnTheMovedAddon(): Unit = runBlocking {
-        val saves = mutableListOf<List<String>>()
+        val saves = RecordedList<List<String>>()
         Scene(1920, 1080, television = true) { TvList(fixtures, saves) }.use { scene ->
             scene.settle()
             assertTrue(scene.focused().orEmpty().contains("Cinemeta"), "focused ${scene.focused()}")

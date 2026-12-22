@@ -6,7 +6,7 @@ import com.sun.jna.Pointer
 import java.awt.event.HierarchyEvent
 import java.awt.event.HierarchyListener
 
-private object ObjectiveC {
+internal object ObjectiveC {
     private val library = NativeLibrary.getInstance("objc")
     private val send = library.getFunction("objc_msgSend")
 
@@ -30,6 +30,16 @@ internal fun macTitleBarDoubleClick(): TitleBarDoubleClick = titleBarDoubleClick
         ?.let { ObjectiveC.call(it, "stringForKey:", ObjectiveC.string("AppleActionOnDoubleClick")) }
         ?.let { ObjectiveC.call(it, "UTF8String") }?.getString(0, "UTF-8")
 }.getOrNull())
+
+// AppKit reads this while it builds the menu bar, so it must run before anything starts AWT.
+internal fun disableAppKitFullscreenMenuItem() {
+    runCatching {
+        NativeLibrary.getInstance("Foundation")
+        ObjectiveC.call(ObjectiveC.type("NSUserDefaults"), "standardUserDefaults")?.let {
+            ObjectiveC.call(it, "setBool:forKey:", 0, ObjectiveC.string("NSFullScreenMenuItemEverywhere"))
+        }
+    }
+}
 
 // AppKit drags a window from its native title band even when the press lands on our search field or buttons.
 internal fun disableNativeTitleBarDrag(window: ComposeWindow): () -> Unit {

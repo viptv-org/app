@@ -60,7 +60,7 @@ class HomeHeroContinueHoverTest {
     }
 
     private fun shell(browser: Boolean = false): Shell {
-        val played = mutableListOf<Card>()
+        val played = RecordedList<Card>()
         val home = PreviewData.home.copy(hero = featured, featured = slides)
         val scene = ImageComposeScene(1440, 1000, Density(1f)) {
             ViptvTheme(pointer = true) {

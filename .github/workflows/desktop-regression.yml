@@ -104,7 +104,7 @@ jobs:
           mapfile -t filters < "$RUNNER_TEMP/regression/filters.txt"
           args=()
           for filter in "${filters[@]}"; do args+=(--tests "$filter"); done
-          ./gradlew --max-workers=1 --build-cache :composeApp:desktopTest "${args[@]}"
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=1 --build-cache :composeApp:desktopTest "${args[@]}"
       - name: Verify executed cases and summarize
         if: always() && steps.selection.outcome == 'success'
         env:

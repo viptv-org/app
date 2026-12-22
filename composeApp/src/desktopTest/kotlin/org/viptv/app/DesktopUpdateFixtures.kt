@@ -16,8 +16,8 @@ internal class FakeDesktopProcess(var running: Boolean = true) : DesktopProcess 
 
 internal class RecordingDesktopSystem(private val real: DesktopSystem? = null) : DesktopSystem {
     override val pid = 4242L
-    val ran = mutableListOf<List<String>>()
-    val started = mutableListOf<Pair<List<String>, Map<String, String>>>()
+    val ran = RecordedList<List<String>>()
+    val started = RecordedList<Pair<List<String>, Map<String, String>>>()
     var exitCodes: (List<String>) -> Int = { 0 }
     var onStart: (List<String>) -> FakeDesktopProcess = { FakeDesktopProcess() }
     var runGate: CompletableDeferred<Unit>? = null
@@ -35,7 +35,7 @@ internal class RecordingDesktopSystem(private val real: DesktopSystem? = null) :
 }
 
 internal class RecordingHost : DesktopUpdateHost {
-    val events = mutableListOf<String>()
+    val events = RecordedList<String>()
     override suspend fun prepareToExit() { events += "prepare" }
     override fun exit() { events += "exit" }
 }

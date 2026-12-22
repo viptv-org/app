@@ -22,7 +22,7 @@ class PasskeyRemoteTest {
 
     private class RecordingAuthenticator(val failure: Exception? = null) : PasskeyAuthenticator {
         override val available = true
-        val requested = mutableListOf<JsonObject>()
+        val requested = RecordedList<JsonObject>()
         override suspend fun create(publicKey: JsonObject): JsonObject { requested += publicKey; failure?.let { throw it }; return buildJsonObject { put("id", "cred") } }
         override suspend fun get(publicKey: JsonObject, conditional: Boolean): JsonObject { requested += publicKey; failure?.let { throw it }; return buildJsonObject { put("id", "cred") } }
     }

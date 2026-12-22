@@ -10,8 +10,8 @@ import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.io.File
-import java.util.Collections
 import org.junit.Rule
+import org.viptv.app.RecordedList
 import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -21,8 +21,8 @@ class UiThreadConfinementTest {
 
     @Test fun layoutCallbacksOfASlowFrameNeverRunBesideTheTest() {
         val testThread = Thread.currentThread()
-        val callbackThreads = Collections.synchronizedSet(mutableSetOf<Thread>())
-        val uncaught = Collections.synchronizedList(mutableListOf<Throwable>())
+        val callbackThreads = java.util.concurrent.ConcurrentHashMap.newKeySet<Thread>()
+        val uncaught = RecordedList<Throwable>()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
         try {

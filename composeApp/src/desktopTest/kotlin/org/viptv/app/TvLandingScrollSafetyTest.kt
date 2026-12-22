@@ -7,6 +7,7 @@ import org.viptv.app.features.details.DetailResume
 import org.viptv.app.features.details.ShelfFocusHandle
 import org.viptv.app.features.details.TvEpisodeShelf
 import org.viptv.app.theme.ViptvTheme
+import org.viptv.app.RecordedList
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
@@ -26,7 +27,7 @@ class TvLandingScrollSafetyTest {
     @Test fun landingOnALateEpisodeScrollsWithoutAnUncaughtException() {
         val all = episodes(30)
         val resume = DetailResume(1L, 30L, 0.4, all.last())
-        val leaks = mutableListOf<Throwable>()
+        val leaks = RecordedList<Throwable>()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, e -> leaks += e; previous?.uncaughtException(Thread.currentThread(), e) }
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {

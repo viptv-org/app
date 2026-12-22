@@ -28,8 +28,8 @@ class DesktopInstallersTest {
     private fun context(system: DesktopSystem) = DesktopInstallContext(system, host, files, scope, 1300, "0.1.1300")
 
     private fun install(installer: DesktopInstaller, file: File, feed: UpdateFeed): List<InstallResult> {
-        val results = mutableListOf<InstallResult>()
-        runBlocking { installer.install(file, feed, {}) { synchronized(results) { results += it } } }
+        val results = RecordedList<InstallResult>()
+        runBlocking { installer.install(file, feed, {}) { results += it } }
         return results
     }
 
@@ -39,7 +39,7 @@ class DesktopInstallersTest {
         val feed = desktopFeed(1301, archive, "https://viptv.example/a.tar.gz")
         val system = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile()))
         var progress = 0L
-        val results = mutableListOf<InstallResult>()
+        val results = RecordedList<InstallResult>()
         LinuxArchiveInstaller(layout, context(system), 10_000).install(archive, feed, { progress = it }) { results += it }
         assertEquals(listOf(InstallResult.Success), results)
         assertEquals(archive.length(), progress, "The bar counts the archive as it is unpacked")
@@ -59,7 +59,7 @@ class DesktopInstallersTest {
         val archive = fakeAppArchive(temp, 1301)
         val feed = desktopFeed(1301, archive, "https://viptv.example/a.tar.gz")
         val system = RecordingDesktopSystem().apply { runGate = CompletableDeferred() }
-        val results = mutableListOf<InstallResult>()
+        val results = RecordedList<InstallResult>()
         val job = scope.launch { LinuxArchiveInstaller(layout, context(system), 10_000).install(archive, feed, {}) { results += it } }
         awaitState(what = "unpacking starts") { system.ran.isNotEmpty() }
         assertTrue(layout.versions.resolve(".1301.part").exists())
@@ -129,7 +129,7 @@ class DesktopInstallersTest {
         val deb = temp.resolve("viptv.deb").toFile().apply { writeText("deb") }
         val launcher = Path.of("/opt/viptv-experiment/bin/VIPTV-Experiment")
         val system = RecordingDesktopSystem()
-        val results = mutableListOf<InstallResult>()
+        val results = RecordedList<InstallResult>()
         LinuxDebInstaller(DesktopInstall.LinuxDeb(launcher, "x64"), context(system))
             .install(deb, desktopFeed(1301, deb, "https://viptv.example/a.deb", "deb"), {}) { results += it }
         awaitState(what = "the old build exits") { "exit" in host.events }
@@ -146,10 +146,10 @@ class DesktopInstallersTest {
         val deb = temp.resolve("viptv.deb").toFile().apply { writeText("deb") }
         for ((code, expected) in listOf(126 to InstallResult.Cancelled, 100 to InstallResult.Failed)) {
             val system = RecordingDesktopSystem().apply { exitCodes = { code } }
-            val results = mutableListOf<InstallResult>()
+            val results = RecordedList<InstallResult>()
             LinuxDebInstaller(DesktopInstall.LinuxDeb(Path.of("/opt/x"), "x64"), context(system))
-                .install(deb, desktopFeed(1301, deb, "https://viptv.example/a.deb", "deb"), {}) { synchronized(results) { results += it } }
-            awaitState(what = "the installer answers") { synchronized(results) { results.isNotEmpty() } }
+                .install(deb, desktopFeed(1301, deb, "https://viptv.example/a.deb", "deb"), {}) { results += it }
+            awaitState(what = "the installer answers") { results.isNotEmpty() }
             assertEquals(listOf(expected), results)
             assertNull(files.pending)
             assertTrue(system.started.isEmpty())

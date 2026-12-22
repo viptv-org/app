@@ -135,7 +135,7 @@ class IptvDirectPlayTest {
             }
         }) { configureTransport() }
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
-        val published = mutableListOf<SourcesOutcome>()
+        val published = RecordedList<SourcesOutcome>()
         val outcome = try {
             remote.sources(iptvMovie) { published += it }
         } finally {
@@ -155,8 +155,8 @@ class IptvDirectPlayTest {
         private val sourceSelection: String = "ask",
     ) {
         val fixture = LocalSetupFixture()
-        val discovered = mutableListOf<Card>()
-        val opened = mutableListOf<String>()
+        val discovered = RecordedList<Card>()
+        val opened = RecordedList<String>()
         val candidate = SourceCandidate(
             id = "direct-1",
             provider_id = "iptv:7",
@@ -252,8 +252,8 @@ class IptvDirectPlayTest {
 
     @Test fun standardStremioMovieStillOpensSourcesAndRunsPreviewWhenProfileAsks() = runBlocking<Unit> {
         val fixture = LocalSetupFixture()
-        val discovered = mutableListOf<Card>()
-        val opened = mutableListOf<String>()
+        val discovered = RecordedList<Card>()
+        val opened = RecordedList<String>()
         val candidate = SourceCandidate("s1", "addon:21", "1080p", quality_height = 1080)
         val device = object : LocalConnection by fixture.local {
             override suspend fun detail(profile: String, card: Card, offset: Int): DetailSnapshot =

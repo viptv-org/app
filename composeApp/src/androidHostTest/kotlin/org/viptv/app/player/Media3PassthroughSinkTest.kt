@@ -36,6 +36,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.MediaCodecInfoBuilder
 import org.robolectric.shadows.ShadowMediaCodecList
+import org.viptv.app.RecordedList
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 import kotlin.math.abs
@@ -138,8 +139,8 @@ class Media3PassthroughSinkTest {
     private val aac = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setSampleRate(48_000).setChannelCount(2).build()
     private val pcm = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_16BIT)
         .setSampleRate(48_000).setChannelCount(2).build()
-    private val failures = mutableListOf<PlaybackException>()
-    private val speeds = mutableListOf<Float>()
+    private val failures = RecordedList<PlaybackException>()
+    private val speeds = RecordedList<Float>()
     private var player: ExoPlayer? = null
 
     private fun decoder(mime: String, hardware: Boolean, channels: Int = 6) = ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder()

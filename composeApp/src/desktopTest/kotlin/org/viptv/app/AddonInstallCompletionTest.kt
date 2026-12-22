@@ -13,7 +13,7 @@ class AddonInstallCompletionTest {
         val fixture = LocalSetupFixture()
         var attempts = 0
         var committed = false
-        val results = mutableListOf<Boolean>()
+        val results = RecordedList<Boolean>()
         val local = object : LocalConnection by fixture.local {
             override suspend fun commitAddonInstallation(profile: String, manifestUrl: String) {
                 assertEquals("default", profile); assertEquals("https://fixture.invalid/manifest.json", manifestUrl)
@@ -44,7 +44,7 @@ class AddonInstallCompletionTest {
     @Test fun immediateDuplicateDoesNotCancelTheAcceptedInstallOrSubmitAgain() = runBlocking {
         val fixture = LocalSetupFixture()
         val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
-        var installs = 0; val results = mutableListOf<Boolean>(); val duplicateResults = mutableListOf<Boolean>()
+        var installs = 0; val results = RecordedList<Boolean>(); val duplicateResults = RecordedList<Boolean>()
         val local = object : LocalConnection by fixture.local {
             override suspend fun commitAddonInstallation(profile: String, manifestUrl: String) {
                 installs++; entered.complete(Unit); release.await(); return
@@ -68,7 +68,7 @@ class AddonInstallCompletionTest {
         for (fails in listOf(false, true)) {
             val fixture = LocalSetupFixture()
             val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
-            val results = mutableListOf<Boolean>(); var refreshes = 0
+            val results = RecordedList<Boolean>(); var refreshes = 0
             val local = object : LocalConnection by fixture.local {
                 override suspend fun commitAddonInstallation(profile: String, manifestUrl: String) {
                     entered.complete(Unit)
@@ -95,7 +95,7 @@ class AddonInstallCompletionTest {
         for (changeProfile in listOf(false, true)) {
             val fixture = LocalSetupFixture()
             val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
-            val results = mutableListOf<Boolean>(); var refreshes = 0
+            val results = RecordedList<Boolean>(); var refreshes = 0
             val local = object : LocalConnection by fixture.local {
                 override suspend fun commitAddonInstallation(profile: String, manifestUrl: String) {
                     entered.complete(Unit); release.await(); return

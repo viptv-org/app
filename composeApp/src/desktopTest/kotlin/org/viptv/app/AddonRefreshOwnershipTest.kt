@@ -40,7 +40,7 @@ class AddonRefreshOwnershipTest {
         for (phase in listOf("inventory", "home", "schemas")) for (change in listOf("cancel", "generation", "device", "remote", "profile")) for (fails in listOf(false, true)) {
             val label = "$phase/$change/fails=$fails"
             val fixture = LocalSetupFixture(); val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
-            val reads = mutableListOf<String>(); val results = mutableListOf<Boolean>()
+            val reads = RecordedList<String>(); val results = RecordedList<Boolean>()
             suspend fun read(name: String) {
                 reads += name
                 if (phase == name) {
@@ -95,7 +95,7 @@ class AddonRefreshOwnershipTest {
 
     @Test fun busyUnrelatedOperationRejectsSubmissionAndReleasesItsCallbackWithoutChangingTheJob() = runBlocking {
         val fixture = LocalSetupFixture(); val entered = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
-        var commits = 0; val results = mutableListOf<Boolean>()
+        var commits = 0; val results = RecordedList<Boolean>()
         val local = object : LocalConnection by fixture.local {
             override suspend fun commitAddonInstallation(profile: String, manifestUrl: String) { commits++ }
             override suspend fun sourceIntegrationSchemas(profile: String): SourceIntegrationSnapshot {

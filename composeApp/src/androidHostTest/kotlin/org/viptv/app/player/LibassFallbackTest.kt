@@ -29,8 +29,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.viptv.app.RecordedList
 import java.time.Duration
-import java.util.Collections
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -46,9 +46,9 @@ class LibassFallbackTest {
     @After fun forgetCodecs() = androidx.media3.exoplayer.mediacodec.MediaCodecUtil.clearDecoderInfoCache()
 
     private class RecordedEvents(private val throwing: Boolean = false) : LibassEvents {
-        val formats = Collections.synchronizedList(mutableListOf<Format>())
-        val events = Collections.synchronizedList(mutableListOf<Triple<String, Long, String>>())
-        val errors = Collections.synchronizedList(mutableListOf<Throwable>())
+        val formats = RecordedList<Format>()
+        val events = RecordedList<Triple<String, Long, String>>()
+        val errors = RecordedList<Throwable>()
         override val failed get() = errors.isNotEmpty()
         override fun fail(error: Throwable) { errors += error }
         override fun track(format: Format) { formats += format }
@@ -115,12 +115,12 @@ class LibassFallbackTest {
     }
 
     @Test fun whenLibassCannotLoadTheEmbeddedTrackPlaysWithTheCleanedParser() {
-        val diagnostics = Collections.synchronizedList(mutableListOf<String>())
+        val diagnostics = RecordedList<String>()
         val cleaned = Media3CleanedSubtitleParsers()
         val stats = PlaybackStats()
         val libass = Media3Libass(cleaned, { diagnostics += it }, stats)
         val player = player(libass.extractors(DefaultExtractorsFactory().setSubtitleParserFactory(libass.parsers)), libass.parsers)
-        val cues = Collections.synchronizedList(mutableListOf<String>())
+        val cues = RecordedList<String>()
         player.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) { cueGroup.cues.mapNotNullTo(cues) { it.text?.toString() } }
         })
@@ -168,7 +168,7 @@ class LibassFallbackTest {
 
     @Test fun aSampleAfterTheFailureStillReachesTheTrack() {
         val events = RecordedEvents(throwing = true)
-        val delivered = mutableListOf<Long>()
+        val delivered = RecordedList<Long>()
         val sink = object : TrackOutput {
             override fun format(format: Format) = Unit
             override fun sampleData(input: androidx.media3.common.DataReader, length: Int, allowEndOfInput: Boolean, sampleDataPart: Int) = length
