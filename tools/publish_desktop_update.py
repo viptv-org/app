@@ -5,7 +5,7 @@
         [--version-code N --version-name NAME] [--notes TEXT] [--min-supported CODE] [--keep N]
 
 <artifact> is one of:
-  - the createDistributable app image directory (composeApp/build/compose/binaries/main/app/VIPTV-Experiment),
+  - the createDistributable app image directory (composeApp/build/compose/binaries/main/app/VIPTV),
     packed here as viptv-<code>.tar.gz (kind "archive");
   - a .tar.gz of that directory (kind "archive");
   - a .deb from packageDeb (kind "deb");
@@ -29,7 +29,7 @@ import subprocess
 import sys
 import tarfile
 
-PACKAGE_DIR = "VIPTV-Experiment"
+PACKAGE_DIR = "VIPTV"
 CODE = re.compile(r"-Dviptv\.version\.code=(\d+)")
 NAME = re.compile(r"-Dviptv\.version\.name=(\S+)")
 EXTENSIONS = {"archive": ".tar.gz", "deb": ".deb", "msi": ".msi", "dmg": ".dmg"}

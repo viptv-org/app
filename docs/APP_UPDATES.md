@@ -384,15 +384,15 @@ installed; another kind reads as invalid update information.
 
 | Install | Detected by | `<slug>` | `kind` | Artifact |
 |---|---|---|---|---|
-| Linux, user-owned | the launcher is `<root>/versions/<code>/bin/VIPTV-Experiment` and `<root>/current` is a link | `linux-x64` | `archive` | `.tar.gz` of the `createDistributable` app image |
+| Linux, user-owned | the launcher is `<root>/versions/<code>/bin/VIPTV` and `<root>/current` is a link | `linux-x64` | `archive` | `.tar.gz` of the `createDistributable` app image |
 | Linux, `.deb` | `/var/lib/dpkg/info/viptv-experiment.list` lists the launcher | `linux-x64-deb` | `deb` | `packageDeb` output |
-| Windows | the launcher is under `%ProgramFiles%` or `%LOCALAPPDATA%\Programs` | `windows-x64` | `msi` | `packageMsi` output |
+| Windows | the launcher is under `%LOCALAPPDATA%\VIPTV` (or `%ProgramFiles%`) | `windows-x64` | `msi` | `packageMsi` output |
 | macOS | the launcher is inside a `.app` bundle | `macos-arm64` / `macos-x64` | `dmg` | `packageDmg` output |
 
 `tools/publish_desktop_update.py` writes the feed and copies the artifact:
 
 ```sh
-python3 tools/publish_desktop_update.py composeApp/build/compose/binaries/main/app/VIPTV-Experiment \
+python3 tools/publish_desktop_update.py composeApp/build/compose/binaries/main/app/VIPTV \
     <web root>/updates/desktop/linux-x64 --base-url <server origin>/updates/desktop/linux-x64
 ```
 
@@ -408,6 +408,32 @@ installers come from the platform-builds workflow (`desktop-<os>` artifacts)
 and are published by hand with `--version-code`/`--version-name` from the
 build's commit count.
 
+### Installers
+
+`tools/package_desktop_installer.py` rebuilds the Linux `.deb` and Windows `.msi`
+from the app image with the jpackage resources in `packaging/`:
+
+- **Windows MSI:** per-user install (`%LOCALAPPDATA%\VIPTV`, no admin),
+  Start menu folder `VIPTV`, desktop shortcut, AppUserModelID `org.viptv.app`
+  through the shortcuts' `MsiShortcutProperty` rows, and a fixed `upgradeUuid`
+  (`a5a940a6-54e6-45e7-b1b0-ee0842d07620`) so upgrades replace in place and a
+  silent `msiexec` update needs no UAC. The old per-machine
+  `VIPTV-Experiment` MSI is detected by its upgrade code
+  (`1952dd5d-3e36-3d82-af00-5fe7099c2691`); the new installer asks for it to be
+  uninstalled first instead of leaving two copies.
+- **Linux `.deb`:** `Name=VIPTV`, `Categories=AudioVideo;Video;Player;`,
+  `StartupWMClass=org.viptv.app` (the app sets the same AWT `WM_CLASS`) and
+  `Icon=org.viptv.app` installed into the hicolor theme and removed on
+  uninstall. The `viptv-experiment` package name stays for upgrade detection.
+  The package keeps `bin/VIPTV-Experiment` as a launcher for the old `.deb`
+  updater and `lib/VIPTV-Experiment.png` for old menu entries; the new build
+  rewrites an existing user-owned `viptv-experiment.desktop` once the new build confirms its start.
+
+`tools/verify_desktop_installers.py` checks the packaged `.desktop`/MSI tables,
+installs and uninstalls the package, and confirms the running window's
+`WM_CLASS` under Xvfb. `platform-builds` runs it on the Linux and Windows
+builders.
+
 ### Linux install
 
 `tools/install_desktop_linux.sh <viptv-N.tar.gz | update.json URL>` installs
@@ -420,7 +446,11 @@ $XDG_DATA_HOME/viptv-experiment/app/
   current -> versions/1313
 ```
 
-and a menu entry that runs `current/bin/VIPTV-Experiment`. User data stays in
+and a menu entry that runs `current/bin/VIPTV` with
+`StartupWMClass=org.viptv.app`. A build installed by the old name keeps
+`versions/<code>/bin/VIPTV-Experiment`, a wrapper that runs `bin/VIPTV`, and
+`lib/VIPTV-Experiment.png`, so the old updater accepts and starts the archive;
+the first new launch rewrites its user menu entry. User data stays in
 `$XDG_DATA_HOME/viptv-experiment/` beside it, which an update never touches.
 
 **Install** unpacks the verified archive into `versions/.<code>.part`, checks
@@ -486,7 +516,7 @@ machine has run them.
 2. Make a later commit, build N+1 the same way and publish it into
    `<dir>/updates/desktop/linux-x64` with `--base-url http://127.0.0.1:8765/updates/desktop/linux-x64`.
 3. Serve it: `python3 -m http.server 8765 --bind 127.0.0.1 --directory <dir>`.
-4. Start `<tmp>/.local/share/viptv-experiment/app/current/bin/VIPTV-Experiment`
+4. Start `<tmp>/.local/share/viptv-experiment/app/current/bin/VIPTV`
    with the same `HOME`. **Update available** appears; **Update**, and VIPTV
    restarts as N+1 with **Updated to …** and its data in place.
 
@@ -494,8 +524,9 @@ The tests (desktopTest): `DesktopInstallTest` (detection, the `current` swap,
 pruning), `DesktopInstallersTest` (archive install, relaunch and rollback,
 `.deb`, MSI and DMG hand-offs against a recording `DesktopSystem`) and
 `DesktopAppUpdatePlatformTest` (feed kind, startup confirmation and notices,
-and a full update through `AppUpdater` against a loopback feed). The tool:
-`tools/tests/test_publish_desktop_update.py`.
+and a full update through `AppUpdater` against a loopback feed). The tools:
+`tools/tests/test_publish_desktop_update.py` and
+`tools/tests/test_desktop_installers.py`.
 
 ## Other clients
 

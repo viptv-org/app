@@ -78,7 +78,7 @@ jobs:
         if: runner.os == 'Windows'
         with:
           msystem: UCRT64
-          install: mingw-w64-ucrt-x86_64-mpv mingw-w64-ucrt-x86_64-binutils
+          install: mingw-w64-ucrt-x86_64-mpv mingw-w64-ucrt-x86_64-binutils mingw-w64-ucrt-x86_64-msitools
           cache: ${{ github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main' }}
       - name: Locate Windows mpv
         if: runner.os == 'Windows'
@@ -139,9 +139,23 @@ jobs:
           if-no-files-found: ignore
       - name: Verify bundled native runtime
         run: python3 tools/verify_desktop.py
+      - name: Verify Linux desktop installer
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          deb=$(find composeApp/build/compose/binaries/main/deb -name '*.deb' -print -quit)
+          command -v Xvfb >/dev/null && command -v xwininfo >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils >/dev/null; }
+          python3 tools/verify_desktop_installers.py --deb "$deb" --app-image composeApp/build/compose/binaries/main/app/VIPTV --logs-dir "$RUNNER_TEMP/installer-logs" --install --window-class --json-out "$RUNNER_TEMP/installer-logs/report.json"
       - name: Install the deb in clean distributions
         if: runner.os == 'Linux'
         run: python3 tools/verify_linux_deb.py --deb composeApp/build/compose/binaries/main/deb/*.deb
+      - name: Verify Windows MSI installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem composeApp/build/compose/binaries/main/msi -Filter *.msi | Select-Object -First 1 -ExpandProperty FullName
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/installer-logs" | Out-Null
+          python tools/verify_desktop_installers.py --msi $msi --logs-dir "$env:RUNNER_TEMP/installer-logs" --install --json-out "$env:RUNNER_TEMP/installer-logs/report.json"
       - name: Packaging diagnostics
         if: failure()
         shell: bash
@@ -157,6 +171,12 @@ jobs:
         with:
           name: packaging-logs-${{ matrix.os }}
           path: composeApp/build/compose/logs
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer-logs-${{ matrix.os }}
+          path: ${{ runner.temp }}/installer-logs
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:

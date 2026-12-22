@@ -12,13 +12,13 @@ TOOL = Path(__file__).parents[1] / 'publish_desktop_update.py'
 
 
 def app_image(parent, code):
-    image = Path(parent) / 'VIPTV-Experiment'
+    image = Path(parent) / 'VIPTV'
     (image / 'bin').mkdir(parents=True)
     (image / 'lib' / 'app').mkdir(parents=True)
-    launcher = image / 'bin' / 'VIPTV-Experiment'
+    launcher = image / 'bin' / 'VIPTV'
     launcher.write_text('#!/bin/sh\n')
     launcher.chmod(0o755)
-    (image / 'lib' / 'app' / 'VIPTV-Experiment.cfg').write_text(
+    (image / 'lib' / 'app' / 'VIPTV.cfg').write_text(
         f'[JavaOptions]\njava-options=-Dviptv.version.code={code}\njava-options=-Dviptv.version.name=0.1.{code}+abc1234\n')
     return image
 
@@ -48,7 +48,7 @@ class PublishDesktopUpdateTest(unittest.TestCase):
         self.assertEqual(feed['size'], archive.stat().st_size)
         self.assertEqual(feed['sha256'], hashlib.sha256(archive.read_bytes()).hexdigest())
         with tarfile.open(archive) as packed:
-            launcher = packed.getmember('VIPTV-Experiment/bin/VIPTV-Experiment')
+            launcher = packed.getmember('VIPTV/bin/VIPTV')
             self.assertTrue(launcher.mode & 0o100, 'the launcher stays executable')
 
     def test_only_the_newest_artifacts_are_kept(self):
@@ -57,7 +57,7 @@ class PublishDesktopUpdateTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.feed.iterdir()), ['update.json', 'viptv-1311.tar.gz', 'viptv-1312.tar.gz'])
 
     def test_an_msi_needs_its_version_given(self):
-        msi = self.root / 'VIPTV-Experiment-0.1.1312.msi'
+        msi = self.root / 'VIPTV-0.1.1312.msi'
         msi.write_bytes(b'msi')
         self.assertNotEqual(self.publish(msi, check=False).returncode, 0)
         self.publish(msi, '--version-code', '1312', '--version-name', '0.1.1312+abc1234')
