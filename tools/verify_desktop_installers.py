@@ -251,20 +251,24 @@ def verify_msi(package, install, logs_dir):
         ]
         for shortcut in shortcuts:
             require(shortcut.is_file(), f"Shortcut missing at {shortcut}")
-        inspect = run_powershell(r"""
-param([string]$StartMenu, [string]$Desktop)
+        def ps_quote(value):
+            return "'" + value.replace("'", "''") + "'"
+
+        inspect = run_powershell(rf"""
+$startMenu = {ps_quote(str(shortcuts[0]))}
+$desktop = {ps_quote(str(shortcuts[1]))}
 $shell = New-Object -ComObject WScript.Shell
-$result = @{}
-foreach ($path in @($StartMenu, $Desktop)) {
+$result = @{{}}
+foreach ($path in @($startMenu, $desktop)) {{
     $link = $shell.CreateShortcut($path)
     $folder = Split-Path $path
     $leaf = Split-Path $path -Leaf
     $app = New-Object -ComObject Shell.Application
     $item = $app.NameSpace($folder).ParseName($leaf)
-    $result[$path] = [ordered]@{ target = $link.TargetPath; workingDirectory = $link.WorkingDirectory; appId = $item.ExtendedProperty('System.AppUserModel.ID') }
-}
+    $result[$path] = [ordered]@{{ target = $link.TargetPath; workingDirectory = $link.WorkingDirectory; appId = $item.ExtendedProperty('System.AppUserModel.ID') }}
+}}
 $result | ConvertTo-Json -Depth 4 -Compress
-""", [str(shortcuts[0]), str(shortcuts[1])])
+""")
         shortcut_info = json.loads(inspect)
         for info in shortcut_info.values():
             require(Path(info["target"]).name.lower() == "viptv.exe", f"Shortcut target is {info['target']}")
