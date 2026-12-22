@@ -173,6 +173,50 @@ jobs:
           sdkmanager 'ndk;28.2.13676358'
       - name: Compile Android app debug
         run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
+  android-host-test:
+    name: Android host tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Run the Android host tests
+        id: host
+        shell: bash
+        env:
+          CI_GRADLE_LOG: ${{ runner.temp }}/gradle.log
+        run: |
+          started=$SECONDS
+          status=0
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:testAndroidHostTest || status=$?
+          echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Report the host test count and duration
+        if: always()
+        env:
+          HOST_TEST_SECONDS: ${{ steps.host.outputs.seconds }}
+        run: python3 scripts/ci/android-host-tests.py summary --results composeApp/build/test-results/testAndroidHostTest
+      - name: Upload host test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-host-test-results
+          path: |
+            composeApp/build/test-results/testAndroidHostTest
+            composeApp/build/reports/tests/testAndroidHostTest
+          if-no-files-found: ignore
+          retention-days: 14
   native-prep:
     name: build desktop natives and tests
     runs-on: ubuntu-latest
@@ -450,7 +494,7 @@ jobs:
   checks:
     name: app checks
     runs-on: ubuntu-latest
-    needs: [compile-android, compile-wasm, compile-ios, ios-simulator, compile-android-app, native-prep, desktop-test, submodule-guard]
+    needs: [compile-android, compile-wasm, compile-ios, ios-simulator, compile-android-app, android-host-test, native-prep, desktop-test, submodule-guard]
     if: always()
     steps:
       - uses: actions/checkout@v7

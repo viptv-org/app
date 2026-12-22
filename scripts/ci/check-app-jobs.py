@@ -2,13 +2,17 @@ import json
 import os
 
 
-def validate(jobs, event):
-    expected = {
+def expected(event):
+    return {
         'compile-android': 'skipped' if event == 'pull_request' else 'success',
         'submodule-guard': 'success' if event == 'pull_request' else 'skipped',
-        **dict.fromkeys(('compile-wasm', 'compile-ios', 'compile-android-app', 'ios-simulator', 'native-prep', 'desktop-test'), 'success'),
+        **dict.fromkeys(('compile-wasm', 'compile-ios', 'compile-android-app', 'android-host-test', 'ios-simulator', 'native-prep', 'desktop-test'), 'success'),
     }
-    return set(jobs) == set(expected) and all(jobs[name].get('result') == result for name, result in expected.items())
+
+
+def validate(jobs, event):
+    required = expected(event)
+    return set(jobs) == set(required) and all(jobs[name].get('result') == result for name, result in required.items())
 
 
 if __name__ == '__main__':
