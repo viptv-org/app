@@ -57,6 +57,10 @@ cache diagnostics and the full-suite command.
   `edge` and `main` and on pushes to `edge`; it clones `playback-gateway` for the
   desktop torrent resource and uploads failed `desktopTest` reports.
 - `ios-simulator` in `.github/workflows/app-checks.yml` runs on macOS: `bash tools/build_ios_app.sh` builds the unsigned simulator app, `:composeApp:iosSimulatorArm64Test` runs the simulator tests, and `scripts/ci/ios-simulator-screenshot.sh` installs the app, checks it stays running and captures a screenshot.
+- CI runs every Gradle invocation through `scripts/ci/gradle-retry.sh`, which reruns
+  a build that failed on a transient repository error; `scripts/ci/tests` fails when
+  a workflow calls `./gradlew` directly. In CI `settings.gradle.kts` asks Google's
+  Maven Central mirror first and falls back to `mavenCentral()`.
 
 ## Wire types
 
