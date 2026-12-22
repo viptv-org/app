@@ -90,7 +90,7 @@ class ReleaseFactsTest {
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         try {
             assertEquals(listOf("b", "a"), remote.rankSources("7", candidates, RankingContext(device = DeviceCapability(maxHeight = 2160))).rows.map { it.id })
-            remote.rankSources("7", candidates)
+            remote.rankSources("7", candidates, RankingContext())
         } finally { remote.close() }
         assertEquals(2160, bodies[0].getValue("device_max_height").jsonPrimitive.int)
         assertFalse("device_max_height" in bodies[1])
