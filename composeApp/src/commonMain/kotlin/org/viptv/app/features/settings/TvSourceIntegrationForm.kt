@@ -202,7 +202,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     TvAction(Modifier.heightIn(min = 72.dp * scale).width(280.dp * scale), scale, primary = true, enabled = !busy, keepFocus = true, activate = {
-                        save(schema.configuration(values, selected, hideAdult))
+                        if (!busy) save(schema.configuration(values, selected, hideAdult))
                     }) { tint ->
                         if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp * scale), color = tint, strokeWidth = 3.dp * scale)
                         else Text("Save", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)

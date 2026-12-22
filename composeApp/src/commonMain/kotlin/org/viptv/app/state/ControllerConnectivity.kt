@@ -39,6 +39,16 @@ internal fun ApplicationController.offlineCause(): OfflineCause =
 internal fun ApplicationController.withConnectivity(state: ApplicationState): ApplicationState =
     state.copy(offline = serverOffline(state), offlineCause = offlineCause())
 
+internal fun ApplicationController.updateConnectivity(change: (ApplicationState) -> ApplicationState = { it }) {
+    var reached = false
+    updateState { before ->
+        val next = withConnectivity(change(before))
+        reached = before.offline && !next.offline
+        next
+    }
+    if (reached) resumePlayingDetail()
+}
+
 internal fun ApplicationController.connectivityChanged(state: ApplicationState): Boolean =
     state.offline != serverOffline(state) || state.offlineCause != offlineCause()
 

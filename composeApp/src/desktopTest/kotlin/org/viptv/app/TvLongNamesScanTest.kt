@@ -10,7 +10,6 @@ class TvLongNamesScanTest {
     private val stillTruncating = mapOf(
         "components/TvTextField.kt: placeholder" to "a hint inside an empty field, not a name",
         "features/home/MediaCard.kt: chip" to "a short badge on the art",
-        "features/live/LivePreview.kt: listOfNotNull(channel.number, channel.name).joinToString(\" · \")" to "the phone preview line; the TV panel's line reads in full",
         "features/live/LivePreview.kt: timeLine" to "the phone panel's time line; the TV panel's line reads in full",
         "features/calendar/TvCalendarPreview.kt: action?.label ?: \"View details\"" to "a fixed action label",
         "features/home/TvCatalogCard.kt: label" to "a short status badge on the art",

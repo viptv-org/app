@@ -29,7 +29,7 @@ fun ApplicationController.appForeground(foreground: Boolean) {
 fun ApplicationController.foregroundObserver(onReturn: () -> Unit = {}) = LifecycleEventObserver { _, event ->
     when (event) {
         // freshness is behind only after a stop, so a start that sees it behind is a return to the app, not the launch.
-        Lifecycle.Event.ON_START -> { val returning = !freshness.active(); appForeground(true); if (returning) retryStartup(); onReturn() }
+        Lifecycle.Event.ON_START -> { val returning = !freshness.active(); appForeground(true); if (returning) retryStartupQuietly(); onReturn() }
         Lifecycle.Event.ON_RESUME -> freshen()
         Lifecycle.Event.ON_STOP -> { saveProgress(false, final = true); appForeground(false) }
         else -> Unit
@@ -95,13 +95,14 @@ internal fun ApplicationController.requestQuiet(work: QuietWork, detail: Boolean
         var withDetail = detail
         while (next != null && current(owner)) {
             quietly(owner) { if (next == QuietWork.Check) checkRevisions(owner) else refreshQuietly(owner, null, withDetail) }
+            if (current(owner)) quietly(owner) { queueDueNextEpisodes(owner) }
             next = quietPending; withDetail = quietDetail
             quietPending = null; quietDetail = false
         }
     }
 }
 
-private fun ApplicationController.current(owner: QuietOwner) =
+internal fun ApplicationController.current(owner: QuietOwner) =
     connection === owner.remote && local === owner.local && mutable.value.selectedProfile == owner.profile
 
 private suspend fun ApplicationController.quietly(owner: QuietOwner, work: suspend () -> Unit) {

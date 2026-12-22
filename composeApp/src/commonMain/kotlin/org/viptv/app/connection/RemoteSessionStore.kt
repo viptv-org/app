@@ -26,6 +26,8 @@ interface RemoteSessionStore {
     suspend fun saveLastProfile(profile: Profile) = Unit
     suspend fun recentSearches(profile: String): List<String> = emptyList()
     suspend fun saveRecentSearches(profile: String, recent: List<String>) = Unit
+    suspend fun forgetProfileMemory(profile: String) = Unit
+    suspend fun clearDeviceMemory() = Unit
 }
 
 expect fun remoteSessionStore(): RemoteSessionStore

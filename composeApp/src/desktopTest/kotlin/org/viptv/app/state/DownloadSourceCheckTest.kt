@@ -34,19 +34,23 @@ import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
 import org.viptv.app.downloads.DownloadNetwork
+import org.viptv.app.downloads.DownloadProbe
 import org.viptv.app.downloads.DownloadRecord
+import org.viptv.app.downloads.DownloadRequest
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.DownloadTrack
 import org.viptv.app.downloads.DownloadUnavailable
 import org.viptv.app.downloads.MatroskaFile
+import org.viptv.app.downloads.ProbedTracks
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.downloads.missingSubtitles
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -98,7 +102,8 @@ class DownloadSourceCheckTest {
                 val language = languages.getValue(path.removePrefix("/"))
                 val file = if (language == UNREADABLE) ByteArray(90_000)
                     else MatroskaFile.of(DownloadTrack("audio", "jpn", null, true), DownloadTrack("subtitle", language, null, true), media = 90_000)
-                val (from, to) = request.headers[HttpHeaders.Range]!!.removePrefix("bytes=").split('-').map { it.toInt() }
+                val range = request.headers[HttpHeaders.Range] ?: return@MockEngine respond(file)
+                val (from, to) = range.removePrefix("bytes=").split('-').map { it.toInt() }
                 respond(file.copyOfRange(minOf(from, file.size), minOf(to + 1, file.size)), HttpStatusCode.PartialContent)
             }
             else -> respond("{}", HttpStatusCode.OK, json)
@@ -187,6 +192,22 @@ class DownloadSourceCheckTest {
         assertEquals(0, done.replacements)
     }
 
+    @Test fun aDownloadThatPassesItsCheckIsNotTheSeriesSource() = runBlocking<Unit> {
+        languages = mapOf("a" to "eng")
+        val probe = object : DownloadProbe {
+            override suspend fun tracks(path: String) = ProbedTracks(
+                listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("subtitle", "eng", null, true)), subtitlesListed = true)
+            override fun durationMillis(path: String) = 1_440_000L
+        }
+        val engine = DownloadEngine(WritableFiles(), client, MutableStateFlow(DownloadNetwork.Unmetered), scope, probe = probe)
+        val controller = signedIn(engine, english)
+        val second = episode.copy(MediaIdentity("tt1:1:2", "series", emptyList(), episode = EpisodeCoordinates("aired", 1, 2)))
+        engine.enqueue(listOf(episode, second).map { DownloadRequest("12", it, "Show") })
+        awaitState(what = "both files accepted") { engine.records().let { all -> all.size == 2 && all.all { it.state == DownloadState.Completed && !it.unchecked } } }
+        assertEquals(listOf("a", "a"), engine.records().map { it.source?.id })
+        assertNull(controller.seriesMemoryOf("12", episode))
+    }
+
     @Test fun onlyAFullAnswerShowsTheMessageAndStartsAReplacement() = runBlocking<Unit> {
         val engine = askedAgainAfterAnUnfinishedLookup()
         awaitState(what = "a replacement started") { engine.record(record.id)!!.replacements == 1 }
@@ -247,6 +268,17 @@ class DownloadSourceCheckTest {
     private class SavedFiles(private val book: String) : DownloadFiles by NoFiles {
         override fun write(name: String, bytes: ByteArray) = Unit
         override fun readBook() = book
+    }
+
+    private class WritableFiles : DownloadFiles by NoFiles {
+        private val sizes = ConcurrentHashMap<String, Long>()
+        override fun size(name: String) = sizes[name] ?: 0L
+        override fun open(name: String, append: Boolean) = object : DownloadSink {
+            override fun write(buffer: ByteArray, length: Int) { sizes.merge(name, length.toLong(), Long::plus) }
+            override fun close() = Unit
+        }
+        override fun write(name: String, bytes: ByteArray) { sizes[name] = bytes.size.toLong() }
+        override fun delete(name: String) { sizes.remove(name) }
     }
 
     private object NoFiles : DownloadFiles {

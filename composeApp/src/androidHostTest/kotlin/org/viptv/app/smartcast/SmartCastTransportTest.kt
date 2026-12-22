@@ -11,8 +11,14 @@ import kotlinx.serialization.json.put
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.viptv.app.features.settings.VizioTv
+import org.viptv.engine.wire.VizioControllerOutput
+import org.viptv.engine.wire.VizioControllerOutputKind
+import org.viptv.engine.wire.VizioFailure
+import org.viptv.engine.wire.VizioFailureKind
 import org.viptv.engine.wire.VizioHttpMethod
 import org.viptv.engine.wire.VizioRequest
 
@@ -60,6 +66,57 @@ class SmartCastTransportTest {
             val transport = SmartCastTransport(tv.origin, wrongPin)
             assertTrue(expectError { transport.execute(request("${tv.origin}/state/device/deviceinfo")) } is IOException)
         }
+    }
+
+    @Test fun aMovedTvIsRecognisedByItsCertificateAndNeverByItsName() = runBlocking {
+        FakeVizioTv(selfSignedTv()).use { stranger ->
+            FakeVizioTv(selfSignedTv()).use { paired ->
+                val oldOrigin = "https://192.0.2.10:7345"
+                val tokens = MemoryTokens().apply { saveToken(oldOrigin, "paired-token"); saveCertificatePin(oldOrigin, paired.fingerprint) }
+                val moves = mutableListOf<VizioTv>()
+                val moved = relocateSmartCastTv(
+                    VizioTv("Living Room", oldOrigin), tokens,
+                    connect = { tvOrigin, credentials ->
+                        SmartCastClient(tvOrigin, SmartCastTransport(tvOrigin, credentials.loadCertificatePin(tvOrigin)),
+                            PingDriver(tvOrigin, requireNotNull(credentials.loadToken(tvOrigin))), credentials)
+                    },
+                    search = { found ->
+                        found(VizioTv("Living Room", stranger.origin))
+                        found(VizioTv("Living Room", paired.origin))
+                    },
+                    moved = { moves += it; true },
+                )
+                assertTrue(moved)
+                assertEquals(listOf(paired.origin), moves.map { it.origin })
+                assertEquals("paired-token", paired.requestHeaders["AUTH"])
+                assertNull("The token never reaches another device", stranger.requestLine)
+                assertEquals(mapOf(paired.origin to "paired-token"), tokens.tokens)
+                assertEquals(mapOf(paired.origin to paired.fingerprint), tokens.pins)
+            }
+        }
+    }
+
+    private class PingDriver(private val origin: String, private val token: String) : SmartCastDriver {
+        override fun start(operation: String, input: String) = VizioControllerOutput(VizioControllerOutputKind.REQUEST, 1,
+            VizioRequest(VizioHttpMethod.GET, "$origin/state/device/power_mode", mapOf("AUTH" to token), null, 2_000, 65_536), null, null, false)
+        override fun resolve(requestId: UInt, status: Int, body: String) =
+            VizioControllerOutput(VizioControllerOutputKind.COMPLETE, null, null, null, null, false)
+        override fun reject(requestId: UInt) = VizioControllerOutput(VizioControllerOutputKind.ERROR, null, null, null,
+            VizioFailure(VizioFailureKind.TRANSPORT, "unreachable", true, null), false)
+        override fun cancel() = Unit
+        override fun credential(): String? = null
+        override fun clearCredential() = Unit
+        override fun close() = Unit
+    }
+
+    private class MemoryTokens : SmartCastCredentialStore {
+        val tokens = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val pins = java.util.concurrent.ConcurrentHashMap<String, String>()
+        override fun loadToken(tvOrigin: String): String? = tokens[tvOrigin]
+        override fun loadCertificatePin(tvOrigin: String): String? = pins[tvOrigin]
+        override fun saveToken(tvOrigin: String, token: String) { tokens[tvOrigin] = token }
+        override fun saveCertificatePin(tvOrigin: String, pin: String) { pins[tvOrigin] = pin }
+        override fun clear(tvOrigin: String) { tokens.remove(tvOrigin); pins.remove(tvOrigin) }
     }
 
     @Test fun roundTripsMethodHeadersAndBody() = runBlocking {

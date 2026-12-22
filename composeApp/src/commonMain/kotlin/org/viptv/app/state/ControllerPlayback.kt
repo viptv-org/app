@@ -73,7 +73,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player,
             playingSource = source, openingSource = source, openingStage = null,
             playback = null, playbackSegments = PlaybackSegments(), presentation = null,
-            findingSources = if (keepFinding) next.findingSources else false,
+            findingSources = if (keepFinding) next.findingSources else pickerSearching(next),
         )
     }
     stopping?.join()
@@ -104,7 +104,9 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             lease(rediscover(stale))
         }
     } finally { updateState { next -> next.copy(openingStage = null) } } else null
+    val localStoreOpen = download == null && store != null
     val opened = download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
+    val startPosition = if (localStoreOpen) positionMillis ?: opened.positionMillis else opened.positionMillis
     // An open outlives the picker that started it: another profile or title meanwhile owns the player.
     if (mutable.value.viewerMovedOn(owner, title)) {
         sourceChoice = SourceChoice.None
@@ -114,7 +116,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         return
     }
     val card = requireNotNull(title)
-    val input = PlaybackInput(opened.id, opened.uri, opened.headers, opened.positionMillis, opened.profileId,
+    val input = PlaybackInput(opened.id, opened.uri, opened.headers, startPosition, opened.profileId,
         opened.revision, timelineOffsetMillis = opened.timelineOffsetMillis, durationMillis = opened.durationMillis, preferences = preferences, live = opened.live,
         diagnostics = playbackDiagnostics, mimeType = opened.mimeType ?: org.viptv.app.player.playbackMimeType(source.presentation?.delivery_format),
         requiredAudioIndex = opened.requiredAudioIndex, localTorrent = opened.localTorrent, title = card.title, startChosen = positionMillis != null,
@@ -225,10 +227,12 @@ fun ApplicationController.retrySource(source: SourceCandidate) {
     playSource(source)
 }
 
-fun ApplicationController.pausePlayback() {
+fun ApplicationController.pausePlayback() = setPlaybackPaused(!mutable.value.paused)
+
+fun ApplicationController.setPlaybackPaused(paused: Boolean) {
     backgroundPlayback = null
     resumeAfterRenewal = null
-    val paused=!mutable.value.paused
+    if (mutable.value.paused == paused) return
     if (!paused) completionSeen = false
     updateState { next -> next.copy(paused = paused, playbackEnded = if (paused) next.playbackEnded else false) }
     if(paused && !completionSeen) saveProgress(false)
@@ -368,7 +372,7 @@ fun ApplicationController.closePlayer() {
     val live = mutable.value.playback?.live == true
     cancelDownloadGrace()
     cancelSourceDetail()
-    playingDetailJob?.cancel(); playingDetailJob = null
+    cancelPlayingDetail()
     sourcePreviewSession?.adopted = false
     cancelSeekReopen()
     cancelLiveRecovery()

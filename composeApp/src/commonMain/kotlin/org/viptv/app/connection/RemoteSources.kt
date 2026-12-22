@@ -8,10 +8,7 @@ import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SourcePresentation
 
 // The host's SDK producer spends up to 10s on metadata plus 45s on providers: poll through that whole interval.
-internal suspend fun RemoteConnection.sources(card: Card, publish: (SourcesOutcome) -> Unit = {}): SourcesOutcome =
-    sources(card, SourceReuseContext(), publish = publish)
-
-internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseContext,
+internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseContext = SourceReuseContext(),
     device: DeviceCapability = DeviceCapability(), excludePreferred: Boolean = false,
     publish: (SourcesOutcome) -> Unit = {}): SourcesOutcome = withTimeout(60_000) {
     val started = call("/api/streams", HttpMethod.Post, buildJsonObject {
@@ -53,9 +50,10 @@ internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseCont
                 val event = raw.jsonObject
                 event["source"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { id ->
                     val prior = producers[id]
-                    producers[id] = SourceProducerOutcome(id, prior?.label.orEmpty(),
-                        event["error_code"]?.jsonPrimitive?.contentOrNull ?: prior?.errorCode,
-                        event["error"]?.jsonPrimitive?.contentOrNull ?: prior?.errorMessage)
+                    val code = event["error_code"]?.jsonPrimitive?.contentOrNull ?: prior?.errorCode
+                    val raw = event["error"]?.jsonPrimitive?.contentOrNull
+                    producers[id] = SourceProducerOutcome(id, prior?.label.orEmpty(), code,
+                        sourceIntegrationErrorText(code, raw) ?: raw ?: prior?.errorMessage)
                 }
                 event["streams"]?.jsonArray.orEmpty().forEach { stream ->
                     val candidate = parseStreamCandidate(stream.jsonObject,

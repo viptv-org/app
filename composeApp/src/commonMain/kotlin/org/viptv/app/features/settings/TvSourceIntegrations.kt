@@ -32,13 +32,14 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
-    retry: () -> Unit, configure: (String, JsonObject) -> Unit, remove: (String) -> Unit,
+    retry: () -> Unit, configure: (String, JsonObject, () -> Unit) -> Unit, remove: (String) -> Unit,
     scale: Float, first: FocusRequester, sidebar: FocusRequester, profileName: String?, canManage: Boolean,
     connections: List<XtreamConnection>?, defaultLive: Long?, notice: String?, xtreamCanManage: Boolean, manageNote: String?,
     createXtream: (String, String, String, String, XtreamScopes) -> Unit,
     updateXtream: (Long, String, XtreamScopes) -> Unit, replacePassword: (Long, String) -> Unit,
     sync: (Long) -> Unit, check: (Long) -> Unit, setDefault: (Long) -> Unit, removeXtream: (Long) -> Unit,
-    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null) {
+    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null,
+    configurePending: (String) -> Boolean = { false }, configureError: (String) -> String? = { null }) {
     val serverMode = connections != null
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -129,10 +130,16 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     }
     }
     editingSource?.let { schema ->
-        InputPopup(onDismissRequest = { if (!busy) editingSource = null }) {
+        val saving = configurePending(schema.plugin_id)
+        val failure = configureError(schema.plugin_id)
+        var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
+        InputPopup(onDismissRequest = { if (!saving) editingSource = null }) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
-                TvSourceIntegrationPage(schema, busy, error, { editingSource = null }, { configuration ->
-                    configure(schema.plugin_id, configuration); editingSource = null
+                TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editingSource = null }, { configuration ->
+                    attempted = true
+                    configure(schema.plugin_id, configuration) {
+                        if (editingSource?.plugin_id == schema.plugin_id) editingSource = null
+                    }
                 }, scale, profileName, null)
             }
         }

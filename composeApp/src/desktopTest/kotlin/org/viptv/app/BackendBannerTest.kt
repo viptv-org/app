@@ -3,6 +3,7 @@ package org.viptv.app
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpResponseData
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -142,6 +143,68 @@ class BackendBannerTest {
         dead = false
         controller.connection!!.revisions("12")
         assertFalse(controller.state.value.backendBannerShown, "The next answer clears it")
+        controller.connection?.close()
+    }
+
+    @Test fun aRequestThatFailsAfterANewerAnswerNeverRaisesTheBanner() = runBlocking<Unit> {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val sent = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val server = Server { path ->
+            if (calls.getAndIncrement() == 0) { sent.complete(Unit); release.await(); throw IOException("Connection refused") }
+            else answer(path)
+        }
+        val time = TestTimeSource()
+        val controller = controller(server, time)
+        val stale = async { runCatching { controller.connection!!.revisions("12") } }
+        withTimeout(WAIT_TIMEOUT) { sent.await() }
+        controller.connection!!.revisions("12")
+        assertNull(controller.state.value.backendUnreachableSince, "The newer answer proves the server is reachable")
+        release.complete(Unit)
+        stale.await()
+        assertNull(controller.state.value.backendUnreachableSince, "A request sent before that answer must not start an outage")
+        controller.connection?.close()
+    }
+
+    @Test fun aProbeThatTimesOutAfterANewerAnswerNeverRaisesTheBanner() = runBlocking<Unit> {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val sent = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val server = Server {
+            if (calls.getAndIncrement() == 0) { sent.complete(Unit); release.await(); throw SocketTimeoutException("read timed out") }
+            else json("{}")
+        }
+        val time = TestTimeSource()
+        val controller = controller(server, time)
+        val stale = async { controller.connection!!.probeHealth(5_000) }
+        withTimeout(WAIT_TIMEOUT) { sent.await() }
+        assertTrue(controller.connection!!.probeHealth(5_000))
+        assertNull(controller.state.value.backendUnreachableSince, "The newer answer proves the server is reachable")
+        release.complete(Unit)
+        assertFalse(stale.await())
+        assertNull(controller.state.value.backendUnreachableSince, "The stale timeout must not start an outage")
+        controller.connection?.close()
+    }
+
+    @Test fun aGatewayErrorAnsweredForAnOlderRequestNeverRaisesTheBanner() = runBlocking<Unit> {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val sent = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val server = Server { path ->
+            if (calls.getAndIncrement() == 0) {
+                sent.complete(Unit); release.await()
+                respond("bad gateway", HttpStatusCode.BadGateway, headersOf(HttpHeaders.ContentType, "text/html"))
+            } else answer(path)
+        }
+        val time = TestTimeSource()
+        val controller = controller(server, time)
+        val stale = async { runCatching { controller.connection!!.revisions("12") } }
+        withTimeout(WAIT_TIMEOUT) { sent.await() }
+        controller.connection!!.revisions("12")
+        assertNull(controller.state.value.backendUnreachableSince, "The newer answer proves the server is reachable")
+        release.complete(Unit)
+        stale.await()
+        assertNull(controller.state.value.backendUnreachableSince, "A stale gateway reply must not start an outage")
         controller.connection?.close()
     }
 

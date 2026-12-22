@@ -7,7 +7,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.viptv.app.features.settings.VizioNoAccess
 import org.viptv.app.features.settings.VizioNoLocalNetwork
+import org.viptv.app.features.settings.VizioPairProblem
 import org.viptv.app.features.settings.VizioPairResult
+import org.viptv.app.features.settings.VizioPairStart
 import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioSetupStep
 import org.viptv.app.features.settings.VizioTv
@@ -26,7 +28,7 @@ class WatchOnTvSetupControllerTest {
         val cancelledOrigins = RecordedList<String>()
         var searchResults = emptyList<VizioTv>()
         var probeFn: (String) -> VizioTv? = { null }
-        var beginFn: suspend (VizioTv) -> VizioPairingChallenge? = { VizioPairingChallenge(1, 42L) }
+        var beginFn: suspend (VizioTv) -> VizioPairStart = { VizioPairStart.Ready(VizioPairingChallenge(1, 42L)) }
         var finishFn: (String) -> VizioPairResult = { VizioPairResult.Paired }
         var searchThrow: Throwable? = null
         var probeThrow: Throwable? = null
@@ -44,7 +46,7 @@ class WatchOnTvSetupControllerTest {
             return probeFn(origin)
         }
 
-        override suspend fun beginPair(tv: VizioTv): VizioPairingChallenge? {
+        override suspend fun beginPair(tv: VizioTv): VizioPairStart {
             beganTvs += tv
             return beginFn(tv)
         }
@@ -55,6 +57,10 @@ class WatchOnTvSetupControllerTest {
         }
 
         override suspend fun cancelPair(tv: VizioTv) { cancelledOrigins += tv.origin }
+
+        override suspend fun unpair(tv: VizioTv) = Unit
+
+        override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean) = false
 
         override fun openLocalNetworkSettings() { openedSettings++ }
     }
@@ -178,6 +184,53 @@ class WatchOnTvSetupControllerTest {
         assertTrue(paired.isEmpty())
     }
 
+    @Test fun aRefusedPairingSaysWhyAndWhatToDoOnTheTv() = runTest {
+        val expected = mapOf(
+            VizioPairProblem.TooManyDevices to "Living Room can't pair another device. On the TV, open Menu › System › Mobile Devices and remove one, then try again.",
+            VizioPairProblem.Busy to "Living Room isn't taking a PIN right now. Close any PIN on the TV, wait a minute, then try again.",
+            VizioPairProblem.Refused to "Living Room didn't pair. Turn the TV off and on, then try again.",
+            VizioPairProblem.Unreachable to "Can't reach Living Room. Check the TV is on the same Wi-Fi and try again.",
+        )
+        assertEquals(VizioPairProblem.entries.toSet(), expected.keys)
+        for ((problem, message) in expected) {
+            val controller = controller(FakeEngine().apply { beginFn = { VizioPairStart.Failed(problem) } }, this)
+            controller.choose(livingRoom); advanceUntilIdle()
+            assertEquals(message, controller.pinError)
+            assertFalse(controller.pinReady, "$problem leaves no PIN to enter")
+            assertFalse(controller.busy)
+        }
+    }
+
+    @Test fun tooManyWrongPinsEndTheChallenge() = runTest {
+        val engine = FakeEngine().apply { finishFn = { VizioPairResult.Failed(VizioPairProblem.Busy) } }
+        val controller = controller(engine, this)
+        controller.choose(livingRoom); advanceUntilIdle()
+        controller.pinChanged("1234"); advanceUntilIdle()
+        assertEquals("Living Room isn't taking a PIN right now. Close any PIN on the TV, wait a minute, then try again.", controller.pinError)
+        assertFalse(controller.pinReady, "The TV no longer takes this PIN")
+        controller.newPin(); advanceUntilIdle()
+        assertEquals(listOf(livingRoom.origin), engine.cancelledOrigins)
+        assertTrue(controller.pinReady)
+    }
+
+    @Test fun losingTheTvWhilePairingKeepsThePinOpen() = runTest {
+        val engine = FakeEngine().apply { finishFn = { VizioPairResult.Failed(VizioPairProblem.Unreachable) } }
+        val controller = controller(engine, this)
+        controller.choose(livingRoom); advanceUntilIdle()
+        controller.pinChanged("1234"); advanceUntilIdle()
+        assertEquals("Can't reach Living Room. Check the TV is on the same Wi-Fi and try again.", controller.pinError)
+        assertTrue(controller.pinReady)
+    }
+
+    @Test fun tryingAgainOnABusyTvFirstCancelsAPinThisDeviceLeftOpen() = runTest {
+        val engine = FakeEngine().apply { beginFn = { VizioPairStart.Failed(VizioPairProblem.Busy) } }
+        val controller = controller(engine, this)
+        controller.choose(livingRoom); advanceUntilIdle()
+        assertTrue(engine.cancelledOrigins.isEmpty())
+        controller.newPin(); advanceUntilIdle()
+        assertEquals(listOf(livingRoom.origin), engine.cancelledOrigins)
+    }
+
     @Test fun newPinCancelsThePendingPairFirst() = runTest {
         val engine = FakeEngine()
         val controller = controller(engine, this)
@@ -188,7 +241,7 @@ class WatchOnTvSetupControllerTest {
     }
 
     @Test fun aSupersededBeginPairDoesNotClobberTheLatestAttempt() = runTest {
-        val gate = CompletableDeferred<VizioPairingChallenge>()
+        val gate = CompletableDeferred<VizioPairStart>()
         val engine = FakeEngine().apply { beginFn = { gate.await() } }
         val controller = controller(engine, this)
         controller.choose(livingRoom)
@@ -198,7 +251,7 @@ class WatchOnTvSetupControllerTest {
         runCurrent()
         assertTrue(controller.busy)
 
-        gate.complete(VizioPairingChallenge(1, 42L))
+        gate.complete(VizioPairStart.Ready(VizioPairingChallenge(1, 42L)))
         advanceUntilIdle()
         assertTrue(controller.pinReady)
         assertEquals(listOf(livingRoom, livingRoom), engine.beganTvs)
