@@ -172,8 +172,8 @@ class DrawerKeyboardTest {
         val missing = drawers.filterNot { "AboveKeyboard" in it.readText() }.map { it.name }
         assertEquals(emptyList(), missing, "drawers that ignore the keyboard; lay them out in AboveKeyboard")
         val popupBack = drawers.filter { "Popup(" in it.readText() }
-            .filterNot { "DrawerPopupProperties" in it.readText() && "AboveKeyboard(dismiss = " in it.readText() }.map { it.name }
-        assertEquals(emptyList(), popupBack, "popup drawers must use DrawerPopupProperties and AboveKeyboard(dismiss = ...) so Back keys and gestures reach them")
+            .filterNot { "DrawerPopup(" in it.readText() && "AboveKeyboard(dismiss = " in it.readText() }.map { it.name }
+        assertEquals(emptyList(), popupBack, "popup drawers must use DrawerPopup and AboveKeyboard(dismiss = ...) so Back keys and gestures reach them")
     }
 
     @Composable

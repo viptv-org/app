@@ -2,14 +2,12 @@ package org.viptv.app.features.details
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
@@ -115,17 +113,14 @@ internal fun PhoneDetailHero(card: Card, play: (Card) -> Unit, save: (Card) -> U
             HeroRestart(actions, playFromStart, fontSize = 14.sp)
             if (!actions.directPlay) DetailSourceSummary(actions.sourcePreview, open = { chooseSource(actions.playTarget) })
             val mutationTarget = saveTarget(card)
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.width(76.dp)
-                    .pointerClickable(role = Role.Button) { save(card) }
-                    .semantics { contentDescription = actions.saveLabel }, horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(44.dp).background(Color.White.copy(alpha = .08f), CircleShape), contentAlignment = Alignment.Center) {
-                        if (actions.savePending) MutationSpinner(22.dp)
-                        else Icon(if (actions.saved) Lucide.Check else Lucide.Plus, null, Modifier.size(22.dp), tint = Palette.text)
-                    }
-                    Text(if (actions.savePending) "Saving…" else "My List", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.body)
+            PhoneTitleActionRow {
+                PhoneTitleAction(
+                    label = if (actions.savePending) "Saving…" else "My List",
+                    modifier = Modifier.pointerClickable(role = Role.Button) { save(card) }
+                        .semantics { contentDescription = actions.saveLabel },
+                ) {
+                    if (actions.savePending) MutationSpinner(22.dp)
+                    else Icon(if (actions.saved) Lucide.Check else Lucide.Plus, null, Modifier.size(22.dp), tint = Palette.text)
                 }
                 org.viptv.app.features.downloads.TitleDownloadAction(card, downloadEpisodes, downloadSeason,
                     org.viptv.app.features.downloads.TitleDownloadStyle.Phone)

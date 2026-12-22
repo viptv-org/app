@@ -20,6 +20,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.connection.openAccountAuthorization
 
 @Composable
@@ -43,7 +44,7 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
         backChanged(if (step == SignInStep.Choice && code == null) null else back)
         onDispose { backChanged(null) }
     }
-    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).pageBottomClearance().padding(horizontal = 16.dp)) {
         if (step == SignInStep.Choice) Spacer(Modifier.height(24.dp))
         else SignInBackBar(back)
         when (step) {

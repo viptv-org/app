@@ -52,7 +52,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     canvasColor: Color = Color.Black, openSettings: (() -> Unit)? = null, autoplayNext: Boolean = false, reduceMotion: Boolean = false,
     fallback: PlayerFallbackNotice? = null, stopFallback: (() -> Unit)? = null, audioNotice: String? = null, nextSource: (() -> Unit)? = null,
     slateProvider: String? = null, configureSource: (() -> Unit)? = null,
-    failure: PlaybackFailure? = null, failedSource: String? = null, startup: StartupProgress? = null,
+    failure: PlaybackFailure? = null, failedSource: String? = null, tryAgain: (() -> Unit)? = null, startup: StartupProgress? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null, liveSurf: LiveSurf? = null,
     guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
     liveReconnecting: Boolean = false,
@@ -236,11 +236,11 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
         when {
             stopped ->
                 if (fallback != null) PlayerFallbackPage(fallback, stopFallback, failureStyle)
-                else PlayerFailurePage(failureStyle, failureHeadline(isLive),
+                else PlayerFailurePage(failureStyle, failureHeadline(isLive, failure),
                     failure = if (state.undecodable) PlaybackFailure.Undecodable else failure,
                     source = failedSource, positionMillis = state.position, live = isLive,
                     description = extras.failureDescription,
-                    primary = retry?.let { retryAction(extras.fallbackLabel, it) },
+                    primary = failureAction(failure, tryAgain, retry, extras.fallbackLabel),
                     choose = chooseSources?.let(::chooseSourceAction),
                     back = close)
             reconnecting ->

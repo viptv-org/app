@@ -40,7 +40,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-// The window's safe area is applied once, around every page and the bar; a page reserves the bar's box and nothing else.
+// Where the safe area pads the whole window (iOS), it is applied once, around every page and the bar; a page reserves the bar's box and nothing else.
 @OptIn(ExperimentalComposeUiApi::class)
 class BottomBarSafeAreaUiTest {
     @get:Rule val uiThread = UiThreadRule()

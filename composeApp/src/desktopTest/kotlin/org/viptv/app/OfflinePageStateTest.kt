@@ -26,6 +26,7 @@ import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.SERVER_ADDRESS_ERROR
+import org.viptv.app.downloads.DOWNLOAD_PROBE_VERSION
 import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
@@ -163,7 +164,7 @@ class OfflinePageStateTest {
     private fun offlineController(): ApplicationController {
         val episode = FakeDownloads.episode(1, 1)
         val book = Json.encodeToString(DownloadBook(listOf(
-            DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probed = true))))
+            DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION))))
         val engine = DownloadEngine(BookFiles(book), HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), network, scope,
             clock = { FakeDownloads.NOW })
         return ApplicationController(scope, store, downloads = engine).also {

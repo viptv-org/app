@@ -34,6 +34,7 @@ import org.viptv.app.components.SAVE_AS_FILE_LABEL
 import org.viptv.app.components.rememberRecoveryCodeSave
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusScroll
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerToggleable
 import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.connection.RecoveryKit
@@ -49,7 +50,7 @@ internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String
     television: Boolean = false, server: String? = null) {
     var saved by remember(kit) { mutableStateOf(false) }
     if (television) { TvRecoveryCodes(kit, busy, error, saved, { saved = it }, proceed, signIn); return }
-    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Brand()
             Text("Save your recovery code", style = MaterialTheme.typography.headlineLarge)

@@ -42,7 +42,7 @@ import org.viptv.app.theme.Palette
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, offline: Boolean = false, dismiss: () -> Unit) {
+internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, offline: Boolean = false, missing: String? = null, dismiss: () -> Unit) {
     val downloads = actions.downloads
     val completed = item.state == DownloadState.Completed
     val changeSourceReason = changeSourceDisabledReason(offline)
@@ -53,7 +53,7 @@ internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     item.seriesTitle?.let { Text(it, color = Palette.secondary, fontSize = 13.sp) }
                     Text(episodeLabel(item.card), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    item.failure?.let { Text(it, Modifier.padding(top = 4.dp), color = Palette.danger, fontSize = 13.sp, lineHeight = 18.sp) }
+                    listOfNotNull(item.failure, missing).forEach { Text(it, Modifier.padding(top = 4.dp), color = Palette.danger, fontSize = 13.sp, lineHeight = 18.sp) }
                 }
                 if (item.sourceLabel != null || item.sourceDetail != null) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.raised).padding(14.dp),

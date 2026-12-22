@@ -14,12 +14,16 @@ delivery.
 
 `androidApp/build.gradle.kts` derives the version from git, for debug and
 release builds alike, so the same commit always builds the same version. The
-desktop build (`composeApp/build.gradle.kts`) derives the same code and name:
+desktop build (`composeApp/build.gradle.kts`) derives the same code and name,
+and `:composeApp:writeBuildVersion` hands them to the iOS bundle:
 
 | Field | Value | Example |
 |---|---|---|
 | `versionCode` | `1000 + git rev-list --count HEAD` | `1312` |
 | `versionName` | `0.1.<count>+<7-char sha>` | `0.1.312+a1b2c3d` |
+
+iOS keeps only the numeric part Apple accepts: `CFBundleShortVersionString`
+`0.1.<count>` and `CFBundleVersion` the version code.
 
 A later commit on `main` always has a higher count, so every new `main` build
 has a higher `versionCode`. A branch build has the count of its own history.

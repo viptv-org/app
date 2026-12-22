@@ -102,7 +102,7 @@ private fun sentProgress(input: PlaybackInput, card: Card?, positionMillis: Long
 
 internal fun ApplicationController.saveProgress(completed: Boolean, final: Boolean = false): Job? {
     val input=mutable.value.playback ?: return null
-    if (input.live) return null
+    if (input.live || input.playsAnotherTitle(mutable.value.sourceTitle)) return null
     val observed = lastProgress ?: return null
     val unchanged = sentProgress(input, mutable.value.sourceTitle, observed.positionMillis)
     if (!completed && unchanged != null && unchanged == progressWritten) return null

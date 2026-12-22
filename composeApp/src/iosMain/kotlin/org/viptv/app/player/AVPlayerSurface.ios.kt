@@ -1,14 +1,11 @@
 package org.viptv.app.player
 
 import androidx.compose.runtime.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.interop.UIKitView
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.cinterop.CValue
@@ -49,11 +46,9 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         },
         update = { controller.videoGravity = fillVideoGravity(fill) },
     )
-      if (subtitles.text.isNotEmpty()) Text(subtitles.text,
-          modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 32.dp)
-              .background(Color(captionBoxArgb(captionBackground) ?: 0)).padding(horizontal = 6.dp, vertical = 2.dp),
-          color = Color(captionTextArgb(input.preferences.subtitle_text_color)),
-          fontSize = (22 * captionScale).sp, textAlign = TextAlign.Center)
+      if (subtitles.text.isNotEmpty()) CaptionText(subtitles.text, captionBacking(captionBackground),
+          Color(captionTextArgb(input.preferences.subtitle_text_color)), (22 * captionScale).sp,
+          Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 32.dp))
     }
 
     LaunchedEffect(subtitles, input.providerSubtitles) {
@@ -81,7 +76,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         val timeObserver = player.addPeriodicTimeObserverForInterval(
             CMTimeMakeWithSeconds(0.05, 600), queue = null,
         ) { time: CValue<CMTime> ->
-            if (disposed) return@addPeriodicTimeObserverForInterval
+            if (disposed || item?.status != AVPlayerItemStatusReadyToPlay) return@addPeriodicTimeObserverForInterval
             if (!input.live && !lifetime.appliedInitialSeek && input.positionMillis > 0 && item != null) {
                 val itemDuration = CMTimeGetSeconds(item.duration)
                 if (itemDuration.isFinite() && itemDuration > 0) {
