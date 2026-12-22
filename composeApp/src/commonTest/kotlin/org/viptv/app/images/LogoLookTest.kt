@@ -1,9 +1,5 @@
 package org.viptv.app.images
 
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageBitmapConfig
-import androidx.compose.ui.graphics.colorspace.ColorSpace
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -51,21 +47,6 @@ class LogoLookTest {
         assertEquals(LogoLook.TextTitle, Logo().box(0, 0, WIDTH, HEIGHT, DARK_GREY).look(), "a solid dark box")
         assertEquals(LogoLook.TextTitle, Logo().box(0, 0, WIDTH, HEIGHT, DARK_GREY).letters(BLACK).look(), "black on its own dark box")
         assertEquals(LogoLook.TextTitle, Logo().look(), "nothing drawn")
-    }
-
-    @Test fun aLogoWhosePixelsCannotBeReadFallsBackToTheTextTitle() {
-        val sealed = object : ImageBitmap {
-            override val width = WIDTH
-            override val height = HEIGHT
-            override val colorSpace: ColorSpace = ColorSpaces.Srgb
-            override val hasAlpha = true
-            override val config = ImageBitmapConfig.Gpu
-            override fun prepareToDraw() = Unit
-            override fun readPixels(buffer: IntArray, startX: Int, startY: Int, width: Int, height: Int, bufferOffset: Int, stride: Int) =
-                throw IllegalStateException("no pixel access")
-        }
-        val art = titleLogoArt(sealed)
-        assertEquals(1 to 1, art.width to art.height)
     }
 
     private companion object {

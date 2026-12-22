@@ -10,6 +10,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.colorspace.ColorSpace
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -54,6 +58,7 @@ import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.images.TrimLogo
 import org.viptv.app.images.logoMemoryCacheKey
 import org.viptv.app.images.logoRequest
+import org.viptv.app.images.titleLogoArt
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.state.StartupStage
 import org.viptv.app.theme.Palette
@@ -253,6 +258,21 @@ class TitleLogoReadabilityTest {
             load(loader, logoRequest(PlatformContext.INSTANCE, url("black")))
             assertEquals(listOf(false), measuredOnUiThread.toList())
         }
+    }
+
+    @Test fun aLogoWhosePixelsCannotBeReadFallsBackToTheTextTitle() {
+        val sealed = object : ImageBitmap {
+            override val width = 640
+            override val height = 180
+            override val colorSpace: ColorSpace = ColorSpaces.Srgb
+            override val hasAlpha = true
+            override val config = ImageBitmapConfig.Gpu
+            override fun prepareToDraw() = Unit
+            override fun readPixels(buffer: IntArray, startX: Int, startY: Int, width: Int, height: Int, bufferOffset: Int, stride: Int) =
+                throw IllegalStateException("no pixel access")
+        }
+        val art = titleLogoArt(sealed)
+        assertEquals(1 to 1, art.width to art.height)
     }
 
     private companion object {
