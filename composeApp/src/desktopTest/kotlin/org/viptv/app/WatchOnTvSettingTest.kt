@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Density
 import coil3.PlatformContext
 import org.viptv.app.features.settings.DeviceRecordStore
 import org.viptv.app.features.settings.PhoneSettings
+import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.WatchOnTvState
 import org.viptv.app.features.settings.watchOnTvAvailable
 import org.viptv.app.features.settings.watchOnTvSubtitle
@@ -70,6 +71,20 @@ class WatchOnTvSettingTest {
         state.remove("https://192.0.2.10:7345")
         assertEquals("Den", state.selected?.name, "Removing the selected TV falls back to the remaining one")
         assertEquals("Den", watchOnTvValue(WatchOnTvState(store).value))
+    }
+
+    @Test fun forgettingATvDropsItAtOnceAndUnpairsItOnce() {
+        val store = MemoryStore()
+        val livingRoom = VizioTv("Living Room", "https://192.0.2.10:7345")
+        val unpaired = mutableListOf<Pair<VizioTv, Boolean>>()
+        lateinit var state: WatchOnTvState
+        state = WatchOnTvState(store) { tv -> unpaired += tv to state.devices.isEmpty() }
+        state.addOrSelect(livingRoom)
+        state.remove(livingRoom.origin)
+        assertEquals("Off", watchOnTvValue(WatchOnTvState(store).value))
+        assertEquals(listOf(livingRoom to true), unpaired, "The TV is gone before the unpair starts")
+        state.remove(livingRoom.origin)
+        assertEquals(1, unpaired.size, "A TV that isn't in the list isn't unpaired")
     }
 
     @Test fun desktopOffersWatchOnTv() {

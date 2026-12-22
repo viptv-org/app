@@ -1,6 +1,7 @@
 package org.viptv.app
 
 import coil3.PlatformContext
+import java.io.IOException
 import java.util.UUID
 import java.util.prefs.Preferences
 import kotlinx.coroutines.test.runTest
@@ -14,11 +15,14 @@ import org.viptv.app.features.remote.vizioRemoteEngine
 import org.viptv.app.features.settings.DesktopInterfaceAddress
 import org.viptv.app.features.settings.DesktopVizioSetupEngine
 import org.viptv.app.features.settings.VizioNoLocalNetwork
+import org.viptv.app.features.settings.VizioPairProblem
 import org.viptv.app.features.settings.VizioPairResult
+import org.viptv.app.features.settings.VizioPairStart
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.desktopLocalSubnets
 import org.viptv.app.features.settings.vizioSetupEngine
 import org.viptv.app.smartcast.DesktopSmartCastTokenStore
+import org.viptv.app.smartcast.NativeSmartCastDriver
 import org.viptv.app.smartcast.SmartCastClient
 import org.viptv.app.smartcast.SmartCastCredentialStore
 import org.viptv.app.smartcast.SmartCastDiscovery
@@ -211,7 +215,8 @@ class DesktopVizioEngineTest {
         val createdDeviceIds = mutableListOf<String>()
         val nextDriver = ArrayDeque<FakeDriver>()
 
-        fun makeClient(tvOrigin: String, deviceId: String, deviceName: String, store: SmartCastCredentialStore): SmartCastClient {
+        fun makeClient(tvOrigin: String, deviceId: String, deviceName: String, store: SmartCastCredentialStore, pinCertificate: Boolean): SmartCastClient {
+            assertFalse(pinCertificate, "Pairing establishes the pin")
             createdDeviceIds += deviceId
             createdDeviceNames += deviceName
             val driver = nextDriver.removeFirst()
@@ -228,15 +233,15 @@ class DesktopVizioEngineTest {
 
         // beginPair succeeds
         nextDriver += FakeDriver(listOf(complete(buildJsonObject { put("challengeType", 1); put("token", 777L) })))
-        val challenge = engine.beginPair(tv)
-        assertEquals(VizioPairingChallenge(1, 777L), challenge)
+        val challenge = VizioPairingChallenge(1, 777L)
+        assertEquals(VizioPairStart.Ready(challenge), engine.beginPair(tv))
         assertTrue(drivers.last().closed)
         assertEquals(listOf("beginPair" to "{}"), drivers.last().started)
 
         // finishPair succeeds and persists token + certificate pin
         val finishDriver = FakeDriver(listOf(complete(credentialChanged = true))).apply { credentialValue = "paired-token" }
         nextDriver += finishDriver
-        val paired = engine.finishPair(tv, requireNotNull(challenge), "1234")
+        val paired = engine.finishPair(tv, challenge, "1234")
         assertEquals(VizioPairResult.Paired, paired)
         assertTrue(finishDriver.closed)
         assertEquals("paired-token", tokenStore.loadToken(origin))
@@ -248,7 +253,7 @@ class DesktopVizioEngineTest {
 
         // finishPair failed on transport error
         nextDriver += FakeDriver(listOf(error(VizioFailureKind.TRANSPORT)))
-        assertEquals(VizioPairResult.Failed, engine.finishPair(tv, challenge, "9999"))
+        assertEquals(VizioPairResult.Failed(VizioPairProblem.Unreachable), engine.finishPair(tv, challenge, "9999"))
 
         // cancelPair closes client
         val cancelDriver = FakeDriver(listOf(complete()))
@@ -259,6 +264,81 @@ class DesktopVizioEngineTest {
 
         assertTrue(createdDeviceIds.all { it == "desktop-test-id" })
         assertTrue(createdDeviceNames.all { it == desktopSmartCastDeviceName })
+    }
+
+    private fun coreEngine(
+        store: SmartCastCredentialStore = DesktopSmartCastTokenStore { MemorySecrets() },
+        pinned: MutableList<Boolean> = mutableListOf(),
+        respond: (VizioRequest) -> SmartCastHttpResponse,
+    ) = DesktopVizioSetupEngine(
+        injectedDiscovery = SmartCastDiscovery(FakeNative(emptyMap()), probeOrigin = { null }),
+        tokens = store,
+        deviceIdProvider = { "desktop-test-id" },
+        clientFactory = { tvOrigin, deviceId, deviceName, tokenStore, pinCertificate ->
+            pinned += pinCertificate
+            val config = buildJsonObject {
+                put("host", tvOrigin); put("deviceId", deviceId); put("deviceName", deviceName); put("timeoutMillis", 1_000)
+                tokenStore.loadToken(tvOrigin)?.let { put("authToken", it) }
+            }
+            SmartCastClient(tvOrigin, FakeExchange(respond = respond), NativeSmartCastDriver(config.toString()), tokenStore)
+        },
+    )
+
+    private fun status(result: String) =
+        SmartCastHttpResponse(200, """{"STATUS":{"RESULT":"$result","DETAIL":"$result"}}""")
+
+    @Test fun aRefusedPairingKeepsTheReasonTheTvGave() = runTest {
+        val reasons = mapOf(
+            "TOO_MANY_PAIRED_DEVICES" to VizioPairProblem.TooManyDevices,
+            "BLOCKED" to VizioPairProblem.Busy,
+            "MAX_CHALLENGES_EXCEEDED" to VizioPairProblem.Busy,
+            "FAILURE" to VizioPairProblem.Refused,
+        )
+        val challenge = VizioPairingChallenge(1, 777L)
+        for ((result, problem) in reasons) {
+            val engine = coreEngine { status(result) }
+            assertEquals(VizioPairStart.Failed(problem), engine.beginPair(tv), result)
+            assertEquals(VizioPairResult.Failed(problem), engine.finishPair(tv, challenge, "1234"), result)
+        }
+        val silent = coreEngine { throw IOException("no answer") }
+        assertEquals(VizioPairStart.Failed(VizioPairProblem.Unreachable), silent.beginPair(tv))
+        assertEquals(VizioPairResult.Failed(VizioPairProblem.Unreachable), silent.finishPair(tv, challenge, "1234"))
+    }
+
+    @Test fun unpairingClearsTheCredentialsFirstAndAsksThePinnedTvOnce() = runTest {
+        val store = DesktopSmartCastTokenStore { MemorySecrets() }
+            .also { it.saveToken(origin, "paired-token"); it.saveCertificatePin(origin, pinHex) }
+        val requests = RecordedList<VizioRequest>()
+        val storedWhileAsking = RecordedList<String?>()
+        val pinned = mutableListOf<Boolean>()
+        val engine = coreEngine(store, pinned) { request ->
+            requests += request
+            storedWhileAsking += store.loadToken(origin)
+            status("SUCCESS")
+        }
+
+        engine.unpair(tv)
+
+        assertEquals(listOf(true), pinned, "The token only goes to the TV that was paired")
+        val request = requests.single()
+        assertEquals(VizioHttpMethod.PUT, request.method)
+        assertEquals("$origin/pairing/unpair", request.url)
+        assertEquals("paired-token", request.headers["AUTH"])
+        assertEquals("desktop-test-id", request.body?.get("DEVICE_ID")?.jsonPrimitive?.content)
+        assertEquals(listOf<String?>(null), storedWhileAsking)
+        assertNull(store.loadToken(origin))
+        assertNull(store.loadCertificatePin(origin))
+
+        engine.unpair(tv)
+        assertEquals(1, requests.size, "Without a token there is nothing to unpair")
+    }
+
+    @Test fun aTvThatIsOffIsForgottenToo() = runTest {
+        val store = DesktopSmartCastTokenStore { MemorySecrets() }
+            .also { it.saveToken(origin, "paired-token"); it.saveCertificatePin(origin, pinHex) }
+        coreEngine(store) { throw IOException("no answer") }.unpair(tv)
+        assertNull(store.loadToken(origin))
+        assertNull(store.loadCertificatePin(origin))
     }
 
     @Test fun remoteEngineForwardsOperationsAndClosesClient() = runTest {
