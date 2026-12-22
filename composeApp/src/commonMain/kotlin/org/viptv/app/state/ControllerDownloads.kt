@@ -592,8 +592,6 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
             .map { DownloadTrack("subtitle", it.language, it.label, embedded = false) }
     }
 
-    override fun passed(record: DownloadRecord) = controller.rememberStartedSource(record.profileId, record.card, record.source)
-
     override fun rejected(record: DownloadRecord) {
         record.source?.let { controller.forgetStartedSource(record.profileId, record.card, it) }
     }

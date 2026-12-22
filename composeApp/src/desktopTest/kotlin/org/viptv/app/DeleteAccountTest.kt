@@ -50,10 +50,13 @@ class DeleteAccountTest {
             remote.restore(requireNotNull(store.saved))
             val controller = ApplicationController(scope, store)
             controller.connection = remote
+            val memory = savedSeriesMemory("1", "2")
+            controller.seriesMemory = SeriesMemoryBook(memory)
             controller.mutable.value = ApplicationState(screen = Screen.Settings, accountIdentity = identity,
                 parentSettings = management)
             controller.deleteAccount("viewer", "fixture-password", "2468")
             controller.job?.join()
+            assertFalse(memory.remembers("1") || memory.remembers("2"))
             assertEquals(listOf(JsonObject(mapOf("username" to JsonPrimitive("viewer"),
                 "password" to JsonPrimitive("fixture-password"), "pin" to JsonPrimitive("2468")))), bodies)
             assertEquals(Screen.Connect, controller.state.value.screen)

@@ -2,12 +2,15 @@ package org.viptv.app.state
 
 import platform.Foundation.NSUserDefaults
 
-private const val SOURCE_MEMORY_KEY = "viptv.source.memory.v1"
+private class IosSourceMemoryStore(private val key: String) : SourceMemoryStore {
+    override fun read(): String? = NSUserDefaults.standardUserDefaults.stringForKey(key)
 
-private object IosSourceMemoryStore : SourceMemoryStore {
-    override fun read(): String? = NSUserDefaults.standardUserDefaults.stringForKey(SOURCE_MEMORY_KEY)
-
-    override fun write(value: String) { NSUserDefaults.standardUserDefaults.setObject(value, SOURCE_MEMORY_KEY) }
+    override fun write(value: String) { NSUserDefaults.standardUserDefaults.setObject(value, key) }
 }
 
-internal actual fun platformSourceMemoryStore(): SourceMemoryStore = IosSourceMemoryStore
+internal actual fun platformSourceMemoryStore(record: MemoryRecord): SourceMemoryStore = IosSourceMemoryStore(when (record) {
+    MemoryRecord.Sources -> "viptv.source.memory.v1"
+    MemoryRecord.Series -> "viptv.series.memory.v1"
+})
+
+internal actual fun sourceMemoryMaxLength(): Int = 16_000
