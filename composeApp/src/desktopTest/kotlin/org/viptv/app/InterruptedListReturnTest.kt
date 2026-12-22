@@ -91,9 +91,9 @@ class InterruptedListReturnTest {
                 }
 
                 val held = CompletableDeferred<Unit>().also { server.held = it }
-                val sent = server.requests.count { it.startsWith(case.list) }
+                val sent = server.requests.count { it.substringBefore('?') == case.list }
                 case.change(controller, wanted)
-                awaitState(what = "$name: the changed list request") { server.requests.count { it.startsWith(case.list) } > sent }
+                awaitState(what = "$name: the changed list request") { server.requests.count { it.substringBefore('?') == case.list } > sent }
                 controller.open(opened)
                 awaitState(what = "$name: the title opens") { controller.state.value.screen == Screen.Details }
 

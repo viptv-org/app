@@ -123,9 +123,11 @@ def main():
                         route.abort()
                     context.close()
                     bundle_server.shutdown()
+                bundle_server.check_errors()
         finally:
             browser.close()
             server.shutdown()
+        server.check_errors()
 
 
 if __name__ == '__main__':

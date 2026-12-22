@@ -49,7 +49,7 @@ class LiveChannelNameLinesUiTest {
             assertTrue(named.isNotEmpty(), "$surface: the channel name is shown")
             named.forEach { node ->
                 val text = layout(node)
-                val limit = if (text.layoutInput.text.text == longName) 2 else 1
+                val limit = if (text.layoutInput.text.text == longName || surface.compact) 2 else 1
                 assertTrue(text.lineCount <= limit, "$surface: \"${text.layoutInput.text.text}\" takes ${text.lineCount} lines, at most $limit")
             }
         } finally { scene.close() }

@@ -72,7 +72,7 @@ private suspend fun retryTransient(budgetMillis: Long, block: suspend () -> Unit
 }
 
 private suspend fun ApplicationController.reacquirePlayback(lease: RemotePlaybackLease, source: SourceCandidate, forceGateway: Boolean, input: PlaybackInput, lost: Exception) {
-    awaitLeaseNeeded()
+    if (reopensInBackground) awaitLeaseNeeded() else inFront.first { it }
     job?.join()
     if (remotePlayback !== lease || mutable.value.playback !== input) return
     val position = if (input.live) null else lastProgress?.positionMillis ?: input.positionMillis

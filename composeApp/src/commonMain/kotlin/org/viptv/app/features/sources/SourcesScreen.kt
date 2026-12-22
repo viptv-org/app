@@ -96,6 +96,7 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     val visible = offered.filter { (quality == null || it.qualityLabel() == quality) && (provider == null || it.sourceFilterId() == provider) }
     val producer = sourceProducerFor(producers, provider)
     val notice = sourceProducerNotice(producer, discoveryPending = loadingMore && !opening, hasRows = visible.isNotEmpty())
+        ?: sourceIntegrationProducerNotice(producers).takeIf { visible.isEmpty() && error == null && provider == null }
     LaunchedEffect(sources, hiddenAddons) {
         val id = provider ?: return@LaunchedEffect
         if (offered.none { it.sourceFilterId() == id }) provider = null

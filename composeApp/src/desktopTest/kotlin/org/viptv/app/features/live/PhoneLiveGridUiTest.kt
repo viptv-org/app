@@ -571,6 +571,15 @@ class PhoneLiveGridUiTest {
                     channel.name to bounds.left
                 }
                 assertTrue(shown().size >= 3, "rows are on screen at ${width}x$height")
+                val selected = set.first()
+                val panel = unmergedNodes(scene).first { nodeText(it) == "${selected.number} · ${selected.name}" }
+                val panelLayouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                assertTrue(panel.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(panelLayouts))
+                val panelLayout = panelLayouts.single()
+                assertEquals(panelLayout.layoutInput.text.text.length, panelLayout.getLineEnd(panelLayout.lineCount - 1, visibleEnd = true),
+                    "the panel channel name reads in full at ${width}x$height")
+                assertTrue(panelLayout.lineCount <= 2, "the panel channel name takes at most two lines at ${width}x$height: ${panelLayout.lineCount}")
+                if (set === rows) assertEquals(1, panelLayout.lineCount, "a short panel channel name stays on one line at ${width}x$height")
                 val before = check("at rest")
                 nodes(scene).single { it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideTimelineTag }
                     .config[SemanticsActions.ScrollBy].action!!.invoke(120 * 6.5f, 0f)
@@ -583,6 +592,21 @@ class PhoneLiveGridUiTest {
                     assertTrue(badge.top >= msg.top - 1f && (badge.left >= msg.right || badge.top >= msg.bottom - 1f),
                         "FHD follows the name in the strip at ${width}x$height: $badge / $msg")
                 }
+            } finally { scene.close() }
+        }
+        val veryLong = "Northline Sports 6 · 2026 Lakeside Championship Games: Harbor City vs Northfield, Semi-final Two, Live from the Arena"
+        for ((width, height) in phoneSizes) {
+            frame = 0L
+            val only = channel("long-panel", "4499", veryLong, "Sports")
+            val scene = phoneScene(width, height) {
+                LiveScreen(channels = listOf(only), television = false, start = 0, now = 24, watch = {}, favoriteChanged = {})
+            }
+            try {
+                scene.renderUntil(what = "the phone panel at ${width}x$height") { texts(scene).contains("Channel") }
+                val panel = unmergedNodes(scene).first { nodeText(it) == "4499 · $veryLong" }
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                assertTrue(panel.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+                assertEquals(2, layouts.single().lineCount, "an over-long panel channel name wraps to two lines at ${width}x$height")
             } finally { scene.close() }
         }
     }

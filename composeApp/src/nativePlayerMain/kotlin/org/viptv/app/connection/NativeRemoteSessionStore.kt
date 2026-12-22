@@ -89,11 +89,7 @@ internal class NativeRemoteSessionStore(
         }
     }
 
-    override suspend fun lastProfile(): Profile? = withContext(Dispatchers.IO) {
-        try { preferences.get(LAST_PROFILE_KEY)?.let { vaultCodec.decodeFromString<Profile>(it) } }
-        catch (error: CancellationException) { throw error }
-        catch (_: Exception) { null }
-    }
+    override suspend fun lastProfile(): Profile? = withContext(Dispatchers.IO) { readLastProfile() }
 
     override suspend fun saveLastProfile(profile: Profile) = withContext(Dispatchers.IO) {
         preferences.put(LAST_PROFILE_KEY, vaultCodec.encodeToString(profile))
@@ -113,6 +109,31 @@ internal class NativeRemoteSessionStore(
         }
     }
 
+    override suspend fun forgetProfileMemory(profile: String) = withContext(Dispatchers.IO) {
+        navigationGate.withLock {
+            runCatching {
+                if (remembersNavigation) {
+                    val navigation = readNavigationBook()
+                    if (profile in navigation) preferences.put(NAVIGATION_KEY, vaultCodec.encodeToString(SavedNavigationBook(navigation - profile)))
+                }
+                val searches = readRecentSearchesBook()
+                if (profile in searches) preferences.put(RECENT_SEARCHES_KEY, vaultCodec.encodeToString(SavedRecentSearchesBook(searches - profile)))
+                val last = readLastProfile()
+                if (last?.id == profile) preferences.remove(LAST_PROFILE_KEY)
+            }
+            Unit
+        }
+    }
+
+    override suspend fun clearDeviceMemory() = withContext(Dispatchers.IO) {
+        navigationGate.withLock {
+            if (remembersNavigation) runCatching { preferences.remove(NAVIGATION_KEY) }
+            runCatching { preferences.remove(RECENT_SEARCHES_KEY) }
+            runCatching { preferences.remove(LAST_PROFILE_KEY) }
+            Unit
+        }
+    }
+
     // A newer build may add fields, and a damaged record must not block the next screen.
     private fun readNavigationBook(): Map<String, SavedNavigation> = try {
         preferences.get(NAVIGATION_KEY)
@@ -120,6 +141,11 @@ internal class NativeRemoteSessionStore(
             .orEmpty()
     } catch (error: CancellationException) { throw error }
     catch (_: Exception) { emptyMap() }
+
+    private fun readLastProfile(): Profile? = try {
+        preferences.get(LAST_PROFILE_KEY)?.let { vaultCodec.decodeFromString<Profile>(it) }
+    } catch (error: CancellationException) { throw error }
+    catch (_: Exception) { null }
 
     private fun readRecentSearchesBook(): Map<String, List<String>> = try {
         preferences.get(RECENT_SEARCHES_KEY)

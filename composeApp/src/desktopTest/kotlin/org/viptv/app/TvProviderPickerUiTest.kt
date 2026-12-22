@@ -2,10 +2,15 @@ package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
@@ -67,6 +72,44 @@ class TvProviderPickerUiTest {
             assertTrue(nodes(scene).any { text(it) == "6 of 12" })
             clickAction(scene, "Save")
             assertEquals(RECOMMENDED_PROVIDER_IDS.toSet(), saved?.get("providers")?.jsonArray?.map { it.jsonPrimitive.content }?.toSet())
+        } finally { scene.close() }
+    }
+
+    @Test fun tvSavingShowsBusyKeepsTheTypedKeyAndShowsTheErrorBesideTheForm() {
+        val keyed = schema.copy(provider_choices = emptyList())
+        var busy by mutableStateOf(false)
+        var error by mutableStateOf<String?>(null)
+        var saves = 0
+        var saved: JsonObject? = null
+        val surface = Surfaces.tv
+        val scene = surface.scene(deterministicImages) {
+            surface.Themed {
+                TvSourceIntegrationPage(keyed, busy, error, {}, { saved = it; saves++; busy = true }, surface.widthDp / 1920f, "Parent")
+            }
+        }
+        try {
+            frames(scene)
+            val field = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+            field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("fixture-key"))
+            frames(scene)
+            val typed = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+                .config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+            assertTrue(typed.isNotEmpty())
+            clickAction(scene, "Save")
+            assertEquals(1, saves)
+            frames(scene)
+            assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) == ProgressBarRangeInfo.Indeterminate },
+                "the Save action shows the save running")
+            val failure = "TMDB rejected this API key. Check the key and try again."
+            busy = false
+            error = failure
+            frames(scene)
+            assertTrue(nodes(scene).any { text(it) == "Nothing was saved. $failure" }, "the failure appears beside the form")
+            assertEquals(typed, nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+                .config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty(), "the typed key stays in the field")
+            clickAction(scene, "Save")
+            assertEquals(2, saves)
+            assertEquals("fixture-key", saved?.get("tmdb_api_key")?.jsonPrimitive?.content)
         } finally { scene.close() }
     }
 

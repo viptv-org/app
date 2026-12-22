@@ -1,25 +1,34 @@
 package org.viptv.app
 
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.fillMaxSize
 import org.junit.Rule
+import org.viptv.app.connection.SourceCredentialField
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
+import org.viptv.app.connection.SourceProviderChoice
 import org.viptv.app.connection.XtreamAccountInfo
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamRefresh
 import org.viptv.app.connection.XtreamRefreshCounts
 import org.viptv.app.connection.XtreamScopes
 import org.viptv.app.features.settings.SourceIntegrationSettings
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import kotlin.test.*
@@ -41,7 +50,7 @@ class SourceIntegrationsUiTest {
 
     private fun scene() = ImageComposeScene(430, 2600, Density(1f)) {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-            SourceIntegrationSettings(snapshot, false, null, {}, { _, _ -> }, {}, profileName = "Parent",
+            SourceIntegrationSettings(snapshot, false, null, {}, { _, _, _ -> }, {}, profileName = "Parent",
                 xtreamConnections = listOf(connection), xtreamDefaultLive = connection.id)
         } }
     }
@@ -66,6 +75,148 @@ class SourceIntegrationsUiTest {
             assertFalse(labels.any { it == "Xtream live TV" }, "the standalone Xtream schema is not duplicated")
             assertTrue(labels.any { it == "M3U playlist" }, "M3U stays in the playlist section")
         } finally { scene.close() }
+    }
+
+    private val vsourcesSchema = SourceIntegrationSchema("vsources", "VIPTV Sources", "NeedsConfiguration", true,
+        listOf(SourceCredentialField("tmdb_api_key", "TMDB API key", required = true, secret = true)),
+        provider_choices = listOf(SourceProviderChoice("provider-1", "Provider 1")))
+
+    private class FormScene(snapshot: SourceIntegrationSnapshot, configure: (String, JsonObject, () -> Unit) -> Unit,
+        configurePending: () -> Boolean = { false }, configureError: () -> String? = { null }) : AutoCloseable {
+        private var frame = 0L
+        val scene = ImageComposeScene(430, 1000, Density(1f)) {
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                SourceIntegrationSettings(snapshot, false, null, {}, configure, {},
+                    profileName = "Parent", configurePending = { configurePending() }, configureError = { configureError() })
+            } }
+        }
+        fun advance() = repeat(16) { scene.render(frame++ * 16_666_667L).close() }
+        fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
+        fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+        fun textField() = nodes().firstOrNull { it.config.contains(SemanticsActions.SetText) }
+        fun clickConfigure(index: Int = 0) {
+            scene.clickWhenReady(what = "Configure ${index + 1}") {
+                nodes().filter { text(it) == "Configure" && it.config.contains(SemanticsActions.OnClick) }
+                    .sortedBy { it.boundsInRoot.top }.getOrNull(index)
+            }
+            advance()
+        }
+        fun typeKey(value: String) {
+            val field = requireNotNull(textField())
+            assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)))
+            advance()
+        }
+        fun clickSave() {
+            scene.clickWhenReady(what = "Save") {
+                nodes().lastOrNull { text(it) == "Save" && it.config.contains(SemanticsActions.OnClick) }
+            }
+        }
+        override fun close() = scene.close()
+    }
+
+    @Test fun savingFromSettingsKeepsTheFormOpenUntilSuccessShowsBusyAndKeepsItsError() {
+        val integration = SourceIntegrationSnapshot(listOf(vsourcesSchema), revision = 1)
+        var pending by mutableStateOf(false)
+        var failure by mutableStateOf<String?>(null)
+        var saves = 0
+        var saved: JsonObject? = null
+        var savedCallback: (() -> Unit)? = null
+        FormScene(integration, { _, configuration, onSaved ->
+            saves++; saved = configuration; failure = null; pending = true; savedCallback = onSaved
+        }, { pending }, { failure }).use { form ->
+            form.advance()
+            form.clickConfigure()
+            form.typeKey("fixture-key")
+            form.clickSave()
+            assertEquals(1, saves)
+            assertEquals("fixture-key", saved?.get("tmdb_api_key")?.jsonPrimitive?.content)
+            form.advance()
+            assertTrue(form.nodes().any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) == ProgressBarRangeInfo.Indeterminate },
+                "the form shows the save running")
+            assertTrue(form.nodes().any { form.text(it) == "Save" }, "the form stays open while saving")
+            pending = false
+            failure = "TMDB rejected this API key. Check the key and try again."
+            form.advance()
+            assertTrue(form.nodes().any { form.text(it) == failure }, "the failure shows beside the form")
+            assertTrue(form.textField() != null, "the form stays open after a failure")
+            form.clickSave()
+            assertEquals(2, saves)
+            form.advance()
+            pending = false
+            requireNotNull(savedCallback).invoke()
+            form.advance()
+            assertNull(form.textField(), "the form closes after the save succeeds")
+        }
+    }
+
+    @Test fun anInstantSuccessClosesTheFormWithoutWaitingForAPendingFrame() {
+        val integration = SourceIntegrationSnapshot(listOf(vsourcesSchema), revision = 1)
+        var saves = 0
+        FormScene(integration, { _, _, onSaved -> saves++; onSaved() }).use { form ->
+            form.advance()
+            form.clickConfigure()
+            form.typeKey("fixture-key")
+            form.clickSave()
+            assertEquals(1, saves)
+            form.advance()
+            assertNull(form.textField(), "a synchronous success closes the form")
+        }
+    }
+
+    @Test fun aCancelledSaveLeavesTheFormOpenWithoutAFailure() {
+        val integration = SourceIntegrationSnapshot(listOf(vsourcesSchema), revision = 1)
+        var pending by mutableStateOf(false)
+        var failure by mutableStateOf<String?>(null)
+        var savedCallback: (() -> Unit)? = null
+        FormScene(integration, { _, _, onSaved -> pending = true; failure = null; savedCallback = onSaved },
+            { pending }, { failure }).use { form ->
+            form.advance()
+            form.clickConfigure()
+            form.typeKey("fixture-key")
+            form.clickSave()
+            form.advance()
+            assertTrue(form.nodes().any { form.text(it) == "Save" }, "the form is open while saving")
+            pending = false
+            form.advance()
+            assertTrue(form.nodes().any { form.text(it) == "Save" }, "settled cancellation keeps the form open")
+            assertNull(failure)
+            assertTrue(savedCallback != null)
+            assertTrue(form.textField() != null)
+        }
+    }
+
+    @Test fun aRetriedSaveCallbackDoesNotCloseAnotherPluginsForm() {
+        val second = SourceIntegrationSchema("m3u", "M3U playlist", "NeedsConfiguration", true,
+            listOf(SourceCredentialField("playlist_url", "Playlist URL", required = true, secret = true)))
+        val integration = SourceIntegrationSnapshot(listOf(vsourcesSchema, second), revision = 1)
+        var pending by mutableStateOf(false)
+        var failure by mutableStateOf<String?>(null)
+        var savedCallback: (() -> Unit)? = null
+        FormScene(integration, { plugin, _, onSaved ->
+            if (plugin == "vsources") { savedCallback = onSaved; pending = true }
+            else onSaved()
+        }, { pending }, { failure }).use { form ->
+            form.advance()
+            form.clickConfigure(0)
+            form.typeKey("fixture-key")
+            form.clickSave()
+            form.advance()
+            pending = false
+            failure = "TMDB rejected this API key. Check the key and try again."
+            form.advance()
+            val cancel = form.nodes().last { form.text(it) == "Cancel" && it.config.contains(SemanticsActions.OnClick) }
+            assertTrue(cancel.config[SemanticsActions.OnClick].action!!.invoke())
+            form.advance()
+            form.clickConfigure(1)
+            form.typeKey("https://fixture.example/list.m3u")
+            requireNotNull(savedCallback).invoke()
+            form.advance()
+            assertTrue(form.nodes().any { form.text(it) == "M3U playlist" }, "the other plugin's form stays open")
+            assertTrue(form.textField() != null)
+            form.clickSave()
+            form.advance()
+            assertNull(form.textField(), "the current plugin closes on its own success")
+        }
     }
 
     @Test fun theAddAccountFormDefaultsAdultFilteringOn() {

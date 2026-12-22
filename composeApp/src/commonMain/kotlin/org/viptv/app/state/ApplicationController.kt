@@ -54,6 +54,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var lastSearchedTerm: String? = null
     internal val stillWatching = org.viptv.app.features.player.StillWatching()
     internal val playerIdle = org.viptv.app.features.player.PlayerIdle { clockMillis() }
+    internal var reopensInBackground = org.viptv.app.player.opensPlaybackInBackground
     private val runGate = SynchronizedObject()
     internal var navigationGeneration = 0L
     internal var pageRequestJob: Job? = null
@@ -203,7 +204,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var householdPinAction: (suspend () -> Unit)? = null
     internal var crashReportChecked = false
     internal var startupDatabase: String? = null
-    internal val seriesMemory = mutableMapOf<SeriesMemoryKey, SeriesMemory>()
+    internal var seriesMemory = SourceMemory.series()
     internal val fillerCache = mutableMapOf<String, Map<Long, org.viptv.app.connection.FillerKind>>()
     internal var episodeFillerJob: Job? = null
     internal var downloadWatchNoted: Any? = null

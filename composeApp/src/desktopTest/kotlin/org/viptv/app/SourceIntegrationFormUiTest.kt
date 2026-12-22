@@ -2,10 +2,14 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.viptv.app.components.LocalKeyboardInsets
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
@@ -48,6 +52,43 @@ class SourceIntegrationFormUiTest {
             assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals("fixture-only", saved?.get("key")?.jsonPrimitive?.content)
             assertEquals(emptyList(), saved?.get("providers")?.jsonArray?.toList())
+        } finally { scene.close() }
+    }
+    @Test fun savingShowsBusyOnTheButtonKeepsTheTypedKeyAndShowsTheErrorBesideTheForm() {
+        val schema = SourceIntegrationSchema("vsources", "VIPTV Sources", "NeedsConfiguration", true,
+            listOf(SourceCredentialField("tmdb_api_key", "TMDB API key", required = true, secret = true)),
+            provider_choices = listOf(SourceProviderChoice("provider-1", "Provider 1")))
+        var busy by mutableStateOf(false)
+        var error by mutableStateOf<String?>(null)
+        var saves = 0
+        var saved: JsonObject? = null
+        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+            SourceIntegrationForm(schema, busy, error, {}, save = { saved = it; saves++; busy = true })
+        } }
+        try {
+            frames(scene)
+            val field = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+            assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("fixture-key")))
+            frames(scene, 20)
+            val typed = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+                .config.getOrNull(SemanticsProperties.EditableText)?.text
+            assertTrue(!typed.isNullOrEmpty())
+            assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(1, saves)
+            frames(scene, 32)
+            assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) == ProgressBarRangeInfo.Indeterminate },
+                "the Save button shows the save running")
+            assertTrue(nodes(scene).filter { text(it) == "Save" }.any { it.config.contains(SemanticsProperties.Disabled) })
+            val failure = "TMDB rejected this API key. Check the key and try again."
+            busy = false
+            error = failure
+            frames(scene, 64)
+            assertTrue(nodes(scene).any { text(it) == failure }, "the failure appears beside the form")
+            assertEquals(typed, nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+                .config.getOrNull(SemanticsProperties.EditableText)?.text, "the typed key stays in the field")
+            assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(2, saves)
+            assertEquals("fixture-key", saved?.get("tmdb_api_key")?.jsonPrimitive?.content)
         } finally { scene.close() }
     }
     @Test fun savedConfigurationShowsSavedProvidersAndKeepsTheKeyWhenLeftBlank() {
