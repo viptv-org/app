@@ -22,6 +22,7 @@ import kotlin.test.*
 @OptIn(ExperimentalComposeUiApi::class)
 class CaptionTextUiTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private fun drawn(content: @Composable () -> Unit): PixelMap {
         val scene = ImageComposeScene(600, 300, Density(3f)) { ViptvTheme(false) {
@@ -48,6 +49,14 @@ class CaptionTextUiTest {
                 val sides = drawn { CaptionText("I", captionBacking(CAPTION_NO_BOX), colour, (22 * scale).sp) }.outline(colour)
                 sides.forEach { assertEquals(22 * 3 * scale * CAPTION_OUTLINE_EM, it.toFloat(), 1.2f, "$colour at $scale: $sides") }
             }
+        }
+    }
+
+    @Test fun linesNeverTouchAtAnySize() {
+        captionScales.forEach { scale ->
+            val pixels = drawn { CaptionText("I\nI", captionBacking(CAPTION_NO_BOX), Color.White, (22 * scale).sp) }
+            val inked = (0 until pixels.height).filter { y -> (0 until pixels.width).any { x -> pixels.dark(x, y) } }
+            assertEquals(1, inked.zipWithNext().count { (above, below) -> below - above > 1 }, "Two separate lines at $scale")
         }
     }
 
