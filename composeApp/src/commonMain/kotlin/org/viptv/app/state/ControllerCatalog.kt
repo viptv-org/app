@@ -668,7 +668,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
                         val session = state.bestMatch?.takeIf { started }?.let { current ->
                             current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
                         }
-                        state.withSourceList(card, rows = withPickerDownload(ranked.rows, state.pickerDownload), groups = ranked.groups).copy(bestMatch = session)
+                        state.withSourceList(card, rows = state.playerSourceRows(withPickerDownload(ranked.rows, state.pickerDownload)), groups = ranked.groups).copy(bestMatch = session)
                     }
                     if (!ranking.failed) consider(ranked)
                 })
@@ -703,11 +703,11 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
             finalRanking?.let(::consider)
             if (generation != operation) return@coroutineScope
             updateState { it.withSourceList(card, producers = producersLabelled(outcome.producers), torrentOnly = outcome.torrentOnlyProviders) }
-            if ((pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null) && !started)
+            if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null) && !started)
                 updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         }
     } catch (_: TimeoutCancellationException) {
-        if (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null)
+        if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
             updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw LocalFailure(if (mutable.value.sources.isNotEmpty())
             "Some providers did not finish within a minute. Available sources are ready to play."
@@ -715,7 +715,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null)
+        if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
             updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw error
     } finally { if (generation == operation) updateState { it.copy(findingSources = false) } }

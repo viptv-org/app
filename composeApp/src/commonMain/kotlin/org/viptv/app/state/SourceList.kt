@@ -35,5 +35,14 @@ internal fun ApplicationState.keepingOwnSources(): ApplicationState {
     return if (sourceTitle?.let { sameTitle(it, owner.card) } == true) this else withoutSourceList().copy(pickerDownload = null)
 }
 
+internal fun ApplicationState.sourceListComplete(): Boolean =
+    sourceListOwner?.let { owner -> owner.complete && sourceTitle?.let { sameTitle(it, owner.card) } == true } == true
+
+internal fun ApplicationState.playerSourceRows(rows: List<SourceCandidate>): List<SourceCandidate> {
+    if (!playerSources) return rows
+    val playing = playingSource ?: return rows
+    return if (rows.any { it.id == playing.id }) rows else listOf(playing) + rows
+}
+
 internal fun ApplicationState.sourceListUnsearched(): Boolean =
     sourceListOwner?.complete != true && (pickerDownload != null || sourceListOwner != null && sources.isEmpty())
