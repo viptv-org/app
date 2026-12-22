@@ -158,11 +158,11 @@ class AndroidAppUpdateTest {
         assertTrue((updater.state.value.status as UpdateStatus.Installing).confirming, "The pending status switches to confirming")
     }
 
-    @Test @Config(sdk = [31]) fun androidTwelveAsksTheInstallerNotToRequireUserAction() {
+    @Test fun androidTwelveAndLaterAskTheInstallerNotToRequireUserAction() {
         assertEquals(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED, installedSessionRequireUserAction())
     }
 
-    @Test @Config(sdk = [30]) fun androidElevenAndOlderLeaveAndroidToAskForConfirmation() {
+    @Test @Config(sdk = [28]) fun olderAndroidLeavesAndroidToAskForConfirmation() {
         assertEquals(0, installedSessionRequireUserAction())
     }
 
