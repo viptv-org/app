@@ -1,6 +1,7 @@
 package org.viptv.app.components
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -12,18 +13,24 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventHistory
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 
+internal class OpenPanel : NavigationEventInfo()
+
+internal fun NavigationEventHistory.openPanel(): OpenPanel? = mergedHistory.getOrNull(currentIndex) as? OpenPanel
+
 // Keys go through the dispatcher too: an outer panel sees them first, and only the dispatcher knows which panel is on top.
-internal fun Modifier.closesOnBack(enabled: Boolean = true, close: () -> Unit): Modifier = composed {
+internal fun Modifier.closesOnBack(enabled: Boolean = true, isPage: Boolean = false, close: () -> Unit): Modifier = composed {
     // An Android popup that gives up focus while it leaves has no dispatcher.
     val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher ?: return@composed this
     val keyboardShown by rememberUpdatedState(keyboardShown())
     val keyboard = LocalSoftwareKeyboardController.current
-    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = enabled,
+    val info = remember(isPage) { if (isPage) NavigationEventInfo.None else OpenPanel() }
+    NavigationBackHandler(rememberNavigationEventState(info), isBackEnabled = enabled,
         onBackCompleted = { if (keyboardShown && keyboard != null) keyboard.hide() else close() })
     onPreviewKeyEvent { event ->
         if (!enabled || event.key != Key.Back && event.key != Key.Escape) false

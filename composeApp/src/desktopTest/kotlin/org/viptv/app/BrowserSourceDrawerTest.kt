@@ -1,5 +1,7 @@
 package org.viptv.app
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -12,6 +14,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -22,6 +29,8 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
+import org.viptv.app.features.sources.SOURCE_DETAILS_LABEL
+import org.viptv.app.features.sources.SOURCE_MENU_TARGET_LABEL
 import org.viptv.app.state.*
 import java.io.File
 import org.junit.Rule
@@ -106,6 +115,8 @@ class BrowserSourceDrawerTest {
         val controller = ApplicationController(scope, store)
         private val captureDir = System.getenv("VIPTV_SOURCE_DRAWER_CAPTURE_DIR")?.let(::File)
         val density = if (captureDir != null) 2f else 1f
+        val tab = FakeBrowserTab()
+        private lateinit var window: NavigationEventDispatcher
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         val scene: ImageComposeScene
@@ -119,13 +130,18 @@ class BrowserSourceDrawerTest {
             scene = ImageComposeScene((width * density).toInt(), (height * density).toInt(), Density(density)) {
                 val context = LocalPlatformContext.current
                 remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
-                App(browser = true, providedController = controller, manageControllerLifecycle = false)
+                window = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
+                val back = remember { GlobalBack(controller) }
+                val state by controller.state.collectAsState()
+                NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = back.canGoBack(state), onBackCompleted = back::back)
+                tab.popstate = rememberBrowserBackHistory(tab, controller, back)::moved
+                App(browser = true, providedController = controller, manageControllerLifecycle = false, entryBackChanged = back.routeBackChanged)
                 appLoader = SingletonImageLoader.get(context)
             }
         }
 
         val continueCard get() = controller.state.value.home!!.rows.single { it.id == "continue" }.cards.single()
-        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        fun frames(count: Int = 10) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); tab.settle() }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun until(what: String, condition: () -> Boolean) {
             val deadline = System.nanoTime() + 30_000_000_000L
@@ -142,6 +158,13 @@ class BrowserSourceDrawerTest {
         fun key(key: Key) {
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); frames(2)
             scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp)); frames()
+        }
+        fun escape() { scene.pressEscapeInWindow(window) { frames(2) }; frames() }
+        fun shows(text: String) = nodes().any { node -> text(node).contains(text) }
+        fun click(label: String) {
+            frame = scene.clickWhenReady("'$label'", from = frame) {
+                nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && text(it) == label }
+            }
         }
         fun click(x: Float, y: Float) {
             val at = Offset(x * density, y * density)
@@ -192,6 +215,29 @@ class BrowserSourceDrawerTest {
         }
 
         val drawerPane get() = pane("Choose a source")
+
+        fun openSourceDetails() {
+            click(SOURCE_MENU_TARGET_LABEL)
+            click(SOURCE_DETAILS_LABEL)
+            until("Source details") { pane(SOURCE_DETAILS_LABEL) != null }
+            frames(20)
+        }
+
+        fun assertOnlySourceDetailsCloses(press: () -> Unit) {
+            press()
+            until("Source details to close") { pane(SOURCE_DETAILS_LABEL) == null }
+            frames(30)
+            assertNotNull(drawerPane, "the drawer under Source details stays open")
+            assertEquals(Screen.Sources, controller.state.value.screen)
+        }
+
+        fun assertOnlyTheDrawerCloses(press: () -> Unit) {
+            press()
+            until("the drawer to close") { drawerPane == null }
+            frames(30)
+            assertNotNull(pane(title), "the Details under the drawer stay open")
+            assertEquals(Screen.Details, controller.state.value.screen)
+        }
 
         override fun close() {
             scene.close(); controller.job?.cancel(); scope.cancel(); remote.close()
@@ -258,6 +304,55 @@ class BrowserSourceDrawerTest {
             app.assertDetailsUnchanged(before, metaBefore)
             app.frames(20)
             assertEquals(Screen.Details, app.controller.state.value.screen, "the Details dialog did not take the same Escape")
+        }
+    }
+
+    @Test fun escapeClosesSourceDetailsThenTheDrawerThenDetails() {
+        BrowserApp().use { app ->
+            app.openDetailsAndScroll()
+            app.chooseEpisode()
+            app.openSourceDetails()
+            app.assertOnlySourceDetailsCloses { app.escape() }
+            app.assertOnlyTheDrawerCloses { app.escape() }
+            app.escape()
+            app.until("Details to close") { app.controller.state.value.screen == Screen.Home }
+        }
+    }
+
+    @Test fun browserBackClosesSourceDetailsThenTheDrawerThenDetailsAndForwardReturns() {
+        BrowserApp().use { app ->
+            app.openDetailsAndScroll()
+            val address = assertNotNull(app.tab.address)
+            assertTrue(address.startsWith("/title/series/$show"), address)
+            app.chooseEpisode()
+            app.openSourceDetails()
+            val addresses = app.tab.addresses
+            app.assertOnlySourceDetailsCloses { app.tab.pressBack() }
+            assertEquals(addresses, app.tab.addresses, "the panel leaves the tab's history as it was")
+            app.assertOnlyTheDrawerCloses { app.tab.pressBack() }
+            assertEquals(address, app.tab.address)
+            app.tab.pressBack()
+            app.until("Details to close") { app.controller.state.value.screen == Screen.Home }
+            app.frames()
+            assertFalse(app.tab.left)
+            app.tab.pressForward()
+            app.until("Forward to reopen Details") { app.controller.state.value.screen == Screen.Details }
+        }
+    }
+
+    @Test fun browserBackOnHomeClosesTheProfileMenuBeforeTheSiteIsLeft() {
+        BrowserApp().use { app ->
+            app.until("Home") { app.nodes().any { text(it).contains("Continue Watching") } }
+            app.click("Profile menu")
+            app.until("the profile menu") { app.shows("Switch profile") }
+            app.frames()
+            app.tab.pressBack()
+            app.until("the profile menu to close") { !app.shows("Switch profile") }
+            assertFalse(app.tab.left, "Back closed the menu, not the site")
+            assertEquals(Screen.Home, app.controller.state.value.screen)
+            app.frames()
+            app.tab.pressBack()
+            assertTrue(app.tab.left)
         }
     }
 

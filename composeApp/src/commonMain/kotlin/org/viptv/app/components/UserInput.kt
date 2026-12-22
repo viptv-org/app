@@ -68,7 +68,7 @@ internal fun InputPopup(popupPositionProvider: PopupPositionProvider, onDismissR
 @Composable
 private fun PopupContent(dismiss: () -> Unit, focusable: Boolean, content: @Composable () -> Unit) {
     PopupTouches(dismiss.takeIf { focusable })
-    WindowContent(Modifier.closesOnBack(focusable, dismiss), content)
+    WindowContent(Modifier.closesOnBack(focusable, close = dismiss), content)
 }
 
 @Composable
@@ -76,7 +76,7 @@ internal fun InputMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier
     shape: Shape = MenuDefaults.shape, containerColor: Color = MenuDefaults.containerColor, content: @Composable ColumnScope.() -> Unit) {
     val focusVisibility = LocalKeyboardFocusVisible.current
     DropdownMenu(expanded, onDismissRequest,
-        modifier.closesOnBack(expanded, onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
+        modifier.closesOnBack(expanded, close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
         shape = shape, containerColor = containerColor) {
         PopupTouches(onDismissRequest)
         content()
@@ -84,9 +84,10 @@ internal fun InputMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier
 }
 
 @Composable
-internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), content: @Composable () -> Unit) {
+internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), isPage: Boolean = false,
+    content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        WindowContent(Modifier.closesOnBack(properties.dismissOnBackPress, onDismissRequest), content)
+        WindowContent(Modifier.closesOnBack(properties.dismissOnBackPress, isPage, onDismissRequest), content)
     }
 }
 
