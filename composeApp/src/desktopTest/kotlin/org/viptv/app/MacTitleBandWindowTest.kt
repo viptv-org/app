@@ -86,6 +86,12 @@ class MacTitleBandWindowTest {
                             chord.reversed().forEach(robot::keyRelease)
                             settle()
                             assertEquals(1, fullscreens.get(), "a typed Ctrl-Cmd-F reaches the shortcut once; focused=${window.isFocused} keys=$keys")
+                            keys.clear()
+                            chord.forEach(robot::keyPress)
+                            repeat(4) { robot.keyPress(KeyEvent.VK_F) }
+                            chord.reversed().forEach(robot::keyRelease)
+                            settle()
+                            assertEquals(2, fullscreens.get(), "a held Ctrl-Cmd-F toggles once more; keys=$keys")
                         }
                     } catch (error: Throwable) { failure = error }
                     finally {

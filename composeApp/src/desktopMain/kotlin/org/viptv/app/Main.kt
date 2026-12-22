@@ -49,6 +49,7 @@ fun main() {
 }
 
 private fun launchApplication() {
+    if (desktopIsMac()) disableAppKitFullscreenMenuItem()
     var gracefulExit: DesktopGracefulExit? = null
     application(exitProcessOnExit = false) { DesktopApplication { gracefulExit = it } }
     gracefulExit?.answerQuits()

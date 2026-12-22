@@ -21,10 +21,18 @@ internal typealias FloatingBounds = Pair<DpSize, DpOffset>
 
 internal class DesktopFullscreenShortcut {
     var toggle: () -> Unit = {}
+    private var held = false
 
     fun handle(event: KeyEvent, mac: Boolean): Boolean {
-        if (!isMacFullscreenShortcut(event, mac)) return false
-        toggle()
+        if (!isMacFullscreenShortcut(event, mac)) {
+            // Key-typed events arrive between the repeats of a held key.
+            if (event.type != KeyEventType.Unknown) held = false
+            return false
+        }
+        if (!held) {
+            held = true
+            toggle()
+        }
         return true
     }
 }
