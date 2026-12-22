@@ -57,6 +57,8 @@ internal fun ApplicationController.stopPlayerSources() {
     updateState { it.copy(findingSources = false) }
 }
 
+internal fun ApplicationController.pickerSearching(state: ApplicationState): Boolean = state.findingSources && playerSourcesJob != null
+
 private fun ApplicationController.playerChannel(state: ApplicationState): String? =
     (livePlaybackChannel ?: liveSurf.playing?.id)?.takeIf { state.playback?.live == true || state.sourceTitle?.identity?.kind in LIVE_KINDS }
 
@@ -71,9 +73,6 @@ private fun ApplicationController.loadPlayerSources(title: Card) {
         sourcesStartPlayback = false
         sourcesManualSelection = true
     }
-    updateState { state ->
-        state.withSourceList(title, rows = state.playerSourceRows(state.sources), complete = false).copy(findingSources = true)
-    }
     lateinit var started: Job
     started = scope.launch(start = CoroutineStart.LAZY) {
         try {
@@ -82,7 +81,7 @@ private fun ApplicationController.loadPlayerSources(title: Card) {
                 if (playerSourcesJob === started) updateState { state ->
                     state.withSourceList(title, rows = state.playerSourceRows(sources), complete = true)
                 }
-            } else discoverSources(title)
+            } else discoverSources(title, listing = { playerSourcesJob === started && !mutable.value.viewerMovedOn(profile, title) })
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
             if (playerSourcesJob === started) updateState { it.copy(error = failureMessage(error), errorCode = (error as? RemoteFailure)?.code) }
@@ -91,5 +90,8 @@ private fun ApplicationController.loadPlayerSources(title: Card) {
         }
     }
     playerSourcesJob = started
+    updateState { state ->
+        state.withSourceList(title, rows = state.playerSourceRows(state.sources), complete = false).copy(findingSources = true)
+    }
     started.start()
 }
