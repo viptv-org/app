@@ -21,5 +21,5 @@ internal fun PlayerSourcePicker(state: ApplicationState, television: Boolean, ta
             failed = state.failedSources(), retry = retry, manageAddons = manageAddons, configureSource = configureSource,
             openFailure = state.openFailure, playingSource = state.playingSource?.id, downloadedSources = downloaded)
     }
-    if (browser && !television) BrowserSourceDrawer(close, drawer) else drawer()
+    if (browser && !television) BrowserSourceDrawer(close, isPage = false, drawer) else drawer()
 }
