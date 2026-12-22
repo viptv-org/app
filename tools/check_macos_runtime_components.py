@@ -13,7 +13,7 @@ REQUIRED = {
         "h264", "hevc", "av1", "vp9", "vp8", "mpeg2video", "mpeg1video", "mpeg4", "vc1", "mjpeg",
         "aac", "ac3", "eac3", "dca", "truehd", "mlp", "flac", "opus", "vorbis", "mp3", "mp2",
         "pcm_s16le", "pcm_s24le", "pcm_f32le", "alac",
-        "ass", "ssa", "subrip", "webvtt", "mov_text", "dvbsub", "dvdsub", "pgssub", "ccaption",
+        "ass", "ssa", "subrip", "webvtt", "mov_text", "dvbsub", "dvdsub", "pgssub", "cc_dec",
         "libaribb24",
     ),
     "demuxers": (
