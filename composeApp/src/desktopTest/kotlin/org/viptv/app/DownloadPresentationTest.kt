@@ -8,6 +8,7 @@ import org.viptv.app.FakeDownloads.Companion.item
 import org.viptv.app.FakeDownloads.Companion.movie
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
+import org.viptv.app.downloads.DownloadTrack
 import org.viptv.app.downloads.DownloadStorage
 import org.viptv.app.features.downloads.*
 import org.viptv.app.format.gigabytes
@@ -68,6 +69,13 @@ class DownloadPresentationTest {
         assertEquals("25% · 512 MB of 2 GB", line(DownloadState.Downloading, done = 512L * mib, total = 2L * GIB))
         assertEquals("15 MB used · 31 GB free on this device",
             storageLine(DownloadStorage(15L * mib, 31L * GIB), settings.copy(storageLimitBytes = null)))
+    }
+
+    @Test fun addOnSubtitleLabelsUseThePlayersCleaning() {
+        assertEquals("English · OpenSubtitles v3", trackName(DownloadTrack("subtitle", "eng", "eng · OpenSubtitles v3", embedded = false)))
+        assertEquals("Spanish", trackName(DownloadTrack("subtitle", "spa", null, embedded = false)))
+        assertEquals("Unknown language", trackName(DownloadTrack("subtitle", null, null, embedded = false)))
+        assertEquals("English · English (SDH)", trackName(DownloadTrack("subtitle", "eng", "English (SDH)", embedded = true)))
     }
 
     @Test fun deleteWatchedSkipsKeptAndUnfinishedItems() {

@@ -14,6 +14,7 @@ import org.viptv.app.format.gigabytes
 import org.viptv.app.format.megabytes
 import org.viptv.app.format.sizeLabel
 import org.viptv.app.features.sources.qualityLabel
+import org.viptv.app.features.player.providerSubtitleLine
 import org.viptv.app.features.details.episodeKey
 import org.viptv.engine.wire.Card
 
@@ -127,7 +128,10 @@ internal fun downloadFacts(item: DownloadItem): List<DownloadFact> = listOfNotNu
     item.format?.takeIf(String::isNotBlank)?.let { DownloadFact("Format", it.uppercase()) },
 )
 
-internal fun trackName(track: DownloadTrack): String {
+internal fun trackName(track: DownloadTrack): String = if (track.embedded) embeddedTrackName(track)
+    else providerSubtitleLine(track.language, track.label).ifEmpty { "Unknown language" }
+
+private fun embeddedTrackName(track: DownloadTrack): String {
     val language = languageName(track.language)
     val label = track.label?.trim()?.takeIf { it.isNotEmpty() && !it.equals(language, ignoreCase = true) }
     return listOfNotNull(language, label).joinToString(" · ").ifEmpty { "Unknown language" }
