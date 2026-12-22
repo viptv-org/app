@@ -27,6 +27,7 @@ import org.junit.Rule
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.downloads.DOWNLOAD_PROBE_VERSION
 import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
@@ -78,8 +79,8 @@ class OfflineArtworkTest {
         val episode = FakeDownloads.episode(1, 1).copy(landscape = "$origin/still.png")
         val movie = FakeDownloads.movie().copy(poster = "$origin/poster.png")
         val book = Json.encodeToString(DownloadBook(listOf(
-            DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probed = true),
-            DownloadRecord(downloadId(me.id, movie), me.id, movie, null, DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probed = true))))
+            DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION),
+            DownloadRecord(downloadId(me.id, movie), me.id, movie, null, DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION))))
         val store = MemoryStore()
         val scopes = mutableListOf<CoroutineScope>()
         fun controller(network: DownloadNetwork): ApplicationController {

@@ -206,6 +206,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         updateSubtitleDelivery()
         stall()
         if (closed || player.playerError != null) return
+        if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) progress()
         emit(PlayerFact.Status(when (player.playbackState) {
             Player.STATE_BUFFERING -> "Buffering"
             Player.STATE_ENDED -> "Ended"

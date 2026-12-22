@@ -4,11 +4,6 @@ import android.text.Layout
 import android.text.SpannableStringBuilder
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.SubtitleView
-
-// Every subtitle path draws through this, so simultaneous cues never cover each other.
-@UnstableApi
-internal fun SubtitleView.setStackedCues(cues: List<Cue>) = setCues(stackedCues(cues))
 
 @UnstableApi
 internal fun stackedCues(cues: List<Cue>): List<Cue> {

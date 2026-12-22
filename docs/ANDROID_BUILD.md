@@ -66,13 +66,44 @@ python3 tools/check_apk_abis.py <apk> x86_64                                 # a
 
 `composeApp/src/androidHostTest` runs on the JVM with Robolectric (native
 graphics), so tests can use Media3's real subtitle parsers and draw a real
-`SubtitleView` into a bitmap. It needs no emulator and no Rust build. The first
-run downloads Robolectric's Android runtime from Maven Central. CI runs it in the
-Android job.
+`SubtitleView` into a bitmap. It needs no emulator and no Rust build.
 
 ```sh
 ./gradlew --max-workers=1 :composeApp:testAndroidHostTest
 ```
+
+### Robolectric Android runtimes
+
+Robolectric downloads one Android runtime per API level from Maven Central, from
+inside the test JVM, into `~/.m2/repository/org/robolectric`; a refused download
+fails every test class that needs that runtime. Every CI job that runs the host
+tests starts with `.github/actions/robolectric-runtimes`, which restores the
+runtimes from the cache and, on a cache miss, fetches them before the tests
+start. Attempts alternate between Maven Central and Google's mirror of it, with
+backoff:
+
+```sh
+python3 scripts/ci/robolectric-runtimes.py fetch
+```
+
+The levels are the `@Config(sdk = ...)` values in `composeApp/src/androidHostTest`
+plus the module's `compileSdk`, and the jar each level needs comes from
+Robolectric's own SDK table. A level that is not a plain number, or a missing
+`org.robolectric:robolectric` dependency line, fails the step instead of
+skipping a runtime.
+
+The cache key is the runner OS, the Robolectric version and the sorted levels,
+printed without Gradle:
+
+```sh
+python3 scripts/ci/robolectric-runtimes.py key --os Linux
+```
+
+An unrelated `composeApp/build.gradle.kts` edit is therefore an exact hit with no
+fetch and no save. CI fetches with `--prune`, so a save keeps only the runtimes
+the current key needs; leave it out locally, where `~/.m2` is shared.
+`scripts/ci/tests/test_robolectric_runtimes.py` fails a workflow that runs
+`:composeApp:testAndroidHostTest` without that step.
 
 ## Timings on the dev VPS
 

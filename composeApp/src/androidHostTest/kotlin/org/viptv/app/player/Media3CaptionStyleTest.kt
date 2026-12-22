@@ -25,8 +25,8 @@ import kotlin.test.assertTrue
 class Media3CaptionStyleTest {
     private fun layer() = SubtitleView(RuntimeEnvironment.getApplication())
 
-    private fun boxPixels(view: SubtitleView, capture: String? = null, width: Int = 1200, height: Int = 600): Int {
-        view.setStackedCues(listOf(Cue.Builder().setText("A caption line that needs a box").build()))
+    private fun boxPixels(style: Media3CaptionStyle, view: SubtitleView, capture: String? = null, width: Int = 1200, height: Int = 600): Int {
+        style.show(view, listOf(Cue.Builder().setText("A caption line that needs a box").build()))
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, width, height)
@@ -52,13 +52,13 @@ class Media3CaptionStyleTest {
         val style = Media3CaptionStyle(ProfilePreferences(subtitle_background_color = "#B3FF0000"))
         style.attach(builtIn)
         style.attach(overlay)
-        assertTrue(boxPixels(builtIn) > 0, "Box draws a box on PlayerView's subtitle view")
-        assertTrue(boxPixels(overlay) > 0, "Box draws a box on the sidecar layer")
+        assertTrue(boxPixels(style, builtIn) > 0, "Box draws a box on PlayerView's subtitle view")
+        assertTrue(boxPixels(style, overlay) > 0, "Box draws a box on the sidecar layer")
         style.background(null)
-        assertEquals(0, boxPixels(builtIn), "None leaves no box on PlayerView's subtitle view")
-        assertEquals(0, boxPixels(overlay), "None leaves no box on the sidecar layer")
+        assertEquals(0, boxPixels(style, builtIn), "None leaves no box on PlayerView's subtitle view")
+        assertEquals(0, boxPixels(style, overlay), "None leaves no box on the sidecar layer")
         style.background("#B3FF0000")
-        assertTrue(boxPixels(overlay) > 0, "Box restyles the sidecar layer live")
+        assertTrue(boxPixels(style, overlay) > 0, "Box restyles the sidecar layer live")
     }
 
     @Test fun aLayerBoundAfterNoneArrivesHasNoBoxEither() {
@@ -66,16 +66,16 @@ class Media3CaptionStyleTest {
         style.background(null)
         val late = layer()
         style.attach(late)
-        assertEquals(0, boxPixels(late))
+        assertEquals(0, boxPixels(style, late))
     }
 
     @Test fun aStoredNoneDrawsNoBoxAfterARestart() {
         val restored = layer()
-        Media3CaptionStyle(ProfilePreferences(subtitle_background_color = CAPTION_NO_BOX)).attach(restored)
-        assertEquals(0, boxPixels(restored))
+        val none = Media3CaptionStyle(ProfilePreferences(subtitle_background_color = CAPTION_NO_BOX)).also { it.attach(restored) }
+        assertEquals(0, boxPixels(none, restored))
         val restoredBox = layer()
-        Media3CaptionStyle(ProfilePreferences(subtitle_background_color = "#B3FF0000")).attach(restoredBox)
-        assertTrue(boxPixels(restoredBox) > 0)
+        val box = Media3CaptionStyle(ProfilePreferences(subtitle_background_color = "#B3FF0000")).also { it.attach(restoredBox) }
+        assertTrue(boxPixels(box, restoredBox) > 0)
     }
 
     /** PR evidence only: `VIPTV_CAPTION_CAPTURE_DIR=<dir>` writes the sidecar layer with None and with Box. */
@@ -84,8 +84,8 @@ class Media3CaptionStyleTest {
         val view = layer()
         val style = Media3CaptionStyle(ProfilePreferences(subtitle_background_color = "#B3000000"))
         style.attach(view)
-        boxPixels(view, capture = "android-caption-background-box")
+        boxPixels(style, view, capture = "android-caption-background-box")
         style.background(null)
-        boxPixels(view, capture = "android-caption-background-none")
+        boxPixels(style, view, capture = "android-caption-background-none")
     }
 }

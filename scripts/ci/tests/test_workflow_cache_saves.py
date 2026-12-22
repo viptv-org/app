@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW_DIR = ROOT / '.github/workflows'
+ACTION_DIR = ROOT / '.github/actions'
 
 BLOCK_MARKERS = ('>', '>-', '|', '|-', '>+', '|+')
 
@@ -194,6 +195,14 @@ def workflows():
     return sorted(path for path in WORKFLOW_DIR.iterdir() if path.suffix in ('.yml', '.yaml'))
 
 
+def composite_actions():
+    return sorted(ACTION_DIR.glob('*/action.yml'))
+
+
+def scanned_files():
+    return workflows() + composite_actions()
+
+
 class WorkflowParsingTest(unittest.TestCase):
     def test_steps_keep_keys_conditions_and_block_scalars(self):
         steps = workflow_steps(
@@ -272,7 +281,8 @@ class SaveRuleTest(unittest.TestCase):
 
 class WorkflowCacheSaveTest(unittest.TestCase):
     def saving_steps(self):
-        return [(path.name, step) for path in workflows() for step in workflow_steps(path.read_text()) if saves_cache(step)]
+        return [(path.name, step) for path in scanned_files()
+                for step in workflow_steps(path.read_text()) if saves_cache(step)]
 
     def test_no_workflow_writes_a_cache_off_edge_or_main(self):
         offenders = [

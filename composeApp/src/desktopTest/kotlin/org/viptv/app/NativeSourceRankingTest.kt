@@ -112,6 +112,29 @@ class NativeSourceRankingTest {
         }
     }
 
+    @Test fun aReleaseWithOnlyChineseSubtitlesNeverBeatsOneThatDoesNotSay() = runBlocking<Unit> {
+        val streams: (String) -> String = { host ->
+            when (host) {
+                "cam.example" -> """{"streams":[{"name":"1080p","title":"[Nekomoe kissaten] Show - 11 [1080p][简日双语].mp4","url":"https://media.example/chinese.mp4",
+                    "behaviorHints":{"bingeGroup":"1080p|Nekomoe"}}]}"""
+                else -> """{"streams":[{"name":"720p","title":"[SubsPlease] Show - 11 (720p).mkv","url":"https://media.example/plain.mkv"}]}"""
+            }
+        }
+        Fixture(streams).use { fixture ->
+            val candidates = fixture.local.fetchLocalSources("default", card).candidates
+            val chinese = candidates.single { it.quality_height == 1080L }
+            val plain = candidates.single { it.quality_height == 720L }
+            assertEquals(listOf("zh", "ja"), chinese.subtitle_languages)
+            assertEquals(emptyList(), plain.subtitle_languages)
+            val remembered = RankingContext(seriesMemory = SeriesMemory(chinese.provider_id, assertNotNull(chinese.binge_group)))
+            listOf(RankingContext(), remembered).forEach { context ->
+                val ranked = fixture.local.rankSources("default", candidates, context)
+                assertEquals(listOf(plain.id, chinese.id), ranked.rows.map { it.id })
+                assertEquals(SourceGroups(listOf(plain.id), plain.id), ranked.groups)
+            }
+        }
+    }
+
     @Test fun anUnsupportedCodecLeavesTheBestMatches() = runBlocking<Unit> {
         val streams: (String) -> String = { host ->
             when (host) {
