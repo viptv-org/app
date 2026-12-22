@@ -188,7 +188,8 @@ def tool_env(prefix, target):
     env = dict(os.environ)
     for name in ("CFLAGS", "CXXFLAGS"):
         env[name] = f"{env.get(name, '').strip()} {flag}".strip()
-    env["LDFLAGS"] = f"{env.get('LDFLAGS', '').strip()} {flag}".strip()
+    env["CPPFLAGS"] = f"{env.get('CPPFLAGS', '').strip()} -I{prefix / 'include'}".strip()
+    env["LDFLAGS"] = f"{env.get('LDFLAGS', '').strip()} {flag} -L{prefix / 'lib'}".strip()
     env["CC"] = "clang"
     env["CXX"] = "clang++"
     env["MACOSX_DEPLOYMENT_TARGET"] = target
