@@ -30,7 +30,6 @@ import org.viptv.app.player.MacObjectiveC
 import org.viptv.app.theme.Palette
 import java.awt.Component
 import java.awt.GraphicsEnvironment
-import java.awt.KeyboardFocusManager
 import java.awt.event.InputEvent
 import java.awt.Rectangle
 import java.awt.Robot
@@ -112,7 +111,7 @@ class DesktopFullscreenWindowBoundsTest {
                             val taken = sample(step)
                             samples += taken
                             withContext(Dispatchers.IO) { capture(shots, step, taken.screen, mac) }
-                            check(reached) { "$step never settled: $taken" }
+                            check(reached) { "$step never settled after transitions ${transitions.starts}: $taken" }
                             return taken
                         }
                         fun fills(screen: Rectangle) = window.bounds == screen
@@ -156,16 +155,15 @@ class DesktopFullscreenWindowBoundsTest {
                             delay(100)
                             settle("5f-floating-refused") { state.placement == WindowPlacement.Floating && window.bounds == floating }
                             allowFullscreen(window.windowHandle, true)
-                            window.toFront(); window.requestFocus()
-                            withTimeoutOrNull(WAIT_TIMEOUT) { while (!window.isFocused) delay(50) }
-                            val target = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
-                                ?: window.mostRecentFocusOwner ?: layer.canvas
-                            pressControlCommandF(target)
+                            // Focusing the window itself would take the keys away from the canvas.
+                            window.toFront(); layer.canvas.requestFocus()
+                            awaitState { layer.canvas.isFocusOwner }
+                            pressControlCommandF(layer.canvas)
                             settle("6-fullscreen-shortcut") { transitions.ends(true) && fills(window.graphicsConfiguration.bounds) }
-                            pressControlCommandF(target)
+                            pressControlCommandF(layer.canvas)
                             settle("7-floating-shortcut") { transitions.ends(false) && window.bounds == floating }
                             for (full in listOf(true, false)) {
-                                awaitState { window.isFocused }
+                                awaitState { layer.canvas.isFocusOwner }
                                 val before = transitions.starts.size
                                 withContext(Dispatchers.IO) { holdControlCommandF() }
                                 val step = if (full) "7a-fullscreen-shortcut-held" else "7b-floating-shortcut-held"
