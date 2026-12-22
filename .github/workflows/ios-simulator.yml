@@ -42,7 +42,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Restore Kotlin/Native and its compiled dependency caches
         id: konan
         uses: actions/cache/restore@v6
