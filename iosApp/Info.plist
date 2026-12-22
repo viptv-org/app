@@ -40,6 +40,8 @@
     <string>0</string>
     <key>MinimumOSVersion</key>
     <string>16.0</string>
+    <key>NSAccentColorName</key>
+    <string>AccentColor</string>
     <key>UIDeviceFamily</key>
     <array>
         <integer>1</integer>

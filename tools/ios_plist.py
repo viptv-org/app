@@ -88,6 +88,7 @@ def problems(plist, short, build, qa):
     found += expect(('CADisableMinimumFrameDurationOnPhone',), True)
     found += expect(('UIUserInterfaceStyle',), 'Dark')
     found += expect(('UILaunchScreen', 'UIColorName'), 'LaunchBackground')
+    found += expect(('NSAccentColorName',), 'AccentColor')
     found += expect(('CFBundleIcons', 'CFBundlePrimaryIcon', 'CFBundleIconName'), 'AppIcon')
     found += expect(('CFBundleIcons~ipad', 'CFBundlePrimaryIcon', 'CFBundleIconName'), 'AppIcon')
     found += expect(('UISupportedInterfaceOrientations',),
@@ -110,7 +111,7 @@ def problems(plist, short, build, qa):
 
 REQUIRED = [('CFBundleShortVersionString',), ('CFBundleVersion',), ('CFBundleIdentifier',),
             ('CFBundleExecutable',), ('CFBundleDisplayName',), ('CFBundlePackageType',),
-            ('MinimumOSVersion',), ('UIDeviceFamily',), ('CADisableMinimumFrameDurationOnPhone',),
+            ('MinimumOSVersion',), ('NSAccentColorName',), ('UIDeviceFamily',), ('CADisableMinimumFrameDurationOnPhone',),
             ('UIUserInterfaceStyle',), ('UILaunchScreen', 'UIColorName'), ('CFBundleIcons',),
             ('CFBundleIcons~ipad',), ('UISupportedInterfaceOrientations',),
             ('UISupportedInterfaceOrientations~ipad',)]

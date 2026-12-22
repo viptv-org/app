@@ -85,16 +85,10 @@ jobs:
       - name: Check whether the iOS shell or its capture changed
         id: ios_shell
         env:
-          BASE: ${{ github.base_ref }}
+          EVENT: ${{ github.event_name }}
         run: |
-          ios=true
-          if [[ -n "$BASE" ]]; then
-            git fetch -q --no-tags --depth=1 origin "$BASE"
-            base=$(git merge-base FETCH_HEAD HEAD) || base=""
-            if [[ -n "$base" ]]; then
-              if git diff --quiet "$base" HEAD -- iosApp tools/build_ios_app.sh scripts/ci/ios-simulator-screenshot.sh; then ios=false; fi
-            fi
-          fi
+          ios=false
+          if bash scripts/ci/ios-shell-changed.sh "$EVENT"; then ios=true; fi
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
       - name: Launch simulator app and capture screenshots
         run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/simulator.png
