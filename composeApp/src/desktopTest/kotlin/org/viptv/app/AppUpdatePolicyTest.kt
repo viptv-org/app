@@ -110,6 +110,8 @@ class AppUpdatePolicyTest {
 
     @Test fun onlyTheStatusLineSaysNotCheckedYet() {
         assertEquals(UpdateAboutLines("Not checked yet", null), updateAboutLines(UpdateStatus.Unchecked, null, 0))
+        assertEquals(UpdateAboutLines("Checked just now", null), updateAboutLines(UpdateStatus.Unchecked, 0, 59_000))
+        assertEquals(UpdateAboutLines("Checked 5 min ago", null), updateAboutLines(UpdateStatus.Unchecked, 0, 5 * 60_000))
         assertEquals(UpdateAboutLines("Up to date", "Checked just now"), updateAboutLines(UpdateStatus.UpToDate, 0, 59_000))
         assertEquals(UpdateAboutLines("Checking for updates…", "Not checked yet"), updateAboutLines(UpdateStatus.Checking, null, 0))
     }
