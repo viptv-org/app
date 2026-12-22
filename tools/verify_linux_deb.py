@@ -26,7 +26,7 @@ quiet apt-get update -qq
 quiet apt-get install -y -qq --no-install-recommends /package.deb {extra}
 dpkg-query -W -f '${{Package}} ${{Version}} ${{Status}}\n' viptv-experiment
 launcher=$(find /opt/*/bin -type f -executable -name 'VIPTV*' | sort | head -1)
-{desktop} env VIPTV_MPV_SMOKE_TEST=/tmp/result VIPTV_MPV_SMOKE_MEDIA=/fixture.mp4 "$launcher"
+{desktop} timeout 120 env VIPTV_MPV_SMOKE_TEST=/tmp/result VIPTV_MPV_SMOKE_MEDIA=/fixture.mp4 "$launcher"
 [ "$(cat /tmp/result)" = verified-mpv-runtime ]
 quiet apt-get check
 echo "packaged mpv smoke passed"

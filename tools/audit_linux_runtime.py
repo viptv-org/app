@@ -33,7 +33,8 @@ def elf_requirements(path: Path) -> dict:
     header = subprocess.check_output(["readelf", "-h", str(path)], text=True)
     elf_class = re.search(r"^\s*Class:\s+(.+?)\s*$", header, re.M)
     machine = re.search(r"^\s*Machine:\s+(.+?)\s*$", header, re.M)
-    notes = subprocess.check_output(["readelf", "-n", str(path)], text=True, stderr=subprocess.DEVNULL)
+    # Binutils 2.42 prints every note but exits 1 on an unknown type such as .note.dlopen.
+    notes = subprocess.run(["readelf", "-n", str(path)], text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
     isa_needed = [item.strip() for raw in re.findall(r"x86 ISA needed:\s*(.+)", notes) for item in raw.split(",")]
     feature_needed = [item.strip() for raw in re.findall(r"x86 feature needed:\s*(.+)", notes) for item in raw.split(",")]
     architecture_variant = re.findall(r'architectureVariant["\']?\s*[:=]\s*["\']?([A-Za-z0-9_-]+)', notes)

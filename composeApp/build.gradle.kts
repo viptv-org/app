@@ -317,12 +317,25 @@ val iosSimulatorXcframework by tasks.registering(Exec::class) {
     )
 }
 
+if (hostPlatform.startsWith("Linux")) tasks.matching { it.name == "createDistributable" }.configureEach {
+    val images = layout.buildDirectory.dir("compose/binaries/main/app")
+    doLast {
+        // jpackage's Linux launcher reads its launch data with one pipe read and crashes when more than 4096 bytes arrive in pieces.
+        images.get().asFile.walk().filter { it.extension == "cfg" && it.parentFile.name == "app" }.forEach { config ->
+            val lines = config.readLines()
+            val main = lines.first { it.startsWith("app.classpath=") }
+            config.writeText(lines.filter { it == main || !it.startsWith("app.classpath=") }
+                .joinToString("\n", postfix = "\n") { if (it == main) "$it\napp.classpath=\$APPDIR/*" else it })
+        }
+    }
+}
+
 tasks.matching { it.name == "packageDeb" }.configureEach {
-    val script = rootProject.file("tools/set_deb_dependencies.py")
+    val script = rootProject.file("tools/make_deb_portable.py")
     val packages = layout.buildDirectory.dir("compose/binaries/main/deb")
     inputs.file(script)
     doLast {
         val process = ProcessBuilder("python3", script.path, packages.get().asFile.path).inheritIO().start()
-        check(process.waitFor() == 0) { "Rewriting the .deb dependencies failed" }
+        check(process.waitFor() == 0) { "Making the .deb portable failed" }
     }
 }
