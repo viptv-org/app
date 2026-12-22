@@ -139,7 +139,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var sourcesScrolled = false
     internal var sourcesStartPlayback = false
     internal var sourcesManualSelection = false
-    internal var playerSourcesJob: Job? = null
+    @Volatile internal var playerSourcesJob: Job? = null
     internal var pairingJob: Job? = null
     internal var vodMatchesJob: Job? = null
     internal var vodMatchesRequest = 0L
@@ -228,13 +228,13 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     }
 
     // The operation starts on a later dispatch, so whatever the next frame must draw goes in `pending`.
-    internal fun run(pending: (ApplicationState) -> ApplicationState = { it }, operation: suspend () -> Unit) {
+    internal fun run(pending: (ApplicationState) -> ApplicationState = { it }, quiet: Boolean = false, operation: suspend () -> Unit) {
         detailPagingJob?.cancel(); detailPagingJob = null
         val claimed = synchronized(runGate) {
             val prior = job
             val current = ++generation
             rememberShownList()
-            updateState { pending(it).copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
+            if (!quiet) updateState { pending(it).copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
             val started = scope.launch(start = CoroutineStart.LAZY) {
                 try { prior?.join(); operation() }
                 catch (e: CancellationException) { throw e }
@@ -265,7 +265,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     private fun settle(current: Long) {
         synchronized(runGate) {
             if (generation != current) return
-            updateState { it.copy(starting = false, busy = false, findingSources = false,
+            updateState { it.copy(starting = false, busy = false, findingSources = pickerSearching(it),
                 sessionNotice = connection?.persistenceWarning ?: localPersistenceWarning) }
             checkPendingCrashReport()
         }
