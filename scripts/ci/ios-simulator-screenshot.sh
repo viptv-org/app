@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+app=${1:?usage: ios-simulator-screenshot.sh <app> <png>}
+out=${2:?usage: ios-simulator-screenshot.sh <app> <png>}
+bundle_id=org.viptv.iosapp
+base=${out%.png}
+log="$base.log"
+unified="$base-unified.log"
+diagnostics="$base-diagnostics.txt"
+
 udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
@@ -11,19 +19,6 @@ for runtime in sorted(devices, reverse=True):
             raise SystemExit
 raise SystemExit("no available iPhone simulator")
 ')
-if [[ "${1:-}" == boot ]]; then
-  xcrun simctl boot "$udid"
-  exit
-fi
-
-app=${1:?usage: ios-simulator-screenshot.sh boot | <app> <png>}
-out=${2:?usage: ios-simulator-screenshot.sh boot | <app> <png>}
-bundle_id=org.viptv.iosapp
-base=${out%.png}
-log="$base.log"
-unified="$base-unified.log"
-diagnostics="$base-diagnostics.txt"
-
 xcrun simctl boot "$udid" 2>/dev/null || true
 trap 'xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true; xcrun simctl shutdown "$udid" 2>/dev/null || true; kill "$launch" 2>/dev/null || true; wait "$launch" 2>/dev/null || true' EXIT
 xcrun simctl bootstatus "$udid" -b
