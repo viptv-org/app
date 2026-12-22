@@ -2,6 +2,7 @@ package org.viptv.app.updates
 
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import org.viptv.app.refreshLegacyLinuxDesktopEntry
 
 internal data class DesktopBuild(val versionCode: Long, val versionName: String, val feedOverride: String?) {
     companion object {
@@ -18,6 +19,7 @@ internal class DesktopAppUpdatePlatform(
     val install: DesktopInstall,
     private val files: DesktopUpdateFiles,
     private val installer: DesktopInstaller,
+    private val refreshLegacyDesktopEntry: () -> Unit = ::refreshLegacyLinuxDesktopEntry,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : AppUpdatePlatform {
     private val downloads = UpdateDownloads(File(files.directory, "updates")) { install.extension }
@@ -75,7 +77,10 @@ internal class DesktopAppUpdatePlatform(
             pending != null && pending.to == build.versionCode -> {
                 files.pending = null
                 updater.announceUpdated(build.versionName)
-                (install as? DesktopInstall.LinuxArchive)?.let { pruneVersions(it, setOf(pending.to, pending.from)) }
+                (install as? DesktopInstall.LinuxArchive)?.let {
+                    refreshLegacyDesktopEntry()
+                    pruneVersions(it, setOf(pending.to, pending.from))
+                }
             }
             pending != null && pending.from == build.versionCode -> files.pending = null
         }

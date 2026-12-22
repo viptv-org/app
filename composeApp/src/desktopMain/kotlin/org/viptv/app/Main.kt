@@ -45,6 +45,7 @@ fun main() {
     if (System.getenv("VIPTV_TORRENT_BENCH_INPUT") != null) { launchDesktopTorrentBenchmark(); return }
     if (System.getenv("VIPTV_ENGINE_SMOKE_TEST") == "1") { verifyPackagedLocalEngine(); return }
     if (System.getenv("VIPTV_DESKTOP_PLAYER_QA") == "1") { launchDesktopPlayerQa(); return }
+    configureDesktopApplicationIdentity()
     if (System.getenv("VIPTV_UI_PREVIEW") == "1") launchUiPreview() else launchApplication()
 }
 
@@ -91,7 +92,7 @@ private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -
     val updateStatus = updates?.updater?.state?.collectAsState()?.value?.status
     val updating by rememberUpdatedState(updateStatus != null && showUpdatingScreen(updateStatus))
     val fullscreenShortcut = remember { DesktopFullscreenShortcut() }
-    DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible,
+    DesktopAppWindow(requestClose, "VIPTV", windowState, framed = !mac, visible = visible,
         onPreviewKeyEvent = { event -> fullscreenShortcut.handle(event, mac) || updating },
         onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
