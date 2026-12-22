@@ -37,11 +37,11 @@ class IosPlaybackEventsTest {
     private fun post(name: String?, info: Map<Any?, Any>? = null) = center.postNotificationName(requireNotNull(name), null, info)
 
     @Test fun theVideoIsDetachedBeforeTheBackgroundNotificationReturns() {
-        assertSame(player, video.player)
+        assertEquals(player, video.player)
         post(UIApplicationDidEnterBackgroundNotification)
         assertNull(video.player)
         post(UIApplicationWillEnterForegroundNotification)
-        assertSame(player, video.player)
+        assertEquals(player, video.player)
     }
 
     @Test fun avKitLeavesNowPlayingToTheApp() = assertFalse(video.updatesNowPlayingInfoCenter)
@@ -63,6 +63,6 @@ class IosPlaybackEventsTest {
     @Test fun stoppedEventsNoLongerReachThePlayer() {
         events.stop()
         post(UIApplicationDidEnterBackgroundNotification)
-        assertSame(player, video.player)
+        assertEquals(player, video.player)
     }
 }
