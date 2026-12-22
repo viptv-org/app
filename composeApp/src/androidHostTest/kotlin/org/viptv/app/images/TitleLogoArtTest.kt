@@ -15,7 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.viptv.app.theme.Palette
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TitleLogoArtTest {
     private fun bars(vararg colours: Int): Bitmap = Bitmap.createBitmap(320, 80, Bitmap.Config.ARGB_8888).also { logo ->
