@@ -87,8 +87,21 @@ python3 scripts/ci/robolectric-runtimes.py fetch
 
 The levels are the `@Config(sdk = ...)` values in `composeApp/src/androidHostTest`
 plus the module's `compileSdk`, and the jar each level needs comes from
-Robolectric's own SDK table. `scripts/ci/tests/test_robolectric_runtimes.py`
-fails a workflow that runs `:composeApp:testAndroidHostTest` without that step.
+Robolectric's own SDK table. A level that is not a plain number, or a missing
+`org.robolectric:robolectric` dependency line, fails the step instead of
+skipping a runtime.
+
+The cache key is the runner OS, the Robolectric version and the sorted levels,
+printed without Gradle:
+
+```sh
+python3 scripts/ci/robolectric-runtimes.py key --os Linux
+```
+
+An unrelated `composeApp/build.gradle.kts` edit is therefore an exact hit with no
+fetch and no save, and a save keeps only the runtimes the current key needs.
+`scripts/ci/tests/test_robolectric_runtimes.py` fails a workflow that runs
+`:composeApp:testAndroidHostTest` without that step.
 
 ## Timings on the dev VPS
 

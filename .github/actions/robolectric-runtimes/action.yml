@@ -9,13 +9,17 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Compute the Robolectric runtime cache key
+      id: key
+      shell: bash
+      run: echo "key=$(python3 scripts/ci/robolectric-runtimes.py key --os '${{ runner.os }}')" >> "$GITHUB_OUTPUT"
     - name: Restore the Robolectric Android runtimes
       id: restore
       uses: actions/cache/restore@v6
       with:
         path: ~/.m2/repository/org/robolectric
-        key: robolectric-${{ runner.os }}-${{ hashFiles('composeApp/build.gradle.kts') }}
-        restore-keys: robolectric-${{ runner.os }}-
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: robolectric-runtimes-v2-${{ runner.os }}-
     - name: Fetch the Robolectric Android runtimes
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
@@ -25,4 +29,4 @@ runs:
       uses: actions/cache/save@v6
       with:
         path: ~/.m2/repository/org/robolectric
-        key: ${{ steps.restore.outputs.cache-primary-key }}
+        key: ${{ steps.key.outputs.key }}
