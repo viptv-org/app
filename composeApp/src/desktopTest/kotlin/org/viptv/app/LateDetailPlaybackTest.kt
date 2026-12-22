@@ -18,7 +18,7 @@ class LateDetailPlaybackTest {
         badges = emptyList(), metadata_origin = origin)
     private fun Card.episode(number: Long) = copy(identity = MediaIdentity("tt1234567:1:$number", "series", emptyList(), EpisodeCoordinates("aired", 1, number)),
         parent_identity = identity, title = "Episode $number")
-    private fun Card.detail() = DetailSnapshot(this, episodes = listOf(episode(10), episode(11)))
+    private fun Card.detail(minutes: Long?) = DetailSnapshot(this, episodes = listOf(episode(10), episode(11)).map { it.copy(metadata = CardMetadata(runtime_minutes = minutes)) })
     private val continued = series.episode(11).copy(title = "Series", progress = 0.2)
 
     private val enriched = series.copy(identity = series.identity.copy(ids = listOf(ExternalId("tmdb", "99"))))
@@ -51,18 +51,18 @@ class LateDetailPlaybackTest {
         suspend fun saved(): Pair<Long?, Long>? { controller.progressJob?.join(); return device.saved.snapshot().lastOrNull() }
     }
 
-    private fun watching(check: suspend Run.() -> Unit) {
+    private fun watching(minutes: Long? = null, check: suspend Run.() -> Unit) {
         val wrong = listOf("an enriched parent" to enriched, "another origin" to delegated).flatMap { (answer, item) ->
             listOf("ask", "best").mapNotNull { selection ->
-                runCatching { watch(item, selection, check) }.exceptionOrNull()?.let { "$answer, $selection: ${it.message}" }
+                runCatching { watch(item.detail(minutes), selection, check) }.exceptionOrNull()?.let { "$answer, $selection: ${it.message}" }
             }
         }
         if (wrong.isNotEmpty()) fail(wrong.joinToString("\n"))
     }
 
-    private fun watch(item: Card, selection: String, check: suspend Run.() -> Unit) = runBlocking {
+    private fun watch(answer: DetailSnapshot, selection: String, check: suspend Run.() -> Unit) = runBlocking {
         val fixture = LocalSetupFixture()
-        val device = Device(fixture, item.detail())
+        val device = Device(fixture, answer)
         val controller = fixture.controller { device }
         controller.local = device
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "owner", localMode = true,
@@ -80,7 +80,7 @@ class LateDetailPlaybackTest {
             val before = run.state.currentPlayback()
             assertSame(run.input, before.input)
             device.details.complete(Unit)
-            awaitState(what = "the late detail answer") { run.state.detail?.item?.identity == item.identity }
+            awaitState(what = "the late detail answer") { run.state.detail?.item?.identity == answer.item.identity }
             assertNotEquals(cardLookupKey(continued), run.state.sourceTitle?.let(::cardLookupKey), "The answer must change the lookup key")
             run.check()
         } finally { fixture.close(controller) }
@@ -123,5 +123,12 @@ class LateDetailPlaybackTest {
         controller.retryPlayerSources()
         assertTrue(state.findingSources)
         assertNull(state.startup, "the opening screen over the playing video")
+    }
+
+    @Test fun aStandInClipIsRefusedOnceALateDetailAnswerBringsTheRuntime() = watching(minutes = 24) {
+        controller.observePlaybackFor(input, PlayerFact.Progress(30_000, 30_000))
+        assertNotNull(controller.refusedPlayback(), "the clip is refused")
+        controller.closePlayer()
+        assertNull(saved(), "a clip's progress")
     }
 }

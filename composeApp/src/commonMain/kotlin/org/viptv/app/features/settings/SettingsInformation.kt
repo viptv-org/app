@@ -17,6 +17,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TextButton
 import org.viptv.app.updates.*
+import org.viptv.app.version.BuildVersion
 
 internal const val FILLER_CREDIT = "Filler data: AnimeFillerList."
 
@@ -34,8 +35,9 @@ internal fun SettingsInformation(section: String, local: Boolean, address: Strin
                 if (!local && address != null) ServerWebAction("Open server dashboard", address)
             }
             "About" -> {
+                val version = LocalAppUpdater.current?.state?.collectAsState()?.value?.versionName
                 Text("VIPTV", style = MaterialTheme.typography.titleLarge)
-                Text("Experimental build", color = Palette.secondary)
+                SelectionContainer { Text(BuildVersion.displayLine(version), color = Palette.secondary) }
                 LocalAppUpdater.current?.let { updater -> AppUpdateSettings(updater) }
                 Text("Native clients can use local providers or connect to a server. Browsers use a server account.", color = Palette.secondary)
                 Text("Application and font notices", style = MaterialTheme.typography.titleMedium)
@@ -62,7 +64,6 @@ internal fun SettingsInformation(section: String, local: Boolean, address: Strin
 private fun AppUpdateSettings(updater: AppUpdater) {
     val updates by updater.state.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Version ${updates.versionName}", style = MaterialTheme.typography.titleMedium)
         Text(updateStatusLabel(updates.status), color = Palette.secondary)
         val status = updates.status
         if (status is UpdateStatus.Downloading && !status.paused) {

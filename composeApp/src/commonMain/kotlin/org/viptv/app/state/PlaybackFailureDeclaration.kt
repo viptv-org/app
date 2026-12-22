@@ -18,6 +18,7 @@ internal enum class PlaybackFailureOrigin(val wire: String, val failure: Playbac
     Stall("stall", PlaybackFailure.Failed, false),
     StartTimeout("start_timeout", PlaybackFailure.Timeout, false),
     OpenFailed("open_failed", PlaybackFailure.Failed, false),
+    StandIn("open_failed", PlaybackFailure.NotReady, false),
 }
 
 internal data class PlaybackFailureRecord(val origin: PlaybackFailureOrigin, val operation: String?, val status: Int?,

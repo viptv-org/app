@@ -1,5 +1,6 @@
 package org.viptv.app.state
 
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.player.PlaybackInput
 import org.viptv.engine.wire.Card
@@ -18,6 +19,8 @@ internal fun PlaybackInput.playsAnotherTitle(title: Card?): Boolean {
     val own = (owner as? PlaybackKey)?.title ?: return false
     return title == null || !sameTitle(own, title)
 }
+
+internal fun playerScreenKey(playback: Any?, failure: PlaybackFailure?): Any = playback to (failure == PlaybackFailure.NotReady)
 
 data class PlaybackSegments(private val input: PlaybackInput? = null, private val ranges: List<TvSkipRange> = emptyList()) {
     internal fun of(playback: PlaybackInput?): List<TvSkipRange> = if (playback != null && playback === input) ranges else emptyList()
