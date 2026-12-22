@@ -1,8 +1,14 @@
 package org.viptv.app.state
 
 import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import org.viptv.app.connection.RankedSources
+import org.viptv.app.connection.RankingContext
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.engine.wire.Card
@@ -27,11 +33,40 @@ data class DetailSourcePreview(
 internal class DetailSourcePreviewSession(val key: String, val card: Card) {
     var job: Job? = null
     var adopted = false
-    var ranked: RankedSources? = null
     val clock = BestMatchClock()
+    val wanted = CompletableDeferred<Unit>()
+    val search = MutableStateFlow(PreviewSearch())
+
+    fun ranked(ranked: RankedSources, usable: Boolean) {
+        clock.observe(ranked)
+        search.update { it.copy(ranked = ranked, end = if (usable) it.end else PreviewEnd.Failed) }
+    }
+
+    fun end(end: PreviewEnd) = search.update { it.copy(end = it.end ?: end) }
+
+    suspend fun ranksWith(context: RankingContext): Boolean {
+        wanted.complete(Unit)
+        return search.first { it.context != null || it.end != null }.context == context
+    }
+
+    suspend fun follow(show: (PreviewSearch) -> Unit): PreviewSearch? =
+        search.onEach { if (it.end != PreviewEnd.Failed) show(it) }.first { it.end != null }.takeIf { it.end == PreviewEnd.Finished }
 }
 
-internal class SourceStartSeed(val preview: DetailSourcePreview, val ranked: RankedSources, val clock: BestMatchClock)
+internal enum class PreviewEnd { Finished, Failed }
+
+internal data class PreviewSearch(
+    val context: RankingContext? = null,
+    val ranked: RankedSources? = null,
+    val producers: List<SourceProducerOutcome> = emptyList(),
+    val torrentOnly: Int = 0,
+    val end: PreviewEnd? = null,
+) {
+    fun shown(settled: Boolean, failed: Boolean = false) = DetailSourcePreview(ranked?.rows.orEmpty(), ranked?.groups ?: SourceGroups(),
+        producers, torrentOnly, settled, failed)
+}
+
+internal class SourceStartSeed(val preview: DetailSourcePreview, val session: DetailSourcePreviewSession)
 
 internal fun detailSourcePreviewKey(card: Card, profile: String): String = listOf(profile, card.provider_id,
     card.identity.kind, card.identity.id, card.identity.episode?.order.orEmpty(),
