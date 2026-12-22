@@ -51,7 +51,8 @@ internal fun NoticeToast(notice: AppNotice, television: Boolean, phone: Boolean,
 
 @Composable
 private fun NoticeCard(notice: AppNotice, phone: Boolean, aboveNav: Boolean, undo: () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = if (phone && aboveNav) 116.dp else 24.dp),
+    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)
+        .padding(bottom = (if (phone && aboveNav) 116.dp else 24.dp) + LocalBottomInset.current),
         contentAlignment = Alignment.BottomCenter) {
         Surface(Modifier.widthIn(max = if (phone) 358.dp else 560.dp).fillMaxWidth().testTag("notice-toast"),
             RoundedCornerShape(20.dp), color = Palette.surface3, contentColor = Palette.text, shadowElevation = 20.dp) {
