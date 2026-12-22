@@ -1,0 +1,87 @@
+name: iOS simulator
+on:
+  pull_request:
+    branches: [edge, main]
+  push:
+    branches: [edge, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-simulator-${{ (github.event_name == 'pull_request' || github.run_attempt > 1) && github.run_id || github.ref }}
+env:
+  LC_ALL: C
+jobs:
+  end-replaced:
+    name: end replaced simulator runs
+    if: github.event_name == 'pull_request' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Force-cancel this pull request's older runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID" --end-replaced
+  ios-simulator:
+    name: iOS simulator app and tests
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - name: Restore Kotlin/Native and its compiled dependency caches
+        id: konan
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.konan
+          key: konan-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts') }}
+          restore-keys: konan-ios-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build iOS simulator app
+        run: bash tools/build_ios_app.sh
+      - name: Save Kotlin/Native and its compiled dependency caches
+        if: github.ref == 'refs/heads/main' && steps.konan.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.konan
+          key: ${{ steps.konan.outputs.cache-primary-key }}
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-app
+          path: iosApp/build/VIPTVApp.app
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run iOS simulator tests
+        run: ./gradlew --max-workers=3 :composeApp:iosSimulatorArm64Test
+      - name: Upload iOS test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-test-results
+          path: composeApp/build/test-results/iosSimulatorArm64Test
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Launch simulator app and capture screenshot
+        run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/simulator.png
+      - name: Upload simulator screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-screenshot
+          path: iosApp/build/screenshot
+          if-no-files-found: error
+          retention-days: 14
