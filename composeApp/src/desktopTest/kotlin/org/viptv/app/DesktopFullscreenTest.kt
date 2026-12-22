@@ -97,6 +97,24 @@ class DesktopFullscreenTest {
         assertEquals(1, toggles)
     }
 
+    @Test fun aHeldControlCommandFTogglesOnceUntilItIsReleased() {
+        fun chord(type: KeyEventType, key: Key = Key.F) = KeyEvent(key, type, isCtrlPressed = true, isMetaPressed = true)
+        var toggles = 0
+        val shortcut = DesktopFullscreenShortcut().apply { toggle = { toggles++ } }
+        fun hold() = repeat(4) {
+            assertTrue(shortcut.handle(chord(KeyEventType.KeyDown), mac = true), "a repeat never reaches the menu accelerator")
+            assertFalse(shortcut.handle(chord(KeyEventType.Unknown), mac = true))
+        }
+        hold()
+        assertEquals(1, toggles)
+        shortcut.handle(chord(KeyEventType.KeyUp), mac = true)
+        hold()
+        assertEquals(2, toggles, "releasing F arms the shortcut again")
+        shortcut.handle(KeyEvent(Key.MetaLeft, KeyEventType.KeyUp, isCtrlPressed = true), mac = true)
+        hold()
+        assertEquals(3, toggles, "releasing a modifier arms the shortcut again")
+    }
+
     @Test fun macWindowsAreNativelyResizableSoFullscreenResizesThem() {
         val mac = desktopWindowDecoration(mac = true)
         assertFalse(mac.undecorated, "a borderless macOS window enters a fullscreen Space without being resized")

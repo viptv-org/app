@@ -7,6 +7,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[3]
+BRANCH_CACHE_GUARD = "(github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')"
+BRANCH_CACHE_READ_ONLY = "${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}"
 
 
 def load(name, path):
@@ -77,18 +79,15 @@ class AndroidHostTestJobTest(unittest.TestCase):
         self.assertIn('composeApp/build/test-results/testAndroidHostTest', report.group(1))
         self.assertIn('HOST_TEST_SECONDS: ${{ steps.host.outputs.seconds }}', report.group(1))
 
-    def test_pull_requests_only_restore_the_gradle_cache(self):
-        self.assertIn("cache-read-only: ${{ github.event_name == 'pull_request' }}", job('android-host-test'))
-
-    def test_the_robolectric_runtimes_are_restored_before_the_tests_and_saved_outside_pull_requests(self):
+    def test_only_edge_and_main_write_the_caches_the_job_restores(self):
         step = job('android-host-test')
+        self.assertIn(BRANCH_CACHE_READ_ONLY, step)
         restore = step.index('Restore the Robolectric Android runtimes')
         tests = step.index('Run the Android host tests')
         save = step.index('Save the Robolectric Android runtimes')
         self.assertLess(restore, tests)
         self.assertLess(tests, save)
-        saving = step[save:tests] if save < tests else step[save:]
-        self.assertIn("if: github.event_name != 'pull_request' && steps.robolectric.outputs.cache-hit != 'true'", saving)
+        self.assertIn(f"if: {BRANCH_CACHE_GUARD} && steps.robolectric.outputs.cache-hit != 'true'", step[save:])
         self.assertEqual(2, step.count('path: ~/.m2/repository/org/robolectric'))
 
 
