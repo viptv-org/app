@@ -58,19 +58,21 @@ cache diagnostics and the full-suite command.
   desktop torrent resource and uploads failed `desktopTest` reports. Every `edge`
   commit gets its own run, side by side with the others; a new PR push cancels that PR's older run.
 - `.github/workflows/ios-simulator.yml` runs on macOS: `bash tools/build_ios_app.sh --qa` builds the unsigned simulator app, asserts its `Info.plist` with `tools/ios_plist.py`, `:composeApp:iosSimulatorArm64Test` runs the simulator tests, and `scripts/ci/ios-simulator-screenshot.sh` installs the app and captures the home screen, the launch frames and the first frame on a phone and on an iPad.
-  The `ios-simulator` job in `app checks` waits for that run through `scripts/ci/macos-run.py`, which
-  re-queues it when GitHub never gave it a runner (for up to 5.5 hours), holds a pull request's re-queue
-  while an `edge` run of the workflow is queued for a runner or about to be re-queued (at most 30 minutes), and fails on any other result.
-  On `edge` only the oldest commit with unfinished `app checks` re-queues; newer ones wait for it.
-  All waits share the repository token's 1,000 API requests an hour, so keep the script's poll intervals.
+  Nothing holds a Linux runner while it waits. On a PR the simulator job is a check of its own next to
+  `app checks`: the PR is green once both passed, and the `ios-simulator` job in `app checks` fails unless that check is there.
+  On `edge` and `main` the `ios-simulator` job fails until the commit has a successful simulator run and runs again by itself
+  after that; the app gate reads a commit that lacks only this as "no result yet".
+  `macos-requeue.yml` is one short pass (`scripts/ci/macos-run.py --sweep`) after every macOS workflow run and every 10 minutes.
+  It re-queues the jobs GitHub never gave a runner, for the newest push to each branch and for every open PR, unless another check
+  of that commit failed. A PR is held back while an `edge` run has no runner (at most 30 minutes), the newest `edge` commit
+  while an older one is unfinished; the app gate re-queues the commit it tests. Its passes share the repository token's
+  1,000 API requests an hour. They run `main`'s copy of the script: `gh workflow run macos-requeue.yml --ref edge` tries `edge`'s.
   A push to `main` runs the macOS job only when the commit has no successful simulator run or the
-  Kotlin/Native cache for its key is missing; `app checks` on `main` accepts the commit's earlier successful run
-  and otherwise follows main's own run.
+  Kotlin/Native cache for its key is missing; `app checks` on `main` accepts the commit's earlier successful run.
   A PR push starts the macOS job only when `scripts/ci/ios-run-needed.py` finds a change since the merge base that Linux
-  can't check for iOS; otherwise the wait passes at once and logs why. List a new file the macOS job uses there.
+  can't check for iOS; otherwise the job is skipped and the log says why. List a new file the macOS job uses there.
   `gh workflow run ios-simulator.yml --ref <branch>` runs it for any branch; read the result in that run, it isn't among the PR's checks.
   Each PR push has its own workflow run and force-cancels the older ones, so a queued macOS job never blocks a later push.
-  `macos-requeue.yml` does the same for `platform-builds.yml`.
 - CI runs every Gradle invocation through `scripts/ci/gradle-retry.sh`, which reruns
   a build that failed on a transient repository error; `scripts/ci/tests` fails when
   a workflow calls `./gradlew` directly. In CI `settings.gradle.kts` asks Google's
