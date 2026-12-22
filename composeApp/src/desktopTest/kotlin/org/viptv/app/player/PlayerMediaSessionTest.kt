@@ -27,7 +27,8 @@ class PlayerMediaSessionTest {
         assertEquals("Episode 3", metadata.title)
         assertEquals("Example Show", metadata.artist)
         assertEquals("S1 E3", metadata.album)
-        assertEquals(listOf(MediaSessionArtwork(poster, "512x768"), MediaSessionArtwork(landscape, "512x288")), metadata.artwork)
+        assertEquals(MediaSessionKind.Episode, metadata.kind)
+        assertEquals(listOf(MediaSessionArtwork(poster, "512x768"), MediaSessionArtwork(landscape, "512x288", landscape = true)), metadata.artwork)
     }
 
     @Test fun anEpisodeUsesTheEnrichedTitleAsSeriesWhenNoSeriesNameWasResolved() {
@@ -43,6 +44,7 @@ class PlayerMediaSessionTest {
         assertEquals("Movie", metadata.title)
         assertNull(metadata.artist)
         assertNull(metadata.album)
+        assertEquals(MediaSessionKind.Movie, metadata.kind)
         assertEquals(listOf(poster, landscape), metadata.artwork.map { it.url })
     }
 
@@ -51,12 +53,27 @@ class PlayerMediaSessionTest {
         assertEquals(listOf(poster), metadata.artwork.map { it.url })
     }
 
-    @Test fun aLiveChannelExposesItsChannelNameAndArtwork() {
+    @Test fun aLiveChannelExposesItsChannelNameProgrammeAndArtwork() {
         val channel = Card(MediaIdentity("live-1", "live", emptyList()), provider_id = "fixture", title = "Channel 1", badges = emptyList(), poster = poster)
-        val metadata = requireNotNull(mediaSessionMetadata(channel, channel, null, "Channel 1 HD", null))
+        val metadata = requireNotNull(mediaSessionMetadata(channel, channel, null, "Channel 1 HD", null, "The Nine O'Clock News"))
         assertEquals("Channel 1 HD", metadata.title)
-        assertNull(metadata.artist)
+        assertEquals("The Nine O'Clock News", metadata.artist)
+        assertEquals(MediaSessionKind.Channel, metadata.kind)
         assertEquals(listOf(poster), metadata.artwork.map { it.url })
+    }
+
+    @Test fun aLiveChannelWithoutAGuideHasNoProgrammeLine() {
+        val channel = Card(MediaIdentity("live-1", "live", emptyList()), provider_id = "fixture", title = "Channel 1", badges = emptyList())
+        assertNull(requireNotNull(mediaSessionMetadata(channel, channel, null, "Channel 1", null)).artist)
+    }
+
+    @Test fun theProgrammePlayingNowIsTheOneWhoseSlotContainsTheClock() {
+        fun programme(title: String, start: Long, end: Long) =
+            org.viptv.engine.wire.LiveProgram(id = title, title = title, start_millis = start, end_millis = end)
+        val programs = listOf(programme("Earlier", 0, 1_000), programme("Now", 1_000, 2_000), programme("Later", 2_000, 3_000))
+        assertEquals("Now", liveProgrammeTitle(programs, 1_500))
+        assertNull(liveProgrammeTitle(programs, 3_500))
+        assertNull(liveProgrammeTitle(emptyList(), 1_500))
     }
 
     @Test fun aPlaybackWithoutAnyTitleExposesNothing() {
@@ -67,6 +84,7 @@ class PlayerMediaSessionTest {
     @Test fun theFallbackPlaybackTitleIsUsedWhenNoCardIsAvailable() {
         val metadata = requireNotNull(mediaSessionMetadata(null, null, null, null, "Playback Title"))
         assertEquals("Playback Title", metadata.title)
+        assertEquals(MediaSessionKind.Video, metadata.kind)
         assertTrue(metadata.artwork.isEmpty())
     }
 
@@ -100,6 +118,32 @@ class PlayerMediaSessionTest {
         )))
         assertNull(state.position)
         assertEquals(setOf(MediaSessionAction.Play, MediaSessionAction.Pause, MediaSessionAction.SeekTo), state.actions)
+    }
+
+    @Test fun liveProgressFactsWithAGrowingWindowKeepTheChannelMetadataEqual() {
+        val channel = Card(MediaIdentity("live-1", "live", emptyList()), provider_id = "fixture", title = "Channel 1", badges = emptyList(), poster = poster)
+        fun state(windowMillis: Long) = requireNotNull(mediaSessionState(MediaSessionSnapshot(
+            metadata = requireNotNull(mediaSessionMetadata(channel, channel, null, "Channel 1 HD", null, "The Nine O'Clock News")),
+            live = true, ended = false, stopped = false, paused = false,
+            positionMillis = 30_000, durationMillis = windowMillis, playbackRate = 1.0, seekable = false, next = false, previous = false,
+        )))
+        val first = state(600_000)
+        val later = state(960_000)
+        assertEquals(first.metadata, later.metadata)
+        assertNull(first.position)
+        assertNull(later.position)
+    }
+
+    @Test fun aGrowingPlaylistDurationChangesThePositionNotTheMetadata() {
+        fun state(observedMillis: Long) = requireNotNull(mediaSessionState(MediaSessionSnapshot(
+            metadata = requireNotNull(mediaSessionMetadata(movie(), movie(), null, null, null)),
+            live = false, ended = false, stopped = false, paused = false,
+            positionMillis = 120_000, durationMillis = observedMillis, playbackRate = 1.0, seekable = true, next = false, previous = false,
+        )))
+        val first = state(600_000)
+        val later = state(1_200_000)
+        assertEquals(first.metadata, later.metadata)
+        assertEquals(1_200_000L, requireNotNull(later.position).durationMillis)
     }
 
     @Test fun aLiveStreamHasNoPositionOrSeekAction() {
