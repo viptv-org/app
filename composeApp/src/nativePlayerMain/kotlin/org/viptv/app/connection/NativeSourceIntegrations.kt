@@ -45,7 +45,7 @@ internal fun applyIntegrationEventError(producers: MutableMap<String, SourceProd
 }
 
 internal suspend fun NativeLocalConnection.fetchIntegrationSources(profile: String, card: Card,
-    publish: suspend (SourcesOutcome) -> Unit, context: RankingContext = RankingContext(),
+    publish: suspend (SourcesOutcome) -> Unit, context: RankingContext,
     fallback: () -> Unit = {}): List<SourceCandidate> {
     val snapshot = readSourceIntegrationSchemas(profile)
     val ready = snapshot.schemas.filter { it.runtime_enabled && it.state == "Ready" }

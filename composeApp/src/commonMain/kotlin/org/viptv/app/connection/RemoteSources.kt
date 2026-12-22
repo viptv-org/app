@@ -8,10 +8,7 @@ import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SourcePresentation
 
 // The host's SDK producer spends up to 10s on metadata plus 45s on providers: poll through that whole interval.
-internal suspend fun RemoteConnection.sources(card: Card, publish: (SourcesOutcome) -> Unit = {}): SourcesOutcome =
-    sources(card, SourceReuseContext(), publish = publish)
-
-internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseContext,
+internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseContext = SourceReuseContext(),
     device: DeviceCapability = DeviceCapability(), excludePreferred: Boolean = false,
     publish: (SourcesOutcome) -> Unit = {}): SourcesOutcome = withTimeout(60_000) {
     val started = call("/api/streams", HttpMethod.Post, buildJsonObject {

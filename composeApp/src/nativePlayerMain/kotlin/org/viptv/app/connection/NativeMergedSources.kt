@@ -8,7 +8,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
 internal suspend fun NativeLocalConnection.fetchMergedLocalSources(profile: String, card: Card,
-    publish: (SourcesOutcome) -> Unit, context: RankingContext = RankingContext()): SourcesOutcome = coroutineScope {
+    publish: (SourcesOutcome) -> Unit, context: RankingContext): SourcesOutcome = coroutineScope {
     val began = System.nanoTime()
     var preferredBudget: Long? = null
     var excludedAddon: String? = null

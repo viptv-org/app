@@ -111,12 +111,16 @@ class SmartCastClientTest {
         assertEquals("ab12cd34", tokens.pins[origin])
     }
 
-    @Test fun forgetClearsTheCredentialPinAndStoredToken() = runTest {
-        val driver = FakeDriver(emptyList())
+    @Test fun unpairClearsTheStoredCredentialsBeforeTheTvAnswers() = runTest {
+        val driver = FakeDriver(listOf(emitted(), failed()))
         driver.credential = "old-token"
         val tokens = FakeTokens().apply { tokens[origin] = "stored"; pins[origin] = "pinned" }
-        val client = SmartCastClient(origin, FakeExchange { SmartCastHttpResponse(200, "ok") }, driver, tokens)
-        client.forget()
+        val client = SmartCastClient(origin, FakeExchange {
+            assertNull(tokens.tokens[origin])
+            throw RuntimeException("unreachable")
+        }, driver, tokens)
+        client.unpair()
+        assertEquals(listOf("unpair" to "{}"), driver.started)
         assertNull(driver.credential)
         assertNull(tokens.tokens[origin])
         assertNull(tokens.pins[origin])

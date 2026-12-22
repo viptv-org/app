@@ -50,7 +50,7 @@ private fun runSmoke() {
         previous = { calls += "previous" },
     )
     val artwork = MediaSessionArtwork(SmokePosterUrl, "512x768")
-    val metadata = MediaSessionMetadata("Smoke Title", "Smoke Series", "S1 E2", listOf(artwork))
+    val metadata = MediaSessionMetadata("Smoke Title", "Smoke Series", "S1 E2", MediaSessionKind.Episode, artwork = listOf(artwork))
     val playing = MediaSessionState(
         metadata = metadata,
         playing = true,

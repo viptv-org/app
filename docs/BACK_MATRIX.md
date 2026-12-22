@@ -14,7 +14,7 @@ web build) and the browser history bridge (`BrowserBackHistory`).
 | Phone, tablet | Android Back gesture/button; the page's back arrow | `MainActivity` `BackHandler`, route `entryBackChanged` |
 | TV | Remote Back | Compose key handlers, then `MainActivity` `BackHandler` |
 | Desktop | Title-bar Back chevron, Escape, mouse Back button (Forward chevron, mouse Forward) | `desktopMain/Main.kt` |
-| Browser | Browser Back/Forward (and the mouse buttons, which drive them), Escape, the page's back arrow | `wasmJsMain/Main.kt` |
+| Browser | Browser Back/Forward (and the mouse buttons, which drive them), Escape, the page's back arrow | `wasmJsMain/BrowserBack.kt`, `BrowserBackHistory` |
 
 Rules: an open overlay or panel closes before the screen goes back;
 nested pages go up one level at a time; otherwise Back pops the
@@ -24,6 +24,15 @@ and TV, Back on Home opens the profile picker first, and Back on that
 picker leaves the app — no Home↔Profiles bounce (app#109). Connect and
 the first Profiles choice are roots: Back there belongs to the
 platform.
+
+Panels, menus and dialogs close through the navigation event dispatcher
+(`Modifier.closesOnBack`): one press closes the top one, and letting the
+key go does nothing. The player's own panels keep the player's order.
+In the browser, a Back that closes a panel leaves the page, its address
+and Forward as they were, on Home too. A jump of several entries closes
+one panel per entry and goes back that many pages less. The Details
+dialog, the source drawer and the profile setup are pages
+(`isPage = true`): Back there follows the matrix.
 
 ## Matrix
 

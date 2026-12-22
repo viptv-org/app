@@ -49,7 +49,7 @@ internal fun ProfileSetupScreen(setup: ProfileSetup, saving: Boolean, error: Str
         backChanged(if (setup.canGoBack) actions.back else null)
         onDispose { backChanged(null) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background).closesOnBack(setup.canGoBack, actions.back).pageBottomClearance(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background).closesOnBack(setup.canGoBack, isPage = true, close = actions.back).pageBottomClearance(), contentAlignment = Alignment.Center) {
         val metrics = AvatarPickerMetrics.of(layout, maxWidth)
         val phone = layout == AvatarPickerLayout.Phone
         val tv = layout == AvatarPickerLayout.Television

@@ -1,6 +1,12 @@
 package org.viptv.app
 
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventHandler
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
+import kotlinx.coroutines.test.StandardTestDispatcher
+import org.viptv.app.components.OpenPanel
+import org.viptv.app.components.openPanel
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
@@ -12,37 +18,8 @@ import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
 
 class BrowserBackHistoryTest {
-    private class Tab : SessionHistory {
-        val entries = RecordedList<Int?>().apply { add(null); add(null) }
-        var position = 1
-        var left = false
-        private val moves = ArrayDeque<Int>()
-        var popstate: (Int?) -> Unit = {}
-        val urls = mutableMapOf<Int, String?>()
-        override fun push(index: Int, url: String?) {
-            while (entries.size > position + 1) { urls.remove(entries.lastIndex); entries.removeAt(entries.lastIndex) }
-            entries += index; position++; urls[position] = url ?: urls[position - 1]
-        }
-        override fun replace(index: Int, url: String?) { entries[position] = index; if (url != null) urls[position] = url }
-        val address get() = urls[position]
-        val addresses get() = (1..entries.lastIndex).map { urls[it] }
-        override fun go(delta: Int) { moves += delta }
-        fun settle() {
-            while (moves.isNotEmpty() && !left) {
-                val target = position + moves.removeFirst()
-                if (target !in entries.indices) continue
-                position = target
-                if (target == 0) left = true else popstate(entries[target])
-            }
-        }
-        val backEnabled get() = position > 0
-        val forwardEnabled get() = position < entries.lastIndex
-        fun pressBack() { check(backEnabled); go(-1); settle() }
-        fun pressForward() { check(forwardEnabled); go(1); settle() }
-    }
-
-    private class Web(private val local: LocalConnection? = null) : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private class Web(private val local: LocalConnection? = null, context: CoroutineContext = Dispatchers.Unconfined) : AutoCloseable {
+        val scope = CoroutineScope(SupervisorJob() + context)
         val controller = ApplicationController(scope, object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
@@ -52,14 +29,26 @@ class BrowserBackHistoryTest {
             it.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "1", localMode = true)
         }
         val back = GlobalBack(controller)
-        val tab = Tab()
-        val history = BrowserBackHistory(tab, { back.canGoBack(controller.state.value) }, { back.canGoForward(controller.state.value) },
+        val tab = FakeBrowserTab()
+        val panels = NavigationEventDispatcher()
+        val history = BrowserBackHistory(tab, panels, scope, { back.canGoBack(controller.state.value) }, { back.canGoForward(controller.state.value) },
             back::back, back::forward) { controller.state.value.webPath(controller.pendingWebLocation) }
         init { tab.popstate = history::moved; history.start(); tab.settle() }
         val screen get() = controller.state.value.screen
         fun app(action: ApplicationController.() -> Unit) { controller.action(); history.changed(); tab.settle() }
         fun pressBack() { tab.pressBack(); history.changed(); tab.settle() }
         fun pressForward() { tab.pressForward(); history.changed(); tab.settle() }
+        fun jump(delta: Int) { tab.jump(delta); history.changed(); tab.settle() }
+        inner class Panel : NavigationEventHandler<OpenPanel>(OpenPanel(), isBackEnabled = true) {
+            var backs = 0
+            init { panels.addHandler(this); history.changed(); tab.settle() }
+            override fun onBackCompleted() { backs++ }
+            fun leave() { remove(); history.changed(); tab.settle() }
+        }
+        inner class PlainPanel : NavigationEventHandler<OpenPanel>(OpenPanel(), isBackEnabled = true) {
+            init { panels.addHandler(this); history.changed(); tab.settle() }
+            override fun onBackCompleted() = remove()
+        }
         override fun close() { scope.cancel() }
     }
 
@@ -82,6 +71,103 @@ class BrowserBackHistoryTest {
         web.pressBack(); web.pressBack(); assertEquals(Screen.Home, web.screen)
         assertFalse(web.tab.left)
         web.pressBack(); assertTrue(web.tab.left, "Back on Home with no history left must leave the site")
+    }
+
+    @Test fun aPanelOnHomeTakesBackBeforeTheSiteIsLeft() = Web().use { web ->
+        web.PlainPanel()
+        web.pressBack()
+        assertNull(web.panels.history.value.openPanel(), "Back closes the panel")
+        assertFalse(web.tab.left, "Back with a panel open on Home stays in the app")
+        assertEquals(Screen.Home, web.screen)
+        web.pressBack()
+        assertTrue(web.tab.left)
+    }
+
+    @Test fun aPanelTakesBackAndForwardStillReachesTheSamePage() = Web().use { web ->
+        web.app { navigate(Screen.Movies) }
+        web.app { navigate(Screen.Calendar) }
+        web.pressBack(); assertEquals(Screen.Movies, web.screen)
+        val addresses = web.tab.addresses
+        web.PlainPanel()
+        web.pressBack()
+        assertNull(web.panels.history.value.openPanel())
+        assertEquals(Screen.Movies, web.screen, "the page under the panel stays")
+        assertEquals("/movies", web.tab.address)
+        assertEquals(addresses, web.tab.addresses, "the panel leaves the tab's history as it was")
+        web.pressForward(); assertEquals(Screen.Calendar, web.screen)
+        web.pressBack(); web.pressBack(); assertEquals(Screen.Home, web.screen)
+        assertFalse(web.tab.left)
+    }
+
+    @Test fun forwardSurvivesAPanelOnTheFirstPage() = Web().use { web ->
+        web.app { navigate(Screen.Movies) }
+        web.pressBack(); assertEquals(Screen.Home, web.screen)
+        web.PlainPanel()
+        web.pressBack()
+        assertFalse(web.tab.left); assertNull(web.panels.history.value.openPanel())
+        web.pressForward(); assertEquals(Screen.Movies, web.screen)
+    }
+
+    @Test fun aJumpClosesPanelsOneByOneAndThenGoesBackThePages() {
+        val clock = StandardTestDispatcher()
+        Web(context = clock).use { web ->
+            web.app { navigate(Screen.Movies) }
+            web.app { navigate(Screen.Series) }
+            web.app { navigate(Screen.Calendar) }
+            val lower = web.Panel()
+            val upper = web.Panel()
+            web.jump(-3)
+            assertEquals(1 to 0, upper.backs to lower.backs, "the lower panel waits until the upper one has left")
+            upper.leave(); clock.scheduler.runCurrent()
+            assertEquals(1 to 1, upper.backs to lower.backs)
+            assertEquals(Screen.Calendar, web.screen, "no page moves while a panel is open")
+            lower.leave(); clock.scheduler.runCurrent(); web.tab.settle()
+            assertEquals(Screen.Series, web.screen, "the third step is the page's")
+            assertEquals("/series", web.tab.address)
+            web.pressForward(); assertEquals(Screen.Calendar, web.screen)
+        }
+    }
+
+    @Test fun aJumpNeverLeavesTheAppFromUnderAPanel() = Web().use { web ->
+        web.app { navigate(Screen.Movies) }
+        web.app { navigateBack() }
+        web.app { navigate(Screen.Series) }
+        web.app { navigateBack() }
+        assertEquals(Screen.Home, web.screen)
+        web.PlainPanel()
+        web.jump(-web.tab.position + 1)
+        assertNull(web.panels.history.value.openPanel())
+        assertFalse(web.tab.left)
+        web.pressBack(); assertTrue(web.tab.left)
+    }
+
+    @Test fun aSecondBackWaitsForThePanelThatIsLeaving() {
+        val clock = StandardTestDispatcher()
+        Web(context = clock).use { web ->
+            web.app { navigate(Screen.Movies) }
+            val panel = web.Panel()
+            web.pressBack()
+            web.pressBack()
+            assertEquals(1, panel.backs, "a panel that is leaving does not swallow the next Back")
+            assertEquals(Screen.Movies, web.screen)
+            panel.leave(); clock.scheduler.runCurrent(); web.tab.settle()
+            assertEquals(Screen.Home, web.screen)
+            assertFalse(web.tab.left)
+        }
+    }
+
+    @Test fun aPanelThatStaysTakesEveryStepOfTheJump() {
+        val clock = StandardTestDispatcher()
+        Web(context = clock).use { web ->
+            web.app { navigate(Screen.Movies) }
+            web.app { navigate(Screen.Series) }
+            val panel = web.Panel()
+            web.jump(-2)
+            assertEquals(1, panel.backs)
+            clock.scheduler.advanceUntilIdle()
+            assertEquals(2, panel.backs)
+            assertEquals(Screen.Series, web.screen)
+        }
     }
 
     @Test fun aNewPageAfterBackDropsTheForwardStep() = Web().use { web ->
@@ -224,21 +310,21 @@ class BrowserBackHistoryTest {
     }
 
     @Test fun aColdLinkKeepsItsAddressUntilTheProfileIsPicked() {
-        val tab = Tab()
+        val tab = FakeBrowserTab()
         tab.urls[1] = "/title/movie/tt1"
         val state = ApplicationState(screen = Screen.Connect)
         val pending = WebRoutes.parse("/title/movie/tt1")
-        val history = BrowserBackHistory(tab, { false }, { false }, {}, {}) { state.webPath(pending) }
+        val history = BrowserBackHistory(tab, NavigationEventDispatcher(), CoroutineScope(Dispatchers.Unconfined), { false }, { false }, {}, {}) { state.webPath(pending) }
         tab.popstate = history::moved
         history.start(); tab.settle()
         assertEquals("/title/movie/tt1", tab.address)
     }
 
     @Test fun anEntryFromBeforeAReloadKeepsLeaving() {
-        val tab = Tab()
+        val tab = FakeBrowserTab()
         tab.entries.clear(); tab.entries += listOf(null, null, null, null); tab.position = 3
         var backs = 0
-        val history = BrowserBackHistory(tab, { false }, { false }, { backs++ }, {})
+        val history = BrowserBackHistory(tab, NavigationEventDispatcher(), CoroutineScope(Dispatchers.Unconfined), { false }, { false }, { backs++ }, {})
         tab.popstate = history::moved
         history.start(); tab.settle()
         tab.pressBack()
