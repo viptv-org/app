@@ -4,15 +4,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal fun ApplicationController.backendOutcome(reachable: Boolean) {
-    downloadEngine?.serverReachable(reachable)
     if (reachable) {
+        val wasOffline = serverOffline() || mutable.value.backendUnreachableSince != null
+        downloadEngine?.serverReachable(true)
         backend.answered()
         if (mutable.value.backendUnreachableSince != null) {
             updateState { it.copy(backendUnreachableSince = null, backendRetrySeconds = 0) }
             if (downloadEngine != null) scope.launch { syncOfflineProgress() }
         }
+        if (wasOffline && !serverOffline()) resumePlayingDetail()
         return
     }
+    downloadEngine?.serverReachable(false)
     val started = backend.unreachable()
     updateState {
         it.copy(backendUnreachableSince = if (started) clockMillis() else it.backendUnreachableSince,
