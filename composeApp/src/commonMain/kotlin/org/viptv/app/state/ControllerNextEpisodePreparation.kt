@@ -155,8 +155,8 @@ private fun ApplicationController.handOffToPreparedNextEpisode(prepared: NextEpi
     val lease = nextEpisodePreparedLease
     clearNextEpisodePreparation(releaseLease = false)
     saveLeavingProgress(acceptedNext = true)
-    updateState { it.copy(sourceTitle = prepared.card, sources = ranked.rows, sourceGroups = ranked.groups,
-        torrentOnlySources = 0, playTapTitle = null, detailFailure = null, detailRetryable = true, error = null, errorCode = null) }
+    updateState { it.copy(sourceTitle = prepared.card, playTapTitle = null, detailFailure = null, detailRetryable = true, error = null, errorCode = null)
+        .withSourceList(prepared.card, ranked.rows, ranked.groups, torrentOnly = 0, complete = false) }
     if (lease != null) promotePreparedNextEpisode(source, ranked, lease, prepared.card)
     else startBestMatch(ranked, source, prepared.rankingContext ?: stateContextFor(prepared.card))
 }
