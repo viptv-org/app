@@ -207,14 +207,14 @@ def static_server(dist: Path, clip: bytes, keys: Path, held: HeldClip | None = N
     return server
 
 
-# The brightness along a one-pixel-high screenshot of the seek bar.
-ROW = """async png => {
+# The brightness along one row of a screenshot.
+ROW = """async ([png, x, y, width]) => {
   const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
   const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-  const context = new OffscreenCanvas(image.width, 1).getContext('2d');
-  context.drawImage(image, 0, 0);
-  const row = context.getImageData(0, 0, image.width, 1).data;
-  return Array.from({ length: image.width }, (_, x) => row[4 * x + 1]);
+  const context = new OffscreenCanvas(width, 1).getContext('2d');
+  context.drawImage(image, -x, -y);
+  const row = context.getImageData(0, 0, width, 1).data;
+  return Array.from({ length: width }, (_, column) => row[4 * column + 1]);
 }"""
 VIDEO = "document.querySelector('#viptv-video-layer video')"
 LOADED = f"(() => {{ const video = {VIDEO}; return video.buffered.length ? video.buffered.end(video.buffered.length - 1) / video.duration : 0; }})()"
@@ -231,19 +231,25 @@ def open_player(browser, args, origin, clip):
     return context, page, errors
 
 
-def drawn_buffer(page):
-    """How far the buffered part of the seek bar reaches, as a share of the bar."""
+def drawn_buffer(page, picture):
+    """How far the buffered part of the seek bar reaches, as a share of the bar; None while the bar is hidden."""
     slider = page.get_by_role("slider", name="Playback position")
     if not slider.count():
         # The controls hide during playback; a tap brings them back.
         page.mouse.click(page.viewport_size["width"] / 2, page.viewport_size["height"] / 3)
+        page.wait_for_timeout(500)
     try:
         bar = slider.first.bounding_box(timeout=2000)
     except PlaywrightTimeout:
-        return 0
-    shot = page.screenshot(clip={"x": bar["x"], "y": bar["y"] + bar["height"] / 2, "width": bar["width"], "height": 1})
-    row = page.evaluate(ROW, base64.b64encode(shot).decode())
-    return max((x for x, brightness in enumerate(row) if brightness > BUFFERED_BRIGHTNESS), default=0) / len(row)
+        return None
+    shot = page.screenshot()
+    where = [round(bar["x"]), round(bar["y"] + bar["height"] / 2), round(bar["width"])]
+    row = page.evaluate(ROW, [base64.b64encode(shot).decode(), *where])
+    bright = [x for x, brightness in enumerate(row) if brightness > BUFFERED_BRIGHTNESS]
+    if not bright:
+        return None
+    picture.write_bytes(shot)
+    return bright[-1] / len(row)
 
 
 def check_buffer(browser, args, origin, held, check):
@@ -257,13 +263,16 @@ def check_buffer(browser, args, origin, held, check):
                 page.wait_for_function(f"() => !{VIDEO}.paused", timeout=15000)
             held.allow(share)
             page.wait_for_function(f"() => {LOADED} > {share - .05}", timeout=15000)
+            drawn = -1
             for _ in range(12):
                 page.wait_for_timeout(250)
-                loaded, drawn = page.evaluate(LOADED), drawn_buffer(page)
+                loaded = page.evaluate(LOADED)
+                measured = drawn_buffer(page, args.out / f"buffer-{state.replace(' ', '-')}.png")
+                drawn = drawn if measured is None else measured
                 if abs(drawn - loaded) < .03:
                     break
-            page.screenshot(path=str(args.out / f"buffer-{state.replace(' ', '-')}.png"))
-            check(abs(drawn - loaded) < .03, f"the seek bar shows what is loaded {state} (loaded {loaded:.0%}, drawn {drawn:.0%})")
+            seen = "never visible" if drawn < 0 else f"drawn {drawn:.0%}"
+            check(abs(drawn - loaded) < .03, f"the seek bar shows what is loaded {state} (loaded {loaded:.0%}, {seen})")
         check(not errors, f"no page errors while the video loads ({len(errors)}: {sorted(set(errors))})")
     finally:
         held.allow(1)
