@@ -56,7 +56,11 @@ cache diagnostics and the full-suite command.
 - `.github/workflows/app-checks.yml` runs the same tasks on every PR into
   `edge` and `main` and on pushes to `edge`; it clones `playback-gateway` for the
   desktop torrent resource and uploads failed `desktopTest` reports.
-- `ios-simulator` in `.github/workflows/app-checks.yml` runs on macOS: `bash tools/build_ios_app.sh` builds the unsigned simulator app, `:composeApp:iosSimulatorArm64Test` runs the simulator tests, and `scripts/ci/ios-simulator-screenshot.sh` installs the app, checks it stays running and captures a screenshot.
+- `.github/workflows/ios-simulator.yml` runs on macOS: `bash tools/build_ios_app.sh` builds the unsigned simulator app, `:composeApp:iosSimulatorArm64Test` runs the simulator tests, and `scripts/ci/ios-simulator-screenshot.sh` installs the app, checks it stays running and captures a screenshot.
+  The `ios-simulator` job in `app checks` waits for that run through `scripts/ci/macos-run.py`, which
+  re-queues it when GitHub never gave it a runner (at most 5 times) and fails on any other result.
+  Each PR push gets its own simulator run and force-cancels the older ones, so a queued macOS job never blocks a later push.
+  `macos-requeue.yml` does the same for `platform-builds.yml`.
 - CI runs every Gradle invocation through `scripts/ci/gradle-retry.sh`, which reruns
   a build that failed on a transient repository error; `scripts/ci/tests` fails when
   a workflow calls `./gradlew` directly. In CI `settings.gradle.kts` asks Google's

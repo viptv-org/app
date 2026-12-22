@@ -340,6 +340,18 @@ class AppUpdaterTest {
         assertFalse(updater.cancelInstall(), "Nothing is installing any more")
     }
 
+    @Test fun closingAfterTheHandoffWaitsOnlyForAnInstallThatExitsTheApp() = runTest {
+        for ((relaunches, expected) in listOf(true to WindowClose.ExitAfterInstall, false to WindowClose.Exit)) {
+            val platform = downloaded(1301).apply { returnCancelsInstall = false; relaunchesAfterUpdate = relaunches }
+            val updater = updater(platform)
+            updater.foreground(false); advanceUntilIdle()
+            updater.install(); advanceUntilIdle()
+            platform.installResult!!(InstallResult.Success)
+            assertTrue(updater.handingOff)
+            assertEquals(expected, updater.windowClose(), "relaunches=$relaunches")
+        }
+    }
+
     @Test fun afterTheHandoffClosingAndRegainingFocusLeaveTheInstallRunning() = runTest {
         val platform = downloaded(1301).apply { returnCancelsInstall = false }
         val updater = updater(platform)

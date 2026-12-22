@@ -94,63 +94,43 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - name: Restore the Kotlin/Native toolchain
-        uses: actions/cache@v6
+        id: konan
+        uses: actions/cache/restore@v6
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
+          key: konan-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts') }}
+          restore-keys: konan-ios-${{ runner.os }}-${{ runner.arch }}-
       - name: Compile iOS main and test klibs
         run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:compileTestKotlinIosSimulatorArm64
+      - name: Save the Kotlin/Native toolchain
+        if: github.ref == 'refs/heads/main' && steps.konan.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.konan
+          key: ${{ steps.konan.outputs.cache-primary-key }}
   ios-simulator:
-    name: iOS simulator app and tests
-    runs-on: macos-latest
-    timeout-minutes: 60
+    name: wait for the iOS simulator run
+    needs: desktop-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      - name: Restore the Kotlin/Native toolchain
-        uses: actions/cache@v6
-        with:
-          path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
-      - name: Build iOS simulator app
-        run: bash tools/build_ios_app.sh
-      - name: Upload simulator app
-        uses: actions/upload-artifact@v7
-        with:
-          name: ios-simulator-app
-          path: iosApp/build/VIPTVApp.app
-          if-no-files-found: error
-          retention-days: 14
-      - name: Run iOS simulator tests
-        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=3 :composeApp:iosSimulatorArm64Test
-      - name: Upload iOS test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ios-simulator-test-results
-          path: composeApp/build/test-results/iosSimulatorArm64Test
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Launch simulator app and capture screenshot
-        run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/simulator.png
-      - name: Upload simulator screenshot
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ios-simulator-screenshot
-          path: iosApp/build/screenshot
-          if-no-files-found: error
-          retention-days: 14
+          persist-credentials: false
+      - name: Start the simulator workflow for a manual run
+        if: github.event_name == 'workflow_dispatch'
+        run: gh workflow run ios-simulator.yml --ref "$BRANCH"
+      - name: Wait for the simulator run, re-queueing it when GitHub has no macOS runner
+        run: >-
+          python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --workflow ios-simulator.yml
+          --event "$GITHUB_EVENT_NAME" --branch "$BRANCH" --sha "${{ github.event.pull_request.head.sha || github.sha }}"
   compile-android-app:
     name: compile Android app debug
     runs-on: ubuntu-latest
