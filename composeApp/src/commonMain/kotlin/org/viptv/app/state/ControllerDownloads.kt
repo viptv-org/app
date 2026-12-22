@@ -11,6 +11,7 @@ import org.viptv.app.downloads.*
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.signsOnlySubtitle
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -506,9 +507,10 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
 
     private suspend fun addOnSubtitles(record: DownloadRecord, source: SourceCandidate, settings: DownloadSettings): List<DownloadTrack>? {
         if (!settings.downloadSubtitles) return emptyList()
-        val found = try { controller.connection?.subtitles(record.card)?.takeIf { it.complete } ?: return null }
+        val found = try { controller.connection?.subtitles(record.card) ?: return null }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { return null }
+        if (!found.answered && controller.downloadEngine?.waitedForSubtitles(record) != true) return null
         return downloadSubtitleChoice(found.candidates, controller.mutable.value.preferences?.preferences ?: ProfilePreferences(), source)
             .map { DownloadTrack("subtitle", it.language, it.label, embedded = false) }
     }
@@ -524,13 +526,22 @@ internal class RemoteDownloadSubtitles(private val controller: ApplicationContro
     override fun accepts(profileId: String): Boolean =
         controller.connection != null && controller.mutable.value.let { it.selectedProfile == profileId && it.preferences != null }
 
-    override suspend fun fetch(record: DownloadRecord): List<Pair<org.viptv.engine.wire.SubtitleCandidate, ByteArray>> {
+    override suspend fun fetch(record: DownloadRecord): FetchedSubtitles {
         val remote = controller.connection ?: throw IllegalStateException("offline")
         val preferences = controller.mutable.value.preferences?.preferences ?: ProfilePreferences()
         val found = remote.subtitles(record.card)
-        val chosen = downloadSubtitleChoice(found.candidates, preferences, record.source)
-        if (!found.complete && chosen.none { !org.viptv.app.player.signsOnlySubtitle(it.label, forced = false) }) throw LocalFailure("Some subtitle add-ons didn't answer.")
-        return chosen.map { it to remote.subtitleContent(it.id).encodeToByteArray() }
+        var answered = found.answered
+        val files = downloadSubtitleChoice(found.candidates, preferences, record.source)
+            .filter { chosen -> record.subtitles.none { it.providerId == chosen.provider_id && it.language == chosen.language && it.label == chosen.label } }
+            .mapNotNull { chosen ->
+                try { chosen to remote.subtitleContent(chosen.id).encodeToByteArray() }
+                catch (error: RemoteFailure) {
+                    if (error.status == 401) throw error
+                    answered = false
+                    null
+                }
+            }
+        return FetchedSubtitles(files, complete = answered || files.any { (chosen, _) -> !signsOnlySubtitle(chosen.label, forced = false) })
     }
 }
 

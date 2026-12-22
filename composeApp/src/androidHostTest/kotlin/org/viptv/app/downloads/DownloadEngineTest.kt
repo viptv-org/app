@@ -337,9 +337,9 @@ class DownloadEngineTest {
 
     private fun subtitles(calls: MutableList<String>, available: Boolean = true) = object : DownloadSubtitleFetcher {
         override fun accepts(profileId: String) = available
-        override suspend fun fetch(record: DownloadRecord): List<Pair<SubtitleCandidate, ByteArray>> {
+        override suspend fun fetch(record: DownloadRecord): FetchedSubtitles {
             calls += record.id
-            return listOf(SubtitleCandidate("os-en", "opensubtitles", "en", "English") to "1\n00:00:01,000 --> 00:00:02,000\nHi".encodeToByteArray())
+            return FetchedSubtitles(listOf(SubtitleCandidate("os-en", "opensubtitles", "en", "English") to "1\n00:00:01,000 --> 00:00:02,000\nHi".encodeToByteArray()))
         }
     }
 

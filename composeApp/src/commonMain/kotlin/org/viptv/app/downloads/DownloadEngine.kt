@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.player.standInClip
@@ -52,9 +54,11 @@ internal fun interface DownloadResolver {
     fun rejected(record: DownloadRecord) {}
 }
 
+internal class FetchedSubtitles(val files: List<Pair<SubtitleCandidate, ByteArray>>, val complete: Boolean = true)
+
 internal interface DownloadSubtitleFetcher {
     fun accepts(profileId: String): Boolean
-    suspend fun fetch(record: DownloadRecord): List<Pair<SubtitleCandidate, ByteArray>>
+    suspend fun fetch(record: DownloadRecord): FetchedSubtitles
 }
 
 internal interface DownloadSegmentFetcher {
@@ -92,6 +96,7 @@ internal class DownloadEngine(
     private val settleMillis: Long = 20_000L,
     private val probe: DownloadProbe? = null,
     val validated: StateFlow<Boolean> = MutableStateFlow(true),
+    private val subtitlePauses: List<Long> = listOf(5_000L, 15_000L, 30_000L),
 ) : Downloads {
     private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val lock = SynchronizedObject()
@@ -107,6 +112,7 @@ internal class DownloadEngine(
     private var resolverValue: DownloadResolver? = null
     private var subtitleFetcherValue: DownloadSubtitleFetcher? = null
     private val fetchingSubtitles = mutableSetOf<String>()
+    private val lateSubtitles = Mutex()
     private var segmentFetcherValue: DownloadSegmentFetcher? = null
     private val fetchingSegments = mutableSetOf<String>()
     private val probing = mutableSetOf<String>()
@@ -210,12 +216,12 @@ internal class DownloadEngine(
         change(id) { record ->
             val kept = record.previous ?: record.takeIf { it.state == DownloadState.Completed }?.let {
                 DownloadPrevious(it.revision, it.source, it.mimeType, it.bytesDone, it.subtitles, it.tracks, it.subtitlesFetched,
-                    it.probeVersion, it.subtitlesListed)
+                    it.probeVersion, it.subtitlesListed, it.subtitlesUnanswered)
             }
             record.copy(revision = maxOf(record.revision, kept?.revision ?: 0) + 1, previous = kept, source = source, pinned = true,
                 release = source, url = null, headers = emptyMap(), mimeType = null, state = DownloadState.Queued, bytesDone = 0,
                 bytesTotal = null, failure = null, retryAtMillis = null, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false,
-                probeVersion = 0, subtitlesListed = false)
+                subtitlesUnanswered = false, probeVersion = 0, subtitlesListed = false)
         } ?: return false
         if (current.state != DownloadState.Completed) {
             files.delete(current.fileName)
@@ -525,9 +531,12 @@ internal class DownloadEngine(
         if (kept.revision == done.revision && !failsLanguage(kept)) resolverValue?.passed(kept)
     }
 
-    private fun failsLanguage(record: DownloadRecord): Boolean {
+    private fun failsLanguage(record: DownloadRecord): Boolean =
+        record.item(settingsFlow.value).tracksKnown && languages(record.profileId) != null && !hasLanguage(record)
+
+    private fun hasLanguage(record: DownloadRecord): Boolean {
         val item = record.item(settingsFlow.value)
-        return item.tracksKnown && languages(record.profileId)?.missing(item.tracks, item.subtitlesListed, item.namedSubtitles) != null
+        return record.probed && languages(record.profileId)?.run { missing(item.tracks, item.subtitlesListed, item.namedSubtitles) == null } == true
     }
 
     private fun checkLanguage(id: String) {
@@ -558,10 +567,11 @@ internal class DownloadEngine(
             rejected = current.records.any { it.id == file.id && it.revision == file.revision && it.unchecked }
             if (!rejected) return@mutate current
             val kept = current.records.firstOrNull { it.id == owner } ?: return@mutate current
-            val counted = if (kept.picked()) kept.copy(unchecked = false) else kept.copy(unchecked = false,
+            val unanswered = kept.subtitlesUnanswered || file.subtitlesUnanswered
+            val counted = if (kept.picked()) kept.copy(unchecked = false) else kept.copy(unchecked = false, subtitlesUnanswered = unanswered,
                 unfit = (kept.unfit + file.unfit + listOfNotNull(file.source)).distinct(),
                 replacementBytes = kept.replacementBytes + if (file.replaces != null) file.bytesDone else 0)
-            val next = counted.replacement()
+            val next = if (hasLanguage(kept)) null else counted.replacement()
             val updated = if (next == null) counted else counted.copy(replacements = counted.replacements + 1)
             current.copy(records = current.records.filter { it.id == owner || it.id != file.id }.map { if (it.id == owner) updated else it } +
                 listOfNotNull(next))
@@ -585,7 +595,7 @@ internal class DownloadEngine(
         change(id) {
             it.copy(state = DownloadState.Completed, revision = previous.revision, source = previous.source, mimeType = previous.mimeType,
                 bytesDone = previous.bytes, bytesTotal = previous.bytes, subtitles = previous.subtitles, tracks = previous.tracks,
-                subtitlesFetched = previous.subtitlesFetched, probeVersion = previous.probeVersion,
+                subtitlesFetched = previous.subtitlesFetched, subtitlesUnanswered = previous.subtitlesUnanswered, probeVersion = previous.probeVersion,
                 subtitlesListed = previous.subtitlesListed, unchecked = false, previous = null, url = null, headers = emptyMap(), retryAtMillis = null,
                 failure = "Couldn't switch source: ${message ?: "the download failed."}")
         }
@@ -613,22 +623,49 @@ internal class DownloadEngine(
         all().filter { it.state == DownloadState.Completed && !it.subtitlesFetched }.forEach { fetchSubtitles(it) }
     }
 
+    fun waitedForSubtitles(file: DownloadRecord): Boolean =
+        file.subtitlesUnanswered || file.replaces?.let(::record)?.subtitlesUnanswered == true
+
     private fun fetchSubtitles(record: DownloadRecord): Job? {
-        if (!settingsFlow.value.downloadSubtitles || record.subtitlesFetched) return null
-        val fetcher = subtitleFetcherValue?.takeIf { it.accepts(record.profileId) } ?: return null
-        if (!online) return null
+        if (record.subtitlesFetched || !online || subtitleFetcherFor(record) == null) return null
         if (!synchronized(lock) { fetchingSubtitles.add(record.id) }) return null
-        return scope.launch {
+        val firstAnswer = Job()
+        scope.launch {
             try {
-                val fetched = try { fetcher.fetch(record) } catch (error: CancellationException) { throw error } catch (_: Exception) { return@launch }
-                if (record(record.id)?.revision != record.revision) return@launch
-                fetched.forEach { (subtitle, content) -> if (content.isNotEmpty()) storeSubtitle(record.id, subtitle, content) }
-                change(record.id) { if (it.revision == record.revision) it.copy(subtitlesFetched = true) else it }
-                checkLanguage(record.id)
+                val pauses = if (waitedForSubtitles(record)) emptyList() else subtitlePauses
+                for (pause in pauses) {
+                    if (!askForSubtitles(record, last = false)) return@launch
+                    firstAnswer.complete()
+                    delay(pause)
+                }
+                askForSubtitles(record, last = true)
             } finally {
                 synchronized(lock) { fetchingSubtitles.remove(record.id) }
+                firstAnswer.complete()
             }
         }
+        return firstAnswer
+    }
+
+    private fun subtitleFetcherFor(record: DownloadRecord): DownloadSubtitleFetcher? =
+        subtitleFetcherValue?.takeIf { settingsFlow.value.downloadSubtitles && it.accepts(record.profileId) }
+
+    private suspend fun askForSubtitles(asked: DownloadRecord, last: Boolean): Boolean {
+        val record = record(asked.id)?.takeIf { it.revision == asked.revision && it.state == DownloadState.Completed } ?: return false
+        val fetcher = subtitleFetcherFor(record) ?: return false
+        val found = try { if (record.subtitlesUnanswered) lateSubtitles.withLock { fetcher.fetch(record) } else fetcher.fetch(record) }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { return !last }
+        if (record(record.id)?.revision != record.revision) return false
+        found.files.forEach { (subtitle, content) -> if (content.isNotEmpty()) storeSubtitle(record.id, subtitle, content) }
+        val passes = record(record.id)?.let(::hasLanguage) == true
+        if (!found.complete && !passes && !last) return true
+        change(record.id) {
+            if (it.revision == record.revision) it.copy(subtitlesFetched = found.complete, subtitlesUnanswered = !found.complete) else it
+        }
+        if (passes && remove(all().filter { it.replaces == record.id }.map { it.id }.toSet())) { requeueWaiting(); wake.trySend(Unit) }
+        checkLanguage(record.id)
+        return false
     }
 
     private fun fetchPendingSegments() {
