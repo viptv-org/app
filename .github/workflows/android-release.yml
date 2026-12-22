@@ -196,13 +196,14 @@ jobs:
         id: release
         shell: bash
         env:
+          CI_GRADLE_LOG: ${{ runner.temp }}/gradle.log
           ANDROID_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/android-release.keystore
           ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
           ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
           ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
         run: |
           started=$SECONDS
-          ./gradlew --build-cache --no-configuration-cache --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.defaultServer=$DEFAULT_SERVER" :androidApp:assembleRelease :composeApp:testAndroidHostTest --console=plain | tee "$RUNNER_TEMP/gradle.log"
+          scripts/ci/gradle-retry.sh ./gradlew --build-cache --no-configuration-cache --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.defaultServer=$DEFAULT_SERVER" :androidApp:assembleRelease :composeApp:testAndroidHostTest --console=plain
           echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
       - name: Remove temporary release key
         if: always()

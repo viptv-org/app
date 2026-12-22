@@ -142,7 +142,7 @@ class DetailsPlayResumeTest {
     @Test fun playStartsQuietlyInBestMatchModeWhileChooseSourceOpensPicker() = runBlocking<Unit> {
         val fixture = LocalSetupFixture()
         val discoveryGate = CompletableDeferred<Unit>()
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val best = SourceCandidate("best-1080", "addon:best", "Best 1080p", quality_height = 1080,
             presentation = SourcePresentation(provider_name = "BestAddon", source_id = "best-src"))
         val other = SourceCandidate("other-720", "addon:other", "Other 720p", quality_height = 720,
@@ -396,7 +396,7 @@ class DetailsPlayResumeTest {
             audio_languages = listOf("en"), presentation = SourcePresentation(provider_name = "Best", source_id = "best"))
         val other = SourceCandidate("other-1", "addon:other", "Other 4K", quality_height = 2160,
             audio_languages = listOf("en"), presentation = SourcePresentation(provider_name = "Other", source_id = "other"))
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         var capturedContext: RankingContext? = null
 
         val device = object : LocalConnection by fixture.local {

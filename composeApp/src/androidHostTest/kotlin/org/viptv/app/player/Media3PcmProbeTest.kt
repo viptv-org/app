@@ -83,9 +83,25 @@ class Media3PcmProbeTest {
 
     @Test fun encodedInputIsNotMisrepresentedAsPcm() {
         val probe = configured()
+        assertFalse(probe.passthrough)
+        assertNull(probe.sinkMimeType)
         probe.configure(AudioSink.AudioSinkConfig.Builder(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AC3)
             .setSampleRate(48_000).setChannelCount(2).build()).build())
+        assertTrue(probe.passthrough)
+        assertEquals(MimeTypes.AUDIO_AC3, probe.sinkMimeType)
+        assertNull(probe.format)
         assertTrue(probe.handleBuffer(ByteBuffer.wrap(ByteArray(4)), 0, 1))
         assertNull(probe.poll())
+        probe.reset()
+        assertFalse(probe.passthrough)
+        assertNull(probe.sinkMimeType)
+    }
+
+    @Test fun floatPcmIsNotAPassthroughFormat() {
+        val probe = Media3PcmProbe(sink)
+        probe.configure(AudioSink.AudioSinkConfig.Builder(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)
+            .setPcmEncoding(C.ENCODING_PCM_FLOAT).setSampleRate(48_000).setChannelCount(2).build()).build())
+        assertFalse(probe.passthrough)
+        assertNull(probe.format)
     }
 }

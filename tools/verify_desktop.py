@@ -80,6 +80,13 @@ def main():
      mpv_process=subprocess.run([str(launcher)],env={**os.environ,'VIPTV_MPV_SMOKE_TEST':str(mpv_result)},capture_output=True,text=True,timeout=45)
      assert mpv_process.returncode==0 and mpv_result.is_file() and mpv_result.read_text()=='verified-mpv-runtime','Packaged mpv load/render/shutdown failed'
      receipt['mpv_runtime_lifecycle_passed']=True
+     if system=='Darwin':
+      for flag,expected in [(None,'verified-mac-now-playing'),('0','mac-now-playing-disabled')]:
+       now_playing_result=Path(temporary)/f'now-playing-{flag or "on"}.txt';now_playing_env={**os.environ,'VIPTV_MAC_NOW_PLAYING_SMOKE_TEST':str(now_playing_result)};now_playing_env.pop('VIPTV_MAC_NOW_PLAYING',None)
+       if flag:now_playing_env['VIPTV_MAC_NOW_PLAYING']=flag
+       now_playing_process=subprocess.run([str(launcher)],env=now_playing_env,capture_output=True,text=True,timeout=60)
+       if now_playing_process.returncode or not now_playing_result.is_file() or now_playing_result.read_text()!=expected:print(now_playing_process.stdout);print(now_playing_process.stderr);raise SystemExit(f'Packaged macOS Now Playing smoke failed, expected {expected}')
+      receipt['mac_now_playing_lifecycle_passed']=True
      receipt['torrent_worker']=torrent_seen[0];receipt['torrent_worker_lifecycle_passed']=True
      if args.receipt:args.receipt.parent.mkdir(parents=True,exist_ok=True);args.receipt.write_text(json.dumps(receipt,indent=2)+'\n')
     print('Packaged launcher, bundled JVM, checksummed mpv renderer and exact Rust/SQLite engine verified')

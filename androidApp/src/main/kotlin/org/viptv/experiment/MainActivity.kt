@@ -48,7 +48,8 @@ open class MainActivity : ComponentActivity() {
                 LaunchedEffect(current) { configurePlayerWindow(current == Screen.Player, tv) }
                 BackHandler(current != Screen.Home || entryBack != null) { entryBack?.invoke() ?: run { current = Screen.Home } }
                 UiPreview(screen = current, navigate = { current = it }, television = tv, handheld = !tv,
-                    tvDetailVariant = intent.getStringExtra("ui_variant") ?: "Movie", entryBackChanged = { entryBack = it })
+                    tvDetailVariant = intent.getStringExtra("ui_variant") ?: "Movie", entryBackChanged = { entryBack = it },
+                    previewMediaUri = intent.getStringExtra("ui_media_uri"))
             }
             return
         }

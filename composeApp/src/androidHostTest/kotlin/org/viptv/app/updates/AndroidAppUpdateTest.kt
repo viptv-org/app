@@ -30,6 +30,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import org.viptv.app.EngineRequests
+import org.viptv.app.RecordedList
 
 /** app#64: a fake feed on loopback, the real Android download, verification and PackageInstaller session. */
 @RunWith(RobolectricTestRunner::class)
@@ -100,7 +101,7 @@ class AndroidAppUpdateTest {
         // collector has seen the state that waits for Android: the updater publishes it from the install
         // coroutine after the session is committed, which can land after Robolectric has already reported
         // the session finished on the main looper.
-        val seen = java.util.Collections.synchronizedList(mutableListOf<UpdateStatus>())
+        val seen = RecordedList<UpdateStatus>()
         val confirmed = CompletableDeferred<Unit>()
         val collector = scope.launch {
             updater.state.collect { state ->
@@ -109,8 +110,8 @@ class AndroidAppUpdateTest {
             }
         }
         val installer = application.packageManager.packageInstaller
-        val created = mutableListOf<Int>()
-        val finished = mutableListOf<Boolean>()
+        val created = RecordedList<Int>()
+        val finished = RecordedList<Boolean>()
         installer.registerSessionCallback(object : PackageInstaller.SessionCallback() {
             override fun onCreated(sessionId: Int) { created += sessionId }
             override fun onBadgingChanged(sessionId: Int) = Unit

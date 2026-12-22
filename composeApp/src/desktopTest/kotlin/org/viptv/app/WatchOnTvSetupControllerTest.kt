@@ -19,11 +19,11 @@ import kotlin.test.*
 class WatchOnTvSetupControllerTest {
 
     private class FakeEngine : VizioSetupEngine {
-        val searchedLimits = mutableListOf<Int>()
-        val probedOrigins = mutableListOf<String>()
-        val beganTvs = mutableListOf<VizioTv>()
-        val finishedPins = mutableListOf<String>()
-        val cancelledOrigins = mutableListOf<String>()
+        val searchedLimits = RecordedList<Int>()
+        val probedOrigins = RecordedList<String>()
+        val beganTvs = RecordedList<VizioTv>()
+        val finishedPins = RecordedList<String>()
+        val cancelledOrigins = RecordedList<String>()
         var searchResults = emptyList<VizioTv>()
         var probeFn: (String) -> VizioTv? = { null }
         var beginFn: suspend (VizioTv) -> VizioPairingChallenge? = { VizioPairingChallenge(1, 42L) }

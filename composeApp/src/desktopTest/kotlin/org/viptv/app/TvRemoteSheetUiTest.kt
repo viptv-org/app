@@ -38,7 +38,7 @@ class TvRemoteSheetUiTest {
     private val bedroom = VizioTv("Bedroom", "https://192.168.1.21:7345", "V4K55X-0804")
 
     private class FakeEngine(vararg outputs: VizioControllerOutput) : VizioRemoteEngine {
-        val operations = mutableListOf<Pair<String, JsonObject>>()
+        val operations = RecordedList<Pair<String, JsonObject>>()
         private val queue = ArrayDeque(outputs.toList())
         override suspend fun run(operation: String, input: JsonObject): VizioControllerOutput {
             operations += operation to input

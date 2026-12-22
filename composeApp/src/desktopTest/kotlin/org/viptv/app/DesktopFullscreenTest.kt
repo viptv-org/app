@@ -64,6 +64,69 @@ class DesktopFullscreenTest {
         assertEquals(bounds, model.takeFloatingBounds())
     }
 
+    @Test fun theModelFollowsFullscreenEnteredAndLeftOutsideTheApp() {
+        val model = DesktopWindowPlacement()
+        model.follow(WindowPlacement.Fullscreen)
+        assertTrue(model.fullscreen)
+        assertEquals(WindowPlacement.Floating, model.preFullscreen)
+        model.follow(WindowPlacement.Fullscreen)
+        assertEquals(WindowPlacement.Floating, model.preFullscreen)
+        model.follow(WindowPlacement.Floating)
+        assertFalse(model.fullscreen)
+        assertNull(model.preFullscreen)
+        model.follow(WindowPlacement.Maximized)
+        model.follow(WindowPlacement.Fullscreen)
+        val bounds = DpSize(1000.dp, 600.dp) to DpOffset(20.dp, 30.dp)
+        model.toggleFullscreen(bounds)
+        assertEquals(WindowPlacement.Maximized, model.placement, "the in-app button leaves a native fullscreen to where it came from")
+    }
+
+    @Test fun controlCommandFTogglesFullscreenOnlyOnMac() {
+        fun press(key: Key, ctrl: Boolean = true, meta: Boolean = true, shift: Boolean = false) =
+            KeyEvent(key, KeyEventType.KeyDown, isCtrlPressed = ctrl, isMetaPressed = meta, isShiftPressed = shift)
+        var toggles = 0
+        val shortcut = DesktopFullscreenShortcut().apply { toggle = { toggles++ } }
+        assertTrue(shortcut.handle(press(Key.F), mac = true))
+        assertEquals(1, toggles)
+        assertFalse(shortcut.handle(press(Key.F), mac = false))
+        assertFalse(shortcut.handle(press(Key.F, ctrl = false), mac = true))
+        assertFalse(shortcut.handle(press(Key.F, meta = false), mac = true))
+        assertFalse(shortcut.handle(press(Key.F, shift = true), mac = true))
+        assertFalse(shortcut.handle(press(Key.G), mac = true))
+        assertFalse(shortcut.handle(KeyEvent(Key.F, KeyEventType.KeyUp, isCtrlPressed = true, isMetaPressed = true), mac = true))
+        assertEquals(1, toggles)
+    }
+
+    @Test fun aHeldControlCommandFTogglesOnceUntilItIsReleased() {
+        fun chord(type: KeyEventType, key: Key = Key.F) = KeyEvent(key, type, isCtrlPressed = true, isMetaPressed = true)
+        var toggles = 0
+        val shortcut = DesktopFullscreenShortcut().apply { toggle = { toggles++ } }
+        fun hold() = repeat(4) {
+            assertTrue(shortcut.handle(chord(KeyEventType.KeyDown), mac = true), "a repeat never reaches the menu accelerator")
+            assertFalse(shortcut.handle(chord(KeyEventType.Unknown), mac = true))
+        }
+        hold()
+        assertEquals(1, toggles)
+        shortcut.handle(chord(KeyEventType.KeyUp), mac = true)
+        hold()
+        assertEquals(2, toggles, "releasing F arms the shortcut again")
+        shortcut.handle(KeyEvent(Key.MetaLeft, KeyEventType.KeyUp, isCtrlPressed = true), mac = true)
+        hold()
+        assertEquals(3, toggles, "releasing a modifier arms the shortcut again")
+    }
+
+    @Test fun macWindowsAreNativelyResizableSoFullscreenResizesThem() {
+        val mac = desktopWindowDecoration(mac = true)
+        assertFalse(mac.undecorated, "a borderless macOS window enters a fullscreen Space without being resized")
+        assertEquals(true, mac.rootPaneProperties["apple.awt.fullscreenable"])
+        assertEquals(true, mac.rootPaneProperties["apple.awt.fullWindowContent"])
+        assertEquals(true, mac.rootPaneProperties["apple.awt.transparentTitleBar"])
+        assertEquals(false, mac.rootPaneProperties["apple.awt.windowTitleVisible"])
+        val other = desktopWindowDecoration(mac = false)
+        assertTrue(other.undecorated)
+        assertTrue(other.rootPaneProperties.isEmpty())
+    }
+
     @Test fun maximizeTogglesAndKeepsFloatingBounds() {
         val model = DesktopWindowPlacement()
         val bounds = DpSize(1000.dp, 600.dp) to DpOffset(20.dp, 30.dp)
@@ -90,6 +153,13 @@ class DesktopFullscreenTest {
         titleBarDoubleClick(Screen.Settings, controls)()
         assertEquals(1, fullscreens)
         assertEquals(2, maximizes)
+    }
+
+    @Test fun theTitleBarDoubleClickFollowsTheMacSetting() {
+        val calls = mutableListOf<String>()
+        fun doubleClick(value: String?) = doubleClickTitleBar(titleBarDoubleClickSetting(value), { calls += "minimize" }, { calls += "maximize" })
+        for (value in listOf(null, "Maximize", "Fill", "Minimize", "None")) doubleClick(value)
+        assertEquals(listOf("maximize", "maximize", "maximize", "minimize"), calls)
     }
 
     @Test fun theDesktopTransportDrawsFullscreenAfterFitFill() {

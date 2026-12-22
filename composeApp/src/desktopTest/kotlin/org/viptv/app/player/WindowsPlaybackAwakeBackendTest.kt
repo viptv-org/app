@@ -1,12 +1,13 @@
 package org.viptv.app.player
 
 import java.util.concurrent.ThreadFactory
+import org.viptv.app.RecordedList
 import kotlin.test.*
 
 class WindowsPlaybackAwakeBackendTest {
     @Test fun acquireAndReleaseFromDifferentCallersRunOnTheBackendThread() {
-        val created = mutableListOf<Thread>()
-        val calls = mutableListOf<Pair<Int, Thread>>()
+        val created = RecordedList<Thread>()
+        val calls = RecordedList<Pair<Int, Thread>>()
         val backend = WindowsPlaybackAwakeBackend(
             threadFactory = ThreadFactory { runnable ->
                 Thread(runnable, "test-execution-state").apply { isDaemon = true }.also { created += it }
