@@ -11,7 +11,7 @@ internal const val NEXT_EPISODE_DISCOVERY_BUDGET_MILLIS = 30_000L
 private const val NEXT_EPISODE_HEARTBEAT_RETRY_MILLIS = 60_000L
 private const val NEXT_EPISODE_HEARTBEAT_MAX_RETRY_MILLIS = 15_000L
 
-internal data class PreparedNextSource(val source: SourceCandidate, val ranked: RankedSources, val context: RankingContext? = null)
+internal data class PreparedNextSource(val source: SourceCandidate, val ranked: RankedSources)
 
 internal fun interface NextEpisodeDeliveryPreparer {
     suspend fun prepare(remote: RemoteConnection?, source: SourceCandidate, profile: String): PreparedPlaybackLease?
@@ -43,7 +43,7 @@ internal fun interface NextSourcePreparer {
             // A remembered choice decides alone: a row in another audio never stands in for it, so Next asks like the unprepared path does.
             val target = if (remembered != null) matched.rememberedTarget(remembered, local != null)
                 else matched.successorBestMatch(context.preferredHeight, complete)
-            target?.let { PreparedNextSource(it, matched, context) }
+            target?.let { PreparedNextSource(it, matched) }
         }
     }
 }
@@ -72,8 +72,8 @@ private fun ApplicationController.startNextEpisodePreparation(card: Card, key: N
     nextEpisodePreparationJob = scope.launch {
         val remembered = if (mutable.value.preferences.rememberedSourceReuseEnabled())
             sourceMemory.choice(key.profile, card) else null
-        val context = rankingContext(seriesMemoryOf(key.profile, card), sourceMemory.affinity(key.profile), capability).copy(
-            reuse = if (remembered != null) sourceMemory.context(key.profile, card) else SourceReuseContext(),
+        val context = rankingContext(key.profile, card,
+            reuse = if (remembered != null) sourceMemory.context(key.profile, card) else SourceReuseContext()).copy(
             preferredHeight = mutable.value.preferences?.preferences?.max_quality_height)
         val prepared = try { withTimeoutOrNull(NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS) {
             nextSourcePreparer.prepare(remote, device, key.profile, card, remembered, context) } }
@@ -87,7 +87,7 @@ private fun ApplicationController.startNextEpisodePreparation(card: Card, key: N
             val current = latest.nextEpisodePreparation?.takeIf { sameTitle(it.card, card) } ?: return@updateState latest
             latest.copy(nextEpisodePreparation = current.copy(source = prepared?.source, ranked = prepared?.ranked,
                 status = if (prepared?.source != null) NextEpisodePreparationStatus.Ready else NextEpisodePreparationStatus.Unavailable,
-                preparedAtMillis = prepared?.source?.let { clockMillis() }, rankingContext = prepared?.context))
+                preparedAtMillis = prepared?.source?.let { clockMillis() }, rankingContext = context))
         }
         if (lease != null) keepPreparedPlaybackLease(lease)
     }
@@ -157,17 +157,21 @@ private fun ApplicationController.handOffToPreparedNextEpisode(prepared: NextEpi
     saveLeavingProgress(acceptedNext = true)
     updateState { it.copy(sourceTitle = prepared.card, playTapTitle = null, detailFailure = null, detailRetryable = true, error = null, errorCode = null)
         .withSourceList(prepared.card, ranked.rows, ranked.groups, torrentOnly = 0, complete = false) }
-    if (lease != null) promotePreparedNextEpisode(source, ranked, lease, prepared.card)
-    else startBestMatch(ranked, source, prepared.rankingContext ?: stateContextFor(prepared.card))
+    if (lease != null) promotePreparedNextEpisode(source, preparedSession(source, ranked, prepared.rankingContext), lease, prepared.card)
+    else startBestMatch(ranked, source, prepared.rankingContext)
 }
 
-private fun ApplicationController.promotePreparedNextEpisode(source: SourceCandidate, ranked: RankedSources, lease: PreparedPlaybackLease, card: Card) {
-    updateState { it.copy(bestMatch = BestMatchSession(if (ranked.reuseSupported) ranked.orderedStartCandidates(memory = true) else ranked.rows, tried = listOf(source.id), playingId = source.id, reuseContext = stateContextFor(card)?.takeIf { ranked.reuseSupported }, reuseAudioLanguages = ranked.reuseAudioLanguages),
+private fun preparedSession(source: SourceCandidate, ranked: RankedSources, context: RankingContext?) = BestMatchSession(
+    if (ranked.reuseSupported) ranked.orderedStartCandidates(memory = true) else ranked.rows, tried = listOf(source.id), playingId = source.id,
+    reuseContext = context?.takeIf { it.reuse.present && ranked.reuseSupported }, reuseAudioLanguages = ranked.reuseAudioLanguages)
+
+private fun ApplicationController.promotePreparedNextEpisode(source: SourceCandidate, session: BestMatchSession, lease: PreparedPlaybackLease, card: Card) {
+    updateState { it.copy(bestMatch = session,
         fallbackNotice = null, audioNotice = null, playingSource = source, openingSource = source) }
-    run { promotePreparedDelivery(source, ranked, lease, card) }
+    run { promotePreparedDelivery(source, session, lease, card) }
 }
 
-private suspend fun ApplicationController.promotePreparedDelivery(source: SourceCandidate, ranked: RankedSources, lease: PreparedPlaybackLease, card: Card) {
+private suspend fun ApplicationController.promotePreparedDelivery(source: SourceCandidate, session: BestMatchSession, lease: PreparedPlaybackLease, card: Card) {
     progressJob?.join()
     val outgoingId = remotePlayback?.input?.id
     val (outgoing, settled) = detachRemotePlaybackForPromotion()
@@ -181,7 +185,7 @@ private suspend fun ApplicationController.promotePreparedDelivery(source: Source
     closePlaybackQuietly(outgoing)
     if (promoted == null) {
         releaseQuietly(lease)
-        fallbackPreparedHandoff(source, ranked)
+        fallbackPreparedHandoff(source, session)
         return
     }
     if (mutable.value.viewerMovedOn(profile, card)) {
@@ -191,18 +195,10 @@ private suspend fun ApplicationController.promotePreparedDelivery(source: Source
     adoptPromotedPlayback(promoted, source, card, profile)
 }
 
-private suspend fun ApplicationController.fallbackPreparedHandoff(source: SourceCandidate, ranked: RankedSources) {
-    updateState { it.copy(bestMatch = BestMatchSession(if (ranked.reuseSupported) ranked.orderedStartCandidates(memory = true) else ranked.rows, tried = listOf(source.id), playingId = source.id, reuseContext = mutable.value.sourceTitle?.let(::stateContextFor)?.takeIf { ranked.reuseSupported }, reuseAudioLanguages = ranked.reuseAudioLanguages),
+private suspend fun ApplicationController.fallbackPreparedHandoff(source: SourceCandidate, session: BestMatchSession) {
+    updateState { it.copy(bestMatch = session,
         fallbackNotice = null, audioNotice = null, playingSource = source, openingSource = source) }
     openSourceNow(source, forceGateway = false, positionMillis = null, pausedAfterOpen = false, choice = SourceChoice.None)
-}
-
-private fun ApplicationController.stateContextFor(card: Card): RankingContext? {
-    val state = mutable.value
-    val profile = state.selectedProfile ?: return null
-    if (!state.preferences.rememberedSourceReuseEnabled()) return null
-    val reuse = sourceMemory.context(profile, card)
-    return RankingContext(reuse = reuse).takeIf { reuse.present }
 }
 
 internal fun RankedSources.rememberedTarget(remembered: RememberedSource, local: Boolean): SourceCandidate? =
@@ -218,8 +214,8 @@ internal suspend fun ApplicationController.successorSource(card: Card, sources: 
     if (asksForSource(card)) return null
     val profile = requireNotNull(mutable.value.selectedProfile)
     val remembered = if (mutable.value.preferences.rememberedSourceReuseEnabled()) sourceMemory.choice(profile, card) else null
-    val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability).copy(
-        reuse = if (remembered != null) sourceMemory.context(profile, card) else SourceReuseContext(),
+    val context = rankingContext(profile, card,
+        reuse = if (remembered != null) sourceMemory.context(profile, card) else SourceReuseContext()).copy(
         preferredHeight = mutable.value.preferences?.preferences?.max_quality_height)
     val ranked = local?.rankSources(profile, sources, context) ?: requireNotNull(connection).rankSources(profile, sources, context)
     return remembered?.let { ranked.rememberedTarget(it, local != null) }

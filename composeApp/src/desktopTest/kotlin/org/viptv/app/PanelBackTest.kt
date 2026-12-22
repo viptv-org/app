@@ -200,6 +200,10 @@ class PanelBackTest {
         Panel("Details dialog", listOf(Step("Details") { open }), pointer = true) {
             if (open) BrowserDetailsDialog(PreviewData.detail, false, null, dismiss, {})
         },
+        Panel("Source details over the browser's source drawer", listOf(Step("the drawer") { open },
+            Step("Source details", { click(SOURCE_MENU_TARGET_LABEL); click(SOURCE_DETAILS_LABEL) }) { pane(SOURCE_DETAILS_LABEL) }), pointer = true) {
+            if (open) BrowserSourceDrawer(dismiss) { SourcesScreen(null, listOf(source), false, null, {}, dismiss) }
+        },
         Panel("Source details over the TV sources", listOf(Step("the sources") { open },
             Step("Source details", { holdOk { has(SOURCE_DETAILS_LABEL) }; click(SOURCE_DETAILS_LABEL) }) { pane(SOURCE_DETAILS_LABEL) }), television = true) {
             if (open) TvSourcesScreen(null, listOf(source), false, null, {}, dismiss, info = emptyMap())

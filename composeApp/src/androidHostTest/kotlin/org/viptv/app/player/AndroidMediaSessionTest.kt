@@ -2,6 +2,8 @@ package org.viptv.app.player
 
 import android.os.Looper
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import com.google.common.util.concurrent.Futures
@@ -12,6 +14,8 @@ import org.viptv.app.RecordedList
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -28,10 +32,12 @@ class AndroidMediaSessionTest {
         var positionMillis = 0L
         var bufferedMillis = 0L
         var durationMillis: Long? = null
+        var metadata = MediaMetadata.EMPTY
+        var replacements = 0
         override fun getState(): State = State.Builder()
             .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
             .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setPlaylist(listOf(MediaItemData.Builder("title")
+            .setPlaylist(listOf(MediaItemData.Builder("title").setMediaMetadata(metadata)
                 .setDurationUs(durationMillis?.let { it * 1000 } ?: C.TIME_UNSET).build()))
             .setPlaybackState(phase)
             .setContentPositionMs(positionMillis)
@@ -48,6 +54,10 @@ class AndroidMediaSessionTest {
         }
         override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
             seeks += positionMs; return Futures.immediateVoidFuture()
+        }
+        override fun handleReplaceMediaItems(fromIndex: Int, toIndex: Int, mediaItems: List<MediaItem>): ListenableFuture<*> {
+            mediaItems.firstOrNull()?.mediaMetadata?.let { metadata = it; replacements++; invalidateState() }
+            return Futures.immediateVoidFuture()
         }
     }
 
@@ -129,6 +139,84 @@ class AndroidMediaSessionTest {
         assertTrue(controls.targets.isEmpty())
     }
 
+    @Test fun theSessionCarriesTheEpisodeArtworkShowEpisodeLineAndType() {
+        val player = PlayerStub(Looper.getMainLooper())
+        val active = session(player, Controls())
+        active.metadata(requireNotNull(media3Metadata(episodeMetadata("The Long Night", "Example Show", "S1 E3"))))
+        val shown = requireNotNull(active.session.player.mediaMetadata)
+        assertEquals("Example Show", shown.title)
+        assertEquals("S1 E3 · The Long Night", shown.subtitle)
+        assertEquals("S1 E3", shown.albumTitle)
+        assertEquals("https://media.example/landscape.jpg", shown.artworkUri.toString())
+        assertEquals(MediaMetadata.MEDIA_TYPE_TV_SHOW, shown.mediaType)
+        active.close()
+    }
+
+    @Test fun theSessionCarriesTheMovieTitleArtworkAndTypeWithoutAnEpisodeLine() {
+        val player = PlayerStub(Looper.getMainLooper())
+        val active = session(player, Controls())
+        active.metadata(requireNotNull(media3Metadata(MediaSessionMetadata("Movie", kind = MediaSessionKind.Movie,
+            artwork = listOf(MediaSessionArtwork("https://media.example/poster.jpg", "512x768"))))))
+        val shown = requireNotNull(active.session.player.mediaMetadata)
+        assertEquals("Movie", shown.title)
+        assertNull(shown.artist)
+        assertNull(shown.albumTitle)
+        assertEquals("https://media.example/poster.jpg", shown.artworkUri.toString())
+        assertEquals(MediaMetadata.MEDIA_TYPE_MOVIE, shown.mediaType)
+        active.close()
+    }
+
+    @Test fun aNewTitleClearsThePreviousArtwork() {
+        val player = PlayerStub(Looper.getMainLooper())
+        val active = session(player, Controls())
+        active.metadata(requireNotNull(media3Metadata(episodeMetadata("The Long Night", "Example Show", "S1 E3"))))
+        assertNotNull(requireNotNull(active.session.player.mediaMetadata).artworkUri)
+        active.metadata(requireNotNull(media3Metadata(MediaSessionMetadata("Plain Title", kind = MediaSessionKind.Video))))
+        val shown = requireNotNull(active.session.player.mediaMetadata)
+        assertEquals("Plain Title", shown.title)
+        assertNull(shown.artworkUri)
+        active.close()
+    }
+
+    @Test fun liveProgressWithAGrowingWindowLeavesTheChannelItemAlone() {
+        val player = PlayerStub(Looper.getMainLooper())
+        val active = session(player, Controls())
+        active.metadata(requireNotNull(media3Metadata(liveMetadata("The Nine O'Clock News", windowMillis = 600_000))))
+        assertEquals(1, player.replacements)
+        val first = requireNotNull(active.session.player.mediaMetadata)
+        assertNull(first.durationMs)
+        listOf(720_000L, 840_000L, 960_000L).forEach { window ->
+            player.update { durationMillis = window; positionMillis = window / 2 }
+            active.metadata(requireNotNull(media3Metadata(liveMetadata("The Nine O'Clock News", windowMillis = window))))
+        }
+        assertEquals(1, player.replacements)
+        assertEquals(first, requireNotNull(active.session.player.mediaMetadata))
+    }
+
+    @Test fun aProgrammeChangeStillUpdatesTheChannelItem() {
+        val player = PlayerStub(Looper.getMainLooper())
+        val active = session(player, Controls())
+        active.metadata(requireNotNull(media3Metadata(liveMetadata("The Nine O'Clock News", windowMillis = 600_000))))
+        active.metadata(requireNotNull(media3Metadata(liveMetadata("Later With Example", windowMillis = 900_000))))
+        assertEquals(2, player.replacements)
+        assertEquals("Later With Example", requireNotNull(active.session.player.mediaMetadata).artist)
+    }
+
+    @Test fun aGrowingPlaylistDurationLeavesTheMovieItemAlone() {
+        val player = PlayerStub(Looper.getMainLooper())
+        val active = session(player, Controls())
+        active.metadata(requireNotNull(media3Metadata(movieMetadata(durationMillis = 600_000))))
+        assertEquals(1, player.replacements)
+        val first = requireNotNull(active.session.player.mediaMetadata)
+        assertNull(first.durationMs)
+        listOf(900_000L, 1_200_000L).forEach { observed ->
+            player.update { durationMillis = observed; positionMillis = 120_000 }
+            active.metadata(requireNotNull(media3Metadata(movieMetadata(durationMillis = observed))))
+        }
+        assertEquals(1, player.replacements)
+        assertEquals(first, requireNotNull(active.session.player.mediaMetadata))
+    }
+
     @Test fun anActiveSessionIsPublishedForTheServiceAndWithdrawnWithThePlayer() {
         val media = session(PlayerStub(Looper.getMainLooper()), Controls())
         val application = RuntimeEnvironment.getApplication()
@@ -142,3 +230,25 @@ class AndroidMediaSessionTest {
 
 private inline fun <T> AndroidMediaSession.use(block: (AndroidMediaSession) -> T): T =
     try { block(this) } finally { close() }
+
+private fun episodeMetadata(title: String, series: String?, album: String) = MediaSessionMetadata(
+    title, series, album, MediaSessionKind.Episode,
+    artwork = listOf(MediaSessionArtwork("https://media.example/poster.jpg", "512x768"),
+        MediaSessionArtwork("https://media.example/landscape.jpg", "512x288", landscape = true)),
+)
+
+private fun liveChannelCard() = Card(MediaIdentity("live-1", "live", emptyList()),
+    provider_id = "fixture", title = "Channel 1", badges = emptyList(), landscape = "https://media.example/landscape.jpg")
+
+private fun liveMetadata(programme: String?, windowMillis: Long?) = mediaSessionState(MediaSessionSnapshot(
+    metadata = requireNotNull(mediaSessionMetadata(liveChannelCard(), liveChannelCard(), null, "Channel 1 HD", null, programme)),
+    live = true, ended = false, stopped = false, paused = false,
+    positionMillis = 30_000, durationMillis = windowMillis, playbackRate = 1.0, seekable = false, next = false, previous = false,
+))?.metadata
+
+private fun movieMetadata(durationMillis: Long?) = mediaSessionState(MediaSessionSnapshot(
+    metadata = requireNotNull(mediaSessionMetadata(Card(MediaIdentity("movie", "movie", emptyList()), provider_id = "fixture",
+        title = "Movie", badges = emptyList(), landscape = "https://media.example/landscape.jpg"), null, null, null, null)),
+    live = false, ended = false, stopped = false, paused = false,
+    positionMillis = 120_000, durationMillis = durationMillis, playbackRate = 1.0, seekable = true, next = false, previous = false,
+))?.metadata

@@ -11,8 +11,8 @@ import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.app.connection.SourcesOutcome
+import org.viptv.app.connection.discoverSources
 import org.viptv.app.connection.rankSources
-import org.viptv.app.connection.rankingContext
 import org.viptv.app.connection.sources
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
@@ -113,7 +113,7 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
         publishDetailSourcePreview(session, DetailSourcePreview(settled = true, failed = true))
         return
     }
-    val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability)
+    val context = rankingContext(profile, card)
     var rows: List<SourceCandidate> = emptyList()
     var groups = SourceGroups()
     var producers: List<SourceProducerOutcome> = emptyList()
@@ -132,7 +132,7 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
                     publish(false)
                     ranking.arrived(outcome.candidates)
                 }
-                val outcome = device?.sources(profile, card, observed) ?: remote!!.sources(card, observed)
+                val outcome = device?.discoverSources(profile, card, context, observed) ?: remote!!.sources(card, context.reuse, context.device, publish = observed)
                 producers = producersLabelled(outcome.producers)
                 torrentOnly = outcome.torrentOnlyProviders
                 ranking.arrived(outcome.candidates)

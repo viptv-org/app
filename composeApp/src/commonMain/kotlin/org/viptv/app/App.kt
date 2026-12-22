@@ -502,7 +502,7 @@ fun App(
                         downloadedSources = emptyMap(),
                     )
                 }
-                if (browser) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer) else drawer()
+                if (browser) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer = drawer) else drawer()
             }
             castState.notice?.takeIf { castUi != null }?.let { text ->
                 org.viptv.app.cast.CastNoticeToast(text, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 24.dp))
@@ -627,7 +627,7 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
                 forDownload = state.sourcesForDownload, blockedSources = state.downloadableSources, downloadedSources = downloaded,
                 openFailure = state.openFailure) }
             // Over the Details dialog the drawer needs a window layer of its own.
-            if (browser && detailsUnderDrawer) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer) else drawer()
+            if (browser && detailsUnderDrawer) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer = drawer) else drawer()
         }
         val release = org.viptv.app.features.downloads.LocalDownloadActions.current
         if (!showingSources) release?.releasePrompt?.let { org.viptv.app.features.downloads.ReleaseFollowUpSheet(it, release) }

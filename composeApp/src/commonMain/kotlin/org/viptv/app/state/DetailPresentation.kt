@@ -40,7 +40,7 @@ private fun bestMetadata(incoming: CardMetadata?, painted: CardMetadata?): CardM
     if (incoming == null) return painted
     if (painted == null) return incoming
     if (incoming == painted) return incoming
-    return CardMetadata(
+    return incoming.copy(
         year = painted.year ?: incoming.year,
         runtime_minutes = painted.runtime_minutes ?: incoming.runtime_minutes,
         genres = richerList(painted.genres, incoming.genres),
@@ -49,6 +49,7 @@ private fun bestMetadata(incoming: CardMetadata?, painted: CardMetadata?): CardM
         certification = bestText(painted.certification, incoming.certification),
         alternate_titles = richerList(painted.alternate_titles, incoming.alternate_titles),
         cast = richerList(painted.cast, incoming.cast),
+        original_language = incoming.original_language ?: painted.original_language,
     )
 }
 

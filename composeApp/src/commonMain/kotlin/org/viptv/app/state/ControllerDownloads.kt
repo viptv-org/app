@@ -32,7 +32,7 @@ internal fun ApplicationController.startDownloads() {
     scope.launch {
         mutable.collect { state ->
             val items = engine.items.value
-            if (state.downloads != items || connectivityChanged(state)) updateState { withConnectivity(it.copy(downloads = items)) }
+            if (state.downloads != items || connectivityChanged(state)) updateConnectivity { it.copy(downloads = items) }
             confirmServer(engine, state)
             val downloaded = downloadedSourcesFor(engine, state)
             val downloadable = if (state.sourcesForDownload) state.sources.associate { it.id to downloadBlockReason(it) } else emptyMap()
@@ -50,17 +50,17 @@ internal fun ApplicationController.startDownloads() {
     scope.launch {
         combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
             if (!validated) engine.serverReachable(false)
-            updateState { withConnectivity(it) }
+            updateConnectivity()
             if (network != DownloadNetwork.None) {
                 if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
-                if (offlineStart) reconnectWake.trySend(Unit)
+                if (offlineStart || startupRetryJob?.isActive == true) reconnectWake.trySend(Unit)
                 syncOfflineProgress()
             }
         }
     }
     scope.launch {
         engine.serverAnswerChanges.collect {
-            updateState { withConnectivity(it) }
+            updateConnectivity()
             if (engine.serverAnswered.value) syncOfflineProgress()
         }
     }
@@ -295,7 +295,7 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     val device = local
     fallbackJob?.cancel()
     fallbackJob = scope.launch {
-        val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability)
+        val context = rankingContext(profile, card)
         val prepared = try { withTimeoutOrNull(NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS) { nextSourcePreparer.prepare(remote, device, profile, card, null, context) } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { null } ?: return@launch
@@ -548,7 +548,7 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
     override suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution {
         val remote = controller.connection ?: throw IllegalStateException("offline")
         val profile = record.profileId
-        val context = rankingContext(controller.seriesMemoryOf(profile, record.card), controller.sourceMemory.affinity(profile), controller.capability)
+        val context = controller.rankingContext(profile, record.card)
         val outcome = remote.sources(record.card, SourceReuseContext(), context.device)
         val ranked = remote.rankSources(profile, outcome.candidates, context)
         val pinned = record.source?.takeIf { record.pinned }
