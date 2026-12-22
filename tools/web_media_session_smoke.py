@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Browser smoke check: the web player feeds the OS Media Session (app#1684).
+"""Browser smoke check: the web player feeds the OS Media Session (app#1684) and its seek bar.
 
 Serves a built web distribution over HTTPS next to a generated WebM clip, opens the
 built-in playback QA screen (`#playback-qa`) with a wrapped `navigator.mediaSession`,
@@ -11,7 +11,10 @@ and checks that
 3. invoking the registered play, pause and seekto handlers drives the `<video>`
    element and the playback state the controller reports,
 4. the position state carries the finite duration and the playback rate,
-5. playback ending clears the metadata, handlers and playback state.
+5. playback ending clears the metadata, handlers and playback state,
+6. the buffered part of the seek bar follows a download the server hands out in
+   steps, while the video is paused and while it plays,
+7. no uncaught page error happens during any of it.
 
 No account or real server is involved. The web app accepts only an HTTPS origin, so
 the fake server uses a throwaway self-signed certificate (needs `openssl` and
@@ -24,6 +27,7 @@ Usage (after `./gradlew :composeApp:wasmJsBrowserDistribution`):
         --out /tmp/web-media-session
 """
 import argparse
+import base64
 import json
 import mimetypes
 import re
@@ -36,10 +40,12 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
 FLOWER_URL = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
 TITLE = "Flower · Public QA clip"
+BUFFERED_BRIGHTNESS = 75
 
 MEDIA_SESSION_WRAPPER = """(() => {
   const state = { metadata: null, playbackState: 'none', position: null, handlers: {}, installed: [] };
@@ -114,13 +120,52 @@ def make_clip(directory: Path) -> bytes:
     return path.read_bytes()
 
 
-def static_server(dist: Path, clip: bytes, keys: Path):
+class HeldClip:
+    """A minute of black video that the server hands out only as far as the check allows."""
+
+    def __init__(self, directory: Path):
+        path = directory / "held.webm"
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "color=black:size=320x180:rate=15",
+            "-f", "lavfi", "-i", "sine=frequency=440",
+            "-t", "60", "-c:v", "libvpx", "-c:a", "libopus", "-cues_to_front", "1", str(path),
+        ], check=True)
+        self.data = path.read_bytes()
+        self.limit = 0
+        self.changed = threading.Condition()
+
+    def allow(self, share):
+        with self.changed:
+            self.limit = int(len(self.data) * share)
+            self.changed.notify_all()
+
+    def send(self, start, write):
+        while start < len(self.data):
+            with self.changed:
+                if not self.changed.wait_for(lambda: self.limit > start, timeout=60):
+                    return
+                end = self.limit
+            write(self.data[start:end])
+            start = end
+
+
+def static_server(dist: Path, clip: bytes, keys: Path, held: HeldClip | None = None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
+            if path == "/held.webm" and held:
+                start = int(re.match(r"bytes=(\d+)", self.headers.get("Range") or "bytes=0")[1])
+                self.send_response(206)
+                self.send_header("Content-Type", "video/webm")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{len(held.data) - 1}/{len(held.data)}")
+                self.send_header("Content-Length", str(len(held.data) - start))
+                self.end_headers()
+                return held.send(start, self.wfile.write)
             if path == "/clip.webm":
                 start, end, status = 0, len(clip) - 1, 200
                 requested = self.headers.get("Range")
@@ -162,6 +207,69 @@ def static_server(dist: Path, clip: bytes, keys: Path):
     return server
 
 
+# The brightness along a one-pixel-high screenshot of the seek bar.
+ROW = """async png => {
+  const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+  const context = new OffscreenCanvas(image.width, 1).getContext('2d');
+  context.drawImage(image, 0, 0);
+  const row = context.getImageData(0, 0, image.width, 1).data;
+  return Array.from({ length: image.width }, (_, x) => row[4 * x + 1]);
+}"""
+VIDEO = "document.querySelector('#viptv-video-layer video')"
+LOADED = f"(() => {{ const video = {VIDEO}; return video.buffered.length ? video.buffered.end(video.buffered.length - 1) / video.duration : 0; }})()"
+
+
+def open_player(browser, args, origin, clip):
+    context = browser.new_context(ignore_https_errors=True, viewport={"width": args.width, "height": args.height})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.add_init_script(MEDIA_SESSION_WRAPPER)
+    page.route(FLOWER_URL, lambda route: route.fulfill(status=302, headers={"Location": origin + clip}))
+    page.goto(origin + "/#playback-qa")
+    return context, page, errors
+
+
+def drawn_buffer(page):
+    """How far the buffered part of the seek bar reaches, as a share of the bar."""
+    slider = page.get_by_role("slider", name="Playback position")
+    if not slider.count():
+        # The controls hide during playback; a tap brings them back.
+        page.mouse.click(page.viewport_size["width"] / 2, page.viewport_size["height"] / 3)
+    try:
+        bar = slider.first.bounding_box(timeout=2000)
+    except PlaywrightTimeout:
+        return 0
+    shot = page.screenshot(clip={"x": bar["x"], "y": bar["y"] + bar["height"] / 2, "width": bar["width"], "height": 1})
+    row = page.evaluate(ROW, base64.b64encode(shot).decode())
+    return max((x for x, brightness in enumerate(row) if brightness > BUFFERED_BRIGHTNESS), default=0) / len(row)
+
+
+def check_buffer(browser, args, origin, held, check):
+    context, page, errors = open_player(browser, args, origin, "/held.webm")
+    try:
+        held.allow(.3)
+        page.wait_for_function(f"() => {VIDEO} && {VIDEO}.readyState >= 2 && {LOADED} > .25", timeout=60000)
+        for share, action, state in ((.3, None, "on opening"), (.6, None, "while paused"), (.9, "play", "while playing")):
+            if action:
+                page.evaluate(f"window.__viptvFireMediaAction('{action}', {{}})")
+                page.wait_for_function(f"() => !{VIDEO}.paused", timeout=15000)
+            held.allow(share)
+            page.wait_for_function(f"() => {LOADED} > {share - .05}", timeout=15000)
+            for _ in range(12):
+                page.wait_for_timeout(250)
+                loaded, drawn = page.evaluate(LOADED), drawn_buffer(page)
+                if abs(drawn - loaded) < .03:
+                    break
+            page.screenshot(path=str(args.out / f"buffer-{state.replace(' ', '-')}.png"))
+            check(abs(drawn - loaded) < .03, f"the seek bar shows what is loaded {state} (loaded {loaded:.0%}, drawn {drawn:.0%})")
+        check(not errors, f"no page errors while the video loads ({len(errors)}: {sorted(set(errors))})")
+    finally:
+        held.allow(1)
+        context.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", type=Path, default=Path("composeApp/build/dist/wasmJs/productionExecutable"))
@@ -178,7 +286,8 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     keys = Path(tempfile.mkdtemp(prefix="web-media-session-"))
     clip = make_clip(keys)
-    server = static_server(dist, clip, keys)
+    held = HeldClip(keys)
+    server = static_server(dist, clip, keys, held)
     origin = f"https://127.0.0.1:{server.server_port}"
     failures = []
 
@@ -191,12 +300,8 @@ def main():
     try:
         with sync_playwright() as p:
             browser = launch(p, args)
-            context = browser.new_context(ignore_https_errors=True, viewport={"width": args.width, "height": args.height})
-            page = context.new_page()
-            page.add_init_script(MEDIA_SESSION_WRAPPER)
-            page.route(FLOWER_URL, lambda route: route.fulfill(status=302, headers={"Location": origin + "/clip.webm"}))
+            context, page, errors = open_player(browser, args, origin, "/clip.webm")
             try:
-                page.goto(origin + "/#playback-qa")
                 page.wait_for_function(
                     "() => { const state = window.__viptvMediaSession; const video = document.querySelector('#viptv-video-layer video');"
                     " return Boolean(state && video && state.metadata && state.metadata.title === %s); }" % json.dumps(TITLE),
@@ -258,9 +363,11 @@ def main():
                     "() => { const state = window.__viptvMediaSession; return state.metadata === null"
                     " && state.playbackState === 'none' && state.installed.length === 0; }", timeout=20000)
                 check(True, "playback ending clears metadata, handlers and playback state")
+                check(not errors, f"no page errors from opening to the end ({len(errors)}: {sorted(set(errors))})")
             finally:
                 context.close()
-                browser.close()
+            check_buffer(browser, args, origin, held, check)
+            browser.close()
     finally:
         server.shutdown()
         shutil.rmtree(keys, ignore_errors=True)
