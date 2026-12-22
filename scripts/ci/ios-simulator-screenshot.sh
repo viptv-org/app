@@ -10,14 +10,16 @@ unified="$base-unified.log"
 diagnostics="$base-diagnostics.txt"
 
 udid=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
+import json, re, sys
 devices = json.load(sys.stdin)["devices"]
-for runtime in sorted(devices, reverse=True):
-    for device in devices[runtime]:
-        if device.get("isAvailable") and "iPhone" in device["name"]:
-            print(device["udid"])
-            raise SystemExit
-raise SystemExit("no available iPhone simulator")
+phones = [d for runtime in sorted(devices, reverse=True) for d in devices[runtime]
+          if d.get("isAvailable") and d["name"].startswith("iPhone")]
+island = [d for d in phones if re.fullmatch(r"iPhone 1[4-9] Pro|iPhone (1[5-9]|[2-9][0-9])( Pro)?", d["name"])]
+if not phones:
+    raise SystemExit("no available iPhone simulator")
+device = (island or phones)[0]
+print(device["name"], file=sys.stderr)
+print(device["udid"])
 ')
 xcrun simctl boot "$udid" 2>/dev/null || true
 trap 'xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true; xcrun simctl shutdown "$udid" 2>/dev/null || true; kill "$launch" 2>/dev/null || true; wait "$launch" 2>/dev/null || true' EXIT
@@ -26,7 +28,11 @@ xcrun simctl install "$udid" "$app"
 mkdir -p "$(dirname "$out")"
 xcrun simctl launch --console "$udid" "$bundle_id" > "$log" 2>&1 &
 launch=$!
-sleep 25
+for _ in $(seq 1 120); do
+  xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep "^[0-9].*UIKitApplication:$bundle_id" >/dev/null && break
+  sleep 1
+done
+sleep 45
 xcrun simctl io "$udid" screenshot "$out"
 xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'process == "VIPTVApp" OR process == "ReportCrash" OR ((process == "SpringBoard" OR process == "RunningBoard") AND eventMessage CONTAINS "VIPTVApp")' > "$unified" 2>&1 || true
 find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -type f -mmin -10 -print 2>/dev/null > "$diagnostics" || true
