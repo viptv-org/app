@@ -104,8 +104,9 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             lease(rediscover(stale))
         }
     } finally { updateState { next -> next.copy(openingStage = null) } } else null
+    val localStoreOpen = download == null && store != null
     val opened = download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
-    val startPosition = positionMillis ?: opened.positionMillis
+    val startPosition = if (localStoreOpen) positionMillis ?: opened.positionMillis else opened.positionMillis
     // An open outlives the picker that started it: another profile or title meanwhile owns the player.
     if (mutable.value.viewerMovedOn(owner, title)) {
         sourceChoice = SourceChoice.None
