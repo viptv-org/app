@@ -93,7 +93,7 @@ MPV_OPTIONS = [
     "-Dbuild-date=false", "-Dgpl=true", "-Dlibmpv=true", "-Dcplayer=true", "-Dtests=false", "-Dfuzzers=false",
     "-Dlua=disabled", "-Djavascript=disabled", "-Dcplugins=disabled",
     "-Dlibarchive=disabled", "-Dlibbluray=disabled", "-Dcdda=disabled", "-Ddvda=disabled", "-Ddvdnav=disabled",
-    "-Ddvbin=disabled", "-Duchardet=disabled", "-Drubberband=disabled", "-Dlcms2=disabled",
+    "-Ddvbin=disabled", "-Drubberband=disabled", "-Dlcms2=disabled",
     "-Dvapoursynth=disabled", "-Dzimg=disabled", "-Djpeg=disabled", "-Dsubrandr=disabled", "-Duchardet=enabled",
     "-Dlibcurl=disabled", "-Dlibavdevice=disabled", "-Diconv=auto", "-Dzlib=auto",
     "-Dvulkan=disabled", "-Dshaderc=disabled", "-Dspirv-cross=disabled", "-Dvdpau=disabled", "-Dvaapi=disabled",
@@ -310,7 +310,7 @@ def build_uchardet(ctx, source):
 def build_openssl(ctx, source):
     run([
         "perl", str(source / "Configure"), "darwin64-arm64-cc", f"--prefix={ctx['prefix']}",
-        "--libdir=lib", f"--openssldir={ctx['prefix'] / 'ssl'}", "shared", "no-tests", "no-apps",
+        "--libdir=lib", "--openssldir=/etc/ssl", "shared", "no-tests", "no-apps", "no-autoload-config",
     ], cwd=source, env=ctx["env"])
     run(["make", f"-j{ctx['jobs']}"], cwd=source, env=ctx["env"])
     run(["make", "install_sw"], cwd=source, env=ctx["env"])
