@@ -47,7 +47,7 @@ class DownloadSourcesUiTest {
             assertTrue(pinned in 0 until best, "Downloaded is pinned above Best matches: $shown")
             assertTrue(shown.indexOfFirst { it.contains("MediaFusion") } < shown.indexOfFirst { it.contains("Torrentio") },
                 "the downloaded source is the first row: $shown")
-            assertTrue(shown.any { it.contains(DOWNLOADED_BADGE) } && shown.any { it.contains("On this device · 2.0 GB") }, "$shown")
+            assertTrue(shown.any { it.contains(DOWNLOADED_BADGE) } && shown.any { it.contains("On this device · 2 GB") }, "$shown")
             assertTrue(nodes(scene).any { description(it) == "Downloading 50%" }, "the downloading source shows its progress")
             click(row(scene, "MediaFusion"))
             assertEquals(listOf("s3"), chosen, "the downloaded row stays selectable outside download mode")

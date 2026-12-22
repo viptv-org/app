@@ -552,6 +552,7 @@ internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boole
     if (!forCast) releaseRemotePlayback()
     val preview = if (startPlayback) null else adoptDetailSourcePreview(effective)
     val returnTo = if (forCast) mutable.value.screen.castReturn(mutable.value)
+        else if (mutable.value.screen == Screen.Downloads) Screen.Downloads
         else if (mutable.value.detail != null) Screen.Details else mutable.value.screen
     openSources(effective, returnTo = returnTo, startPlayback = startPlayback, seed = preview, manualSelection = !startPlayback,
         forDownload = forDownload, forCast = forCast)

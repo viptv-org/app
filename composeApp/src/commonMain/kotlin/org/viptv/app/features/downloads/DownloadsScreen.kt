@@ -38,6 +38,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
+import org.viptv.app.format.sizeLabel
 import org.viptv.app.theme.Palette
 
 @Composable
