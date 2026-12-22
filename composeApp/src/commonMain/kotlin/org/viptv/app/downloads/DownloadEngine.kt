@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.Json
 import org.viptv.app.connection.epochMillis
+import org.viptv.app.player.standInClip
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
@@ -61,6 +62,7 @@ internal interface DownloadSegmentFetcher {
 
 internal fun interface DownloadProbe {
     fun tracks(path: String): List<DownloadTrack>
+    fun durationMillis(path: String): Long? = null
 }
 
 internal class DownloadUnavailable(message: String) : Exception(message)
@@ -214,7 +216,7 @@ internal class DownloadEngine(
     override fun resume(id: String) {
         change(id) {
             if (it.state == DownloadState.Paused || it.state == DownloadState.Failed || it.state == DownloadState.WaitingForSpace)
-                it.copy(state = DownloadState.Queued, failure = null) else it
+                it.copy(state = DownloadState.Queued, failure = null, rejected = if (it.state == DownloadState.Failed) emptyList() else it.rejected) else it
         }
         wake.trySend(Unit)
     }
@@ -420,7 +422,7 @@ internal class DownloadEngine(
                 status == 401 || status == 403 || status == 404 || status == 410 -> throw ExpiredUrl()
                 status == 416 -> {
                     val total = record.bytesTotal
-                    if (total != null && record.bytesDone >= total) { record = complete(record.id) ?: record; return@execute }
+                    if (total != null && record.bytesDone >= total) { record = finish(record.id) ?: record; return@execute }
                     files.delete(record.fileName)
                     change(record.id) { it.copy(bytesDone = 0) }
                     throw TransferFailed(status)
@@ -459,9 +461,28 @@ internal class DownloadEngine(
             }
             val expected = record(record.id)?.bytesTotal
             if (expected != null && done < expected) throw TransferFailed(status)
-            record = complete(record.id) ?: record
+            record = finish(record.id) ?: record
         }
         return record
+    }
+
+    private fun finish(id: String): DownloadRecord? {
+        val record = record(id) ?: return null
+        val length = probe?.let { runCatching { it.durationMillis(files.path(record.fileName)) }.getOrNull() }
+        if (!standInClip(length, record.expectedTitle(records()))) return complete(id)
+        rejectSource(record, DOWNLOAD_NOT_READY)
+        return record(id)
+    }
+
+    private fun rejectSource(record: DownloadRecord, reason: String) {
+        files.delete(record.fileName)
+        val rejected = if (record.pinned) record.rejected else record.rejected + listOfNotNull(record.source)
+        val last = record.pinned || rejected.size >= DOWNLOAD_SOURCE_LIMIT
+        change(record.id) {
+            it.copy(state = if (last) it.state else DownloadState.Queued, source = if (last) it.source else null, rejected = rejected,
+                url = null, headers = emptyMap(), mimeType = null, bytesDone = 0, bytesTotal = null)
+        } ?: return
+        if (last) fail(record.id, reason) else wake.trySend(Unit)
     }
 
     private fun complete(id: String): DownloadRecord? {
