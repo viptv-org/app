@@ -19,7 +19,7 @@ case "$1" in
         fi
 DESKTOP_COMMANDS_INSTALL
         if [ -f /opt/viptv-experiment/lib/VIPTV.png ]; then
-            xdg-icon-resource install --novendor --mode system --context apps --size 256 /opt/viptv-experiment/lib/VIPTV.png org.viptv.app || true
+            XDG_DATA_DIRS=/usr/share/ xdg-icon-resource install --novendor --mode system --context apps --size 256 /opt/viptv-experiment/lib/VIPTV.png org.viptv.app || true
         fi
 LAUNCHER_AS_SERVICE_COMMANDS_INSTALL
     ;;

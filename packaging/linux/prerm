@@ -9,7 +9,8 @@ LAUNCHER_AS_SERVICE_SCRIPTS
 
 case "$1" in
     remove|upgrade|deconfigure)
-        xdg-icon-resource uninstall --novendor --mode system --context apps --size 256 org.viptv.app || true
+        XDG_DATA_DIRS=/usr/share/ xdg-icon-resource uninstall --novendor --mode system --context apps --size 256 org.viptv.app || true
+        rm -f /usr/share/icons/hicolor/256x256/apps/org.viptv.app.png
 DESKTOP_COMMANDS_UNINSTALL
 LAUNCHER_AS_SERVICE_COMMANDS_UNINSTALL
     ;;

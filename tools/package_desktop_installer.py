@@ -54,7 +54,7 @@ def main():
         for stale in output.glob(f"{PACKAGE_NAME}-*.msi"):
             stale.unlink()
         command = [
-            jpackage, "--type", "msi", "--app-image", str(app_image), "--dest", str(output),
+            jpackage, "--type", "msi", "--verbose", "--app-image", str(app_image), "--dest", str(output),
             "--name", PACKAGE_NAME, "--app-version", version,
             "--win-per-user-install", "--win-upgrade-uuid", UPGRADE_UUID,
             "--icon", str(ROOT / "composeApp/src/desktopMain/resources/viptv-app-icon.ico"),
