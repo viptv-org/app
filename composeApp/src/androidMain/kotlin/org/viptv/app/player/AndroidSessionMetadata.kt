@@ -4,26 +4,17 @@ import android.net.Uri
 import androidx.media3.common.MediaMetadata
 
 internal fun media3Metadata(metadata: MediaSessionMetadata?): MediaMetadata? = metadata?.let { value ->
-    val episodeLine = value.album?.let { album -> listOf(album, value.title).distinct().joinToString(" · ") }
-    val title = if (value.kind == MediaSessionKind.Episode) value.artist ?: value.title else value.title
-    val secondLine = when (value.kind) {
-        MediaSessionKind.Episode -> episodeLine
-        MediaSessionKind.Channel -> value.artist
-        MediaSessionKind.Movie, MediaSessionKind.Video -> null
-    }
+    val display = value.display()
     MediaMetadata.Builder()
-        .setTitle(title)
-        .setDisplayTitle(title)
-        .setArtist(secondLine)
-        .setSubtitle(secondLine)
-        .setAlbumTitle(value.album)
-        .setArtworkUri(notificationArtwork(value)?.let { Uri.parse(it.url) })
-        .setMediaType(value.kind.media3Type)
+        .setTitle(display.title)
+        .setDisplayTitle(display.title)
+        .setArtist(display.secondLine)
+        .setSubtitle(display.secondLine)
+        .setAlbumTitle(display.album)
+        .setArtworkUri(value.preferredArtwork()?.let { Uri.parse(it.url) })
+        .setMediaType(display.kind.media3Type)
         .build()
 }
-
-private fun notificationArtwork(metadata: MediaSessionMetadata): MediaSessionArtwork? =
-    metadata.artwork.firstOrNull { it.landscape } ?: metadata.artwork.firstOrNull()
 
 private val MediaSessionKind.media3Type: Int
     get() = when (this) {

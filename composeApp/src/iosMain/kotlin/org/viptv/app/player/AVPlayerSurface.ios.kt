@@ -18,6 +18,10 @@ import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSURL
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UIKit.UIApplicationState
+import platform.UIKit.UIApplicationWillEnterForegroundNotification
 import platform.darwin.NSObject
 
 private class AVPlayerLifetime { var active = false; var playRequest = 0L; var appliedInitialSeek = false }
@@ -29,6 +33,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     val lifetime = remember(player) { AVPlayerLifetime() }
     var captionScale by remember { mutableStateOf(input.preferences.subtitle_font_scale.toFloat().takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f) }
     val latestObserve by rememberUpdatedState(observe)
+    var backgrounded by remember { mutableStateOf(UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateBackground) }
     val controller = remember { AVPlayerViewController() }
     val scope = rememberCoroutineScope()
     val subtitles = remember(player) { AVProviderSubtitles(player, input, scope) { latestObserve(it) } }
@@ -53,6 +58,28 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
 
     LaunchedEffect(subtitles, input.providerSubtitles) {
         input.providerSubtitles.collect { subtitles.sourcesChanged() }
+    }
+
+    DisposableEffect(input.preview) {
+        if (input.preview) return@DisposableEffect onDispose { }
+        val holder = Any()
+        IosPlaybackAudioSession.hold(holder)
+        onDispose { IosPlaybackAudioSession.release(holder) }
+    }
+
+    DisposableEffect(player, backgrounded) {
+        controller.player = if (backgrounded) null else player
+        onDispose { }
+    }
+
+    DisposableEffect(Unit) {
+        val center = NSNotificationCenter.defaultCenter
+        val backgroundToken = center.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, null) { _ -> backgrounded = true }
+        val foregroundToken = center.addObserverForName(UIApplicationWillEnterForegroundNotification, null, null) { _ -> backgrounded = false }
+        onDispose {
+            center.removeObserver(backgroundToken)
+            center.removeObserver(foregroundToken)
+        }
     }
 
     DisposableEffect(player) {

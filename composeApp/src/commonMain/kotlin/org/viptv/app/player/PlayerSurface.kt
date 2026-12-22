@@ -18,7 +18,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     val startChosen: Boolean = false,
     offsets: TimingOffsets = TimingOffsets(),
     stats: PlaybackStats = PlaybackStats(),
-    val owner: Any? = null) {
+    val owner: Any? = null, val preview: Boolean = false) {
     init { require(requiredAudioIndex == null || requiredAudioIndex >= 0) }
     internal var selectedAudioLanguage: String? = null
     internal var initialVolume: Float = 1f
