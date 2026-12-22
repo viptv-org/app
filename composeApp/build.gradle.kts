@@ -126,6 +126,8 @@ kotlin {
 // Robolectric's native graphics reach raw FileDescriptor internals on JDK 17+.
 tasks.withType<Test>().matching { it.name == "testAndroidHostTest" }.configureEach {
     jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
+    // Every simulated SDK adds about 60 MB of live heap to this one JVM.
+    maxHeapSize = "1g"
 }
 
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {

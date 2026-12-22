@@ -29,13 +29,14 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private fun Modifier.pageEdgeFades(top: Boolean, bottom: Boolean): Modifier = when {
+private fun Modifier.pageEdgeFades(top: Boolean, bottom: Boolean, bar: Dp): Modifier = when {
     top && bottom -> scrollEdgeFade(ScrollEdge.Top)
-        .then(scrollEdgeFade(ScrollEdge.Bottom, height = BottomBarHeight + ScrollEdgeFadeHeight))
+        .then(scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight))
     top -> scrollEdgeFade(ScrollEdge.Top)
-    bottom -> scrollEdgeFade(ScrollEdge.Bottom, height = BottomBarHeight + ScrollEdgeFadeHeight)
+    bottom -> scrollEdgeFade(ScrollEdge.Bottom, height = bar + ScrollEdgeFadeHeight)
     else -> this
 }
 
@@ -44,7 +45,7 @@ private fun Modifier.pageEdgeFades(top: Boolean, bottom: Boolean): Modifier = wh
 private fun Modifier.pageEdgeFades(state: ScrollableState, top: Boolean, bottom: Boolean): Modifier {
     val backward = remember(state) { derivedStateOf { state.canScrollBackward } }.value
     val forward = remember(state) { derivedStateOf { state.canScrollForward } }.value
-    return pageEdgeFades(top && backward, bottom && forward)
+    return pageEdgeFades(top && backward, bottom && forward, BottomBarHeight + LocalBottomInset.current)
 }
 
 @Composable

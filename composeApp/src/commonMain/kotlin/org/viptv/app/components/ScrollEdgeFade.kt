@@ -29,7 +29,7 @@ internal val LocalBottomClearance = compositionLocalOf { 0.dp }
 
 internal val ScrollEdgeFadeHeight = 28.dp
 
-// The bar's box only: App.kt already applies WindowInsets.safeDrawing, and the fade is gone once a list ends.
+// The bar's box only: ScreenRoot supplies the system bars' inset, and the fade is gone once a list ends.
 internal fun bottomBarClearance(): Dp = BottomBarHeight
 
 @Composable

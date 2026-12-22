@@ -46,7 +46,8 @@ internal fun PageState(icon: ImageVector, title: String, message: String, action
     val television = layout == PageStateLayout.Tv
     // The block takes the remote on its primary action; a state with no action leaves the remote where it was.
     if (television && actions.isNotEmpty() && requestFocus) TvRequestedFocus(focus, title, enabled)
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val systemBar = if (LocalVerticalPage.current) 0.dp else LocalBottomInset.current
+    Box(modifier.fillMaxSize().padding(bottom = systemBar), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = when (layout) { PageStateLayout.Tv -> 980.dp * scale; PageStateLayout.Wide -> 620.dp; PageStateLayout.Phone -> 440.dp })
             .testTag(PAGE_STATE_TAG)
             .padding(horizontal = 20.dp),
