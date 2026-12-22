@@ -53,6 +53,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
@@ -99,7 +101,7 @@ jobs:
             :androidApp:assembleNonMinifiedRelease :androidApp:assembleBenchmarkRelease \
             :baselineprofile:assembleNonMinifiedRelease :baselineprofile:assembleBenchmarkRelease
       - name: Save exact engine outputs
-        if: steps.engine-cache.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.engine-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -179,6 +181,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
@@ -224,7 +228,7 @@ jobs:
           scripts/ci/gradle-retry.sh ./gradlew --max-workers=2 -Pviptv.abis=x86_64 -Pviptv.torrentRuntime=false \
             :androidApp:assembleNonMinifiedRelease :baselineprofile:assembleNonMinifiedRelease
       - name: Save exact engine outputs
-        if: steps.engine-cache.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.engine-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
