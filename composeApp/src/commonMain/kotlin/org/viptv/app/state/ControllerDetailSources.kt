@@ -11,6 +11,7 @@ import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.app.connection.SourcesOutcome
+import org.viptv.app.connection.discoverSources
 import org.viptv.app.connection.rankSources
 import org.viptv.app.connection.sources
 import org.viptv.engine.wire.Card
@@ -131,7 +132,7 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
                     publish(false)
                     ranking.arrived(outcome.candidates)
                 }
-                val outcome = device?.sources(profile, card, observed) ?: remote!!.sources(card, observed)
+                val outcome = device?.discoverSources(profile, card, context, observed) ?: remote!!.sources(card, context.reuse, context.device, publish = observed)
                 producers = producersLabelled(outcome.producers)
                 torrentOnly = outcome.torrentOnlyProviders
                 ranking.arrived(outcome.candidates)
