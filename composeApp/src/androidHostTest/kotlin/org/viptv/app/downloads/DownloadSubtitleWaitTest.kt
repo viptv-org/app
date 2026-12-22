@@ -17,6 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Test
+import org.viptv.app.EngineRequests
+import org.viptv.app.RecordedList
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
@@ -35,9 +37,9 @@ class DownloadSubtitleWaitTest {
     private val scope = CoroutineScope(SupervisorJob() + turns)
     private val profile = ProfilePreferences(preferred_audio_language = "en", preferred_subtitle_language = "en", subtitle_mode = "foreign")
     private val files = MemoryFiles()
-    private val downloaded = mutableListOf<String>()
-    private val asks = mutableListOf<Pair<String, Long>>()
-    private val messages = mutableListOf<String>()
+    private val downloaded = EngineRequests<String>()
+    private val asks = RecordedList<Pair<String, Long>>()
+    private val messages = RecordedList<String>()
     private var answer: suspend () -> FetchedSubtitles = ::dead
     private var signedIn = true
     private var goodFile = CompletableDeferred(Unit)
