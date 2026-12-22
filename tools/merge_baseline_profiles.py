@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge device baseline profiles with the same rule ordering as the baseline profile plugin."""
+"""Merge device baseline profiles, keeping every flag a rule has on any device."""
 import argparse
 from pathlib import Path
 import re
@@ -8,7 +8,7 @@ RULE = re.compile(r"^(H?S?P?)L([^;]*);(?:->)?(.*)$")
 
 
 def merge_rule_files(paths):
-    best = {}
+    flags = {}
     for path in paths:
         for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -16,12 +16,11 @@ def merge_rule_files(paths):
                 continue
             match = RULE.match(line)
             if not match:
-                continue
-            _, class_descriptor, method_descriptor = match.groups()
-            key = (class_descriptor, method_descriptor or "")
-            if key not in best or line < best[key]:
-                best[key] = line
-    return [best[key] for key in sorted(best)]
+                raise SystemExit(f"{path}: cannot parse rule: {line}")
+            rule_flags, class_descriptor, method_descriptor = match.groups()
+            rule = line[len(rule_flags):]
+            flags.setdefault((class_descriptor, method_descriptor, rule), set()).update(rule_flags)
+    return ["".join(flag for flag in "HSP" if flag in found) + key[-1] for key, found in sorted(flags.items(), key=lambda item: item[0])]
 
 
 def merge(input_dirs, output_dir, source_commit, source_file):

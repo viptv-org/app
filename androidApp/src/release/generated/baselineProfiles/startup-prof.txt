@@ -18151,7 +18151,7 @@ SPLkotlinx/coroutines/flow/internal/SubscriptionCountStateFlow;->increment(I)Z
 Lkotlinx/coroutines/internal/ConcurrentLinkedListKt;
 SPLkotlinx/coroutines/internal/ConcurrentLinkedListKt;-><clinit>()V
 SPLkotlinx/coroutines/internal/ConcurrentLinkedListKt;->access$getCLOSED$p()Lkotlinx/coroutines/internal/Symbol;
-PLkotlinx/coroutines/internal/ConcurrentLinkedListKt;->findSegmentInternal(Lkotlinx/coroutines/internal/Segment;JLkotlin/jvm/functions/Function2;)Ljava/lang/Object;
+SPLkotlinx/coroutines/internal/ConcurrentLinkedListKt;->findSegmentInternal(Lkotlinx/coroutines/internal/Segment;JLkotlin/jvm/functions/Function2;)Ljava/lang/Object;
 Lkotlinx/coroutines/internal/ConcurrentLinkedListNode;
 SPLkotlinx/coroutines/internal/ConcurrentLinkedListNode;-><clinit>()V
 SPLkotlinx/coroutines/internal/ConcurrentLinkedListNode;-><init>(Lkotlinx/coroutines/internal/ConcurrentLinkedListNode;)V
@@ -18280,13 +18280,13 @@ Lkotlinx/coroutines/internal/Segment;
 SPLkotlinx/coroutines/internal/Segment;-><clinit>()V
 SPLkotlinx/coroutines/internal/Segment;-><init>(JLkotlinx/coroutines/internal/Segment;I)V
 PLkotlinx/coroutines/internal/Segment;->decPointers$kotlinx_coroutines_core()Z
-PLkotlinx/coroutines/internal/Segment;->getCleanedAndPointers$volatile$FU()Ljava/util/concurrent/atomic/AtomicIntegerFieldUpdater;
-PLkotlinx/coroutines/internal/Segment;->isRemoved()Z
+SPLkotlinx/coroutines/internal/Segment;->getCleanedAndPointers$volatile$FU()Ljava/util/concurrent/atomic/AtomicIntegerFieldUpdater;
+SPLkotlinx/coroutines/internal/Segment;->isRemoved()Z
 PLkotlinx/coroutines/internal/Segment;->tryIncPointers$kotlinx_coroutines_core()Z
 Lkotlinx/coroutines/internal/SegmentOrClosed;
-PLkotlinx/coroutines/internal/SegmentOrClosed;->constructor-impl(Ljava/lang/Object;)Ljava/lang/Object;
-PLkotlinx/coroutines/internal/SegmentOrClosed;->getSegment-impl(Ljava/lang/Object;)Lkotlinx/coroutines/internal/Segment;
-PLkotlinx/coroutines/internal/SegmentOrClosed;->isClosed-impl(Ljava/lang/Object;)Z
+SPLkotlinx/coroutines/internal/SegmentOrClosed;->constructor-impl(Ljava/lang/Object;)Ljava/lang/Object;
+SPLkotlinx/coroutines/internal/SegmentOrClosed;->getSegment-impl(Ljava/lang/Object;)Lkotlinx/coroutines/internal/Segment;
+SPLkotlinx/coroutines/internal/SegmentOrClosed;->isClosed-impl(Ljava/lang/Object;)Z
 Lkotlinx/coroutines/internal/StackTraceRecoveryKt;
 Lkotlinx/coroutines/internal/Symbol;
 SPLkotlinx/coroutines/internal/Symbol;-><init>(Ljava/lang/String;)V
