@@ -22,11 +22,12 @@ import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.compose.rememberAsyncImagePainter
 import org.viptv.app.images.cachedLogoPainter
+import org.viptv.app.images.isBlankLogo
 import org.viptv.app.images.rememberLogoRequest
 
 internal const val TITLE_LOGO_TAG = "title-logo"
 
-// The text title stays drawn until the logo has actually decoded; a dead logo link never blanks it.
+// The text title stays drawn until a readable logo has decoded; a dead link or an unreadable logo never blanks it.
 @Composable
 internal fun TitleLogo(
     logo: String?,
@@ -46,7 +47,8 @@ internal fun TitleLogo(
     val request = if (normalizedLogo != null && cachedPainter == null) rememberLogoRequest(normalizedLogo) else null
     val asyncPainter = rememberAsyncImagePainter(request)
     val state by asyncPainter.state.collectAsState()
-    val activePainter: Painter? = cachedPainter ?: (state as? AsyncImagePainter.State.Success)?.painter
+    val loadedPainter = cachedPainter ?: (state as? AsyncImagePainter.State.Success)?.painter
+    val activePainter: Painter? = loadedPainter?.takeUnless { it.isBlankLogo }
     val ready = normalizedLogo != null && activePainter != null
     val intrinsic = activePainter?.intrinsicSize ?: Size.Unspecified
     val logoRatio = intrinsic.takeIf { it.width.isFinite() && it.width > 0f && it.height.isFinite() && it.height > 0f }?.let { it.width / it.height }
