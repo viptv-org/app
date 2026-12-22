@@ -49,7 +49,8 @@ with tempfile.TemporaryDirectory(prefix='viptv-packaged-smoke-') as temporary:
  receipt={'image':str(image),'launcher_sha256':sha(launcher.read_bytes()),'bundled_java_version':runtime['JAVA_VERSION'],'bundled_java_modules':runtime.get('MODULES'),'native_resource':native[0],'current_native_input_sha256':expected_hash,'mpv_runtime':mpv_seen[0],'launcher_jvm_sqlite_smoke_passed':True,'smoke_seconds':round(time.monotonic()-start,3),'physical_device_or_user_vault_access':False,'scope':'Executed current host platform only; does not qualify unavailable Windows/macOS runners or package-manager installation.'}
  mpv_result=Path(temporary)/'mpv-result.txt'
  mpv_process=subprocess.run([str(launcher)],env={**os.environ,'VIPTV_MPV_SMOKE_TEST':str(mpv_result)},capture_output=True,text=True,timeout=45)
- assert mpv_process.returncode==0 and mpv_result.is_file() and mpv_result.read_text()=='verified-mpv-runtime','Packaged mpv load/render/shutdown failed'
+ if mpv_process.returncode or not mpv_result.is_file() or mpv_result.read_text()!='verified-mpv-runtime':
+  print(mpv_process.stdout);print(mpv_process.stderr);raise SystemExit('Packaged mpv load/render/shutdown failed')
  receipt['mpv_runtime_lifecycle_passed']=True
  receipt['torrent_worker']=torrent_seen[0];receipt['torrent_worker_lifecycle_passed']=True
  if args.receipt:args.receipt.parent.mkdir(parents=True,exist_ok=True);args.receipt.write_text(json.dumps(receipt,indent=2)+'\n')
