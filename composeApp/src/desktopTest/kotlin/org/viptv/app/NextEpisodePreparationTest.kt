@@ -441,22 +441,40 @@ class NextEpisodePreparationTest {
         controller.closePlayer()
     }
 
-    @Test fun preparingNextAndItsFallbackBothRankWithTheSeriesOriginalLanguage() = runTest {
-        val series = detail().run { copy(item = item.copy(metadata = CardMetadata(original_language = "ja"))) }
-        val controller = controller(state().copy(detail = series))
-        controller.sourceMemory = SourceMemoryBook(Memory())
-        controller.sourceMemory.remember("profile", episode(2), nextSource)
+    @Test fun preparingNextRanksWithTheSeriesOriginalLanguage() = runTest {
+        val controller = controller(state().copy(detail = japaneseDetail()))
         var received: RankingContext? = null
-        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, context ->
-            received = context
-            preparedSource().run { copy(ranked = ranked.copy(reuseSupported = true, reuseIds = listOf(nextSource.id), reuseReady = true)) }
-        }
+        controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, context -> received = context; preparedSource() }
         controller.progress(1_300_000); runCurrent()
         assertEquals("ja", received?.originalLanguage)
-
-        controller.playEpisode(episode(2)); advanceTimeBy(2_000); runCurrent()
-        assertEquals("ja", controller.state.value.bestMatch?.reuseContext?.originalLanguage)
         controller.closePlayer()
+    }
+
+    private fun japaneseDetail() = detail().run { copy(item = item.copy(metadata = CardMetadata(original_language = "ja"))) }
+
+    @Test fun everyHandoffKeepsTheContextItsPreparationRankedWith() {
+        val codec = VideoCodecSupport("hevc", DecodeSupport.UNSUPPORTED)
+        for ((handoff, prepareDelivery, failPromote) in listOf(Triple("promoted", true, false), Triple("failed promotion", true, true), Triple("no lease", false, false))) runTest {
+            val controller = controller(state().copy(detail = japaneseDetail()), PlaybackServer().apply { this.failPromote = failPromote }, prepareDelivery = prepareDelivery)
+            controller.capability = { DeviceCapability(videoCodecs = listOf(codec)) }
+            controller.sourceMemory = SourceMemoryBook(Memory())
+            controller.sourceMemory.remember("profile", episode(2), nextSource)
+            controller.sourceMemory.rememberAffinity("profile", "addon:9")
+            controller.rememberStartedSource("profile", episode(1), SourceCandidate("row", "addon:a", "EN 1080p", binge_group = "group-1"))
+            var received: RankingContext? = null
+            controller.nextSourcePreparer = NextSourcePreparer { _, _, _, _, _, context ->
+                received = context
+                preparedSource().run { copy(ranked = ranked.copy(reuseSupported = true, reuseIds = listOf(nextSource.id), reuseReady = true)) }
+            }
+            controller.progress(1_300_000); runCurrent()
+            assertEquals(listOf(codec), received?.device?.videoCodecs, handoff)
+            assertEquals(prepareDelivery, controller.nextEpisodePreparedLease != null, handoff)
+
+            controller.playEpisode(episode(2)); advanceTimeBy(2_000); runCurrent()
+            assertEquals("next-stream", controller.state.value.playingSource?.id, handoff)
+            assertEquals(received, controller.state.value.bestMatch?.reuseContext, handoff)
+            controller.closePlayer()
+        }
     }
 
     @Test fun thePreparerReceivesTheProfileAndSeriesRememberedChoice() = runTest {

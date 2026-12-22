@@ -49,7 +49,7 @@ internal fun SourceCandidate.failsHardFilter(): Boolean = release_type == "cam" 
 internal fun interimSourceGroups(ranked: List<SourceCandidate>, bestMatchId: String? = ranked.firstOrNull()?.id): SourceGroups =
     SourceGroups.of(ranked.takeWhile { !it.failsHardFilter() }.take(SourceGroups.LIMIT).map { it.id }, bestMatchId)
 
-suspend fun RemoteConnection.rankSources(profile: String, candidates: List<SourceCandidate>, context: RankingContext = RankingContext()): RankedSources {
+suspend fun RemoteConnection.rankSources(profile: String, candidates: List<SourceCandidate>, context: RankingContext): RankedSources {
     if (candidates.isEmpty()) return RankedSources(emptyList())
     if (candidates.size > SOURCE_RANKING_BATCH_SIZE) return rankSourcesBatched(candidates) { rankSources(profile, it, context) }
     suspend fun rank(memory: Boolean): JsonObject {

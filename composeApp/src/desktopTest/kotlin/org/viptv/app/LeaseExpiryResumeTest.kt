@@ -125,7 +125,7 @@ class LeaseExpiryResumeTest {
     private suspend fun TestScope.discoverAndPlay(controller: ApplicationController, server: Server, choice: Stream, positionMillis: Long) {
         val remote = requireNotNull(controller.connection)
         remote.login("member", "password")
-        val ranked = remote.rankSources("profile", remote.sources(episode).candidates)
+        val ranked = remote.rankSources("profile", remote.sources(episode).candidates, RankingContext())
         controller.mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sources = ranked.rows,
             sourceTitle = episode, preferences = PreferencesSnapshot())
         controller.playSource(ranked.rows.first { server.grants[it.id] == choice }); runCurrent()

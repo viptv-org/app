@@ -597,7 +597,8 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     }
 }
 
-internal suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
+internal suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null,
+    listing: (() -> Boolean)? = null) {
     val directPlay = card.direct_play && !mutable.value.sourcesForDownload && !mutable.value.sourcesForCast
     val startPlayback = sourcesStartPlayback || directPlay
     if (!sourcesManualSelection && !mutable.value.sourcesForDownload && !mutable.value.sourcesForCast && !serverOffline())
@@ -606,6 +607,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
     val memoryRevision = sourceMemory.revision
     val operation = generation
     val kept = mutable.value.let { state -> if (state.sourceTitle?.let { sameTitle(it, card) } == true) state.sources else emptyList() }
+    fun listed() = listing?.invoke() ?: (generation == operation)
     try {
         if (mutable.value.preferences == null) loadPreferences()
         val activeReuse = if (directPlay) null else reuse.takeIf { mutable.value.preferences.rememberedSourceReuseEnabled() }
@@ -662,9 +664,9 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
             ranking = ProgressiveSourceRanking(this,
                 rank = { rows -> (device?.rankSources(profile, rows, context) ?: requireNotNull(remote).rankSources(profile, rows, context)).copy(discoveryPhase = phase) },
                 show = { ranked ->
-                    if (generation != operation) return@ProgressiveSourceRanking
+                    if (!listed()) return@ProgressiveSourceRanking
                     updateState { state ->
-                        val session = state.bestMatch?.takeIf { started }?.let { current ->
+                        val session = if (generation != operation) state.bestMatch else state.bestMatch?.takeIf { started }?.let { current ->
                             current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
                         }
                         val rows = mergeSourceRows(kept, ranked.rows)
@@ -684,7 +686,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
                 if (seeded.isEmpty()) rows else rows + seeded.filter { seed -> rows.none { it.id == seed.id } }
             val observed: (SourcesOutcome) -> Unit = { outcome ->
                 phase = outcome.discoveryPhase ?: phase
-                if (generation == operation) updateState { it.withSourceList(card, producers = producersLabelled(outcome.producers)) }
+                if (listed()) updateState { it.withSourceList(card, producers = producersLabelled(outcome.producers)) }
                 ranking.arrived(withSeed(outcome.candidates))
             }
             val outcome = if (discoveryComplete) activeSeed!!.preview.let { SourcesOutcome(it.rows, it.torrentOnly, it.producers) } else try {
@@ -699,9 +701,9 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
             clock.cancel()
             preferredWait?.cancel()
             discoveryComplete = true
-            if (generation == operation) updateState { it.withSourceList(card, complete = true) }
+            if (listed()) updateState { it.withSourceList(card, complete = true) }
             finalRanking?.let(::consider)
-            if (generation != operation) return@coroutineScope
+            if (!listed()) return@coroutineScope
             updateState { it.withSourceList(card, producers = producersLabelled(outcome.producers), torrentOnly = outcome.torrentOnlyProviders) }
             if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null) && !started)
                 updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
