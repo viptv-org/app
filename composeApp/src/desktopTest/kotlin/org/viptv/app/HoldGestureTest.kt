@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -60,6 +61,8 @@ class HoldGestureTest {
             scene.render(frame++ * 16_666_667L).close()
             delay(millis)
         }
+
+        suspend fun holdFor(duration: Duration) { frame = scene.renderFor(duration, frame) }
 
         fun pixels(): Bitmap {
             frames(4)
@@ -154,10 +157,9 @@ class HoldGestureTest {
         val clicks = AtomicInteger()
         Scene(holdTarget(holds, clicks)).use { s ->
             s.press(at, 1_000)
-            delay(250)
+            s.holdFor(250.milliseconds)
             s.move(insideSlop, 1_000)
-            val began = TimeSource.Monotonic.markNow()
-            while (began.elapsedNow() < 300.milliseconds) delay(5)
+            s.holdFor(300.milliseconds)
             s.move(pastSlop, 1_016)
             s.move(outside, 1_032)
             s.frames(4)
@@ -195,8 +197,8 @@ class HoldGestureTest {
         Scene(holdTarget(holds, clicks)).use { s ->
             s.press(at, 1_000)
             val began = TimeSource.Monotonic.markNow()
-            while (began.elapsedNow() < 650.milliseconds) delay(5)
             awaitState(what = "the menu after the stall") { s.frames(1); holds.get() == 1 }
+            assertTrue(began.elapsedNow() >= 400.milliseconds, "not before the long press timeout: ${began.elapsedNow()}")
             assertTrue(began.elapsedNow() < 3.seconds, "the stalled frame did not stop the hold")
             s.release(at, 1_700)
             s.framesDelayed(10, 4)
@@ -246,8 +248,7 @@ class HoldGestureTest {
             s.press(at, 1_000)
             s.move(pastSlop, 1_600)
             s.move(outside, 1_608)
-            s.frames(4)
-            delay(100)
+            s.holdFor(550.milliseconds)
             assertEquals(0, holds.get(), "movement past the slop wins over the elapsed hold time")
             s.release(outside, 1_616)
             s.framesDelayed(10, 4)
@@ -307,8 +308,7 @@ class HoldGestureTest {
         Scene(holdableTarget(starts, ends, clicks)).use { s ->
             s.press(at, 1_000)
             s.move(outside, 1_100)
-            s.frames(4)
-            delay(300)
+            s.holdFor(300.milliseconds)
             assertEquals(0, starts.get(), "a pointer that left the control never starts a hold")
             assertEquals(0, ends.get())
             s.release(outside, 1_400)
@@ -327,8 +327,7 @@ class HoldGestureTest {
         val clicks = AtomicInteger()
         Scene(holdTarget(holds, clicks)).use { s ->
             s.press(at, 1_000, mouse = true, button = PointerButton.Secondary)
-            delay(600)
-            s.frames(4)
+            s.holdFor(600.milliseconds)
             assertEquals(0, holds.get(), "a right-button hold does not open the hold menu")
             s.release(at, 1_700, mouse = true, button = PointerButton.Secondary)
             s.framesDelayed(4, 4)
@@ -347,8 +346,7 @@ class HoldGestureTest {
             val clicks = AtomicInteger()
             Scene(holdableTarget(starts, ends, clicks)).use { s ->
                 s.press(at, 1_000, mouse = true, button = button)
-                delay(350)
-                s.frames(4)
+                s.holdFor(350.milliseconds)
                 assertEquals(0, starts.get(), "$button does not start a hold")
                 s.release(at, 1_400, mouse = true, button = button)
                 s.framesDelayed(4, 4)
@@ -377,8 +375,7 @@ class HoldGestureTest {
             width.value = 80.dp
             s.frames(4)
             s.move(Offset(120f, 50f), 1_050)
-            s.frames(4)
-            delay(350)
+            s.holdFor(350.milliseconds)
             assertEquals(0, starts.get(), "a pointer outside the shrunk control cancels the hold")
             assertEquals(0, ends.get(), "the cancelled hold never starts or ends")
             s.release(Offset(120f, 50f), 1_400)
@@ -401,8 +398,7 @@ class HoldGestureTest {
             width.value = 200.dp
             s.frames(4)
             s.move(Offset(120f, 50f), 1_050)
-            s.frames(4)
-            delay(350)
+            awaitState(what = "the hold inside the grown control") { s.frames(1); starts.get() == 1 }
             assertEquals(1, starts.get(), "a pointer inside the grown control keeps the hold")
             s.release(Offset(120f, 50f), 1_400)
             s.framesDelayed(4, 4)
