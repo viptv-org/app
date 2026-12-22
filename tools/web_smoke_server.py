@@ -7,6 +7,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+CLIENT_WENT_AWAY = (ConnectionError, ssl.SSLEOFError, ssl.SSLZeroReturnError)
+
 
 class SmokeHandler(BaseHTTPRequestHandler):
     """A handler for a fake server; a client that hung up is normal, other errors are not."""
@@ -17,7 +19,7 @@ class SmokeHandler(BaseHTTPRequestHandler):
     def handle(self):
         try:
             super().handle()
-        except ConnectionError:
+        except CLIENT_WENT_AWAY:
             pass
 
 
@@ -31,7 +33,7 @@ class SmokeServer(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         error = sys.exc_info()[1]
-        if isinstance(error, ConnectionError):
+        if isinstance(error, CLIENT_WENT_AWAY):
             return
         message = f"{type(error).__name__}: {error}"
         with self._errors_lock:

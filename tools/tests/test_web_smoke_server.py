@@ -1,6 +1,7 @@
 import contextlib
 import io
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -26,15 +27,34 @@ class WebSmokeServerTest(unittest.TestCase):
             client.recv(1024)
 
     def test_a_client_that_went_away_is_normal(self):
+        for error in (ConnectionResetError, ssl.SSLEOFError, ssl.SSLZeroReturnError):
+            with self.subTest(error=error.__name__):
+                class Handler(SmokeHandler):
+                    def do_GET(self, error=error):
+                        raise error("gone")
+
+                server = self.serve(Handler)
+                with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                    self.request(server)
+                self.assertEqual([], server.errors)
+                self.assertEqual("", stderr.getvalue())
+
+    def test_a_plain_tls_error_is_reported_as_a_failure(self):
         class Handler(SmokeHandler):
             def do_GET(self):
-                raise ConnectionResetError("gone")
+                raise ssl.SSLError("bad tls")
 
         server = self.serve(Handler)
-        with contextlib.redirect_stderr(io.StringIO()) as stderr:
+        with contextlib.redirect_stderr(io.StringIO()):
             self.request(server)
-        self.assertEqual([], server.errors)
-        self.assertEqual("", stderr.getvalue())
+            for _ in range(100):
+                if server.errors:
+                    break
+                time.sleep(0.01)
+        self.assertEqual(["SSLError: ('bad tls',)"], server.errors)
+        failures = []
+        server.check_errors(lambda ok, message: failures.append((ok, message)))
+        self.assertEqual([(False, "fake server error: SSLError: ('bad tls',)")], failures)
 
     def test_another_server_error_is_reported_as_a_failure(self):
         class Handler(SmokeHandler):
