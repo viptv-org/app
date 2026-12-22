@@ -16,14 +16,14 @@ fun ApplicationController.detailPage(offset: Long) {
     val homeScope = mutable.value.home?.scope?.owner()
     fun current() = generation == operation && mutable.value.screen == Screen.Details &&
         mutable.value.selectedProfile == profile && mutable.value.home?.scope?.owner() == homeScope &&
-        mutable.value.detail?.item?.let(::cardLookupKey) == cardLookupKey(previous.item) && connection === remote && local === device
+        sameTitle(mutable.value.detail?.item, previous.item) && connection === remote && local === device
     updateState { next -> next.copy(detailLoadingOffset = offset, detailPageError = null, detailPageRetryOffset = null) }
     detailPagingJob = scope.launch {
         try {
             val page = device?.detailPage(profile, previous.item, offset.toInt(), 96)
                 ?: requireNotNull(remote).detail(previous.item, offset.toInt(), 96)
             if (!current()) return@launch
-            require(cardLookupKey(page.item) == cardLookupKey(previous.item))
+            require(sameTitle(page.item, previous.item))
             updateState { next ->
                 val loaded = requireNotNull(next.detail)
                 next.copy(detail = loaded.copy(

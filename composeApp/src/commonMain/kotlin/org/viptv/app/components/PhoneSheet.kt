@@ -16,11 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -30,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import org.viptv.app.theme.Palette
@@ -55,23 +49,19 @@ internal fun PhoneSheet(
         scrimEnter = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
         leave = leave)
     if (!motion.presented) return
-    Popup(onDismissRequest = dismiss, properties = DrawerPopupProperties) {
-        AboveKeyboard(dismiss = dismiss) {
+    DrawerPopup(dismiss) {
+        AboveKeyboard {
             var sheetHeight by remember { mutableFloatStateOf(0f) }
             val drag = rememberSheetDrag(enabled = touch && dragEnabled, threshold = sheetHeight / 3f, dismiss = dismiss,
                 dismissSpec = leave, settleSpec = motionSpec(tween(Motion.response, easing = Motion.standard)))
             Box(Modifier.matchParentSize().graphicsLayer { alpha = motion.scrim }.background(Color.Black.copy(alpha = .62f))
                 .dismissScrim(remember { MutableInteractionSource() }, dismiss))
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * .8f)
+            Column(Modifier.align(Alignment.BottomCenter).drawerSides().fillMaxWidth().heightIn(max = maxHeight * .8f)
                 .graphicsLayer { translationY = size.height * (1f - motion.container) + drag.offset }
                 .onSizeChanged { sheetHeight = it.height.toFloat() }
                 .nestedScroll(drag.nestedScroll)
                 .shadow(24.dp, PhoneSheetShape).clip(PhoneSheetShape).background(Palette.surface).semantics { paneTitle = title }
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) { dismiss(); true }
-                    else false
-                }
-                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }.padding(bottom = drawerBottomInset())) {
                 Column(Modifier.fillMaxWidth().then(drag.handle)) {
                     SheetHandle(touch, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp))
                     Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -59,7 +59,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import com.composables.icons.lucide.Check
@@ -303,23 +302,24 @@ private fun SelectSheet(visible: Boolean, title: String, dismiss: () -> Unit, co
         scrimEnter = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
         leave = leave)
     if (!motion.presented) return
-    org.viptv.app.components.InputPopup(onDismissRequest = dismiss, properties = DrawerPopupProperties) {
-        AboveKeyboard(dismiss = dismiss) {
+    DrawerPopup(dismiss) {
+        AboveKeyboard {
             val height = maxHeight * .8f
+            val inset = drawerBottomInset()
             val touch = !LocalPointerHover.current
             var sheetHeight by remember { mutableFloatStateOf(0f) }
             val drag = rememberSheetDrag(enabled = touch, threshold = sheetHeight / 3f, dismiss = dismiss,
                 dismissSpec = leave, settleSpec = motionSpec(tween(Motion.response, easing = Motion.standard)))
             Box(Modifier.matchParentSize().graphicsLayer { alpha = motion.scrim }.background(Color.Black.copy(alpha = .62f))
                 .dismissScrim(remember { MutableInteractionSource() }, dismiss))
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = height)
+            Column(Modifier.align(Alignment.BottomCenter).drawerSides().fillMaxWidth().heightIn(max = height)
                 .graphicsLayer { translationY = size.height * (1f - motion.container) + drag.offset }
                 .onSizeChanged { sheetHeight = it.height.toFloat() }
                 .nestedScroll(drag.nestedScroll)
                 .shadow(24.dp, SheetShape).clip(SheetShape).background(Palette.surface).semantics { paneTitle = title }
                 // A tap on the sheet's own background must not reach the scrim below it.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-                .padding(bottom = 24.dp)) {
+                .padding(bottom = 24.dp + inset)) {
                 Column(Modifier.fillMaxWidth().then(drag.handle)) {
                     SheetHandle(touch, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp))
                     Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -328,7 +328,7 @@ private fun SelectSheet(visible: Boolean, title: String, dismiss: () -> Unit, co
                     }
                 }
                 // Grabber, title and padding take about 120 dp of the sheet.
-                Box(Modifier.padding(horizontal = 6.dp)) { content(height - 120.dp) }
+                Box(Modifier.padding(horizontal = 6.dp)) { content(height - 120.dp - inset) }
             }
         }
     }
@@ -342,11 +342,6 @@ private fun SelectPanelSheet(title: String, dismiss: () -> Unit, content: @Compo
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .6f))
                 .dismissScrim(remember { MutableInteractionSource() }, dismiss))
             Column(Modifier.align(Alignment.CenterEnd).width(760.dp * scale).fillMaxHeight()
-                // Back and Escape close only the panel; the chip row behind it stays as it was.
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) { dismiss(); true }
-                    else false
-                }
                 .background(Color(0xFF161618)).semantics { paneTitle = title }.padding(start = 56.dp * scale, end = 56.dp * scale,
                     top = 72.dp * scale, bottom = 56.dp * scale)) {
                 Text(title, Modifier.semantics { heading() }, fontSize = (44 * scale).sp, lineHeight = (53 * scale).sp,
@@ -411,7 +406,6 @@ private fun SelectPanel(options: List<SelectOption>, selected: List<String>, mul
             Key.DirectionDown -> { move(1); true }
             Key.DirectionUp -> { move(-1); true }
             Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> { if (active in rows.indices) pick(rows[active]); true }
-            Key.Escape, Key.Back -> { close(); true }
             else -> false
         }
     }.then(if (searchFirst) Modifier else focus.requestFocusWhenPlaced().focusable())) {
@@ -539,7 +533,6 @@ private fun TextPanel(title: String, value: String, number: Boolean, metrics: Se
     }
     Column(metrics.width.onPreviewKeyEvent { event ->
         when {
-            event.key in listOf(Key.Escape, Key.Back) && event.type == KeyEventType.KeyDown -> { close(); true }
             event.key != Key.Enter && event.key != Key.NumPadEnter -> false
             event.type == KeyEventType.KeyDown -> { apply(draft.trim()); true }
             else -> true

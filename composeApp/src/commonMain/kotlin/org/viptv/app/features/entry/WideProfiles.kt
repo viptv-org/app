@@ -33,6 +33,8 @@ import org.viptv.app.components.OwnFocusTreatment
 import org.viptv.app.components.dashedOutline
 import org.viptv.app.components.insetFocusOutline
 import org.viptv.app.components.isKeyboardFocusVisible
+import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerHovered
 import org.viptv.app.components.responseSpec
@@ -52,9 +54,9 @@ internal fun WideProfiles(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val verticalPad = if (maxHeight < 640.dp) 28.dp else 48.dp
-        val minContentHeight = (maxHeight - verticalPad * 2).coerceAtLeast(0.dp)
+        val minContentHeight = (maxHeight - LocalBottomClearance.current - verticalPad * 2).coerceAtLeast(0.dp)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance()
                 .padding(horizontal = 32.dp, vertical = verticalPad),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

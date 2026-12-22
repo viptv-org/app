@@ -83,6 +83,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
     private var seeking = false
     private var closed = false
     private var opened = false
+    private var sessionMetadata: MediaMetadata = MediaMetadata.EMPTY
     private var mediaTransitions = 0
     private var liveEdgeRecoveries = 0
     private var lastBuffered: List<BufferedRange>? = null
@@ -185,9 +186,8 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         if (libass?.failed != true) input.stats.subtitleRenderer(if (libass != null) "libass" else "media3_fallback")
         input.diagnostics?.invoke("ffmpeg_audio_available=${androidx.media3.decoder.ffmpeg.FfmpegLibrary.isAvailable()} ffmpeg_version=${androidx.media3.decoder.ffmpeg.FfmpegLibrary.getVersion()}")
         emit(PlayerFact.Status("Opening"))
-        val item = MediaItem.Builder().setUri(input.uri).setMimeType(input.mimeType)
+        val item = MediaItem.Builder().setUri(input.uri).setMimeType(input.mimeType).setMediaMetadata(sessionMetadata)
         if (input.live) item.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(LIVE_TARGET_OFFSET_MS).build())
-        input.title?.let { item.setMediaMetadata(MediaMetadata.Builder().setTitle(it).build()) }
         val source = sourceFactory.createMediaSource(item.build())
         subtitleTimelineEligible = source is androidx.media3.exoplayer.source.ProgressiveMediaSource &&
             !input.live && input.timelineOffsetMillis == 0L
@@ -206,6 +206,7 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
         updateSubtitleDelivery()
         stall()
         if (closed || player.playerError != null) return
+        if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) progress()
         emit(PlayerFact.Status(when (player.playbackState) {
             Player.STATE_BUFFERING -> "Buffering"
             Player.STATE_ENDED -> "Ended"
@@ -300,6 +301,12 @@ internal class AndroidPlaybackSession(context: Context, private val input: Playb
             }
         } } catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(::emit)) }
+    }
+    fun sessionMetadata(metadata: MediaSessionMetadata?) {
+        val value = media3Metadata(metadata) ?: MediaMetadata.EMPTY
+        if (value == sessionMetadata) return
+        sessionMetadata = value
+        if (opened && !closed) mediaSession.metadata(value)
     }
     fun subtitleClearance(top: Int?) = subtitles.clearance(top)
     fun sourcesChanged(values: List<SubtitleCandidate>) { tracks.changed(); subtitles.sourcesChanged(values) }

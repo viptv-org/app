@@ -13,6 +13,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.*
+import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -137,6 +138,7 @@ open class RemoteConnection(
     // Raised from checkStatus, not a call site: a background call that swallows the failure must still say so.
     internal var onClientUpdateRequired: (() -> Unit)? = null
     internal var onBackendReachability: ((Boolean) -> Unit)? = null
+    private val backendAnswers = atomic(0L)
 
     internal fun devicePairing(active: () -> Boolean = { true }) = RemoteDevicePairing(
         send = { path, body -> send(path, HttpMethod.Post, body, null, null) },
@@ -298,6 +300,7 @@ open class RemoteConnection(
     internal var castAppId: String? = null
     internal var sourceReuseSupported = false
     internal var providerAffinitySupported = true
+    internal var originalLanguageSupported = true
     internal val reuseAudioLanguages = mutableMapOf<String, String?>()
     internal val directAdmissions = mutableMapOf<String, Boolean>()
     internal var v4Supported = false
@@ -356,6 +359,7 @@ open class RemoteConnection(
             castAppId = castReceiverAppId(value["cast"])
             reuseAudioLanguages.clear()
             providerAffinitySupported = true
+            originalLanguageSupported = true
             requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
                 ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
             val identity = value.getValue("identity").jsonObject
@@ -430,6 +434,7 @@ open class RemoteConnection(
             castAppId = castReceiverAppId(value["cast"])
             reuseAudioLanguages.clear()
             providerAffinitySupported = true
+            originalLanguageSupported = true
             requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
                 ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
             val identity = value.getValue("identity").jsonObject
@@ -623,7 +628,8 @@ open class RemoteConnection(
     }
 
     private suspend fun send(path: String, method: HttpMethod, body: JsonElement?, access: String?, csrfValue: String?,
-        timeoutMillis: Long? = null): HttpResponse {
+        timeoutMillis: Long? = null, unreachableOnTimeout: Boolean = false): HttpResponse {
+        val sentAfter = backendAnswers.value
         val response = try {
             client.request(origin + path) {
                 this.method = method
@@ -636,8 +642,14 @@ open class RemoteConnection(
                 timeoutMillis?.let { limit -> timeout { requestTimeoutMillis = limit; socketTimeoutMillis = limit } }
             }
         } catch (error: CancellationException) { throw error }
-        catch (error: Exception) { if (!error.isResponseTimeout()) onBackendReachability?.invoke(false); throw error }
-        onBackendReachability?.invoke(!response.gatewayUnreachable())
+        catch (error: Exception) {
+            if (sentAfter == backendAnswers.value && (unreachableOnTimeout || !error.isResponseTimeout()))
+                onBackendReachability?.invoke(false)
+            throw error
+        }
+        val previous = backendAnswers.getAndIncrement()
+        if (!response.gatewayUnreachable()) onBackendReachability?.invoke(true)
+        else if (sentAfter == previous) onBackendReachability?.invoke(false)
         return response
     }
 
@@ -648,11 +660,11 @@ open class RemoteConnection(
 
     internal suspend fun probeHealth(timeoutMillis: Long): Boolean = try {
         ensureOpen()
-        val response = send("/api/health", HttpMethod.Get, null, null, null, timeoutMillis)
+        val response = send("/api/health", HttpMethod.Get, null, null, null, timeoutMillis, unreachableOnTimeout = true)
         response.bodyAsText()
         response.status.isSuccess() && !response.gatewayUnreachable()
     } catch (error: CancellationException) { throw error }
-    catch (error: Exception) { if (error.isResponseTimeout()) onBackendReachability?.invoke(false); false }
+    catch (error: Exception) { false }
 
     private suspend fun requestJson(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement =
         decode(send(path, method, body, accessToken, csrf))

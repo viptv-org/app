@@ -41,9 +41,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.Lucide
@@ -51,6 +49,7 @@ import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ArtFailure
 import org.viptv.app.components.ArtWatchedBadge
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.HoverFill
@@ -72,10 +71,8 @@ import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.components.LocalCardOverflow
-import org.viptv.app.components.LocalKeyboardFocusVisible
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.isKeyboardFocusVisible
-import org.viptv.app.components.observeKeyboardFocusVisibility
 import org.viptv.app.components.newEpisodesDescription
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.holdMenu
@@ -199,26 +196,21 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
         }
             MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 6.dp), scale = labelScale.coerceAtLeast(1f), retry = !television)
         if (menu) {
-            val focusVisibility = LocalKeyboardFocusVisible.current
             val present: @Composable () -> Unit = {
-                Box(Modifier.observeKeyboardFocusVisibility(focusVisibility), propagateMinConstraints = true) {
-                    CardMenu(card, saved, removal, actions,
-                        onDismiss = { menuOpen = false },
-                        onPlay = { menuOpen = false; activate(card) },
-                        onInfo = { menuOpen = false; open(card) },
-                        onToggleSave = actions?.let { { menuOpen = false; it.toggleSave(card) } },
-                        visible = menuOpen, onClosed = { menuAt = null }, scale = scale, television = television)
-                }
+                CardMenu(card, saved, removal, actions,
+                    onDismiss = { menuOpen = false },
+                    onPlay = { menuOpen = false; activate(card) },
+                    onInfo = { menuOpen = false; open(card) },
+                    onToggleSave = actions?.let { { menuOpen = false; it.toggleSave(card) } },
+                    visible = menuOpen, onClosed = { menuAt = null }, scale = scale, television = television)
             }
             menuAt?.let { at ->
-                Popup(popupPositionProvider = CardMenuPosition(at),
-                    onDismissRequest = { menuOpen = false }, properties = PopupProperties(focusable = true)) {
+                InputPopup(popupPositionProvider = CardMenuPosition(at), onDismissRequest = { menuOpen = false }) {
                     present()
                 }
             }
             if (menuAt == null && menuOpen) {
-                Popup(popupPositionProvider = TvCardMenuPosition(),
-                    onDismissRequest = { menuOpen = false }, properties = PopupProperties(focusable = true)) {
+                InputPopup(popupPositionProvider = TvCardMenuPosition(), onDismissRequest = { menuOpen = false }) {
                     present()
                 }
             }

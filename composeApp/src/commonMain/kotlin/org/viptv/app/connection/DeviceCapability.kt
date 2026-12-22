@@ -44,7 +44,8 @@ data class SeriesMemory(val providerId: String, val bingeGroup: String)
 @Immutable
 data class RankingContext(val device: DeviceCapability = DeviceCapability(), val seriesMemory: SeriesMemory? = null,
     val providerAffinity: String? = null, val reuse: SourceReuseContext = SourceReuseContext(),
-    val excludePreferred: Boolean = false, val preferredBudgetMillis: Long? = null, val preferredHeight: Int? = null)
+    val excludePreferred: Boolean = false, val preferredBudgetMillis: Long? = null, val preferredHeight: Int? = null,
+    val originalLanguage: String? = null)
 
 internal expect suspend fun platformDeviceCapability(): DeviceCapability
 
@@ -60,14 +61,12 @@ internal suspend fun deviceCapability(): DeviceCapability = probed ?: probeGate.
         .also { probed = it }
 }
 
-internal suspend fun rankingContext(seriesMemory: SeriesMemory?, providerAffinity: String?, capability: suspend () -> DeviceCapability): RankingContext =
-    RankingContext(capability().copy(maxHeight = deviceMaxVideoHeight()), seriesMemory, affinityText(providerAffinity))
-
 internal fun rankingContextJson(context: RankingContext): JsonObject = buildJsonObject {
     context.reuse.json(true).forEach { (key, value) -> put(key, value) }
     deviceCapabilityJson(context.device)?.let { put("device", it) }
     context.seriesMemory?.let(::seriesMemoryJson)?.let { put("series_memory", it) }
     affinityText(context.providerAffinity)?.let { put("provider_affinity", it) }
+    context.originalLanguage?.let { put("original_language", it) }
 }
 
 internal fun affinityText(value: String?): String? = value?.takeIf(::memoryText)

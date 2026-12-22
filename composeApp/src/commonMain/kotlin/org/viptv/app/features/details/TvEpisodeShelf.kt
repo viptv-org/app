@@ -20,6 +20,8 @@ import org.viptv.app.connection.epochMillis
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import kotlinx.coroutines.launch
+import org.viptv.app.connection.episodeUpcoming
+import org.viptv.app.connection.lastReleasedOrder
 
 internal enum class ShelfFocus {
     Focused,

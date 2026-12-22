@@ -19,11 +19,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -95,10 +90,6 @@ internal fun CardMenu(card: Card, saved: Boolean, removal: ListRemoval?, actions
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     Column(Modifier.width(if (television) metrics.width else 300.dp * scale)
-        .onPreviewKeyEvent { event ->
-            if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) { onDismiss(); true }
-            else false
-        }
         .graphicsLayer {
             shape = menuShape; shadowElevation = (if (television) metrics.shadow else 16.dp * scale).toPx()
             alpha = motion.progress

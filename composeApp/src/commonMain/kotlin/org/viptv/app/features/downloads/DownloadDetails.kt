@@ -14,11 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -42,7 +37,7 @@ import org.viptv.app.theme.Palette
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, offline: Boolean = false, dismiss: () -> Unit) {
+internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, offline: Boolean = false, missing: String? = null, dismiss: () -> Unit) {
     val downloads = actions.downloads
     val completed = item.state == DownloadState.Completed
     val changeSourceReason = changeSourceDisabledReason(offline)
@@ -53,7 +48,7 @@ internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     item.seriesTitle?.let { Text(it, color = Palette.secondary, fontSize = 13.sp) }
                     Text(episodeLabel(item.card), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    item.failure?.let { Text(it, Modifier.padding(top = 4.dp), color = Palette.danger, fontSize = 13.sp, lineHeight = 18.sp) }
+                    listOfNotNull(item.failure, missing).forEach { Text(it, Modifier.padding(top = 4.dp), color = Palette.danger, fontSize = 13.sp, lineHeight = 18.sp) }
                 }
                 if (item.sourceLabel != null || item.sourceDetail != null) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.raised).padding(14.dp),
@@ -91,7 +86,7 @@ internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, 
 
 @Composable
 internal fun DownloadSheetFrame(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    AboveKeyboard {
+    AboveKeyboard(dismiss = dismiss) {
         val sheet = maxWidth < 640.dp
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .62f))
             .dismissScrim(remember { MutableInteractionSource() }, dismiss))
@@ -100,10 +95,7 @@ internal fun DownloadSheetFrame(title: String, dismiss: () -> Unit, content: @Co
         else Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight - 48.dp)
             .clip(RoundedCornerShape(18.dp))
         Column(panel.background(Palette.surface).then(if (sheet) Modifier.pageBottomClearance() else Modifier).semantics { paneTitle = title }
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) { dismiss(); true } else false
-            }) {
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
             if (sheet) SheetHandle(true, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = if (sheet) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)

@@ -31,7 +31,7 @@ internal fun TabletNavigation(selected: Screen, profile: Profile?, navigate: (Sc
         .background(Color(0xFF0B0B0C).copy(alpha = .55f))
         .drawBehind { drawRect(Color.White.copy(alpha = .08f), Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }) {
         val short = maxHeight < TabletMinSide
-        Column(Modifier.fillMaxSize().padding(top = if (short) 8.dp else 40.dp, bottom = if (short) 8.dp else 28.dp),
+        Column(Modifier.fillMaxSize().padding(top = if (short) 8.dp else 40.dp, bottom = (if (short) 8.dp else 28.dp) + LocalBottomInset.current),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (!short) Box(Modifier.padding(bottom = 12.dp)) { BrandMark(40.dp) }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),

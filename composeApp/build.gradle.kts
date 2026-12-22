@@ -30,6 +30,7 @@ kotlin {
             implementation("dev.chrisbanes.haze:haze-blur:2.0.1")
             implementation(compose.components.resources)
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+            implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             implementation("org.jetbrains.kotlinx:atomicfu:0.28.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
@@ -73,8 +74,6 @@ kotlin {
             resources.srcDir(layout.buildDirectory.dir("mpvResources"))
             dependencies {
                 implementation(compose.desktop.currentOs); implementation("net.java.dev.jna:jna:5.17.0")
-                // Escape as Back (app#45): the window's Back input, after focused content and dialogs.
-                implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
             }
         }
         val desktopTest by getting {
@@ -102,8 +101,6 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-browser:0.5.0")
             implementation("io.ktor:ktor-client-core:3.4.0")
             implementation("io.ktor:ktor-client-js:3.4.0")
-            // Escape as Back (app#45): the page's Back input, after focused content and dialogs.
-            implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
         }
         getByName("androidHostTest").dependencies {
             implementation(kotlin("test-junit"))
@@ -126,6 +123,8 @@ kotlin {
 // Robolectric's native graphics reach raw FileDescriptor internals on JDK 17+.
 tasks.withType<Test>().matching { it.name == "testAndroidHostTest" }.configureEach {
     jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED", "--add-opens=java.base/java.io=ALL-UNNAMED")
+    // Every simulated SDK adds about 60 MB of live heap to this one JVM.
+    maxHeapSize = "1g"
 }
 
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
@@ -146,7 +145,7 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     }
 }
 
-// The desktop updater, tools/publish_desktop_update.py and the web page read the version from these values.
+// The desktop updater, tools/publish_desktop_update.py, the web page and tools/build_ios_app.sh read the version from these values.
 fun desktopGitOutput(vararg args: String): String? = try {
     providers.exec { commandLine("git", *args); workingDir = rootDir; isIgnoreExitValue = true }
         .standardOutput.asText.get().trim().takeIf { it.isNotEmpty() }
@@ -155,6 +154,17 @@ val desktopCommitCount = desktopGitOutput("rev-list", "--count", "HEAD")?.toIntO
 val desktopCommitSha = desktopGitOutput("rev-parse", "--short=7", "HEAD")
 val desktopVersionCode = 1000 + (desktopCommitCount ?: 0)
 val desktopVersionName = if (desktopCommitCount != null && desktopCommitSha != null) "0.1.$desktopCommitCount+$desktopCommitSha" else "0.1.0+unknown"
+val buildVersionFile = layout.buildDirectory.file("version/build-version.properties")
+tasks.register("writeBuildVersion") {
+    val code = desktopVersionCode
+    val name = desktopVersionName
+    inputs.property("code", code)
+    inputs.property("name", name)
+    outputs.file(buildVersionFile)
+    doLast {
+        buildVersionFile.get().asFile.apply { parentFile.mkdirs() }.writeText("code=$code\nname=$name\n")
+    }
+}
 
 tasks.matching { it.name == "wasmJsBrowserDistribution" }.configureEach {
     val nodeExecutor = rootProject.provider {

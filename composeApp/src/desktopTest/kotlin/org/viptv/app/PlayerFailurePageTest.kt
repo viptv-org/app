@@ -20,6 +20,7 @@ import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerScreen
+import org.viptv.app.features.player.notReadyDescription
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -141,6 +142,32 @@ class PlayerFailurePageTest {
         }
     }
 
+    @Test fun aSourceThatIsNotReadyOffersTryAgainFirstOnEveryPlatform() {
+        for (television in listOf(false, true)) for (phone in if (television) listOf(false) else listOf(true, false)) {
+            val clicks = Clicks()
+            var again = 0
+            val description = notReadyDescription(source, 467_000)
+            assertEquals("$source is still preparing this video. Try again in a few minutes, or choose another source to continue from 7:47.", description)
+            val extras = TvPlaybackExtras(fallbackLabel = "Fixture 1080p", failureDescription = description)
+            val (width, height) = if (television) 1920 to 1080 else if (phone) 390 to 844 else 1440 to 900
+            scene(width, height, television = television) {
+                if (television) TvPlayerScreen(null, false, {}, {}, { clicks.close++ }, title, extras, { clicks.choose++ }, null, { clicks.retry++ }, {},
+                    scene = TvPlayerScene.Error, failure = PlaybackFailure.NotReady, failedSource = source, tryAgain = { again++ })
+                else PlayerScreen(null, true, {}, {}, { clicks.close++ }, title, phone = phone, tvExtras = extras, retry = { clicks.retry++ },
+                    chooseSources = { clicks.choose++ }, failure = PlaybackFailure.NotReady, failedSource = source, tryAgain = { again++ })
+            }.use { scene ->
+                assertPage(scene, description, listOf("Try again", "Choose another source"), back = !phone, headline = "This source isn’t ready yet")
+                assertFalse(nodes(scene).any { text(it) == "Try Fixture 1080p" }, "Try again stays on the source the person picked")
+                click(scene, "Try again"); click(scene, "Choose another source")
+                scene.clickWhenReady(what = "Back, an arrow in the phone's header") {
+                    nodes(scene).firstOrNull { label(it) == "Back" && it.config.contains(SemanticsActions.OnClick) }
+                }
+                assertEquals(listOf(1, 1, 1, 0), listOf(again, clicks.choose, clicks.close, clicks.retry))
+            }
+        }
+        assertEquals("$source is still preparing this video. Try again in a few minutes, or choose another source.", notReadyDescription(source, 0))
+    }
+
     private fun failurePages(cause: PlaybackFailure, position: Long): Map<String, List<String>> {
         fun pointer(phone: Boolean, web: Boolean = false) = pageLabels(if (phone) 844 else 1440, if (phone) 390 else 900) {
             PlayerScreen(null, true, {}, {}, {}, null, phone = phone,
@@ -222,10 +249,11 @@ class PlayerFailurePageTest {
         }
     }
 
-    private fun assertPage(scene: ImageComposeScene, description: String, actions: List<String>, back: Boolean = true) {
+    private fun assertPage(scene: ImageComposeScene, description: String, actions: List<String>, back: Boolean = true,
+        headline: String = "This source stopped working") {
         frames(scene)
         val texts = nodes(scene).map(::text)
-        assertTrue("This source stopped working" in texts, "the page headline is drawn; saw $texts")
+        assertTrue(headline in texts, "the page headline is drawn; saw $texts")
         assertTrue(description in texts, "the page explains the failure; saw $texts")
         for (action in actions) assertNotNull(nodes(scene).firstOrNull {
             text(it) == action && it.config.contains(SemanticsActions.OnClick) }, "no \"$action\" action; saw $texts")

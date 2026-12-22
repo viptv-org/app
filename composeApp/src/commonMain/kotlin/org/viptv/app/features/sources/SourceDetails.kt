@@ -24,11 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -40,6 +35,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.theme.Palette
@@ -59,10 +55,7 @@ internal fun SourceDetailsPanel(source: SourceCandidate, television: Boolean, sc
             .clip(RoundedCornerShape(if (television) 0.dp else 18.dp)).background(Palette.raised)
             .semantics { paneTitle = SOURCE_DETAILS_LABEL }
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) { dismiss(); true }
-                else false
-            }.padding(inset)) {
+            .closesOnBack(close = dismiss).padding(inset)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(SOURCE_DETAILS_LABEL, Modifier.weight(1f).semantics { heading() },
                     fontSize = if (television) 36.sp * scale else 18.sp, fontWeight = FontWeight.Bold)

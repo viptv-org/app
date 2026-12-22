@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.closesOnBack
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.state.ProfileSetup
 import org.viptv.app.state.ProfileSetupStep
 import org.viptv.app.state.profileNameError
@@ -47,7 +49,7 @@ internal fun ProfileSetupScreen(setup: ProfileSetup, saving: Boolean, error: Str
         backChanged(if (setup.canGoBack) actions.back else null)
         onDispose { backChanged(null) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background).closesOnBack(setup.canGoBack, isPage = true, close = actions.back).pageBottomClearance(), contentAlignment = Alignment.Center) {
         val metrics = AvatarPickerMetrics.of(layout, maxWidth)
         val phone = layout == AvatarPickerLayout.Phone
         val tv = layout == AvatarPickerLayout.Television
@@ -91,9 +93,6 @@ private fun ColumnScope.NameStep(setup: ProfileSetup, error: String?, layout: Av
     val tv = layout == AvatarPickerLayout.Television
     LaunchedEffect(Unit) { repeat(30) { if (runCatching { field.requestFocus() }.getOrDefault(false)) return@LaunchedEffect; withFrameNanos { } } }
     val submit = { if (problem == null) next(name) else edited = true }
-    val escapeKeys = Modifier.onPreviewKeyEvent { event ->
-        if (back != null && event.type == KeyEventType.KeyDown && (event.key == Key.Escape || event.key == Key.Back)) { back(); true } else false
-    }
     Text("Name your profile", fontSize = metrics.title, lineHeight = metrics.title * 1.2f, fontWeight = FontWeight.Bold)
     Text("This is the name on your profile in Who's watching?", Modifier.padding(top = metrics.gap / 2),
         color = Palette.secondary, fontSize = metrics.body, lineHeight = metrics.body * 1.3f)
@@ -112,7 +111,7 @@ private fun ColumnScope.NameStep(setup: ProfileSetup, error: String?, layout: Av
     error?.let { Text(it, Modifier.padding(top = metrics.gap / 2), color = Palette.danger, fontSize = metrics.body, lineHeight = metrics.body * 1.3f) }
     Spacer(Modifier.height(metrics.gap * 1.5f))
     PickerButton("Next", layout, metrics, enabled = problem == null,
-        modifier = Modifier.fillMaxWidth().focusRequester(nextFocus).focusProperties { if (tv) up = field }.then(escapeKeys),
+        modifier = Modifier.fillMaxWidth().focusRequester(nextFocus).focusProperties { if (tv) up = field },
         primary = true, activate = submit)
 }
 
@@ -129,13 +128,12 @@ private fun ColumnScope.AvatarStep(setup: ProfileSetup, saving: Boolean, error: 
                 Key.DirectionUp -> { returnToChooser?.invoke(); true }
                 Key.DirectionLeft -> if (leftTarget != null) { runCatching { leftTarget.requestFocus() }; true } else false
                 Key.DirectionRight -> if (rightTarget != null) { runCatching { rightTarget.requestFocus() }; true } else false
-                Key.Escape, Key.Back -> { actions.back(); true }
                 else -> false
             }
         }
     }
     Text("Choose an avatar", fontSize = metrics.title, lineHeight = metrics.title * 1.2f, fontWeight = FontWeight.Bold)
-    AvatarChooser(chosen ?: DEFAULT_AVATAR, layout, metrics, enabled = !saving, pick = actions.pick, escape = actions.back,
+    AvatarChooser(chosen ?: DEFAULT_AVATAR, layout, metrics, enabled = !saving, pick = actions.pick,
         focusOnOpen = layout != AvatarPickerLayout.Phone,
         downOut = if (layout == AvatarPickerLayout.Television) ({ if (!saving) runCatching { doneFocus.requestFocus() } }) else null,
         onReturnFromBelow = { returnToChooser = it })

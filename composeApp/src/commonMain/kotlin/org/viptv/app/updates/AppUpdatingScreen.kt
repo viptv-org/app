@@ -56,10 +56,14 @@ fun AppUpdating(updater: AppUpdater, television: Boolean, chrome: @Composable ()
 @Composable
 private fun InstallingScreen(updater: AppUpdater, status: UpdateStatus.Installing, television: Boolean) {
     val feed = status.feed
-    val fraction = if (status.confirming || feed.size <= 0) null else (status.bytes.toFloat() / feed.size).coerceIn(0f, 1f)
+    val fraction = if (status.committed || feed.size <= 0) null else (status.bytes.toFloat() / feed.size).coerceIn(0f, 1f)
     val title = "Updating VIPTV to ${feed.versionName}…"
     val copy = updater.installCopy
-    val body = if (status.confirming) copy.confirming else copy.writing
+    val body = when {
+        !status.committed -> copy.writing
+        status.confirming -> copy.confirming
+        else -> copy.installing
+    }
     val detail = when {
         updater.relaunchesAfterUpdate -> copy.restarts
         television -> copy.closesOnTv

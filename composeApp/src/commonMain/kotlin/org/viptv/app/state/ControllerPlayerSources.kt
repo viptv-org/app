@@ -5,7 +5,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.RemoteFailure
-import org.viptv.app.connection.SourceGroups
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -15,7 +14,7 @@ fun ApplicationController.chooseAnotherSource() {
     val title = state.sourceTitle ?: return
     if (title.direct_play && state.playback?.live != true && playerChannel(state) == null) return
     updateState { it.copy(playerSources = true, error = null, errorCode = null) }
-    if (state.sources.any { it.id == state.playingSource?.id } && !state.findingSources) return
+    if (state.findingSources || state.sourceListComplete()) return
     loadPlayerSources(title)
 }
 
@@ -42,7 +41,7 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     if (playLocalCopy(current)) return
     if (!beginPendingSource(current)) return
     val live = state.playback?.live == true || playerChannel(state) != null
-    val position = if (live) null else lastProgress?.positionMillis
+    val position = if (live) null else lastProgress?.positionMillis ?: refusedPlayback()?.chosenPositionMillis
     if (!live && !completionSeen && lastProgress != null) saveProgress(false)
     cancelSeekReopen()
     cancelLiveRecovery()
@@ -69,17 +68,20 @@ private fun ApplicationController.loadPlayerSources(title: Card) {
     playerSourcesJob?.cancel()
     if (channel == null) {
         sourcesScrolled = false
-        sourcesDiscoveryComplete = false
         sourcesStartPlayback = false
         sourcesManualSelection = true
     }
-    updateState { it.copy(sources = emptyList(), sourceProducers = emptyList(), sourceGroups = SourceGroups(), torrentOnlySources = 0, findingSources = true) }
+    updateState { state ->
+        state.withSourceList(title, rows = state.playerSourceRows(state.sources), complete = false).copy(findingSources = true)
+    }
     lateinit var started: Job
     started = scope.launch(start = CoroutineStart.LAZY) {
         try {
             if (channel != null) {
                 val sources = liveSourcesOf(connection, local, profile, channel)
-                if (playerSourcesJob === started) updateState { it.copy(sources = sources) }
+                if (playerSourcesJob === started) updateState { state ->
+                    state.withSourceList(title, rows = state.playerSourceRows(sources), complete = true)
+                }
             } else discoverSources(title)
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {

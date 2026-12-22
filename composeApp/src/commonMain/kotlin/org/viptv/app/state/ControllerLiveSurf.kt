@@ -82,9 +82,8 @@ internal fun ApplicationController.tuneLive(target: LiveSurfChannel) {
         liveFailoverTried.clear()
         liveGatewayFallback.clear()
         liveAutoFailover = true
-        sourcesDiscoveryComplete = false
-        updateState { next -> next.copy(sourceTitle = target.channel.card, sources = sources, sourceProducers = emptyList(),
-            sourceGroups = org.viptv.app.connection.SourceGroups(), playbackFailure = null) }
+        updateState { next -> next.copy(sourceTitle = target.channel.card, playbackFailure = null).withoutSourceList()
+            .withSourceList(target.channel.card, rows = sources, complete = true) }
         playSource(first, forceGateway = false, choice = SourceChoice.None)
     }
 }

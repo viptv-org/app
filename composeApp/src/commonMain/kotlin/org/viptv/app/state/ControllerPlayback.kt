@@ -106,7 +106,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     } finally { updateState { next -> next.copy(openingStage = null) } } else null
     val opened = download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
     // An open outlives the picker that started it: another profile or title meanwhile owns the player.
-    if (mutable.value.selectedProfile != owner || mutable.value.sourceTitle?.let(::cardLookupKey) != title?.let(::cardLookupKey)) {
+    if (mutable.value.viewerMovedOn(owner, title)) {
         sourceChoice = SourceChoice.None
         endDownloadPlayback(download)
         withContext(NonCancellable) { runCatching { lease?.close() } }
@@ -268,6 +268,7 @@ fun ApplicationController.observePlaybackFor(input: PlaybackInput?, fact: Player
 }
 
 internal fun ApplicationController.observePlayback(fact: PlayerFact) {
+    if (refuseStandIn(fact)) return
     if (fact is PlayerFact.Startup) {
         if (fact.fraction != startupBuffered) { startupBuffered = fact.fraction; updateState { it } }
         return
@@ -367,7 +368,7 @@ fun ApplicationController.closePlayer() {
     val live = mutable.value.playback?.live == true
     cancelDownloadGrace()
     cancelSourceDetail()
-    playingDetailJob?.cancel(); playingDetailJob = null
+    cancelPlayingDetail()
     sourcePreviewSession?.adopted = false
     cancelSeekReopen()
     cancelLiveRecovery()
@@ -382,6 +383,7 @@ fun ApplicationController.closePlayer() {
     saveLeavingProgress()
     releasePlaybackSession()
     declaredFailure = null
+    refusedStandIn = null
     updateState { next ->
         next.copy(
             playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, playerSources = false,
@@ -394,7 +396,7 @@ fun ApplicationController.closePlayer() {
     }
     lastProgress = null
     afterPlayback(live)
-    if (returnTo == Screen.Sources && mutable.value.pickerDownload != null && !sourcesDiscoveryComplete) retrySources()
+    if (returnTo == Screen.Sources && mutable.value.sourceListUnsearched()) retrySources()
     resumeAwaitingList()
 }
 

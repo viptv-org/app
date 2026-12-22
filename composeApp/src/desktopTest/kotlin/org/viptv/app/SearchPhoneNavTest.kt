@@ -161,7 +161,7 @@ class SearchPhoneNavTest {
 
         fun barTop() = height - BottomBarHeight.value.roundToInt().toFloat()
         fun homeTabTop() = (clickable("Home") ?: fail("no Home tab: ${texts()}")).boundsInRoot.top
-        fun barHidden() = homeTabTop() >= height - 1f
+        fun barHidden() = homeTabTop() >= height - keyboard.intValue - 1f
         fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
