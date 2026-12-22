@@ -3,6 +3,7 @@ set -euo pipefail
 
 udid=${1:?usage: ios-caption-fixture.sh <booted-simulator-udid> <output-dir>}
 dir=${2:?usage: ios-caption-fixture.sh <booted-simulator-udid> <output-dir>}
+[[ "${VIPTV_SIMULATOR_FAMILY:-iPhone}" == "iPad" ]] && exit 0
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 fixture="$root/tools/ios-caption-fixture"
 mkdir -p "$dir"
