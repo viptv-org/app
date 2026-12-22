@@ -201,6 +201,11 @@ def read_msi_table(tool, package, table, fields):
     return rows
 
 
+def read_msi_table_text(tool, package, table):
+    result = subprocess.run([str(tool), "export", str(package), table], capture_output=True, text=True)
+    return result.stdout if result.returncode == 0 else ""
+
+
 def verify_msi(package, install, logs_dir):
     require(platform.system() == "Windows", "MSI verification must run on Windows")
     package = Path(package).resolve()
@@ -223,9 +228,11 @@ def verify_msi(package, install, logs_dir):
     shortcut_names = [row.get("Name") for row in tables["shortcuts"]]
     require(len(shortcut_names) == 2 and all(name == "VIPTV" for name in shortcut_names),
             f"Expected Start menu and desktop shortcuts named VIPTV: {tables['shortcuts']}")
-    aumids = [row for row in tables["shortcutProperties"]
-              if row.get("Property") == "System.AppUserModel.ID" and row.get("Value") == APP_ID]
-    require(len(aumids) == 2, f"Expected both shortcuts to carry {APP_ID}: {tables['shortcutProperties']}")
+    shortcut_properties = read_msi_table_text(tool, package, "MsiShortcutProperty")
+    (logs_dir / "msi-shortcut-properties.txt").write_text(shortcut_properties + "\n")
+    aumids = [line for line in shortcut_properties.splitlines()
+              if "System.AppUserModel.ID" in line and APP_ID in line]
+    require(len(aumids) == 2, f"Expected both shortcuts to carry {APP_ID}: {shortcut_properties}")
     require(properties.get("ALLUSERS") != "1", "The MSI is a per-machine install")
     report = {"package": str(package), "kind": "msi", "tables": tables}
     if install:
