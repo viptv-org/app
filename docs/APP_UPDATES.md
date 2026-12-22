@@ -241,10 +241,13 @@ Only after the viewer chooses **Update** (prompt, About, or the server's
 - The APK goes to a `PackageInstaller` session. On Android 12 and newer the
   session asks for no user action and declares
   `UPDATE_PACKAGES_WITHOUT_USER_ACTION`; Android installs it silently when
-  VIPTV is the installer of record. Where Android still wants confirmation
+  VIPTV is the installer of record. Once committed, a silent install stays
+  **Installing the update.** across a return to the app until Android reports
+  success, failure or cancellation. Where Android still wants confirmation
   (`STATUS_PENDING_USER_ACTION`), it shows its dialog: backing out of it acts
   as Later, and leaving it without an answer (Home) makes the update ready
-  again on the next return, and a new Install starts a fresh session. Android
+  again on the next return, even if the confirmation request arrived while
+  VIPTV was in the background; a new Install starts a fresh session. Android
   itself refuses a lower `versionCode` and a different signing key. The app
   never offers the same or a lower `version_code`.
 

@@ -116,9 +116,9 @@ class AppUpdater(
         applyPlaying(playing)
         // A required update asks again on every return, even after Later.
         if (mutable.value.required) mutable.update { it.copy(snoozed = emptySet()) }
-        // Back from Android's confirmation without an answer: Install works again, unless the session is still being written.
-        if (installing?.isActive != true && platform.returnCancelsInstall) {
-            (status as? UpdateStatus.Installing)?.let { status = UpdateStatus.Ready(it.feed) }
+        // Back from Android's confirmation without an answer: Install works again. A silent committed install keeps waiting for its status.
+        if (platform.returnCancelsInstall) {
+            (status as? UpdateStatus.Installing)?.takeIf { it.confirming }?.let { status = UpdateStatus.Ready(it.feed) }
         }
         returnedFromSettings()
         maybeCheck(manual = false, returning = true)
