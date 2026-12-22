@@ -37,7 +37,7 @@ capture() {
   SIMCTL_CHILD_VIPTV_CAPTION_FIXTURE_SCALE="1.25" \
   SIMCTL_CHILD_VIPTV_CAPTION_FIXTURE_DARK="$dark" \
     xcrun simctl launch "$udid" org.viptv.iosapp >/dev/null
-  sleep 6
+  sleep 10
   xcrun simctl io "$udid" screenshot "$dir/$name.png" >/dev/null
   xcrun simctl terminate "$udid" org.viptv.iosapp 2>/dev/null || true
   sleep 0.5
