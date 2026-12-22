@@ -1,6 +1,7 @@
 """Follow a workflow run to its result, re-queueing jobs that GitHub never gave a runner, or end the runs it replaced.
 
 A pull request is held back for at most 30 minutes while an edge run of the same workflow has no runner.
+An edge commit waits for its turn: only the oldest edge commit whose app checks are unfinished re-queues a run.
 A push to main needs the iOS simulator only when the commit has no successful simulator run or its Kotlin/Native cache is missing.
 """
 import argparse
@@ -17,6 +18,9 @@ NOT_ACQUIRED = 'was not acquired by Runner'
 EVICTED = 'higher priority waiting request'
 PULL_REQUEST_HOLDBACK = 30 * 60
 EDGE_RUN_STALE = 30 * 60
+RUN_POLL = 60
+HOLD_POLL = 120
+APP_CHECKS = 'app-checks.yml'
 QUEUED_FOR_RUNNER = ('queued',)
 KONAN_CACHE_PREFIX = 'konan-ios-macOS-'
 GRADLE_FILES = ('build.gradle.kts', 'composeApp/build.gradle.kts')
@@ -162,6 +166,14 @@ def edge_waiting(github, run):
     return False
 
 
+def older_edge_checks_unfinished(github, run):
+    if run['event'] != 'push' or run['head_branch'] != 'edge':
+        return False
+    checks = github.runs(APP_CHECKS, 'push', 'edge')
+    own = [check['id'] for check in checks if check['head_sha'] == run['head_sha']]
+    return bool(own) and any(check['id'] < min(own) and check['status'] != 'completed' for check in checks)
+
+
 def end_replaced(github, run_id):
     try:
         for other in siblings(github, github.run(run_id)):
@@ -186,7 +198,7 @@ def follow(github, run_id, deadline, sleep=time.sleep, clock=time.monotonic):
         if held_attempt != run['run_attempt']:
             held_attempt, held = run['run_attempt'], None
         if run['status'] != 'completed' or run['run_attempt'] <= attempt:
-            sleep(30)
+            sleep(RUN_POLL)
             continue
         if run['conclusion'] == 'success':
             return None
@@ -198,12 +210,18 @@ def follow(github, run_id, deadline, sleep=time.sleep, clock=time.monotonic):
         if requeues == MAX_REQUEUES:
             return (f"GitHub had no free runner for {run['html_url']} after {requeues + 1} attempts. "
                     'Nothing in this change failed; re-run this job when runners are available.')
+        if retrying(lambda: older_edge_checks_unfinished(github, run), sleep):
+            if held is None:
+                held = clock()
+                print(f"Holding {run['html_url']} until the app checks of older edge commits finish.", flush=True)
+            sleep(HOLD_POLL)
+            continue
         if run['event'] == 'pull_request' and retrying(lambda: edge_waiting(github, run), sleep):
             if held is None:
                 held = clock()
                 print(f"Holding {run['html_url']} while an edge run has no runner, for at most {PULL_REQUEST_HOLDBACK // 60} minutes.", flush=True)
             if clock() - held < PULL_REQUEST_HOLDBACK:
-                sleep(30)
+                sleep(HOLD_POLL)
                 continue
             print(f"Held {run['html_url']} for {PULL_REQUEST_HOLDBACK // 60} minutes; re-queueing it.", flush=True)
         requeues += 1

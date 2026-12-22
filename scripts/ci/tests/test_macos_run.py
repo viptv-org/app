@@ -45,13 +45,15 @@ def edge_run(run_id, status='queued', conclusion=None, jobs=None, updated=None, 
 
 class FakeGitHub:
     def __init__(self, *attempts, event='pull_request', newer=False, errors=0, refuse=False, lose_reply=False,
-                 edge=(), clock=lambda: 0):
+                 edge=(), clock=lambda: 0, branch='topic', checks=()):
         self.attempts, self.event, self.newer, self.errors = attempts, event, newer, errors
         self.refuse, self.lose_reply = refuse, lose_reply
         self.edge, self.clock = list(edge), clock
+        self.branch, self.checks, self.calls = branch, list(checks), 0
         self.current, self.stale, self.requeued, self.requeue_times = 0, 0, [], []
 
     def run(self, run_id):
+        self.calls += 1
         for edge in self.edge:
             if edge['id'] == run_id:
                 return {key: value for key, value in edge.items() if key != 'jobs'}
@@ -63,13 +65,14 @@ class FakeGitHub:
             self.stale -= 1
             index -= 1
         conclusion = self.attempts[index]['conclusion']
-        return {'id': run_id, 'run_attempt': index + 1, 'event': self.event, 'head_branch': 'topic',
+        return {'id': run_id, 'run_attempt': index + 1, 'event': self.event, 'head_branch': self.branch,
                 'head_sha': 'new', 'head_repository': {'id': 1},
                 'path': '.github/workflows/ios-simulator.yml', 'html_url': 'https://example.test/run',
                 'status': 'completed' if conclusion else 'in_progress',
                 'conclusion': 'failure' if conclusion == 'cancelled' and self.attempts[index]['jobs'] else conclusion}
 
     def jobs(self, run_id):
+        self.calls += 1
         for edge in self.edge:
             if edge['id'] == run_id:
                 return edge['jobs']
@@ -77,6 +80,7 @@ class FakeGitHub:
         return [{'id': 70 + self.current, 'conclusion': now['conclusion'], 'steps': now['steps']}] if now['jobs'] else []
 
     def messages(self, job_id):
+        self.calls += 1
         for edge in self.edge:
             for job in edge['jobs']:
                 if job['id'] == job_id:
@@ -84,6 +88,9 @@ class FakeGitHub:
         return self.attempts[job_id - 70]['notes']
 
     def runs(self, workflow, event, branch, sha=''):
+        self.calls += 1
+        if workflow == macos.APP_CHECKS:
+            return self.checks
         if event == 'push' and branch == 'edge':
             return [edge for edge in self.edge if edge['head_branch'] == 'edge']
         return [sibling(9)] if self.newer else [sibling(5, sha='new')]
@@ -204,7 +211,7 @@ class HoldbackTest(unittest.TestCase):
         def edge_succeeds(github, now):
             if now >= 60:
                 edge.update(status='completed', conclusion='success', jobs=[])
-        self.assertEqual(60, self.requeue_time(edge, tick=edge_succeeds))
+        self.assertEqual(macos.HOLD_POLL, self.requeue_time(edge, tick=edge_succeeds))
 
     def test_an_edge_run_is_never_held_back_by_a_queued_edge_run(self):
         self.assertEqual(0, self.requeue_time(edge_run(900), event='push'))
@@ -213,6 +220,77 @@ class HoldbackTest(unittest.TestCase):
         running = edge_run(899, status='in_progress', jobs=[{'id': 89901, 'status': 'in_progress', 'conclusion': None, 'steps': [{}]}])
         pending = edge_run(900, status='pending', jobs=[])
         self.assertEqual(0, self.requeue_time([running, pending]))
+
+
+def check(run_id, sha, status='in_progress'):
+    return {'id': run_id, 'head_sha': sha, 'head_branch': 'edge', 'status': status}
+
+
+class EdgeTurnTest(unittest.TestCase):
+    def edge(self, *checks, results=None, **kwargs):
+        results = results or (attempt('cancelled', LOST), attempt('success', steps=9))
+        return FakeGitHub(*results, event='push', branch='edge', checks=checks, **kwargs)
+
+    def test_a_newer_edge_commit_requeues_only_after_the_older_checks_finish(self):
+        older = check(40, 'older')
+
+        def older_finishes(github, now):
+            if now >= 3600:
+                older['status'] = 'completed'
+        for lost in (attempt('cancelled', LOST), attempt('cancelled', EVICTED), attempt('cancelled', jobs=False)):
+            with self.subTest(lost=lost):
+                older['status'] = 'in_progress'
+                github = self.edge(check(50, 'new'), older, results=(lost, attempt('success', steps=9)))
+                self.assertIsNone(follow(github, tick=older_finishes))
+                self.assertEqual(1, len(github.requeued))
+                self.assertGreaterEqual(github.requeue_times[0], 3600)
+
+    def test_the_oldest_unfinished_edge_commit_requeues_at_once_whatever_is_pushed_after_it(self):
+        github = self.edge(check(70, 'newest', 'queued'), check(60, 'newer'), check(50, 'new'), check(40, 'older', 'completed'))
+        self.assertIsNone(follow(github))
+        self.assertEqual([0], github.requeue_times)
+
+    def test_only_one_of_several_edge_commits_requeues_at_a_time(self):
+        checks = [check(run_id, sha) for run_id, sha in ((60, 'c'), (50, 'b'), (40, 'a'))]
+        github = self.edge(*checks)
+        turns = {sha: not macos.older_edge_checks_unfinished(github, {'event': 'push', 'head_branch': 'edge', 'head_sha': sha})
+                 for sha in 'abc'}
+        self.assertEqual({'a': True, 'b': False, 'c': False}, turns)
+
+    def test_a_held_edge_commit_still_reports_a_result_and_the_deadline(self):
+        older = check(40, 'older')
+        for result, problem in ((attempt('success', steps=9), None), (attempt('failure', steps=9), 'finished as failure'),
+                                (attempt('cancelled', LOST), 'ran out of time')):
+            with self.subTest(problem=problem):
+                github = self.edge(check(50, 'new'), older, results=(result,))
+                found = follow(github)
+                self.assertIsNone(found) if problem is None else self.assertIn(problem, found)
+                self.assertEqual([], github.requeued)
+
+    def test_pushes_to_other_branches_and_pull_requests_do_not_wait_for_edge_checks(self):
+        for event, branch in (('push', 'main'), ('pull_request', 'edge')):
+            with self.subTest(event=event, branch=branch):
+                github = self.edge(check(50, 'new'), check(40, 'older'))
+                github.event, github.branch = event, branch
+                self.assertIsNone(follow(github))
+                self.assertEqual([0], github.requeue_times)
+
+
+class RequestBudgetTest(unittest.TestCase):
+    def requests_per_hour(self, github):
+        follow(github, limit=1800)
+        return github.calls * 2
+
+    def test_waiting_stays_well_below_the_hourly_limit_of_the_repository_token(self):
+        cases = {
+            'running': FakeGitHub(attempt(None)),
+            'held pull request': FakeGitHub(attempt('cancelled', LOST), attempt(None), edge=[edge_run(900), edge_run(901)]),
+            'held edge commit': FakeGitHub(attempt('cancelled', LOST), event='push', branch='edge',
+                                           checks=[check(50, 'new'), check(40, 'older')]),
+        }
+        for name, github in cases.items():
+            with self.subTest(name):
+                self.assertLessEqual(self.requests_per_hour(github), 250)
 
 
 class MainGateTest(unittest.TestCase):
@@ -401,6 +479,15 @@ class WorkflowTest(unittest.TestCase):
         group = re.search(r'^concurrency:\n  group: (.+)\n(.*)', self.text('ios-simulator.yml'), re.M)
         self.assertIn("(github.event_name == 'pull_request' || github.run_attempt > 1) && github.run_id", group.group(1))
         self.assertNotIn('cancel-in-progress', self.text('ios-simulator.yml'))
+
+    def test_each_edge_push_has_its_own_checks_but_shares_the_simulator_queue(self):
+        checks = re.search(r'^concurrency:\n  group: (.+)\n  cancel-in-progress: (.+)\n', self.text('app-checks.yml'), re.M)
+        self.assertEqual(
+            "app-checks-${{ github.event.pull_request.number || (github.event_name == 'push' && "
+            "github.ref == 'refs/heads/edge' && github.sha) || github.ref }}", checks.group(1))
+        self.assertEqual("${{ github.event_name == 'pull_request' }}", checks.group(2))
+        simulator = re.search(r'^concurrency:\n  group: (.+)\n', self.text('ios-simulator.yml'), re.M).group(1)
+        self.assertNotIn('github.sha', simulator)
 
     def test_every_macos_workflow_is_followed(self):
         named = {path.name for path in (ROOT / '.github/workflows').glob('*.yml') if re.search(r'^\s*(runs-on|os):.*macos', path.read_text(), re.M)}
