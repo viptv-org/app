@@ -40,7 +40,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
     private val ownerAt = IntArray(2)
     private val layerAt = IntArray(2)
     private val embeddedCues = object : Player.Listener {
-        override fun onCues(cueGroup: CueGroup) { embeddedLayer?.setStackedCues(cueGroup.cues) }
+        override fun onCues(cueGroup: CueGroup) { embeddedLayer?.let { captionStyle.show(it, cueGroup.cues) } }
     }
     private var shown: List<Cue>? = null
     private val ticker = scope.launch { while (isActive) { delay(25); render() } }
@@ -60,7 +60,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         // Same parent as PlayerView's own view: the video's frame, where positioned and bitmap cues belong.
         embeddedLayer = value?.let { owner -> owner.subtitleView?.let { builtIn ->
             builtIn.visibility = View.INVISIBLE
-            subtitleLayer(owner, builtIn.parent as ViewGroup).also { it.setStackedCues(player.currentCues.cues) }
+            subtitleLayer(owner, builtIn.parent as ViewGroup).also { captionStyle.show(it, player.currentCues.cues) }
         } }
         if (libass != null) assLayer = value?.subtitleView?.let { builtIn -> AssLayer(builtIn.context, ::assRequest, libass::fail).also { layer ->
             layer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -253,7 +253,7 @@ internal class Media3ProviderSubtitles(private val player: ExoPlayer, private va
         var cues = drawn?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs)) ?: emptyList()
         if (cues.isEmpty()) cues = drawn?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs, cueGap = true)) ?: emptyList()
         if (cues !== shown) {
-            overlay?.setStackedCues(cues); shown = cues
+            overlay?.let { captionStyle.show(it, cues) }; shown = cues
             input.diagnostics?.invoke("sidecar_active=${timeline != null} sidecar_cues=${cues.size} sidecar_position_ms=${positionMillis()}")
         }
     }

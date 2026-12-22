@@ -77,7 +77,7 @@ internal fun desktopAutoSubtitleDecision(
 
 internal fun desktopSubtitleConfig(preferences: ProfilePreferences): SubtitleConfig {
     val foreground = captionTextArgb(preferences.subtitle_text_color).takeUnless { it == CAPTION_WHITE }
-    val background = captionBoxArgb(preferences.subtitle_background_color)
+    val background = (captionBacking(preferences.subtitle_background_color) as? CaptionBacking.Box)?.argb
     val style = if (foreground != null || background != null)
         SubtitleStyleOverride(primaryColor = foreground, backgroundColor = background) else null
     val enabled = preferences.subtitleMode != "never"

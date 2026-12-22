@@ -32,7 +32,9 @@ newer build without uninstalling.
 Settings › About shows the version, the update state, the last check time and
 one action: **Check for updates**, **Download update** when a build is offered,
 **Cancel download** while it downloads (with a progress bar on phones) and
-**Install update** once a build is ready.
+**Install update** once a build is ready. The version is one selectable line
+under the title on phone, tablet, desktop, web and iOS, `Version {version}`, and
+the TV layout's **Version** row; no layout repeats it in the update lines.
 
 Every client sends its version to a server in `X-VIPTV-Client:
 <platform>/<versionName>`, the same version About shows. Desktop reads the
