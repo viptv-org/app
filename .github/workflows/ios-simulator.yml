@@ -52,6 +52,12 @@ jobs:
           restore-keys: konan-ios-${{ runner.os }}-${{ runner.arch }}-
       - name: Build iOS simulator app
         run: bash tools/build_ios_app.sh
+      - name: Save Kotlin/Native and its compiled dependency caches
+        if: steps.konan.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.konan
+          key: ${{ steps.konan.outputs.cache-primary-key }}
       - name: Upload simulator app
         uses: actions/upload-artifact@v7
         with:
@@ -69,12 +75,6 @@ jobs:
           path: composeApp/build/test-results/iosSimulatorArm64Test
           if-no-files-found: ignore
           retention-days: 14
-      - name: Save Kotlin/Native and its compiled dependency caches
-        if: steps.konan.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.konan
-          key: ${{ steps.konan.outputs.cache-primary-key }}
       - name: Launch simulator app and capture screenshot
         run: bash scripts/ci/ios-simulator-screenshot.sh iosApp/build/VIPTVApp.app iosApp/build/screenshot/simulator.png
       - name: Upload simulator screenshot
