@@ -107,4 +107,10 @@ class AppUpdatePolicyTest {
         assertEquals("Checked 3 h ago", lastCheckLabel(0, 3 * hour))
         assertEquals("Checked 2 days ago", lastCheckLabel(0, 48 * hour))
     }
+
+    @Test fun onlyTheStatusLineSaysNotCheckedYet() {
+        assertEquals(UpdateAboutLines("Not checked yet", null), updateAboutLines(UpdateStatus.Unchecked, null, 0))
+        assertEquals(UpdateAboutLines("Up to date", "Checked just now"), updateAboutLines(UpdateStatus.UpToDate, 0, 59_000))
+        assertEquals(UpdateAboutLines("Checking for updates…", "Not checked yet"), updateAboutLines(UpdateStatus.Checking, null, 0))
+    }
 }

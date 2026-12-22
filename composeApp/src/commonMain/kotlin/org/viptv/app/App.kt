@@ -410,7 +410,7 @@ fun App(
                             Screen.Downloads -> routes.SaveableStateProvider("${state.selectedProfile}:downloads") {
                                 downloadActions?.let { actions ->
                                     org.viptv.app.features.downloads.DownloadsScreen(actions, state.offline, { controller.navigate(Screen.Home) }, showTitle = !phone,
-                                        status = offlineStatus)
+                                        status = offlineStatus, preferences = state.preferences?.preferences)
                                 }
                             }
                             Screen.ContinueWatching -> routes.SaveableStateProvider("${state.selectedProfile}:continue") {
