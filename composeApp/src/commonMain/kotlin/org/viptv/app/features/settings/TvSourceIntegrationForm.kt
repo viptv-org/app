@@ -155,12 +155,12 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                     }, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
                     Spacer(Modifier.height(24.dp * scale))
                     schema.provider_choices.chunked(3).forEach { chunk ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                             chunk.forEach { provider ->
                                 val chosen = provider.id in selected
                                 val info = provider.providerInfo()
                                 var focused by remember { mutableStateOf(false) }
-                                Row(Modifier.weight(1f).heightIn(min = 76.dp * scale)
+                                Row(Modifier.weight(1f).heightIn(min = 76.dp * scale).fillMaxHeight()
                                     .onFocusChanged { focused = it.isFocused }
                                     .tvFocusOutline(focused && !busy, 10.dp * scale, scale, width = 3.dp)
                                     .clip(RoundedCornerShape(10.dp * scale))
