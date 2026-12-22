@@ -60,7 +60,6 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
     sourcePreview: DetailSourcePreview? = null) {
     var dismissing by remember(detail?.item?.let { it.provider_id to it.identity }) { mutableStateOf(false) }
     val requestDismiss = { if (!dismissing) dismissing = true }
-    InitialBrowserEscape(requestDismiss)
     val closeFocus = remember { FocusRequester() }
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
@@ -85,7 +84,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
             if (relatedIndex >= 0) list.scrollToItem(relatedIndex)
         }
     }
-    InputDialog(onDismissRequest = requestDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    InputDialog(onDismissRequest = requestDismiss, properties = DialogProperties(usePlatformDefaultWidth = false), isPage = true) {
         val focusManager = LocalFocusManager.current
         LaunchedEffect(closeFocusOnOpen) {
             if (!closeFocusOnOpen) focusManager.clearFocus(force = true)

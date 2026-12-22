@@ -15,16 +15,34 @@ class PanelBackScanTest {
         "features/player/TvPlayerScreen.kt" to "leaves Back to the player's own order",
     )
 
+    private val escapeReaders = mapOf(
+        "components/SystemBack.kt" to "the shared rule itself",
+        "components/KeyboardSpace.kt" to "hides the keyboard first in a sheet whose window closes itself",
+        "features/entry/TvPinScreen.kt" to "a page: leaves the PIN",
+        "features/live/LiveSurf.kt" to "clears a half-typed channel number; no panel is open",
+        "features/player/DesktopPlayerShortcuts.kt" to "names the player's own Back",
+        "features/player/PlayerScreen.kt" to "the player's own order, off while the source drawer is open",
+        "features/player/TvPlayerScreen.kt" to "the player's own order",
+        "features/settings/NewRecoveryCodeScreen.kt" to "a page: leaves the new codes",
+        "features/settings/SettingsRoute.kt" to "a page: a section goes up one level",
+        "DesktopTitleBar.kt" to "clears the search field",
+    )
+
     private val pageScrims = mapOf(
         "features/sources/SourcesScreen.kt" to "the source drawer is a page: the controller's Back leaves it",
     )
 
     @Test fun noPanelListensForTheBackKeyItself() {
         assertTrue(sources.size > 200, "run from the composeApp module, found ${sources.size} files")
-        val readers = sources.filter { (_, text) -> Regex("""\bKey\.Back\b""").containsMatchIn(text) }.map { it.first }.toSet()
-        assertEquals(emptySet(), readers - backKeyReaders.keys,
-            "a key listener misses the back swipe and any Back without focus: close the panel with Modifier.closesOnBack")
-        assertEquals(emptySet(), backKeyReaders.keys - readers, "drop files that no longer read Key.Back from this list")
+        assertReaders("Key.Back", backKeyReaders)
+        assertReaders("Key.Escape", escapeReaders)
+    }
+
+    private fun assertReaders(key: String, allowed: Map<String, String>) {
+        val readers = sources.filter { (_, text) -> Regex("\\b${Regex.escape(key)}\\b").containsMatchIn(text) }.map { it.first }.toSet()
+        assertEquals(emptySet(), readers - allowed.keys,
+            "a listener for $key misses the back swipe, browser Back and any Back without focus: close the panel with Modifier.closesOnBack")
+        assertEquals(emptySet(), allowed.keys - readers, "drop files that no longer read $key from this list")
     }
 
     @Test fun everyWindowOpensThroughTheSharedWrappers() {

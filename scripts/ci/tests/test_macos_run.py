@@ -1,5 +1,4 @@
 import importlib.util
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
 import tempfile
@@ -33,12 +32,11 @@ def gate_run(run_id, sha='abc', conclusion='success', job='success'):
     return {'id': run_id, 'head_sha': sha, 'conclusion': conclusion, 'job': job}
 
 
-def edge_run(run_id, status='queued', conclusion=None, jobs=None, updated=None, branch='edge', sha='edge'):
-    moment = updated or datetime.now(timezone.utc)
+def edge_run(run_id, status='queued', conclusion=None, jobs=None, branch='edge', sha='edge'):
     return {
         'id': run_id, 'status': status, 'conclusion': conclusion, 'event': 'push', 'head_branch': branch,
         'head_sha': sha, 'run_attempt': 1, 'path': '.github/workflows/ios-simulator.yml',
-        'html_url': f'https://example.test/{run_id}', 'updated_at': moment.isoformat(),
+        'html_url': f'https://example.test/{run_id}',
         'jobs': jobs if jobs is not None else [{'id': run_id * 100, 'status': status, 'conclusion': conclusion, 'steps': []}],
     }
 
@@ -169,9 +167,9 @@ class FollowTest(unittest.TestCase):
 
 
 class HoldbackTest(unittest.TestCase):
-    def requeue_time(self, edge, event='pull_request', tick=None, limit=10_000):
+    def requeue_time(self, edge, event='pull_request', tick=None, limit=10_000, checks=()):
         edges = edge if isinstance(edge, list) else [edge]
-        github = FakeGitHub(attempt('cancelled', LOST), attempt('success', steps=9), event=event, edge=edges)
+        github = FakeGitHub(attempt('cancelled', LOST), attempt('success', steps=9), event=event, edge=edges, checks=checks)
         self.assertIsNone(follow(github, limit=limit, tick=tick))
         self.assertEqual([70], github.requeued)
         return github.requeue_times[0]
@@ -190,28 +188,38 @@ class HoldbackTest(unittest.TestCase):
         requeued = self.requeue_time(edge_run(900))
         self.assertEqual(macos.PULL_REQUEST_HOLDBACK, requeued)
 
-    def test_an_edge_run_that_is_running_succeeded_failed_or_stale_does_not_hold_a_pull_request(self):
+    def test_an_edge_run_that_is_running_succeeded_or_failed_does_not_hold_a_pull_request(self):
         cases = {
             'running': edge_run(900, status='in_progress', jobs=[{'id': 901, 'status': 'in_progress', 'conclusion': None, 'steps': [{}]}]),
             'succeeded': edge_run(900, status='completed', conclusion='success', jobs=[]),
             'failed': edge_run(900, status='completed', conclusion='failure',
                                jobs=[{'id': 901, 'status': 'completed', 'conclusion': 'failure', 'steps': [{}]}]),
-            'stale': edge_run(900, status='completed', conclusion='failure',
-                              updated=datetime.now(timezone.utc) - timedelta(hours=2),
-                              jobs=[{'id': 901, 'status': 'completed', 'conclusion': 'cancelled', 'steps': [], 'notes': LOST}]),
         }
         for name, edge in cases.items():
             with self.subTest(name):
-                self.assertEqual(0, self.requeue_time(edge))
+                self.assertEqual(0, self.requeue_time(edge, checks=[check(40, 'edge')]))
 
-    def test_an_edge_run_that_lost_its_runner_also_holds_a_pull_request(self):
-        edge = edge_run(900, status='completed', conclusion='failure',
-                        jobs=[{'id': 901, 'status': 'completed', 'conclusion': 'cancelled', 'steps': [], 'notes': LOST}])
+    def without_a_runner(self):
+        lost = [{'id': 901, 'status': 'completed', 'conclusion': 'cancelled', 'steps': [], 'notes': LOST}]
+        return {'lost': edge_run(900, status='completed', conclusion='failure', jobs=lost),
+                'cancelled while pending': edge_run(900, status='completed', conclusion='cancelled', jobs=[])}
 
-        def edge_succeeds(github, now):
-            if now >= 60:
-                edge.update(status='completed', conclusion='success', jobs=[])
-        self.assertEqual(macos.HOLD_POLL, self.requeue_time(edge, tick=edge_succeeds))
+    def test_an_edge_run_that_ended_without_a_runner_holds_a_pull_request_until_it_is_requeued(self):
+        for name, edge in self.without_a_runner().items():
+            with self.subTest(name):
+                def edge_gets_a_runner(github, now):
+                    if now >= 60:
+                        edge.update(status='in_progress', conclusion=None, jobs=[{'id': 902, 'status': 'in_progress', 'conclusion': None, 'steps': [{}]}])
+                checks = [check(50, 'newer'), check(40, 'edge')]
+                self.assertEqual(macos.HOLD_POLL, self.requeue_time(edge, tick=edge_gets_a_runner, checks=checks))
+
+    def test_an_edge_run_that_nobody_requeues_now_does_not_hold_a_pull_request(self):
+        cases = {'no checks': [], 'its checks ended': [check(50, 'newer'), check(40, 'edge', 'completed')],
+                 'an older commit goes first': [check(40, 'edge'), check(30, 'older')]}
+        for name, checks in cases.items():
+            for state, edge in self.without_a_runner().items():
+                with self.subTest(checks=name, edge=state):
+                    self.assertEqual(0, self.requeue_time(edge, checks=checks))
 
     def test_an_edge_run_is_never_held_back_by_a_queued_edge_run(self):
         self.assertEqual(0, self.requeue_time(edge_run(900), event='push'))

@@ -175,7 +175,7 @@ fun ApplicationController.retryStartup() {
 internal fun ApplicationController.startOffline(pending: PendingRestore? = null) {
     offlineStart = true
     offlineLanding = true
-    updateState { withConnectivity(it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false)) }
+    updateConnectivity { it.copy(starting = false, screen = Screen.Downloads, offlineSession = true, error = null, startupRetryable = false) }
     scope.launch {
         val last = try { sessionStore.lastProfile() } catch (error: CancellationException) { throw error } catch (_: Exception) { null } ?: return@launch
         updateState { if (offlineStart && it.selectedProfile == null) it.copy(lastProfile = last) else it }
@@ -224,17 +224,23 @@ private suspend fun ApplicationController.reconnectOnce(pending: PendingRestore?
         return true
     }
     val restored = outcome.getOrThrow()
+    val playedProfile = mutable.value.selectedProfile ?: mutable.value.playback?.profileId
+    offerPlayingDetail(remote)
     try { mutable.first { it.screen != Screen.Player } }
-    catch (error: CancellationException) { remote.close(); throw error }
+    catch (error: CancellationException) { clearOfferedDetail(remote); remote.close(); throw error }
+    clearOfferedDetail(remote)
     if (!offlineStart || connection != null || local != null) { remote.close(); return true }
+    val before = mutable.value
     offlineStart = false
     connection = remote
     downloadEngine?.serverReachable(true)
     val landing = offlineLanding
-    val screen = mutable.value.screen.takeIf { restored.selected != null && !landing }
-    accept(restored, screen)
+    val screen = before.screen.takeIf { restored.selected != null && !landing }
+    val keep = before.takeIf { screen == Screen.Details && restored.selected == playedProfile }
+    val landingScreen = if (screen == Screen.Details && keep == null) before.detailReturnScreen else screen
+    accept(restored, landingScreen, keep = keep)
     if (landing) resumeNavigation()
-    else if (!resumeReopen() && screen != null && screen in serverPages) navigate(screen, record = false)
+    else if (!resumeReopen() && landingScreen != null && landingScreen in serverPages) navigate(landingScreen, record = false)
     return true
 }
 
@@ -494,7 +500,7 @@ internal fun ApplicationController.expireSession(remote: RemoteConnection?, devi
     mutable.value = ApplicationState(error = "Session expired. Sign in again.")
 }
 
-internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = null, busy: Boolean = false) {
+internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = null, busy: Boolean = false, keep: ApplicationState? = null) {
     cancelDetailSourcePreview()
     startupRetryJob?.cancel(); startupRetryJob = null
     startupFailures = 0
@@ -510,7 +516,7 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
             choices = summary.homeGenres.map { g -> GenreChoice(label = g, query = BrowseQuery(type = "movie", genre = g)) },
         )
     } else null
-    mutable.value = ApplicationState(screen = screen ?: if (value.selected == null) Screen.Profiles else Screen.Home, busy = busy,
+    val accepted = ApplicationState(screen = screen ?: if (value.selected == null) Screen.Profiles else Screen.Home, busy = busy,
         profiles = value.profiles, profileManagement = value.profileManagement, selectedProfile = value.selected, home = value.home,
         localMode = local != null, sessionNotice = connection?.persistenceWarning,
         manageAccount = connection?.accountManagementEnabled == true, accountOwner = connection?.accountOwner == true,
@@ -519,6 +525,8 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
         discoveryMediaTypes = summaryTypes, homeGenres = summaryGenres,
         profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
+    mutable.value = if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
+        detailReturnScreen = keep.detailReturnScreen, sourceTitle = keep.sourceTitle, playerReturn = keep.playerReturn) else accepted
     if (switchesProfile && summaryTypes == null) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
     adoptSnapshot(value)
