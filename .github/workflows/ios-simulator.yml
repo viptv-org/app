@@ -53,7 +53,7 @@ jobs:
       - name: Build iOS simulator app
         run: bash tools/build_ios_app.sh
       - name: Save Kotlin/Native and its compiled dependency caches
-        if: steps.konan.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.konan.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.konan
