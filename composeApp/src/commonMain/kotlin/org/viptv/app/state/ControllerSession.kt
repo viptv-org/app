@@ -4,18 +4,18 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.*
 
-fun ApplicationController.restore(localDatabase: String? = null) = run {
+fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean = false) = run(quiet = quiet) {
     startupDatabase = localDatabase
     if (offlineAtStart()) {
         startOffline()
         return@run
     }
-    updateState { it.copy(starting = true) }
+    if (!quiet) updateState { it.copy(starting = true) }
     val operation = generation
     val origin = launchOrigin()
     if (origin != null) {
         val restored = launchRestore(operation, connect = { remoteFactory(origin, sessionStore) },
-            restore = { remote -> remote.restoreBrowser() })
+            restore = { remote -> remote.restoreBrowser() }, quiet = quiet)
         if (generation != operation) return@run
         if (restored == null) {
             val registration = connection?.registrationEnabled != false
@@ -56,7 +56,7 @@ fun ApplicationController.restore(localDatabase: String? = null) = run {
         restoreOrGoOffline(operation, connect() ?: return@run)
         return@run
     }
-    val restored = launchRestore(operation, connect, { remote -> remote.restoreFromStore() }, retryUnattended = true)
+    val restored = launchRestore(operation, connect, { remote -> remote.restoreFromStore() }, retryUnattended = true, quiet = quiet)
     if (generation != operation) return@run
     if (restored == null) { connection?.close(); connection = null; return@run }
     accept(restored)
@@ -96,7 +96,7 @@ private fun ApplicationController.rejectSavedSession(failure: Exception) {
 
 private suspend fun ApplicationController.launchRestore(operation: Long, connect: suspend () -> RemoteConnection?,
     restore: suspend (RemoteConnection) -> Bootstrap?, retryDelays: List<Long> = startupRetryDelays,
-    retryUnattended: Boolean = false): Bootstrap? {
+    retryUnattended: Boolean = false, quiet: Boolean = false): Bootstrap? {
     var attempt = 0
     while (true) {
         val remote = connect() ?: return null
@@ -107,7 +107,7 @@ private suspend fun ApplicationController.launchRestore(operation: Long, connect
             if (generation != operation || connection !== remote) return null
             return restored
         }
-        catch (error: CancellationException) { throw error }
+        catch (error: CancellationException) { remote.close(); if (connection === remote) connection = null; throw error }
         catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             if (generation != operation || connection !== remote) return null
@@ -116,7 +116,8 @@ private suspend fun ApplicationController.launchRestore(operation: Long, connect
             error
         }
         if (!failure.retriesStartup() || attempt >= retryDelays.size) {
-            if (retryUnattended && downloadEngine != null && !failure.rejectsSavedSession()) scheduleStartupRetry()
+            if (retryUnattended && failure.retriesStartup()) scheduleStartupRetry()
+            if (quiet && failure.retriesStartup()) return null
             when (failure) {
                 is RemoteFailure -> updateState { next -> next.copy(startupRetryable = !failure.sessionExpired,
                     error = if (failure.sessionExpired) "Session expired. Sign in again." else failure.message) }
@@ -148,10 +149,19 @@ internal fun ApplicationController.reconnectDelay(failures: Int): Long =
 private fun ApplicationController.scheduleStartupRetry() {
     startupRetryJob?.cancel()
     val failures = ++startupFailures
+    val attempt = job
     startupRetryJob = scope.launch {
+        attempt?.join()
         withTimeoutOrNull(reconnectDelay(failures)) { reconnectWake.receive() }
-        retryStartup()
+        retryStartupQuietly()
     }
+}
+
+internal fun ApplicationController.retryStartupQuietly() {
+    if (!freshness.active()) return
+    if (offlineStart) { reconnectWake.trySend(Unit); return }
+    if (!mutable.value.startupRetryable || mutable.value.busy || job?.isActive == true) return
+    restore(startupDatabase, quiet = true)
 }
 
 // A saved session the server or the network failed to reach is retried from here: no sign-in and no new process.

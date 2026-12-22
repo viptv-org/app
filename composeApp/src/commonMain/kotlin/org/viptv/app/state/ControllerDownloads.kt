@@ -53,7 +53,7 @@ internal fun ApplicationController.startDownloads() {
             updateState { withConnectivity(it) }
             if (network != DownloadNetwork.None) {
                 if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
-                if (offlineStart) reconnectWake.trySend(Unit)
+                if (offlineStart || startupRetryJob?.isActive == true) reconnectWake.trySend(Unit)
                 syncOfflineProgress()
             }
         }
