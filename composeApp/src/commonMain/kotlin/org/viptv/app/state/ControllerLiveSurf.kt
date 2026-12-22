@@ -83,7 +83,7 @@ internal fun ApplicationController.tuneLive(target: LiveSurfChannel) {
         liveGatewayFallback.clear()
         liveAutoFailover = true
         updateState { next -> next.copy(sourceTitle = target.channel.card, playbackFailure = null).withoutSourceList()
-            .withSourceList(target.channel.card, rows = sources) }
+            .withSourceList(target.channel.card, rows = sources, complete = true) }
         playSource(first, forceGateway = false, choice = SourceChoice.None)
     }
 }

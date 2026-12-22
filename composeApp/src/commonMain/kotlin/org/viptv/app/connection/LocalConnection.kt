@@ -37,7 +37,7 @@ interface LocalConnection : AutoCloseable {
     suspend fun setLiveFavorite(profile: String, channel: String, saved: Boolean): Set<String> = throw UnsupportedOperationException("Channel favourites are unavailable on this device.")
     suspend fun liveGuide(profile: String, channel: String): LiveGuide = LiveGuide(channel_id = channel, programs = emptyList(), availability = Availability.UNSUPPORTED, reason = "The program guide is unavailable.")
     suspend fun liveSources(profile: String, channel: String): List<SourceCandidate> = throw LocalFailure("This live channel is unavailable.")
-    suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext = RankingContext()): RankedSources = RankedSources(sources)
+    suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources = RankedSources(sources)
     suspend fun openSource(id: String): PlaybackInput
     suspend fun subtitles(profile: String, card: Card): org.viptv.engine.wire.SubtitleSnapshot
     suspend fun subtitleContent(id: String, input: PlaybackInput): ByteArray
