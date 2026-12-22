@@ -6,6 +6,7 @@ each stack of panels in a tab of its own:
 
 - home: the profile menu on Home, then two Backs: the menu closes, then the site is left;
 - forward: the profile menu on a page with a Forward entry: Back closes the menu, Forward still works;
+- confirm: Back closes the sign-out confirmation in Settings, then leaves Settings;
 - jump: history.go(-2) with the profile menu open closes the menu, then goes back one page;
 - jump-panels: history.go(-2) over Source details in the source drawer closes both and stays on the title;
 - drawer-back, drawer-escape: Source details, the drawer and the title close one press at a time;
@@ -40,6 +41,7 @@ RELATED_TITLE = f"/title/movie/{RELATED}?provider=stremio"
 MENU = "Switch profile"
 DRAWER = "Choose a source"
 SOURCE_DETAILS = "Source details"
+SIGN_OUT = "Sign out of VIPTV on this device?"
 
 
 def stream(number):
@@ -177,6 +179,23 @@ def forward(tab):
     tab.until(tab.at("/series"), "Forward still reaches Series")
 
 
+def confirm(tab):
+    tab.open("/", "Profile menu")
+    tab.click("Profile menu")
+    tab.click("Settings")
+    tab.until(lambda: tab.address().startswith("/settings"), "Settings open")
+    settings = tab.address()
+    tab.page.mouse.move(160, 600)
+    tab.page.mouse.wheel(0, 600)
+    tab.page.wait_for_timeout(800)
+    tab.click("Sign out")
+    tab.until(lambda: tab.shows(SIGN_OUT), "the sign-out confirmation opens")
+    tab.back()
+    tab.until(tab.at(settings, "Settings", hidden=[SIGN_OUT]), "Back closes the confirmation and stays in Settings")
+    tab.back()
+    tab.until(tab.at("/"), "the next Back returns Home")
+
+
 def jump(tab):
     tab.open("/", "Profile menu")
     tab.click("Movies")
@@ -229,7 +248,7 @@ def player(press):
 
 
 SCENARIOS = {
-    "home": home, "forward": forward, "jump": jump, "jump-panels": jump_panels,
+    "home": home, "forward": forward, "confirm": confirm, "jump": jump, "jump-panels": jump_panels,
     "drawer-back": drawer(Tab.back), "drawer-escape": drawer(Tab.escape),
     "player-back": player(Tab.back), "player-escape": player(Tab.escape),
 }
