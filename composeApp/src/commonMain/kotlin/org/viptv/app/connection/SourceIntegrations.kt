@@ -31,7 +31,8 @@ data class SourceIntegrationSnapshot(
 )
 
 @Serializable
-internal data class IntegrationSourceEvent(val seq: Long, val sources: List<SourceCandidate> = emptyList())
+internal data class IntegrationSourceEvent(val seq: Long, val sources: List<SourceCandidate> = emptyList(),
+    val error_code: String? = null, val error: String? = null)
 
 @Serializable
 internal data class IntegrationSourcePage(

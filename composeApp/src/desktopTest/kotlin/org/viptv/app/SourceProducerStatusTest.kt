@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.mutableStateOf
 import org.viptv.app.connection.SOURCE_FORMAT_UNSUPPORTED
 import org.viptv.app.connection.SourceProducerOutcome
+import org.viptv.app.connection.VSOURCES_UNAVAILABLE
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.features.sources.displayLabel
 import org.viptv.app.features.sources.sourceProducerNotice
@@ -62,6 +63,18 @@ class SourceProducerStatusTest {
         assertEquals(failing.errorMessage, sourceProducerNotice(failing, discoveryPending = false, hasRows = false),
             "only the server-projected message is shown for other failures")
         assertNull(sourceProducerNotice(null, discoveryPending = false, hasRows = false))
+        assertEquals("VIPTV Sources could not run. Check its TMDB key in Source integrations.",
+            sourceProducerNotice(SourceProducerOutcome("vsources:3", "VIPTV Sources", VSOURCES_UNAVAILABLE),
+                discoveryPending = false, hasRows = false))
+    }
+
+    @Test fun vsourcesUnavailableExplainsAnEmptyListWhileOtherProvidersSourcesStillShow() = Scene().use { scene ->
+        val unavailable = SourceProducerOutcome("vsources:3", "VIPTV Sources", VSOURCES_UNAVAILABLE,
+            "VIPTV Sources could not run. Check its TMDB key in Source integrations.")
+        scene.render(rows = emptyList(), producers = listOf(unavailable), pending = false)
+        assertTrue(scene.allTexts().any { it == unavailable.errorMessage }, scene.allTexts().toString())
+        scene.render(rows = listOf(torrentio), producers = listOf(unavailable), pending = false)
+        assertTrue(scene.allTexts().any { it == "[Stream a1] Release a1" }, scene.allTexts().toString())
     }
 
     @Test fun statusReadsFindingThenStillCheckingSources() = Scene().use { scene ->

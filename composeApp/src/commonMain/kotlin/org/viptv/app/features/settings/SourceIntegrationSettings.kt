@@ -33,7 +33,8 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
     updateXtream: (Long, String, XtreamScopes) -> Unit = { _, _, _ -> },
     replaceXtreamPassword: (Long, String) -> Unit = { _, _ -> },
     syncXtream: (Long) -> Unit = {}, checkXtream: (Long) -> Unit = {},
-    setXtreamDefault: (Long) -> Unit = {}, removeXtream: (Long) -> Unit = {}) {
+    setXtreamDefault: (Long) -> Unit = {}, removeXtream: (Long) -> Unit = {},
+    configurePending: (String) -> Boolean = { false }, configureError: (String) -> String? = { null }) {
     var editing by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var deleting by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var xtreamMode by remember { mutableStateOf<XtreamFormMode?>(null) }
@@ -44,10 +45,17 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
     if (television) {
         val schema = editing
         if (schema != null) {
-            org.viptv.app.components.InputPopup(onDismissRequest = { if (!busy) editing = null }) {
+            val saving = configurePending(schema.plugin_id)
+            val failure = configureError(schema.plugin_id)
+            var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
+            LaunchedEffect(saving, failure) {
+                if (attempted && !saving && failure == null) { editing = null; attempted = false }
+            }
+            org.viptv.app.components.InputPopup(onDismissRequest = { if (!saving) editing = null }) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    TvSourceIntegrationPage(schema, busy, error, { editing = null }, { configuration ->
-                        configure(schema.plugin_id, configuration); editing = null
+                    TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editing = null }, { configuration ->
+                        attempted = true
+                        configure(schema.plugin_id, configuration)
                     }, tvScale, profileName, origin)
                 }
             }
@@ -94,9 +102,18 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
         }
     }
     editing?.let { schema ->
-        val dismiss = { editing = null }
-        val save: (JsonObject) -> Unit = { configuration -> configure(schema.plugin_id, configuration); editing = null }
-        SourceIntegrationForm(schema, busy, error, dismiss, save = save)
+        val saving = configurePending(schema.plugin_id)
+        val failure = configureError(schema.plugin_id)
+        var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
+        LaunchedEffect(saving, failure) {
+            if (attempted && !saving && failure == null) { editing = null; attempted = false }
+        }
+        val dismiss = { if (!saving) editing = null }
+        val save: (JsonObject) -> Unit = { configuration ->
+            attempted = true
+            configure(schema.plugin_id, configuration)
+        }
+        SourceIntegrationForm(schema, saving, if (attempted) failure else null, dismiss, save = save)
     }
     deleting?.let { schema -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Remove ${schema.name}?") },
         text = { Text("This removes its saved credentials and source assignment from this profile.") },

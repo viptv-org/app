@@ -36,7 +36,8 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     createXtream: (String, String, String, String, XtreamScopes) -> Unit,
     updateXtream: (Long, String, XtreamScopes) -> Unit, replacePassword: (Long, String) -> Unit,
     sync: (Long) -> Unit, check: (Long) -> Unit, setDefault: (Long) -> Unit, removeXtream: (Long) -> Unit,
-    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null) {
+    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null,
+    configurePending: (String) -> Boolean = { false }, configureError: (String) -> String? = { null }) {
     val serverMode = connections != null
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -123,10 +124,17 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     }
     }
     editingSource?.let { schema ->
-        InputPopup(onDismissRequest = { if (!busy) editingSource = null }) {
+        val saving = configurePending(schema.plugin_id)
+        val failure = configureError(schema.plugin_id)
+        var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
+        LaunchedEffect(saving, failure) {
+            if (attempted && !saving && failure == null) { editingSource = null; attempted = false }
+        }
+        InputPopup(onDismissRequest = { if (!saving) editingSource = null }) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
-                TvSourceIntegrationPage(schema, busy, error, { editingSource = null }, { configuration ->
-                    configure(schema.plugin_id, configuration); editingSource = null
+                TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editingSource = null }, { configuration ->
+                    attempted = true
+                    configure(schema.plugin_id, configuration)
                 }, scale, profileName, null)
             }
         }

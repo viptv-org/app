@@ -687,7 +687,8 @@ open class RemoteConnection(
             status == 403 -> forbiddenMessage(code)
             status == 429 -> tooManyRequestsMessage(response, code)
             clientUpdateRequired -> ServerMessages.UPDATE_APP
-            else -> ServerMessages.human(serverError(text), "The server could not complete this request.")
+            else -> sourceIntegrationErrorText(code, serverError(text))
+                ?: ServerMessages.human(serverError(text), "The server could not complete this request.")
         }, code, text)
     }
 

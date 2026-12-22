@@ -191,13 +191,16 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 organizeOpen = true
                 controller.loadLiveOrganize()
             }) else null
+            val configurePending: (String) -> Boolean = { plugin -> state.mutations.isPending(sourceIntegrationConfigureTarget(plugin)) }
+            val configureError: (String) -> String? = { plugin -> state.mutations.failure(sourceIntegrationConfigureTarget(plugin)) }
             if (television) TvSourceIntegrations(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
                 controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration,
                 scale, first, sidebar, profileName, integrationWrites,
                 connections, state.xtreamDefaultLive, state.xtreamNotice, xtreamCanManage, xtreamManageNote,
                 controller::createXtreamConnection, controller::updateXtreamConnection, controller::replaceXtreamPassword,
                 controller::syncXtreamConnection, controller::checkXtreamConnection, controller::setXtreamDefaultLive,
-                controller::deleteXtreamConnection, controller::refreshXtreamConnections, onOpenLiveOrganize = openOrganize)
+                controller::deleteXtreamConnection, controller::refreshXtreamConnections, onOpenLiveOrganize = openOrganize,
+                configurePending = configurePending, configureError = configureError)
             else SourceIntegrationSettings(state.sourceIntegrations, state.busy, state.sourceIntegrationError,
                 controller::refreshSourceIntegrations, controller::configureSourceIntegration, controller::removeSourceIntegration,
                 television = false, profileName = profileName, origin = origin, tvScale = scale, first = first, left = sidebar,
@@ -207,7 +210,7 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
                 updateXtream = controller::updateXtreamConnection, replaceXtreamPassword = controller::replaceXtreamPassword,
                 syncXtream = controller::syncXtreamConnection, checkXtream = controller::checkXtreamConnection,
                 setXtreamDefault = controller::setXtreamDefaultLive, removeXtream = controller::deleteXtreamConnection,
-                onOpenLiveOrganize = openOrganize) },
+                onOpenLiveOrganize = openOrganize, configurePending = configurePending, configureError = configureError) },
         gateways = if (!state.localMode) ({ first, sidebar, scale -> GatewaySettings(
             state.gateways, state.gatewayChecks, state.gatewayGrants, state.busy, state.error, state.errorCode, state.gatewaysError,
             controller.connection?.takeUnless { state.localMode },

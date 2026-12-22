@@ -1,25 +1,34 @@
 package org.viptv.app
 
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.fillMaxSize
 import org.junit.Rule
+import org.viptv.app.connection.SourceCredentialField
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
+import org.viptv.app.connection.SourceProviderChoice
 import org.viptv.app.connection.XtreamAccountInfo
 import org.viptv.app.connection.XtreamConnection
 import org.viptv.app.connection.XtreamRefresh
 import org.viptv.app.connection.XtreamRefreshCounts
 import org.viptv.app.connection.XtreamScopes
 import org.viptv.app.features.settings.SourceIntegrationSettings
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import kotlin.test.*
@@ -66,6 +75,55 @@ class SourceIntegrationsUiTest {
             assertFalse(labels.any { it == "Xtream live TV" }, "the standalone Xtream schema is not duplicated")
             assertTrue(labels.any { it == "M3U playlist" }, "M3U stays in the playlist section")
         } finally { scene.close() }
+    }
+
+    @Test fun savingFromSettingsKeepsTheFormOpenUntilSuccessShowsBusyAndKeepsItsError() {
+        val schema = SourceIntegrationSchema("vsources", "VIPTV Sources", "NeedsConfiguration", true,
+            listOf(SourceCredentialField("tmdb_api_key", "TMDB API key", required = true, secret = true)),
+            provider_choices = listOf(SourceProviderChoice("provider-1", "Provider 1")))
+        val integration = SourceIntegrationSnapshot(listOf(schema), revision = 1)
+        var pending by mutableStateOf(false)
+        var failure by mutableStateOf<String?>(null)
+        var saves = 0
+        var saved: JsonObject? = null
+        val form = ImageComposeScene(430, 1000, Density(1f)) {
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                SourceIntegrationSettings(integration, false, null, {}, { _, configuration ->
+                    saves++; saved = configuration; failure = null; pending = true
+                }, {}, profileName = "Parent", configurePending = { pending }, configureError = { failure })
+            } }
+        }
+        var frame = 0L
+        fun advance() = repeat(16) { form.render(frame++ * 16_666_667L).close() }
+        try {
+            advance()
+            val configure = nodes(form).single { text(it) == "Configure" && it.config.contains(SemanticsActions.OnClick) }
+            assertTrue(configure.config[SemanticsActions.OnClick].action!!.invoke())
+            advance()
+            val field = nodes(form).single { it.config.contains(SemanticsActions.SetText) }
+            assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("fixture-key")))
+            advance()
+            assertTrue(nodes(form).last { text(it) == "Save" && it.config.contains(SemanticsActions.OnClick) }
+                .config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(1, saves)
+            assertEquals("fixture-key", saved?.get("tmdb_api_key")?.jsonPrimitive?.content)
+            advance()
+            assertTrue(nodes(form).any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) == ProgressBarRangeInfo.Indeterminate },
+                "the form shows the save running")
+            assertTrue(nodes(form).any { text(it) == "Save" }, "the form stays open while saving")
+            pending = false
+            failure = "TMDB rejected this API key. Check the key and try again."
+            advance()
+            assertTrue(nodes(form).any { text(it) == failure }, "the failure shows beside the form")
+            assertTrue(nodes(form).any { it.config.contains(SemanticsActions.SetText) }, "the form stays open after a failure")
+            assertTrue(nodes(form).last { text(it) == "Save" && it.config.contains(SemanticsActions.OnClick) }
+                .config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(2, saves)
+            advance()
+            pending = false
+            advance()
+            assertFalse(nodes(form).any { it.config.contains(SemanticsActions.SetText) }, "the form closes after success")
+        } finally { form.close() }
     }
 
     @Test fun theAddAccountFormDefaultsAdultFilteringOn() {
