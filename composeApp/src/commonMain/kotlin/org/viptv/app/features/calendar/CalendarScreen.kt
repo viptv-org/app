@@ -44,6 +44,7 @@ import org.viptv.app.components.bleedHorizontally
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.ReleaseRowSkeleton
+import org.viptv.app.components.pageBottomMargin
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.LocalReducedMotion
@@ -160,8 +161,10 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                 if (phone) scope.launch { showDay(day, true) }
             }
         }
-        Column(Modifier.fillMaxSize().then(if (phone) Modifier.nestedScroll(header) else Modifier).padding(horizontal = gutter,
-            vertical = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 36.dp * scale)) {
+        val margin = if (phone) 8.dp else if (television) 8.dp * scale else 16.dp * scale
+        val bottomMargin = pageBottomMargin(margin)
+        Column(Modifier.fillMaxSize().then(if (phone) Modifier.nestedScroll(header) else Modifier)
+            .padding(start = gutter, top = margin, end = gutter, bottom = bottomMargin.page), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 36.dp * scale)) {
             if (!phone && !television) Text("Calendar", fontSize = 28.sp, letterSpacing = (-0.56).sp, fontWeight = FontWeight.Bold)
             if (monthBar) CalendarMonthBar(month, requireNotNull(monthLabel), requireNotNull(shiftMonth), todayAway, gutter)
             if (phone) Column(Modifier.bleedHorizontally(gutter).collapsing(header).padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) { pickers() }
@@ -178,7 +181,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
                 pageStateLayout(television = false, compact = phone), enabled = !busy)
             else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (sideBySideGrid) 28.dp else 44.dp * scale)) {
                 PageRestore(list, restore, target = { (if (agendaMode) markedLine else markedEntry).takeIf { it >= 0 } })
-                LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 24.dp),
+                LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 24.dp + bottomMargin.list),
                     verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 18.dp * scale)) {
                     if (agendaMode) itemsIndexed(lines, key = { _, line -> line.key() }) { index, line ->
                         when (line) {

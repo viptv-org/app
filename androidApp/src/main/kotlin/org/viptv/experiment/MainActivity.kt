@@ -30,6 +30,7 @@ import android.content.Intent
 open class MainActivity : ComponentActivity() {
     private var applicationModel: ApplicationModel? = null
     private var television = false
+    private var behindBars = false
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AndroidSecrets.attach(applicationContext)
@@ -40,12 +41,13 @@ open class MainActivity : ComponentActivity() {
         org.viptv.app.connection.observeSourceFailures { android.util.Log.w("VIPTV_SOURCES", it) }
         val tv = getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
         television = tv
+        drawPhoneBehindBars()
         if (intent.getBooleanExtra("ui_preview", false)) {
             val screen = runCatching { Screen.valueOf(intent.getStringExtra("ui_screen") ?: "Home") }.getOrDefault(Screen.Home)
             setContent {
                 var current by remember { mutableStateOf(screen) }
                 var entryBack by remember { mutableStateOf<(() -> Unit)?>(null) }
-                LaunchedEffect(current) { configurePlayerWindow(current == Screen.Player, tv) }
+                LaunchedEffect(current) { configurePlayerWindow(current == Screen.Player, tv, behindBars) }
                 BackHandler(current != Screen.Home || entryBack != null) { entryBack?.invoke() ?: run { current = Screen.Home } }
                 UiPreview(screen = current, navigate = { current = it }, television = tv, handheld = !tv,
                     tvDetailVariant = intent.getStringExtra("ui_variant") ?: "Movie", entryBackChanged = { entryBack = it },
@@ -70,7 +72,7 @@ open class MainActivity : ComponentActivity() {
             val controller = model.controller
             val state by controller.state.collectAsState()
             var entryBack by remember { mutableStateOf<(() -> Unit)?>(null) }
-            LaunchedEffect(state.screen) { configurePlayerWindow(state.screen == Screen.Player, tv) }
+            LaunchedEffect(state.screen) { configurePlayerWindow(state.screen == Screen.Player, tv, behindBars) }
             val updater = model.updater
             if (updater != null) {
                 LaunchedEffect(state.screen == Screen.Player) { updater.playingChanged(state.screen == Screen.Player) }
@@ -142,6 +144,16 @@ open class MainActivity : ComponentActivity() {
         // A translucent Activity pauses without stopping us and onStart is not called: only a lifecycle-owned pause may resume.
         applicationModel?.controller?.resumePlayback()
         applicationModel?.updater?.returnedFromSettings()
+    }
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        drawPhoneBehindBars()
+    }
+    private fun drawPhoneBehindBars() {
+        if (behindBars || isInMultiWindowMode || isInPictureInPictureMode ||
+            !isPhoneWindow(television, resources.configuration.smallestScreenWidthDp)) return
+        behindBars = true
+        drawBehindSystemBars()
     }
     override fun onStart() {
         stayInPictureInPicture()

@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.Profile
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.Button
+import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.TextButton
 import org.viptv.app.theme.Palette
 
@@ -39,8 +41,8 @@ fun ProfileEditScreen(
     var confirmingDelete by remember(profile?.id) { mutableStateOf(false) }
     var pickingAvatar by remember(profile?.id) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val minHeight = (maxHeight - 48.dp).coerceAtLeast(0.dp)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
+        val minHeight = (maxHeight - LocalBottomClearance.current - 48.dp).coerceAtLeast(0.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().heightIn(min = minHeight), contentAlignment = Alignment.Center) {
                 Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(top = 36.dp),

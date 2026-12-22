@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.TvTextField
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.state.ProfileSetup
 import org.viptv.app.state.ProfileSetupStep
 import org.viptv.app.state.profileNameError
@@ -47,7 +48,7 @@ internal fun ProfileSetupScreen(setup: ProfileSetup, saving: Boolean, error: Str
         backChanged(if (setup.canGoBack) actions.back else null)
         onDispose { backChanged(null) }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background).pageBottomClearance(), contentAlignment = Alignment.Center) {
         val metrics = AvatarPickerMetrics.of(layout, maxWidth)
         val phone = layout == AvatarPickerLayout.Phone
         val tv = layout == AvatarPickerLayout.Television

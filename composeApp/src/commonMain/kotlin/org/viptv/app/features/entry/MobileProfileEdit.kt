@@ -25,6 +25,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.IconButton
+import org.viptv.app.components.pageBottomClearance
 
 @Composable
 internal fun MobileProfileEdit(
@@ -37,7 +38,7 @@ internal fun MobileProfileEdit(
     var editingName by remember(profile?.id) { mutableStateOf(false) }
     var editingPin by remember(profile?.id) { mutableStateOf(false) }
     var confirmingDelete by remember(profile?.id) { mutableStateOf(false) }
-    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
+    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
         Box(Modifier.fillMaxWidth().height(56.dp)) {
             BackControl(back, Modifier.align(Alignment.CenterStart))
             Text("Edit profile", Modifier.align(Alignment.Center), fontSize = 17.sp, fontWeight = FontWeight.Bold)
