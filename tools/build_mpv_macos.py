@@ -115,7 +115,7 @@ FFMPEG_OPTIONS = [
     "--disable-doc", "--disable-debug",
     "--disable-encoders", "--disable-muxers", "--disable-devices", "--disable-avdevice",
     "--enable-videotoolbox", "--enable-audiotoolbox",
-    "--enable-openssl", "--enable-libxml2", "--enable-libaribb24",
+    "--enable-openssl", "--enable-libxml2", "--enable-libaribb24", "--enable-version3",
     "--enable-libzimg", "--enable-libdav1d", "--disable-libass",
     "--disable-xlib", "--disable-libxcb", "--disable-sdl2", "--disable-alsa", "--disable-libdrm",
     "--disable-vaapi", "--disable-vdpau", "--disable-vulkan",
