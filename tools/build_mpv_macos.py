@@ -258,7 +258,21 @@ def build_libass(ctx, source):
     ])
 
 
+def system_zlib(ctx):
+    sdk = Path(subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip())
+    header = sdk / "usr/include/zlib.h"
+    version = re.search(r'#define\s+ZLIB_VERSION\s+"([^"]+)"', header.read_text()).group(1)
+    pkgconfig = ctx["prefix"] / "lib/pkgconfig"
+    pkgconfig.mkdir(parents=True, exist_ok=True)
+    (pkgconfig / "zlib.pc").write_text(
+        f"prefix={sdk}/usr\nlibdir=${{prefix}}/lib\nincludedir=${{prefix}}/include\n\n"
+        f"Name: zlib\nDescription: macOS SDK zlib\nVersion: {version}\n"
+        f"Libs: -L${{libdir}} -lz\nCflags: -I${{includedir}}\n"
+    )
+
+
 def build_libpng(ctx, source):
+    system_zlib(ctx)
     configure_build(ctx, source, ["--enable-shared", "--disable-static"])
     pkgconfig = ctx["prefix"] / "lib/pkgconfig"
     alias = pkgconfig / "libpng.pc"
