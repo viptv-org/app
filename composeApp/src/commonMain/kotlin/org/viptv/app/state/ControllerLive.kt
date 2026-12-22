@@ -199,7 +199,7 @@ fun ApplicationController.playLive(channel: String) {
         try {
             val sources = liveSourcesOf(connection, local, profile, channel)
             if (generation != operation) return@run
-            updateState { next -> next.withSourceList(card, rows = sources) }
+            updateState { next -> next.withSourceList(card, rows = sources, complete = true) }
             val best = sources.firstOrNull()
             if (best == null) {
                 if (enterPlayer && mutable.value.screen == Screen.Player && mutable.value.playback == null) {
@@ -250,7 +250,7 @@ internal fun ApplicationController.chooseLiveSources(channel: String, forCast: B
     }
     try {
         val sources = liveSourcesOf(connection, local, profile, channel)
-        if (generation == operation) updateState { next -> next.withSourceList(card, rows = sources) }
+        if (generation == operation) updateState { next -> next.withSourceList(card, rows = sources, complete = true) }
     } finally { if (generation == operation) updateState { next -> next.copy(findingSources = false) } }
 }
 

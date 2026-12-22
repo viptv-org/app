@@ -73,6 +73,12 @@ class PlayerSourcePickerTest {
         assertEquals(1, device.liveReads)
         assertEquals(0, device.discoveries, "Live never runs stream add-on discovery")
         assertSame(live, listed.playback, "the channel keeps playing while the picker is open")
+        c.closePlayerSources()
+        c.chooseAnotherSource()
+        val reopened = c.settled()
+        assertEquals(feeds.map { it.id }, reopened.sources.map { it.id }, "a fully listed channel opens again without a new read")
+        assertEquals(1, device.liveReads)
+        assertSame(live, reopened.playback, "reopening the picker never reloads the channel")
         c.pickPlayerSource(feeds[2])
         assertFalse(c.state.value.playerSources)
         val replaced = c.playing()
@@ -135,14 +141,16 @@ class PlayerSourcePickerTest {
 
     @Test fun aPlayerWithoutListedSourcesDiscoversThemInsideThePicker() = flow { c, device ->
         c.playTitle(movie)
-        c.playing()
+        val playing = c.playing()
         val before = device.discoveries
-        c.updateState { it.copy(sources = emptyList()) }
+        c.updateState { it.withoutSourceList() }
         c.chooseAnotherSource()
         val listed = c.settled()
         assertEquals(Screen.Player, listed.screen)
         assertEquals(before + 1, device.discoveries)
         assertEquals(rows.map { it.id }.toSet(), listed.sources.map { it.id }.toSet())
+        assertEquals(playing.playingSource?.id, listed.playingSource?.id)
+        assertTrue(listed.playingSource?.id in listed.sources.map { it.id }, "the playing source stays listed")
         assertNotNull(listed.playback, "discovery never stops the stream that is playing")
         c.closePlayerSources()
         assertFalse(c.state.value.playerSources)
