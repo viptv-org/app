@@ -98,6 +98,7 @@
         <Shortcut Id="ViptvStartMenuLink" Name="VIPTV" Description="VIPTV" Target="[INSTALLDIR]VIPTV.exe" WorkingDirectory="INSTALLDIR" Advertise="no">
           <ShortcutProperty Key="System.AppUserModel.ID" Value="org.viptv.app"/>
         </Shortcut>
+        <RemoveFolder Id="ViptvMenuFolderRemove" On="uninstall" />
         <RegistryValue Root="HKCU" Key="Software\VIPTV" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes"/>
       </Component>
     </DirectoryRef>
