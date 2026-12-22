@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -67,25 +69,51 @@ internal fun TvTileLabelRow(
 private class TvTileLabelRowPolicy(private val gap: Int, private val lineGap: Int) : MeasurePolicy {
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        val positions = ArrayList<IntOffset>(placeables.size)
-        var x = 0
+        val positions = arrayOfNulls<IntOffset>(placeables.size)
         var y = 0
-        var lineHeight = 0
         var lineWidth = 0
-        for (placeable in placeables) {
-            if (x > 0 && x + gap + placeable.width > constraints.maxWidth) {
-                y += lineHeight + lineGap
-                x = 0
-                lineHeight = 0
+        var start = 0
+        while (start < placeables.size) {
+            val line = ArrayList<Int>()
+            var lineEnd = start
+            var x = 0
+            while (lineEnd < placeables.size) {
+                val width = placeables[lineEnd].width
+                if (line.isNotEmpty() && x + gap + width > constraints.maxWidth) break
+                if (line.isNotEmpty()) x += gap
+                line += lineEnd
+                x += width
+                lineEnd++
             }
-            if (x > 0) x += gap
-            positions += IntOffset(x, y)
-            x += placeable.width
             lineWidth = maxOf(lineWidth, x)
-            lineHeight = maxOf(lineHeight, placeable.height)
+            val baselines = line.map { placeables[it][FirstBaseline] }
+            val aligned = baselines.all { it != AlignmentLine.Unspecified }
+            val lineHeight: Int
+            var placeX = 0
+            if (aligned) {
+                val ascent = baselines.maxOf { it }
+                val descent = line.indices.maxOf { index -> placeables[line[index]].height - baselines[index] }
+                lineHeight = ascent + descent
+                line.forEachIndexed { index, item ->
+                    if (index > 0) placeX += gap
+                    positions[item] = IntOffset(placeX, y + ascent - baselines[index])
+                    placeX += placeables[item].width
+                }
+            } else {
+                lineHeight = line.maxOf { placeables[it].height }
+                line.forEachIndexed { index, item ->
+                    if (index > 0) placeX += gap
+                    val placeable = placeables[item]
+                    positions[item] = IntOffset(placeX, y + (lineHeight - placeable.height) / 2)
+                    placeX += placeable.width
+                }
+            }
+            y += lineHeight
+            if (lineEnd < placeables.size) y += lineGap
+            start = lineEnd
         }
-        return layout(constraints.constrainWidth(lineWidth), constraints.constrainHeight(y + lineHeight)) {
-            placeables.forEachIndexed { index, placeable -> placeable.place(positions[index]) }
+        return layout(constraints.constrainWidth(lineWidth), constraints.constrainHeight(y)) {
+            placeables.forEachIndexed { index, placeable -> placeable.place(positions[index]!!) }
         }
     }
 

@@ -77,6 +77,9 @@ class TvTileLabelsUiTest {
                 assertEquals(12, labels.count { it.text in choices.map { choice -> choice.label } }, "${surface.name}: ${labels.map { it.text }}")
                 assertEquals(6, labels.count { it.text == "Recommended" }, "${surface.name}: ${labels.map { it.text }}")
                 assertSingleLineLabels(surface, labels)
+                val hint = all.first { it.text == KEEP_SAVED_HINT }
+                val fieldLabel = all.filter { it.text == "TMDB API key" }.minBy { abs(it.node.boundsInRoot.top - hint.node.boundsInRoot.top) }
+                assertSameBaseline(surface, "field label and hint", fieldLabel, hint)
                 assertTileLabelsInsideTiles(surface, scene, all.filter { it.text in tileLabels })
                 assertSameRowHeights(surface, scene)
             } finally { scene.close() }
@@ -88,7 +91,7 @@ class TvTileLabelsUiTest {
         for (surface in surfaces) {
             val scale = surface.widthDp / 1920f
             sceneOf(surface) {
-                TvSourceIntegrations(SourceIntegrationSnapshot(), false, null, {}, { _, _ -> }, {}, scale,
+                TvSourceIntegrations(SourceIntegrationSnapshot(), false, null, {}, { _, _, _ -> }, {}, scale,
                     remember { FocusRequester() }, remember { FocusRequester() }, "Parent", canManage = true,
                     connections = connections, defaultLive = 1, notice = null, xtreamCanManage = true, manageNote = "",
                     createXtream = { _, _, _, _, _ -> }, updateXtream = { _, _, _ -> }, replacePassword = { _, _ -> },
@@ -99,6 +102,8 @@ class TvTileLabelsUiTest {
                 assertEquals(listOf("Default live", "XXX filtered"),
                     integration.map { it.text }.filter { it !in setOf("Living room", "Bedroom") }.sorted(), "${surface.name}: ${integration.map { it.text }}")
                 assertSingleLineLabels(surface, integration)
+                assertSameBaseline(surface, "connection name and Default live",
+                    integration.first { it.text == "Living room" }, integration.first { it.text == "Default live" })
             }
             sceneOf(surface) {
                 TvXtreamConnections(connections, 1, false, null, null, true, "", scale,
@@ -110,6 +115,8 @@ class TvTileLabelsUiTest {
                 val list = labelsOf(scene).filter { it.text in tileLabels }
                 assertEquals(1, list.count { it.text == "Default live" }, "${surface.name}: ${list.map { it.text }}")
                 assertSingleLineLabels(surface, list)
+                assertSameBaseline(surface, "connection name and Default live",
+                    list.first { it.text == "Living room" }, list.first { it.text == "Default live" })
             }
         }
     }
@@ -152,6 +159,14 @@ class TvTileLabelsUiTest {
             assertTrue(heights.max() - heights.min() <= 1f && bottoms.max() - bottoms.min() <= 1f,
                 "${surface.name}: row $index tiles do not share one height ($heights)")
         }
+    }
+
+    private fun assertSameBaseline(surface: TestSurface, what: String, first: Label, second: Label) {
+        val firstBaseline = first.node.boundsInRoot.top + first.layout.firstBaseline
+        val secondBaseline = second.node.boundsInRoot.top + second.layout.firstBaseline
+        assertTrue(abs(firstBaseline - secondBaseline) <= 1f,
+            "${surface.name}: $what baselines differ by ${abs(firstBaseline - secondBaseline)}px " +
+                "('${first.text}' $firstBaseline vs '${second.text}' $secondBaseline)")
     }
 
     private fun assertSingleLineLabels(surface: TestSurface, labels: List<Label>) {
