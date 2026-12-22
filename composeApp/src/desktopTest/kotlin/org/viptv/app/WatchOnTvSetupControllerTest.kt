@@ -60,6 +60,8 @@ class WatchOnTvSetupControllerTest {
 
         override suspend fun unpair(tv: VizioTv) = Unit
 
+        override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean) = false
+
         override fun openLocalNetworkSettings() { openedSettings++ }
     }
 

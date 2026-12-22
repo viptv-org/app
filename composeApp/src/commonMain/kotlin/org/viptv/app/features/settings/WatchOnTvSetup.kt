@@ -91,6 +91,7 @@ internal interface VizioSetupEngine {
     suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult
     suspend fun cancelPair(tv: VizioTv)
     suspend fun unpair(tv: VizioTv)
+    suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean): Boolean
     fun openLocalNetworkSettings() {}
 }
 
@@ -392,7 +393,7 @@ private fun VizioPoint(text: String) {
 }
 
 @Composable
-private fun BusyRing(size: Dp, strokeWidth: Dp) {
+internal fun BusyRing(size: Dp, strokeWidth: Dp) {
     if (LocalReducedMotion.current) {
         CircularProgressIndicator(progress = { 0.25f }, Modifier.size(size), color = Palette.secondary, strokeWidth = strokeWidth)
     } else {

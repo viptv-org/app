@@ -87,6 +87,26 @@ class WatchOnTvSettingTest {
         assertEquals(1, unpaired.size, "A TV that isn't in the list isn't unpaired")
     }
 
+    @Test fun aMovedTvKeepsItsPlaceAndSelection() {
+        val store = MemoryStore()
+        val state = WatchOnTvState(store)
+        val livingRoom = VizioTv("Living Room", "https://192.0.2.10:7345")
+        val den = VizioTv("Den", "https://192.0.2.11:7345")
+        state.addOrSelect(livingRoom); state.addOrSelect(den); state.select(livingRoom.origin)
+
+        val moved = livingRoom.copy(origin = "https://192.0.2.30:7345")
+        assertTrue(state.move(livingRoom.origin, moved))
+        assertEquals(listOf(moved, den), WatchOnTvState(store).devices)
+        assertEquals(moved, WatchOnTvState(store).selected)
+
+        assertFalse(state.move(livingRoom.origin, livingRoom), "A forgotten TV doesn't come back")
+        assertEquals(listOf(moved, den), state.devices)
+
+        val onto = moved.copy(origin = den.origin)
+        assertTrue(state.move(moved.origin, onto))
+        assertEquals(listOf(onto), state.devices, "One address holds one TV")
+    }
+
     @Test fun desktopOffersWatchOnTv() {
         assertTrue(watchOnTvAvailable(PlatformContext.INSTANCE), "Desktop offers Watch on TV")
     }

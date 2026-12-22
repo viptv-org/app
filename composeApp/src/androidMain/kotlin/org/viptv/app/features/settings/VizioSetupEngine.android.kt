@@ -24,6 +24,7 @@ import org.viptv.app.smartcast.SmartCastClient
 import org.viptv.app.smartcast.SmartCastDiscovery
 import org.viptv.app.smartcast.SmartCastTokenStore
 import org.viptv.app.smartcast.SsdpDiscovery
+import org.viptv.app.smartcast.relocateSmartCastTv
 import org.viptv.app.smartcast.smartCastDeviceId
 import org.viptv.app.smartcast.smartCastDeviceName
 import org.viptv.engine.wire.VizioPairingChallenge
@@ -85,6 +86,13 @@ internal class AndroidVizioSetupEngine(
             try { client.unpair() } finally { client.close() }
         }
     }
+
+    override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean): Boolean = relocateSmartCastTv(
+        tv, tokens,
+        connect = { tvOrigin, credentials -> SmartCastClient.create(tvOrigin, deviceId, smartCastDeviceName, credentials) },
+        search = { onResult -> search(vizioSearchLimit, onResult) },
+        moved = moved,
+    )
 
     override fun openLocalNetworkSettings() {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))

@@ -17,6 +17,7 @@ import org.viptv.app.smartcast.SmartCastDiscovery
 import org.viptv.app.smartcast.SsdpDiscovery
 import org.viptv.app.smartcast.desktopSmartCastDeviceId
 import org.viptv.app.smartcast.desktopSmartCastDeviceName
+import org.viptv.app.smartcast.relocateSmartCastTv
 import org.viptv.engine.wire.VizioPairingChallenge
 
 internal actual fun vizioSetupEngine(context: PlatformContext): VizioSetupEngine? = DesktopVizioSetupEngine()
@@ -147,6 +148,13 @@ internal class DesktopVizioSetupEngine(
             }
         }
     }
+
+    override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean): Boolean = relocateSmartCastTv(
+        tv, tokens,
+        connect = { tvOrigin, credentials -> clientFactory(tvOrigin, deviceId, desktopSmartCastDeviceName, credentials, true) },
+        search = { onResult -> search(vizioSearchLimit, onResult) },
+        moved = moved,
+    )
 
     private suspend fun ssdpHosts(): List<String> = coroutineScope {
         val subnets = localSubnets()

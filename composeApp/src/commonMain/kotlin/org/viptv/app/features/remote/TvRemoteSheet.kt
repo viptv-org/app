@@ -42,6 +42,7 @@ import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerHoldable
 import org.viptv.app.components.readsInFull
+import org.viptv.app.features.settings.BusyRing
 import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.rememberVizioSetupEngine
@@ -68,19 +69,23 @@ internal fun TvRemoteOverlay(
     onForgetDevice: (VizioTv) -> Unit = {},
     onAddDevice: () -> Unit = {},
     onUpdateDevice: (VizioTv) -> Unit = {},
+    onMoveDevice: (from: VizioTv, to: VizioTv) -> Boolean = { _, _ -> false },
     setupEngine: VizioSetupEngine? = null,
     engineFactory: (() -> VizioRemoteEngine?)? = null,
 ) {
     val context = LocalPlatformContext.current
-    val controller = remember(context, scope, tv, receiverUrl) {
-        TvRemoteController(engineFactory ?: ({ vizioRemoteEngine(context, tv.origin) }), scope, receiverUrl)
+    val resolvedSetup = setupEngine ?: if (engineFactory == null) rememberVizioSetupEngine() else null
+    val moveDevice by rememberUpdatedState(onMoveDevice)
+    val controller = remember(context, scope, tv.origin, receiverUrl, resolvedSetup) {
+        TvRemoteController(engineFactory ?: ({ vizioRemoteEngine(context, tv.origin) }), scope, receiverUrl,
+            relocate = resolvedSetup?.let { setup -> suspend { setup.relocate(tv) { found -> moveDevice(tv, found) } } })
     }
     DisposableEffect(controller) {
         controller.open()
         onDispose { controller.close() }
     }
-    val resolvedSetup = setupEngine ?: if (engineFactory == null) rememberVizioSetupEngine() else null
-    LaunchedEffect(tv.origin, resolvedSetup) {
+    LaunchedEffect(tv.origin, resolvedSetup, controller.online) {
+        if (!controller.online) return@LaunchedEffect
         val found = runCatching { resolvedSetup?.probe(tv.origin) }.getOrNull()
         if (found != null && found != tv) onUpdateDevice(found)
     }
@@ -153,7 +158,7 @@ private fun RemotePage(
             RemoteBottomRow(send, sendAction)
             controller.appNotice?.let { RemoteNotice(it, controller::dismissAppNotice) }
         } else {
-            RemoteOfflineCard(tv.name, controller::retry, onPairAgain, onMore)
+            RemoteOfflineCard(tv.name, controller.looking, controller::retry, onPairAgain, onMore)
         }
     }
 }
@@ -474,12 +479,18 @@ private fun RemoteInputPanel(controller: TvRemoteController) {
 }
 
 @Composable
-private fun RemoteOfflineCard(tvName: String, retry: () -> Unit, pairAgain: () -> Unit, more: () -> Unit) {
+private fun RemoteOfflineCard(tvName: String, looking: Boolean, retry: () -> Unit, pairAgain: () -> Unit, more: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.raised).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Can't reach $tvName", color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Turn the TV on and check it's on the same Wi-Fi as this phone.", color = Palette.secondary, fontSize = 14.sp)
-        TextButton(retry, contentPadding = PaddingValues(0.dp)) { Text("Try again", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (looking) BusyRing(20.dp, 2.dp)
+            Text(if (looking) "Looking for $tvName…" else "Can't reach $tvName", color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(if (looking) "It didn't answer at its last address. Checking your Wi-Fi for it."
+            else "Turn the TV on and check it's on the same Wi-Fi as this phone.", color = Palette.secondary, fontSize = 14.sp)
+        TextButton(retry, enabled = !looking, contentPadding = PaddingValues(0.dp)) {
+            Text("Try again", color = if (looking) Palette.tertiary else Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
         TextButton(pairAgain, contentPadding = PaddingValues(0.dp)) { Text("Pair again", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         TextButton(more, contentPadding = PaddingValues(0.dp)) { Text("More controls", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
     }

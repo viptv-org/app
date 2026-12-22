@@ -535,6 +535,7 @@ fun App(
                         controller.showSettingsPage(SettingsPage("Watch on TV"))
                     },
                     onUpdateDevice = watchOnTvState::update,
+                    onMoveDevice = { from, to -> watchOnTvState.move(from.origin, to) },
                 )
             }
             if (state.findingSources && state.screen != Screen.Sources && state.screen != Screen.Player && state.playback == null && state.sourceTitle?.direct_play != true) {

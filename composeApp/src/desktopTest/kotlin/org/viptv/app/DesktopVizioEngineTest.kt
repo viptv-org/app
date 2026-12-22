@@ -4,6 +4,7 @@ import coil3.PlatformContext
 import java.io.IOException
 import java.util.UUID
 import java.util.prefs.Preferences
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -269,9 +270,14 @@ class DesktopVizioEngineTest {
     private fun coreEngine(
         store: SmartCastCredentialStore = DesktopSmartCastTokenStore { MemorySecrets() },
         pinned: MutableList<Boolean> = mutableListOf(),
+        discovered: Map<String, String> = emptyMap(),
         respond: (VizioRequest) -> SmartCastHttpResponse,
     ) = DesktopVizioSetupEngine(
-        injectedDiscovery = SmartCastDiscovery(FakeNative(emptyMap()), probeOrigin = { null }),
+        injectedDiscovery = SmartCastDiscovery(
+            FakeNative(mapOf("192.168.1" to discovered.keys.map { VizioDiscoveryCandidate(it.removePrefix("https://"), 7345) })),
+            probeOrigin = { origin -> discovered[origin]?.let { VizioTv(it, origin) } },
+        ),
+        localSubnets = { listOf("192.168.1") },
         tokens = store,
         deviceIdProvider = { "desktop-test-id" },
         clientFactory = { tvOrigin, deviceId, deviceName, tokenStore, pinCertificate ->
@@ -339,6 +345,70 @@ class DesktopVizioEngineTest {
         coreEngine(store) { throw IOException("no answer") }.unpair(tv)
         assertNull(store.loadToken(origin))
         assertNull(store.loadCertificatePin(origin))
+    }
+
+    private val newOrigin = "https://192.168.1.44:7345"
+    private val otherOrigin = "https://192.168.1.45:7345"
+
+    private fun pairedStore() = DesktopSmartCastTokenStore(MemorySecrets().let { secrets -> { secrets } })
+        .also { it.saveToken(origin, "paired-token"); it.saveCertificatePin(origin, pinHex) }
+
+    @Test fun aTvAtANewAddressTakesItsTokenAndPinAlong() = runBlocking<Unit> {
+        val store = pairedStore()
+        val pinned = mutableListOf<Boolean>()
+        val engine = coreEngine(store, pinned, mapOf(otherOrigin to "Living Room", newOrigin to "Living Room")) { request ->
+            if (request.url.startsWith(otherOrigin)) throw IOException("another certificate")
+            assertEquals("paired-token", request.headers["AUTH"])
+            status("SUCCESS")
+        }
+        val moves = mutableListOf<VizioTv>()
+
+        assertTrue(engine.relocate(tv) { found ->
+            assertEquals("paired-token", store.loadToken(found.origin), "The new address works before the entry points at it")
+            assertEquals("paired-token", store.loadToken(origin), "The old address is dropped last")
+            moves += found; true
+        })
+
+        assertEquals(listOf(VizioTv("Living Room", newOrigin)), moves)
+        assertEquals("paired-token", store.loadToken(newOrigin))
+        assertEquals(pinHex, store.loadCertificatePin(newOrigin))
+        assertNull(store.loadToken(origin))
+        assertNull(store.loadCertificatePin(origin))
+        assertNull(store.loadToken(otherOrigin))
+        assertTrue(pinned.isNotEmpty() && pinned.all { it }, "Every candidate is held to the stored pin")
+    }
+
+    @Test fun aTvThatRefusesTheTokenIsNotTakenForThePairedOne() = runBlocking<Unit> {
+        val store = pairedStore()
+        val engine = coreEngine(store, discovered = mapOf(newOrigin to "Living Room")) { status("REQUIRES_PAIRING") }
+        assertFalse(engine.relocate(tv) { fail("nothing may move") })
+        assertEquals("paired-token", store.loadToken(origin))
+        assertNull(store.loadToken(newOrigin))
+    }
+
+    @Test fun withoutAStoredPinNoTvIsAskedAnything() = runBlocking<Unit> {
+        val store = DesktopSmartCastTokenStore(MemorySecrets().let { secrets -> { secrets } }).also { it.saveToken(origin, "paired-token") }
+        val requests = RecordedList<VizioRequest>()
+        val engine = coreEngine(store, discovered = mapOf(newOrigin to "Living Room")) { requests += it; status("SUCCESS") }
+        assertFalse(engine.relocate(tv) { fail("nothing may move") })
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test fun aTvForgottenWhileItMovesLeavesNoCredentials() = runBlocking<Unit> {
+        val store = pairedStore()
+        val engine = coreEngine(store, discovered = mapOf(newOrigin to "Living Room")) { status("SUCCESS") }
+        assertFalse(engine.relocate(tv) { store.clear(origin); false })
+        assertNull(store.loadToken(origin))
+        assertNull(store.loadToken(newOrigin))
+        assertNull(store.loadCertificatePin(newOrigin))
+    }
+
+    @Test fun aTvThatCameBackAtItsOwnAddressKeepsItsCredentials() = runBlocking<Unit> {
+        val store = pairedStore()
+        val engine = coreEngine(store, discovered = mapOf(origin to "Living Room")) { status("SUCCESS") }
+        assertTrue(engine.relocate(tv) { true })
+        assertEquals("paired-token", store.loadToken(origin))
+        assertEquals(pinHex, store.loadCertificatePin(origin))
     }
 
     @Test fun remoteEngineForwardsOperationsAndClosesClient() = runTest {

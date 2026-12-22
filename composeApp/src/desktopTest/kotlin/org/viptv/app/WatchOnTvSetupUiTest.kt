@@ -43,6 +43,7 @@ class WatchOnTvSetupUiTest {
             VizioPairResult.Paired
         override suspend fun cancelPair(tv: VizioTv) = Unit
         override suspend fun unpair(tv: VizioTv) = Unit
+        override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean) = false
     }
 
     @Test fun introLeadsThroughSearchToThePinStep() {
@@ -221,6 +222,7 @@ class WatchOnTvSetupUiTest {
         override suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult = finishPair(tv, challenge, pin)
         override suspend fun cancelPair(tv: VizioTv) = Unit
         override suspend fun unpair(tv: VizioTv) = Unit
+        override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean) = false
     }
 
     private class Probe(val scene: ImageComposeScene) {

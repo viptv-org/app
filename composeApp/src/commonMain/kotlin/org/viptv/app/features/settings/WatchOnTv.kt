@@ -68,9 +68,21 @@ internal class WatchOnTvState(
         if (value.devices.any { it.origin == origin }) change(value.copy(selectedOrigin = origin))
     }
 
-    fun update(tv: VizioTv) {
-        if (value.devices.none { it.origin == tv.origin }) return
-        change(value.copy(devices = value.devices.map { if (it.origin == tv.origin) tv else it }))
+    fun update(tv: VizioTv) { move(tv.origin, tv) }
+
+    fun move(from: String, tv: VizioTv): Boolean {
+        if (value.devices.none { it.origin == from }) return false
+        change(value.copy(
+            devices = value.devices.mapNotNull {
+                when (it.origin) {
+                    from -> tv
+                    tv.origin -> null
+                    else -> it
+                }
+            },
+            selectedOrigin = if (value.selectedOrigin == from) tv.origin else value.selectedOrigin,
+        ))
+        return true
     }
 
     fun remove(origin: String) {
