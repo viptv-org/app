@@ -47,7 +47,10 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
                 val choice = subtitleModeChoice(preferences.subtitleMode, preferences.preferred_audio_language,
                     preferences.preferred_subtitle_language, selectedAudio?.extendedLanguageTag,
                     embedded.map { track -> SubtitleModeTrack(track.id, track.language, name = track.label) })
-                group(PlaybackTrackKind.Subtitle)?.let { group -> item.selectMediaOption(choice?.key?.let { group.options[it] as AVMediaSelectionOption }, group) }
+                group(PlaybackTrackKind.Subtitle)?.let { group ->
+                    val wanted = choice?.key?.let { group.options[it] as AVMediaSelectionOption }
+                    if (item.currentMediaSelection.selectedMediaOptionInMediaSelectionGroup(group) != wanted) item.selectMediaOption(wanted, group)
+                }
                 if (choice != null) captions.showEmbedded()
                 else if (embedded.isNotEmpty() || preferences.subtitleMode == "never") captions.hide()
                 val eligible = subtitleModeEnabled(preferences.subtitleMode, preferences.preferred_audio_language, selectedAudio?.extendedLanguageTag)
