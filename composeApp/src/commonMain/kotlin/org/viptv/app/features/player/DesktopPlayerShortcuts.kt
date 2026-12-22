@@ -54,6 +54,10 @@ internal fun toggleMuteVolume(current: Float, lastUnmuted: Float): Float =
 internal class DesktopPlayerKeyHost {
     var handler: ((KeyEvent) -> Boolean)? = null
     var requestFocus: (() -> Unit)? = null
+    var focusSearch: (() -> Unit)? = null
+    var togglePlayPause: (() -> Unit)? = null
+    var skipBackward: (() -> Unit)? = null
+    var skipForward: (() -> Unit)? = null
     var textInputFocused: Boolean = false
 
     fun dispatchFallback(event: KeyEvent): Boolean =
@@ -61,3 +65,9 @@ internal class DesktopPlayerKeyHost {
 }
 
 internal val LocalDesktopPlayerKeyHost = staticCompositionLocalOf<DesktopPlayerKeyHost?> { null }
+
+internal data class DesktopPlayerMenuActions(
+    val togglePlayPause: () -> Unit,
+    val skipBackward: () -> Unit,
+    val skipForward: () -> Unit,
+)

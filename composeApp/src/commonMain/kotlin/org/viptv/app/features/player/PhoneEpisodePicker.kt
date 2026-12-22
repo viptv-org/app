@@ -40,11 +40,21 @@ internal fun phonePlaybackEpisodes(current: Card?, episodes: List<Card>): List<C
 
 internal fun nextEpisodeAfter(current: Card?, episodes: List<Card>): Card? {
     val here = current ?: return null
-    val ordered = phonePlaybackEpisodes(here, episodes).sortedWith(
-        compareBy<Card> { it.identity.episode?.seasonNumber() ?: 1L }.thenBy { it.identity.episode?.episode ?: 0L })
+    val ordered = orderedEpisodes(here, episodes)
     val index = ordered.indexOfFirst { cardLookupKey(it) == cardLookupKey(here) }
     return ordered.getOrNull(index + 1)?.takeIf { index >= 0 && validNextEpisode(here, it) }
 }
+
+internal fun previousEpisodeBefore(current: Card?, episodes: List<Card>): Card? {
+    val here = current ?: return null
+    val ordered = orderedEpisodes(here, episodes)
+    val index = ordered.indexOfFirst { cardLookupKey(it) == cardLookupKey(here) }
+    return ordered.getOrNull(index - 1)?.takeIf { index > 0 && validNextEpisode(it, here) }
+}
+
+private fun orderedEpisodes(current: Card, episodes: List<Card>): List<Card> =
+    phonePlaybackEpisodes(current, episodes).sortedWith(
+        compareBy<Card> { it.identity.episode?.seasonNumber() ?: 1L }.thenBy { it.identity.episode?.episode ?: 0L })
 
 @Composable
 internal fun PhoneEpisodePicker(current: Card?, episodes: List<Card>, choose: (Card) -> Unit, close: () -> Unit,

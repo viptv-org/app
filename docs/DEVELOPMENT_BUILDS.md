@@ -32,6 +32,8 @@ the sources pinned in `tools/build_mpv_macos.py`. The first run needs
 later runs reuse `build/mpv-macos` until that script or
 `tools/macos-deployment-target.txt` changes.
 
+Set `VIPTV_MAC_NOW_PLAYING=0` (or `-Dviptv.macNowPlaying=0`) to disable the macOS Now Playing and media-key bridge.
+
 Gradle and Kotlin/Native share their user caches. Each worktree keeps its own
 `build/rust` and Gradle outputs. Keep them between edits. For cache diagnostics
 append `--info --console=plain` and look for `FROM-CACHE`, `UP-TO-DATE`, and

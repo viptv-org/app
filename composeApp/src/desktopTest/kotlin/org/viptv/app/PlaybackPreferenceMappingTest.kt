@@ -86,14 +86,12 @@ class PlaybackPreferenceMappingTest {
         assertEquals("When audio isn’t English", subtitleModeLabel("foreign", ProfilePreferences().tvSettings().audioLanguageTag()))
     }
 
-    @Test fun tvPlaybackHidesUnstoredRowsOnRealConnections() {
-        assertEquals(listOf("Next episode button", "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", "Default source", "Preferred quality", "HDR and Dolby Vision"),
-            tvPlaybackRows(actualPreferencesOnly = true))
+    @Test fun tvPlaybackRowsListEveryStoredPreferenceIncludingMatchFrameRate() {
         assertEquals(listOf("Next episode button", "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", "Default source", "Preferred quality", "HDR and Dolby Vision",
-            "Match frame rate"), tvPlaybackRows(actualPreferencesOnly = false))
-        assertFalse("Start with subtitles" in tvPlaybackRows(false))
+            "Match frame rate"), tvPlaybackRows())
+        assertFalse("Start with subtitles" in tvPlaybackRows())
         assertEquals(listOf("Next episode button", autoplayNextRow, stillWatchingRow, "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", crossTitleSourceRow, "Default source", "Preferred quality",
-            "HDR and Dolby Vision"), tvPlaybackRows(actualPreferencesOnly = true, deviceRows = true))
+            "HDR and Dolby Vision", "Match frame rate"), tvPlaybackRows(deviceRows = true))
         assertEquals(listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour"), tvSubtitleRows)
     }
 
@@ -111,6 +109,13 @@ class PlaybackPreferenceMappingTest {
         assertFalse(mapped.next_episode_button)
         assertTrue(mapped.skip_intros)
         assertFalse(mapped.remembered_source_reuse)
+    }
+
+    @Test fun matchFrameRateMapsBothWays() {
+        assertTrue(ProfilePreferences().tvSettings().frameRate)
+        assertFalse(ProfilePreferences(match_frame_rate = false).tvSettings().frameRate)
+        assertFalse(ProfilePreferences().tvSettings().copy(frameRate = false).profilePreferences().match_frame_rate)
+        assertTrue(ProfilePreferences(match_frame_rate = false).tvSettings().copy(frameRate = true).profilePreferences(ProfilePreferences(match_frame_rate = false)).match_frame_rate)
     }
 
     @Test fun skipCreditsGoesOnlyToServersThatReportIt() {

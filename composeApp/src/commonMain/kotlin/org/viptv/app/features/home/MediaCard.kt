@@ -80,6 +80,7 @@ import org.viptv.app.components.newEpisodesDescription
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.holdMenu
 import org.viptv.app.components.secondaryClickMenu
+import org.viptv.app.components.titleNewTabClick
 import org.viptv.app.features.search.searchMatchHighlight
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
@@ -134,6 +135,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
         .secondaryClickMenu(desktop || removal != null) { menuAt = it; menuOpen = true }
         .tvHold(enabled = television && menu, onHold = { menuOpen = true })
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(card) }
+        .titleNewTabClick(card)
         .pointerClickable(interactionSource = press, indication = null) { (select ?: open)(card) }
         .holdMenu(LocalCardOverflow.current && menu) { menuAt = it; menuOpen = true }) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9).pressScale(press, Motion.card)

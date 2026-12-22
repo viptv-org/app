@@ -66,7 +66,7 @@ running, and fills them in from it (app#140,
 | Home | Profile picker first; Back there leaves the app (D1) | ✗ goes to Profiles | ✗ goes to Profiles | ✓ chevron pops history if any | ✗ leaves the site even with history | ✓ |
 | Movies / Series / Anime / Discover, also genre-filtered (app#15) | Previous screen, else Home | ✗ always Home | ✗ always Home | ✓ | ✗ leaves the site | ✓ |
 | Search | Previous screen, else Home | ✗ always Home | ✗ always Home | ✓ (Escape in the field too) | ✗ leaves the site | ✓ |
-| Details (all layouts), related-title chain | Previous Details, then the origin page | ✓ | ✓ | ✓ | ✗ leaves the site | ✓ |
+| Details (all layouts), related-title chain | Previous Details, then the origin page; Forward returns to the title just left | ✓ | ✓ | ✓ | ✗ leaves the site | ✓ |
 | Sources (app#11 rule, app#140) | The title's Details, arrived or not: they load in place, or show their error with Retry | ✓ | ✓ | ✓ | ✗ leaves the site | ✓ |
 | Player | Sources (app#13 lease rules) | ✓ | ✓ | ✓ Escape; ✗ mouse Back | ✗ leaves the site | ✓ |
 | Player panel open (Episodes, Audio & subtitles, Next episode app#41, lock) | Close the panel first | ✓ | ✓ | ✓ Escape; ✗ mouse Back closed the player | ✗ browser Back closed the player under the panel | ✓ |
@@ -107,6 +107,6 @@ running, and fills them in from it (app#140,
   page went Home with no profile chosen. It now does nothing there, so the
   codes can't be lost by accident; the page's own buttons are the way on.
 - **D5, the Forward history.** Desktop and browser Forward replay the
-  screen history only (`navForward`). Closed overlays (Details, Sources,
-  the player, Settings sub-pages) are not reopened by Forward, as on
-  `main`'s desktop chevron.
+  screen history (`navForward`), including a title's Details after Back,
+  with its title and picked season. Sources, the player and Settings
+  sub-pages are still not reopened by Forward.

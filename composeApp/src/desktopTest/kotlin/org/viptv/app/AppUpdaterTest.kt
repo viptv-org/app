@@ -326,6 +326,45 @@ class AppUpdaterTest {
         assertIs<UpdateStatus.Failed>(updater.state.value.status)
     }
 
+    @Test fun closingBeforeTheHandoffCancelsTheInstallAndKeepsTheUpdateReady() = runTest {
+        val platform = downloaded(1301).apply { installGate = CompletableDeferred(); returnCancelsInstall = false }
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); runCurrent()
+        assertFalse(updater.handingOff)
+        assertTrue(updater.cancelInstall())
+        assertEquals(UpdateStatus.Ready(platform.installs.single()), updater.state.value.status)
+        assertEquals(setOf(1301L), updater.state.value.snoozed, "Closing acts as Later")
+        advanceUntilIdle()
+        assertTrue(platform.installCancelled)
+        assertFalse(updater.cancelInstall(), "Nothing is installing any more")
+    }
+
+    @Test fun closingAfterTheHandoffWaitsOnlyForAnInstallThatExitsTheApp() = runTest {
+        for ((relaunches, expected) in listOf(true to WindowClose.ExitAfterInstall, false to WindowClose.Exit)) {
+            val platform = downloaded(1301).apply { returnCancelsInstall = false; relaunchesAfterUpdate = relaunches }
+            val updater = updater(platform)
+            updater.foreground(false); advanceUntilIdle()
+            updater.install(); advanceUntilIdle()
+            platform.installResult!!(InstallResult.Success)
+            assertTrue(updater.handingOff)
+            assertEquals(expected, updater.windowClose(), "relaunches=$relaunches")
+        }
+    }
+
+    @Test fun afterTheHandoffClosingAndRegainingFocusLeaveTheInstallRunning() = runTest {
+        val platform = downloaded(1301).apply { returnCancelsInstall = false }
+        val updater = updater(platform)
+        updater.foreground(false); advanceUntilIdle()
+        updater.install(); advanceUntilIdle()
+        platform.installResult!!(InstallResult.Success)
+        assertTrue(updater.handingOff)
+        assertFalse(updater.cancelInstall())
+        updater.foreground(false); advanceUntilIdle()
+        assertEquals(UpdateStatus.Installing(platform.installs.single(), 100, confirming = true),
+            updater.state.value.status)
+    }
+
     @Test fun withoutTheInstallPermissionTheAppExplainsAndContinuesAfterTheViewerAllowsIt() = runTest {
         val platform = downloaded(1301)
         platform.installAllowed = false

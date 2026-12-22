@@ -17,6 +17,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import java.awt.event.MouseEvent
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
@@ -75,8 +77,9 @@ internal fun DesktopTitleBar(
     maximized: Boolean = false,
     onDoubleClick: () -> Unit = {},
     submit: () -> Unit = {},
+    windowOnly: Boolean = false,
 ) {
-    val simple = state.screen in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit)
+    val simple = windowOnly || state.screen in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit)
     val player = state.screen == Screen.Player
     val barHeight = if (simple) 40.dp else 48.dp
     var query by remember { mutableStateOf("") }
@@ -84,6 +87,7 @@ internal fun DesktopTitleBar(
     var searchFocused by remember { mutableStateOf(false) }
     val playerKeys = LocalDesktopPlayerKeyHost.current
     DisposableEffect(playerKeys) { onDispose { playerKeys?.textInputFocused = false } }
+    val searchFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val currentDoubleClick by rememberUpdatedState(onDoubleClick)
     BoxWithConstraints(Modifier.fillMaxWidth().height(barHeight).background(Palette.background).then(dragModifier)
@@ -93,10 +97,18 @@ internal fun DesktopTitleBar(
         }) {
         val narrow = maxWidth < DesktopBreakpoints.narrowMax
         val mini = maxWidth < DesktopBreakpoints.miniMax
+        DisposableEffect(playerKeys, simple, player, narrow) {
+            playerKeys?.focusSearch = when {
+                simple || player -> null
+                narrow -> ({ navigate(Screen.Search) })
+                else -> ({ searchFocus.requestFocus() })
+            }
+            onDispose { playerKeys?.focusSearch = null }
+        }
         Row(Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(start = if (simple) 14.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (mac) {
-                DesktopWindowButtons(true, minimize, maximize, close, barHeight = barHeight)
+                Spacer(Modifier.width(MacTrafficLightsWidth))
                 if (simple) Spacer(Modifier.width(8.dp))
             }
             if (simple) {
@@ -128,7 +140,7 @@ internal fun DesktopTitleBar(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     DesktopChromeIcon(ChromeIcon.Search, Palette.text, Modifier.size(16.dp))
                     BasicTextField(query, { query = it; if (it.isNotEmpty()) navigate(Screen.Search); search(it) },
-                        Modifier.weight(1f)
+                        Modifier.weight(1f).focusRequester(searchFocus)
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) false else when (event.key) {
                                     Key.Enter, Key.NumPadEnter -> { submit(); true }
@@ -164,13 +176,19 @@ internal fun DesktopTitleBar(
                 if (!mini && cast != null) ChromeButton(ChromeIcon.Remote, "Watch on TV", Palette.text, cast)
                 if (!mini && remote != null) ChromeButton(ChromeIcon.Remote, "TV remote", Palette.text, remote)
             }
-            if (!mac) DesktopWindowButtons(false, minimize, maximize, close, barHeight = barHeight, maximized = maximized)
+            if (!mac) DesktopWindowButtons(minimize, maximize, close, barHeight = barHeight, maximized = maximized)
             else Spacer(Modifier.width(12.dp))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).align(Alignment.BottomCenter).background(Color(0xFF1E1E21)))
     }
 }
 
+@Composable
+internal fun DesktopWindowOnlyTitleBar(mac: Boolean, controls: DesktopWindowControls) =
+    DesktopTitleBar(ApplicationState(), mac, {}, {}, {}, controls.minimize, controls.maximize, controls.close, Modifier,
+        maximized = controls.maximized, onDoubleClick = controls.doubleClickTitleBar, windowOnly = true)
+
+private val MacTrafficLightsWidth = 70.dp
 private val SearchField = Color(0xFF1E1E21)
 private val SearchFieldHover = Color.White.copy(alpha = .08f).compositeOver(SearchField)
 

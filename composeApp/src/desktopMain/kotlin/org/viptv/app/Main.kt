@@ -6,24 +6,41 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.ApplicationScope
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Dimension
-import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.system.exitProcess
+import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.offMainRemoteFactory
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
+import org.viptv.app.player.playbackAwakeKeeper
 import org.viptv.app.state.ApplicationController
+import org.viptv.app.state.Screen
 import org.viptv.app.state.SourceMemory
-import org.viptv.app.state.closeForExit
+import org.viptv.app.state.navigate
+import org.viptv.app.state.openSettingsSection
+import org.viptv.app.state.reopenAfterUpdate
+import org.viptv.app.state.reopenRoute
+import org.viptv.app.updates.AppWithUpdates
+import org.viptv.app.updates.DesktopExitHost
+import org.viptv.app.updates.DesktopUpdateEffects
+import org.viptv.app.updates.desktopUpdates
+import org.viptv.app.updates.showUpdatingScreen
+import org.viptv.app.updates.windowClose
+import org.viptv.app.updates.updatePromptAllowed
+import org.viptv.app.updates.updateServerOrigin
 
 fun main() {
     // Suppress AWT's native resize background erase so expanding the window never flashes white.
     System.setProperty("sun.awt.noerasebackground", "true")
     SourceMemory.useDeviceStorage()
     if (System.getenv("VIPTV_MPV_SMOKE_TEST") != null) { org.viptv.app.player.mpv.verifyPackagedMpv(); return }
+    if (System.getenv("VIPTV_MAC_NOW_PLAYING_SMOKE_TEST") != null) { org.viptv.app.player.verifyPackagedMacNowPlaying(); return }
     if (System.getenv("VIPTV_TORRENT_SMOKE_TEST") != null) { verifyPackagedTorrentRuntime(); return }
     if (System.getenv("VIPTV_TORRENT_BENCH_INPUT") != null) { launchDesktopTorrentBenchmark(); return }
     if (System.getenv("VIPTV_ENGINE_SMOKE_TEST") == "1") { verifyPackagedLocalEngine(); return }
@@ -31,22 +48,50 @@ fun main() {
     if (System.getenv("VIPTV_UI_PREVIEW") == "1") launchUiPreview() else launchApplication()
 }
 
-private fun launchApplication() = application {
+private fun launchApplication() {
+    var gracefulExit: DesktopGracefulExit? = null
+    application(exitProcessOnExit = false) { DesktopApplication { gracefulExit = it } }
+    gracefulExit?.answerQuits()
+    exitProcess(0)
+}
+
+@Composable
+private fun ApplicationScope.DesktopApplication(created: (DesktopGracefulExit) -> Unit) {
     val windowState = rememberWindowState(width = 1100.dp, height = 720.dp)
     val mac = remember { System.getProperty("os.name").startsWith("Mac") }
     val scope = rememberCoroutineScope()
     val controller = remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
     var visible by remember { mutableStateOf(true) }
-    var closing by remember { mutableStateOf(false) }
-    val requestClose = {
-        if (!closing) {
-            closing = true
-            visible = false
-            scope.launch { controller.closeForExit(3_000) { exitApplication() } }
+    val playerKeys = remember { DesktopPlayerKeyHost() }
+    val updates = remember {
+        desktopUpdates(scope, File(desktopDataDirectory(), "viptv-experiment"), DesktopExitHost(controller, ::exitApplication),
+            serverOrigin = controller::updateServerOrigin)?.also { found ->
+            found.updater.currentRoute = controller::reopenRoute
+            found.updater.takeReopenRoute()?.let(controller::reopenAfterUpdate)
         }
     }
-    val playerKeys = remember { DesktopPlayerKeyHost() }
+    val gracefulExit = remember(controller, scope) {
+        DesktopGracefulExit(controller, scope, 3_000,
+            windowClose = { updates?.updater.windowClose() },
+            awaitInstall = { updates?.updater?.state?.first { !showUpdatingScreen(it.status) } },
+            hide = { visible = false; playbackAwakeKeeper().releaseAll() },
+            exit = { exitApplication() }).also(created)
+    }
+    val requestClose = gracefulExit::requestClose
+    val openSettings = { if (controller.state.value.screen != Screen.Settings) controller.navigate(Screen.Settings) }
+    val openAbout = { controller.openSettingsSection("About") }
+    val desktopHandlers = remember(mac) { if (mac) macDesktopHandlers() else null }
+    if (desktopHandlers != null) {
+        DisposableEffect(desktopHandlers, controller) {
+            installMacDesktopHandlers(desktopHandlers, gracefulExit::requestQuit, openAbout, openSettings)
+            onDispose { clearMacDesktopHandlers(desktopHandlers) }
+        }
+    }
+    val updateStatus = updates?.updater?.state?.collectAsState()?.value?.status
+    val updating by rememberUpdatedState(updateStatus != null && showUpdatingScreen(updateStatus))
+    val fullscreenShortcut = remember { DesktopFullscreenShortcut() }
     DesktopAppWindow(requestClose, "VIPTV Experiment", windowState, framed = !mac, visible = visible,
+        onPreviewKeyEvent = { event -> fullscreenShortcut.handle(event, mac) || updating },
         onKeyEvent = playerKeys::dispatchFallback) {
         val globalBack = remember(controller) { GlobalBack(controller) }
         val base = remember { desktopDataDirectory() }
@@ -70,17 +115,44 @@ private fun launchApplication() = application {
             placement.maximize(currentBounds())
             windowState.placement = placement.placement
         }
+        LaunchedEffect(windowState.placement) { placement.follow(windowState.placement) }
         val toggleFullscreen = {
             placement.toggleFullscreen(currentBounds())
             windowState.placement = placement.placement
         }
-        val controls = DesktopWindowControls(minimize = { windowState.isMinimized = true }, maximize = maximize,
-            close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen)
+        SideEffect { fullscreenShortcut.toggle = toggleFullscreen }
+        val minimize = { windowState.isMinimized = true }
+        val controls = DesktopWindowControls(minimize = minimize, maximize = maximize,
+            close = requestClose, maximized = placement.maximized, fullscreen = placement.fullscreen, toggleFullscreen = toggleFullscreen,
+            doubleClickTitleBar = { doubleClickTitleBar(if (mac) macTitleBarDoubleClick() else TitleBarDoubleClick.Maximize, minimize, maximize) })
+        updates?.let { DesktopUpdateEffects(it, controller, window) }
+        val state by controller.state.collectAsState()
+        if (mac) {
+            val menuActions = DesktopMenuActions(
+                requestClose = requestClose,
+                minimize = controls.minimize,
+                zoom = controls.maximize,
+                toggleFullscreen = controls.toggleFullscreen,
+                focusSearch = { bringWindowToFront(window); playerKeys.focusSearch?.invoke() },
+                openAbout = openAbout,
+                openSettings = openSettings,
+                playPause = { playerKeys.togglePlayPause?.invoke() },
+                skipBackward = { playerKeys.skipBackward?.invoke() },
+                skipForward = { playerKeys.skipForward?.invoke() },
+                textCommand = { command -> dispatchDesktopTextCommand(window, command) },
+            )
+            DesktopWindowMenuBar(desktopApplicationMenus(state.screen, controls.fullscreen), menuActions::perform)
+        }
         CompositionLocalProvider(LocalDesktopPlayerKeyHost provides playerKeys) {
             org.viptv.app.player.mpv.MpvWindow(window) {
-                DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",
-                    defaultServer = remember { desktopDefaultServer() },
-                    titleBarArea = { bar -> DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })
+                AppWithUpdates(updates?.updater, television = false, promptAllowed = state.let { controller.updatePromptAllowed() },
+                    updatingChrome = {
+                        DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { DesktopWindowOnlyTitleBar(mac, controls) }
+                    }) {
+                    DesktopShell(controller, globalBack, mac, controls, localDatabase = "$base/viptv-experiment/local.sqlite",
+                        defaultServer = remember { desktopDefaultServer() },
+                        titleBarArea = { bar -> DesktopWindowDraggableArea(Modifier.fillMaxWidth()) { bar() } })
+                }
             }
         }
     }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,7 +27,6 @@ import org.viptv.app.components.responseSpec
 
 @Composable
 internal fun DesktopWindowButtons(
-    mac: Boolean,
     minimize: () -> Unit,
     maximize: () -> Unit,
     close: () -> Unit,
@@ -36,21 +34,12 @@ internal fun DesktopWindowButtons(
     barHeight: Dp = 48.dp,
     maximized: Boolean = false,
 ) {
-    if (mac) {
-        Row(modifier.height(barHeight).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TrafficLight(Color(0xFFFF5F57), "Close", close)
-            TrafficLight(Color(0xFFFEBC2E), "Minimise", minimize)
-            TrafficLight(Color(0xFF28C840), "Maximise", maximize)
-        }
-    } else {
-        Row(modifier.height(barHeight), verticalAlignment = Alignment.CenterVertically) {
-            WindowButton(Res.drawable.ic_window_minimize_zip, "Minimise", minimize)
-            // A maximised window's third button offers restore, not a second maximize; the a11y label too.
-            WindowButton(if (maximized) null else Res.drawable.ic_window_maximize_zip,
-                if (maximized) "Restore" else "Maximise", maximize)
-            WindowButton(Res.drawable.ic_window_close_zip, "Close", close)
-        }
+    Row(modifier.height(barHeight), verticalAlignment = Alignment.CenterVertically) {
+        WindowButton(Res.drawable.ic_window_minimize_zip, "Minimise", minimize)
+        // A maximised window's third button offers restore, not a second maximize; the a11y label too.
+        WindowButton(if (maximized) null else Res.drawable.ic_window_maximize_zip,
+            if (maximized) "Restore" else "Maximise", maximize)
+        WindowButton(Res.drawable.ic_window_close_zip, "Close", close)
     }
 }
 
@@ -59,17 +48,6 @@ private val WindowCloseHover = Color(0xFFE81123)
 private val WindowClosePress = Color(0xFFF1707A)
 private val WindowButtonHover = Color.White.copy(alpha = .08f)
 private val WindowButtonPress = Color.White.copy(alpha = .12f)
-
-@Composable
-private fun TrafficLight(color: Color, label: String, action: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val fill by animateColorAsState(if (hovered) color.copy(alpha = .85f) else color, responseSpec(), label = "Traffic light fill")
-    Box(Modifier.size(12.dp)
-        .background(fill, CircleShape)
-        .hoverable(interaction)
-        .pointerClickable(interactionSource = interaction, indication = null, onClickLabel = label, onClick = action, shape = CircleShape, hover = null))
-}
 
 @Composable
 private fun WindowButton(icon: DrawableResource?, label: String, action: () -> Unit) {

@@ -47,7 +47,12 @@ private fun cfString(text: String): CFStringRef? =
 private fun keychainQuery(data: CFDataRef? = null, returnData: Boolean = false): CFMutableDictionaryRef? {
     val service = cfString(SESSION_SERVICE)
     val account = cfString(SESSION_ACCOUNT)
-    val query = CFDictionaryCreateMutable(kCFAllocatorDefault, 5, null, null)
+    val query = CFDictionaryCreateMutable(
+        kCFAllocatorDefault,
+        0,
+        kCFTypeDictionaryKeyCallBacks.ptr,
+        kCFTypeDictionaryValueCallBacks.ptr,
+    )
     CFDictionaryAddValue(query, kSecClass, kSecClassGenericPassword)
     CFDictionaryAddValue(query, kSecAttrService, service)
     CFDictionaryAddValue(query, kSecAttrAccount, account)

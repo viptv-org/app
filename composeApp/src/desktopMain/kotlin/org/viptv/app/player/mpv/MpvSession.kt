@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
 import org.viptv.app.player.*
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.connection.desktopVideoOutput
 import org.viptv.app.connection.subtitleMode
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -165,7 +166,7 @@ internal class MpvSession(input: PlaybackInput) {
 
     // Runs before the render context exists: mpv reads these when it initialises the video output.
     fun applyColourOptions(path: MpvRenderPath) {
-        for ((name, value) in mpvColourOptions(path, hdrDisplay = false)) runCatching { api.mpv_set_property_string(handle, name, value) }
+        for ((name, value) in mpvColourOptions(path, hdrDisplay = desktopVideoOutput().hdrDisplay)) runCatching { api.mpv_set_property_string(handle, name, value) }
     }
     suspend fun selectedAudio(): Int? = withContext(dispatcher) { number("aid")?.toInt() }
     fun closeAfterRenderer() {
