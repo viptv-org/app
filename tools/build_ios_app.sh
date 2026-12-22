@@ -9,7 +9,7 @@ if [[ "$(uname -s)" != Darwin ]]; then
   exit 2
 fi
 
-./gradlew --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :composeApp:iosSimulatorXcframework
+scripts/ci/gradle-retry.sh ./gradlew --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :composeApp:iosSimulatorXcframework
 
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 triple=arm64-apple-ios16.0-simulator

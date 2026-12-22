@@ -39,7 +39,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Compile Android main
-        run: ./gradlew --max-workers=4 :composeApp:compileAndroidMain
+        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileAndroidMain
   compile-wasm:
     name: compile Wasm JS main
     runs-on: ubuntu-latest
@@ -75,7 +75,7 @@ jobs:
           python3 -m pip install --disable-pip-version-check Pillow==13.0.0 numpy==2.2.6
           python3 .ci-integration-design/scripts/validate.py
       - name: Compile Wasm JS main
-        run: ./gradlew --max-workers=4 :composeApp:compileKotlinWasmJs
+        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileKotlinWasmJs
   compile-ios:
     name: compile iOS main and tests
     runs-on: ubuntu-latest
@@ -93,8 +93,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - name: Restore the Kotlin/Native toolchain
+        id: konan
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.konan
+          key: konan-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts') }}
+          restore-keys: konan-ios-${{ runner.os }}-${{ runner.arch }}-
       - name: Compile iOS main and test klibs
-        run: ./gradlew --max-workers=4 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:compileTestKotlinIosSimulatorArm64
+        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:compileTestKotlinIosSimulatorArm64
+      - name: Save the Kotlin/Native toolchain
+        if: github.ref == 'refs/heads/main' && steps.konan.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.konan
+          key: ${{ steps.konan.outputs.cache-primary-key }}
   ios-simulator:
     name: wait for the iOS simulator run
     needs: desktop-test
@@ -159,7 +172,7 @@ jobs:
           fi
           sdkmanager 'ndk;28.2.13676358'
       - name: Compile Android app debug
-        run: ./gradlew --max-workers=4 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
+        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
   native-prep:
     name: build desktop natives and tests
     runs-on: ubuntu-latest
@@ -275,7 +288,7 @@ jobs:
         env:
           VIPTV_NATIVE_PREBUILT: '1'
         run: |
-          ./gradlew --max-workers=4 :composeApp:desktopTestClasses :composeApp:resolveDesktopTestRuntimeClasspath
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:desktopTestClasses :composeApp:resolveDesktopTestRuntimeClasspath
           test -d composeApp/build/classes/kotlin/desktop/main
           test -d composeApp/build/classes/kotlin/desktop/test
           test -f composeApp/build/processedResources/desktop/main/linux-x86-64/libviptv_core.so
