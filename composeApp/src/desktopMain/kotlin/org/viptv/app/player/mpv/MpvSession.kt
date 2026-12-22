@@ -46,20 +46,16 @@ internal class MpvSession(input: PlaybackInput) {
 
     init {
         try {
-            fun option(name: String, value: String) = mpvCheck(api.mpv_set_option_string(handle, name, value))
-            var unknownSubtitleOptionLogged = false
-            // Subtitle styling is best-effort: a runtime that lacks an option must not fail client creation.
-            fun subtitleOption(name: String, value: String) {
-                val code = api.mpv_set_option_string(handle, name, value)
-                if (code == MPV_ERROR_OPTION_NOT_FOUND) {
-                    if (!unknownSubtitleOptionLogged) {
-                        System.err.println("VIPTV_PLAYER: libmpv does not know option $name")
-                        unknownSubtitleOptionLogged = true
-                    }
-                } else mpvCheck(code)
+            fun option(name: String, value: String) = api.setOption(handle, name, value)
+            var unknownOptionalOptionLogged = false
+            fun optionalOption(name: String, value: String) {
+                if (!api.setOptionalOption(handle, name, value) && !unknownOptionalOptionLogged) {
+                    System.err.println("VIPTV_PLAYER: libmpv does not know option $name")
+                    unknownOptionalOptionLogged = true
+                }
             }
             option("config", "no"); option("terminal", "no"); option("input-default-bindings", "no")
-            option("load-scripts", "no"); option("osc", "no"); option("ytdl", "no")
+            optionalOption("load-scripts", "no"); optionalOption("osc", "no"); optionalOption("ytdl", "no")
             option("vo", "libmpv"); option("pause", "yes"); option("keep-open", "yes")
             option("volume", (input.initialVolume.coerceIn(0f, 1f) * 100f).toString())
             option("hwdec", "auto-safe"); option("network-timeout", "30")
@@ -71,12 +67,12 @@ internal class MpvSession(input: PlaybackInput) {
             val slang = desktopSubtitleLanguages(input.preferences)
             if (slang.isNotEmpty()) option("slang", slang.joinToString(","))
             val caption = desktopSubtitleConfig(input.preferences)
-            subtitleOption("sub-scale", caption.fontScale.toString())
+            optionalOption("sub-scale", caption.fontScale.toString())
             caption.style?.let { style ->
-                subtitleOption("sub-ass-override", "force")
-                style.primaryColor?.let { subtitleOption("sub-color", mpvSubtitleColour(it)) }
+                optionalOption("sub-ass-override", "force")
+                style.primaryColor?.let { optionalOption("sub-color", mpvSubtitleColour(it)) }
             }
-            mpvSubtitleBoxOptions(caption.style?.backgroundColor).forEach { (name, value) -> subtitleOption(name, value) }
+            mpvSubtitleBoxOptions(caption.style?.backgroundColor).forEach { (name, value) -> optionalOption(name, value) }
             if (input.headers.isNotEmpty()) setHeaders(input.headers)
             mpvCheck(api.mpv_initialize(handle))
         } catch (failure: Throwable) {
