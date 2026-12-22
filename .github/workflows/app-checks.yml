@@ -125,11 +125,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check what the pull request changes
+        id: pull-request
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/ci/ios-run-needed.py --head "$HEAD_SHA" --out "$GITHUB_OUTPUT"
       - name: Start the simulator workflow for a manual run
         if: github.event_name == 'workflow_dispatch'
         run: gh workflow run ios-simulator.yml --ref "$BRANCH"
       - name: Wait for the simulator run, re-queueing it when GitHub has no macOS runner
+        if: steps.pull-request.outputs.run != 'false'
         run: |
           accept=()
           if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then accept+=(--accept-result); fi

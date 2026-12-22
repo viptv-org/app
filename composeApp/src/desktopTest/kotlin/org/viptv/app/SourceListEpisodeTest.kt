@@ -20,6 +20,7 @@ import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 @TestTimeout(240)
 class SourceListEpisodeTest {
@@ -290,6 +291,122 @@ class SourceListEpisodeTest {
             controller.chooseAnotherSource()
         },
     )
+
+    @Test fun anotherSourceSearchesAfterADownloadPlaysOfflineThenOnline() = runBlocking<Unit> {
+        val fixture = LocalSetupFixture()
+        val device = Device(fixture, detailDue(11))
+        val files = MemoryFiles()
+        val records = listOf(downloaded(e11))
+        records.forEach { files.write(it.fileName, ByteArray(10)) }
+        files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records)))
+        val network = MutableStateFlow(DownloadNetwork.None)
+        val client = HttpClient(MockEngine { respond("{}") })
+        val engine = DownloadEngine(files, client, network, fixture.scope, clock = { FakeDownloads.NOW }, saveDelayMillis = 10)
+        val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }, downloads = engine)
+        controller.local = device
+        controller.bestMatchGraceMillis = 100
+        controller.mutable.value = ApplicationState(screen = Screen.Downloads, selectedProfile = "owner", localMode = true,
+            detail = detailDue(11), detailReturnScreen = Screen.Home, preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")))
+        try {
+            controller.playTitle(e11)
+            awaitState(what = "the offline copy playing") { controller.state.value.run { screen == Screen.Player && playback != null } }
+            val playing = requireNotNull(controller.state.value.playback)
+            assertEquals("e11-saved", controller.state.value.playingSource?.id)
+            assertEquals(emptyList(), device.searched.snapshot())
+            network.value = DownloadNetwork.Unmetered
+            controller.chooseAnotherSource()
+            awaitState(what = "the source list after going online") {
+                controller.state.value.run { !findingSources && sourceListOwner?.complete == true && sources.any { it.id == "e11-best" } }
+            }
+            val listed = controller.state.value
+            assertEquals(setOf("e11-saved", "e11-best", "e11-plain"), listed.sources.map { it.id }.toSet())
+            assertEquals("e11-saved", listed.playingSource?.id)
+            assertTrue("e11-saved" in listed.sources.map { it.id }, "the playing copy stays listed")
+            assertSame(playing, listed.playback, "playback continues while the list searches")
+            assertEquals(listOf(11L), device.searched.snapshot())
+            controller.closePlayerSources()
+            controller.chooseAnotherSource()
+            assertHolds(300.milliseconds, "no new search for a fully searched list") { device.searched.size == 1 }
+            assertEquals(Screen.Player, controller.state.value.screen)
+        } finally { fixture.close(controller); client.close() }
+    }
+
+    @Test fun anotherSourceSearchesAfterAResumeFromContinueWatchingStartsTheDownloadedCopy() = runBlocking<Unit> {
+        val fixture = LocalSetupFixture()
+        val device = Device(fixture, detailDue(11))
+        val held = CompletableDeferred<Unit>()
+        device.held[11] = held
+        val files = MemoryFiles()
+        val records = listOf(downloaded(e11))
+        records.forEach { files.write(it.fileName, ByteArray(10)) }
+        files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records)))
+        val client = HttpClient(MockEngine { respond("{}") })
+        val engine = DownloadEngine(files, client, MutableStateFlow(DownloadNetwork.Unmetered), fixture.scope, clock = { FakeDownloads.NOW }, saveDelayMillis = 10)
+        val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }, downloads = engine)
+        controller.local = device
+        controller.bestMatchGraceMillis = 100
+        controller.mutable.value = ApplicationState(screen = Screen.ContinueWatching, selectedProfile = "owner", localMode = true,
+            detail = detailDue(11), detailReturnScreen = Screen.Home, preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")))
+        try {
+            controller.playTitle(e11)
+            awaitState(what = "the resumed downloaded copy") { controller.state.value.run { screen == Screen.Player && playback != null } }
+            val playing = requireNotNull(controller.state.value.playback)
+            assertEquals("e11-saved", controller.state.value.playingSource?.id)
+            assertEquals(listOf("e11-saved"), controller.state.value.sources.map { it.id })
+            assertFalse(controller.state.value.sourceListOwner?.complete == true)
+            val searchesBefore = device.searched.count { it == 11L }
+            held.complete(Unit)
+            controller.chooseAnotherSource()
+            awaitState(what = "the source search after the downloaded copy") {
+                device.searched.count { it == 11L } > searchesBefore && controller.state.value.run { !findingSources && sourceListOwner?.complete == true && sources.any { it.id == "e11-best" } }
+            }
+            val listed = controller.state.value
+            assertEquals(setOf("e11-saved", "e11-best", "e11-plain"), listed.sources.map { it.id }.toSet())
+            assertEquals("e11-saved", listed.playingSource?.id)
+            assertTrue("e11-saved" in listed.sources.map { it.id }, "the playing copy stays listed")
+            assertSame(playing, listed.playback, "playback continues while the list searches")
+            assertEquals(searchesBefore + 1, device.searched.count { it == 11L }, "the picker searched the title")
+        } finally { fixture.close(controller); client.close() }
+    }
+
+    @Test fun anotherSourceSearchesAfterAPreparedNextEpisodeStarts() = runBlocking<Unit> {
+        val fixture = LocalSetupFixture()
+        val device = Device(fixture, detailDue(11))
+        val files = MemoryFiles()
+        files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(emptyList())))
+        val client = HttpClient(MockEngine { respond("{}") })
+        val engine = DownloadEngine(files, client, MutableStateFlow(DownloadNetwork.Unmetered), fixture.scope, clock = { FakeDownloads.NOW }, saveDelayMillis = 10)
+        val controller = ApplicationController(fixture.scope, fixture.store, localFactory = { device }, downloads = engine)
+        controller.local = device
+        controller.bestMatchGraceMillis = 60_000
+        controller.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "owner", localMode = true, detail = detailDue(11),
+            detailReturnScreen = Screen.Home, preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
+        try {
+            val run = Run(controller, device)
+            run.mountDetails()
+            with(run) {
+                e10Plays()
+                controller.maintainNextEpisodePreparation(95_000, 100_000)
+                awaitState(what = "the prepared episode") { state.nextEpisodePreparation?.status == NextEpisodePreparationStatus.Ready }
+                controller.playEpisode(e11)
+                awaitState(what = "the prepared episode playing") { number(state.sourceTitle) == 11L && state.currentPlayback().input != null }
+                val playing = requireNotNull(state.playback)
+                val playingId = requireNotNull(state.playingSource).id
+                assertEquals(rows(11).last().id, playingId)
+                assertFalse(state.sourceListOwner?.complete == true, "the prepared list is not a finished search")
+                val searchesBefore = device.searched.size
+                controller.chooseAnotherSource()
+                awaitState(what = "the source search after the prepared episode") {
+                    device.searched.size > searchesBefore && !state.findingSources && state.sourceListOwner?.complete == true
+                }
+                assertEquals(playingId, state.playingSource?.id)
+                assertTrue(state.playingSource?.id in state.sources.map { it.id }, "the playing source stays listed")
+                assertSame(playing, state.playback, "playback continues while the list searches")
+                assertEquals(rows(11).map { it.id }.toSet(), state.sources.map { it.id }.toSet())
+                assertEquals(Screen.Player, state.screen)
+            }
+        } finally { fixture.close(controller); client.close() }
+    }
 
     @Test fun theListNamesItsEpisodeBeforeDetailsLoad() {
         assertEquals("Series · S1 E11", sourceHeading(e11.copy(title = "Series"), null))

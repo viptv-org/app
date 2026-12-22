@@ -33,7 +33,7 @@ internal fun ApplicationController.startDownloads() {
     scope.launch {
         mutable.collect { state ->
             val items = engine.items.value
-            if (state.downloads != items || connectivityChanged(state)) updateState { withConnectivity(it.copy(downloads = items)) }
+            if (state.downloads != items || connectivityChanged(state)) updateConnectivity { it.copy(downloads = items) }
             confirmServer(engine, state)
             val downloaded = downloadedSourcesFor(engine, state)
             val downloadable = if (state.sourcesForDownload) state.sources.associate { it.id to downloadBlockReason(it) } else emptyMap()
@@ -51,17 +51,17 @@ internal fun ApplicationController.startDownloads() {
     scope.launch {
         combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
             if (!validated) engine.serverReachable(false)
-            updateState { withConnectivity(it) }
+            updateConnectivity()
             if (network != DownloadNetwork.None) {
                 if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
-                if (offlineStart) reconnectWake.trySend(Unit)
+                if (offlineStart || startupRetryJob?.isActive == true) reconnectWake.trySend(Unit)
                 syncOfflineProgress()
             }
         }
     }
     scope.launch {
         engine.serverAnswerChanges.collect {
-            updateState { withConnectivity(it) }
+            updateConnectivity()
             if (engine.serverAnswered.value) syncOfflineProgress()
         }
     }
