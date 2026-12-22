@@ -36,6 +36,7 @@ internal data class DownloadRecord(
     val subtitlesFetched: Boolean = false,
     val probed: Boolean = false,
     val segments: List<DownloadSegment>? = null,
+    val rejected: List<SourceCandidate> = emptyList(),
 ) {
     val fileName: String get() = downloadFileName(id, revision)
 
