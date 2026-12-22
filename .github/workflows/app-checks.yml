@@ -19,9 +19,31 @@ env:
   LC_ALL: C
   RUSTUP_TOOLCHAIN: 1.98.0
 jobs:
+  decide:
+    name: decide whether the checks are needed
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.main.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the commit's app checks and simulator runs on edge
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci/main-checks-needed.py --repo "$GITHUB_REPOSITORY"
+          --sha "$GITHUB_SHA" --out "$GITHUB_OUTPUT"
   compile-android:
     name: compile Android main
-    if: github.event_name != 'pull_request'
+    needs: decide
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -42,6 +64,8 @@ jobs:
         run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileAndroidMain
   compile-wasm:
     name: compile Wasm JS main
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -78,6 +102,8 @@ jobs:
         run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileKotlinWasmJs
   compile-ios:
     name: compile iOS main and tests
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -103,7 +129,7 @@ jobs:
       - name: Compile iOS main and test klibs
         run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:compileTestKotlinIosSimulatorArm64
       - name: Save the Kotlin/Native toolchain
-        if: github.ref == 'refs/heads/main' && steps.konan.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.konan.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.konan
@@ -143,6 +169,8 @@ jobs:
             --event "$EVENT" --branch "$BRANCH" --sha "$HEAD_SHA" "${accept[@]}"
   compile-android-app:
     name: compile Android app debug
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -196,6 +224,8 @@ jobs:
           key: ${{ steps.compilers.outputs.cache-primary-key }}
   linux-mpv-runtime:
     name: linux mpv runtime
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -240,6 +270,8 @@ jobs:
           retention-days: 1
   android-host-test:
     name: Android host tests
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -289,7 +321,8 @@ jobs:
     name: build desktop natives and tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: linux-mpv-runtime
+    needs: [decide, linux-mpv-runtime]
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     env:
       GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: desktop
     steps:
@@ -444,7 +477,8 @@ jobs:
     name: desktop test shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: native-prep
+    needs: [decide, native-prep]
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     env:
       APT_PACKAGES: libegl1 libgl1 libdrm2 libgbm1 libvulkan1 libwayland-client0 libwayland-cursor0 libwayland-egl1
       # Read-only shards restore the native-prep Gradle home edge saves, which holds the test runtime jars.
@@ -568,6 +602,8 @@ jobs:
         run: python3 scripts/ci/desktop-flakes.py file-issues --results results
   baseline-profile:
     name: baseline profile coverage
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -601,8 +637,8 @@ jobs:
   checks:
     name: app checks
     runs-on: ubuntu-latest
-    needs: [compile-android, compile-wasm, compile-ios, ios-simulator, compile-android-app, android-host-test, linux-mpv-runtime, native-prep, desktop-test, baseline-profile, submodule-guard]
-    if: always()
+    needs: [decide, compile-android, compile-wasm, compile-ios, ios-simulator, compile-android-app, android-host-test, linux-mpv-runtime, native-prep, desktop-test, baseline-profile, submodule-guard]
+    if: ${{ always() && needs.decide.outputs.run != 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:

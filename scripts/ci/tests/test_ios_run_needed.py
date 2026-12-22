@@ -206,7 +206,10 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual("github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')", condition)
 
     def test_the_linux_ios_compile_runs_for_every_pull_request(self):
-        self.assertIsNone(re.search(r'^    if:', self.job('app-checks.yml', 'compile-ios'), re.M))
+        condition = re.search(r'^    if: (.+)$', self.job('app-checks.yml', 'compile-ios'), re.M).group(1)
+        self.assertIn("needs.decide.outputs.run != 'false'", condition)
+        self.assertIn('!cancelled()', condition)
+        self.assertNotIn('pull_request', condition)
 
 
 if __name__ == '__main__':
