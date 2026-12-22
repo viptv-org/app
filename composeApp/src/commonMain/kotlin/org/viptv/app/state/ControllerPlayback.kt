@@ -396,7 +396,12 @@ fun ApplicationController.closePlayer() {
     }
     lastProgress = null
     afterPlayback(live)
-    if (returnTo == Screen.Sources && mutable.value.sourceListUnsearched()) retrySources()
+    if (returnTo == Screen.Sources && mutable.value.let { !it.sourceListComplete() && it.selectedProfile != null } && !serverOffline() &&
+        (connection != null || local != null)) {
+        sourcesManualSelection = true
+        sourcesStartPlayback = false
+        retrySources()
+    }
     resumeAwaitingList()
 }
 

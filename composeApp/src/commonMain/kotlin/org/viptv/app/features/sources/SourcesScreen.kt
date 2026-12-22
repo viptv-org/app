@@ -171,7 +171,9 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                 else banner?.let { SourceFallbackBanner(it, if (television) 20.sp else 13.sp, Modifier.fillMaxWidth()) }
             }
             SourceFilters(offered, quality, provider, { quality = it }, { provider = it })
-            if (busy || loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+            Box(Modifier.fillMaxWidth().height(4.dp)) {
+                if (busy || loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+            }
             KeepSourceListPosition(listState, rows, focusedSource, headerHeight,
                 leading = (if (error != null) 1 else 0) + (if (notice != null) 1 else 0))
             LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(horizontal = if (television) 48.dp else 12.dp,

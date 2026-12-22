@@ -605,6 +605,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
     var pickerHidden = reuse != null || startPlayback || automaticBestMatch(card, sourcesManualSelection)
     val memoryRevision = sourceMemory.revision
     val operation = generation
+    val kept = mutable.value.let { state -> if (state.sourceTitle?.let { sameTitle(it, card) } == true) state.sources else emptyList() }
     try {
         if (mutable.value.preferences == null) loadPreferences()
         val activeReuse = if (directPlay) null else reuse.takeIf { mutable.value.preferences.rememberedSourceReuseEnabled() }
@@ -666,7 +667,8 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
                         val session = state.bestMatch?.takeIf { started }?.let { current ->
                             current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
                         }
-                        state.withSourceList(card, rows = state.playerSourceRows(withPickerDownload(ranked.rows, state.pickerDownload)), groups = ranked.groups).copy(bestMatch = session)
+                        val rows = mergeSourceRows(kept, ranked.rows)
+                        state.withSourceList(card, rows = state.playerSourceRows(withPickerDownload(rows, state.pickerDownload)), groups = ranked.groups).copy(bestMatch = session)
                     }
                     if (!ranking.failed) consider(ranked)
                 })

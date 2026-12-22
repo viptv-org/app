@@ -48,5 +48,9 @@ internal fun ApplicationState.playerSourceRows(rows: List<SourceCandidate>): Lis
     return if (rows.any { it.id == playing.id }) rows else listOf(playing) + rows
 }
 
-internal fun ApplicationState.sourceListUnsearched(): Boolean =
-    sourceListOwner?.complete != true && (pickerDownload != null || sourceListOwner != null && sources.isEmpty())
+internal fun mergeSourceRows(kept: List<SourceCandidate>, rows: List<SourceCandidate>): List<SourceCandidate> {
+    if (kept.isEmpty()) return rows
+    val seen = rows.mapTo(HashSet()) { it.id }
+    val missing = kept.filter { seen.add(it.id) }
+    return if (missing.isEmpty()) rows else missing + rows
+}
