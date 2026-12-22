@@ -48,7 +48,7 @@
 2.543 org.viptv.app.BestMatchesAppUiTest
 0.457 org.viptv.app.BestMatchesDiscoveryTest
 4.611 org.viptv.app.BottomBarSafeAreaUiTest
-4.270 org.viptv.app.BottomClearanceUiTest
+9.491 org.viptv.app.BottomClearanceUiTest
 0.867 org.viptv.app.BrowseBackRestoreRenderTest
 0.007 org.viptv.app.BrowseCatalogTitleTest
 1.929 org.viptv.app.BrowseGridAndSkeletonTest
@@ -334,6 +334,7 @@
 0.073 org.viptv.app.PhoneSettingsRoutingTest
 0.425 org.viptv.app.PhoneSignInBackTest
 1.881 org.viptv.app.PhoneSourceSummaryTest
+86.200 org.viptv.app.PhoneSystemBarsUiTest
 0.142 org.viptv.app.PhoneTransportCentreUiTest
 0.000 org.viptv.app.PictureInPictureTest
 0.261 org.viptv.app.PlaceholderControlsTest

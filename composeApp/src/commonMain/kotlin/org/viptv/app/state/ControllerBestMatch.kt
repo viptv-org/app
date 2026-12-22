@@ -111,7 +111,8 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     val session = mutable.value.bestMatch
     val playing = session?.playingId
     val failedId = playing ?: mutable.value.playingSource?.id
-    if (session == null || playing == null || firstFrameSeen || session.exhausted) {
+    val started = firstFrameSeen && origin != PlaybackFailureOrigin.StandIn
+    if (session == null || playing == null || started || session.exhausted) {
         updateState { state ->
             val failed = if (failedId != null) (state.failedOpens + failedId).distinct() else state.failedOpens
             state.copy(playbackFailure = cause, failedOpens = failed, paused = state.paused || input != null)
@@ -219,12 +220,12 @@ private fun ApplicationController.expandRememberedSources(session: BestMatchSess
                 ?: requireNotNull(remote).rankSources(profile, outcome.candidates, context)
             if (operation != generation || mutable.value.selectedProfile != profile) return@launch
             if (sourcesManualSelection || sourcesScrolled || sourceMemory.revision != memoryRevision) {
-                updateState { it.copy(sources = ranked.rows, sourceGroups = ranked.groups, findingSources = false, screen = Screen.Sources) }
+                updateState { it.withSourceList(card, ranked.rows, ranked.groups).copy(findingSources = false, screen = Screen.Sources) }
                 return@launch
             }
             val after = session.copy(ranked = ranked.orderedStartCandidates(memory = true), expanded = true, reuseAudioLanguages = ranked.reuseAudioLanguages)
             val target = after.nextTarget()
-            updateState { it.copy(sources = ranked.rows, sourceGroups = ranked.groups, findingSources = false) }
+            updateState { it.withSourceList(card, ranked.rows, ranked.groups).copy(findingSources = false) }
             if (target == null) { exhaustFallback(after); return@launch }
             val notice = BestMatchFallback(FALLBACK_REASON_FAILED, target)
             updateState { it.copy(bestMatch = after.copy(attempts = after.attempts + 1, playingId = target.id), fallbackNotice = notice) }

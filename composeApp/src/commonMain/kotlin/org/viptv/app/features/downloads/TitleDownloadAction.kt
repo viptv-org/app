@@ -2,7 +2,6 @@ package org.viptv.app.features.downloads
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -93,14 +92,11 @@ internal fun TitleDownloadAction(card: Card, episodes: List<Card>, season: Long?
     }
     Box(modifier) {
         when (style) {
-            TitleDownloadStyle.Phone -> Column(Modifier.width(76.dp).secondaryClickMenu(hold, openMenu).pointerClickable(role = Role.Button, onClick = press)
-                .holdMenu(hold, openMenu).then(described), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(44.dp).background(Color.White.copy(alpha = .08f), CircleShape), contentAlignment = Alignment.Center) {
-                    DownloadGlyph(state, item?.fraction, 22.dp)
-                }
-                Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.body, maxLines = 1)
-            }
+            TitleDownloadStyle.Phone -> org.viptv.app.features.details.PhoneTitleAction(
+                label = label,
+                modifier = Modifier.secondaryClickMenu(hold, openMenu).pointerClickable(role = Role.Button, onClick = press)
+                    .holdMenu(hold, openMenu).then(described),
+            ) { DownloadGlyph(state, item?.fraction, 22.dp) }
             TitleDownloadStyle.Desktop -> Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = .12f))
                 .secondaryClickMenu(hold, openMenu).pointerClickable(role = Role.Button, shape = RoundedCornerShape(22.dp), onClick = press)
                 .holdMenu(hold, openMenu).then(described), contentAlignment = Alignment.Center) {

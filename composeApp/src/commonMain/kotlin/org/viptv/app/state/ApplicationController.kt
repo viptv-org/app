@@ -136,7 +136,6 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playbackSeasonGeneration = 0L
     internal var sourceDetailJob: Job? = null
     internal var sourcePreviewSession: DetailSourcePreviewSession? = null
-    internal var sourcesDiscoveryComplete = false
     internal var sourcesScrolled = false
     internal var sourcesStartPlayback = false
     internal var sourcesManualSelection = false
@@ -153,7 +152,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var stremioImport: StremioImportSession? = null
     internal var firstFrameSeen = false
     internal var startupBuffered: Float? = null
-    internal var presentedPlayback: PresentedPlayback? = null
+    internal var presentedPlayback: PlaybackKey? = null
     internal var fallbackJob: Job? = null
     internal val playingDetailGate = SynchronizedObject()
     internal var playingDetailJob: Job? = null
@@ -162,6 +161,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var downloadGraceJob: Job? = null
     internal var startDeadlineJob: Job? = null
     internal var declaredFailure: DeclaredPlaybackFailure? = null
+    internal var refusedStandIn: RefusedStandIn? = null
     internal var playbackFailureReporter: ((PlaybackFailureRecord) -> Unit)? = null
     internal var audioNoticeDismissed: Any? = null
     internal var playbackStall: Job? = null
@@ -277,7 +277,7 @@ private class RunClaim(val prior: Job?, val generation: Long, val job: Job)
 // A write built from a snapshot drops whatever another coroutine published in between, so every state change publishes atomically.
 internal fun ApplicationController.updateState(change: (ApplicationState) -> ApplicationState) {
     mutable.update { before ->
-        val raw = change(before).keepingPlaybackReturns(before)
+        val raw = change(before).keepingPlaybackReturns(before).keepingOwnSources()
         val titleChanged = before.sourceTitle?.let(::cardLookupKey) != raw.sourceTitle?.let(::cardLookupKey)
         val changed = if (titleChanged && raw.failedOpens == before.failedOpens && raw.failedOpens.isNotEmpty())
             raw.copy(failedOpens = emptyList()) else raw

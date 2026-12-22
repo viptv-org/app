@@ -189,7 +189,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                     }
                     section == "VOD matches" && vodMatches != null -> SettingsDetailContent(compact, back, title = "VOD matches") { vodMatches(compact) }
                     section == "Gateways" && phoneGateways != null -> SettingsDetailContent(compact, back, title = "Playback gateways") {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact))) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance()) {
                             phoneGateways.invoke()
                         }
                     }

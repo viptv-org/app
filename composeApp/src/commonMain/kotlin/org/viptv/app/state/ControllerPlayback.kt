@@ -268,6 +268,7 @@ fun ApplicationController.observePlaybackFor(input: PlaybackInput?, fact: Player
 }
 
 internal fun ApplicationController.observePlayback(fact: PlayerFact) {
+    if (refuseStandIn(fact)) return
     if (fact is PlayerFact.Startup) {
         if (fact.fraction != startupBuffered) { startupBuffered = fact.fraction; updateState { it } }
         return
@@ -382,6 +383,7 @@ fun ApplicationController.closePlayer() {
     saveLeavingProgress()
     releasePlaybackSession()
     declaredFailure = null
+    refusedStandIn = null
     updateState { next ->
         next.copy(
             playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, playerSources = false,
@@ -394,7 +396,7 @@ fun ApplicationController.closePlayer() {
     }
     lastProgress = null
     afterPlayback(live)
-    if (returnTo == Screen.Sources && mutable.value.pickerDownload != null && !sourcesDiscoveryComplete) retrySources()
+    if (returnTo == Screen.Sources && mutable.value.sourceListUnsearched()) retrySources()
     resumeAwaitingList()
 }
 

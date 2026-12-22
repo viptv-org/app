@@ -27,7 +27,7 @@ fun CrashReportNotice(television: Boolean, send: () -> Unit, discard: () -> Unit
 
 @Composable
 private fun PhoneCrashBanner(send: () -> Unit, discard: () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(16.dp).padding(bottom = 96.dp),
+    Box(Modifier.fillMaxSize().pageBottomClearance().padding(16.dp).padding(bottom = 96.dp),
         contentAlignment = Alignment.BottomCenter) {
         Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth().testTag("crash-report-banner"),
             RoundedCornerShape(16.dp), color = Palette.raised, contentColor = Palette.text, shadowElevation = 8.dp) {

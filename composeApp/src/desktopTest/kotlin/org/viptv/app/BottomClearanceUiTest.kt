@@ -78,7 +78,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-// Bottom bar at phone size: the shared clearance reserves the bar's box and nothing more, so no page leaves a blank band
+// Bottom bar at phone size: the shared clearance reserves the bar's box, the system bar and nothing more, so no page leaves a blank band
 // under it or scrolls its last content behind it.
 @OptIn(ExperimentalComposeUiApi::class)
 class BottomClearanceUiTest {
@@ -161,16 +161,20 @@ class BottomClearanceUiTest {
     }
 
     @Test fun everyPageReservesTheBarsBoxAndNoMore() {
-        val barTop = HEIGHT - BottomBarHeight.value.roundToInt()
         for (case in cases()) {
             val unrestrained = end(case, 0.dp)
-            val cleared = end(case, bottomBarClearance())
-            assertTrue(cleared.lowest <= barTop,
-                "${case.name}: the last content at ${cleared.lowest} sits behind the bar whose box starts at $barTop")
-            if (!unrestrained.scrolled) continue
-            val shift = (unrestrained.lowest - cleared.lowest).toFloat()
-            assertTrue(abs(shift - BottomBarHeight.value) <= 1f,
-                "${case.name}: the clearance moves the last content from ${unrestrained.lowest} to ${cleared.lowest}, not by the bar's ${BottomBarHeight.value}")
+            for (systemBar in listOf(0.dp, 24.dp, 48.dp)) {
+                val clearance = bottomBarClearance() + systemBar
+                val name = "${case.name} over a $systemBar system bar"
+                val barTop = HEIGHT - clearance.value.roundToInt()
+                val cleared = end(case, clearance)
+                assertTrue(cleared.lowest <= barTop,
+                    "$name: the last content at ${cleared.lowest} sits behind the bar whose box starts at $barTop")
+                if (!unrestrained.scrolled) continue
+                val shift = (unrestrained.lowest - cleared.lowest).toFloat()
+                assertTrue(abs(shift - clearance.value) <= 1f,
+                    "$name: the clearance moves the last content from ${unrestrained.lowest} to ${cleared.lowest}, not by ${clearance.value}")
+            }
         }
     }
 
