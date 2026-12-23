@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
 import kotlinx.coroutines.launch
@@ -73,8 +74,12 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         var episodeMode by remember(card?.identity) { mutableStateOf(activeRow == TvDetailRow.Episodes) }
         val sectionScroll = org.viptv.app.components.rememberTvSectionScroll(scroll)
         val density = LocalDensity.current
-        fun offset(index: Int): Float = with(density) {
-            when (index) { 0 -> 0.dp; 1 -> 816.dp; else -> (816 + if (episodeMode) 656 else 461).dp }.toPx() * scale
+        var heroHeight by rememberSaveable(card?.provider_id, card?.identity, scale, density.density, density.fontScale) { mutableIntStateOf(0) }
+        var episodesHeight by rememberSaveable(card?.provider_id, card?.identity, scale, density.density, density.fontScale) { mutableIntStateOf(0) }
+        fun offset(index: Int): Float = when (index) {
+            0 -> 0f
+            1 -> heroHeight.toFloat()
+            else -> (heroHeight + episodesHeight).toFloat()
         }
         fun index(row: TvDetailRow): Int = when (row) {
             TvDetailRow.Hero -> 0
@@ -142,7 +147,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         LazyColumn(state = scroll, sectionControlled = true, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp * scale)) {
             if (detail != null) {
                 item(key = "hero") {
-                    Column {
+                    Column(Modifier.onSizeChanged { heroHeight = it.height }) {
                         val directPlay = detail.item.direct_play || extras.resume?.direct_play == true
                         TvDetailHero(detail.item, extras, scale,
                             play = { sources(extras.resume ?: detail.item) },
@@ -173,7 +178,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                             }
                             TvEpisodeShelf(detail.item, detail.episodes, scale, openEpisode,
                                 focused = { episodeMode = true; focusRow(TvDetailRow.Episodes) }, expanded = episodeMode,
-                                resume = resume,
+                                resume = resume, modifier = Modifier.onSizeChanged { episodesHeight = it.height },
                                 returnToHero = ::returnHero, seasonIndex = detail.seasons, nextCursor = detail.next_cursor,
                                 busy = busy, loadPage = loadPage, focus = shelfFocus, paging = shown, detailFocus = focus,
                                 pageError = pageError, retryPage = retryPage)

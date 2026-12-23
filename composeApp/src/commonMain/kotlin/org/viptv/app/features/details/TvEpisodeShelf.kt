@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,13 +40,15 @@ internal enum class ShelfLanding {
 internal class ShelfFocusHandle { var request: ((landing: ShelfLanding) -> ShelfFocus)? = null }
 
 internal const val TV_FOCUS_RETRY_FRAMES = 32
+internal const val TV_DETAIL_EPISODES_TAG = "tv-detail-episodes"
 
 @Composable
 internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, play: (Card) -> Unit,
     focused: () -> Unit, expanded: Boolean, resume: DetailResume?, returnToHero: () -> Unit,
     seasonIndex: List<org.viptv.engine.wire.EpisodeSeason> = emptyList(), nextCursor: String? = null,
     busy: Boolean = false, loadPage: (Long) -> Unit = {}, focus: ShelfFocusHandle = remember { ShelfFocusHandle() },
-    paging: Boolean = true, detailFocus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null) {
+    paging: Boolean = true, detailFocus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
+    modifier: Modifier = Modifier) {
     val groups = remember(episodes, seasonIndex) { detailSeasons(episodes, seasonIndex) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(episodes) { lastReleasedOrder(episodes, airDateNow) }
@@ -138,7 +141,7 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
     AutomaticEpisodes(group, nextCursor, busy, loadPage, enabled = paging, scopeKey = parent.provider_id to parent.identity)
     SideEffect { focus.request = ::requestFocus }
     DisposableEffect(parent.identity, focus) { onDispose { focus.request = null } }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth().testTag(TV_DETAIL_EPISODES_TAG)) {
 
         Column(Modifier.fillMaxWidth().heightIn(min = if (expanded) 656.dp * scale else 460.dp * scale)) {
             if (expanded) TvDetailSectionHeader(parent.title, scale)
