@@ -35,6 +35,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.JsonObject
+import org.jetbrains.skia.Bitmap
 import org.viptv.app.cast.CastDevice
 import org.viptv.app.cast.CastEvent
 import org.viptv.app.cast.CastLink
@@ -214,6 +215,7 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
 
     fun count(text: String) = nodes().count { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
 
+    fun pixels(): Bitmap = scene.render(frame++ * FRAME_NANOS).use(Bitmap::makeFromImage)
     fun capture(file: File) = scene.render(frame++ * FRAME_NANOS).use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }
 
     override fun close() { scene.close(); scope.cancel() }

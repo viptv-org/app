@@ -268,6 +268,7 @@ fun App(
             val windowShort = maxHeight < org.viptv.app.components.TabletMinSide
             val castMiniOverlay = castMini != null && !browser && !tablet
             val castMiniDocked = castMini != null && tablet
+            val barFade = if (castMiniOverlay) 0.dp else ScrollEdgeFadeHeight
             val bottomInset = LocalBottomInset.current
             val castMiniReserve = if (castMiniOverlay && castMini != null) org.viptv.app.cast.castMiniHeight(castMini, maxWidth) else 0.dp
             val castMiniBase = Modifier.background(Palette.raised).padding(bottom = bottomInset)
@@ -350,7 +351,7 @@ fun App(
                           { RemoteHeaderButton(remoteTvName, showTip = !prefs.tipDismissed, dismissTip = watchOnTvState::dismissRemoteTip, open = { remoteOpen = true }) }
                       } else null
                   CompositionLocalProvider(LocalHomeGenres provides homeGenres, LocalNextEpisodes provides state.continueNext,
-                      LocalBarsFadeContent provides barFades, LocalBottomBarFades provides barShown,
+                      LocalBarsFadeContent provides barFades, LocalBottomBarFades provides (barShown && !castMiniOverlay),
                       LocalBottomClearance provides bottomClearance, LocalAnimeAvailable provides animeAvailable,
                       LocalHeaderRemote provides remote, LocalPhoneScroll provides phoneScroll, LocalHeaderPills provides phone,
                       LocalTvBannerFocus provides bannerFocus.takeIf { tvBanner },
@@ -493,8 +494,8 @@ fun App(
                       org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom).then(castMiniBase))
                   }
                   if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                      .docks(noticeSpace, DockEdge.Bottom, fade = ScrollEdgeFadeHeight)) {
-                      PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden || keyboard)
+                      .docks(noticeSpace, DockEdge.Bottom, fade = barFade)) {
+                      PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden || keyboard, fade = barFade)
                   }
                   if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top))
                   notice?.let { shown ->
