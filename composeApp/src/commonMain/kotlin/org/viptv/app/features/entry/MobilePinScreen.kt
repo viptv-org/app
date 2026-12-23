@@ -24,6 +24,7 @@ import org.viptv.app.connection.Profile
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.pageBottomClearance
@@ -40,6 +41,7 @@ internal fun MobilePinScreen(
     profile: Profile?, pin: String, busy: Boolean, error: String?,
     digit: (String) -> Unit, erase: () -> Unit, submit: () -> Unit, back: () -> Unit, leaving: Boolean = false,
 ) {
+    SecureWindow()
     var forgot by remember { mutableStateOf(false) }
     org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

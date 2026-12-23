@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
+import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -89,6 +90,7 @@ internal fun AccountConfirmationDialogs(confirmations: AccountConfirmations, tot
 @Composable
 internal fun StepUpDialog(totpEnabled: Boolean, passkeyOnly: Boolean, passkey: (suspend () -> Unit)?,
     verify: suspend (String, String?) -> Unit, done: (Boolean) -> Unit) {
+    SecureWindow(dialog = true)
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var needsCode by remember { mutableStateOf(totpEnabled) }
@@ -170,6 +172,7 @@ internal fun StepUpDialog(totpEnabled: Boolean, passkeyOnly: Boolean, passkey: (
 
 @Composable
 private fun AccountHouseholdPinDialog(title: String, unlock: suspend (String) -> Unit, done: (Boolean) -> Unit) {
+    SecureWindow(dialog = true)
     var checking by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()

@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -327,6 +328,7 @@ internal fun ProfileLockDialog(locked: Boolean, pinRequired: Boolean, busy: Bool
 
 @Composable
 private fun ProfilePinField(label: String, value: String, change: (String) -> Unit, enabled: Boolean, onEscape: (() -> Unit)? = null) {
+    SecureWindow(dialog = true)
     AppTextField(value, { change(it.filter(Char::isDigit).take(8)) }, Modifier.fillMaxWidth(), enabled = enabled,
         label = label, visualTransformation = PasswordVisualTransformation(), autocomplete = "one-time-code",
         onEscape = onEscape,

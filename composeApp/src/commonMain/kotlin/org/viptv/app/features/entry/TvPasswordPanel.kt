@@ -1,6 +1,7 @@
 package org.viptv.app.features.entry
 
 import androidx.compose.foundation.layout.*
+import org.viptv.app.components.SecureWindow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -25,6 +26,7 @@ import org.viptv.app.theme.Palette
 internal fun TvPasswordPanel(origin: String, busy: Boolean, error: String?, scale: Float,
     connect: (String, String, String) -> Unit, serverChanged: (String) -> Unit = {}, initialUsername: String = "",
     usePhone: (() -> Unit)? = null) {
+    SecureWindow()
     var server by remember(origin) { mutableStateOf(origin) }
     var serverError by remember { mutableStateOf<String?>(null) }
     var email by remember { mutableStateOf(initialUsername) }

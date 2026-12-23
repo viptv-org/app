@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.pointerClickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 @Composable
 internal fun TvPinScreen(profile: Profile?, pin: String, busy: Boolean, error: String?,
     digit: (String) -> Unit, erase: () -> Unit, submit: () -> Unit, back: () -> Unit, leaving: Boolean = false) {
+    SecureWindow()
     val field = remember { FocusRequester() }
     var forgot by remember { mutableStateOf(false) }
     val recovery = remember { FocusRequester() }

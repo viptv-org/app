@@ -44,7 +44,7 @@ internal const val recoveryCodeSavedLabel = "I saved this code"
 @Composable
 internal fun NewRecoveryCodeScreen(code: NewRecoveryCode, compact: Boolean, savedChanged: (Boolean) -> Unit, done: () -> Unit,
     server: String? = null) {
-    SecureWindow()
+    SecureWindow(readable = true)
     val clipboard = LocalClipboardManager.current
     var copiedAt by remember { mutableStateOf(0) }
     LaunchedEffect(copiedAt) { if (copiedAt > 0) { frameDelay(2_000); copiedAt = 0 } }

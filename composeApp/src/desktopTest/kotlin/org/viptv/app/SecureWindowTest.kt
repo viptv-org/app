@@ -31,6 +31,7 @@ import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.configureTransport
 import org.viptv.app.features.entry.ConnectScreen
+import org.viptv.app.features.entry.ProfileEditScreen
 import org.viptv.app.features.entry.ProfilePinScreen
 import org.viptv.app.features.home.HomeScreen
 import org.viptv.app.features.settings.ChangePasswordScreen
@@ -192,4 +193,43 @@ class SecureWindowTest {
             assertEquals(0, SecureWindowRecorder.active(SecureWindowRecorder.activity), "the last holder clears the flag")
         } finally { scene.close() }
     }
+
+    @Test fun profileEditSecuresOnlyWhenAPinFieldIsShown() {
+        SecureWindowRecorder.reset()
+        val withoutPin = scene({
+            ProfileEditScreen(profile, 2, busy = false, error = null, compact = false, back = {},
+                rename = { _, _ -> }, setPin = { _, _ -> }, setAvatar = { _, _, _ -> }, delete = {}, pinAvailable = false)
+        }, width = 1280, height = 800)
+        try {
+            frames(withoutPin)
+            assertEquals(0, SecureWindowRecorder.active(SecureWindowRecorder.activity), "no PIN field means no flag")
+        } finally { withoutPin.close() }
+
+        SecureWindowRecorder.reset()
+        val withPin = scene({
+            ProfileEditScreen(profile, 2, busy = false, error = null, compact = false, back = {},
+                rename = { _, _ -> }, setPin = { _, _ -> }, setAvatar = { _, _, _ -> }, delete = {}, pinAvailable = true)
+        }, width = 1280, height = 800)
+        try {
+            frames(withPin)
+            assertEquals(1, SecureWindowRecorder.active(SecureWindowRecorder.activity), "the desktop PIN field flags the window")
+        } finally {
+            withPin.close()
+            assertEquals(0, SecureWindowRecorder.active(SecureWindowRecorder.activity))
+        }
+
+        for ((name, compact, television) in listOf(Triple("phone", true, false), Triple("TV", false, true))) {
+            SecureWindowRecorder.reset()
+            val dialogless = scene({
+                ProfileEditScreen(profile, 2, busy = false, error = null, compact = compact, back = {},
+                    rename = { _, _ -> }, setPin = { _, _ -> }, setAvatar = { _, _, _ -> }, delete = {},
+                    pinAvailable = true, television = television)
+            }, width = 1280, height = 800)
+            try {
+                frames(dialogless)
+                assertEquals(0, SecureWindowRecorder.active(SecureWindowRecorder.activity), "$name profile edit has no PIN field until its dialog opens")
+            } finally { dialogless.close() }
+        }
+    }
+
 }
