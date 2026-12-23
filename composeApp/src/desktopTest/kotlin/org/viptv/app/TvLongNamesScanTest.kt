@@ -15,6 +15,7 @@ class TvLongNamesScanTest {
         "features/home/TvCatalogCard.kt: label" to "a short status badge on the art",
         "features/settings/TvGatewaySettings.kt: \"Checking…\"" to "a fixed status label",
         "features/settings/TvVodMatchesSettings.kt: if (form.metadataId.isBlank()) \"Match title\" else \"Edit match\"" to "a fixed heading",
+        "components/TvTileLabels.kt: label.text" to "a shared row of short tile labels; names pass readsInFull through TvTileLabel.modifier",
     )
 
     private val textCall = Regex("""(?<![\w.])(Text|BasicText|ClampedText)\(""")
