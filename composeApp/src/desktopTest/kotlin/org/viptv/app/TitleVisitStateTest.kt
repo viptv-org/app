@@ -22,16 +22,18 @@ class TitleVisitStateTest {
     private val show = testSeries("tt1", "Harbour")
     private val other = testSeries("tt2", "Lantern")
     private val watched = testSeries("tt3", "Meadow")
+    private val solo = testSeries("tt0", "Solo")
     private val alike = (1..14).map { testSeries("tt9$it", "Alike $it") }
+    private val synopsis = List(40) { "The harbour keeps its quiet seasons and its long returning tides." }.joinToString(" ")
 
-    private fun loaded(title: Card): DetailSnapshot {
-        val own = listOf(show, other, watched).firstOrNull { it.identity == title.identity } ?: title
-        return DetailSnapshot(own, episodes = (1L..3L).flatMap { season ->
+    private fun loaded(title: Card, longSynopsis: Boolean = false): DetailSnapshot {
+        val own = listOf(show, other, watched, solo).firstOrNull { it.identity == title.identity } ?: title
+        return DetailSnapshot(if (longSynopsis) own.copy(description = synopsis) else own, episodes = (1L..3L).flatMap { season ->
             testSeason(own, season, 14, if (own == watched && season == 3L) mapOf(2L to 0.4) else emptyMap())
-        }, recommendations = alike)
+        }, recommendations = if (own == solo) emptyList() else alike)
     }
 
-    private fun viewer(layout: TitlePageLayout) = TitlePageViewer(layout, deterministicImages, ::loaded)
+    private fun viewer(layout: TitlePageLayout) = TitlePageViewer(layout, deterministicImages) { loaded(it, layout.name == "tablet") }
     private fun <T> onEveryLayout(visit: TitlePageViewer.() -> T): Map<String, T> =
         titlePageLayouts.associate { layout -> layout.name to viewer(layout).use(visit) }
     private fun <T> everyLayout(value: T) = titlePageLayouts.associate { it.name to value }
@@ -186,23 +188,46 @@ class TitleVisitStateTest {
         })
     }
 
-    @Test fun moreLikeThisFromThePlayerLandsOnce() = viewer(titlePageLayouts.first()).use { viewer ->
-        fun play() {
-            viewer.act { updateState { it.copy(screen = Screen.Player, sourceTitle = show) } }
-            viewer.until("the player") { viewer.state.screen == Screen.Player }
+    @Test fun moreLikeThisFromThePlayerLandsOnce() {
+        for (layout in titlePageLayouts) viewer(layout).use { viewer ->
+            fun play(title: Card) {
+                viewer.act { updateState { it.copy(screen = Screen.Player, sourceTitle = title) } }
+                viewer.until("the player") { viewer.state.screen == Screen.Player }
+            }
+            viewer.act { open(show) }
+            viewer.shownSeason(show)
+            if (layout.television) viewer.reachEpisodes() else viewer.scrollPage(700f)
+            play(show)
+            viewer.act { openDetailsFromPlayer(focusRelated = true) }
+            val firstFrames = viewer.firstFrames { viewer.showsNow(alike.first()) }
+            assertTrue(firstFrames.all { it }, "${layout.name}: the related titles are on the first drawn frames")
+            if (layout.television) {
+                assertTrue(alike.first().title in viewer.steadyFocus(), "${layout.name}: focus lands on the first related title: ${viewer.focused()}")
+            }
+            viewer.pagePosition()
+            when {
+                layout.name == "phone" -> { viewer.showsRelated(alike.first()); viewer.click("Episodes"); viewer.shownSeason(show) }
+                layout.television -> { viewer.press(Key.DirectionUp); viewer.until("the episodes") { Regex("""\d-\d+""").containsMatchIn(viewer.focused()) } }
+                else -> viewer.scrollPage(-20_000f)
+            }
+            val left = viewer.pagePosition()
+            play(show)
+            viewer.act { closePlayer() }
+            viewer.until("the title page") { viewer.state.screen == Screen.Details }
+            assertEquals(left, viewer.pagePosition(), "${layout.name}: coming back from the player stays where the viewer left it")
+            if (layout.name == "phone") assertEquals(1, viewer.shownSeason(show), "${layout.name}: the player's Back returns to the episodes")
         }
-        viewer.act { open(show) }
-        viewer.shownSeason(show)
-        play()
-        viewer.act { openDetailsFromPlayer(focusRelated = true) }
-        assertTrue(viewer.showsRelated(alike.first()), "the player opens the related titles")
-        viewer.click("Episodes")
-        viewer.shownSeason(show)
-        val left = viewer.pagePosition()
-        play()
-        viewer.act { closePlayer() }
-        assertEquals(1, viewer.shownSeason(show), "the player's Back returns to the episodes")
-        assertEquals(left, viewer.pagePosition(), "the player's Back returns to where the page was")
+        for (layout in titlePageLayouts) viewer(layout).use { viewer ->
+            viewer.act { open(solo) }
+            viewer.shownSeason(solo)
+            if (layout.television) viewer.reachEpisodes() else viewer.scrollPage(700f)
+            val saved = viewer.pagePosition()
+            viewer.act { updateState { it.copy(screen = Screen.Player, sourceTitle = solo) } }
+            viewer.until("the player") { viewer.state.screen == Screen.Player }
+            viewer.act { openDetailsFromPlayer(focusRelated = true) }
+            assertEquals(saved, viewer.pagePosition(), "${layout.name}: a title without related titles opens where it was")
+            assertEquals(1, viewer.shownSeason(solo), "${layout.name}: a title without related titles keeps its episodes")
+        }
     }
 
     @Test fun forwardReturnsToTheVisit() {

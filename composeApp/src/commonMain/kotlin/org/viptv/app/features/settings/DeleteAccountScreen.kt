@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,7 @@ import org.viptv.app.theme.Palette
 @Composable
 internal fun DeleteAccountScreen(identity: AccountIdentity?, pinConfigured: Boolean?, busy: Boolean, error: String?,
     load: () -> Unit, back: () -> Unit, delete: (String, String, String?) -> Unit, compact: Boolean = false) {
+    SecureWindow()
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }

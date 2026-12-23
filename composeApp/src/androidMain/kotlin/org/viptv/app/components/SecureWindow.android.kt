@@ -20,7 +20,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 @Composable
-internal actual fun SecureWindow(secure: Boolean, dialog: Boolean) {
+internal actual fun SecureWindow(secure: Boolean, dialog: Boolean, readable: Boolean) {
     val view = LocalView.current
     val window = (if (dialog) (view.parent as? DialogWindowProvider)?.window else null)
         ?: view.context.findActivity()?.window

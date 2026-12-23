@@ -9,7 +9,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import java.awt.EventQueue
 import java.io.File
+import kotlinx.coroutines.delay
 import org.junit.Rule
 import org.viptv.app.RecordedList
 import kotlin.test.*
@@ -45,6 +47,20 @@ class UiThreadConfinementTest {
         } finally { Thread.setDefaultUncaughtExceptionHandler(previous) }
         assertEquals(setOf(testThread), callbackThreads.toSet(), "rect callbacks ran beside the test thread")
         assertEquals(emptyList(), uncaught.map(Throwable::toString))
+    }
+
+    @Test fun sceneTimerResumesOnTheEventThread() {
+        val testThread = Thread.currentThread()
+        val resumedOn = java.util.concurrent.atomic.AtomicReference<Thread>()
+        val loop = java.awt.Toolkit.getDefaultToolkit().systemEventQueue.createSecondaryLoop()
+        val scene = ImageComposeScene(200, 200, Density(1f), coroutineContext = UiSceneDispatcher) {
+            LaunchedEffect(Unit) { delay(5); resumedOn.set(Thread.currentThread()); EventQueue.invokeLater { loop.exit() } }
+        }
+        try {
+            scene.render(0).close()
+            loop.enter()
+            assertEquals(testThread, resumedOn.get(), "a scene timer resumed its effect off the Swing event thread")
+        } finally { scene.close() }
     }
 
     @Test fun everyDesktopSceneTestRunsOnTheSwingEventThread() {

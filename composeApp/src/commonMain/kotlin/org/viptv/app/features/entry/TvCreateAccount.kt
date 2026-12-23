@@ -1,6 +1,7 @@
 package org.viptv.app.features.entry
 
 import androidx.compose.foundation.Image
+import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -195,6 +196,7 @@ private fun FittedSingleLine(text: String, full: Float, lineHeight: Float, track
 @Composable
 internal fun TvCreateAccountRemote(origin: String, busy: Boolean, error: String?, scale: Float,
     register: (String, String, String, String) -> Unit, serverChanged: (String) -> Unit = {}, usePhone: () -> Unit = {}) {
+    SecureWindow()
     var server by remember(origin) { mutableStateOf(origin) }
     var serverError by remember { mutableStateOf<String?>(null) }
     var serverDialog by remember { mutableStateOf(origin.isBlank()) }

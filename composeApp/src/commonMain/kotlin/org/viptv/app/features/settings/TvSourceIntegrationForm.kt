@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.foundation.background
+import org.viptv.app.components.SecureWindow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -49,6 +50,7 @@ import org.viptv.app.components.pointerClickable
 @Composable
 internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Boolean, error: String?,
     back: () -> Unit, save: (JsonObject) -> Unit, scale: Float, profileName: String? = null, origin: String? = null) {
+    SecureWindow()
     val values = remember(schema.plugin_id) { mutableStateMapOf<String, String>() }
     var selected by remember(schema.plugin_id) { mutableStateOf(schema.initialProviders()) }
     var hideAdult by remember(schema.plugin_id) { mutableStateOf(true) }

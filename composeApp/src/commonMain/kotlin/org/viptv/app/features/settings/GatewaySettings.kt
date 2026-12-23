@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import org.viptv.app.components.ListRowSkeleton
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.AppTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -221,6 +222,7 @@ internal fun capacityLabel(check: GatewayCheck): String = when {
 
 @Composable
 private fun GatewayForm(existing: Gateway?, remote: RemoteConnection, canShare: Boolean, dismiss: () -> Unit, saved: () -> Unit) {
+    SecureWindow(dialog = true)
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var endpoint by remember { mutableStateOf(existing?.endpoint.orEmpty()) }
     var namespace by remember { mutableStateOf(existing?.namespace.orEmpty()) }
