@@ -25,10 +25,13 @@ import kotlin.math.ceil
 import org.viptv.engine.wire.Card
 
 internal const val NextEpisodeCountdownSeconds = 3
+internal const val PlayNextEpisodeLabel = "Play next episode"
+
+internal fun nextEpisodeCountdownLabel(seconds: Int): String = "Next episode in $seconds"
 
 @Stable
 internal class NextEpisodeCountdown(private val totalMillis: Long = NextEpisodeCountdownSeconds * 1_000L) {
-    private val totalSeconds = ceil(totalMillis / 1000.0).toInt()
+    internal val totalSeconds = ceil(totalMillis / 1000.0).toInt()
     var secondsLeft by mutableIntStateOf(totalSeconds)
         private set
     var progress by mutableFloatStateOf(0f)
