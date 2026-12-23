@@ -27,9 +27,9 @@ fun CrashReportNotice(television: Boolean, send: () -> Unit, discard: () -> Unit
 
 @Composable
 private fun PhoneCrashBanner(send: () -> Unit, discard: () -> Unit) {
-    Box(Modifier.fillMaxSize().pageBottomClearance().padding(16.dp).padding(bottom = 96.dp),
-        contentAlignment = Alignment.BottomCenter) {
-        Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth().testTag("crash-report-banner"),
+    Box(Modifier.fillMaxSize().padding(horizontal = NoticeGutter)) {
+        Surface(Modifier.noticePlace(rememberNoticeSpace(), NoticeLayer.Crash, DockEdge.Bottom, margin = 112.dp,
+            inset = LocalBottomInset.current).fillMaxWidth().testTag("crash-report-banner"),
             RoundedCornerShape(16.dp), color = Palette.raised, contentColor = Palette.text, shadowElevation = 8.dp) {
             Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("VIPTV closed unexpectedly. Send a crash report?", style = MaterialTheme.typography.titleSmall)
@@ -47,6 +47,7 @@ private fun TvCrashNotice(send: () -> Unit, discard: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         Column(Modifier.align(Alignment.TopEnd).padding(top = 96.dp * scale, end = 96.dp * scale)
+            .docks(rememberNoticeSpace(), DockEdge.Top, NoticeLayer.Crash)
             .width(760.dp * scale).clip(RoundedCornerShape(24.dp * scale)).background(Color(0xFF202023))
             .padding(horizontal = 44.dp * scale, vertical = 40.dp * scale).testTag("crash-report-prompt"),
             verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
