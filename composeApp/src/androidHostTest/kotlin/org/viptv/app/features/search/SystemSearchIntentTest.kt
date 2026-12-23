@@ -9,7 +9,9 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +19,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -44,14 +48,17 @@ import org.viptv.app.state.deliverSystemSearch
 import org.viptv.app.state.disconnect
 import org.viptv.app.state.navigateBack
 import org.viptv.app.state.offerSystemSearch
+import org.viptv.app.state.playPending
 import org.viptv.app.state.search
 import org.viptv.app.state.unambiguousSearchMatch
 import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.ContinuationStatus
 import org.viptv.engine.wire.HomeBrowseAction
 import org.viptv.engine.wire.HomeBrowseTarget
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.NextEpisodeResult
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Scope
 import kotlin.test.assertEquals
@@ -256,6 +263,38 @@ class SystemSearchIntentTest {
         assertTrue(queries.isEmpty())
     }
 
+    @Test fun anEmptyPlayFromSearchPlaysTheEpisodeAfterAFinishedOne() = runBlocking<Unit> {
+        for (from in listOf(Screen.Home, Screen.Library)) Fixture().use { app ->
+            val answer = CompletableDeferred<Unit>()
+            app.nextEpisode = { answer.await(); NextEpisodeResult(ContinuationStatus.NEXT, FinishedShow.next) }
+            app.controller.mutable.value = signedIn(screen = from,
+                homeSnapshot = home("1", listOf(FinishedShow.finished, movie("cw-2", "Continue two"))))
+
+            AndroidSystemSearch.open(app.controller, playSearch(""))
+
+            assertEquals(Screen.Home, app.controller.state.value.screen, "$from")
+            assertTrue(app.controller.state.value.playPending(FinishedShow.finished), "$from: the card shows the request while the next episode is looked up")
+            answer.complete(Unit)
+            awaitState(what = "$from: the sources of the next episode") { app.sourceSearches.size > 0 }
+            assertEquals(Screen.Sources, app.controller.state.value.screen, "$from")
+            assertEquals(FinishedShow.next.identity, app.controller.state.value.sourceTitle?.identity, "$from")
+            assertEquals(setOf(FinishedShow.next.identity.id), app.sourceSearches.toSet(), "$from: the finished episode is never replayed")
+        }
+    }
+
+    @Test fun anEmptyPlayFromSearchOpensDetailsWhenNoEpisodeIsLeft() = runBlocking<Unit> {
+        fixture.nextEpisode = { NextEpisodeResult(ContinuationStatus.CAUGHTUP) }
+        controller.mutable.value = signedIn(homeSnapshot = home("1", listOf(FinishedShow.finished)))
+
+        AndroidSystemSearch.open(controller, playSearch(""))
+
+        awaitState(what = "Details of the show") {
+            controller.state.value.screen == Screen.Details && controller.state.value.detail?.episodes?.size == 2 && !controller.state.value.busy
+        }
+        assertNull(controller.state.value.sourceTitle)
+        assertEquals(0, fixture.sourceSearches.size)
+    }
+
     @Test fun anEmptyPlayFromSearchWithoutContinueWatchingOpensHome() = runBlocking<Unit> {
         controller.mutable.value = signedIn(screen = Screen.Library)
 
@@ -372,7 +411,9 @@ class SystemSearchIntentTest {
 
     private inner class Fixture : AutoCloseable {
         @Volatile var results: (String) -> List<Card> = { emptyList() }
+        @Volatile var nextEpisode: suspend () -> NextEpisodeResult = { NextEpisodeResult(ContinuationStatus.UNAVAILABLE) }
         val queries = EngineRequests<String>()
+        val sourceSearches = EngineRequests<String>()
         val paths = EngineRequests<String>()
         private val answers = Channel<Unit>(Channel.UNLIMITED)
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -390,6 +431,14 @@ class SystemSearchIntentTest {
                     respond(codec.encodeToString(SearchSnapshot(listOf(SearchResultRow("addon:1", "Catalog", "stremio",
                         addon_id = 1, cards = results(query))), true)), HttpStatusCode.OK, json)
                 }
+                path == "/api/profiles/1/continue/next" -> respond(codec.encodeToString(nextEpisode()), HttpStatusCode.OK, json)
+                path == "/api/streams" -> {
+                    sourceSearches += Json.parseToJsonElement((request.body as TextContent).text).jsonObject.getValue("id").jsonPrimitive.content
+                    respond("""{"id":"job-1"}""", HttpStatusCode.OK, json)
+                }
+                path == "/api/streams/job-1" -> respond("""{"done":true,"events":[]}""", HttpStatusCode.OK, json)
+                path == "/api/meta/series/${FinishedShow.detail.item.identity.id}" ->
+                    respond(codec.encodeToString(FinishedShow.detail), HttpStatusCode.OK, json)
                 path.startsWith("/api/meta/") -> respond("""{"error":"not found"}""", HttpStatusCode.NotFound, json)
                 else -> respond("{}", HttpStatusCode.OK, json)
             }

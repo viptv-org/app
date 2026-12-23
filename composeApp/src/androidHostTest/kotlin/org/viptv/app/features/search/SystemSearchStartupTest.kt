@@ -47,11 +47,13 @@ import org.viptv.app.state.navigateBack
 import org.viptv.app.state.refresh
 import org.viptv.app.state.restore
 import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.ContinuationStatus
 import org.viptv.engine.wire.HomeBrowseAction
 import org.viptv.engine.wire.HomeBrowseTarget
 import org.viptv.engine.wire.HomeRow
 import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.NextEpisodeResult
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Scope
 import kotlin.test.assertEquals
@@ -87,6 +89,20 @@ class SystemSearchStartupTest {
         awaitState(what = "the resumed title") {
             controller.state.value.screen == Screen.Sources && controller.state.value.sourceTitle?.title == "Continue one"
         }
+    }
+
+    @Test fun anEmptyPlayFromSearchPlaysTheEpisodeAfterAFinishedOneOnceHomeLoads() = runBlocking<Unit> {
+        host.home = home("1", listOf(FinishedShow.finished))
+        host.holdBootstrap = true
+        controller.mutable.value = waitingForHome()
+        AndroidSystemSearch.open(controller, playSearch(""))
+        controller.refresh()
+        host.bootstrapStarted.await()
+        host.answerBootstrap.send(Unit)
+
+        awaitState(what = "the next episode") { controller.state.value.screen == Screen.Sources }
+        assertEquals(FinishedShow.next.identity, controller.state.value.sourceTitle?.identity)
+        assertEquals(1, host.requests.count { it == "/api/profiles/1/continue/next" })
     }
 
     @Test fun anEmptyPlayFromSearchDropsTheResumeWhenTheViewerNavigatesMeanwhile() = runBlocking<Unit> {
@@ -230,6 +246,8 @@ class SystemSearchStartupTest {
                 path == "/api/search" -> respond(codec.encodeToString(SearchSnapshot(emptyList(), true)), HttpStatusCode.OK, json)
                 path.endsWith("/library") -> respond("""{"cards":[],"complete":true}""", HttpStatusCode.OK, json)
                 path.endsWith("/library/membership") -> respond("""{"identities":[],"revision":1,"complete":true}""", HttpStatusCode.OK, json)
+                path == "/api/profiles/1/continue/next" ->
+                    respond(codec.encodeToString(NextEpisodeResult(ContinuationStatus.NEXT, FinishedShow.next)), HttpStatusCode.OK, json)
                 path.startsWith("/api/meta/") -> respond("""{"error":"not found"}""", HttpStatusCode.NotFound, json)
                 else -> respond("{}", HttpStatusCode.OK, json)
             }

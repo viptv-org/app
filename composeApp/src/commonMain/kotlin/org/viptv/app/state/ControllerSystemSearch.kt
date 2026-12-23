@@ -126,5 +126,6 @@ private fun ApplicationController.waitForHomeToResume() {
 
 private fun ApplicationController.resumeFirstContinueOrHome() {
     val first = mutable.value.continuingCards().firstOrNull()
-    if (first != null) playTitle(first) else navigate(Screen.Home, record = false)
+    if (first == null || first.isFinished()) navigate(Screen.Home, record = false)
+    if (first != null) continueTitle(first)
 }
