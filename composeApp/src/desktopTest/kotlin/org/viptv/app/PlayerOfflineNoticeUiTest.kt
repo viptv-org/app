@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -53,8 +51,6 @@ import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
-import org.viptv.app.state.OFFLINE_NO_NETWORK
-import org.viptv.app.state.OFFLINE_NO_SERVER
 import org.viptv.app.state.OfflineCause
 import org.viptv.app.state.Screen
 import org.viptv.app.state.chooseAnotherSource
@@ -70,6 +66,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -196,6 +193,9 @@ class PlayerOfflineNoticeUiTest {
             frames()
         }
         override fun close() { scene.close(); shell.close() }
+        fun save(file: File) {
+            scene.render(time).use { image -> file.writeBytes(image.encodeToData()!!.bytes) }
+        }
     }
 
     private fun assertPressAnswered(name: String, player: Player) {
@@ -307,6 +307,21 @@ class PlayerOfflineNoticeUiTest {
                 assertNull(shell.controller.state.value.playerNotice)
             } finally { scene.close() }
         } finally { shell.close() }
+    }
+
+    @Test fun capturesThePlayerNoticeBeforeAndAfter() {
+        val dir = System.getenv("VIPTV_PLAYER_OFFLINE_CAPTURE_DIR")?.let(::File) ?: return
+        dir.mkdirs()
+        for (layout in listOf(layouts[0], layouts[2])) for (fontScale in listOf(1f, 1.3f)) {
+            Player(layout.width, layout.height, layout.phone, layout.television, fontScale = fontScale).use { player ->
+                val name = "${layout.name}-text-${if (fontScale == 1f) "1.0" else "1.3"}"
+                player.frames(30)
+                player.save(File(dir, "before-$name.png"))
+                player.click("Next episode")
+                player.frames(30)
+                player.save(File(dir, "after-$name.png"))
+            }
+        }
     }
 
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

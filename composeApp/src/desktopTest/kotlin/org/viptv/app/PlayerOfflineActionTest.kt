@@ -180,7 +180,8 @@ class PlayerOfflineActionTest {
             assertNull(after.playerNotice)
             assertNull(after.notice)
             assertEquals(second, after.sourceTitle)
-            assertTrue(after.playback!!.uri.startsWith("file://"), "the next episode plays its local copy: ${after.playback?.uri}")
+            val playing = assertNotNull(after.playback)
+            assertTrue(playing.uri.startsWith("file://"), "the next episode plays its local copy: ${playing.uri}")
         }
     }
 
