@@ -286,7 +286,7 @@ private class RunClaim(val prior: Job?, val generation: Long, val job: Job)
 // A write built from a snapshot drops whatever another coroutine published in between, so every state change publishes atomically.
 internal fun ApplicationController.updateState(change: (ApplicationState) -> ApplicationState) {
     mutable.update { before ->
-        val raw = change(before).keepingPlaybackReturns(before).keepingOwnSources()
+        val raw = change(before).keepingPlaybackReturns(before).keepingTitleVisit(before).keepingOwnSources()
         val titleChanged = !sameTitle(before.sourceTitle, raw.sourceTitle)
         val changed = if (titleChanged && raw.failedOpens == before.failedOpens && raw.failedOpens.isNotEmpty())
             raw.copy(failedOpens = emptyList()) else raw
