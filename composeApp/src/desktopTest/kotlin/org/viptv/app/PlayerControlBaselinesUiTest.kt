@@ -6,12 +6,18 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,11 +28,13 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.viptv.app.components.TvActionPadding
+import org.viptv.app.features.player.NextEpisodeCountdown
 import org.viptv.app.features.player.PLAYER_SETTINGS_LINK
 import org.viptv.app.features.player.PlaybackEndDetailsLabel
 import org.viptv.app.features.player.PlaybackEndMoreLikeThisLabel
@@ -141,6 +149,36 @@ class PlayerControlBaselinesUiTest {
                 frames(scene, 40)
                 assertTvActionRow(scene, "next episode ${if (ended) "ended" else "credits"} $scale", "Play next episode",
                     if (ended) "Back to details" else "Keep watching credits")
+            }
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun tvNextEpisodeCountdownNeverMovesTheColumnOrItsActions() {
+        for ((fontScale, scale) in tvScales) {
+            val countdown = NextEpisodeCountdown(10_000)
+            tvScene(fontScale) {
+                LaunchedEffect(countdown) { countdown.run({ withFrameNanos { it / 1_000_000 } }) {} }
+                TvNextEpisode(episode(1), episode(2), 1f, {}, {}, countdown = countdown, reduceMotion = true)
+            }.use { scene ->
+                val labels = LinkedHashSet<String>()
+                val shots = mutableListOf<String>()
+                fun shot(nanos: Long) {
+                    scene.render(nanos).close()
+                    labels += nextEpisodePrimaryLabel(scene)
+                    shots += nextEpisodeSnapshot(scene)
+                }
+                var second = 0L
+                while (second <= 9L) {
+                    shot(second * 1_000_000_000L)
+                    shot(second * 1_000_000_000L + 16_666_667L)
+                    second++
+                }
+                scene.sendKeyEvent(KeyEvent(Key.MediaPlayPause, KeyEventType.KeyDown))
+                shot(9_500_000_000L)
+                shot(9_600_000_000L)
+                assertEquals(((10 downTo 1).map { "Next episode in $it" } + "Play next episode").toSet(), labels, "countdown labels at $scale")
+                for (shot in shots) assertEquals(shots.first(), shot, "next episode bounds moved at $scale")
             }
         }
     }
@@ -280,6 +318,24 @@ class PlayerControlBaselinesUiTest {
         ImageComposeScene(TvWidth, TvHeight, Density(1f, fontScale)) {
             ViptvTheme(television = true) { Box(Modifier.fillMaxSize().background(Palette.background), content = content) }
         }
+
+    private fun labelText(node: SemanticsNode) =
+        node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { part -> part.text }
+
+    private fun nextEpisodePrimaryLabel(scene: ImageComposeScene): String {
+        val match = nodes(scene).mapNotNull(::labelText).first { it == "Play next episode" || it.startsWith("Next episode in ") }
+        return match
+    }
+
+    private fun nextEpisodeSnapshot(scene: ImageComposeScene): String {
+        val title = drawnLabel(scene, "2. Episode 2").bounds
+        val primary = nodes(scene).first { labelText(it) == nextEpisodePrimaryLabel(scene) }
+            .let { node -> generateSequence(node) { it.parent }.first { it.config.contains(SemanticsActions.OnClick) }.boundsInRoot }
+        val secondary = drawnLabel(scene, "Keep watching credits").action
+        val column = generateSequence(nodes(scene).first { labelText(it) == "Next episode" }) { it.parent }
+            .first { it.boundsInRoot.height < TvHeight.toFloat() }.boundsInRoot
+        return "title=$title primary=$primary secondary=$secondary column=$column"
+    }
 
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }

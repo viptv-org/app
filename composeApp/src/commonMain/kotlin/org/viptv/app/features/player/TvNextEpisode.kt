@@ -8,12 +8,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
@@ -25,6 +28,15 @@ import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.app.connection.seasonNumber
+
+private const val KeepWatchingCreditsLabel = "Keep watching credits"
+private val BaseColumnWidth = 784.dp
+private val ColumnStart = 1040.dp
+private val ActionGap = 16.dp
+private val PrimaryIconSlot = 40.dp
+private val PrimaryRing = 40.dp
+private val PrimaryIconGap = 14.dp
+private val KeepWatchingMinWidth = 340.dp
 
 @Composable
 internal fun TvNextEpisode(current: Card?, next: Card, scale: Float, play: () -> Unit, keepWatching: () -> Unit,
@@ -39,14 +51,29 @@ internal fun TvNextEpisode(current: Card?, next: Card, scale: Float, play: () ->
         LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None, LineHeightStyle.Mode.Fixed))
     val heading = next.identity.episode?.let { "${it.episode}. ${next.title}" } ?: next.title
     var headingLines by remember(heading) { mutableIntStateOf(1) }
-    var actionsWidth by remember { mutableIntStateOf(0) }
-    val columnWidth = 784.dp * scale
-    val overflow = with(LocalDensity.current) { (actionsWidth - columnWidth.roundToPx()).coerceAtLeast(0).toDp() }
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val actionStyle = LocalTextStyle.current.merge(TextStyle(fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold))
+    val labelWidth: (String) -> Dp = { label ->
+        with(density) { measurer.measure(label, actionStyle, softWrap = false, constraints = Constraints()).size.width.toDp() }
+    }
+    val padding = TvActionPadding * scale
+    val primaryLabels = remember(countdown.totalSeconds) {
+        (1..countdown.totalSeconds.coerceAtLeast(1)).map(::nextEpisodeCountdownLabel) + PlayNextEpisodeLabel
+    }
+    val widestLabel = remember(primaryLabels, actionStyle, density) { primaryLabels.maxOf { labelWidth(it).value }.dp }
+    val primaryWidth = widestLabel + padding * 2 + PrimaryIconSlot * scale + PrimaryIconGap * scale
+    val secondaryLabel = if (ended) PlaybackEndDetailsLabel else KeepWatchingCreditsLabel
+    val secondaryWidth = remember(secondaryLabel, ended, actionStyle, density, scale) {
+        maxOf(if (ended) 0.dp else KeepWatchingMinWidth * scale, labelWidth(secondaryLabel) + padding * 2)
+    }
+    val columnWidth = maxOf(BaseColumnWidth * scale, primaryWidth + ActionGap * scale + secondaryWidth)
+    val overflow = columnWidth - BaseColumnWidth * scale
     Box(Modifier.fillMaxSize().cancelsCountdown(countdown)) {
         val caption = creditsLabel ?: listOfNotNull(current?.title, if (ended) null else "Credits").joinToString(" · ")
         if (caption.isNotEmpty()) Text(caption, Modifier.offset(96.dp * scale, 616.dp * scale).then(motion),
             fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp, color = Palette.secondary)
-        Column(Modifier.offset(1040.dp * scale - overflow, 120.dp * scale).width(columnWidth + overflow).then(motion), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
+        Column(Modifier.offset(ColumnStart * scale - overflow, 120.dp * scale).width(columnWidth).then(motion), verticalArrangement = Arrangement.spacedBy(18.dp * scale)) {
             Text("Next episode", color = Palette.secondary, fontSize = (24 * scale).sp, lineHeight = (35 * scale).sp, fontWeight = FontWeight.SemiBold)
             Text(heading, Modifier.height((59.8f * headingLines).dp * scale).wrapContentHeight(Alignment.CenterVertically, unbounded = true),
                 onTextLayout = { headingLines = it.lineCount },
@@ -55,25 +82,26 @@ internal fun TvNextEpisode(current: Card?, next: Card, scale: Float, play: () ->
                 next.identity.episode?.let { "S${it.seasonNumber()} E${it.episode}" }, next.subtitle))
             next.description?.ifBlank { null }?.let { Text(it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, color = Palette.body, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             Spacer(Modifier.height(2.dp * scale))
-            Row(Modifier.layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints.copy(maxWidth = Constraints.Infinity))
-                if (actionsWidth != placeable.width) actionsWidth = placeable.width
-                layout(placeable.width.coerceAtMost(constraints.maxWidth), placeable.height) { placeable.place(0, 0) }
-            }, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                TvAction(Modifier.heightIn(min = 72.dp * scale), scale, primary = true, requester = initial, activate = play,
-                    contentPadding = PaddingValues(horizontal = TvActionPadding * scale)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(ActionGap * scale)) {
+                TvAction(Modifier.width(primaryWidth).heightIn(min = 72.dp * scale), scale, primary = true, requester = initial, activate = play,
+                    contentPadding = PaddingValues(horizontal = padding)) {
                     val ink = it
-                    NextEpisodeCountdownRing(countdown, ink, 40.dp * scale, 3.dp * scale, reduceMotion) {
-                        Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size((if (countdown.running && !reduceMotion) 18 else 24).dp * scale), ink)
+                    Box(Modifier.width(PrimaryIconSlot * scale), contentAlignment = Alignment.Center) {
+                        NextEpisodeCountdownRing(countdown, ink, PrimaryRing * scale, 3.dp * scale, reduceMotion) {
+                            Icon(painterResource(Res.drawable.ic_play_zip), null,
+                                Modifier.size((if (countdown.running && !reduceMotion) 18 else 24).dp * scale), ink)
+                        }
                     }
-                    Spacer(Modifier.width(14.dp * scale))
-                    Text(if (countdown.running) "Next episode in ${countdown.secondsLeft}" else "Play next episode", color = it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(PrimaryIconGap * scale))
+                    Text(if (countdown.running) nextEpisodeCountdownLabel(countdown.secondsLeft) else PlayNextEpisodeLabel,
+                        Modifier.widthIn(min = widestLabel), color = it, fontSize = (26 * scale).sp,
+                        lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 }
-                if (!ended) TvGlassAction(Modifier.widthIn(min = 340.dp * scale).heightIn(min = 72.dp * scale), scale, activate = keepWatching,
-                    contentPadding = PaddingValues(horizontal = TvActionPadding * scale)) {
-                    Text("Keep watching credits", color = it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold)
-                } else TvGlassAction(Modifier.heightIn(min = 72.dp * scale), scale, activate = backToDetails,
-                    contentPadding = PaddingValues(horizontal = TvActionPadding * scale)) {
+                if (!ended) TvGlassAction(Modifier.width(secondaryWidth).heightIn(min = 72.dp * scale), scale, activate = keepWatching,
+                    contentPadding = PaddingValues(horizontal = padding)) {
+                    Text(KeepWatchingCreditsLabel, color = it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold)
+                } else TvGlassAction(Modifier.width(secondaryWidth).heightIn(min = 72.dp * scale), scale, activate = backToDetails,
+                    contentPadding = PaddingValues(horizontal = padding)) {
                     Text(PlaybackEndDetailsLabel, color = it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold)
                 }
             }
