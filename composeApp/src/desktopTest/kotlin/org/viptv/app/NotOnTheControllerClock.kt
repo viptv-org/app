@@ -27,7 +27,6 @@ internal val notOnTheControllerClock = setOf(
     "CastChannelSourceTest",
     "CastPlaybackRoutingTest",
     "CastSourceSwitchUiTest",
-    "CaughtUpNextEpisodeTest",
     "ChangePasswordTest",
     "ContinueWatchingUiTest",
     "DeleteAccountTest",
