@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
@@ -165,6 +166,7 @@ fun App(
     val tvBanner = serverDown && television && backendBannerScreen(state.screen)
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
+    val bannerEdge = remember { BannerEdge() }
     val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }.also { it.backChanged = entryBackChanged }
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
@@ -330,7 +332,7 @@ fun App(
                     },
                     pictureInPicture = browser && browserPictureInPicture,
                     togglePictureInPicture = if (browser) toggleBrowserPictureInPicture else null)
-                else -> Box(Modifier.fillMaxSize()) {
+                else -> Box(Modifier.fillMaxSize().onPlaced(bannerEdge::pagePlaced)) {
                   val prefs = watchOnTvState.value
                   val remoteTvName = watchOnTvState.selected?.name
                   val remote: (@Composable () -> Unit)? =
@@ -362,7 +364,7 @@ fun App(
                             navigate = controller::navigate)
                         Column(Modifier.weight(1f).fillMaxHeight()) {
                         if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-                            org.viptv.app.components.OfflineBanner(offlineStatus, if (hasDownloads) ({ controller.navigate(Screen.Downloads) }) else null)
+                            org.viptv.app.components.OfflineBanner(offlineStatus, if (hasDownloads) ({ controller.navigate(Screen.Downloads) }) else null, Modifier.marksBanner(bannerEdge))
                         }
                         PullRefresh(touch, enabled = contentScreen in PULL_REFRESH_SCREENS,
                             refresh = controller::pullToRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -478,10 +480,10 @@ fun App(
                   if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
                       PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden || keyboard)
                   }
-                  if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus)
+                  if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus, Modifier.marksBanner(bannerEdge))
                   notice?.let { shown ->
                       NoticeToast(shown, television, phone, bottomBar, undo = controller::undoRemoval,
-                          dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })
+                          dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television }, banner = bannerEdge)
                   }
                 }
             }
@@ -511,7 +513,7 @@ fun App(
                 if (browser) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer = drawer) else drawer()
             }
             castState.notice?.takeIf { castUi != null }?.let { text ->
-                org.viptv.app.cast.CastNoticeToast(text, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 24.dp))
+                org.viptv.app.cast.CastNoticeToast(text, Modifier.noticePlace(bannerEdge, 8.dp, 0.dp) { _, _ -> 24.dp.roundToPx() })
             }
             val remoteTv = watchOnTvState.pairedTv()
             if (remoteOpen && remoteTv != null && !television && !browser && !desktopChrome) {

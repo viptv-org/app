@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import org.viptv.app.connection.*
 import org.viptv.app.downloads.*
+import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.player.PlaybackInput
@@ -215,7 +216,7 @@ internal fun ApplicationController.downloadsOnline(): Boolean = connection != nu
 
 internal fun ApplicationController.offlineWithoutCopy(): Boolean {
     if (!serverOffline()) return false
-    showNotice(offlineMessage(offlineCause()))
+    showNotice(OFFLINE_ACTION_REASON)
     return true
 }
 
