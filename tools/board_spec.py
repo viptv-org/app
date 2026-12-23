@@ -16,7 +16,9 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2] / "design" / "viptv-design-system" / "reference" / "screens" / "html"
+import playback_gateway
+
+ROOT = playback_gateway.sibling("design", "VIPTV_DESIGN") / "viptv-design-system" / "reference" / "screens" / "html"
 
 STYLE_KEYS = (
     "left", "top", "right", "width", "height", "background", "color", "font-size",
