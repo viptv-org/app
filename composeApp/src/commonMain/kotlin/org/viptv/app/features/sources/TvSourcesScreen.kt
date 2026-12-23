@@ -90,7 +90,7 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                 if (offered.none { it.sourceFilterId() == id }) provider = null
             }
             val rows = remember(visible, groups, failed, downloadedSources) { sourceListRows(visible, groups, failed, downloadedSources) }
-            val firstRowFocus = rows.firstOrNull()?.source?.id?.let { rowFocus.getOrPut(it) { FocusRequester() } }
+            val firstRowFocus = rows.firstOrNull()?.key?.let { rowFocus.getOrPut(it) { FocusRequester() } }
             val finding = loadingMore || busy && sources.isEmpty()
             val shimmer = if (finding) rememberTvLoadingShimmer(scale) else Modifier
             val torrentOnly = !busy && !loadingMore && error == null && sources.isEmpty() && torrentOnlyProviders > 0
@@ -104,21 +104,21 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                 if (failure == null) return@LaunchedEffect
                 withFrameTimeoutOrNull(1500) { while (!failureFocus.requestPlacedFocus()) withFrameNanos { } }
             }
-            LaunchedEffect(rows.firstOrNull()?.source?.id, error, failed) {
+            LaunchedEffect(rows.firstOrNull()?.key, error, failed) {
                 if (rows.isEmpty()) return@LaunchedEffect
                 if (navigated || failure != null) return@LaunchedEffect
-                val target = rows.find { it.source.id == selectedSource }?.source ?: rows.firstOrNull { it.source.id !in failed }?.source ?: rows.firstOrNull()?.source
-                if (target == null) { filterFocus.requestFocus(); return@LaunchedEffect }
-                val index = rows.indexOfFirst { it.source.id == target.id } + if (error != null) 1 else 0
+                val target = rows.firstOrNull { it.source.matchesSourceKey(selectedSource) }
+                    ?: rows.firstOrNull { it.source.id !in failed } ?: rows.firstOrNull() ?: return@LaunchedEffect
+                val index = rows.indexOfFirst { it.key == target.key } + if (error != null) 1 else 0
                 val shown = listState.layoutInfo.visibleItemsInfo.any {
-                    it.key == target.id && it.offset >= listState.layoutInfo.viewportStartOffset &&
+                    it.key == target.key && it.offset >= listState.layoutInfo.viewportStartOffset &&
                         it.offset + it.size <= listState.layoutInfo.viewportEndOffset
                 }
                 // scrollToItem remeasures now and throws while this frame's composition is still applying.
                 if (!shown) listState.requestScrollToItem(index)
                 withFrameTimeoutOrNull(1500) {
                     while (true) {
-                        val requester = rowFocus[target.id]
+                        val requester = rowFocus[target.key]
                         if (requester != null && requester.requestPlacedFocus()) break
                         withFrameNanos { }
                     }
@@ -190,18 +190,18 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                                 Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.secondary, fontSize = (22 * scale).sp)
                             }
                         }
-                        itemsIndexed(rows, key = { _, row -> row.source.id }) { index, row ->
+                        itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                             val source = row.source
-                            TvSourceRow(source, info[source.id], scale, rowFocus.getOrPut(source.id) { FocusRequester() }, true, { if (!busy) choose(it) },
-                                up = if (index == 0) filterFocus else null, focusedSource = { focusedSource = it },
-                                selected = source.id == selectedSource,
+                            TvSourceRow(source, info[source.id], scale, rowFocus.getOrPut(row.key) { FocusRequester() }, true, { if (!busy) choose(it) },
+                                up = if (index == 0) filterFocus else null, focusedSource = { focusedSource = row.key },
+                                selected = source.matchesSourceKey(selectedSource),
                                 header = row.header, bestMatch = row.bestMatch, didntStart = row.didntStart, headerMeasured = { headerHeight.pixels = it },
                                 details = { shown ->
-                                    detailsRow = rowFocus[shown.id].takeIf { focusedSource == shown.id }
+                                    detailsRow = rowFocus[row.key].takeIf { focusedSource == row.key }
                                     details = shown
                                 },
                                 menu = source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id },
-                                playing = source.id == playingSource, download = row.download)
+                                playing = source.matchesSourceKey(playingSource), download = row.download)
                         }
                         if (finding) items(3) {
                             Box(Modifier.fillMaxWidth().height(tvSourceRowHeight(scale)).clip(RoundedCornerShape(14.dp * scale)).then(shimmer)

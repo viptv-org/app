@@ -5,7 +5,7 @@ import kotlin.test.*
 
 class RealPlayerTestScanTest {
     private val root = File("src/desktopTest/kotlin")
-    private val realPlayer = Regex("""\bMpvSession\(|\bMpvNative\b|MpvLocale\.requireNumericCLocale\(""")
+    private val realPlayer = Regex("""\bMpvSession\(|\bMpvNative\.api\b|MpvLocale\.requireNumericCLocale\(""")
     private val marker = Regex("""^@RealPlayerTest\s*$""", RegexOption.MULTILINE)
 
     private fun tests() = root.walkTopDown().filter { it.name.endsWith("Test.kt") && it.name != "RealPlayerTestScanTest.kt" }

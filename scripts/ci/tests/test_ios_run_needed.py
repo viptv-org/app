@@ -199,14 +199,18 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}", self.job('ios-simulator.yml', 'ios-simulator'))
         wait = self.job('app-checks.yml', 'ios-simulator')
         self.assertRegex(wait, r"- name: Check for the simulator job or its result\n        if: steps\.pull-request\.outputs\.run != 'false'\n")
-        self.assertIsNone(re.search(r'^    if:', wait, re.M))
+        self.assertIn("needs.decide.outputs.run != 'false'", wait)
+        self.assertIn("needs.desktop-test.result == 'success'", wait)
 
     def test_an_edge_push_and_a_manual_run_never_ask_whether_the_run_is_needed(self):
         condition = re.search(r'^    if: (.+)$', self.job('ios-simulator.yml', 'plan'), re.M).group(1)
         self.assertEqual("github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')", condition)
 
     def test_the_linux_ios_compile_runs_for_every_pull_request(self):
-        self.assertIsNone(re.search(r'^    if:', self.job('app-checks.yml', 'compile-ios'), re.M))
+        condition = re.search(r'^    if: (.+)$', self.job('app-checks.yml', 'compile-ios'), re.M).group(1)
+        self.assertIn("needs.decide.outputs.run != 'false'", condition)
+        self.assertIn('!cancelled()', condition)
+        self.assertNotIn('pull_request', condition)
 
 
 if __name__ == '__main__':

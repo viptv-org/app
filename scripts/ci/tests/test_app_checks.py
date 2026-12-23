@@ -30,14 +30,20 @@ def job(name):
 
 
 class AppGateTest(unittest.TestCase):
-    def jobs(self, event):
-        jobs = {name: {'result': 'success'} for name in gate.expected(event)}
-        jobs['compile-android' if event == 'pull_request' else 'submodule-guard']['result'] = 'skipped'
-        return jobs
+    def jobs(self, event, ref='refs/heads/edge'):
+        return {name: {'result': result} for name, result in gate.expected(event, ref).items()}
 
     def test_event_specific_skips_are_allowed(self):
         for event in ('push', 'workflow_dispatch', 'pull_request'):
             self.assertTrue(gate.validate(self.jobs(event), event))
+        self.assertTrue(gate.validate(self.jobs('push', 'refs/heads/main'), 'push', 'refs/heads/main'))
+
+    def test_the_decision_job_runs_only_for_a_push_to_main(self):
+        self.assertEqual('success', gate.expected('push', 'refs/heads/main')['decide'])
+        for event, ref in (('push', 'refs/heads/edge'), ('workflow_dispatch', 'refs/heads/edge'),
+                           ('pull_request', 'refs/heads/edge')):
+            with self.subTest(event=event, ref=ref):
+                self.assertEqual('skipped', gate.expected(event, ref)['decide'])
 
     def test_missing_failed_cancelled_or_skipped_required_job_fails(self):
         for event in ('push', 'pull_request'):
@@ -57,8 +63,72 @@ class AppGateTest(unittest.TestCase):
         needs = re.search(r'^  checks:\n(?:.*\n)*?    needs: \[([^\]]+)\]', (ROOT / '.github/workflows/app-checks.yml').read_text(), re.M)
         self.assertIsNotNone(needs)
         waited = {name.strip() for name in needs.group(1).split(',')}
-        for event in ('push', 'pull_request'):
-            self.assertEqual(waited, set(gate.expected(event)))
+        for event, ref in (('push', 'refs/heads/edge'), ('push', 'refs/heads/main'), ('pull_request', 'refs/heads/edge')):
+            self.assertEqual(waited, set(gate.expected(event, ref)))
+
+
+class MainDecisionJobTest(unittest.TestCase):
+    def test_a_push_to_main_decides_before_the_checks(self):
+        decide = job('decide')
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'\n", decide)
+        self.assertIn('actions: read\n', decide)
+        self.assertIn('run: ${{ steps.main.outputs.run }}\n', decide)
+        self.assertIn('python3 scripts/ci/main-checks-needed.py --repo "$GITHUB_REPOSITORY"', decide)
+        self.assertIn('--sha "$GITHUB_SHA" --out "$GITHUB_OUTPUT"', decide)
+
+    def test_every_check_job_runs_only_when_the_decision_says_so(self):
+        for name in ('compile-android', 'compile-wasm', 'compile-ios', 'compile-android-app', 'linux-mpv-runtime',
+                     'android-host-test', 'baseline-profile'):
+            with self.subTest(name):
+                step = job(name)
+                self.assertIn('needs: decide\n', step)
+                self.assertIn("needs.decide.outputs.run != 'false'", step)
+        dependencies = {'native-prep': 'linux-mpv-runtime', 'desktop-test': 'native-prep',
+                        'ios-simulator': 'desktop-test'}
+        for name, dependency in dependencies.items():
+            with self.subTest(name):
+                step = job(name)
+                self.assertRegex(step, rf'needs: \[decide, {dependency}\]')
+                self.assertIn("needs.decide.outputs.run != 'false'", step)
+                self.assertIn(f"needs.{dependency}.result == 'success'", step)
+        self.assertIn("if: ${{ always() && needs.decide.outputs.run != 'false' }}", job('checks'))
+
+    def test_the_kotlin_native_caches_are_saved_on_edge_as_well_as_main(self):
+        guard = "(github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')"
+        self.assertIn(f"if: {guard} && steps.konan.outputs.cache-hit != 'true'",
+                      job('compile-ios'))
+        simulator = (ROOT / '.github/workflows/ios-simulator.yml').read_text()
+        self.assertIn(f"if: {guard} && steps.konan.outputs.cache-hit != 'true'", simulator)
+
+
+class DependencyGuardTest(unittest.TestCase):
+    EXEMPT = {'checks', 'flake-issues'}
+    STATUS = re.compile(r'\b(?:always|success|failure|cancelled)\(\)|!\s*cancelled\(\)')
+
+    def names(self):
+        workflow = (ROOT / '.github/workflows/app-checks.yml').read_text()
+        return re.findall(r'^  ([A-Za-z0-9_-]+):\s*$', workflow.split('\njobs:\n', 1)[1], re.M)
+
+    def needs(self, step):
+        match = re.search(r'^    needs: (.+)$', step, re.M)
+        if match is None:
+            return []
+        value = match.group(1).strip()
+        return [name.strip() for name in value[1:-1].split(',')] if value.startswith('[') else [value]
+
+    def test_a_status_condition_repeats_every_dependency_that_can_fail(self):
+        for name in self.names():
+            if name in self.EXEMPT:
+                continue
+            step = job(name)
+            condition = re.search(r'^    if: (.+)$', step, re.M)
+            if condition is None or self.STATUS.search(condition.group(1)) is None:
+                continue
+            for dependency in self.needs(step):
+                if dependency == 'decide':
+                    continue
+                with self.subTest(job=name, dependency=dependency):
+                    self.assertIn(f"needs.{dependency}.result == 'success'", condition.group(1))
 
 
 class AndroidHostTestJobTest(unittest.TestCase):

@@ -36,7 +36,8 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     if (!state.playerSources) { playSource(source); return }
     stopPlayerSources()
     updateState { it.copy(playerSources = false, error = null, errorCode = null) }
-    if (source.id == state.playingSource?.id && state.playback != null && state.playbackFailure == null) return
+    val playing = state.playingSource
+    if ((source.id == playing?.id || playing?.let { source.playsSameRelease(it) } == true) && state.playback != null && state.playbackFailure == null) return
     val current = state.sources.firstOrNull { it.id == source.id } ?: return
     if (playLocalCopy(current)) return
     if (!beginPendingSource(current)) return

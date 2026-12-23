@@ -134,6 +134,7 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     useJUnitPlatform()
     val guardrailReports = layout.buildDirectory.dir("reports/test-guardrails")
     systemProperty("viptv.testTimeoutSeconds", providers.gradleProperty("viptv.testTimeoutSeconds").orElse("60").get())
+    environment("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null") // Skiko's system theme query waits out the desktop portal's D-Bus timeout on the first frame.
     systemProperty("viptv.testLeakCheck", providers.gradleProperty("viptv.testLeakCheck").orElse("true").get())
     systemProperty("viptv.testGuardrailReports", "build/reports/test-guardrails")
     systemProperty("viptv.precompressWebScript", rootProject.file("tools/precompress-web.mjs").absolutePath)
@@ -226,6 +227,8 @@ val buildDesktopMpv by tasks.registering(Exec::class) {
     commandLine("python3", "tools/build_mpv.py")
     inputs.files(
         rootProject.file("tools/build_mpv.py"),
+        rootProject.file("tools/build_mpv_macos.py"),
+        rootProject.file("tools/macos-deployment-target.txt"),
         rootProject.file("tools/macos_signing.py"),
         rootProject.file("tools/desktop_native_cache.py"),
         rootProject.fileTree("native/mpv"),
@@ -248,6 +251,7 @@ val buildDesktopEngine by tasks.registering(Exec::class) {
     inputs.files(
         rootProject.fileTree("native/core") { exclude(".git", "target/**", "**/__pycache__/**", "generated/**") },
         rootProject.file("tools/build_engine.py"),
+        rootProject.file("tools/macos-deployment-target.txt"),
         rootProject.file("tools/macos_signing.py"),
         rootProject.file("tools/desktop_native_cache.py"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -268,6 +272,7 @@ val buildDesktopTorrent by tasks.registering(Exec::class) {
     inputs.files(
         rootProject.file("TORRENT_RUNTIME_REF"),
         rootProject.file("tools/build_desktop_torrent.py"),
+        rootProject.file("tools/macos-deployment-target.txt"),
         rootProject.file("tools/playback_gateway.py"),
         rootProject.file("tools/source_archive.py"),
         rootProject.file("tools/desktop_native_cache.py"),
@@ -340,7 +345,7 @@ compose.desktop {
                 bundleID = "org.viptv.app"
                 appCategory = "public.app-category.entertainment"
                 dockName = "VIPTV"
-                minimumSystemVersion = "13.0"
+                minimumSystemVersion = rootProject.file("tools/macos-deployment-target.txt").readText().trim()
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.icns"))
                 infoPlist {
                     extraKeysRawXml = """

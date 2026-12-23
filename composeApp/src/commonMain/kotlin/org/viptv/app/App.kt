@@ -490,7 +490,7 @@ fun App(
                         state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error,
                         controller::playSource, controller::backSources, sourceDetail, television = false, tablet = tablet,
                         loadingMore = state.findingSources,
-                        selectedSource = expandedCast?.target?.source?.id ?: state.playingSource?.id,
+                        selectedSource = expandedCast?.target?.source?.sourceListKey() ?: state.playingSource?.sourceListKey(),
                         torrentOnlyProviders = state.torrentOnlySources, openingStage = state.openingStage,
                         groups = state.sourceGroups, drawerVisible = castSources,
                         onClosed = { castSourceDrawerOpen = false }, scrolled = controller::markSourcesScrolled,
@@ -624,7 +624,7 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
                 controller.playSource(source)
             }
             val downloaded = remember(state.downloadedSources, state.downloads) { state.downloadedSourceItems() }
-            val drawer = @Composable { SourcesScreen(state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error, choose, controller::backSources, state.detail, television, tablet, loadingMore = state.findingSources, selectedSource = state.playingSource?.id, torrentOnlyProviders = state.torrentOnlySources, openingStage = state.openingStage, groups = state.sourceGroups, drawerVisible = showingSources, onClosed = { sourceDrawerOpen = false }, scrolled = controller::markSourcesScrolled, errorCode = state.errorCode, openGateways = controller::openGatewaysSettings, producers = state.sourceProducers, banner = state.sourcesBanner(), failed = state.failedSources(), opening = state.openingSource != null, retry = controller::retrySources, manageAddons = controller::openAddonsSettings, configureSource = controller::configureSource,
+            val drawer = @Composable { SourcesScreen(state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error, choose, controller::backSources, state.detail, television, tablet, loadingMore = state.findingSources, selectedSource = state.playingSource?.sourceListKey(), torrentOnlyProviders = state.torrentOnlySources, openingStage = state.openingStage, groups = state.sourceGroups, drawerVisible = showingSources, onClosed = { sourceDrawerOpen = false }, scrolled = controller::markSourcesScrolled, errorCode = state.errorCode, openGateways = controller::openGatewaysSettings, producers = state.sourceProducers, banner = state.sourcesBanner(), failed = state.failedSources(), opening = state.openingSource != null, retry = controller::retrySources, manageAddons = controller::openAddonsSettings, configureSource = controller::configureSource,
                 forDownload = state.sourcesForDownload, blockedSources = state.downloadableSources, downloadedSources = downloaded,
                 openFailure = state.openFailure) }
             // Over the Details dialog the drawer needs a window layer of its own.

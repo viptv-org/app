@@ -20,7 +20,7 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSURL
 import platform.darwin.NSObject
 
-private class AVPlayerLifetime { var active = false; var playRequest = 0L; var appliedInitialSeek = false }
+private class AVPlayerLifetime { var active = false; var playRequest = 0L; var appliedInitialSeek = false; var initialTracksRefreshed = false }
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
@@ -36,7 +36,9 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     }
     val latestObserve = remember(playback) { { fact: PlayerFact -> onMainThread { owner.observe(playback, fact) } } }
     val scope = rememberCoroutineScope()
-    val subtitles = remember(player) { AVProviderSubtitles(player, input, scope) { latestObserve(it) } }
+    val captions = remember(player) { AVCaptionLayer() }
+    val subtitles = remember(player) { AVProviderSubtitles(player, input, scope, captions) { latestObserve(it) } }
+    val embeddedCaptions = remember(player) { AVEmbeddedCaptions(captions) }
     var captionBackground by remember { mutableStateOf<String?>(input.preferences.subtitle_background_color) }
 
     Box(modifier) {
@@ -51,7 +53,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         },
         update = { controller.videoGravity = fillVideoGravity(fill) },
     )
-      if (subtitles.text.isNotEmpty()) CaptionText(subtitles.text, captionBacking(captionBackground),
+      if (captions.text.isNotEmpty()) CaptionText(captions.text, captionBacking(captionBackground),
           Color(captionTextArgb(input.preferences.subtitle_text_color)), (22 * captionScale).sp,
           Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 32.dp))
     }
@@ -74,12 +76,14 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     DisposableEffect(player) {
         lifetime.active = true
         lifetime.appliedInitialSeek = false
+        lifetime.initialTracksRefreshed = false
         var disposed = false
         val url = NSURL.URLWithString(input.uri)
         if (url == null) {
             latestObserve(PlayerFact.Failed)
         }
         val item = url?.let { AVPlayerItem(uRL = it) }
+        item?.let { embeddedCaptions.attach(it) }
         player.replaceCurrentItemWithPlayerItem(item)
         val center = NSNotificationCenter.defaultCenter
         val endToken = center.addObserverForName(AVPlayerItemDidPlayToEndTimeNotification, `object` = item, queue = null) { _ ->
@@ -93,6 +97,10 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             CMTimeMakeWithSeconds(0.05, 600), queue = null,
         ) { time: CValue<CMTime> ->
             if (disposed || item?.status != AVPlayerItemStatusReadyToPlay) return@addPeriodicTimeObserverForInterval
+            if (!lifetime.initialTracksRefreshed) {
+                lifetime.initialTracksRefreshed = true
+                subtitles.refresh()
+            }
             if (!input.live && !lifetime.appliedInitialSeek && input.positionMillis > 0 && item != null) {
                 val itemDuration = CMTimeGetSeconds(item.duration)
                 if (itemDuration.isFinite() && itemDuration > 0) {
@@ -113,7 +121,9 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         latestObserve(PlayerFact.Tracks(PlaybackTracks()))
         onDispose {
             disposed = true
+            embeddedCaptions.close()
             subtitles.close()
+            captions.close()
             lifetime.active = false; lifetime.playRequest++
             center.removeObserver(endToken)
             center.removeObserver(failToken)

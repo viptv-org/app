@@ -400,7 +400,12 @@ fun ApplicationController.closePlayer() {
     }
     lastProgress = null
     afterPlayback(live)
-    if (returnTo == Screen.Sources && mutable.value.sourceListUnsearched()) retrySources()
+    if (returnTo == Screen.Sources && mutable.value.let { it.sourceListOwner != null && !it.sourceListComplete() && it.selectedProfile != null } && !serverOffline() &&
+        (connection != null || local != null)) {
+        sourcesManualSelection = true
+        sourcesStartPlayback = false
+        retrySources()
+    }
     resumeAwaitingList()
 }
 
@@ -418,8 +423,7 @@ fun ApplicationController.openDetailsFromPlayer(focusRelated: Boolean = false) {
                 Card(parent, provider_id = card.provider_id, title = card.title, poster = card.poster,
                     landscape = card.landscape, metadata_origin = card.metadata_origin, badges = emptyList())
             } ?: card
-            open(target)
-            if (focus != null) updateState { it.copy(detailFocus = focus) }
+            open(target, focus)
         }
         else -> updateState { it.copy(screen = Screen.Details, detailFocus = focus) }
     }
