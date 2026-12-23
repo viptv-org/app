@@ -4,7 +4,9 @@ import org.viptv.app.player.PlaybackTrack
 import org.viptv.app.player.languageName
 import org.viptv.app.player.languageCode
 
-internal data class SubtitleGroup(val primary: String, val source: String?, val selected: Boolean, val ids: List<Int>)
+internal data class SubtitleGroup(val primary: String, val source: String?, val selected: Boolean, val ids: List<Int>) {
+    val fromProvider: Boolean get() = ids.first() < 0
+}
 
 // Provider captions arrive as one track per source ("eng · OpenSubtitles v3") with a negative id;
 // embedded captions keep their own row. Several sources of one language become one entry.
@@ -12,7 +14,7 @@ internal fun groupSubtitleTracks(tracks: List<PlaybackTrack>): List<SubtitleGrou
     val provider = linkedMapOf<String, MutableList<PlaybackTrack>>()
     val plain = mutableListOf<PlaybackTrack>()
     for (track in tracks) {
-        if (track.id < 0) provider.getOrPut(providerKey(track)) { mutableListOf() } += track else plain += track
+        if (track.fromProvider) provider.getOrPut(providerKey(track)) { mutableListOf() } += track else plain += track
     }
     for ((key, entries) in provider) {
         val sources = entries.map { providerSubtitleSource(it.label) }.filter(String::isNotEmpty).distinct()

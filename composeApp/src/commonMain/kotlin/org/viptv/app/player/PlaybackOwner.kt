@@ -69,9 +69,11 @@ internal class PlaybackOwner(
     fun open(playback: OwnedPlayback) {
         reset()
         this.playback = playback
-        playback.player.showVideo(!backgrounded || keepsVideoInBackground())
+        placeVideo()
         refresh()
     }
+
+    fun placeVideo() { playback?.player?.showVideo(!backgrounded || keepsVideoInBackground()) }
 
     fun close(playback: OwnedPlayback) {
         if (this.playback !== playback) return
@@ -138,13 +140,13 @@ internal class PlaybackOwner(
 
     fun enteredBackground() {
         backgrounded = true
-        if (!keepsVideoInBackground()) playback?.player?.showVideo(false)
+        placeVideo()
         refresh()
     }
 
     fun enteringForeground() {
         backgrounded = false
-        playback?.player?.showVideo(true)
+        placeVideo()
         refresh()
     }
 

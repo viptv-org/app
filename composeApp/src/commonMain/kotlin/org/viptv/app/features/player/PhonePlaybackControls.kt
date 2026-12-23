@@ -54,6 +54,12 @@ internal fun PhoneTransport(paused: Boolean, toggle: () -> Unit, skip: (Long) ->
     }
 }
 
+internal fun transportTop(available: Int, transport: Int, chrome: Int, gap: Int): Int {
+    val centred = (available - transport) / 2
+    return if (chrome > 0) minOf(centred, available - chrome - gap - transport) else centred
+}
+
+internal val TransportHeight = 72.dp
 internal val TransportChromeGap = 12.dp
 internal const val TransportBufferingTag = "transport-buffering"
 internal const val PlayerChromeTag = "player-chrome"
@@ -62,13 +68,12 @@ internal const val PlayerChromeTag = "player-chrome"
 internal fun CentredClearOfChrome(chromeHeight: Dp, insets: WindowInsets, modifier: Modifier = Modifier, content: @Composable () -> Unit) =
     Layout(content, modifier) { measurables, constraints ->
         val placeable = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val centred = (constraints.maxHeight - placeable.height) / 2
-        val clear = constraints.maxHeight - chromeHeight.roundToPx() - TransportChromeGap.roundToPx() - placeable.height
+        val y = transportTop(constraints.maxHeight, placeable.height, chromeHeight.roundToPx(), TransportChromeGap.roundToPx())
         val left = insets.getLeft(this, layoutDirection)
         val right = constraints.maxWidth - insets.getRight(this, layoutDirection) - placeable.width
         val x = ((constraints.maxWidth - placeable.width) / 2).coerceAtMost(right).coerceAtLeast(left)
         layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.place(x, if (chromeHeight > 0.dp) minOf(centred, clear) else centred)
+            placeable.place(x, y)
         }
     }
 
