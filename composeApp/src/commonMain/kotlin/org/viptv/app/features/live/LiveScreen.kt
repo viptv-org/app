@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,18 +84,16 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
             )
             return@BoxWithConstraints
         }
-        var fullGuide by remember { mutableStateOf(false) }
+        var fullGuide by rememberSaveable { mutableStateOf(false) }
         var category by rememberLiveCategory(groupChanged != null, group, selectedSource)
-        var selected by remember { mutableStateOf(channels.firstOrNull()) }
-        var selectedProgram by remember { mutableStateOf<LiveProgram?>(null) }
+        var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+        var selectedProgramId by rememberSaveable { mutableStateOf<String?>(null) }
         val draft = searchChanged?.let { rememberLiveSearchDraft(search, it) }
         val typing = draft?.typing == true
         val visible = channels.filter { (!favoritesOnly || it.favorite) && (groupChanged != null || category == AllGroups || (it.groupId ?: it.category) == category) && draft?.matches(it) != false }
         val entrance = rememberListEntrance(visible.isNotEmpty())
-        LaunchedEffect(category, favoritesOnly, channels) {
-            selected = visible.find { it.id == selected?.id && it.connectionId == selected?.connectionId } ?: visible.firstOrNull()
-            selectedProgram = selected?.programs?.find { it.id == selectedProgram?.id } ?: selected?.current(now)
-        }
+        val selected = visible.find { it.key() == selectedKey } ?: visible.firstOrNull()
+        val selectedProgram = selected?.programs?.find { it.id == selectedProgramId && selected.key() == selectedKey } ?: selected?.current(now)
         val channelList = rememberPageListState()
         val anchored = restore.anchor(visible.size) { visible[it].key() }
         AutomaticPage(visible.size, busy, more) { channelList.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
@@ -159,7 +158,7 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                     noticeRetry?.let { retry -> TextButton(retry, enabled = !busy) { Text("Retry") } }
                 }
             }
-            if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram ?: channel.current(now), now,
+            if (!fullGuide) selected?.let { channel -> LivePreview(channel, selectedProgram, now,
                 { watch(channel) }, favoriteChanged?.let { save -> { save(channel) } }, if (start != null) ({ fullGuide = true }) else null,
                 chooseSources = chooseSources?.let { pick -> { pick(channel) } }) }
             if (fullGuide) TextButton(onClick = { fullGuide = false }) { Text("Show preview") }
@@ -175,9 +174,9 @@ fun LiveScreen(channels: List<LiveChannel>, television: Boolean, start: Int?, no
                 LiveFilteredEmpty(false, 1f, false, favoritesOnly, busy, sources[selectedSource]) { chooseGroup(null) }
             } else if (start != null) {
                 Box(Modifier.weight(1f)) { LiveGuide(visible, start, now,
-                    { channel, program -> selected = channel; selectedProgram = program }, watch, more = more, busy = busy, restore = restore, pageError = pageError,
+                    { channel, program -> selectedKey = channel.key(); selectedProgramId = program?.id }, watch, more = more, busy = busy, restore = restore, pageError = pageError,
                     guidesWanted = guidesWanted, chooseSources = chooseSources,
-                    selectedChannelKey = selected?.key(), selectedProgramId = (selectedProgram ?: selected?.current(now))?.id) }
+                    selectedChannelKey = selected?.key(), selectedProgramId = selectedProgram?.id) }
             } else {
                 PageRestore(channelList, restore, target = { restore.anchor(visible.size) { visible[it].key() } })
                 LazyColumn(state = channelList, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {

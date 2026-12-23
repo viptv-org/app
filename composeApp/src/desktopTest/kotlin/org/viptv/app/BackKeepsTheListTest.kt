@@ -249,7 +249,7 @@ class BackKeepsTheListTest {
 
         fun rowsOnScreen(): List<String> = rows().mapNotNull(::title).distinct()
 
-        fun picture(): List<String> = within(list()).filter { title(it) != null && !it.boundsInRoot.isEmpty }
+        fun picture(): List<String> = (if (layout.television) emptyList() else panel()) + within(list()).filter { title(it) != null && !it.boundsInRoot.isEmpty }
             .map { "${title(it)} @${it.positionInRoot.x.roundToInt()},${it.positionInRoot.y.roundToInt()}" }.distinct().sorted()
 
         fun panel(): List<String> {
@@ -323,11 +323,13 @@ class BackKeepsTheListTest {
 
         fun leaveAndReturn(how: String) {
             val left = picture()
+            val panel = panel()
             check(left.isNotEmpty()) { "${page.name}: $how: no rows on screen" }
             leave()
             val first = comeBack()
             expect(first == left) { "$how: left $left, came back to $first" }
             expect(picture() == first) { "$how: the first frame showed $first, then ${picture()}" }
+            expect(panel() == panel) { "$how: the panel went from $panel to ${panel()}" }
         }
     }
 }
