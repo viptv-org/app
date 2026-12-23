@@ -6,6 +6,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.possibleStandIn
 import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.playbackAttempt
 import org.viptv.app.features.player.PlaybackWaitingStatuses
@@ -302,7 +303,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()
         lastProgress=fact
         // ON_STOP pauses the renderer after the controller suspends: flush this last sample even if the 15s timer just ran.
-        val creditsReached = leavingInEndCredits()
+        val creditsReached = leavingInEndCredits() && !possibleStandIn(fact.durationMillis)
         val enteredCredits = creditsReached && creditsSaved !== mutable.value.playback
         creditsSaved = mutable.value.playback.takeIf { creditsReached }
         if ((finalBackgroundSample || enteredCredits) && !completionSeen) saveProgress(false, final = true)
