@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.components.Button
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.frameDelay
 import org.viptv.app.features.sources.sourceTags
 import org.viptv.app.features.sources.providerLabel
@@ -65,7 +66,7 @@ internal fun BoxScope.TvAudioNotice(notice: String, scale: Float, nextSource: ((
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
         Text(notice, Modifier.weight(1f, fill = false), color = Palette.text, fontSize = (26 * scale).sp, lineHeight = (34 * scale).sp)
         if (nextSource != null) TvAction(Modifier.heightIn(min = 64.dp * scale), scale, requester = requester, activate = nextSource,
-            contentPadding = PaddingValues(horizontal = 24.dp * scale)) { ink ->
+            contentPadding = PaddingValues(horizontal = TvActionPadding * scale)) { ink ->
             Text("Next source", color = ink, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
         }
     }

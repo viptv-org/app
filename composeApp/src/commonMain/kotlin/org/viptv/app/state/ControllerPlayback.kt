@@ -131,6 +131,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             else requireNotNull(remote).subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } }
         })
     input.selectedAudioLanguage = opened.selectedAudioLanguage
+    input.finishReport = finishReportFor(profile, card, positionMillis)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, source)
     remotePlayback = lease
@@ -193,6 +194,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
         offsets = sourceMemory.offsets(profile, source), stats = opened.stats, owner = playbackKey(card, source),
         remoteSeek = if (lease.reopensForSeek) seekByReopening(source, profile) else null,
         subtitleContent = { id -> remote.subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } } })
+    input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
     rememberPlaybackOffsets(input, profile, source)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, if (lease.gateway) "gateway" else "direct")

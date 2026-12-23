@@ -38,6 +38,7 @@ import org.viptv.app.downloads.DownloadRecord
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.MemoryFiles
 import org.viptv.app.downloads.downloadId
+import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import java.io.IOException
@@ -119,8 +120,7 @@ class VpnNetworkOfflineTest {
         requests.clear()
         app.playTitle(streamed)
         delay(200)
-        assertNotEquals(offlineMessage(OfflineCause.NoNetwork), app.state.value.notice?.text)
-        assertNotEquals(offlineMessage(OfflineCause.ServerUnreachable), app.state.value.notice?.text)
+        assertNotEquals(OFFLINE_ACTION_REASON, app.state.value.notice?.text)
         assertTrue(requests.isNotEmpty(), "playback asks the server for the title")
     }
 

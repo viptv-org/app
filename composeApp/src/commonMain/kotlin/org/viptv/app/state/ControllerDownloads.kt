@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import org.viptv.app.connection.*
 import org.viptv.app.downloads.*
+import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.player.PlaybackInput
@@ -215,7 +216,7 @@ internal fun ApplicationController.downloadsOnline(): Boolean = connection != nu
 
 internal fun ApplicationController.offlineWithoutCopy(): Boolean {
     if (!serverOffline()) return false
-    showNotice(offlineMessage(offlineCause()))
+    showNotice(OFFLINE_ACTION_REASON)
     return true
 }
 
@@ -350,7 +351,7 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     val watched = playbackProgressState(position, duration, ended = completed) is PlaybackProgressState.Finished
     engine.played(id, position, duration, watched)
     if (watched || engine.record(id)?.watchedAtMillis == null)
-        engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis()))
+        engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis(), report = input.finishReport))
     progressSavedAt = freshness.time.markNow()
     if (watched) noteWatched(input, record.profileId, record.card)
     return scope.launch { syncOfflineProgress() }.also { progressJob = it }
@@ -492,10 +493,13 @@ internal suspend fun ApplicationController.sendProgressQueuedBefore(write: Progr
     engine.pendingProgress(profile, write.card.identity).filter { it.atMillis < write.atMillis }.forEach { sendQueuedProgress(remote, engine, it) }
 }
 
-private suspend fun sendQueuedProgress(remote: RemoteConnection, engine: DownloadEngine, pending: OfflineProgress) {
+private suspend fun ApplicationController.sendQueuedProgress(remote: RemoteConnection, engine: DownloadEngine, pending: OfflineProgress) {
     try {
-        remote.recordProgress(PlaybackInput("offline", "", profileId = pending.profileId), pending.card,
-            pending.positionMillis, pending.durationMillis, ended = pending.ended, eventAtMillis = pending.atMillis)
+        (pending.report ?: FinishReport()).send(pending.ended) {
+            remote.recordProgress(PlaybackInput("offline", "", profileId = pending.profileId), pending.card,
+                pending.positionMillis, pending.durationMillis, ended = pending.ended, eventAtMillis = pending.atMillis)
+        }
+        if (pending.report != null) progressWritten = SentProgress(pending.profileId, cardLookupKey(pending.card), pending.positionMillis)
     } catch (error: RemoteFailure) {
         if (error.transientFailure() || error.updateRequired || error.status in setOf(401, 408, 429)) throw error
     }

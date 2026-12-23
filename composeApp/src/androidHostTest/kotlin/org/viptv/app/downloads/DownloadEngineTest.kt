@@ -28,7 +28,7 @@ import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SourcePresentation
 import org.viptv.engine.wire.SubtitleCandidate
-import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -356,21 +356,25 @@ class DownloadEngineTest {
 }
 
 internal class MemoryFiles : DownloadFiles {
-    private val data = Collections.synchronizedMap(mutableMapOf<String, ByteArray>())
+    private class Entry { @Volatile var bytes = ByteArray(0) }
+
+    private val data = ConcurrentHashMap<String, Entry>()
     private var book: String? = null
     var free = 1L shl 40
 
-    fun bytes(name: String) = data[name] ?: ByteArray(0)
-    override fun size(name: String) = data[name]?.size?.toLong() ?: 0L
+    fun names(): Set<String> = data.keys.toSet()
+    fun bytes(name: String) = data[name]?.bytes ?: ByteArray(0)
+    override fun size(name: String) = bytes(name).size.toLong()
     override fun open(name: String, append: Boolean): DownloadSink {
-        if (!append) data[name] = ByteArray(0)
+        val entry = data.getOrPut(name) { Entry() }
+        if (!append) entry.bytes = ByteArray(0)
         return object : DownloadSink {
-            override fun write(bytes: ByteArray, count: Int) { data[name] = (data[name] ?: ByteArray(0)) + bytes.copyOf(count) }
+            override fun write(bytes: ByteArray, count: Int) { entry.bytes += bytes.copyOf(count) }
             override fun close() {}
         }
     }
-    override fun write(name: String, bytes: ByteArray) { data[name] = bytes }
-    override fun read(name: String) = data[name]
+    override fun write(name: String, bytes: ByteArray) { data[name] = Entry().also { it.bytes = bytes } }
+    override fun read(name: String) = data[name]?.bytes
     override fun delete(name: String) { data.remove(name) }
     override fun path(name: String) = "/downloads/$name"
     override fun freeBytes() = free

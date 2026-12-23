@@ -156,7 +156,7 @@ data class ApplicationState(
     val detailLoadingOffset: Long? = null,
     val detailPageError: String? = null,
     val detailPageRetryOffset: Long? = null,
-    val detailHistory: List<DetailSnapshot> = emptyList(),
+    val detailHistory: List<DetailVisit> = emptyList(),
     val localMode: Boolean = false,
     val sessionNotice: String? = null,
     val devicePairing: DevicePairingDisplay? = null,
