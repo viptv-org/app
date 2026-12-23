@@ -9,9 +9,14 @@ import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerLayer
 import platform.AVKit.AVPictureInPictureController
 import platform.CoreGraphics.CGRectMake
+import platform.Foundation.CFBridgingRetain
 import kotlin.test.*
 
 class AVPictureWindowTest {
+    // Every initializer throws or returns nil without picture in picture support, and freeing one that was never set up isn't safe.
+    @Suppress("DEPRECATION")
+    private fun anyController(): AVPictureInPictureController = requireNotNull(AVPictureInPictureController.alloc()).also { CFBridgingRetain(it) }
+
     @Test fun theVideoIsTheViewsOwnLayerAndFollowsItsSizeAndFill() {
         val view = AVPictureView()
         view.setFrame(CGRectMake(0.0, 0.0, 390.0, 844.0))
@@ -39,7 +44,7 @@ class AVPictureWindowTest {
     }
 
     @Test fun avKitsEventsMoveThePicture() {
-        val controller = AVPictureInPictureController.new() ?: return
+        val controller = anyController()
         var closedByViewer = 0
         val window = FakePictureWindow()
         val picture = PlayerPicture(window, closedByViewer = { closedByViewer++ })
