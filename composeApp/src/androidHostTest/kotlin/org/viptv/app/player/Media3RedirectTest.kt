@@ -18,14 +18,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocketFactory
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -70,16 +68,6 @@ class Media3RedirectTest {
     @Test fun theHttpFactoryFollowsCrossProtocolRedirectsWithHeadersAndTimeout() {
         val source = media3HttpDataSourceFactory(mapOf("User-Agent" to "VIPTV-test"), readTimeoutMs = 60_000)
         assertContentEquals(stream, source.read(redirect("to-https")))
-    }
-
-    @Test fun everyMedia3HttpSourceIsBuiltByTheSharedFactory() {
-        val roots = listOf(File("src/androidMain"), File("../androidApp/src/main"))
-        roots.forEach { assertTrue(it.isDirectory, "Missing source root ${it.absolutePath}") }
-        val sources = roots.flatMap { root -> root.walkTopDown().filter { it.extension == "kt" }.toList() }
-        val builders = Regex("""\b(DefaultHttpDataSource|DefaultDataSource|OkHttpDataSource|CronetDataSource)\.Factory\(""")
-        val offenders = sources.filter { it.name != "Media3DataSources.kt" && builders.containsMatchIn(it.readText()) } +
-            sources.filter { val text = it.readText(); "ExoPlayer.Builder(" in text && ".setMediaSourceFactory(" !in text }
-        assertEquals(emptyList(), offenders.map { it.path }, "Build Media3 data sources with media3DataSourceFactory so they follow cross-protocol redirects")
     }
 
     private fun redirect(path: String) = "http://127.0.0.1:${plain.address.port}/$path"

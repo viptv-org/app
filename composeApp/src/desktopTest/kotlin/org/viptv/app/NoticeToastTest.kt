@@ -69,7 +69,7 @@ class NoticeToastTest {
     @Test fun thePhoneNoticeSitsAboveTheNavWithItsUndo() {
         var undone = 0
         val shown = scene(390, 844) {
-            NoticeToast(notice(NoticeAction.Undo), television = false, phone = true, aboveNav = true,
+            NoticeToast(notice(NoticeAction.Undo), television = false, aboveNav = true,
                 undo = { undone++ }, dismiss = {})
         }
         try {
@@ -83,7 +83,7 @@ class NoticeToastTest {
 
     @Test fun aConfirmationCarriesNoAction() {
         val shown = scene(1280, 900) {
-            NoticeToast(notice(), television = false, phone = false, aboveNav = false, undo = {}, dismiss = {})
+            NoticeToast(notice(), television = false, aboveNav = false, undo = {}, dismiss = {})
         }
         try {
             frames(shown)
@@ -115,7 +115,7 @@ class NoticeToastTest {
     @Test fun theNoticeDismissesItselfOnItsOwnClock() {
         var dismissed = 0
         val shown = scene(1280, 900) {
-            NoticeToast(notice(NoticeAction.Undo), television = false, phone = false, aboveNav = false,
+            NoticeToast(notice(NoticeAction.Undo), television = false, aboveNav = false,
                 undo = {}, dismiss = { dismissed++ }, durationMillis = 400)
         }
         try {
@@ -164,20 +164,20 @@ class NoticeToastTest {
 
     @Test fun allToastVariantsRenderWithDarkSurface() {
         val cases = listOf(
-            Triple(1280, 900, Triple(false, false, false)), // desktop
-            Triple(390, 844, Triple(false, true, true)),    // phone
-            Triple(1920, 1080, Triple(true, false, false)), // TV
+            Triple(1280, 900, false to false), // desktop
+            Triple(390, 844, false to true),   // phone
+            Triple(1920, 1080, true to false), // TV
         )
         for ((w, h, flags) in cases) {
-            val (tv, phone, aboveNav) = flags
+            val (tv, aboveNav) = flags
             val shown = scene(w, h, television = tv) {
-                NoticeToast(notice(NoticeAction.Undo), television = tv, phone = phone, aboveNav = aboveNav,
+                NoticeToast(notice(NoticeAction.Undo), television = tv, aboveNav = aboveNav,
                     undo = {}, dismiss = {})
             }
             try {
                 frames(shown)
                 val bg = dominantColor(shown, tagged(shown, "notice-toast"))
-                assertEquals(Palette.surface3.toArgb(), bg, "NoticeToast(tv=$tv, phone=$phone) must use dark Palette.surface3")
+                assertEquals(Palette.surface3.toArgb(), bg, "NoticeToast(tv=$tv, aboveNav=$aboveNav) must use dark Palette.surface3")
                 assertTrue(Color(bg).luminance() < 0.1f)
             } finally { shown.close() }
         }

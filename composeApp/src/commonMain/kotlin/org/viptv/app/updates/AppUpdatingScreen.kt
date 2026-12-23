@@ -18,10 +18,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.BrandMark
+import org.viptv.app.components.DockEdge
+import org.viptv.app.components.NoticeGutter
+import org.viptv.app.components.NoticeLayer
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusColumn
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.noticePlace
+import org.viptv.app.components.rememberNoticeSpace
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 
@@ -185,8 +190,9 @@ fun AppUpdateNotice(updater: AppUpdater, television: Boolean) {
     val message = state.updatedTo?.let { "Updated to $it" }
         ?: state.rolledBackFrom?.let { "VIPTV $it didn't start, so VIPTV ${state.versionName} is back." } ?: return
     ViptvTheme(television) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-            Surface(Modifier.testTag("app-updated-notice"), RoundedCornerShape(12.dp), color = Palette.raised,
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = NoticeGutter)) {
+            Surface(Modifier.noticePlace(rememberNoticeSpace(), NoticeLayer.Updated, DockEdge.Bottom, margin = 16.dp)
+                .testTag("app-updated-notice"), RoundedCornerShape(12.dp), color = Palette.raised,
                 contentColor = Palette.text, shadowElevation = 8.dp) {
                 Text(message, Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)

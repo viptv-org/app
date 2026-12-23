@@ -46,8 +46,10 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     previewSources: ((Card) -> Unit)? = null,
     cancelSourcesPreview: (() -> Unit)? = null,
     manageAddons: () -> Unit = {},
-    failures: List<AddonFailure> = emptyList()) {
-    DetailSourcePreviewEffect(detail, continuing, previewSources, cancelSourcesPreview)
+    failures: List<AddonFailure> = emptyList(),
+    browserPage: @Composable (@Composable () -> Unit) -> Unit = { page -> page() }) {
+    DetailSourcePreviewEffect(detail, continuing, previewSources, cancelSourcesPreview,
+        episodesLoading = busy && detail?.episodes.isNullOrEmpty())
     if (television) {
         TvDetailsScreen(detail, busy, error, sources, chooseSource = chooseSource, extras = remember(detail, continuing) { detailExtras(detail, continuing) }, open = open, save = save, saved = saved, loadPage = loadPage, playFromStart = playFromStart, back = back,
             continuing = continuing, shown = paging, playTap = playTap, retry = retry, pageError = pageError, retryPage = retryPage, focus = focus, sourcePreview = sourcePreview, failures = failures)
@@ -59,7 +61,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         return
     }
     if (tablet) { TabletDetailsScreen(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview); return }
-    if (browser) { BrowserDetailsDialog(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, closeFocusOnOpen = closeFocusOnOpen, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview); return }
+    if (browser) { BrowserDetailsDialog(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, closeFocusOnOpen = closeFocusOnOpen, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview, page = browserPage); return }
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
@@ -225,7 +227,8 @@ private fun DetailUnavailable(error: String?, back: () -> Unit, retry: (() -> Un
 }
 
 @Composable
-private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<Card>, previewSources: ((Card) -> Unit)?, cancelSourcesPreview: (() -> Unit)?) {
+private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<Card>, previewSources: ((Card) -> Unit)?,
+    cancelSourcesPreview: (() -> Unit)?, episodesLoading: Boolean) {
     val previewCard = remember(detail, continuing) { detail?.let { detailResume(it, continuing).heroEpisode(it) ?: it.item } } ?: return
     if (detail?.item?.direct_play == true || previewCard.direct_play) {
         DisposableEffect(previewCard.identity, previewCard.provider_id) {
@@ -234,7 +237,7 @@ private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<
         }
         return
     }
-    DisposableEffect(previewCard.identity, previewCard.provider_id, detail?.episodes?.isNotEmpty()) {
+    DisposableEffect(previewCard.identity, previewCard.provider_id, detail?.episodes?.isNotEmpty(), episodesLoading) {
         previewSources?.invoke(previewCard)
         onDispose {}
     }

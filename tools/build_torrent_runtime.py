@@ -1,8 +1,9 @@
 """Build the pinned shared torrent runtime (playback-gateway/torrent-runtime) for Android.
 
 The revision is TORRENT_RUNTIME_REF. Sources come from a playback-gateway clone:
-VIPTV_PLAYBACK_GATEWAY, or the workspace's `playback-gateway` next to (or above) this
-repository. Needs Go >= 1.25 (GO, or a toolchain `go` can fetch) and the Android NDK.
+VIPTV_PLAYBACK_GATEWAY, or `playback-gateway` next to (or above) this repository or
+the main clone it is a worktree of. Needs Go >= 1.25 (GO, or a toolchain `go` can fetch)
+and the Android NDK.
 --abis builds only the listed ABIs; androidApp passes -Pviptv.abis through here and the
 default is every shipped ABI.
 Output: androidApp/build/generated/torrentRuntime/jniLibs/<abi>/*.so
@@ -17,6 +18,7 @@ import subprocess
 import tempfile
 
 import playback_gateway
+from go_module_licences import copy_linked_module_licences
 
 # Every shipped Android ABI.
 ANDROID_ABIS = ["armeabi-v7a", "arm64-v8a", "x86_64"]
@@ -109,18 +111,9 @@ with tempfile.TemporaryDirectory(prefix="viptv-torrent-runtime-") as scratch:
             shutil.copy2(checkout / name, notices / name)
         for name in ["go.mod", "go.sum"]:
             shutil.copy2(runtime / name, notices / name)
-        raw = subprocess.check_output([env["GO"], "list", "-m", "-json", "all"], cwd=runtime, env=dict(env, GOFLAGS="-mod=mod"), text=True)
-        decoder = json.JSONDecoder()
-        while raw.strip():
-            module, end = decoder.raw_decode(raw.lstrip())
-            raw = raw.lstrip()[end:]
-            if module.get("Main") or not module.get("Dir"):
-                continue
-            for path in Path(module["Dir"]).rglob("*"):
-                if path.is_file() and path.name.lower().startswith(("license", "copying", "notice")):
-                    target = notices / "licenses" / module["Path"] / path.relative_to(module["Dir"])
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(path, target)
+        arch_names = {"armeabi-v7a": "arm", "arm64-v8a": "arm64", "x86_64": "amd64"}
+        commands = [("torrent-native", "android", arch_names[abi]) for abi in abis]
+        copy_linked_module_licences(dict(env, GOFLAGS="-mod=mod"), runtime, commands, notices / "licenses")
         stamp.write_text(json.dumps({"revision": revision, "layout": LAYOUT, "abis": abis, "files": {
             str(p.relative_to(output)): p.stat().st_size for p in sorted(output.rglob("*.so"))}}, indent=2) + "\n")
     finally:

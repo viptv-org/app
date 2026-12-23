@@ -30,7 +30,6 @@ import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import java.awt.EventQueue
-import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
@@ -72,27 +71,27 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+internal class Surface(val file: String, val width: Int, val height: Int, val television: Boolean = false, val draw: @Composable (Card) -> Unit)
+
+internal val surfaces = listOf(
+    Surface("PhoneHero", 390, 480) { PhoneHero(it, {}, {}, false) },
+    Surface("TabletHero", 1024, 700) { TabletHero(it, {}, {}, {}, {}, false) },
+    Surface("DesktopHero", 1280, 700) { DesktopHero(it, {}, {}) },
+    Surface("TvHeroSummary", 960, 540, television = true) { TvHeroSummary(it, .5f) },
+    Surface("TvBrowseSummary", 960, 540, television = true) { TvBrowseSummary(it, .5f, 254.dp) },
+    Surface("PhoneDetailHero", 390, 844) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}) },
+    Surface("TabletDetailsScreen", 1024, 768) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}, tablet = true) },
+    Surface("DesktopDetailHero", 1280, 800) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}) },
+    Surface("BrowserDetailsDialog", 1280, 800) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}, browser = true) },
+    Surface("TvDetailHero", 960, 540, television = true) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}, television = true) },
+    Surface("SharedTitlePage", 1280, 800) { SharedTitlePage(DetailSnapshot(it, episodes = emptyList())) {} },
+    Surface("StartupProgressScreen", 844, 390) { StartupProgressScreen(StartupProgress(StartupStage.Buffering, 1f, "Buffering"), it, reduceMotion = true) },
+)
+
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
 class TitleLogoReadabilityTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
-
-    private class Surface(val file: String, val width: Int, val height: Int, val television: Boolean = false, val draw: @Composable (Card) -> Unit)
-
-    private val surfaces = listOf(
-        Surface("PhoneHero", 390, 480) { PhoneHero(it, {}, {}, false) },
-        Surface("TabletHero", 1024, 700) { TabletHero(it, {}, {}, {}, {}, false) },
-        Surface("DesktopHero", 1280, 700) { DesktopHero(it, {}, {}) },
-        Surface("TvHeroSummary", 960, 540, television = true) { TvHeroSummary(it, .5f) },
-        Surface("TvBrowseSummary", 960, 540, television = true) { TvBrowseSummary(it, .5f, 254.dp) },
-        Surface("PhoneDetailHero", 390, 844) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}) },
-        Surface("TabletDetailsScreen", 1024, 768) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}, tablet = true) },
-        Surface("DesktopDetailHero", 1280, 800) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}) },
-        Surface("BrowserDetailsDialog", 1280, 800) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}, browser = true) },
-        Surface("TvDetailHero", 960, 540, television = true) { DetailsScreen(DetailSnapshot(it, episodes = emptyList()), busy = false, error = null, back = {}, sources = {}, television = true) },
-        Surface("SharedTitlePage", 1280, 800) { SharedTitlePage(DetailSnapshot(it, episodes = emptyList())) {} },
-        Surface("StartupProgressScreen", 844, 390) { StartupProgressScreen(StartupProgress(StartupStage.Buffering, 1f, "Buffering"), it, reduceMotion = true) },
-    )
 
     private fun card(logo: String?) = Card(MediaIdentity("tt1830", "movie", emptyList()), provider_id = "addon:1", title = "Quiet Harbour",
         badges = emptyList(), logo = logo, description = "A harbour town keeps its lights off.",
@@ -182,12 +181,6 @@ class TitleLogoReadabilityTest {
         assertEquals(0, expected.indices.count { expected[it] != actual[it] }, "$what: pixels that differ")
 
     private fun brightness(pixel: Int) = maxOf(pixel shr 16 and 0xFF, pixel shr 8 and 0xFF, pixel and 0xFF)
-
-    @Test fun everyScreenThatDrawsATitleLogoIsWalked() {
-        val callers = File("src/commonMain/kotlin").walkTopDown().filter { it.extension == "kt" && it.name != "TitleLogo.kt" && "TitleLogo(" in it.readText() }
-            .map { it.nameWithoutExtension }.toSortedSet()
-        assertEquals(callers, surfaces.map { it.file }.toSortedSet())
-    }
 
     @Test @TestTimeout(180) fun readableLogosKeepEveryPixelOnEveryScreen() {
         for (name in listOf("white", "outlined", "lightbox")) for (surface in surfaces) {

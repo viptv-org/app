@@ -21,6 +21,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.viptv.app.theme.Palette
 
+internal val TvActionPadding = 28.dp
+
 @Composable
 internal fun TvAction(modifier: Modifier, scale: Float, primary: Boolean = false, round: Boolean = false,
     requester: FocusRequester? = null, activate: () -> Unit, contentPadding: PaddingValues = PaddingValues(0.dp),

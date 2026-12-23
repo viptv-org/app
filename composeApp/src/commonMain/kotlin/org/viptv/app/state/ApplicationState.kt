@@ -151,11 +151,13 @@ data class ApplicationState(
     val detailFailures: List<AddonFailure> = emptyList(),
     val detailShell: Boolean = false,
     val detailFocus: DetailFocus? = null,
+    val pickedDetailSeason: Pair<String, Long>? = null,
+    val titleVisit: Long = 0,
     val detailSourcePreview: DetailSourcePreview? = null,
     val detailLoadingOffset: Long? = null,
     val detailPageError: String? = null,
     val detailPageRetryOffset: Long? = null,
-    val detailHistory: List<DetailSnapshot> = emptyList(),
+    val detailHistory: List<DetailVisit> = emptyList(),
     val localMode: Boolean = false,
     val sessionNotice: String? = null,
     val devicePairing: DevicePairingDisplay? = null,
@@ -288,6 +290,8 @@ internal fun ApplicationState.detailsPending(): Boolean =
 
 internal fun ApplicationState.detailsBusy(): Boolean =
     detailsPending() || (busy && screen == Screen.Details && (detail == null || detailShell))
+
+internal fun ApplicationState.episodeListPending(): Boolean = detailsBusy() && detail?.episodes.isNullOrEmpty()
 
 internal fun ApplicationState.isSaved(card: Card?): Boolean {
     card ?: return false

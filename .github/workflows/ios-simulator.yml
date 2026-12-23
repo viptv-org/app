@@ -75,6 +75,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
       - name: Compute the Kotlin/Native cache hash
         id: konan-key
         run: echo "hash=$(python3 scripts/ci/macos-run.py --konan-cache-hash)" >> "$GITHUB_OUTPUT"

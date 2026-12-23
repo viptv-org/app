@@ -21,6 +21,7 @@ class PlaybackInput(val id: String, val uri: String, val headers: Map<String, St
     val owner: Any? = null) {
     init { require(requiredAudioIndex == null || requiredAudioIndex >= 0) }
     internal var selectedAudioLanguage: String? = null
+    internal var finishReport = org.viptv.app.state.FinishReport()
     internal var initialVolume: Float = 1f
     var positionMillis: Long = positionMillis
         private set
