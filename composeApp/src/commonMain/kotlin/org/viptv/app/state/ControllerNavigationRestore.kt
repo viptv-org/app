@@ -130,6 +130,7 @@ private fun ApplicationController.resumeWebLocation(): Boolean {
 }
 
 internal fun ApplicationController.resumeNavigation() {
+    if (resumeHomeScreenTitle()) { pendingReopen = null; pendingWebLocation = null; return }
     if (resumeReopen()) { pendingWebLocation = null; return }
     if (resumeWebLocation()) return
     if (mutable.value.selectedProfile == null || mutable.value.screen != Screen.Home) return

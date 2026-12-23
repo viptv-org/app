@@ -22,6 +22,7 @@ import org.viptv.app.preview.UiPreview
 import org.viptv.app.connection.AndroidSecrets
 import org.viptv.app.player.AndroidPictureInPicture
 import org.viptv.app.connection.AndroidAccountAuthorization
+import org.viptv.app.watchnext.AndroidWatchNext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -68,6 +69,7 @@ open class MainActivity : ComponentActivity() {
         // A recreated Activity gets the launching intent again: only the first creation may act on it.
         if (savedInstanceState == null) {
             offerDeviceCode(intent)
+            AndroidWatchNext.open(model.controller, intent)
             model.updater?.announceUpdated(intent.getStringExtra(UpdateRelaunchReceiver.EXTRA_UPDATED_TO))
         }
         setContent {
@@ -99,6 +101,7 @@ open class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         offerDeviceCode(intent)
+        applicationModel?.controller?.let { AndroidWatchNext.open(it, intent) }
     }
 
     private fun offerDeviceCode(intent: Intent) {

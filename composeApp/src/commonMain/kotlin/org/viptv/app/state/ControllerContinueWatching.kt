@@ -200,11 +200,9 @@ fun ApplicationController.undoRemoveFromContinueWatching() {
     val undo = mutable.value.continueUndo ?: return
     val remote = connection
     val pending = continueVisibilityJob
-    continueVisibilityJob = null
     updateState { it.withContinueCardRestored(undo) }
     restorePendingNext(undo)
-    if (remote == null) return
-    scope.launch {
+    continueVisibilityJob = if (remote == null) null else scope.launch {
         pending?.join()
         try { remote.showInContinueWatching(undo.profile, undo.identity) }
         catch (error: CancellationException) { throw error }
