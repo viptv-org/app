@@ -1,16 +1,16 @@
 package org.viptv.app
 
-import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.*
-import kotlinx.coroutines.*
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * A play tap reads the title's Details while the selector's discovery runs, so both publish into
@@ -47,31 +47,28 @@ class DetailReadPublicationTest {
         }
     }
 
-    private fun controllerFor(engine: MockEngine): Pair<ApplicationController, CoroutineScope> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val controller = ApplicationController(scope, store)
-        controller.connection = RemoteConnection("https://watch.example", store,
-            HttpClient(engine) { configureTransport() }, browserMode = false)
-        controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "preview")
-        return controller to scope
-    }
-
-    @Test fun everyPlayTapLandsItsDetailsWhileTheSelectorFindsSources() = runBlocking<Unit> {
-        var lost = 0
-        repeat(300) { round ->
-            val answer = host(1L + round % 3)
-            val (controller, scope) = controllerFor(MockEngine { request -> answer(request) })
-            try {
-                controller.playTitle(tapped())
-                withTimeoutOrNull(WAIT_TIMEOUT) { while (controller.state.value.detail == null) delay(1) }
-                val state = controller.state.value
-                if (state.detail == null) lost++
-                assertEquals(Screen.Sources, state.screen, "round $round: the tap opens the selector")
-                assertEquals(tapped().identity, state.sourceTitle?.identity, "round $round: for the tapped episode")
-            } finally {
-                controller.job?.cancel(); controller.cancelSourceDetail(); scope.cancel(); controller.connection?.close()
+    @Test fun everyPlayTapLandsItsDetailsWhileTheSelectorFindsSources() {
+        ControllerClock().use { clock ->
+            var lost = 0
+            repeat(300) { round ->
+                val answer = host(1L + round % 3)
+                val client = clock.server { request -> answer(request) }
+                val controller = ApplicationController(clock.scope, store)
+                controller.connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+                controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "preview")
+                try {
+                    controller.playTitle(tapped())
+                    val deadline = clock.now + WAIT_TIMEOUT
+                    while (controller.state.value.detail == null && clock.now < deadline) clock.pass(1.milliseconds)
+                    val state = controller.state.value
+                    if (state.detail == null) lost++
+                    assertEquals(Screen.Sources, state.screen, "round $round: the tap opens the selector")
+                    assertEquals(tapped().identity, state.sourceTitle?.identity, "round $round: for the tapped episode")
+                } finally {
+                    controller.job?.cancel(); controller.cancelSourceDetail(); controller.connection?.close()
+                }
             }
+            assertEquals(0, lost, "Rounds whose Details read was published and then dropped by another write")
         }
-        assertEquals(0, lost, "Rounds whose Details read was published and then dropped by another write")
     }
 }
