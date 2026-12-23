@@ -58,7 +58,7 @@ def run(command, cwd=None):
 
 
 def encode(ffmpeg, directory, name, *arguments):
-    run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", *arguments, str(directory / name)])
+    run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", *arguments, name], cwd=directory)
 
 
 def video_and_sine(duration=3, size="320x180", rate=24):
@@ -78,7 +78,7 @@ def make_fixtures(ffmpeg, directory):
     try:
         encode(ffmpeg, directory, "av1.mkv", *common, "-map", "0:v", "-map", "1:a", "-c:v", *av1,
                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-shortest")
-    except subprocess.CalledProcessError:
+    except SystemExit:
         encode(ffmpeg, directory, "av1.mkv", *common, "-map", "0:v", "-map", "1:a",
                "-c:v", "libaom-av1", "-cpu-used", "8", "-crf", "45", "-pix_fmt", "yuv420p",
                "-c:a", "aac", "-b:a", "96k", "-shortest")
@@ -88,24 +88,24 @@ def make_fixtures(ffmpeg, directory):
     (directory / "styled.ass").write_text(STYLED_ASS, encoding="utf-8")
     encode(ffmpeg, directory, "black-ass.mkv",
            "-f", "lavfi", "-i", "color=c=black:size=320x180:rate=24:duration=3",
-           "-i", str(directory / "styled.ass"),
+           "-i", "styled.ass",
            "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "copy",
            "-disposition:s:0", "default", "-t", "3")
     run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", str(PGS_SOURCE),
-         "-map", "0:s:0", "-c:s", "copy", str(directory / "pgs.sup")])
+         "-map", "0:s:0", "-c:s", "copy", "pgs.sup"], cwd=directory)
     encode(ffmpeg, directory, "pgs.mkv",
            "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=3",
-           "-i", str(directory / "pgs.sup"),
+           "-i", "pgs.sup",
            "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "copy",
            "-disposition:s:0", "default", "-t", "3")
     (directory / "hls").mkdir(exist_ok=True)
-    run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", str(directory / "h264-aac.mp4"),
+    run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", "h264-aac.mp4",
          "-c", "copy", "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod",
-         "-hls_segment_filename", str(directory / "hls/segment%d.ts"), str(directory / "hls/index.m3u8")])
+         "-hls_segment_filename", "hls/segment%d.ts", "hls/index.m3u8"], cwd=directory)
     (directory / "dash").mkdir(exist_ok=True)
-    run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", str(directory / "h264-aac.mp4"),
+    run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", "h264-aac.mp4",
          "-c", "copy", "-f", "dash", "-seg_duration", "1", "-use_template", "1", "-use_timeline", "0",
-         str(directory / "dash/index.mpd")])
+         "dash/index.mpd"], cwd=directory)
 
 
 def serve(directory):

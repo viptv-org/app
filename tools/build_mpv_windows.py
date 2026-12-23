@@ -80,6 +80,7 @@ COMPONENTS = {
     "libxml2": {"label": "libxml2", "licence": "MIT", "source": "https://gitlab.gnome.org/GNOME/libxml2"},
     "libass": {"label": "libass", "licence": "ISC", "source": "https://github.com/libass/libass"},
     "zimg": {"label": "zimg", "licence": "WTFPL", "source": "https://github.com/sekrit-twc/zimg"},
+    "libdovi": {"label": "libdovi", "licence": "MIT", "source": "https://github.com/quietvoid/dovi_tool"},
     "dav1d": {"label": "dav1d", "licence": "BSD-2-Clause", "source": "https://code.videolan.org/videolan/dav1d"},
     "uchardet": {"label": "uchardet", "licence": "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later",
                  "source": "https://www.freedesktop.org/wiki/Software/uchardet/"},
@@ -93,10 +94,14 @@ PACKAGES = {
              "filename": "mingw-w64-ucrt-x86_64-zimg-3.0.6-3-any.pkg.tar.zst",
              "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zimg-3.0.6-3-any.pkg.tar.zst",
              "sha256": "add647f0b898696b7369098a0779e6df4499de20080b6888ada565ac987cef26"},
+    "libdovi": {"version": "3.4.0", "package_version": "3.4.0-1",
+                "filename": "mingw-w64-ucrt-x86_64-libdovi-3.4.0-1-any.pkg.tar.zst",
+                "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libdovi-3.4.0-1-any.pkg.tar.zst",
+                "sha256": "fd683eb03572f56db2cbdf0ffc2131bb93a21a0edbbda44862e3ef7eb98ebf00"},
 }
 
 ORDER = ["zlib", "libiconv", "freetype", "fribidi", "harfbuzz", "libunibreak", "libxml2", "libass", "zimg",
-         "dav1d", "uchardet", "nv-codec-headers", "libplacebo", "ffmpeg", "mpv"]
+         "libdovi", "dav1d", "uchardet", "nv-codec-headers", "libplacebo", "ffmpeg", "mpv"]
 
 LICENSE_GLOBS = {
     "ffmpeg": ("COPYING.GPLv2",),
@@ -364,9 +369,10 @@ def install_package(ctx, name):
     for path in sorted((root / "lib/pkgconfig").glob("*.pc")):
         text = re.sub(r"(?m)^prefix=.*$", "prefix=" + native(ctx["prefix"]), path.read_text())
         (ctx["prefix"] / "lib/pkgconfig" / path.name).write_text(text)
-    for path in sorted((root / "share/doc" / name).glob("*")):
-        if path.is_file() and path.name.lower().startswith(("copying", "licen")):
-            shutil.copy2(path, ctx["prefix"] / "licenses" / f"{name}-{path.name}")
+    for directory in ("share/doc", "share/licenses"):
+        for path in sorted((root / directory / name).glob("*")):
+            if path.is_file() and path.name.lower().startswith(("copying", "licen")):
+                shutil.copy2(path, ctx["prefix"] / "licenses" / f"{name}-{path.name}")
 
 
 def build_dav1d(ctx, source):
@@ -408,7 +414,7 @@ def build_libplacebo(ctx, source):
     meson_build(ctx, source, [
         "-Dvulkan=disabled", "-Dvk-proc-addr=disabled", "-Dopengl=disabled", "-Dgl-proc-addr=disabled",
         "-Dd3d11=disabled", "-Dglslang=disabled", "-Dshaderc=disabled", "-Dlcms=disabled", "-Ddovi=enabled",
-        "-Dlibdovi=disabled", "-Ddemos=false", "-Dtests=false", "-Dbench=false", "-Dfuzz=false",
+        "-Dlibdovi=enabled", "-Ddemos=false", "-Dtests=false", "-Dbench=false", "-Dfuzz=false",
         "-Dunwind=disabled", "-Dxxhash=disabled",
     ])
     for directory in (source / "3rdparty/Vulkan-Headers/include").iterdir():
