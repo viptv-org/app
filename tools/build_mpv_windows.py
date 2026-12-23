@@ -325,8 +325,7 @@ def build_libxml2(ctx, source):
 
 def build_libass(ctx, source):
     meson_build(ctx, source, [
-        "-Dasm=enabled", "-Dfontconfig=disabled", "-Ddirectwrite=enabled", "-Dharfbuzz=enabled",
-        "-Dlibunibreak=enabled",
+        "-Dasm=enabled", "-Dfontconfig=disabled", "-Ddirectwrite=enabled", "-Dlibunibreak=enabled",
         "-Dtest=disabled", "-Dcompare=disabled", "-Dprofile=disabled", "-Dfuzz=disabled", "-Dcheckasm=disabled",
     ])
 
