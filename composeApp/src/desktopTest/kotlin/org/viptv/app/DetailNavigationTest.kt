@@ -35,7 +35,7 @@ class DetailNavigationTest {
         val controller = ApplicationController(scope, store)
         val card = Card(identity = MediaIdentity("title", "series", emptyList()), provider_id = "provider", title = "Title", badges = emptyList())
         val prior = DetailSnapshot(item = card, episodes = emptyList())
-        controller.mutable.value = ApplicationState(screen = Screen.Details, searchTerm = "Naruto", results = listOf(card), detailReturnScreen = Screen.Search, detail = prior.copy(item = card.copy(title = "Related")), detailHistory = listOf(prior))
+        controller.mutable.value = ApplicationState(screen = Screen.Details, searchTerm = "Naruto", results = listOf(card), detailReturnScreen = Screen.Search, detail = prior.copy(item = card.copy(title = "Related")), detailHistory = listOf(DetailVisit(prior)))
         controller.navigateBack()
         assertEquals(prior, controller.state.value.detail)
         assertEquals(Screen.Details, controller.state.value.screen)

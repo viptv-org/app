@@ -2,24 +2,30 @@ package org.viptv.app
 
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventHandler
-import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import org.viptv.app.components.OpenPanel
 import org.viptv.app.components.openPanel
+import org.viptv.app.connection.BrowseQuery
+import org.viptv.app.connection.DiscoveryCatalog
+import org.viptv.app.connection.DiscoveryControls
+import org.viptv.app.connection.FeatureAvailability
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.state.*
 import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.CatalogPage
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.EpisodeSeason
 import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
 
 class BrowserBackHistoryTest {
-    private class Web(private val local: LocalConnection? = null, context: CoroutineContext = Dispatchers.Unconfined) : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + context)
+    // On Dispatchers.Unconfined a read that answers on an IO thread runs the controller there, beside the test.
+    private class Web(private val local: LocalConnection? = null, private val clock: TestDispatcher = StandardTestDispatcher()) : AutoCloseable {
+        val scope = CoroutineScope(SupervisorJob() + clock)
         val controller = ApplicationController(scope, object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
@@ -33,23 +39,35 @@ class BrowserBackHistoryTest {
         val panels = NavigationEventDispatcher()
         val history = BrowserBackHistory(tab, panels, scope, { back.canGoBack(controller.state.value) }, { back.canGoForward(controller.state.value) },
             back::back, back::forward) { controller.state.value.webPath(controller.pendingWebLocation) }
-        init { tab.popstate = history::moved; history.start(); tab.settle() }
+        init { tab.popstate = history::moved; history.start(); settle() }
         val screen get() = controller.state.value.screen
-        fun app(action: ApplicationController.() -> Unit) { controller.action(); history.changed(); tab.settle() }
-        fun pressBack() { tab.pressBack(); history.changed(); tab.settle() }
-        fun pressForward() { tab.pressForward(); history.changed(); tab.settle() }
-        fun jump(delta: Int) { tab.jump(delta); history.changed(); tab.settle() }
+        val title get() = controller.state.value.detail?.item?.identity
+        fun app(action: ApplicationController.() -> Unit) { controller.action(); changed() }
+        fun pressBack() { tab.pressBack(); changed() }
+        fun pressForward() { tab.pressForward(); changed() }
+        fun jump(delta: Int) { tab.jump(delta); changed() }
+        private fun changed() { clock.scheduler.runCurrent(); history.changed(); settle() }
+        private fun settle() { tab.settle(); clock.scheduler.runCurrent() }
         inner class Panel : NavigationEventHandler<OpenPanel>(OpenPanel(), isBackEnabled = true) {
             var backs = 0
-            init { panels.addHandler(this); history.changed(); tab.settle() }
+            init { panels.addHandler(this); changed() }
             override fun onBackCompleted() { backs++ }
-            fun leave() { remove(); history.changed(); tab.settle() }
+            fun leave() { remove(); changed() }
         }
         inner class PlainPanel : NavigationEventHandler<OpenPanel>(OpenPanel(), isBackEnabled = true) {
-            init { panels.addHandler(this); history.changed(); tab.settle() }
+            init { panels.addHandler(this); changed() }
             override fun onBackCompleted() = remove()
         }
         override fun close() { scope.cancel() }
+    }
+
+    private class Titles(fixture: LocalSetupFixture, private val read: suspend (Card) -> DetailSnapshot) : LocalConnection by fixture.local {
+        private val available = FeatureAvailability("Available")
+        override suspend fun discoveryControls(profile: String, type: String) = DiscoveryControls("fake", listOf("movie", "series"), emptyList(),
+            catalogs = listOf(DiscoveryCatalog("top", "Top", type)), discovery = available, search = available, filters = available, calendar = available)
+        override suspend fun browse(profile: String, query: BrowseQuery) = CatalogPage(cards = emptyList(), complete = true)
+        override suspend fun detail(profile: String, card: Card, offset: Int) = read(card)
+        override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = read(card)
     }
 
     @Test fun browserBackOnHomeLeavesTheSite() = Web().use { web ->
@@ -110,7 +128,7 @@ class BrowserBackHistoryTest {
 
     @Test fun aJumpClosesPanelsOneByOneAndThenGoesBackThePages() {
         val clock = StandardTestDispatcher()
-        Web(context = clock).use { web ->
+        Web(clock = clock).use { web ->
             web.app { navigate(Screen.Movies) }
             web.app { navigate(Screen.Series) }
             web.app { navigate(Screen.Calendar) }
@@ -143,7 +161,7 @@ class BrowserBackHistoryTest {
 
     @Test fun aSecondBackWaitsForThePanelThatIsLeaving() {
         val clock = StandardTestDispatcher()
-        Web(context = clock).use { web ->
+        Web(clock = clock).use { web ->
             web.app { navigate(Screen.Movies) }
             val panel = web.Panel()
             web.pressBack()
@@ -158,7 +176,7 @@ class BrowserBackHistoryTest {
 
     @Test fun aPanelThatStaysTakesEveryStepOfTheJump() {
         val clock = StandardTestDispatcher()
-        Web(context = clock).use { web ->
+        Web(clock = clock).use { web ->
             web.app { navigate(Screen.Movies) }
             web.app { navigate(Screen.Series) }
             val panel = web.Panel()
@@ -207,10 +225,8 @@ class BrowserBackHistoryTest {
         val fixture = LocalSetupFixture()
         val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
         val snapshot = DetailSnapshot(show, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0)))
-        val device = object : LocalConnection by fixture.local {
-            override suspend fun detail(profile: String, card: Card, offset: Int) = snapshot
-            override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = snapshot
-        }
+        var read: suspend () -> DetailSnapshot = { awaitCancellation() }
+        val device = Titles(fixture) { read() }
         val web = Web(device, clock)
         val drawn = mutableListOf<Long?>()
         val collector = CoroutineScope(Dispatchers.Unconfined).launch {
@@ -225,6 +241,7 @@ class BrowserBackHistoryTest {
             web.app { detailSeasonPicked(show, 2) }
             web.pressBack()
             drawn.clear()
+            read = { snapshot }
             web.pressForward()
             clock.scheduler.runCurrent()
             clock.scheduler.advanceUntilIdle()
@@ -242,14 +259,8 @@ class BrowserBackHistoryTest {
         val fixture = LocalSetupFixture()
         val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
         val snapshot = DetailSnapshot(show, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0)))
-        var failures = 1
-        val device = object : LocalConnection by fixture.local {
-            override suspend fun detail(profile: String, card: Card, offset: Int): DetailSnapshot {
-                if (failures-- > 0) throw IllegalStateException("the detail read failed")
-                return snapshot
-            }
-            override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = snapshot
-        }
+        var read: suspend () -> DetailSnapshot = { awaitCancellation() }
+        val device = Titles(fixture) { read() }
         val web = Web(device, clock)
         val drawn = mutableListOf<Long?>()
         val collector = CoroutineScope(Dispatchers.Unconfined).launch {
@@ -264,9 +275,11 @@ class BrowserBackHistoryTest {
             web.app { detailSeasonPicked(show, 2) }
             web.pressBack()
             drawn.clear()
+            read = { throw IllegalStateException("the detail read failed") }
             web.pressForward()
             clock.scheduler.advanceUntilIdle()
             assertNotNull(web.controller.state.value.error, "the restore read failed")
+            read = { snapshot }
             web.controller.retryDetails()
             clock.scheduler.advanceUntilIdle()
             assertNull(web.controller.state.value.error)
@@ -283,10 +296,7 @@ class BrowserBackHistoryTest {
         val fixture = LocalSetupFixture()
         val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
         val snapshot = DetailSnapshot(show, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0)))
-        val device = object : LocalConnection by fixture.local {
-            override suspend fun detail(profile: String, card: Card, offset: Int) = snapshot
-            override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = snapshot
-        }
+        val device = Titles(fixture) { snapshot }
         val web = Web(device)
         try {
             web.app { navigate(Screen.Movies) }
@@ -299,7 +309,7 @@ class BrowserBackHistoryTest {
             assertEquals(2L, web.controller.state.value.navForward.lastOrNull()?.season)
             assertTrue(web.tab.forwardEnabled, "Forward must be offered after Back from a title")
             web.pressForward(); assertEquals(Screen.Details, web.screen)
-            assertEquals(show.identity, web.controller.state.value.detail?.item?.identity)
+            assertEquals(show.identity, web.title)
             assertEquals(2L, web.controller.state.value.detailFocus?.season)
             assertTrue(web.tab.address.orEmpty().startsWith("/title/series/tt1"))
             web.pressBack(); assertEquals(Screen.Movies, web.screen)
@@ -317,35 +327,58 @@ class BrowserBackHistoryTest {
         val fixture = LocalSetupFixture()
         val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
         val related = Card(MediaIdentity("tt2", "movie", emptyList()), provider_id = "addon:1", title = "Related", badges = emptyList())
-        val device = object : LocalConnection by fixture.local {
-            override suspend fun detail(profile: String, card: Card, offset: Int) =
-                if (card.identity.id == related.identity.id) DetailSnapshot(related, episodes = emptyList())
-                else DetailSnapshot(show, episodes = emptyList())
-            override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = detail(profile, card, offset)
-        }
+        val device = Titles(fixture) { DetailSnapshot(if (it.identity.id == related.identity.id) related else show, episodes = emptyList()) }
         val web = Web(device)
         try {
             web.app { navigate(Screen.Movies) }
             web.app { open(show) }
             web.app { open(related) }
-            assertEquals(related.identity, web.controller.state.value.detail?.item?.identity)
+            assertEquals(related.identity, web.title)
             web.pressBack()
             assertEquals(Screen.Details, web.screen)
-            assertEquals(show.identity, web.controller.state.value.detail?.item?.identity)
+            assertEquals(show.identity, web.title)
             assertTrue(web.tab.forwardEnabled, "Forward must return to the related title just left")
             web.pressForward()
             assertEquals(Screen.Details, web.screen)
-            assertEquals(related.identity, web.controller.state.value.detail?.item?.identity)
+            assertEquals(related.identity, web.title)
             web.pressBack()
-            assertEquals(show.identity, web.controller.state.value.detail?.item?.identity)
+            assertEquals(show.identity, web.title)
             web.pressBack()
             assertEquals(Screen.Movies, web.screen)
             web.pressForward()
             assertEquals(Screen.Details, web.screen)
-            assertEquals(show.identity, web.controller.state.value.detail?.item?.identity)
+            assertEquals(show.identity, web.title)
             web.pressForward()
             assertEquals(Screen.Details, web.screen)
-            assertEquals(related.identity, web.controller.state.value.detail?.item?.identity)
+            assertEquals(related.identity, web.title)
+        } finally {
+            web.close()
+            fixture.close(web.controller)
+        }
+    }
+
+    @Test fun twoQuickForwardPressesStillLoadTheTitleBetweenThem() {
+        val fixture = LocalSetupFixture()
+        val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
+        val related = Card(MediaIdentity("tt2", "movie", emptyList()), provider_id = "addon:1", title = "Related", badges = emptyList())
+        val under = show.copy(identity = show.identity.copy(id = "tt3"), title = "Under")
+        var slow: CompletableDeferred<Unit>? = null
+        val web = Web(Titles(fixture) { slow?.await(); DetailSnapshot(it, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0))) })
+        try {
+            web.app { navigate(Screen.Movies) }
+            web.app { open(under) }
+            web.app { open(show) }
+            web.app { open(related) }
+            repeat(3) { web.pressBack() }; assertEquals(Screen.Movies, web.screen)
+            web.pressForward(); assertEquals(under.identity, web.title)
+            val answer = CompletableDeferred<Unit>().also { slow = it }
+            web.pressForward(); assertEquals(show.identity, web.title)
+            web.pressForward(); assertEquals(related.identity, web.title)
+            answer.complete(Unit)
+            web.pressBack()
+            assertEquals(show.identity, web.title)
+            assertEquals(listOf(2L), web.controller.state.value.detail?.seasons?.map { it.season })
+            assertFalse(web.controller.state.value.detailShell)
         } finally {
             web.close()
             fixture.close(web.controller)
