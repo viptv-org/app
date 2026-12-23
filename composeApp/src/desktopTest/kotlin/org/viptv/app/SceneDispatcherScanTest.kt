@@ -40,7 +40,7 @@ class SceneDispatcherScanTest {
     }
 
     private fun buildsUnconfinedScene(source: String): Boolean {
-        val code = masked(source)
+        val code = maskedSource(source)
         return sceneCall.findAll(code).any { call ->
             val open = call.range.last
             !dispatcher.containsMatchIn(code.substring(open, matching(code, open)))
@@ -55,9 +55,6 @@ class SceneDispatcherScanTest {
         }
         return code.length - 1
     }
-
-    private fun masked(source: String): String =
-        Regex("\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])+'|//[^\\n]*|/\\*[\\s\\S]*?\\*/").replace(source) { " ".repeat(it.value.length) }
 
     private val sceneCall = Regex("""\bImageComposeScene\s*\(""")
     private val dispatcher = Regex("""\bcoroutineContext\s*=\s*UiSceneDispatcher\b""")

@@ -24,3 +24,12 @@ internal fun pumpSceneEvents() {
     EventQueue.invokeLater { loop.exit() }
     loop.enter()
 }
+
+const val SceneHelperFile = "UiScene.kt"
+
+private val sourceNoise = Regex("\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])+'|//[^\\n]*|/\\*[\\s\\S]*?\\*/")
+private val sceneCreators = Regex("\\b(?:ImageComposeScene|uiScene)\\s*\\(")
+
+internal fun maskedSource(source: String): String = sourceNoise.replace(source) { " ".repeat(it.value.length) }
+
+internal fun buildsScene(source: String): Boolean = sceneCreators.containsMatchIn(maskedSource(source))

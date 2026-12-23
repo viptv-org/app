@@ -67,16 +67,9 @@ class UiThreadConfinementTest {
         val root = File("src/desktopTest/kotlin")
         assertTrue(root.isDirectory, "run from composeApp: ${File(".").absolutePath}")
         val rule = "@get:Rule val uiThread = " + "UiThreadRule()"
-        val unconfined = root.walkTopDown().filter { it.extension == "kt" && it.name != SceneFile }
+        val unconfined = root.walkTopDown().filter { it.extension == "kt" && it.name != SceneHelperFile }
             .filter { file -> file.readText().let { text -> buildsScene(text) && rule !in text && "requireUiThread" + "()" !in text } }
             .map { it.path }.sorted().toList()
         assertEquals(emptyList(), unconfined, "ImageComposeScene tests need $rule (app#27)")
-    }
-
-    private fun buildsScene(source: String) = Regex("\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])+'|//[^\\n]*|/\\*[\\s\\S]*?\\*/").replace(source) { " ".repeat(it.value.length) }.contains(SceneCall)
-
-    private companion object {
-        const val SceneFile = "UiScene.kt"
-        const val SceneCall = "ImageComposeScene("
     }
 }
