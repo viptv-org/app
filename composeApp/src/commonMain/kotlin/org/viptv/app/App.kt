@@ -138,7 +138,7 @@ fun App(
     val castMini = castState.session?.takeIf { castUi != null && !castState.expanded && contentScreen != Screen.Player }
     val pendingMutation = remember(controller, state.mutations) { org.viptv.app.components.PendingMutationUi(state.mutations, controller::retryMutation) }
     val cardActions = remember(controller, localMode) {
-        CardActions(play = controller::playTitle, toggleSave = controller::toggleFavorite,
+        CardActions(play = controller::continueTitle, toggleSave = controller::toggleFavorite,
             isSaved = { controller.state.value.isSaved(it) },
             chooseSource = controller::chooseSource, playFromStart = controller::playTitleFromStart,
             markWatched = if (localMode) null else controller::toggleWatched)
@@ -377,7 +377,7 @@ fun App(
                                 if (!television) LaunchedEffect(controller) { controller.trackViewerPresence() }
                                 val viewerPresent = controller.viewerPresent
                                 val homeContent: @Composable () -> Unit = { HomeScreen(state.home, television, controller::open, controller::refresh, desktopChrome, busy = state.busy, error = state.error,
-                                play = controller::playTitle, tablet = tablet, navigate = controller::navigate, browser = browser, profile = state.currentProfile, backChanged = entryBackChanged, save = controller::toggleFavorite, saved = { card -> state.isSaved(card) },
+                                play = controller::continueTitle, tablet = tablet, navigate = controller::navigate, browser = browser, profile = state.currentProfile, backChanged = entryBackChanged, save = controller::toggleFavorite, saved = { card -> state.isSaved(card) },
                                 summaryCards = state.summaryCards, enrichSummary = controller::enrichSummary, heroRotates = viewerPresent,
                                 seeAllFor = { state.rowSeeAll(it) }, openSeeAll = { controller.navigate(it.screen) },
                                 moreRow = controller::homeRowPage, rowBusy = state.homeRowBusy, rowErrors = state.homeRowErrors,

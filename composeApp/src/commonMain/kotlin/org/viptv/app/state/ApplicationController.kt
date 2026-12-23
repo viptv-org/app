@@ -88,6 +88,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var pickedDetailSeason: Pair<String, Long>? = null
     internal var continueChecked: ContinueCheck? = null
     internal var continueVisibilityJob: Job? = null
+    internal var continueJob: Job? = null
+    internal var continueAnswerMillis = CONTINUE_ANSWER_MILLIS
     // A newer notice restarts the toast's timer, so each one carries its own serial.
     internal var noticeSerial = 0L
     internal var libraryImportRefresh: Job? = null
@@ -181,8 +183,10 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var lastProgress: PlayerFact.Progress? = null
     internal var progressObservedAtMillis = 0L
     internal var progressWritten: SentProgress? = null
+    internal var finishWritten: org.viptv.app.player.PlaybackInput? = null
     internal var backgroundPlayback: org.viptv.app.player.PlaybackInput? = null
     internal var completionSeen = false
+    internal var creditsSaved: org.viptv.app.player.PlaybackInput? = null
     internal var playerVisitTracks: ServerTracks? = null
     internal var progressSavedAt = freshness.time.markNow()
     internal var quietJob: Job? = null

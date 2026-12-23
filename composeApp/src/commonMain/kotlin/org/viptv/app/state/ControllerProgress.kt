@@ -5,6 +5,7 @@ import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.components.caption
 import org.viptv.app.components.isWatched
 import org.viptv.app.connection.*
+import org.viptv.app.downloads.OfflineProgress
 import org.viptv.app.features.player.endCreditsStart
 import org.viptv.app.player.PlaybackInput
 import org.viptv.engine.wire.Card
@@ -104,13 +105,14 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     val input=mutable.value.playback ?: return null
     if (input.live || input.playsAnotherTitle(mutable.value.sourceTitle)) return null
     val observed = lastProgress ?: return null
-    val unchanged = sentProgress(input, mutable.value.sourceTitle, observed.positionMillis)
-    if (!completed && unchanged != null && unchanged == progressWritten) return null
+    val finished = completed || leavingInEndCredits()
     val duration = observed.durationMillis?.takeIf { it > 0 } ?: input.durationMillis?.takeIf { it > 0 }
+    val unchanged = sentProgress(input, mutable.value.sourceTitle, if (finished && duration != null) duration else observed.positionMillis)
+    if (!completed && unchanged != null && unchanged == progressWritten) return null
     if (input.downloadId() != null && !downloadsOnline()) {
         val position = if (completed && duration != null) duration else observed.positionMillis
         mutable.value.sourceTitle?.let { if (position > 0) reflectSavedProgress(it, position, duration, completed) }
-        return saveDownloadProgress(input, completed)?.also { progressWritten = unchanged }
+        return saveDownloadProgress(input, finished)?.also { progressWritten = unchanged }
     }
     val sourceTitle=mutable.value.sourceTitle ?: return null
     val parent = mutable.value.detail?.item?.takeIf {
@@ -121,15 +123,22 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     val store=local
     val remote=connection
     if(store==null && remote==null)return null
-    val position=if(completed && snapshot.durationMillis!=null) snapshot.durationMillis else snapshot.positionMillis
+    val position=if(finished && snapshot.durationMillis!=null) snapshot.durationMillis else snapshot.positionMillis
     if(position<=0)return null
-    val write=ProgressWrite(++progressSequence, input, title, position, snapshot.durationMillis, completed, remote, store, progressEventAtMillis())
-    noteStreamedProgress(input, sourceTitle, position, snapshot.durationMillis, completed)
-    reflectSavedProgress(sourceTitle, position, duration, completed)
+    val write=ProgressWrite(++progressSequence, input, title, position, snapshot.durationMillis, finished, remote, store, progressEventAtMillis())
+    if (store == null) keepFinishUntilSent(write)
+    noteStreamedProgress(input, sourceTitle, position, snapshot.durationMillis, finished)
+    reflectSavedProgress(sourceTitle, if (completed) position else observed.positionMillis, duration, completed)
     progressSavedAt=freshness.time.markNow()
     return scope.launch(start = if (final) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT) {
         withContext(if (final) NonCancellable else currentCoroutineContext()) { settleProgress(write) }
     }.also { progressJob=it }
+}
+
+private fun ApplicationController.keepFinishUntilSent(write: ProgressWrite) {
+    val profile = write.input.profileId ?: return
+    if (!write.completed && unsentFinishes(profile).none { it.card.identity == write.card.identity }) return
+    downloadEngine?.queueProgress(OfflineProgress(profile, write.card, write.positionMillis, write.durationMillis, ended = write.completed, atMillis = write.atMillis))
 }
 
 private suspend fun ApplicationController.settleProgress(write: ProgressWrite) {
@@ -145,11 +154,13 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite): E
     return try {
         withTimeout(5_000) { progressGate.withLock {
             val store = write.store
-            if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis)
+            if (write.completed && finishWritten === write.input) Unit
+            else if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis)
             else requireNotNull(write.remote).recordProgress(write.input, write.card, write.positionMillis, write.durationMillis, ended = write.completed, eventAtMillis = write.atMillis)
+            progressWritten = sentProgress(write.input, write.card, write.positionMillis)
+            finishWritten = write.input.takeIf { write.completed }
             write.input.profileId?.let { profile -> downloadEngine?.supersedeProgress(profile, write.card.identity, write.atMillis) }
         } }
-        progressWritten = sentProgress(write.input, write.card, write.positionMillis)
         null
     }
     catch (error: CancellationException) { if (error is TimeoutCancellationException) error else throw error }
@@ -180,19 +191,20 @@ private fun Card.withReflectedWatchState(progress: Double?, finished: Boolean): 
     else copy(progress = updatedProgress, badges = updatedBadges)
 }
 
+internal fun Card.continuedBy(next: Card): Card = copy(
+    identity = next.identity,
+    provider_id = next.provider_id,
+    parent_identity = next.parent_identity ?: parent_identity,
+    subtitle = next.identity.episode?.caption(),
+    progress = next.resumableFraction(),
+    badges = next.badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) },
+    metadata_origin = next.metadata_origin ?: metadata_origin,
+    direct_play = next.direct_play,
+)
+
 private fun Card.withReflectedContinueState(progress: Double?, finished: Boolean, nextEpisode: Card?): Card {
     if (!finished) return withReflectedWatchState(progress, finished = false)
-    if (identity.episode != null && nextEpisode != null) {
-        val nextProgress = nextEpisode.resumableFraction()
-        return copy(
-            identity = nextEpisode.identity,
-            parent_identity = nextEpisode.parent_identity ?: parent_identity,
-            subtitle = nextEpisode.identity.episode?.caption(),
-            progress = nextProgress,
-            badges = nextEpisode.badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) },
-            metadata_origin = nextEpisode.metadata_origin ?: metadata_origin,
-        )
-    }
+    if (identity.episode != null && nextEpisode != null) return continuedBy(nextEpisode)
     val updated = withReflectedWatchState(progress = null, finished = true)
     return if (identity.episode != null && updated.subtitle != null) updated.copy(subtitle = null) else updated
 }
@@ -217,11 +229,13 @@ internal fun ApplicationState.withReflectedProgress(card: Card, progress: Double
             else -> loaded
         }
     } ?: detail
-    val nextEpisode = if (finished && card.identity.episode != null && updatedDetail != null && updatedDetail.ownsCard(card)) {
-        when (val next = resolveContinuationAfterFinished(releasedRegularEpisodes(updatedDetail.episodes), card)) {
-            is TitleContinuation.NextEpisode -> next.card
-            is TitleContinuation.Resume -> next.card
-            TitleContinuation.Finished, TitleContinuation.Play -> null
+    val following = if (finished && card.identity.episode != null) {
+        val listed = updatedDetail?.takeIf { it.ownsCard(card) }
+            ?.let { resolveContinuationAfterFinished(releasedRegularEpisodes(it.episodes), card) }
+        when (listed) {
+            is TitleContinuation.NextEpisode -> listed.card
+            is TitleContinuation.Resume -> listed.card
+            else -> nextEpisode?.takeIf { validNextEpisode(card, it) && !it.isFinished() }
         }
     } else null
     val updatedHome = home?.let { snapshot ->
@@ -229,7 +243,7 @@ internal fun ApplicationState.withReflectedProgress(card: Card, progress: Double
             if (row.id != org.viptv.app.features.home.CONTINUE_ROW) row
             else {
                 val cards = row.cards.map { existing ->
-                    if (sameContinuingCard(existing, card)) existing.withReflectedContinueState(progress, finished, nextEpisode) else existing
+                    if (sameContinuingCard(existing, card)) existing.withReflectedContinueState(progress, finished, following) else existing
                 }
                 if (cards == row.cards) row else row.copy(cards = cards)
             }
@@ -238,7 +252,7 @@ internal fun ApplicationState.withReflectedProgress(card: Card, progress: Double
     }
     val updatedContinue = continueWatching?.takeIf { it.profile == selectedProfile }?.let { list ->
         val cards = list.cards.map { existing ->
-            if (sameContinuingCard(existing, card)) existing.withReflectedContinueState(progress, finished, nextEpisode) else existing
+            if (sameContinuingCard(existing, card)) existing.withReflectedContinueState(progress, finished, following) else existing
         }
         if (cards == list.cards) list else list.copy(cards = cards)
     } ?: continueWatching
