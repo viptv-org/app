@@ -1,6 +1,8 @@
 package org.viptv.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -98,7 +100,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     setPaused: ((Boolean) -> Unit)? = null,
     nextEpisodeLoading: Boolean = false,
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null,
-    externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen) {
+    externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen,
+    screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         val televisionChannel = liveSurf?.view?.shown ?: liveSurf?.playing ?: liveChannel
@@ -163,7 +166,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var volume by remember { mutableStateOf(devicePlayback.value.volume.coerceIn(0f, 1f)) }
     var unmutedVolume by remember { mutableStateOf(devicePlayback.value.unmutedVolume.coerceIn(0.05f, 1f)) }
     var subtitleSize by remember { mutableStateOf(1f) }
-    var speed by remember { mutableStateOf(1.0) }
+    var speed by remember { mutableStateOf(session?.speed ?: 1.0) }
     var controlError by remember(playbackKey) { mutableStateOf<String?>(null) }
     val playerFocus = remember { FocusRequester() }
     val streamsFocus = remember { FocusRequester() }
@@ -586,10 +589,15 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         browserFullscreenHost.toggleFromShortcut = { latestBrowserFullscreenShortcut() }
         onDispose { browserFullscreenHost.toggleFromShortcut = null }
     }
+    val offersScreens = screenPicker != null && (screenPicker.offered || externalScreen != null)
+    DisposableEffect(screenPicker, controlsShown) {
+        screenPicker?.controls(controlsShown)
+        onDispose { screenPicker?.controls(false) }
+    }
     val controlsHovered = controlsShown && (topHovered || bottomHovered || pointerOverControls)
     val hasPlayback = input != null || playbackActive
     val shouldAutoHide = visible && !sourcesOpen && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
-        !stopped && startup == null && hasPlayback &&
+        !stopped && startup == null && hasPlayback && screenPicker?.choosing != true &&
         (!pointerHover || !controlsHovered && !menuOpen && !pointerPressed)
     LaunchedEffect(shouldAutoHide, pointerHover, interaction) {
         if (!shouldAutoHide) return@LaunchedEffect
@@ -765,7 +773,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     val bottomScrimAlpha = if (isLive && displayedLiveChannel != null) 0.90f else 0.8f
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f),
                         0.25f to Color.Transparent, bottomScrimStart to Color.Transparent, 1f to Color.Black.copy(alpha = bottomScrimAlpha))))
-                    Row(Modifier.align(Alignment.TopStart)
+                    Row(Modifier.align(Alignment.TopStart).then(if (offersScreens) Modifier.fillMaxWidth() else Modifier)
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                         .hoverable(topControlsHover)
                         .onGloballyPositioned {
@@ -777,10 +785,19 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BackControl(close, desktop = !phone)
                         val namesTitle = !isLive || displayedLiveChannel == null
-                        if (namesTitle || externalScreenInHeader) Column {
+                        val titleWidth = if (offersScreens) Modifier.weight(1f) else Modifier
+                        if (namesTitle || externalScreenInHeader) Column(titleWidth) {
                             if (namesTitle) Text(title?.title ?: "Playback", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             if (externalScreen != null && externalScreenInHeader) ExternalScreenHeaderLine(externalScreen, tracks.hasProviderSubtitle)
                             else if (namesTitle) title?.subtitle?.let { Text(it, fontSize = 12.sp, color = Palette.secondary) }
+                        } else if (offersScreens) Spacer(titleWidth)
+                        if (offersScreens) {
+                            val opacity = transition.animateFloat({ motionSpec(if (targetState == EnterExitState.Visible) tween(Motion.arrive, easing = Motion.standard)
+                                else tween(Motion.leave, easing = Motion.exit)) }, "screen picker") { if (it == EnterExitState.Visible) 1f else 0f }
+                            // The glyph, not the 44 dp target around it, ends on the gutter.
+                            Box(Modifier.offset(x = 12.dp).size(44.dp)) {
+                                if (!sourcesOpen) screenPicker.button(screenPicker, { opacity.value }, Modifier.fillMaxSize())
+                            }
                         }
                     }
                     if (phone) org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player, Modifier.align(Alignment.TopEnd)

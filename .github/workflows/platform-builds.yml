@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       android_only:
-        description: Build only the universal Android release
+        description: Build only the Android release
         type: boolean
         default: false
       default_server:

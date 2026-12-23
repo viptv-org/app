@@ -4,7 +4,11 @@ import io.ktor.http.Url
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 @Serializable
 data class UpdateFeed(
@@ -16,7 +20,10 @@ data class UpdateFeed(
     val notes: String? = null,
     @SerialName("min_supported_version_code") val minSupportedVersionCode: Long? = null,
     val kind: String? = null,
+    @Transient val apks: Map<String, UpdateApk> = emptyMap(),
 )
+
+data class UpdateApk(val url: String, val sha256: String, val size: Long)
 
 class UpdateFeedException(message: String, val missing: Boolean = false) : Exception(message)
 
@@ -50,7 +57,37 @@ fun parseUpdateFeed(text: String, feedUrl: String): UpdateFeed {
     require(feed.url.isNotBlank(), "Missing url")
     val absolute = resolveUpdateUrl(feedUrl, feed.url.trim())
     require(isAllowedUpdateUrl(absolute), "Update url must be https: ${feed.url}")
-    return feed.copy(url = absolute, sha256 = feed.sha256.lowercase())
+    return feed.copy(url = absolute, sha256 = feed.sha256.lowercase(), apks = parseUpdateApks(text, feedUrl))
+}
+
+// Lenient by contract: a malformed or partial apks map drops bad entries and falls back to the universal file.
+private fun parseUpdateApks(text: String, feedUrl: String): Map<String, UpdateApk> {
+    val entries = try {
+        (feedJson.parseToJsonElement(text) as? JsonObject)?.get("apks") as? JsonObject
+    } catch (_: Exception) {
+        null
+    } ?: return emptyMap()
+    val apks = LinkedHashMap<String, UpdateApk>()
+    for ((abi, element) in entries) {
+        val entry = element as? JsonObject ?: continue
+        val rawUrl = (entry["url"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+        val url = resolveUpdateUrl(feedUrl, rawUrl)
+        if (!isAllowedUpdateUrl(url)) continue
+        val sha = (entry["sha256"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
+        if (!sha256Hex.matches(sha)) continue
+        val size = (entry["size"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: continue
+        if (size !in 1..MAX_APK_BYTES) continue
+        apks[abi] = UpdateApk(url, sha.lowercase(), size)
+    }
+    return apks
+}
+
+fun UpdateFeed.forAbis(supportedAbis: List<String>): UpdateFeed {
+    for (abi in supportedAbis) {
+        val apk = apks[abi] ?: continue
+        return copy(url = apk.url, sha256 = apk.sha256, size = apk.size)
+    }
+    return this
 }
 
 // HTTPS only; plain HTTP is allowed for a loopback feed behind `adb reverse`.

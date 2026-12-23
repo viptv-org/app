@@ -44,6 +44,38 @@ class AppUpdaterTest {
         assertTrue(showUpdatePrompt(updater.state.value.status, true, updater.state.value.snoozed))
     }
 
+    private val arm64Sha = "1a".repeat(32)
+    private val v7aSha = "2b".repeat(32)
+    private fun splitFeedJson(code: Long) = """{"version_code":$code,"version_name":"0.1.$code","url":"viptv-$code.apk","sha256":"$FAKE_UPDATE_SHA","size":84000000,"apks":{"arm64-v8a":{"url":"viptv-$code-arm64-v8a.apk","sha256":"$arm64Sha","size":38000000},"armeabi-v7a":{"url":"viptv-$code-armeabi-v7a.apk","sha256":"$v7aSha","size":37000000}}}"""
+
+    @Test fun theOfferedUpdateIsTheSplitForTheDevicesAbi() = runTest {
+        val platform = FakeUpdatePlatform(splitFeedJson(1301))
+        platform.supportedAbis = listOf("armeabi-v7a", "armeabi")
+        val updater = updater(platform)
+        updater.foreground(playing = false)
+        advanceUntilIdle()
+        val available = assertIs<UpdateStatus.Available>(updater.state.value.status)
+        assertEquals("https://viptv.example/updates/android/viptv-1301-armeabi-v7a.apk", available.feed.url)
+        assertEquals(v7aSha, available.feed.sha256)
+        assertEquals(37000000, available.feed.size)
+        updater.accept()
+        advanceUntilIdle()
+        assertEquals(1, platform.downloads)
+        assertEquals(available.feed, platform.installs.single(), "The download and the install use the split's file")
+    }
+
+    @Test fun aDeviceWhoseAbisTheFeedLacksGetsTheUniversalFile() = runTest {
+        val platform = FakeUpdatePlatform(splitFeedJson(1301))
+        platform.supportedAbis = listOf("x86_64", "x86")
+        val updater = updater(platform)
+        updater.foreground(playing = false)
+        advanceUntilIdle()
+        val available = assertIs<UpdateStatus.Available>(updater.state.value.status)
+        assertEquals("https://viptv.example/updates/android/viptv-1301.apk", available.feed.url)
+        assertEquals(FAKE_UPDATE_SHA, available.feed.sha256)
+        assertEquals(84000000, available.feed.size)
+    }
+
     @Test fun anOlderOrSameBuildIsUpToDateAndStaleDownloadsAreDeleted() = runTest {
         for (code in listOf(1300L, 1299L)) {
             val platform = FakeUpdatePlatform(feedJson(code))

@@ -43,7 +43,8 @@ internal object IosPlayback : PlayerSessionHost {
     override val owner = PlaybackOwner(publish = { nowPlaying?.update(it) }, reactivateAudio = IosPlaybackAudioSession::reactivate,
         keepsVideoInBackground = { externalScreen != null })
     override val externalScreen: ExternalScreen? get() = external.screen
-    private val events = IosPlaybackEvents(owner).apply { start() }
+    override val screenPicker = avScreenPicker()
+    private val events = IosPlaybackEvents(owner, background = screenPicker::background).apply { start() }
 
     override fun settings(): DevicePlaybackPreferences =
         decodeDevicePlayback(deviceRecordStore(PlatformContext.INSTANCE, DeviceRecord.Playback).read())
@@ -62,6 +63,7 @@ internal object IosPlayback : PlayerSessionHost {
         nowPlaying?.release()
         nowPlaying = null
         external.leave()
+        screenPicker.leave()
         players.release()
         IosPlaybackAudioSession.release(this)
     }
@@ -86,14 +88,15 @@ internal object IosPlayback : PlayerSessionHost {
     }
 }
 
-internal class IosPlaybackEvents(private val owner: PlaybackOwner, private val center: NSNotificationCenter = NSNotificationCenter.defaultCenter) {
+internal class IosPlaybackEvents(private val owner: PlaybackOwner, private val center: NSNotificationCenter = NSNotificationCenter.defaultCenter,
+    private val background: (Boolean) -> Unit = {}) {
     private var tokens = emptyList<Any>()
 
     fun start() {
         if (tokens.isNotEmpty()) return
         tokens = listOf(
-            on(UIApplicationDidEnterBackgroundNotification) { owner.enteredBackground() },
-            on(UIApplicationWillEnterForegroundNotification) { owner.enteringForeground() },
+            on(UIApplicationDidEnterBackgroundNotification) { owner.enteredBackground(); background(true) },
+            on(UIApplicationWillEnterForegroundNotification) { owner.enteringForeground(); background(false) },
             on(AVAudioSessionInterruptionNotification, ::interrupted),
             on(AVAudioSessionRouteChangeNotification) { notification ->
                 if (notification.number(AVAudioSessionRouteChangeReasonKey) == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) owner.audioRouteLost()
