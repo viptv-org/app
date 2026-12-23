@@ -1,0 +1,37 @@
+name: tmp windows 1662
+on:
+  push:
+    branches: [feat/1662-desktop-media-keys]
+permissions:
+  contents: read
+concurrency:
+  group: tmp-windows-1662
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Media session tests
+        shell: bash
+        env:
+          VIPTV_DESKTOP_WINDOW_TEST: '1'
+        run: scripts/ci/gradle-retry.sh ./gradlew :composeApp:desktopTest --tests 'org.viptv.app.player.WindowsMediaSessionTest' --tests 'org.viptv.app.player.SystemMediaSessionTest' --tests 'org.viptv.app.player.PlayerMediaSessionUiTest' -x :composeApp:buildDesktopEngine -x :composeApp:buildDesktopMpv -x :composeApp:buildDesktopTorrent
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-media-tests
+          path: |
+            composeApp/build/test-results/desktopTest
+            composeApp/build/reports/tests/desktopTest
+          if-no-files-found: ignore
