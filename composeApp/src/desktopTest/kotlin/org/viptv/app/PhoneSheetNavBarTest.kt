@@ -40,6 +40,7 @@ import org.viptv.app.components.PhoneBottomBar
 import org.viptv.app.components.SearchableSelect
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.SelectPresentation
+import org.viptv.app.components.bottomBarSlide
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
@@ -199,7 +200,7 @@ class PhoneSheetNavBarTest {
                 CompositionLocalProvider(LocalDownloadActions provides actions, LocalDownloadIndex provides rememberDownloadIndex(actions)) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         Box(Modifier.fillMaxSize().background(Palette.background))
-                        Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Downloads, { navigated += it }, hidden = false) }
+                        Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Downloads, { navigated += it }, bottomBarSlide(hidden = false)) }
                         actions.releasePrompt?.let { ReleaseFollowUpSheet(it, actions) }
                     }
                 }
@@ -247,7 +248,7 @@ class PhoneSheetNavBarTest {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         val expanded = remember { mutableStateOf(true) }
                         Box(Modifier.fillMaxSize()) { SearchableSelect("Audio language", options, emptyList(), {}, open = expanded) }
-                        Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Downloads, { navigated += it }, hidden = false) }
+                        Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Downloads, { navigated += it }, bottomBarSlide(hidden = false)) }
                     }
                 }
             }
@@ -296,7 +297,7 @@ class PhoneSheetNavBarTest {
                 CompositionLocalProvider(LocalDownloadActions provides actions, LocalDownloadIndex provides rememberDownloadIndex(actions)) {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         DownloadsScreen(actions, offline = false, browse = {}, showTitle = false)
-                        Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Downloads, { navigated += it }, hidden = false) }
+                        Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Downloads, { navigated += it }, bottomBarSlide(hidden = false)) }
                     }
                 }
             }
