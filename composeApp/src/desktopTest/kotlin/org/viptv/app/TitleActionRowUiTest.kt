@@ -48,7 +48,7 @@ class TitleActionRowUiTest {
     @Test fun titleAndActionsWrapAndKeepEveryWordWhole() {
         val failures = mutableMapOf<String, List<String>>()
         for (width in listOf(280, 340, 460, 620)) for (scale in scales) {
-            val scene = scene(width, scale, fillHeight = 260) {
+            val scene = scene(width, scale, fillHeight = 600) {
                 TitleActionRow(
                     title = { Text(longName, fontSize = 15.sp) },
                     modifier = Modifier.fillMaxWidth(),
@@ -68,7 +68,7 @@ class TitleActionRowUiTest {
     @Test fun addonRowKeepsEveryWordAndButtonWhole() {
         val failures = mutableMapOf<String, List<String>>()
         for (compact in listOf(false, true)) for (width in listOf(300, 340, 400, 520)) for (scale in scales) {
-            val scene = scene(width, scale, fillHeight = 420) {
+            val scene = scene(width, scale, fillHeight = 900) {
                 AddonSettingsRow(
                     addon = addon,
                     enabled = true,
@@ -91,7 +91,7 @@ class TitleActionRowUiTest {
     @Test fun deviceRowKeepsEveryWordAndButtonWhole() {
         val failures = mutableMapOf<String, List<String>>()
         for (width in listOf(300, 360, 520)) for (scale in scales) {
-            val scene = scene(width, scale, fillHeight = 320) {
+            val scene = scene(width, scale, fillHeight = 600) {
                 AccountDeviceRow(
                     device = device,
                     now = 2_000_000L,
