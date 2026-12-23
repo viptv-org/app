@@ -68,8 +68,7 @@ internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
         colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
         Text(if (busy && !waiting) "Signing in…" else "Sign in", fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
-    if (passkey != null) {
-        Spacer(Modifier.height(12.dp))
+    if (passkey != null) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PasskeySignInSection(waiting, enabled = !busy && server.isNotBlank(), passkeyFocus, 48.dp, 12.dp) { withServer(passkey.signIn) }
     }
     if (server.isBlank()) {

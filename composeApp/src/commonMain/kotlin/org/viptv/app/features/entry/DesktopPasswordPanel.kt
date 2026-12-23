@@ -78,8 +78,7 @@ internal fun DesktopPasswordPanel(
             colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
             Text(if (busy && !waiting) "Signing in…" else "Sign in", fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
-        if (passkey != null) {
-            Spacer(Modifier.height(10.dp))
+        if (passkey != null) Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PasskeySignInSection(waiting, enabled = !busy && server.isNotBlank(), passkeyFocus, 44.dp, 10.dp) { withServer(passkey.signIn) }
         }
         Spacer(Modifier.height(8.dp))
