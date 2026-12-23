@@ -92,7 +92,8 @@ private suspend fun playFixture(media: String): FixturePlayback {
         playback.subtitleCodec = session.readText("current-tracks/sub/codec").orEmpty()
         // A text subtitle arrives with the first subtitle packet, which is not the first video frame.
         val subtitleDeadline = System.nanoTime() + 5_000_000_000L
-        while (playback.subtitle.isEmpty() && System.nanoTime() < subtitleDeadline && session.state.value.error == null) {
+        while (playback.subtitle.isEmpty() && playback.subtitleCodec.isNotEmpty() &&
+            System.nanoTime() < subtitleDeadline && session.state.value.error == null) {
             playback.subtitle = session.readText("sub-text").orEmpty()
             if (playback.subtitle.isNotEmpty()) break
             delay(50)
