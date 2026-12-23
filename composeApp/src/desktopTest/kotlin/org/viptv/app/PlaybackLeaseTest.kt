@@ -214,6 +214,22 @@ class PlaybackLeaseTest {
         controller.closePlayer()
     }
 
+    @Test fun aLeaseLostInTheBackgroundReopensAtTheLastPositionAtOnce() = runTest {
+        val server = Server()
+        val controller = controller(server)
+        play(controller)
+        val input = controller.state.value.playback
+        controller.appForeground(false)
+        controller.observePlaybackFor(input, PlayerFact.Progress(870_000, 1_400_000)); runCurrent()
+        server.heartbeat = { lease -> if (lease == "lease-1") HttpStatusCode.Gone else HttpStatusCode.OK }
+        advanceTimeBy(120_001); runCurrent()
+        assertEquals(2, server.opens.size)
+        assertEquals(870.0, server.opens[1].getValue("position").jsonPrimitive.double)
+        assertEquals("lease-2", controller.state.value.playback?.id)
+        assertFalse(controller.state.value.paused)
+        controller.closePlayer()
+    }
+
     @Test fun aLiveStreamReacquiresWithAFreshGrantAndStreamId() = runTest {
         val channel = LiveChannel("channel-1", "m3u:1", Card(MediaIdentity("channel-1", "live", emptyList()), provider_id = "m3u:1", title = "Channel", badges = emptyList()))
         var granted = "stream-1"

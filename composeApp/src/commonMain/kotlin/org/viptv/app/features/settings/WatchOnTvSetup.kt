@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -62,18 +63,36 @@ internal sealed interface VizioSetupStep {
     data class Done(val tv: VizioTv) : VizioSetupStep
 }
 
+internal enum class VizioPairProblem { Unreachable, Busy, TooManyDevices, Refused }
+
+internal sealed interface VizioPairStart {
+    data class Ready(val challenge: VizioPairingChallenge) : VizioPairStart
+    data class Failed(val problem: VizioPairProblem) : VizioPairStart
+}
+
 internal sealed interface VizioPairResult {
     data object Paired : VizioPairResult
     data object Rejected : VizioPairResult
-    data object Failed : VizioPairResult
+    data class Failed(val problem: VizioPairProblem) : VizioPairResult
+}
+
+internal fun vizioPairMessage(name: String, problem: VizioPairProblem): String = when (problem) {
+    VizioPairProblem.Unreachable -> "Can't reach $name. Check the TV is on the same Wi-Fi and try again."
+    VizioPairProblem.Busy -> "$name isn't taking a PIN right now. Close any PIN on the TV, wait a minute, then try again."
+    VizioPairProblem.TooManyDevices ->
+        "$name can't pair another device. On the TV, open Menu › System › Mobile Devices and remove one, then try again."
+    VizioPairProblem.Refused -> "$name didn't pair. Turn the TV off and on, then try again."
 }
 
 internal interface VizioSetupEngine {
     suspend fun search(limit: Int, onResult: (VizioTv) -> Unit)
     suspend fun probe(origin: String): VizioTv?
-    suspend fun beginPair(tv: VizioTv): VizioPairingChallenge?
+    suspend fun refresh(tv: VizioTv): VizioTv?
+    suspend fun beginPair(tv: VizioTv): VizioPairStart
     suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult
     suspend fun cancelPair(tv: VizioTv)
+    suspend fun unpair(tv: VizioTv)
+    suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean): Boolean
     fun openLocalNetworkSettings() {}
 }
 
@@ -245,18 +264,20 @@ internal class WatchOnTvSetupController(
             try {
                 pendingPair?.let { cancelPairBestEffort(it) }
                 pendingPair = tv
-                val got = engine.beginPair(tv)
-                if (got == null) {
-                    pendingPair = null
-                    pinError = "Can't reach ${tv.name}. Check the TV is on the same Wi-Fi and try again."
-                } else {
-                    challenge = got
-                    pinReady = true
+                when (val start = engine.beginPair(tv)) {
+                    is VizioPairStart.Ready -> {
+                        challenge = start.challenge
+                        pinReady = true
+                    }
+                    is VizioPairStart.Failed -> {
+                        if (start.problem != VizioPairProblem.Busy) pendingPair = null
+                        pinError = vizioPairMessage(tv.name, start.problem)
+                    }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
                 pendingPair = null
-                pinError = "Can't reach ${tv.name}. Check the TV is on the same Wi-Fi and try again."
+                pinError = vizioPairMessage(tv.name, VizioPairProblem.Unreachable)
             }
         }
         pairJob = job
@@ -281,11 +302,17 @@ internal class WatchOnTvSetupController(
                         step = VizioSetupStep.Done(tv)
                     }
                     VizioPairResult.Rejected -> pinError = "Incorrect PIN. Try again."
-                    VizioPairResult.Failed -> pinError = "Can't reach ${tv.name}. Check the TV is on the same Wi-Fi and try again."
+                    is VizioPairResult.Failed -> {
+                        pinError = vizioPairMessage(tv.name, result.problem)
+                        if (result.problem != VizioPairProblem.Unreachable) {
+                            this@WatchOnTvSetupController.challenge = null
+                            pinReady = false
+                        }
+                    }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
-                pinError = "Can't reach ${tv.name}. Check the TV is on the same Wi-Fi and try again."
+                pinError = vizioPairMessage(tv.name, VizioPairProblem.Unreachable)
             }
         }
         pairJob = job
@@ -367,7 +394,7 @@ private fun VizioPoint(text: String) {
 }
 
 @Composable
-private fun BusyRing(size: Dp, strokeWidth: Dp) {
+internal fun BusyRing(size: Dp, strokeWidth: Dp) {
     if (LocalReducedMotion.current) {
         CircularProgressIndicator(progress = { 0.25f }, Modifier.size(size), color = Palette.secondary, strokeWidth = strokeWidth)
     } else {
@@ -452,8 +479,8 @@ private fun VizioSetupNoAccess(compact: Boolean, controller: WatchOnTvSetupContr
 @Composable
 private fun VizioSetupPin(compact: Boolean, tv: VizioTv, controller: WatchOnTvSetupController) {
     DeviceTile()
-    DeviceTitle("Enter the PIN on your TV", compact)
-    DeviceSubtitle("${tv.name} is showing a 4-digit PIN.", compact)
+    DeviceTitle(if (controller.pinReady || controller.busy) "Enter the PIN on your TV" else "Can't pair with ${tv.name}", compact)
+    if (controller.pinReady) DeviceSubtitle("${tv.name} is showing a 4-digit PIN.", compact)
     if (!controller.pinReady && controller.busy) {
         BusyRing(28.dp, 3.dp)
         DeviceSubtitle("Connecting to ${tv.name}…", compact)
@@ -517,7 +544,7 @@ private fun VizioPinBoxes(value: String, enabled: Boolean, error: Boolean, chang
         AppBasicTextField(
             value = value,
             onValueChange = { raw -> changed(raw.filter(Char::isDigit).take(4)) },
-            textStyle = TextStyle(Color.Transparent, fontSize = 1.sp),
+            textStyle = LocalTextStyle.current.merge(TextStyle(Color.Transparent, fontSize = 1.sp)),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             label = "PIN",
             autocomplete = "one-time-code",

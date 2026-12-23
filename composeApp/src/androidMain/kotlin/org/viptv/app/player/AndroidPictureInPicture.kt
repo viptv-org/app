@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.pausePlayback
@@ -31,6 +32,8 @@ object AndroidPictureInPicture {
     private const val TOGGLE = "org.viptv.app.pictureinpicture.TOGGLE"
     private const val BACK = "org.viptv.app.pictureinpicture.BACK"
     private const val FORWARD = "org.viptv.app.pictureinpicture.FORWARD"
+    private const val NEXT = "org.viptv.app.pictureinpicture.NEXT"
+    private const val DEFAULT_ACTION_ROOM = 3
     private const val SKIP_MILLIS = 10_000L
 
     private class Attached(val activity: Activity, val controller: ApplicationController, val television: Boolean, val deviceSupports: Boolean) {
@@ -55,6 +58,7 @@ object AndroidPictureInPicture {
                 TOGGLE -> attached?.controller?.pausePlayback()
                 BACK -> skip(-SKIP_MILLIS)
                 FORWARD -> skip(SKIP_MILLIS)
+                NEXT -> PictureInPictureWindow.next.value?.invoke()
             }
         }
     }
@@ -62,13 +66,13 @@ object AndroidPictureInPicture {
     fun attach(activity: Activity, controller: ApplicationController, television: Boolean) {
         detach()
         val value = Attached(activity, controller, television, activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
-        val filter = IntentFilter(TOGGLE).apply { addAction(BACK); addAction(FORWARD) }
+        val filter = IntentFilter(TOGGLE).apply { addAction(BACK); addAction(FORWARD); addAction(NEXT) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else activity.registerReceiver(receiver, filter)
         value.listening = true
         attached = value
         PictureInPictureWindow.set(activity.isInPictureInPictureMode)
-        refresh()
+        value.scope.launch { combine(PictureInPictureWindow.next, PictureInPictureWindow.upNext) { _, _ -> }.collect { refresh() } }
     }
 
     fun detach() {
@@ -81,7 +85,10 @@ object AndroidPictureInPicture {
         PictureInPictureWindow.set(false)
     }
 
-    fun modeChanged(active: Boolean) { PictureInPictureWindow.set(active) }
+    fun modeChanged(active: Boolean) {
+        PictureInPictureWindow.set(active)
+        if (active) attached?.session?.restoreFrameRate()
+    }
 
     fun onUserLeaveHint() {
         val value = attached ?: return
@@ -156,14 +163,22 @@ object AndroidPictureInPicture {
         return clampPipAspectRatio(size.width, size.height)
     }
 
+    internal fun windowActions(activity: Activity, seekable: Boolean): List<PictureInPictureAction> = pictureInPictureActions(seekable,
+        next = PictureInPictureWindow.next.value != null, upNext = PictureInPictureWindow.upNext.value,
+        room = runCatching { activity.maxNumPictureInPictureActions }.getOrDefault(DEFAULT_ACTION_ROOM))
+
     private fun actions(value: Attached): List<RemoteAction> {
         val context = value.activity
-        val toggle = if (value.session?.player?.playWhenReady == true)
-            action(context, TOGGLE, 1, android.R.drawable.ic_media_pause, "Pause")
-        else action(context, TOGGLE, 1, android.R.drawable.ic_media_play, "Play")
-        if (value.session?.seekable != true) return listOf(toggle)
-        return listOf(action(context, BACK, 2, android.R.drawable.ic_media_rew, "Back 10 seconds"), toggle,
-            action(context, FORWARD, 3, android.R.drawable.ic_media_ff, "Forward 10 seconds"))
+        val playing = value.session?.player?.playWhenReady == true
+        return windowActions(context, value.session?.seekable == true).map {
+            when (it) {
+                PictureInPictureAction.Back -> action(context, BACK, 2, android.R.drawable.ic_media_rew, "Back 10 seconds")
+                PictureInPictureAction.Toggle -> if (playing) action(context, TOGGLE, 1, android.R.drawable.ic_media_pause, "Pause")
+                    else action(context, TOGGLE, 1, android.R.drawable.ic_media_play, "Play")
+                PictureInPictureAction.Forward -> action(context, FORWARD, 3, android.R.drawable.ic_media_ff, "Forward 10 seconds")
+                PictureInPictureAction.Next -> action(context, NEXT, 4, android.R.drawable.ic_media_next, "Next episode")
+            }
+        }
     }
 
     private fun action(context: Context, action: String, code: Int, icon: Int, label: String) = RemoteAction(

@@ -48,7 +48,7 @@ class TvXtreamConnectionsFocusTest {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {}, null,
                 television = true, initialSection = "Source integrations", tvPreferences = TvSettingsPreferences(), changeTvPreferences = { _, _ -> },
                 sourceIntegrations = { first, sidebar, scale ->
-                    TvSourceIntegrations(SourceIntegrationSnapshot(), false, null, {}, { _, _ -> }, {}, scale, first, sidebar,
+                    TvSourceIntegrations(SourceIntegrationSnapshot(), false, null, {}, { _, _, _ -> }, {}, scale, first, sidebar,
                         null, true, connections, 1L, null, true, "", { _, _, _, _, _ -> }, { _, _, _ -> }, { _, _ -> },
                         { synced += it }, {}, { defaulted += it }, { removed += it })
                 })
@@ -167,7 +167,8 @@ class TvXtreamConnectionsFocusTest {
         frames(scene)
     }
     private suspend fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).first { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        clock = scene.clickWhenReady(what = "a clickable '$label'", from = clock / FRAME_NANOS) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        } * FRAME_NANOS
     }
 }

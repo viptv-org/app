@@ -6,7 +6,6 @@ import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import kotlinx.coroutines.*
-import org.viptv.app.format.providerText
 import org.viptv.engine.wire.Card
 
 internal data class TvBillboardSelection(val card: Card, val portrait: Boolean)
@@ -30,7 +29,7 @@ internal fun rememberTvBillboardSelection(
     val raw = focused.value
     val card = raw?.let(resolve)
     LaunchedEffect(raw?.identity) {
-        if (raw != null && (raw.logo == null || raw.description.providerText().isNullOrBlank())) {
+        if (raw != null && (raw.logo == null || raw.description.isNullOrBlank())) {
             while (quietForMillis()?.let { it < settleMillis() } == true) delay(QuietPollMillis)
             enrich(raw)
         }
@@ -47,7 +46,7 @@ internal fun rememberTvBillboardSelection(
                     (if (portraitNow) card.poster else card.landscape ?: card.poster)?.let {
                         ImageRequest.Builder(context).data(it).size(if (portraitNow) 280 else 1160, if (portraitNow) 420 else 620).build()
                     },
-                    card.logo?.let { org.viptv.app.images.logoRequest(context, it).newBuilder().size(420, 120).build() },
+                    card.logo?.let { org.viptv.app.images.logoRequest(context, it) },
                     if (portraitNow) softArtwork(card)?.let { ImageRequest.Builder(context).data(it).size(480, 155).build() } else null,
                 ).map { request -> async { SingletonImageLoader.get(context).execute(request) } }.awaitAll()
             }

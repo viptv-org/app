@@ -4,7 +4,9 @@ import androidx.compose.runtime.*
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import coil3.request.transformations
+import org.viptv.app.images.ImagePriority
+import org.viptv.app.images.logoRequest
+import org.viptv.app.images.priority
 import kotlinx.coroutines.*
 import org.viptv.engine.wire.Card
 
@@ -12,6 +14,7 @@ internal data class HeroCarousel(val card: Card?, val index: Int, val count: Int
     val progress: HeroProgress, val artworkReady: (String?) -> Unit)
 
 private const val SlideMillis = 8000L
+internal const val HeroArtworkWaitMillis = 6000L
 
 @Stable
 internal class HeroProgress {
@@ -43,7 +46,18 @@ internal class HeroProgress {
     }
 }
 
-/** Artwork must be decoded before its eight-second display interval starts. */
+private suspend fun awaitArtworkWait() {
+    var elapsed = 0L
+    var last = withFrameMillis { it }
+    while (elapsed < HeroArtworkWaitMillis) {
+        delay(HeroArtworkWaitMillis - elapsed)
+        val now = withFrameMillis { it }
+        elapsed += (now - last).coerceAtLeast(0)
+        last = now
+    }
+}
+
+/** A slide's eight-second interval starts once its artwork has decoded, failed, or waited [HeroArtworkWaitMillis]. */
 @Composable
 internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey: Any?, parkAfterPass: Boolean = false): HeroCarousel {
     var epoch by remember(scopeKey) { mutableIntStateOf(0) }
@@ -60,6 +74,7 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
     LaunchedEffect(key) { if (key != null) { anchor = key; index = active } }
     val artwork = card?.landscape ?: card?.poster
     var ready by remember(scopeKey, artwork) { mutableStateOf(artwork == null) }
+    LaunchedEffect(scopeKey, artwork, ready) { if (!ready) { awaitArtworkWait(); ready = true } }
     val progress = remember(scopeKey) { HeroProgress() }
     val context = LocalPlatformContext.current
     LaunchedEffect(progress, key) { progress.bind(key) }
@@ -81,12 +96,10 @@ internal fun rememberHeroCarousel(cards: List<Card>, enabled: Boolean, scopeKey:
         if (enabled && ready && cards.size > 1) {
             val next = cards[(active + 1) % cards.size]
             withTimeoutOrNull(6000) { coroutineScope {
-                listOfNotNull((next.landscape ?: next.poster)?.let { it to (1920 to 1080) }, next.logo?.let { it to (420 to 160) })
-                    .map { (url, size) -> async {
-                        val request = ImageRequest.Builder(context).data(url).size(size.first, size.second)
-                        if (url == next.logo) request.transformations(org.viptv.app.images.TrimLogo)
-                        SingletonImageLoader.get(context).execute(request.build())
-                    } }.awaitAll()
+                listOfNotNull(
+                    (next.landscape ?: next.poster)?.let { ImageRequest.Builder(context).data(it).size(1920, 1080).priority(ImagePriority.Prefetch).build() },
+                    next.logo?.let { logoRequest(context, it, ImagePriority.Prefetch) },
+                ).map { request -> async { SingletonImageLoader.get(context).execute(request) } }.awaitAll()
             } }
         }
     }

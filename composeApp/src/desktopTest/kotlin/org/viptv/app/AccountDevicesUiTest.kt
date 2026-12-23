@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.AccountDevices
 import org.viptv.app.features.settings.AccountDevicesScreen
+import org.viptv.app.features.settings.DeviceCommands
 import org.viptv.app.theme.ViptvTheme
 import java.io.File
 import org.junit.Rule
@@ -27,21 +28,22 @@ class AccountDevicesUiTest {
     @Test fun devicesLoadOnceAndCurrentBrowserHasNoPerDeviceSignOut() {
         var loads = 0
         val scene = ImageComposeScene(760, 700, Density(1f)) {
-            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { AccountDevicesScreen(snapshot, false, null, { loads++ }, {}, {}) } }
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { AccountDevicesScreen(snapshot, false, null, { loads++ }, DeviceCommands()) } }
         }
         try {
             val probe = Probe(scene); probe.frames(16)
             assertEquals(1, loads)
             assertEquals(1, probe.nodes().count { probe.text(it) == "Sign out" && it.config.contains(SemanticsActions.OnClick) })
-            assertTrue(probe.nodes().any { probe.text(it) == "This device" })
-            assertTrue(probe.nodes().any { probe.text(it).startsWith("Signed in ") })
+            assertTrue(probe.nodes().any { probe.text(it) == "THIS DEVICE" })
+            assertTrue(probe.nodes().any { probe.text(it) == "OTHER DEVICES" })
+            assertTrue(probe.nodes().any { probe.text(it).startsWith("Active now · Signed in ") })
             probe.capture("desktop")
         } finally { scene.close() }
     }
 
     @Test fun compactDeviceListKeepsActionsInsideTheViewport() {
         val scene = ImageComposeScene(390, 720, Density(1f)) {
-            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { AccountDevicesScreen(snapshot, false, null, {}, {}, {}, compact = true) } }
+            ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) { AccountDevicesScreen(snapshot, false, null, {}, DeviceCommands(), compact = true) } }
         }
         try {
             val probe = Probe(scene); probe.frames(16)
@@ -57,7 +59,7 @@ class AccountDevicesUiTest {
         var loaded by mutableStateOf<AccountDevices?>(null); var loads = 0
         val scene = ImageComposeScene(760, 700, Density(1f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                AccountDevicesScreen(loaded, busy, error, { loads++; busy = true; error = null }, {}, {})
+                AccountDevicesScreen(loaded, busy, error, { loads++; busy = true; error = null }, DeviceCommands())
             } }
         }
         try {
@@ -77,7 +79,7 @@ class AccountDevicesUiTest {
     @Test fun aFailureThatCannotSucceedKeepsItsReasonAndOffersNoRetry() {
         val scene = ImageComposeScene(760, 700, Density(1f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                AccountDevicesScreen(null, false, "Update the server to manage devices here.", {}, {}, {}, retryable = false)
+                AccountDevicesScreen(null, false, "Update the server to manage devices here.", {}, DeviceCommands(), retryable = false)
             } }
         }
         try {
@@ -92,7 +94,7 @@ class AccountDevicesUiTest {
         var all = 0
         val scene = ImageComposeScene(760, 700, Density(1f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                AccountDevicesScreen(snapshot, false, null, {}, signedOut::add, { all++ })
+                AccountDevicesScreen(snapshot, false, null, {}, DeviceCommands(signOut = signedOut::add, signOutAll = { all++ }))
             } }
         }
         try {
@@ -116,12 +118,13 @@ class AccountDevicesUiTest {
         private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun text(node: SemanticsNode) = if (node.config.contains(SemanticsProperties.Text)) node.config[SemanticsProperties.Text].joinToString(" ") { it.text } else ""
         fun click(label: String, repeats: Int = 1) {
-            val node = nodes().last { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-            val at = node.boundsInRoot.center
-            repeat(repeats) {
-                scene.sendPointerEvent(PointerEventType.Press,at)
-                scene.sendPointerEvent(PointerEventType.Release,at)
-            }
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { node ->
+                val at = node.boundsInRoot.center
+                repeat(repeats) {
+                    scene.sendPointerEvent(PointerEventType.Press, at)
+                    scene.sendPointerEvent(PointerEventType.Release, at)
+                }
+            }) { nodes().lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } }
             frames(12)
         }
         fun capture(variant: String) {

@@ -15,9 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import org.jetbrains.compose.resources.painterResource
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_remote_zip
@@ -38,8 +37,7 @@ internal fun RemoteHeaderButton(
             Icon(painterResource(Res.drawable.ic_remote_zip), "TV remote: $tvName", Modifier.size(20.dp), tint = Palette.text)
         }
         if (showTip) {
-            Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, with(density) { 48.dp.roundToPx() }),
-                onDismissRequest = dismissTip, properties = PopupProperties(focusable = true)) {
+            InputPopup(alignment = Alignment.TopEnd, offset = IntOffset(0, with(density) { 48.dp.roundToPx() }), onDismissRequest = dismissTip) {
                 Column(Modifier.width(260.dp).clip(RoundedCornerShape(16.dp)).background(Palette.text).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Your TV remote", color = RemoteOnLight, fontSize = 20.sp, fontWeight = FontWeight.Bold)

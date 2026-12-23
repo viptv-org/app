@@ -12,13 +12,14 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
 import time
-import zipfile
 
 from audit_linux_runtime import audit
+from linux_desktop_check import IMAGE_FLOORS as FLOORS
 
 
 DEPENDENCIES = {
@@ -38,16 +39,39 @@ DEPENDENCIES = {
     "libXtst.so.6": "libxtst6",
     "libasound.so.2": "libasound2t64 | libasound2",
     "libdbus-1.so.3": "libdbus-1-3",
+    "libdrm.so.2": "libdrm2",
     "libfontconfig.so.1": "libfontconfig1",
+    "libgnutls.so.30": "libgnutls30",
+    "libva.so.2": "libva2",
+    "libva-drm.so.2": "libva-drm2",
+    "libva-x11.so.2": "libva-x11-2",
+    "libvdpau.so.1": "libvdpau1",
     "libz.so.1": "zlib1g",
 }
-FLOORS = {"GLIBC": (2, 34), "GLIBCXX": (3, 4, 22), "CXXABI": (1, 3, 9), "GCC": (4, 2, 0)}
+LAZILY_LOADED_BY_MPV = {
+    "libasound2t64 | libasound2", "libdrm2", "libpulse0", "libva2", "libva-drm2", "libva-x11-2", "libvdpau1",
+}
+
+
+def package_dependencies(external_sonames):
+    unknown = set(external_sonames) - DEPENDENCIES.keys()
+    if unknown:
+        raise SystemExit(f"Unmapped external libraries: {sorted(unknown)}; review official package ownership before packaging")
+    return ", ".join(sorted({DEPENDENCIES[name] for name in external_sonames} | LAZILY_LOADED_BY_MPV))
+
+
+def package_version(image):
+    for config in sorted((image / "lib/app").glob("*.cfg")):
+        found = re.search(r"-Dviptv\.version\.code=(\d+)", config.read_text())
+        if found:
+            return f"0.1.{int(found.group(1)) - 1000}"
+    raise RuntimeError("The app image has no -Dviptv.version.code; build it with createDistributable")
 
 
 def main():
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--image", type=Path, default=root / "composeApp/build/compose/binaries/main/app/VIPTV-Experiment")
+    parser.add_argument("--image", type=Path, default=root / "composeApp/build/compose/binaries/main/app/VIPTV")
     parser.add_argument("--java-home", type=Path, required=True)
     parser.add_argument("--dpkg-home", type=Path, help="Optional unpacked, independently verified dpkg tool prefix; never installed")
     parser.add_argument("--output", type=Path, required=True, help="New directory; existing candidates are never overwritten")
@@ -57,7 +81,7 @@ def main():
     args.image = args.image.resolve()
     args.java_home = args.java_home.resolve()
     if not (args.image / "lib/app/.jpackage.xml").is_file():
-        parser.error("--image must name the built VIPTV-Experiment app image")
+        parser.error("--image must name the built VIPTV app image")
     if args.output.exists():
         parser.error("--output must not already exist")
     environment = os.environ.copy()
@@ -71,36 +95,33 @@ def main():
         if not shutil.which(tool, path=environment["PATH"]):
             parser.error(f"Missing build tool {tool}; use verified isolated tools, not a system installation")
     result = audit(args.image)
-    unknown = set(result["external_sonames"]) - DEPENDENCIES.keys()
-    if unknown:
-        parser.error(f"Unmapped external libraries: {sorted(unknown)}; review official package ownership before packaging")
     for family, requirement in result["minimum_symbol_versions"].items():
         version = tuple(map(int, requirement["version"].split("_", 1)[1].split(".")))
         if family not in FLOORS or version > FLOORS[family]:
             parser.error(f"ABI floor {requirement['version']} exceeds reviewed dependency baseline; rebuild with portable JDK or review minimum distribution")
     subprocess.run(["python3", str(root / "tools/verify_desktop.py"), "--image", str(args.image)], check=True)
-    # jpackage adds xdg-utils itself when --linux-shortcut is enabled.
-    dependencies = ", ".join(sorted({DEPENDENCIES[name] for name in result["external_sonames"]}))
+    dependencies = package_dependencies(result["external_sonames"])
     args.output.mkdir(parents=True)
-    # JDK21's stock postinst calls xdg-desktop-menu, whose generic system mode
-    # requires this standard directory even when installing only a .desktop file.
-    # Minimal Debian does not supply it. Preserve the selected JDK's full script
-    # and substitutions, adding only an idempotent directory prerequisite.
-    with zipfile.ZipFile(args.java_home / "jmods/jdk.jpackage.jmod") as archive:
-        original_postinst = archive.read("classes/jdk/jpackage/internal/resources/template.postinst").decode()
-    configure = "    configure)\n"
-    if original_postinst.count(configure) != 1 or "DESKTOP_COMMANDS_INSTALL" not in original_postinst:
-        raise RuntimeError("Selected JDK postinst template changed; review before overriding")
-    directory_guard = ("        if [ ! -d /usr/share/desktop-directories ]; then\n"
-                       "            install -d -m0755 /usr/share/desktop-directories\n"
-                       "        fi\n")
-    postinst = original_postinst.replace(configure, configure + directory_guard, 1)
     resource_directory = args.output.resolve() / "jpackage-resources"
     resource_directory.mkdir()
-    (resource_directory / "postinst").write_text(postinst)
+    packaging_linux = root / "packaging/linux"
+    for name in ("VIPTV.desktop", "postinst", "prerm"):
+        shutil.copyfile(packaging_linux / name, resource_directory / name)
+    directory_guards = (
+        "        if [ ! -d /usr/share/applications ]; then\n"
+        "            install -d -m0755 /usr/share/applications\n"
+        "        fi\n",
+        "        if [ ! -d /usr/share/icons/hicolor ]; then\n"
+        "            install -d -m0755 /usr/share/icons/hicolor\n"
+        "        fi\n",
+        "        if [ ! -d /usr/share/desktop-directories ]; then\n"
+        "            install -d -m0755 /usr/share/desktop-directories\n"
+        "        fi\n",
+    )
     command = [str(args.java_home / "bin/jpackage"), "--type", "deb", "--app-image", str(args.image),
-               "--dest", str(args.output.resolve()), "--name", "VIPTV-Experiment", "--app-version", "0.1.0",
+               "--dest", str(args.output.resolve()), "--name", "VIPTV", "--app-version", package_version(args.image),
                "--linux-package-name", "viptv-experiment", "--linux-app-release", "2", "--linux-shortcut",
+               "--linux-menu-group", "AudioVideo;Video;Player", "--linux-app-category", "video",
                "--linux-package-deps", dependencies, "--resource-dir", str(resource_directory)]
     started = time.monotonic()
     with (args.output / "jpackage.log").open("w") as log:
@@ -119,12 +140,14 @@ def main():
         control_directory = Path(extracted) / "control"
         subprocess.run(["dpkg-deb", "-e", str(package), str(control_directory)], env=environment, check=True)
         packaged_postinst = (control_directory / "postinst").read_text()
-        if directory_guard not in packaged_postinst or packaged_postinst.index(directory_guard) > packaged_postinst.index("xdg-desktop-menu install"):
+        if any(guard not in packaged_postinst for guard in directory_guards):
+            raise RuntimeError("Debian installer directory prerequisite was not packaged")
+        if packaged_postinst.index(directory_guards[2]) > packaged_postinst.index("xdg-desktop-menu install"):
             raise RuntimeError("Debian installer directory prerequisite was not packaged before menu installation")
         (args.output / "postinst.txt").write_text(packaged_postinst)
         subprocess.run(["dpkg-deb", "-x", str(package), extracted], env=environment, check=True)
         extracted_root = Path(extracted)
-        launchers = list(extracted_root.glob("opt/*/bin/VIPTV-Experiment"))
+        launchers = list(extracted_root.glob("opt/*/bin/VIPTV"))
         if len(launchers) != 1:
             raise RuntimeError("Expected one extracted launcher")
         extracted_image = launchers[0].parents[1]
@@ -142,8 +165,10 @@ def main():
         if len(desktop_files) != 1:
             raise RuntimeError("Expected packaged desktop menu shortcut")
         desktop_entry = desktop_files[0].read_text()
-        if "Exec=/opt/viptv-experiment/bin/VIPTV-Experiment" not in desktop_entry:
-            raise RuntimeError("Desktop menu shortcut does not launch the packaged executable")
+        for expected in ("Name=VIPTV", "Exec=/opt/viptv-experiment/bin/VIPTV", "Icon=org.viptv.app",
+                         "Categories=AudioVideo;Video;Player;", "StartupWMClass=org.viptv.app"):
+            if expected not in desktop_entry.splitlines():
+                raise RuntimeError(f"Desktop menu shortcut is missing {expected}")
         (args.output / "desktop-entry.txt").write_text(desktop_entry)
         (args.output / "extracted-abi.json").write_text(json.dumps(extracted_audit, indent=2) + "\n")
     receipt = {"package": package.name, "sha256": hashlib.sha256(package.read_bytes()).hexdigest(),
@@ -153,8 +178,8 @@ def main():
                "extracted_runtime_verified": True, "extracted_elf_inventory_matches_input": True,
                "desktop_menu_entry_verified": True,
                "debian_revision": 2, "installer_directory_prerequisite_verified": True,
-               "jdk_postinst_template_sha256": hashlib.sha256(original_postinst.encode()).hexdigest(),
-               "postinst_resource_sha256": hashlib.sha256(postinst.encode()).hexdigest(),
+               "postinst_resource_sha256": hashlib.sha256((resource_directory / "postinst").read_bytes()).hexdigest(),
+               "desktop_resource_sha256": hashlib.sha256((resource_directory / "VIPTV.desktop").read_bytes()).hexdigest(),
                "signed_distribution": False,
                "qualification": "Extracted-image execution on current Linux host only. Debian install, Windows/macOS, hardware/GPU and distribution signing remain unqualified."}
     (args.output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")

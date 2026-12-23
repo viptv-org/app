@@ -143,7 +143,7 @@ class MyListSeeAllTest {
             }
         } }
         try {
-            frames(scene); delay(30)
+            frames(scene); scene.awaitRender(from = 8, what = "the first saved title") { nodes(scene).any { label(it).contains("Saved 01") } }
             first.requestFocus(); frames(scene)
             repeat(12) {
                 val consumed = scene.sendKeyEvent(KeyEvent(Key.DirectionRight, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(Key.DirectionRight, KeyEventType.KeyUp))
@@ -176,7 +176,7 @@ class MyListSeeAllTest {
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) =
-        withTimeout(10_000) { while (!condition()) delay(10) }.also { assertTrue(condition(), what) }
+        awaitState(what = what) { condition() }
 
     private inner class TvApp(host: MyListHost) : AutoCloseable {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

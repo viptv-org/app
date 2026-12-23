@@ -1,5 +1,6 @@
 package org.viptv.app.features.player
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -39,17 +40,27 @@ internal fun phonePlaybackEpisodes(current: Card?, episodes: List<Card>): List<C
 
 internal fun nextEpisodeAfter(current: Card?, episodes: List<Card>): Card? {
     val here = current ?: return null
-    val ordered = phonePlaybackEpisodes(here, episodes).sortedWith(
-        compareBy<Card> { it.identity.episode?.seasonNumber() ?: 1L }.thenBy { it.identity.episode?.episode ?: 0L })
+    val ordered = orderedEpisodes(here, episodes)
     val index = ordered.indexOfFirst { cardLookupKey(it) == cardLookupKey(here) }
     return ordered.getOrNull(index + 1)?.takeIf { index >= 0 && validNextEpisode(here, it) }
 }
+
+internal fun previousEpisodeBefore(current: Card?, episodes: List<Card>): Card? {
+    val here = current ?: return null
+    val ordered = orderedEpisodes(here, episodes)
+    val index = ordered.indexOfFirst { cardLookupKey(it) == cardLookupKey(here) }
+    return ordered.getOrNull(index - 1)?.takeIf { index > 0 && validNextEpisode(it, here) }
+}
+
+private fun orderedEpisodes(current: Card, episodes: List<Card>): List<Card> =
+    phonePlaybackEpisodes(current, episodes).sortedWith(
+        compareBy<Card> { it.identity.episode?.seasonNumber() ?: 1L }.thenBy { it.identity.episode?.episode ?: 0L })
 
 @Composable
 internal fun PhoneEpisodePicker(current: Card?, episodes: List<Card>, choose: (Card) -> Unit, close: () -> Unit,
     insets: WindowInsets) {
     val index = episodes.indexOfFirst { current != null && cardLookupKey(it) == cardLookupKey(current) }.coerceAtLeast(0)
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = index)
+    val list = rememberPageListState(initialFirstVisibleItemIndex = index)
     val initial = remember { FocusRequester() }
     val latestEpisodes by rememberUpdatedState(episodes)
     val latestChoose by rememberUpdatedState(choose)

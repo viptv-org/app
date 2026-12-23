@@ -59,11 +59,12 @@ class SecureWindowTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = assertNotNull(nodes(scene).lastOrNull {
-            it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == label } == true &&
-                it.config.contains(SemanticsActions.OnClick)
-        }, "no clickable '$label'")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).lastOrNull {
+                it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == label } == true &&
+                    it.config.contains(SemanticsActions.OnClick)
+            }
+        }
         frames(scene)
     }
 

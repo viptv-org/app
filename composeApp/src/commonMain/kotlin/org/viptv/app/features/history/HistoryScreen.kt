@@ -1,5 +1,7 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.rememberPageListState
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.connection.cardLookupKey
 import androidx.compose.foundation.layout.*
@@ -90,7 +92,7 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
     val entrance = rememberListEntrance(history.isNotEmpty())
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp
-        val list = rememberLazyListState()
+        val list = rememberPageListState()
         val pageState = listPageState(history.size, busy, error)
         val heading = 1 + (if (busy) 1 else 0) + (if (pageState == ListPageState.Failed) 1 else 0) + (if (localMode) 1 else 0) + (if (pageState == ListPageState.Empty) 1 else 0)
         val anchored = remember(lines, restore.lastKey) {
@@ -121,7 +123,8 @@ fun HistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error: String?, 
                     }
                 }
             }
-            if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
+            if (pageState == ListPageState.Loading) item(key = "busy") { ListRowSkeleton(artwork = if (phone) 136.dp else 160.dp) }
+            else if (busy) item(key = "busy") { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
             if (pageState == ListPageState.Failed) item(key = "error") { HistoryFailure(error.orEmpty(), retry) }
             if (localMode) item(key = "server") { Text("Progress corrections need a server.", color = Palette.secondary) }
             if (pageState == ListPageState.Empty) item(key = "empty") { Text("Nothing watched yet.", color = Palette.secondary) }

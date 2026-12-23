@@ -75,7 +75,7 @@ class AddonReconfigureTest {
             override suspend fun clear() = Unit
         }
         val remote = RemoteConnection("https://watch.example", store, client)
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val controller = ApplicationController(scope, store).also {
             it.connection = remote
             it.browserOpen = { url -> opened += url }
@@ -88,7 +88,7 @@ class AddonReconfigureTest {
     @Test fun thePointerLayoutOpensTheConfigurePageInTheBrowser(): Unit = runBlocking {
         Host(server()).use { host ->
             host.controller.configureAddon("addon:7")
-            withTimeout(2_000) { while (host.opened.isEmpty()) delay(10) }
+            awaitState { host.opened.isNotEmpty() }
             assertEquals(listOf("https://watch.example/api/addons/configure/ticket-1"), host.opened)
             assertEquals("https://watch.example/api/addons/configure/ticket-1", host.controller.mutable.value.addonConfigure?.link)
         }
@@ -97,7 +97,7 @@ class AddonReconfigureTest {
     @Test fun theTvLayoutKeepsTheLinkForItsQrCode(): Unit = runBlocking {
         Host(server()).use { host ->
             host.controller.configureAddon("addon:7", openInBrowser = false)
-            withTimeout(2_000) { while (host.controller.mutable.value.addonConfigure?.link == null) delay(10) }
+            awaitState { host.controller.mutable.value.addonConfigure?.link != null }
             assertTrue(host.opened.isEmpty(), "TV shows the link as a code instead of leaving")
             assertNull(host.controller.mutable.value.addonConfigure?.failure)
             assertEquals("addon:7", host.controller.mutable.value.addonConfigure?.addon)
@@ -107,7 +107,7 @@ class AddonReconfigureTest {
     @Test fun aRefusedLinkLeavesTheFailureLineAndTryAgain(): Unit = runBlocking {
         Host(server(configureBody = """{"error":"addon_unavailable"}""", status = HttpStatusCode.Conflict)).use { host ->
             host.controller.configureAddon("addon:7")
-            withTimeout(2_000) { while (host.controller.mutable.value.addonConfigure?.failure == null) delay(10) }
+            awaitState { host.controller.mutable.value.addonConfigure?.failure != null }
             val request = requireNotNull(host.controller.mutable.value.addonConfigure)
             assertNull(request.link)
             assertNotNull(request.failure)

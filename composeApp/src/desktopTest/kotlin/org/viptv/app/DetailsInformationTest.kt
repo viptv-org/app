@@ -69,7 +69,7 @@ class DetailsInformationTest {
             }
         } }
         private var frame = 0L
-        suspend fun settle() { repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }; delay(200); repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() } }
+        suspend fun settle() { repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }; frame = scene.awaitRender(from = frame, what = "an idle composition") { !scene.hasInvalidations() } }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
         fun merged() = scene.semanticsOwners.flatMap { owner ->
             fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

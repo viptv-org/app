@@ -47,7 +47,7 @@ class NativePublicMetadataDelegationTest {
             override fun put(key: String, value: String) { values[key] = value }
             override fun remove(key: String) { values.remove(key) }
         }
-        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client)
+        val local = NativeLocalConnection(storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets), secrets, client)
         val metadataId: String
         val searchId: String
         init {
@@ -104,7 +104,7 @@ class NativePublicMetadataDelegationTest {
             val original = fixture.card(); fixture.holdMetadata = true
             val result = async { runCatching { fixture.local.sources("default", original) } }
             try {
-                withTimeout(3000) { fixture.metadataStarted.await() }
+                withTimeout(WAIT_TIMEOUT) { fixture.metadataStarted.await() }
                 fixture.local.setAddonEnabled("default", fixture.searchId, false)
                 fixture.releaseMetadata.complete(Unit)
                 assertTrue(result.await().isFailure)

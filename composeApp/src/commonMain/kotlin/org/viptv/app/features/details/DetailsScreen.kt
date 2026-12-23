@@ -17,6 +17,8 @@ import org.viptv.app.connection.DetailFocus
 import org.viptv.engine.wire.AddonFailure
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.state.DetailSourcePreview
+import org.viptv.app.state.TitleContinuation
+import org.viptv.app.state.resolveSeriesEpisodesContinuation
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.Button
@@ -26,6 +28,8 @@ import org.viptv.app.components.PinnedHeaderSurface
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.connection.seasonNumber
+import org.viptv.app.connection.episodeUpcoming
+import org.viptv.app.connection.lastReleasedOrder
 
 @Composable
 fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, sources: (Card) -> Unit, television: Boolean = false, tablet: Boolean = false, browser: Boolean = false, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = sources, loadPage: (Long) -> Unit = {}, playFromStart: ((Card) -> Unit)? = null,
@@ -46,7 +50,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     DetailSourcePreviewEffect(detail, continuing, previewSources, cancelSourcesPreview)
     if (television) {
         TvDetailsScreen(detail, busy, error, sources, chooseSource = chooseSource, extras = remember(detail, continuing) { detailExtras(detail, continuing) }, open = open, save = save, saved = saved, loadPage = loadPage, playFromStart = playFromStart, back = back,
-            continuing = continuing, shown = paging, playTap = playTap, retry = retry, pageError = pageError, retryPage = retryPage, focus = focus, failures = failures)
+            continuing = continuing, shown = paging, playTap = playTap, retry = retry, pageError = pageError, retryPage = retryPage, focus = focus, sourcePreview = sourcePreview, failures = failures)
         return
     }
     if (detail == null && busy && !browser) { DetailLoadingLayout(false); return }
@@ -54,12 +58,12 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         DetailUnavailable(error, back, retry)
         return
     }
-    if (tablet) { TabletDetailsScreen(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource); return }
-    if (browser) { BrowserDetailsDialog(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, closeFocusOnOpen = closeFocusOnOpen, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource); return }
+    if (tablet) { TabletDetailsScreen(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview); return }
+    if (browser) { BrowserDetailsDialog(detail, busy, error, back, sources, save = save, saved = saved, open = open, loadPage = loadPage, continuing = continuing, paging = paging, closeFocusOnOpen = closeFocusOnOpen, focus = focus, pageError = pageError, retryPage = retryPage, manageAddons = manageAddons, failures = failures, playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview); return }
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
-    val resume = remember(detail, continuing) { detailResume(detail, continuing) }
+    val resume = remember(detail, continuing, airDateNow) { detailResume(detail, continuing, airDateNow) }
     val heroItem = remember(detail, continuing) { detail?.let { detailItem(it, continuing) } }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)
@@ -67,6 +71,10 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     val facts = remember(detail) { detail?.detailFacts().orEmpty() }
     val sectionState = rememberDetailSection(detail?.item, detail?.episodes?.isNotEmpty() == true,
         detail?.recommendations?.isNotEmpty() == true, facts.isNotEmpty())
+    val hasRelated = detail?.recommendations?.isNotEmpty() == true
+    LaunchedEffect(detail?.item?.identity, focus?.related, hasRelated) {
+        if (focus?.related == true && hasRelated) sectionState.value = DetailSection.Related
+    }
     val section by sectionState
     val selected = seasonChoice.selected(seasons, resume)
     val entrance = rememberListEntrance(detail?.episodes?.isNotEmpty() == true)
@@ -78,16 +86,24 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
         val listState = rememberDetailListState(detail?.item)
         val desktop = !phone && !tablet
         val episodesShown = detail != null && (!desktop && section == DetailSection.Episodes || desktop && seasons.isNotEmpty())
-        val landing = if (!episodesShown) null
+        val landing = if (!episodesShown || focus?.related == true) null
             else (if (playTap || focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected)
         val resumeIndex = landing?.let { episode ->
             (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 1 +
                 (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) +
                 (if (desktop) 0 else 1) + 1 + episode }
         LandOnResume(seasonChoice, listState, resumeIndex, selected, clearance = if (phone) 56.dp else 0.dp)
+        LaunchedEffect(detail?.item?.identity, focus?.related, desktop, hasRelated) {
+            if (desktop && focus?.related == true && hasRelated) {
+                val relatedIndex = listState.layoutInfo.totalItemsCount - 1
+                if (relatedIndex >= 0) listState.scrollToItem(relatedIndex)
+            }
+        }
         val reveal = rememberContentReveal(!busy)
-        val scrolled by remember(phone, listState) { derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 } }
+        val hasHeroArt = detail?.item?.let { !it.landscape.isNullOrBlank() || !it.poster.isNullOrBlank() } == true || busy
+        val scrollThreshold = if (hasHeroArt) 240 else 16
+        val scrolled by remember(phone, listState, scrollThreshold) { derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > scrollThreshold } }
         LazyColumn(Modifier.fillMaxSize(), state = listState,
             contentPadding = PaddingValues(top = if (phone) 0.dp else 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(if (phone) 18.dp else 24.dp),
@@ -97,7 +113,7 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
                 item(key = "hero") {
                     val item = heroItem ?: value.item
                     if (phone) PhoneDetailHero(item, sources, save, saved, heroEpisode, sourcePreview = sourcePreview, chooseSource = chooseSource,
-                        playFromStart = playFromStart, downloadEpisodes = value.episodes, downloadSeason = selected?.number)
+                        playFromStart = playFromStart, downloadEpisodes = value.episodes, downloadSeason = selected?.number, busy = busy)
                     else Box(Modifier.padding(bottom = 20.dp)) {
                         DesktopDetailHero(item, sources, save, saved, playFromStart, chooseSource = chooseSource,
                             sourcePreview = sourcePreview, resumeEpisode = heroEpisode, downloadEpisodes = value.episodes, downloadSeason = selected?.number)
@@ -131,10 +147,14 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
                                     }
                                 }
                             }
+                            val openEpisode: (Card) -> Unit = { episode ->
+                                if (episode.direct_play || value.item.direct_play) sources(episode.copy(direct_play = true))
+                                else chooseSource(episode)
+                            }
                             if (phone) itemsIndexed(season.episodes, key = { _, episode -> episodeKey(episode) }) { index, episode ->
-                                DetailEpisodeCard(resume.shown(episode), true, { chooseSource(episode) }, Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(index, entrance.animate).graphicsLayer { alpha = reveal.value }, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
+                                DetailEpisodeCard(resume.shown(episode), true, { openEpisode(episode) }, Modifier.fillMaxWidth().padding(horizontal = gutter).listItemEntrance(index, entrance.animate).graphicsLayer { alpha = reveal.value }, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
                             } else itemsIndexed(season.episodes, key = { _, episode -> episodeKey(episode) }) { index, episode ->
-                                DesktopEpisodeRow(resume.shown(episode), { chooseSource(episode) }, modifier = Modifier.padding(if (desktop) PaddingValues(start = 40.dp, end = 40.dp) else PaddingValues(horizontal = gutter)).listItemEntrance(index, entrance.animate).graphicsLayer { alpha = reveal.value }, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
+                                DesktopEpisodeRow(resume.shown(episode), { openEpisode(episode) }, modifier = Modifier.padding(if (desktop) PaddingValues(start = 40.dp, end = 40.dp) else PaddingValues(horizontal = gutter)).listItemEntrance(index, entrance.animate).graphicsLayer { alpha = reveal.value }, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
                             }
                         }
                         if (value.recommendations.isNotEmpty() && (!desktop && section == DetailSection.Related || desktop)) item(key = "related") {
@@ -164,11 +184,12 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
 }
 
 
-internal fun seriesResumeEpisode(detail: DetailSnapshot): Card? {
+internal fun seriesResumeEpisode(detail: DetailSnapshot, nowMillis: Long = epochMillis()): Card? {
     if (detail.item.identity.kind != "series") return null
-    return detail.episodes.firstOrNull {
-        val coordinates = it.identity.episode
-        coordinates != null && coordinates.seasonNumber() > 0L && coordinates.episode > 0L && resuming(it)
+    return when (val continuation = resolveSeriesEpisodesContinuation(detail.episodes, nowMillis)) {
+        is TitleContinuation.Resume -> continuation.card
+        is TitleContinuation.NextEpisode -> continuation.card
+        TitleContinuation.Play, TitleContinuation.Finished -> null
     }
 }
 
@@ -179,10 +200,10 @@ internal fun remainingMinutesLabel(card: Card): String? {
     return if (remaining > 0) "${remaining}m left" else "Almost done"
 }
 
-internal fun detailExtras(detail: DetailSnapshot?, continuing: List<Card>): TvDetailExtras {
+internal fun detailExtras(detail: DetailSnapshot?, continuing: List<Card>, nowMillis: Long = epochMillis()): TvDetailExtras {
     if (detail == null) return TvDetailExtras()
     val item = detailItem(detail, continuing)
-    val resume = detailResume(detail, continuing).heroEpisode(detail) ?: item.takeIf(::resuming)
+    val resume = detailResume(detail, continuing, nowMillis).heroEpisode(detail) ?: item.takeIf(::resuming)
     return TvDetailExtras(resume = resume, resumeLabel = resume?.let(::heroPlayLabel),
         remaining = resume?.takeIf(::resuming)?.let(::remainingMinutesLabel), recommendations = detail.recommendations)
 }
@@ -206,6 +227,13 @@ private fun DetailUnavailable(error: String?, back: () -> Unit, retry: (() -> Un
 @Composable
 private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<Card>, previewSources: ((Card) -> Unit)?, cancelSourcesPreview: (() -> Unit)?) {
     val previewCard = remember(detail, continuing) { detail?.let { detailResume(it, continuing).heroEpisode(it) ?: it.item } } ?: return
+    if (detail?.item?.direct_play == true || previewCard.direct_play) {
+        DisposableEffect(previewCard.identity, previewCard.provider_id) {
+            cancelSourcesPreview?.invoke()
+            onDispose {}
+        }
+        return
+    }
     DisposableEffect(previewCard.identity, previewCard.provider_id, detail?.episodes?.isNotEmpty()) {
         previewSources?.invoke(previewCard)
         onDispose {}

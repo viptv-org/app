@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.viptv.app.RecordedList
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
@@ -22,14 +23,14 @@ import kotlin.test.*
 @Config(sdk = [35])
 class AndroidSubtitleSyncWorkerTest {
     private var forwarded = 0
-    private fun probe(): Media3PcmProbe {
+    private fun probe(format: Format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)
+        .setPcmEncoding(C.ENCODING_PCM_16BIT).setSampleRate(48_000).setChannelCount(2).build()): Media3PcmProbe {
         val sink = Proxy.newProxyInstance(AudioSink::class.java.classLoader, arrayOf(AudioSink::class.java)) { _, method, args ->
             if (method.name == "handleBuffer") { forwarded++; (args!![0] as ByteBuffer).let { it.position(it.limit()) }; true } else null
         } as AudioSink
         return Media3PcmProbe(sink).apply {
             observe(false)
-            configure(AudioSink.AudioSinkConfig.Builder(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)
-                .setPcmEncoding(C.ENCODING_PCM_16BIT).setSampleRate(48_000).setChannelCount(2).build()).build())
+            configure(AudioSink.AudioSinkConfig.Builder(format).build())
         }
     }
     private fun session() = SubtitleSyncSession().apply {
@@ -84,7 +85,7 @@ class AndroidSubtitleSyncWorkerTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val capture = probe()
         val session = session()
-        val epochs = mutableListOf<Long>()
+        val epochs = RecordedList<Long>()
         val delivery = MutableStateFlow(true)
         val worker = AndroidSubtitleSyncWorker(this, session, { capture }, delivery,
             workerDispatcher = dispatcher, mainDispatcher = dispatcher, nativeAvailable = { true }, engineFactory = { target ->
@@ -157,4 +158,30 @@ class AndroidSubtitleSyncWorkerTest {
         } finally { worker.close(); runCurrent() }
     }
 
+    @Test fun passthroughAudioReportsSyncUnavailableWithoutCapturingOrDecoding() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val capture = probe(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_E_AC3)
+            .setSampleRate(48_000).setChannelCount(8).build())
+        val session = session()
+        var created = 0
+        val worker = AndroidSubtitleSyncWorker(this, session, { capture }, MutableStateFlow(true),
+            workerDispatcher = dispatcher, mainDispatcher = dispatcher, nativeAvailable = { true }, engineFactory = {
+                created++
+                object : SubtitlePcmEngine {
+                    override fun push(epoch: Long, span: SubtitlePcmSpan) = result(epoch)
+                    override fun close() = Unit
+                }
+            })
+        try {
+            runCurrent(); session.setAutomatic(true); runCurrent()
+            assertTrue(capture.passthrough)
+            assertTrue(capture.handleBuffer(ByteBuffer.wrap(ByteArray(3840)), 0, 1))
+            advanceTimeBy(200); runCurrent()
+            assertEquals(0, created)
+            assertEquals(0, worker.stats.value.spans)
+            assertFalse(session.ui.value.localAudioAvailable)
+            assertNull(session.target.value)
+            assertEquals(1, forwarded)
+        } finally { worker.close(); runCurrent() }
+    }
 }

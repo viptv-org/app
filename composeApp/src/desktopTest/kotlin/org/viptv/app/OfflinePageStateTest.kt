@@ -26,6 +26,7 @@ import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.connection.SERVER_ADDRESS_ERROR
+import org.viptv.app.downloads.DOWNLOAD_PROBE_VERSION
 import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
@@ -163,7 +164,7 @@ class OfflinePageStateTest {
     private fun offlineController(): ApplicationController {
         val episode = FakeDownloads.episode(1, 1)
         val book = Json.encodeToString(DownloadBook(listOf(
-            DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probed = true))))
+            DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION))))
         val engine = DownloadEngine(BookFiles(book), HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), network, scope,
             clock = { FakeDownloads.NOW })
         return ApplicationController(scope, store, downloads = engine).also {
@@ -188,8 +189,9 @@ class OfflinePageStateTest {
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun texts(scene: ImageComposeScene) = nodes(scene).map(::text)
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } ?: fail("no '$label' in ${texts(scene)}")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 
     private class BookFiles(private var book: String?) : DownloadFiles {

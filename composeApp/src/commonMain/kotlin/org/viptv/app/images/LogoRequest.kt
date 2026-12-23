@@ -2,11 +2,16 @@ package org.viptv.app.images
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.Painter
 import coil3.Bitmap
 import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
+import coil3.compose.asPainter
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.transformations
+import coil3.size.Precision
 import coil3.size.Size
 import coil3.transform.Transformation
 
@@ -15,13 +20,37 @@ internal object TrimLogo : Transformation() {
     override suspend fun transform(input: Bitmap, size: Size): Bitmap = trimLogoBitmap(input)
 }
 internal expect fun trimLogoBitmap(input: Bitmap): Bitmap
-internal fun logoRequest(context: PlatformContext, url: String?): ImageRequest =
-    ImageRequest.Builder(context).data(url).transformations(TrimLogo).build()
+internal const val LOGO_MAX_WIDTH = 1024
+internal const val LOGO_MAX_HEIGHT = 384
+
+internal fun logoMemoryCacheKey(url: String, art: Transformation = TitleLogoArt): MemoryCache.Key =
+    MemoryCache.Key("viptv-logo:$url:${LOGO_MAX_WIDTH}x$LOGO_MAX_HEIGHT:${art.cacheKey}")
+
+internal fun logoRequest(
+    context: PlatformContext,
+    url: String?,
+    priority: ImagePriority = ImagePriority.Hero,
+    art: Transformation = TitleLogoArt,
+): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(url)
+        .size(LOGO_MAX_WIDTH, LOGO_MAX_HEIGHT)
+        .precision(Precision.INEXACT)
+        .transformations(art)
+        .priority(priority)
+        .apply { url?.takeIf { it.isNotBlank() }?.let { memoryCacheKey(logoMemoryCacheKey(it, art)) } }
+        .build()
+
+internal fun cachedLogoPainter(context: PlatformContext, url: String?): Painter? {
+    val clean = url?.takeIf { it.isNotBlank() } ?: return null
+    val cached = SingletonImageLoader.get(context).memoryCache?.get(logoMemoryCacheKey(clean)) ?: return null
+    return cached.image.asPainter(context)
+}
 
 @Composable
-internal fun rememberLogoRequest(url: String?): ImageRequest {
+internal fun rememberLogoRequest(url: String?, priority: ImagePriority = ImagePriority.Hero, art: Transformation = TitleLogoArt): ImageRequest {
     val context = LocalPlatformContext.current
-    return remember(context, url) { logoRequest(context, url) }
+    return remember(context, url, priority, art) { logoRequest(context, url, priority, art) }
 }
 
 internal data class LogoBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)

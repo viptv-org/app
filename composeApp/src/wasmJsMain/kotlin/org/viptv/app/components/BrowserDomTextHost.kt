@@ -20,6 +20,7 @@ import androidx.compose.ui.viewinterop.HtmlElementView
 import kotlinx.browser.document
 import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.HTMLStyleElement
+import org.w3c.dom.events.KeyboardEvent
 import kotlin.math.roundToInt
 
 private fun ensureDomTextStyle() {
@@ -68,6 +69,7 @@ internal object BrowserDomTextHost : DomTextHost {
         val composeFocus = remember { MutableInteractionSource() }
         val composeFocused by composeFocus.collectIsFocusedAsState()
         var inputElement by remember { mutableStateOf<HTMLInputElement?>(null) }
+        val listeners = remember { DomListeners() }
         LaunchedEffect(composeFocused) {
             if (composeFocused) inputElement?.focus()
         }
@@ -82,31 +84,29 @@ internal object BrowserDomTextHost : DomTextHost {
                         setAttribute("spellcheck", "false")
                         style.cssText = "box-sizing:border-box;width:100%;height:100%;margin:0;padding:0;border:none;outline:none;" +
                             "background:transparent;font-family:Onest,sans-serif;"
-                        oninput = { latest.onValueChange(value); null }
-                        onkeydown = { event ->
+                        listeners.on(this, "input") { latest.onValueChange(value) }
+                        listeners.on(this, "keydown") { event ->
                             val enter = latest.onEnter
+                            if (event !is KeyboardEvent) return@on
                             if (event.key == "Enter" && !event.isComposing && enter != null) {
                                 event.preventDefault(); enter()
                             } else if (event.key == "Escape" && latest.onEscape != null) {
                                 event.preventDefault(); event.stopPropagation(); latest.onEscape?.invoke()
                             }
-                            null
                         }
-                        onfocus = {
+                        listeners.on(this, "focus") {
                             val entered = FocusInteraction.Focus()
                             focus += entered
                             latest.interactionSource?.tryEmit(entered)
-                            null
                         }
-                        onblur = {
+                        listeners.on(this, "blur") {
                             focus.removeFirstOrNull()?.let { latest.interactionSource?.tryEmit(FocusInteraction.Unfocus(it)) }
-                            null
                         }
                     }.also { inputElement = it }
                 }, modifier = inputModifier.nativeFormSlot(lineHeight), update = { input ->
                     input.show(spec, fontPx)
                 }, onRelease = { input ->
-                    input.oninput = null; input.onkeydown = null; input.onfocus = null; input.onblur = null
+                    listeners.clear()
                     if (inputElement == input) inputElement = null
                 })
             }

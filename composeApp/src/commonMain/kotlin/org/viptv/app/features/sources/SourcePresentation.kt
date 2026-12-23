@@ -1,6 +1,7 @@
 package org.viptv.app.features.sources
 
 import org.viptv.app.connection.seasonNumber
+import org.viptv.app.format.sizeLabel
 import org.viptv.engine.wire.SourceCandidate
 
 internal fun SourceCandidate.sourceFilterId(): String = provider_id + ":" + presentation?.source_id.orEmpty()
@@ -25,11 +26,10 @@ internal fun SourceCandidate.sourceTags(): List<String> = SOURCE_TAGS.filter { i
 
 private val ADDON_SIZE = Regex("""💾\s*([0-9][0-9.,]*\s*(?:[KMGT]i?B))""", RegexOption.IGNORE_CASE)
 
-internal fun SourceCandidate.sizeLabel(): String? = presentation?.size_bytes?.let(::sizeFromBytes)
+internal fun SourceCandidate.sizeLabel(): String? = presentation?.size_bytes?.let { sizeLabel(it) }
     ?: ADDON_SIZE.find(detail.orEmpty())?.groupValues?.get(1)?.replace(',', '.')?.trim()?.takeIf(String::isNotEmpty)
 
-internal fun sizeFromBytes(bytes: Long): String =
-    if (bytes >= 1_073_741_824) "${(bytes / 107_374_182L) / 10.0} GB" else "${bytes / 1_048_576} MB"
+internal fun SourceCandidate.rowSizeLabel(): String? = sizeLabel()?.takeUnless { ADDON_SIZE.containsMatchIn(detail.orEmpty()) }
 
 internal enum class CacheKind { Instant, NotCached }
 internal data class CacheChip(val kind: CacheKind, val service: String?)
@@ -48,8 +48,7 @@ internal fun cacheChip(label: String, delivery: String?): CacheChip? {
 
 internal fun sourceHeading(title: org.viptv.engine.wire.Card?, detail: org.viptv.engine.wire.DetailSnapshot?): String? {
     val episode = title?.identity?.episode ?: return title?.title
-    val name = detail?.item?.title ?: return title.title
-    return "$name · S${episode.seasonNumber()} E${episode.episode}"
+    return "${detail?.item?.title ?: title.title} · S${episode.seasonNumber()} E${episode.episode}"
 }
 
 private val DEBRID_TAG = Regex("""\[(TB|RD|AD|PM|DL)\s*([^\]]*?)]""")

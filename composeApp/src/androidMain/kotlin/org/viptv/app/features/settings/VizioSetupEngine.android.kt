@@ -12,15 +12,11 @@ import android.os.Build
 import android.provider.Settings
 import coil3.PlatformContext
 import java.net.Inet4Address
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import org.viptv.app.smartcast.MdnsDiscovery
 import org.viptv.app.smartcast.NativeSmartCast
@@ -28,35 +24,13 @@ import org.viptv.app.smartcast.SmartCastClient
 import org.viptv.app.smartcast.SmartCastDiscovery
 import org.viptv.app.smartcast.SmartCastTokenStore
 import org.viptv.app.smartcast.SsdpDiscovery
+import org.viptv.app.smartcast.refreshSmartCastTv
+import org.viptv.app.smartcast.relocateSmartCastTv
 import org.viptv.app.smartcast.smartCastDeviceId
 import org.viptv.app.smartcast.smartCastDeviceName
-import org.viptv.engine.wire.VizioControllerOutputKind
-import org.viptv.engine.wire.VizioFailureKind
 import org.viptv.engine.wire.VizioPairingChallenge
 
 internal actual fun vizioSetupEngine(context: PlatformContext): VizioSetupEngine? = AndroidVizioSetupEngine(context)
-
-internal fun vizioChallenge(result: Map<String, JsonElement>?): VizioPairingChallenge? {
-    val challengeType = (result?.get("challengeType") as? JsonPrimitive)?.wholeNumber() ?: return null
-    val token = (result?.get("token") as? JsonPrimitive)?.wholeNumber() ?: return null
-    if (challengeType !in 0..65535L || token !in 0..4294967295L) return null
-    return VizioPairingChallenge(challengeType.toInt(), token)
-}
-
-private fun JsonPrimitive.wholeNumber(): Long? {
-    val value = doubleOrNull ?: return null
-    val long = value.toLong()
-    return if (long.toDouble() == value) long else null
-}
-
-internal fun vizioFinishResult(kind: VizioControllerOutputKind, failure: VizioFailureKind?): VizioPairResult = when (kind) {
-    VizioControllerOutputKind.COMPLETE -> VizioPairResult.Paired
-    VizioControllerOutputKind.ERROR -> when (failure) {
-        VizioFailureKind.AUTHENTICATION, VizioFailureKind.INVALIDPARAMETER -> VizioPairResult.Rejected
-        else -> VizioPairResult.Failed
-    }
-    else -> VizioPairResult.Failed
-}
 
 internal class AndroidVizioSetupEngine(
     private val context: Context,
@@ -81,14 +55,18 @@ internal class AndroidVizioSetupEngine(
         return discovery.probe(origin)
     }
 
-    override suspend fun beginPair(tv: VizioTv): VizioPairingChallenge? = withContext(Dispatchers.IO) {
+    override suspend fun refresh(tv: VizioTv): VizioTv? {
+        if (localSubnet() != null && localNetworkDenied()) throw VizioNoAccess()
+        return refreshSmartCastTv(
+            tv, tokens,
+            connect = { tvOrigin, credentials -> SmartCastClient.create(tvOrigin, deviceId, smartCastDeviceName, credentials) },
+            deviceName = native::deviceinfoName,
+        )
+    }
+
+    override suspend fun beginPair(tv: VizioTv): VizioPairStart = withContext(Dispatchers.IO) {
         val client = SmartCastClient.create(tv.origin, deviceId, smartCastDeviceName, tokens, pinCertificate = false)
-        try {
-            val output = client.run("beginPair")
-            if (output.kind != VizioControllerOutputKind.COMPLETE) return@withContext null
-            vizioChallenge(output.result)
-        } catch (cancelled: CancellationException) { throw cancelled }
-        finally { client.close() }
+        try { vizioStartResult(client.run("beginPair")) } finally { client.close() }
     }
 
     override suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult =
@@ -112,6 +90,20 @@ internal class AndroidVizioSetupEngine(
         }
     }
 
+    override suspend fun unpair(tv: VizioTv) {
+        withContext(Dispatchers.IO) {
+            val client = SmartCastClient.create(tv.origin, deviceId, smartCastDeviceName, tokens)
+            try { client.unpair() } finally { client.close() }
+        }
+    }
+
+    override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean): Boolean = relocateSmartCastTv(
+        tv, tokens,
+        connect = { tvOrigin, credentials -> SmartCastClient.create(tvOrigin, deviceId, smartCastDeviceName, credentials) },
+        search = { onResult -> search(vizioSearchLimit, onResult) },
+        moved = moved,
+    )
+
     override fun openLocalNetworkSettings() {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -133,7 +125,7 @@ internal class AndroidVizioSetupEngine(
 
     private suspend fun ssdpHosts(): List<String> {
         val wifi = wifiNetwork() ?: return emptyList()
-        return ssdp.hosts(wifi.network, "${wifi.subnet}.255")
+        return ssdp.hosts("${wifi.subnet}.255") { socket -> wifi.network.bindSocket(socket) }
     }
 
     private class WifiLink(val network: Network, val subnet: String)

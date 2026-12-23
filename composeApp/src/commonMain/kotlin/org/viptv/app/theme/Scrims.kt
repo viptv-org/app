@@ -20,7 +20,6 @@ internal object Scrim {
     val liveEmptyTall = Brush.verticalGradient(0f to ground(0f), .4f to ground(.35f), 1f to ground(.9f))
     val liveEmptyPhone = Brush.verticalGradient(0f to ground(0f), .45f to ground(.3f), .8f to ground(.86f), 1f to Palette.background)
 
-    val phoneLivePreview = Brush.verticalGradient(0f to Color.Transparent, .34f to Color.Transparent, .52f to ground(.9f), 1f to ground(.97f))
     val tvLivePreview = Brush.verticalGradient(0f to Color.Transparent, .58f to Color.Transparent, .82f to ground(.9f), 1f to ground(.97f))
 
     val pageBackdrop = Brush.verticalGradient(0f to ground(.3f), .55f to ground(.78f), 1f to Palette.background)
@@ -29,8 +28,10 @@ internal object Scrim {
     val tvDetailTall = Brush.verticalGradient(0f to Color.Transparent, .6f to ground(.95f), 1f to Palette.background)
     val phoneDetailArt = Brush.verticalGradient(0f to ground(.55f), .3f to Color.Transparent, .55f to Color.Transparent, 1f to Palette.background)
     val tabletDetailPane = Brush.verticalGradient(0f to ground(.3f), .3f to Color.Transparent, .7f to ground(.95f))
+    val tabletPosterDetail = Brush.verticalGradient(0f to ground(.82f), .5f to ground(.9f), 1f to Palette.background)
     val desktopDetail = Brush.verticalGradient(0f to ground(.88f), .5f to ground(.92f), 1f to Palette.background)
 
     private fun dialog(alpha: Float) = Palette.dialog.copy(alpha = alpha)
-    val webDetailHero = Brush.verticalGradient(0f to Color.Transparent, .3f to Color.Transparent, .52f to dialog(.55f), .7f to dialog(.86f), 1f to Palette.dialog)
+    val webDetailHero = Brush.verticalGradient(0f to dialog(.15f), .25f to dialog(.60f), .45f to dialog(.82f), .7f to dialog(.92f), 1f to Palette.dialog)
+    val webPosterDetail = Brush.verticalGradient(0f to dialog(.82f), .5f to dialog(.92f), 1f to Palette.dialog)
 }

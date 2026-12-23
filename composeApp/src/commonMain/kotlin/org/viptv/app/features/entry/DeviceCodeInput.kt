@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -71,7 +72,7 @@ internal fun DeviceCodeInput(
         AppBasicTextField(
             value = code,
             onValueChange = { raw -> changed(raw.filter(Char::isDigit).take(8)) },
-            textStyle = TextStyle(Color.Transparent, fontSize = if (browserInput) digitSize else 1.sp),
+            textStyle = LocalTextStyle.current.merge(TextStyle(Color.Transparent, fontSize = if (browserInput) digitSize else 1.sp)),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             label = "Device code",

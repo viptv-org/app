@@ -1,0 +1,323 @@
+name: Android baseline profile
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
+  pull_request:
+    paths:
+      - 'baselineprofile/**'
+      - 'androidApp/build.gradle.kts'
+      - 'androidApp/src/release/generated/**'
+      - 'tools/baseline_profile_ci.sh'
+      - 'tools/baseline_profile_report.py'
+      - 'tools/check_baseline_profile.py'
+      - 'tools/merge_baseline_profiles.py'
+      - 'tools/qa_lifecycle_server.py'
+      - 'tools/qa_16k_media.sh'
+      - '.github/workflows/android-baseline-profile.yml'
+permissions:
+  contents: read
+concurrency:
+  group: android-baseline-profile-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  LC_ALL: C
+  RUSTUP_TOOLCHAIN: 1.98.0
+  CARGO_BUILD_JOBS: '2'
+jobs:
+  tv:
+    name: TV profile and benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Reclaim hosted runner space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Read pinned native toolchains
+        run: |
+          python3 - <<'PYENV'
+          import json
+          import os
+          pins = json.load(open('tools/android-toolchains.json'))
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              for name, key in [('ANDROID_GO_VERSION', 'go'), ('ANDROID_NDK_VERSION', 'ndk'), ('CARGO_NDK_VERSION', 'cargo-ndk')]:
+                  output.write(f'{name}={pins[key]}\n')
+          PYENV
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Install TV emulator and system image
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "emulator" "system-images;android-36;android-tv;x86_64"
+      - name: Restore compiler caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-ndk
+            build/rust
+          key: android-baseline-compilers-v1-${{ runner.os }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock') }}
+          restore-keys: android-check-compilers-${{ runner.os }}-
+      - name: Prepare pinned native toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-linux-android
+          if ! cargo ndk --version 2>/dev/null | grep -Fq "$CARGO_NDK_VERSION"; then
+            cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked --force
+          fi
+          sdkmanager "ndk;$ANDROID_NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Fingerprint native inputs
+        id: native-key
+        run: |
+          engine=$(python3 tools/android_native.py fingerprint engine --abis x86_64)
+          echo "engine=android-engine-x86_64-v1-${RUNNER_OS}-${engine}" >> "$GITHUB_OUTPUT"
+      - name: Restore exact engine outputs
+        id: engine-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            androidApp/build/generated/rustJni
+            androidApp/build/generated/subtitleLicenses
+          key: ${{ steps.native-key.outputs.engine }}
+      - name: Build profile and benchmark APKs
+        run: |
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=2 -Pviptv.abis=x86_64 -Pviptv.torrentRuntime=false \
+            :androidApp:assembleNonMinifiedRelease :androidApp:assembleBenchmarkRelease \
+            :baselineprofile:assembleNonMinifiedRelease :baselineprofile:assembleBenchmarkRelease
+      - name: Save exact engine outputs
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.engine-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            androidApp/build/generated/rustJni
+            androidApp/build/generated/subtitleLicenses
+          key: ${{ steps.native-key.outputs.engine }}
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run TV journeys and benchmarks
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: android-tv
+          arch: x86_64
+          profile: tv_1080p
+          avd-name: viptv-baseline-tv
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/baseline_profile_ci.sh tv
+      - name: Report before and after benchmarks
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/report"
+          python3 tools/baseline_profile_report.py \
+            --before "$RUNNER_TEMP/baseline-profile-tv/before" \
+            --after "$RUNNER_TEMP/baseline-profile-tv/after" \
+            --markdown "$RUNNER_TEMP/report/benchmarks.md" \
+            --json "$RUNNER_TEMP/report/benchmarks.json" || true
+          if [[ -f "$RUNNER_TEMP/report/benchmarks.md" ]]; then cat "$RUNNER_TEMP/report/benchmarks.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile-tv
+          path: |
+            ${{ runner.temp }}/baseline-profile-tv/profile/baseline-prof.txt
+            ${{ runner.temp }}/baseline-profile-tv/profile/startup-prof.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: baseline-tv-evidence
+          path: |
+            ${{ runner.temp }}/baseline-profile-tv/before
+            ${{ runner.temp }}/baseline-profile-tv/after
+            ${{ runner.temp }}/baseline-profile-tv/logs
+            ${{ runner.temp }}/report
+          if-no-files-found: warn
+  phone:
+    name: phone profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Reclaim hosted runner space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Read pinned native toolchains
+        run: |
+          python3 - <<'PYENV'
+          import json
+          import os
+          pins = json.load(open('tools/android-toolchains.json'))
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              for name, key in [('ANDROID_NDK_VERSION', 'ndk'), ('CARGO_NDK_VERSION', 'cargo-ndk')]:
+                  output.write(f'{name}={pins[key]}\n')
+          PYENV
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Install phone emulator and system image
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "emulator" "system-images;android-36;google_apis;x86_64"
+      - name: Restore compiler caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-ndk
+            build/rust
+          key: android-baseline-compilers-v1-${{ runner.os }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock') }}
+          restore-keys: android-check-compilers-${{ runner.os }}-
+      - name: Prepare pinned native toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" x86_64-linux-android
+          if ! cargo ndk --version 2>/dev/null | grep -Fq "$CARGO_NDK_VERSION"; then
+            cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked --force
+          fi
+          sdkmanager "ndk;$ANDROID_NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Fingerprint native inputs
+        id: native-key
+        run: |
+          engine=$(python3 tools/android_native.py fingerprint engine --abis x86_64)
+          echo "engine=android-engine-x86_64-v1-${RUNNER_OS}-${engine}" >> "$GITHUB_OUTPUT"
+      - name: Restore exact engine outputs
+        id: engine-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            androidApp/build/generated/rustJni
+            androidApp/build/generated/subtitleLicenses
+          key: ${{ steps.native-key.outputs.engine }}
+      - name: Build profile APKs
+        run: |
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=2 -Pviptv.abis=x86_64 -Pviptv.torrentRuntime=false \
+            :androidApp:assembleNonMinifiedRelease :baselineprofile:assembleNonMinifiedRelease
+      - name: Save exact engine outputs
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.engine-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            androidApp/build/generated/rustJni
+            androidApp/build/generated/subtitleLicenses
+          key: ${{ steps.native-key.outputs.engine }}
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run phone journeys
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          avd-name: viptv-baseline-phone
+          cores: 4
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/baseline_profile_ci.sh phone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile-phone
+          path: |
+            ${{ runner.temp }}/baseline-profile-phone/profile/baseline-prof.txt
+            ${{ runner.temp }}/baseline-profile-phone/profile/startup-prof.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: baseline-phone-evidence
+          path: ${{ runner.temp }}/baseline-profile-phone/logs
+          if-no-files-found: warn
+  merge:
+    name: merge baseline profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [tv, phone]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v7
+        with:
+          name: baseline-profile-tv
+          path: tv
+      - uses: actions/download-artifact@v7
+        with:
+          name: baseline-profile-phone
+          path: phone
+      - name: Merge TV and phone profiles
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 tools/merge_baseline_profiles.py --input tv --input phone \
+            --output androidApp/src/release/generated/baselineProfiles \
+            --source "$SOURCE_SHA" --source-file androidApp/src/release/generated/baselineProfileSource.txt
+          python3 tools/check_baseline_profile.py
+          git diff --stat -- androidApp/src/release/generated
+      - uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile
+          path: |
+            androidApp/src/release/generated/baselineProfiles/baseline-prof.txt
+            androidApp/src/release/generated/baselineProfiles/startup-prof.txt
+            androidApp/src/release/generated/baselineProfileSource.txt
+          if-no-files-found: error
+  profile-issue:
+    name: file baseline profile issue
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [tv, phone, merge]
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: File or update the issue when the profile is stale or the run failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/baseline-profile-issue.py

@@ -7,9 +7,9 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
+import org.viptv.app.features.settings.*
 import org.viptv.app.state.*
 import kotlin.test.*
 
@@ -90,6 +90,86 @@ class PreferenceWritePendingTest {
             assertEquals(2, puts)
             assertTrue(f.controller.state.value.preferences?.preferences?.skip_intros == true)
             assertNull(f.controller.state.value.mutations.failure(target))
+        } finally { f.close() }
+    }
+
+    @Test fun rapidChangesOnDifferentControlsChainTheLatestRevision() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val writes = EngineRequests<Pair<Long, ProfilePreferences>>()
+        var revision = 4L
+        val f = Fixture(this, testScheduler) { request ->
+            val body = Json.parseToJsonElement((request.body as io.ktor.http.content.TextContent).text).jsonObject
+            val sent = body.getValue("revision").jsonPrimitive.long
+            val preferences = Json.decodeFromString<ProfilePreferences>(body.getValue("preferences").toString())
+            writes += sent to preferences
+            if (writes.size == 1) release.await()
+            if (sent != revision) respond("{\"error\":\"revision_conflict\"}", HttpStatusCode.Conflict, headers = json)
+            else {
+                revision += 1
+                respond(snapshot(preferences, revision), headers = json)
+            }
+        }
+        try {
+            f.controller.updatePreferences(saved.copy(next_episode_button = true), nextEpisodeButtonRow)
+            runCurrent()
+            assertEquals(1, writes.size)
+            assertTrue(f.controller.state.value.preferences?.preferences?.next_episode_button == true, "the first control flips at once")
+            f.controller.updatePreferences(saved.copy(next_episode_button = true, skip_intros = true), skipIntrosRow)
+            f.controller.updatePreferences(saved.copy(next_episode_button = true, skip_intros = true, remembered_source_reuse = false), rememberedSourceRow)
+            runCurrent()
+            assertEquals(1, writes.size, "the follow-up controls wait for the first write")
+            release.complete(Unit)
+            advanceUntilIdle()
+            val state = f.controller.state.value
+            assertNull(state.preferencesError)
+            assertTrue(state.mutations.entries.isEmpty(), "all writes settled: ${state.mutations.entries}")
+            assertEquals(true, state.preferences?.preferences?.next_episode_button)
+            assertEquals(true, state.preferences?.preferences?.skip_intros)
+            assertEquals(false, state.preferences?.preferences?.remembered_source_reuse)
+            assertEquals(listOf(4L, 5L), writes.map { it.first }, "every write uses the latest server revision")
+            assertEquals(2, writes.size, "changes queued behind an in-flight write coalesce")
+            assertEquals(6L, state.preferences?.revision)
+        } finally { release.complete(Unit); f.close() }
+    }
+
+    @Test fun aFailedFollowUpRevertsOnlyItsChangeAndRetriesFromTheLatestRevision() = runTest {
+        val writes = EngineRequests<Pair<Long, ProfilePreferences>>()
+        var revision = 4L
+        var failWrite = 0
+        val f = Fixture(this, testScheduler) { request ->
+            val body = Json.parseToJsonElement((request.body as io.ktor.http.content.TextContent).text).jsonObject
+            val sent = body.getValue("revision").jsonPrimitive.long
+            val preferences = Json.decodeFromString<ProfilePreferences>(body.getValue("preferences").toString())
+            writes += sent to preferences
+            if (sent != revision) respond("{\"error\":\"revision_conflict\"}", HttpStatusCode.Conflict, headers = json)
+            else if (writes.size == failWrite) respond("nope", HttpStatusCode.InternalServerError)
+            else {
+                revision += 1
+                respond(snapshot(preferences, revision), headers = json)
+            }
+        }
+        try {
+            f.controller.updatePreferences(saved.copy(next_episode_button = true), nextEpisodeButtonRow)
+            advanceUntilIdle()
+            assertEquals(5L, f.controller.state.value.preferences?.revision)
+            failWrite = 2
+            f.controller.updatePreferences(saved.copy(next_episode_button = true, skip_intros = true), skipIntrosRow)
+            advanceUntilIdle()
+            val failed = f.controller.state.value
+            assertEquals(5L, failed.preferences?.revision, "the refused change goes back to the last good snapshot")
+            assertEquals(true, failed.preferences?.preferences?.next_episode_button, "the earlier accepted change stays")
+            assertEquals(false, failed.preferences?.preferences?.skip_intros, "the refused change is reverted")
+            assertNotNull(failed.preferencesError)
+            assertNotNull(failed.mutations.failure(preferenceTarget(skipIntrosRow)))
+            f.controller.retryMutation(preferenceTarget(skipIntrosRow))
+            advanceUntilIdle()
+            val savedState = f.controller.state.value
+            assertEquals(6L, savedState.preferences?.revision)
+            assertEquals(true, savedState.preferences?.preferences?.next_episode_button)
+            assertEquals(true, savedState.preferences?.preferences?.skip_intros)
+            assertNull(savedState.preferencesError)
+            assertNull(savedState.mutations.failure(preferenceTarget(skipIntrosRow)))
+            assertEquals(listOf(4L, 5L, 5L), writes.map { it.first }, "the retry sends the revision the server returned")
         } finally { f.close() }
     }
 

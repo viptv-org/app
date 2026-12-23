@@ -37,7 +37,10 @@ class PlayerSettingsLinkUiTest {
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
     private var frame = 0L
     private fun frames(scene: ImageComposeScene, count: Int = 16) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
-    private suspend fun settle(scene: ImageComposeScene) = repeat(4) { repeat(8) { scene.render(frame++ * 16_666_667L).close() }; delay(10) }
+    private suspend fun settle(scene: ImageComposeScene, what: String, condition: () -> Boolean) {
+        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        frame = scene.awaitRender(from = frame, what = what, condition = condition)
+    }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun label(node: SemanticsNode) = listOf(
@@ -47,8 +50,7 @@ class PlayerSettingsLinkUiTest {
     private fun clickable(scene: ImageComposeScene, value: String) = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) }
         .firstOrNull { node -> label(node) == value || flatten(node).any { label(it) == value } }
     private fun click(scene: ImageComposeScene, value: String) {
-        val node = assertNotNull(clickable(scene, value), "No clickable \"$value\"")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) { clickable(scene, value) }
     }
     private fun shows(scene: ImageComposeScene, value: String) = nodes(scene).any { label(it) == value }
     private fun capture(scene: ImageComposeScene, name: String) {
@@ -109,16 +111,16 @@ class PlayerSettingsLinkUiTest {
                 initialFacts = listOf(PlayerFact.Tracks(tracks)), openSettings = { opened++ })
         } }
         try {
-            settle(scene)
+            settle(scene, "the drawer's settings row") { clickable(scene, PLAYER_SETTINGS_LINK) != null && clickable(scene, "Extra large") != null }
             assertLastRow(scene, listOf("English · 5.1", "Spanish", "Extra large"))
             fun merged() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
             fun focused() = merged().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }?.let(::label)
             for (last in listOf("Spanish", "Extra large")) {
                 val row = merged().first { label(it) == last && it.config.contains(SemanticsActions.RequestFocus) }
-                assertTrue(row.config[SemanticsActions.RequestFocus].action!!.invoke()); settle(scene)
+                assertTrue(row.config[SemanticsActions.RequestFocus].action!!.invoke()); settle(scene, "focus on $last") { focused() == last }
                 assertEquals(last, focused())
                 if (!scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))) requireNotNull(focusManager).moveFocus(FocusDirection.Down)
-                scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp)); settle(scene)
+                scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp)); settle(scene, "focus on the settings row") { focused() == PLAYER_SETTINGS_LINK }
                 assertEquals(PLAYER_SETTINGS_LINK, focused(), "Down from \"$last\" must reach the settings row")
             }
             capture(scene, "tv-audio-subtitles-drawer")
@@ -183,7 +185,7 @@ class PlayerSettingsLinkUiTest {
     @Test fun desktopBackChevronAndEscapeReturnToThePlayer() = onEdt {
         Visit(1280, 800, desktop = true).use { ui ->
             for (route in listOf("Back chevron", "Escape", "Back to player")) {
-                ui.open(); settle(ui.scene)
+                ui.open(); settle(ui.scene, "the way back to the player") { shows(ui.scene, "Back to player") }
                 assertTrue(shows(ui.scene, "Back to player"), "Wide layouts show the way back too")
                 if (route == "Back chevron") capture(ui.scene, "desktop-subtitles-settings-from-player")
                 when (route) {
@@ -194,7 +196,7 @@ class PlayerSettingsLinkUiTest {
                     }
                     else -> click(ui.scene, "Back to player")
                 }
-                settle(ui.scene)
+                settle(ui.scene, "$route back in the player") { ui.controller.state.value.screen == Screen.Player }
                 ui.assertBackInThePlayer(route)
             }
         }
@@ -202,11 +204,11 @@ class PlayerSettingsLinkUiTest {
 
     @Test fun tvRemoteBackFromTheVisitReturnsToThePlayer() = onEdt {
         Visit(1920, 1080, television = true).use { ui ->
-            ui.open(); settle(ui.scene)
+            ui.open(); settle(ui.scene, "the subtitles section") { shows(ui.scene, "Subtitles & audio") }
             assertTrue(shows(ui.scene, "Subtitles & audio"))
             capture(ui.scene, "tv-subtitles-settings-from-player")
             val remoteBack = assertNotNull(ui.systemBack, "TV remote Back is not routed to the player")
-            remoteBack(); settle(ui.scene)
+            remoteBack(); settle(ui.scene, "the player after remote Back") { ui.controller.state.value.screen == Screen.Player }
             ui.assertBackInThePlayer("TV remote Back")
         }
     }

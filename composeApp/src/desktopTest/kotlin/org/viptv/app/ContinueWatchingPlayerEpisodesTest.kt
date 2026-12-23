@@ -110,12 +110,12 @@ class ContinueWatchingPlayerEpisodesTest {
         val controller = ApplicationController(this, store); controller.connection = remote
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = boot.selected ?: "2", home = boot.home)
         controller.playTitle(card)
-        withTimeout(5_000) { while (controller.state.value.screen != Screen.Sources || controller.state.value.busy ||
-            controller.state.value.detail == null) delay(10) }
+        awaitState(what = "the sources page with its details") { controller.state.value.screen == Screen.Sources &&
+            !controller.state.value.busy && controller.state.value.detail != null }
         controller.mutable.value = controller.state.value.copy(screen = Screen.Player,
             playback = PlaybackInput("attempt", "https://media.example/fixture.mp4", profileId = "2"))
         controller.loadNextEpisode(); controller.loadPlaybackSeason()
-        withTimeout(5_000) { controller.nextEpisodeJob?.join(); controller.playbackSeasonJob?.join() }
+        withTimeout(WAIT_TIMEOUT) { controller.nextEpisodeJob?.join(); controller.playbackSeasonJob?.join() }
         return Started(controller, remote)
     }
 
@@ -136,7 +136,7 @@ class ContinueWatchingPlayerEpisodesTest {
             assertEquals(listOf(pick, state.nextEpisode), played, "Episodes and Next episode hand over the exact cards")
             for (card in played) {
                 started.controller.closePlayer(); started.controller.chooseSource(card)
-                withTimeout(5_000) { while (started.controller.state.value.busy) delay(10) }
+                awaitState { !started.controller.state.value.busy }
                 assertEquals(Screen.Sources, started.state.screen)
                 assertEquals(cardLookupKey(card!!), started.state.sourceTitle?.let(::cardLookupKey), "sources are for the chosen episode")
             }
@@ -211,7 +211,7 @@ class ContinueWatchingPlayerEpisodesTest {
             PlayerScreen(null, true, {}, {}, {}, title = title, phone = true,
                 tvExtras = TvPlaybackExtras(episodes = episodes, nextEpisode = next), playEpisode = { played += it })
         } }
-        var frame = 0
+        var frame = 0L
         fun frames() = repeat(16) { scene.render(frame++ * 16_666_667L).close() }
         fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
@@ -219,7 +219,12 @@ class ContinueWatchingPlayerEpisodesTest {
         fun button(label: String) = nodes().single {
             text(it) == label && it.config.contains(SemanticsActions.OnClick)
         }
-        fun click(label: String) { assertTrue(button(label).config[SemanticsActions.OnClick].action!!.invoke(), label); frames() }
+        fun click(label: String) {
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), label)
+            }) { nodes().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } }
+            frames()
+        }
         try {
             frames()
             assertFalse(button("Episodes").config.contains(SemanticsProperties.Disabled), "Episodes is enabled")

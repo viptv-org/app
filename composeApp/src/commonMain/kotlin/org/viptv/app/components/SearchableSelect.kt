@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -58,7 +59,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import com.composables.icons.lucide.Check
@@ -141,9 +141,10 @@ internal fun SearchableSelect(
     open: MutableState<Boolean> = remember { mutableStateOf(false) },
     chipFocus: FocusRequester? = null,
     down: FocusRequester? = null,
+    left: FocusRequester? = null,
 ) {
     val distinct = remember(options) { options.distinctBy { it.id } }
-    SelectChip(title, selectTriggerValue(distinct, selected, placeholder), selected.isNotEmpty(), highlighted, modifier, open, chipFocus, down) { metrics, close ->
+    SelectChip(title, selectTriggerValue(distinct, selected, placeholder), selected.isNotEmpty(), highlighted, modifier, open, chipFocus, down, left) { metrics, close ->
         SelectPanel(distinct, selected, multiple, maximumSelections, anyLabel, anyTrailing, searchPlaceholder, metrics, onChange, close)
     }
 }
@@ -188,23 +189,26 @@ internal fun ToggleSelect(title: String, on: Boolean, onChange: (Boolean) -> Uni
 }
 
 @Composable
-internal fun ActionChip(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, down: FocusRequester? = null) {
+internal fun ActionChip(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, down: FocusRequester? = null,
+    enabled: Boolean = true, highlighted: Boolean = false, iconOnly: Boolean = false) {
     val metrics = chipMetrics()
     val chipDown = down ?: LocalFilterChipDown.current
     val chipUp = LocalFilterChipUp.current
     val shape = RoundedCornerShape(50)
     var focused by remember { mutableStateOf(false) }
+    val tint = when { focused -> Palette.background; !enabled -> Palette.secondary.copy(alpha = .38f); highlighted -> Palette.text; else -> Palette.secondary }
     Row(modifier
         .then(if (metrics.tv) Modifier.onFocusChanged { focused = it.isFocused }.tvFocusOutline(focused, metrics.corner, metrics.scale) else Modifier)
         .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
-        .pointerClickable(role = Role.Button, shape = shape, onClick = onClick)
-        .chipFrame(false, focused, metrics, shape, bordered = false)
-        .padding(horizontal = metrics.actionInset), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        icon?.let { Icon(it, null, Modifier.size(metrics.icon), tint = if (focused) Palette.background else Palette.secondary) }
-        Text(label, fontSize = metrics.textSize, fontWeight = FontWeight.SemiBold,
-            color = if (focused) Palette.background else Palette.secondary, maxLines = 1)
+        .pointerClickable(enabled = enabled, role = Role.Button, shape = shape, onClick = onClick)
+        .chipFrame(highlighted, focused, metrics, shape, bordered = highlighted)
+        .then(if (iconOnly) Modifier.widthIn(min = metrics.height).semantics { contentDescription = label }
+            else Modifier.padding(horizontal = metrics.actionInset)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(metrics.gap)) {
+        icon?.let { Icon(it, null, Modifier.size(metrics.icon), tint = tint) }
+        if (!iconOnly) Text(label, fontSize = metrics.textSize, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
     }
 }
 
@@ -238,7 +242,7 @@ private fun Modifier.chipFrame(set: Boolean, focused: Boolean, metrics: ChipMetr
 
 @Composable
 private fun SelectChip(title: String, value: String, valueSet: Boolean, highlighted: Boolean, modifier: Modifier,
-    open: MutableState<Boolean>, entry: FocusRequester?, down: FocusRequester? = null, panel: @Composable (SelectMetrics, () -> Unit) -> Unit) {
+    open: MutableState<Boolean>, entry: FocusRequester?, down: FocusRequester? = null, left: FocusRequester? = null, panel: @Composable (SelectMetrics, () -> Unit) -> Unit) {
     val presentation = LocalSelectPresentation.current
     val metrics = chipMetrics()
     val close = { open.value = false }
@@ -252,7 +256,7 @@ private fun SelectChip(title: String, value: String, valueSet: Boolean, highligh
         else if (wasOpen) attached?.requestFocus()
     }
     Box(modifier) {
-        SelectTrigger(title, value, valueSet, highlighted, metrics, attached, down) { open.value = true }
+        SelectTrigger(title, value, valueSet, highlighted, metrics, attached, down, left) { open.value = true }
         when (presentation) {
             SelectPresentation.Sheet -> SelectSheet(open.value, title, close) { listMax ->
                 panel(SelectMetrics(48.dp, listMax, sheet = true), close) }
@@ -265,7 +269,7 @@ private fun SelectChip(title: String, value: String, valueSet: Boolean, highligh
 
 @Composable
 private fun SelectTrigger(title: String, value: String, valueSet: Boolean, highlighted: Boolean, metrics: ChipMetrics,
-    focus: FocusRequester?, down: FocusRequester?, onClick: () -> Unit) {
+    focus: FocusRequester?, down: FocusRequester?, left: FocusRequester? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(metrics.corner)
     val chipDown = down ?: LocalFilterChipDown.current
     val chipUp = LocalFilterChipUp.current
@@ -274,6 +278,7 @@ private fun SelectTrigger(title: String, value: String, valueSet: Boolean, highl
     Row(Modifier.width(IntrinsicSize.Max)
         .then(if (focus == null) Modifier else Modifier.focusRequester(focus)
             .then(if (chipDown == null) Modifier else Modifier.focusProperties { this.down = chipDown })
+            .then(if (left == null) Modifier else Modifier.focusProperties { this.left = left })
             .onFocusChanged { focused = it.isFocused }
             .tvFocusOutline(focused, metrics.corner, metrics.scale))
         .then(if (chipUp == null) Modifier else Modifier.focusProperties { this.up = chipUp })
@@ -297,23 +302,24 @@ private fun SelectSheet(visible: Boolean, title: String, dismiss: () -> Unit, co
         scrimEnter = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
         leave = leave)
     if (!motion.presented) return
-    org.viptv.app.components.InputPopup(onDismissRequest = dismiss, properties = DrawerPopupProperties) {
-        AboveKeyboard(dismiss = dismiss) {
+    DrawerPopup(dismiss) {
+        AboveKeyboard {
             val height = maxHeight * .8f
+            val inset = drawerBottomInset()
             val touch = !LocalPointerHover.current
             var sheetHeight by remember { mutableFloatStateOf(0f) }
             val drag = rememberSheetDrag(enabled = touch, threshold = sheetHeight / 3f, dismiss = dismiss,
                 dismissSpec = leave, settleSpec = motionSpec(tween(Motion.response, easing = Motion.standard)))
             Box(Modifier.matchParentSize().graphicsLayer { alpha = motion.scrim }.background(Color.Black.copy(alpha = .62f))
                 .dismissScrim(remember { MutableInteractionSource() }, dismiss))
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = height)
+            Column(Modifier.align(Alignment.BottomCenter).drawerSides().fillMaxWidth().heightIn(max = height)
                 .graphicsLayer { translationY = size.height * (1f - motion.container) + drag.offset }
                 .onSizeChanged { sheetHeight = it.height.toFloat() }
                 .nestedScroll(drag.nestedScroll)
                 .shadow(24.dp, SheetShape).clip(SheetShape).background(Palette.surface).semantics { paneTitle = title }
                 // A tap on the sheet's own background must not reach the scrim below it.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-                .padding(bottom = 24.dp)) {
+                .padding(bottom = 24.dp + inset)) {
                 Column(Modifier.fillMaxWidth().then(drag.handle)) {
                     SheetHandle(touch, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp))
                     Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -322,7 +328,7 @@ private fun SelectSheet(visible: Boolean, title: String, dismiss: () -> Unit, co
                     }
                 }
                 // Grabber, title and padding take about 120 dp of the sheet.
-                Box(Modifier.padding(horizontal = 6.dp)) { content(height - 120.dp) }
+                Box(Modifier.padding(horizontal = 6.dp)) { content(height - 120.dp - inset) }
             }
         }
     }
@@ -336,11 +342,6 @@ private fun SelectPanelSheet(title: String, dismiss: () -> Unit, content: @Compo
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .6f))
                 .dismissScrim(remember { MutableInteractionSource() }, dismiss))
             Column(Modifier.align(Alignment.CenterEnd).width(760.dp * scale).fillMaxHeight()
-                // Back and Escape close only the panel; the chip row behind it stays as it was.
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) { dismiss(); true }
-                    else false
-                }
                 .background(Color(0xFF161618)).semantics { paneTitle = title }.padding(start = 56.dp * scale, end = 56.dp * scale,
                     top = 72.dp * scale, bottom = 56.dp * scale)) {
                 Text(title, Modifier.semantics { heading() }, fontSize = (44 * scale).sp, lineHeight = (53 * scale).sp,
@@ -368,7 +369,7 @@ private fun SelectPanel(options: List<SelectOption>, selected: List<String>, mul
     var active by remember { mutableIntStateOf(rows.indexOfFirst { if (it == null) selected.isEmpty() else it.id in selected }.coerceAtLeast(0)) }
     // Bumped by the arrow keys only: hovering a row must not scroll the list under the mouse.
     var keyboardMoves by remember { mutableIntStateOf(0) }
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = (active - 3).coerceAtLeast(0))
+    val list = rememberPageListState(initialFirstVisibleItemIndex = (active - 3).coerceAtLeast(0))
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     val rowPx = with(LocalDensity.current) { metrics.rowHeight.toPx() }
@@ -405,7 +406,6 @@ private fun SelectPanel(options: List<SelectOption>, selected: List<String>, mul
             Key.DirectionDown -> { move(1); true }
             Key.DirectionUp -> { move(-1); true }
             Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> { if (active in rows.indices) pick(rows[active]); true }
-            Key.Escape, Key.Back -> { close(); true }
             else -> false
         }
     }.then(if (searchFirst) Modifier else focus.requestFocusWhenPlaced().focusable())) {
@@ -459,7 +459,7 @@ private fun SelectTvPanel(options: List<SelectOption>, selected: List<String>, m
     val folded = remember(options) { options.map { foldForSearch(it.label) } }
     val searchable = options.size + (if (anyLabel != null) 1 else 0) > SearchRowLimit
     val rows = remember(options, folded, query, anyLabel) { choiceRows(options, folded, query, anyLabel) }
-    val list = rememberLazyListState()
+    val list = rememberPageListState()
     // Keyed by option so a requester survives a search that renumbers the rows.
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val search = remember { FocusRequester() }
@@ -533,7 +533,6 @@ private fun TextPanel(title: String, value: String, number: Boolean, metrics: Se
     }
     Column(metrics.width.onPreviewKeyEvent { event ->
         when {
-            event.key in listOf(Key.Escape, Key.Back) && event.type == KeyEventType.KeyDown -> { close(); true }
             event.key != Key.Enter && event.key != Key.NumPadEnter -> false
             event.type == KeyEventType.KeyDown -> { apply(draft.trim()); true }
             else -> true
@@ -568,7 +567,7 @@ private fun SelectField(text: String, placeholder: String, icon: ImageVector?, m
         icon?.let { Icon(it, null, Modifier.size(if (metrics.tv) 22.dp * metrics.scale else 15.dp), tint = Palette.tertiary) }
         val size = if (metrics.tv) (22 * metrics.scale).sp else 14.sp
         AppBasicTextField(text, change, modifier.weight(1f), label = placeholder, interactionSource = interaction,
-            textStyle = TextStyle(color = Palette.text, fontSize = size), cursorBrush = SolidColor(Palette.accent),
+            textStyle = LocalTextStyle.current.merge(TextStyle(color = Palette.text, fontSize = size)), cursorBrush = SolidColor(Palette.accent),
             keyboardOptions = keyboard, keyboardActions = actions,
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {

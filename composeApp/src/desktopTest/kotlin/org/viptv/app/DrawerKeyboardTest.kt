@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
+import androidx.navigationevent.DirectNavigationEventInput
 import kotlinx.serialization.json.JsonObject
 import org.viptv.app.components.*
 import org.viptv.app.connection.*
@@ -105,12 +106,12 @@ class DrawerKeyboardTest {
     @Test fun backKeyHidesTheKeyboardBeforeItClosesAnyDrawer() = backHidesTheKeyboardFirst("Back key") { scene, _ -> back(scene) }
 
     @Test fun systemBackGestureHidesTheKeyboardBeforeItClosesAnyDrawer() = backHidesTheKeyboardFirst("System back") { scene, system ->
-        system.press(); frames(scene, 30)
+        system.backCompleted(); frames(scene, 30)
     }
 
-    private fun backHidesTheKeyboardFirst(how: String, press: (ImageComposeScene, SimulatedSystemBack) -> Unit) {
+    private fun backHidesTheKeyboardFirst(how: String, press: (ImageComposeScene, DirectNavigationEventInput) -> Unit) {
         for (case in cases.filter { it.pane != null }) {
-            val system = SimulatedSystemBack()
+            val system = DirectNavigationEventInput()
             val keyboard = mutableIntStateOf(0)
             var hides = 0
             val controller = object : SoftwareKeyboardController {
@@ -118,7 +119,8 @@ class DrawerKeyboardTest {
                 override fun hide() { hides++; keyboard.intValue = 0 }
             }
             val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { ViptvTheme {
-                CompositionLocalProvider(LocalSoftwareKeyboardController provides controller, LocalSimulatedSystemBack provides system) {
+                SystemBackInput(system)
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides controller) {
                     Phone(keyboard.intValue) { case.content() }
                 }
             } }
@@ -168,12 +170,12 @@ class DrawerKeyboardTest {
         val root = File("src/commonMain/kotlin")
         val drawers = root.walk().filter { it.isFile && it.extension == "kt" && it.name != "SheetDrag.kt" }
             .filter { "SheetHandle(" in it.readText() }.toList()
-        assertTrue(drawers.size >= 4, "drawer scan found ${drawers.map { it.name }}")
+        assertTrue(drawers.size >= 3, "drawer scan found ${drawers.map { it.name }}")
         val missing = drawers.filterNot { "AboveKeyboard" in it.readText() }.map { it.name }
         assertEquals(emptyList(), missing, "drawers that ignore the keyboard; lay them out in AboveKeyboard")
         val popupBack = drawers.filter { "Popup(" in it.readText() }
-            .filterNot { "DrawerPopupProperties" in it.readText() && "AboveKeyboard(dismiss = " in it.readText() }.map { it.name }
-        assertEquals(emptyList(), popupBack, "popup drawers must use DrawerPopupProperties and AboveKeyboard(dismiss = ...) so Back keys and gestures reach them")
+            .filterNot { "DrawerPopup(" in it.readText() }.map { it.name }
+        assertEquals(emptyList(), popupBack, "popup drawers must use DrawerPopup so Back keys and gestures reach them")
     }
 
     @Composable
@@ -196,9 +198,9 @@ class DrawerKeyboardTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) && it.boundsInWindow.height > 0f }
-            ?: fail("no clickable '$label'")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        frameTime = scene.clickWhenReady(what = "a clickable '$label'", from = frameTime / FRAME_NANOS) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) && it.boundsInWindow.height > 0f }
+        } * FRAME_NANOS
     }
     private fun capture(scene: ImageComposeScene, name: String) {
         val dir = System.getenv("VIPTV_DRAWER_KEYBOARD_CAPTURE_DIR") ?: return

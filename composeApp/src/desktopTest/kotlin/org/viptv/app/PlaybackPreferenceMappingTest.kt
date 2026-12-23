@@ -86,15 +86,13 @@ class PlaybackPreferenceMappingTest {
         assertEquals("When audio isn’t English", subtitleModeLabel("foreign", ProfilePreferences().tvSettings().audioLanguageTag()))
     }
 
-    @Test fun tvPlaybackHidesUnstoredRowsOnRealConnections() {
-        assertEquals(listOf("Next episode button", "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", "Default source", "Preferred quality", "HDR and Dolby Vision"),
-            tvPlaybackRows(actualPreferencesOnly = true))
+    @Test fun tvPlaybackRowsListEveryStoredPreferenceIncludingMatchFrameRate() {
         assertEquals(listOf("Next episode button", "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", "Default source", "Preferred quality", "HDR and Dolby Vision",
-            "Match frame rate"), tvPlaybackRows(actualPreferencesOnly = false))
-        assertFalse("Start with subtitles" in tvPlaybackRows(false))
+            "Match frame rate"), tvPlaybackRows())
+        assertFalse("Start with subtitles" in tvPlaybackRows())
         assertEquals(listOf("Next episode button", autoplayNextRow, stillWatchingRow, "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", crossTitleSourceRow, "Default source", "Preferred quality",
-            "HDR and Dolby Vision"), tvPlaybackRows(actualPreferencesOnly = true, deviceRows = true))
-        assertEquals(listOf("Audio language", "Subtitles", "Subtitle language", "Subtitle size", "Subtitle background", "Subtitle colour"), tvSubtitleRows)
+            "HDR and Dolby Vision", "Match frame rate"), tvPlaybackRows(deviceRows = true))
+        assertEquals(listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour"), tvSubtitleRows)
     }
 
     @Test fun theNextEpisodeButtonAndSkipIntrosSwitchesRoundTrip() {
@@ -111,6 +109,13 @@ class PlaybackPreferenceMappingTest {
         assertFalse(mapped.next_episode_button)
         assertTrue(mapped.skip_intros)
         assertFalse(mapped.remembered_source_reuse)
+    }
+
+    @Test fun matchFrameRateMapsBothWays() {
+        assertTrue(ProfilePreferences().tvSettings().frameRate)
+        assertFalse(ProfilePreferences(match_frame_rate = false).tvSettings().frameRate)
+        assertFalse(ProfilePreferences().tvSettings().copy(frameRate = false).profilePreferences().match_frame_rate)
+        assertTrue(ProfilePreferences(match_frame_rate = false).tvSettings().copy(frameRate = true).profilePreferences(ProfilePreferences(match_frame_rate = false)).match_frame_rate)
     }
 
     @Test fun skipCreditsGoesOnlyToServersThatReportIt() {
@@ -142,6 +147,17 @@ class PlaybackPreferenceMappingTest {
         assertNull(subtitleModeChoice("never", null, "en", "jpn", tracks))
         assertEquals(listOf(false, true, false), listOf("en", "ja", "eng").map { audioIsForeign(it, "en") })
         assertTrue(audioIsForeign("eng", "fr"))
+    }
+
+    @Test fun languageOptionListAndSubtitleSizeLabelsAreSharedAcrossLayouts() {
+        assertEquals(30, languageChoices.size)
+        assertEquals(languageChoices, audioLanguageChoices.drop(1))
+        assertEquals(languageChoices, subtitleLanguageChoices.drop(1))
+        assertEquals("Original language", audioLanguageChoices.first().second)
+        assertEquals("Default", subtitleLanguageChoices.first().second)
+        assertTrue(languageChoices.any { it.second == "Japanese" })
+        assertEquals(listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour"), tvSubtitleRows)
+        assertEquals(listOf("Small", "Medium", "Large", "Extra large"), subtitleSizeChoices.map { it.second })
     }
 
     @Test fun languageMatchingAcceptsCodesAndNames() {

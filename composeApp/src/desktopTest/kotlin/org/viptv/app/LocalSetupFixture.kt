@@ -38,7 +38,7 @@ internal class LocalSetupFixture {
     }
     fun controller(scope: CoroutineScope = this.scope, factory: (String) -> LocalConnection = { local }) =
         ApplicationController(scope, store, localFactory = factory)
-    suspend fun idle(controller: ApplicationController) = withTimeout(5000) { controller.state.first { !it.busy } }
+    suspend fun idle(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
     fun close(controller: ApplicationController) {
         controller.disconnect()
         runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }

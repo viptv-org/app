@@ -24,7 +24,6 @@ import org.viptv.app.theme.Palette
 
 private val SeekPreviewInset = 6.dp
 private val SeekPreviewGap = 6.dp
-private val SeekPreviewText = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
 
 @Composable
 internal fun PlaybackTimeline(position: Long, duration: Long?, seek: (Long) -> Unit, remaining: Boolean = false,
@@ -69,14 +68,15 @@ private fun fractionAt(position: Offset, width: Float, inset: Float): Float =
 private fun BoxScope.SeekPreviewBubble(text: String, fraction: Float, trackWidth: Dp) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val size = measurer.measure(text, SeekPreviewText).size
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"))
+    val size = measurer.measure(text, style).size
     val chipWidth = with(density) { size.width.toDp() } + 16.dp
     val chipHeight = with(density) { size.height.toDp() } + 8.dp
     val x = (SeekPreviewInset + (trackWidth - SeekPreviewInset * 2) * fraction - chipWidth / 2)
         .coerceIn(0.dp, (trackWidth - chipWidth).coerceAtLeast(0.dp))
     Box(Modifier.align(Alignment.CenterStart).offset(x = x, y = -(chipHeight / 2 + SeekPreviewGap + PlaybackTrackHeight / 2))
         .clip(RoundedCornerShape(6.dp)).background(Palette.raised, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Text(text, style = SeekPreviewText, color = Palette.text, maxLines = 1)
+        Text(text, style = style, color = Palette.text, maxLines = 1)
     }
 }
 

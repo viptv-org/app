@@ -11,10 +11,11 @@ fun ApplicationController.viewerInput() {
 fun ApplicationController.closeIdlePlayer() {
     val state = mutable.value
     if (state.screen != Screen.Player && state.playback == null) return
-    val paused = state.paused && state.presentation != null && state.playbackFailure == null && !playerIdle.buffering
+    val ended = state.playbackEnded
+    val paused = state.paused && state.presentation != null && state.playbackFailure == null && !playerIdle.buffering && !ended
     closePlayer()
     navigate(Screen.Home, record = false)
-    showNotice(if (paused) IdlePlayerClosedNotice else IdlePlayerInactiveNotice)
+    if (!ended) showNotice(if (paused) IdlePlayerClosedNotice else IdlePlayerInactiveNotice)
 }
 
 internal fun ApplicationController.closeIdlePlayerOnReturn(): Boolean {

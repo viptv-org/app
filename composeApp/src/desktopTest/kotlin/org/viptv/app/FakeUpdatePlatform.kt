@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import org.viptv.app.updates.*
 
@@ -14,22 +15,26 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     var now = 100 * 3_600_000L
     override fun nowMillis() = now
     override var lastCheckMillis: Long? = null
-    val fetched = mutableListOf<String>()
+    val fetched = RecordedList<String>()
     var fetchFails = false
     val downloadOutcomes = ArrayDeque<Exception?>()
     var downloadGate: CompletableDeferred<Unit>? = null
     var downloads = 0
     val verified = mutableSetOf<Long>()
-    val kept = mutableListOf<UpdateFeed?>()
+    val kept = RecordedList<UpdateFeed?>()
     var installAllowed = true
     var permissionScreen = true
     var permissionOpened = 0
-    val installs = mutableListOf<UpdateFeed>()
+    val installs = RecordedList<UpdateFeed>()
     var installResult: ((InstallResult) -> Unit)? = null
+    var installConfirming: (() -> Unit)? = null
     var installGate: CompletableDeferred<Unit>? = null
     var installProgress: Long? = 50L
     var installFailure: Exception? = null
     override var relaunchesAfterUpdate = true
+    override var installCopy: UpdateInstallCopy = AndroidInstallCopy
+    override var returnCancelsInstall = true
+    var installCancelled = false
     var reopenScreen = false
     var reopenScreenOpens = true
     var reopenOpened = 0
@@ -56,11 +61,18 @@ internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     override fun openInstallPermissionScreen(): Boolean { permissionOpened++; return permissionScreen }
     override fun hasReopenPermissionScreen() = reopenScreen
     override fun openReopenPermissionScreen(): Boolean { reopenOpened++; return reopenScreenOpens }
-    override suspend fun install(feed: UpdateFeed, progress: (Long) -> Unit, result: (InstallResult) -> Unit) {
+    fun askConfirmation() { installConfirming?.invoke() }
+
+    override suspend fun install(feed: UpdateFeed, progress: (Long) -> Unit, confirming: () -> Unit, result: (InstallResult) -> Unit) {
         installFailure?.let { throw it }
-        installs += feed; installResult = result
+        installs += feed; installConfirming = confirming; installResult = result
         installProgress?.let(progress)
-        installGate?.await()
+        try {
+            installGate?.await()
+        } catch (cancelled: CancellationException) {
+            installCancelled = true
+            throw cancelled
+        }
     }
 }
 

@@ -30,7 +30,7 @@ class NativeAddonCommitTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"))
         }) { configureTransport() }
         var failInventory = true; var inventoryReads = 0
-        val native = object : NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client) {
+        val native = object : NativeLocalConnection(storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets), secrets, client) {
             override suspend fun addons(): List<IntegrationConnection> {
                 inventoryReads++
                 if (failInventory) throw LocalFailure("Installed, but inventory could not refresh.")
@@ -39,7 +39,7 @@ class NativeAddonCommitTest {
         }
         val controller = ApplicationController(this); controller.local = native
         controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default")
-        val results = mutableListOf<Boolean>()
+        val results = RecordedList<Boolean>()
         try {
             controller.installAddon("https://fixture.example/manifest.json", results::add); controller.job!!.join()
             assertEquals(listOf(true), results, "Ancillary native reads must not turn a committed installation into failure")

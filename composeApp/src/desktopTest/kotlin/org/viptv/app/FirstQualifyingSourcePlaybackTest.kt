@@ -19,7 +19,7 @@ class FirstQualifyingSourcePlaybackTest {
         val firstRanked = CompletableDeferred<Unit>()
         val cancelled = CompletableDeferred<Unit>()
         val gate = CompletableDeferred<Unit>()
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val device = object : LocalConnection by fixture.local {
             override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
                 try {
@@ -56,14 +56,14 @@ class FirstQualifyingSourcePlaybackTest {
 
     @Test fun aCoreReadyTargetStartsOnceAndCancelsTheRemainingDiscovery() = runDiscovery(
         listOf(row("early", 1080)), listOf(row("late", 2160)), openGate = CompletableDeferred()) { controller, streaming ->
-        withTimeout(5000) { while (streaming.opened.isEmpty()) delay(5) }
-        withTimeout(5000) { streaming.cancelled.await() }
+        awaitState { streaming.opened.isNotEmpty() }
+        withTimeout(WAIT_TIMEOUT) { streaming.cancelled.await() }
         assertFalse(streaming.gate.isCompleted)
         assertEquals(listOf("early"), streaming.opened)
         assertNull(controller.state.value.playback)
         streaming.gate.complete(Unit)
         streaming.openGate?.complete(Unit)
-        withTimeout(5000) { controller.state.first { it.playback != null } }
+        withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
         assertEquals(listOf("early"), streaming.opened)
         assertEquals("early", controller.state.value.playingSource?.id)
     }
@@ -71,13 +71,13 @@ class FirstQualifyingSourcePlaybackTest {
     @Test fun anImperfectEarlyRowWaitsAndOnlyTheCoreReadyTargetOpens() = runDiscovery(
         listOf(row("low", 720)), listOf(row("high", 2160)), openGate = CompletableDeferred(),
         ready = { rows -> rows.any { it.id == "high" } }) { controller, streaming ->
-        withTimeout(5000) { streaming.firstRanked.await() }
+        withTimeout(WAIT_TIMEOUT) { streaming.firstRanked.await() }
         assertTrue(streaming.opened.isEmpty())
         streaming.gate.complete(Unit)
-        withTimeout(5000) { while (streaming.opened.isEmpty()) delay(5) }
+        awaitState { streaming.opened.isNotEmpty() }
         assertEquals(listOf("high"), streaming.opened)
         streaming.openGate?.complete(Unit)
-        withTimeout(5000) { controller.state.first { it.playback != null } }
+        withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
         assertEquals("high", controller.state.value.playingSource?.id)
     }
 }

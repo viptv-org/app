@@ -1,5 +1,6 @@
 package org.viptv.app.features.search
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import androidx.compose.foundation.layout.*
@@ -26,6 +27,7 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvPagePadding
 import org.viptv.app.components.bleedHorizontally
@@ -44,7 +46,8 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
     error: String?, query: (String) -> Unit, open: (Card) -> Unit, editQuery: ((String) -> String) -> Unit,
     suggestions: List<String> = emptyList(), searchRows: List<SearchResultRow> = emptyList(), focusResults: Boolean = false,
     retry: (() -> Unit)? = null, recentSearches: List<String> = emptyList(), trendingSearches: List<String> = emptyList(),
-    clearRecents: () -> Unit = {}) {
+    clearRecents: () -> Unit = {}, filters: Set<String> = emptySet(), filterChanged: (Set<String>) -> Unit = {},
+    submit: () -> Unit = {}) {
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val scale = maxWidth / 1920.dp
         val gutter = 96.dp * scale
@@ -66,15 +69,15 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
         var fieldFocused by remember { mutableStateOf(false) }
         var inputShown by remember { mutableStateOf(false) }
         var resultsRequested by remember { mutableStateOf(false) }
-        val rows = rememberLazyListState()
+        val rows = rememberPageListState()
         val sectionScroll = org.viptv.app.components.rememberTvSectionScroll(rows)
-        val unique = results.distinctBy(::searchCardKey)
+        val unique = results.distinctBy(::searchCardKey).filter { it.matchesSearchFilter(filters) }
         val titles = unique.filter { it.identity.kind !in listOf("channel", "tv") }
         val channels = if (searchRows.isEmpty()) unique.filter { it.identity.kind in listOf("channel", "tv") } else emptyList()
-        val groups = if (searchRows.isNotEmpty()) searchResultGroups(searchRows) else searchGroups(titles, addons)
-        val hasResults = if (searchRows.isNotEmpty()) searchRows.any { it.cards.isNotEmpty() } else unique.isNotEmpty()
+        val groups = if (searchRows.isNotEmpty()) searchResultGroups(searchRows, filters, addons) else searchGroups(titles, addons)
+        val hasResults = if (searchRows.isNotEmpty()) groups.any { it.cards.isNotEmpty() } else unique.isNotEmpty()
         val firstResultGroup = groups.indexOfFirst { it.cards.isNotEmpty() }
-        val showResults: () -> Unit = { keyboard?.hide(); resultsRequested = true }
+        val showResults: () -> Unit = { submit(); keyboard?.hide(); resultsRequested = true }
         LaunchedEffect(focusResults, resultsRequested, hasResults) {
             if (!focusResults && !resultsRequested) return@LaunchedEffect
             if (!hasResults) { resultsRequested = false; return@LaunchedEffect }
@@ -113,16 +116,34 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                     Text("Results", color = tint, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.Bold)
                 }
             }
+            if (term.isNotBlank()) {
+                Spacer(Modifier.height(20.dp * scale))
+                LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                    items(searchFilterOptions, key = { it }) { tab ->
+                        val active = if (tab == "All") filters.isEmpty() else tab in filters
+                        TvAction(Modifier.heightIn(min = 56.dp * scale), scale, selected = active, ring = false,
+                            cornerRadius = 28.dp * scale,
+                            background = if (active) Palette.text.copy(alpha = .22f) else Color(0xFF191919),
+                            contentPadding = PaddingValues(horizontal = 22.dp * scale),
+                            activate = {
+                                filterChanged(if (tab == "All") emptySet() else if (tab in filters) filters - tab else filters + tab)
+                            }) { tint ->
+                            Text(tab, color = tint, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
             if (suggestions.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp * scale))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                     suggestions.forEach { suggestion ->
-                        TvAction(Modifier.heightIn(min = 56.dp * scale), scale, ring = false, cornerRadius = 28.dp * scale,
+                        var focused by remember { mutableStateOf(false) }
+                        TvAction(Modifier.heightIn(min = 56.dp * scale).widthIn(max = 640.dp * scale).onFocusChanged { focused = it.isFocused }, scale, ring = false, cornerRadius = 28.dp * scale,
                             background = Color.White.copy(alpha = .09f), contentPadding = PaddingValues(horizontal = 22.dp * scale),
                             activate = { query(suggestion) }) { tint ->
                             Icon(Lucide.Search, null, Modifier.size(22.dp * scale), tint)
                             Spacer(Modifier.width(10.dp * scale))
-                            Text(suggestion, color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
+                            Text(suggestion, Modifier.readsInFull(focused), color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -191,7 +212,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                     ListEndFooter(ended = true, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)
                 }
                 if (!busy && term.isNotBlank() && error == null && !hasResults) item {
-                    val copy = searchNoResultsCopy(searchRows)
+                    val copy = searchNoResultsCopy(searchRows, filters)
                     if (searchFailed(searchRows)) Column(verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                         Text(copy, fontSize = (24 * scale).sp, color = Palette.danger)
                         retry?.let { again -> TvSearchRetry(again, scale) }
@@ -246,12 +267,13 @@ private fun TvSearchSectionHeading(text: String, modifier: Modifier, scale: Floa
 
 @Composable
 private fun TvSearchTermRow(term: String, scale: Float, requester: FocusRequester, field: FocusRequester, run: () -> Unit) {
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale), scale, requester = requester,
+    var focused by remember { mutableStateOf(false) }
+    TvAction(Modifier.fillMaxWidth().heightIn(min = 72.dp * scale).onFocusChanged { focused = it.isFocused }, scale, requester = requester,
         background = Color.White.copy(alpha = .06f), cornerRadius = 12.dp * scale, left = field, arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 32.dp * scale), activate = run) { tint ->
         Icon(Lucide.Search, null, Modifier.size(24.dp * scale), tint)
         Spacer(Modifier.width(18.dp * scale))
-        Text(term, color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
+        Text(term, Modifier.readsInFull(focused), color = tint, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

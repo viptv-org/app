@@ -19,7 +19,8 @@ fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Bool
 internal fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean, choice: SourceChoice) {
     val current = mutable.value.sources.firstOrNull { it.id == source.id } ?: return
     if (mutable.value.sourcesForDownload && mutable.value.screen == Screen.Sources) { pickDownloadSource(current); return }
-    if (!forceGateway && playLocalCopy(current)) return
+    cancelDownloadGrace()
+    if (!forceGateway && !mutable.value.sourcesForCast && playLocalCopy(current)) return
     if (!beginPendingSource(source)) return
     cancelSeekReopen()
     cancelLiveRecovery()
@@ -32,7 +33,14 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
     pausedAfterOpen: Boolean = false, choice: SourceChoice = SourceChoice.None, retryFullCapacity: Boolean = false, localCopy: String? = null) {
     if (localCopy == null && castInstead(source, positionMillis)) return
     declaredFailure = null
-    updateState { next -> next.copy(playingSource = source, openingSource = source, playbackFailure = null, openFailure = null) }
+    if (!forceGateway) gatewayFallbackCause = null
+    updateState { next ->
+        val screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player
+        next.copy(
+            screen = screen, playingSource = source, openingSource = source, openingStage = null,
+            playbackFailure = null, openFailure = null, playbackEnded = false, navForward = emptyList(),
+        )
+    }
     run {
         try {
             if (retryFullCapacity) retryingFullCapacity { openSourceNow(source, forceGateway, positionMillis, pausedAfterOpen, choice) }
@@ -42,7 +50,8 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
         catch (error: Exception) {
             val remote = error as? RemoteFailure
             if (remote?.sessionExpired != true &&
-                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail)) return@run
+                recoverLive(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation(), remote?.status, remote?.detail, forceGateway = forceGateway)) return@run
+            if (forceGateway && failBehindMissingGateway(source, error)) return@run
             if (localCopy != null && downloadsOnline()) {
                 declarePlaybackFailure(PlaybackFailureOrigin.OpenFailed, null, error.failureOperation())
                 if (streamInsteadOfDownload(PlaybackFailureOrigin.OpenFailed, null)) return@run
@@ -53,13 +62,20 @@ internal fun ApplicationController.openSource(source: SourceCandidate, forceGate
 }
 
 internal suspend fun ApplicationController.openSourceNow(requested: SourceCandidate, forceGateway: Boolean, positionMillis: Long?, pausedAfterOpen: Boolean,
-    choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null) {
+    choice: SourceChoice = SourceChoice.None, keepFinding: Boolean = false, localCopy: String? = null, resolveAgain: Boolean = false) {
     var source = requested
     progressJob?.join()
     val stopping = releaseRemotePlayback()
     this.sourceChoice = choice
     firstFrameSeen = false
-    updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), presentation = null, findingSources = if (keepFinding) next.findingSources else false) }
+    updateState { next ->
+        next.copy(
+            screen = if (next.inPlayerSettings()) Screen.Settings else Screen.Player,
+            playingSource = source, openingSource = source, openingStage = null,
+            playback = null, playbackSegments = PlaybackSegments(), presentation = null,
+            findingSources = if (keepFinding) next.findingSources else pickerSearching(next),
+        )
+    }
     stopping?.join()
     val store = local
     val remote = connection
@@ -73,19 +89,26 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     if (choice == SourceChoice.Manual) remote?.reuseAudioLanguages?.remove(source.id)
     suspend fun lease(candidate: SourceCandidate) =
         leaseOpener.open(requireNotNull(remote), candidate, profile, forceGateway, positionMillis) { text -> updateState { next -> next.copy(openingStage = text) } }
+    suspend fun rediscover(missing: RemoteFailure?): SourceCandidate {
+        val found = rediscoveredSource(source) ?: throw (missing ?: RemoteFailure(404, "This source is no longer available.", "source_not_found"))
+        source = found
+        updateState { next -> next.copy(playingSource = found, openingSource = found) }
+        return found
+    }
     val download = localCopy?.let { openDownload(it, profile, positionMillis) }
     val lease = if (store == null && download == null) try {
-        try { lease(source) }
+        if (resolveAgain) lease(rediscover(null))
+        else try { lease(source) }
         catch (stale: RemoteFailure) {
             if (!stale.expiredSourceGrant()) throw stale
-            source = rediscoveredSource(source) ?: throw stale
-            updateState { next -> next.copy(playingSource = source, openingSource = source) }
-            lease(source)
+            lease(rediscover(stale))
         }
     } finally { updateState { next -> next.copy(openingStage = null) } } else null
+    val localStoreOpen = download == null && store != null
     val opened = download ?: store?.openSource(source.id) ?: requireNotNull(lease).input
+    val startPosition = if (localStoreOpen) positionMillis ?: opened.positionMillis else opened.positionMillis
     // An open outlives the picker that started it: another profile or title meanwhile owns the player.
-    if (mutable.value.selectedProfile != owner || mutable.value.sourceTitle?.let(::cardLookupKey) != title?.let(::cardLookupKey)) {
+    if (mutable.value.viewerMovedOn(owner, title)) {
         sourceChoice = SourceChoice.None
         endDownloadPlayback(download)
         withContext(NonCancellable) { runCatching { lease?.close() } }
@@ -93,7 +116,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         return
     }
     val card = requireNotNull(title)
-    val input = PlaybackInput(opened.id, opened.uri, opened.headers, opened.positionMillis, opened.profileId,
+    val input = PlaybackInput(opened.id, opened.uri, opened.headers, startPosition, opened.profileId,
         opened.revision, timelineOffsetMillis = opened.timelineOffsetMillis, durationMillis = opened.durationMillis, preferences = preferences, live = opened.live,
         diagnostics = playbackDiagnostics, mimeType = opened.mimeType ?: org.viptv.app.player.playbackMimeType(source.presentation?.delivery_format),
         requiredAudioIndex = opened.requiredAudioIndex, localTorrent = opened.localTorrent, title = card.title, startChosen = positionMillis != null,
@@ -131,7 +154,8 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         }
     }
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
-    updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
     playbackSegmentsJob?.cancel()
@@ -178,7 +202,8 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     completionSeen = false
     progressSavedAt = freshness.time.markNow()
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
-    updateState { next -> next.copy(playback = input, playingSource = source, paused = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    updateState { next -> next.copy(playback = input, playingSource = source, paused = false, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
     playbackSegmentsJob?.cancel()
@@ -202,13 +227,23 @@ fun ApplicationController.retrySource(source: SourceCandidate) {
     playSource(source)
 }
 
-fun ApplicationController.pausePlayback() {
+fun ApplicationController.pausePlayback() = setPlaybackPaused(!mutable.value.paused)
+
+fun ApplicationController.setPlaybackPaused(paused: Boolean) {
     backgroundPlayback = null
     resumeAfterRenewal = null
-    val paused=!mutable.value.paused
+    if (mutable.value.paused == paused) return
     if (!paused) completionSeen = false
-    updateState { next -> next.copy(paused = paused) }
+    updateState { next -> next.copy(paused = paused, playbackEnded = if (paused) next.playbackEnded else false) }
     if(paused && !completionSeen) saveProgress(false)
+}
+
+fun ApplicationController.replayPlayback() {
+    backgroundPlayback = null
+    resumeAfterRenewal = null
+    completionSeen = false
+    playerIdle.moving()
+    updateState { next -> next.copy(paused = false, playbackEnded = false) }
 }
 
 fun ApplicationController.suspendPlayback() {
@@ -237,6 +272,7 @@ fun ApplicationController.observePlaybackFor(input: PlaybackInput?, fact: Player
 }
 
 internal fun ApplicationController.observePlayback(fact: PlayerFact) {
+    if (refuseStandIn(fact)) return
     if (fact is PlayerFact.Startup) {
         if (fact.fraction != startupBuffered) { startupBuffered = fact.fraction; updateState { it } }
         return
@@ -275,13 +311,13 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         if (fact.name == "Playing") playerIdle.moving()
     }
     if (fact is PlayerFact.Status && fact.name in listOf("Playing", "Paused") && mutable.value.playback != null) {
-        updateState { next -> next.copy(paused = fact.name == "Paused") }
+        updateState { next -> next.copy(paused = fact.name == "Paused", playbackEnded = if (fact.name == "Playing") false else next.playbackEnded) }
         if (firstFrameSeen) tracking?.transition(if (fact.name == "Paused") PlaybackEvent.Pause else PlaybackEvent.Start, lastProgress)
     }
     if (fact is PlayerFact.Status && fact.name=="Ended" && !completionSeen) {
         completionSeen=true
         if (firstFrameSeen) tracking?.transition(PlaybackEvent.Stop, lastProgress, ended = true)
-        updateState { next -> next.copy(paused = true) }
+        updateState { next -> next.copy(paused = true, playbackEnded = true) }
         if (mutable.value.nextEpisode == null) loadNextEpisode(force = true)
         saveProgress(true)
     }
@@ -331,31 +367,67 @@ internal fun ApplicationController.cancelPlaybackStall() {
     playbackStall?.cancel(); playbackStall = null
 }
 
-fun ApplicationController.chooseAnotherSource() {
-    val state = mutable.value
-    val title = state.sourceTitle
-    val listed = state.sources.any { it.id == state.playingSource?.id }
-    closePlayer()
-    if (title == null) return
-    if (listed) updateState { it.copy(screen = Screen.Sources, sourceReturnScreen = it.pickerExit(), openFailure = state.openFailure) } else chooseSource(title)
-}
-
 fun ApplicationController.closePlayer() {
     val returnTo = mutable.value.playerExit()
+    val live = mutable.value.playback?.live == true
+    cancelDownloadGrace()
+    cancelSourceDetail()
+    cancelPlayingDetail()
     sourcePreviewSession?.adopted = false
     cancelSeekReopen()
     cancelLiveRecovery()
+    stopPlayerSources()
+    generation++
     job?.cancel()
     playbackSegmentsJob?.cancel()
     startDeadlineJob?.cancel(); startDeadlineJob = null
     clearBestMatchSession()
     playerIdle.closed()
-    val live = mutable.value.playback?.live == true
     liveSurf.stop()
     saveLeavingProgress()
     releasePlaybackSession()
     declaredFailure = null
-    updateState { next -> next.copy(playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, error = null, playbackFailure = null, openFailure = null, busy = false, openingSource = null, pendingAction = null) }
-    lastProgress=null
+    refusedStandIn = null
+    updateState { next ->
+        next.copy(
+            playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, playerSources = false,
+            error = null, playbackFailure = null, openFailure = null, playbackEnded = false, busy = false,
+            findingSources = false, openingSource = null, openingStage = null, playTapTitle = null,
+            detailFailure = null, detail = if (next.detailShell && returnTo != Screen.Details) null else next.detail,
+            detailShell = if (returnTo != Screen.Details) false else next.detailShell,
+            sourcesStartOver = false, pendingAction = null,
+        )
+    }
+    lastProgress = null
     afterPlayback(live)
+    if (returnTo == Screen.Sources && mutable.value.let { it.sourceListOwner != null && !it.sourceListComplete() && it.selectedProfile != null } && !serverOffline() &&
+        (connection != null || local != null)) {
+        sourcesManualSelection = true
+        sourcesStartPlayback = false
+        retrySources()
+    }
+    resumeAwaitingList()
 }
+
+fun ApplicationController.openDetailsFromPlayer(focusRelated: Boolean = false) {
+    val state = mutable.value
+    val card = state.sourceTitle
+    val existing = state.detail
+    val matchesExisting = existing != null && card != null && detailMatchesPlayback(existing, card)
+    val focus = if (focusRelated) DetailFocus(related = true) else null
+    closePlayer()
+    when {
+        matchesExisting -> updateState { it.copy(screen = Screen.Details, detailFocus = focus) }
+        card != null -> {
+            val target = card.parent_identity?.let { parent ->
+                Card(parent, provider_id = card.provider_id, title = card.title, poster = card.poster,
+                    landscape = card.landscape, metadata_origin = card.metadata_origin, badges = emptyList())
+            } ?: card
+            open(target, focus)
+        }
+        else -> updateState { it.copy(screen = Screen.Details, detailFocus = focus) }
+    }
+}
+
+internal fun detailMatchesPlayback(detail: org.viptv.engine.wire.DetailSnapshot, card: Card): Boolean =
+    sameLookupIdentity(detail.item.identity, card.parent_identity ?: card.identity)

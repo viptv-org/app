@@ -24,7 +24,7 @@ class DesktopSessionLockTest {
         ).redirectErrorStream(true).redirectOutput(directory.resolve("$name.log").toFile()).start()
         var first: Process? = null
         var second: Process? = null
-        suspend fun awaitFile(name: String) { withTimeout(5000) { while (!directory.resolve(name).exists()) delay(10) } }
+        suspend fun awaitFile(name: String) { awaitState { directory.resolve(name).exists() } }
         try {
             first = start("first")
             awaitFile("first.entered")
@@ -38,7 +38,7 @@ class DesktopSessionLockTest {
                 DesktopRemoteSessionStore(unused, Path.of(directory.resolve("first.path").readText())).withSessionLock { entered = true }
             }
             assertFailsWith<TimeoutCancellationException> { withTimeout(200) { waiter.await() } }
-            withTimeout(2000) { waiter.cancelAndJoin() }
+            withTimeout(WAIT_TIMEOUT) { waiter.cancelAndJoin() }
             assertFalse(entered, "Cancelled lock acquisition must not enter the credential transaction")
             second = start("second")
             awaitFile("second.attempted")
@@ -73,7 +73,7 @@ object DesktopSessionLockProbe {
         directory.resolve("$name.attempted").writeText("attempted")
         DesktopRemoteSessionStore(store).withSessionLock {
             directory.resolve("$name.entered").writeText("entered")
-            withTimeout(10000) { while (!directory.resolve("$name.release").exists()) delay(10) }
+            awaitState { directory.resolve("$name.release").exists() }
         }
     }
 }

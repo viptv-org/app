@@ -83,7 +83,7 @@ class LiveFavoriteFeedbackUiTest {
 
     @Test fun thePreviewButtonSaysSavingThenCarriesTheFailureBesideIt() {
         for (width in listOf(1280, 1440)) {
-            val preview = @Composable { favorite: Boolean -> LivePreview(channel(favorite), LiveProgram("p1", "Evening News", 0, 30), 15, phone = false,
+            val preview = @Composable { favorite: Boolean -> LivePreview(channel(favorite), LiveProgram("p1", "Evening News", 0, 30), 15,
                 watch = {}, favourite = {}, guide = {}) }
             val idle = pixels(width, 420, feedback()) { preview(false) }
             val pending = pixels(width, 420, feedback(pending = true)) { preview(true) }
@@ -117,7 +117,7 @@ class LiveFavoriteFeedbackUiTest {
                 assertTrue(nodes(row).any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true },
                     "phone row: the star is named $label")
             } finally { row.close() }
-            val preview = scene(1280, 420, feedback()) { LivePreview(channel(saved), program, 15, phone = false, watch = {}, favourite = {}, guide = {}) }
+            val preview = scene(1280, 420, feedback()) { LivePreview(channel(saved), program, 15, watch = {}, favourite = {}, guide = {}) }
             try {
                 frames(preview)
                 assertTrue(nodes(preview).map(::text).contains(label), "the preview button reads $label")

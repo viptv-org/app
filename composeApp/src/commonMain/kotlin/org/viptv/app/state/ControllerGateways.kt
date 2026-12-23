@@ -33,6 +33,19 @@ fun ApplicationController.setGatewayEnabled(id: String, enabled: Boolean) {
     }
 }
 
+fun ApplicationController.setGatewaySharing(id: String, shareWithAllAccounts: Boolean) {
+    val before = mutable.value
+    mutate(gatewayTarget(id, GATEWAY_SHARE_ACTION),
+        optimistic = { state -> state.copy(gateways = state.gateways?.let { snapshot ->
+            snapshot.copy(items = snapshot.items.map { if (it.id == id) it.copy(share_with_all_accounts = shareWithAllAccounts) else it }) }) },
+        revert = { it.copy(gateways = before.gateways) },
+        message = { error -> if (error is RemoteFailure && error.code == "owner_required") gatewayShareOwnerOnly else gatewayShareFailed }) {
+        val remote = requireNotNull(connection)
+        remote.shareGateway(id, shareWithAllAccounts)
+        loadGateways()
+    }
+}
+
 fun ApplicationController.deleteGateway(id: String) {
     val before = mutable.value
     mutate(gatewayTarget(id, GATEWAY_DELETE_ACTION),
@@ -76,6 +89,7 @@ fun ApplicationController.revokeGatewayAccess(id: String, accountId: Long) =
 
 internal const val GATEWAY_ENABLE_ACTION = "Enable"
 internal const val GATEWAY_DELETE_ACTION = "Delete"
+internal const val GATEWAY_SHARE_ACTION = "Share"
 internal const val GATEWAY_CHECK_ACTION = "Check capacity"
 internal fun gatewayTarget(id: String, action: String) = MutationTarget(MutationKind.Gateway, "$id $action")
 internal fun gatewayGrantTarget(accountId: Long) = "Access $accountId"

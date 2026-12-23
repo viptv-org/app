@@ -1,27 +1,24 @@
 package org.viptv.app.features.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.TvAction
+import org.viptv.app.player.CaptionText
+import org.viptv.app.player.captionBacking
 import org.viptv.app.resources.Res
 import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.state.preferenceTarget
@@ -29,13 +26,13 @@ import org.viptv.app.theme.Palette
 
 private val tvSubtitleColours = listOf("White" to 0xFFFFFFFF, "Yellow" to 0xFFFFE16B, "Blue" to 0xFF7AE0EC, "Green" to 0xFFB5EF98)
 
-internal val tvSubtitleRows = listOf("Audio language", "Subtitles", "Subtitle language", "Subtitle size", "Subtitle background", "Subtitle colour")
+internal val tvSubtitleRows = listOf("Audio language", "Subtitles", "Subtitle language", "Size", "Background", "Text colour")
 
 internal fun tvSubtitleColourLabel(value: Long): String = tvSubtitleColours.firstOrNull { it.second == value }?.first ?: "Custom"
 
 @Composable
 internal fun TvSubtitleSettings(prefs: TvSettingsPreferences, scale: Float, initial: FocusRequester, sidebar: FocusRequester,
-    change: (TvSettingsPreferences, String) -> Unit, choose: (String, List<String>, String?, (String) -> Unit) -> Unit, actualPreferencesOnly: Boolean = false) {
+    change: (TvSettingsPreferences, String) -> Unit, choose: (String, List<String>, String?, (String) -> Unit) -> Unit) {
     val mutations = LocalPendingMutation.current
     Column(verticalArrangement = Arrangement.spacedBy(40.dp * scale)) {
         TvSettingsHeading("Subtitles & audio", scale)
@@ -48,17 +45,17 @@ internal fun TvSubtitleSettings(prefs: TvSettingsPreferences, scale: Float, init
                     }
                     when (row) {
                         "Audio language" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.audioLanguage, requester = requester, left = sidebar) {
-                            pick(listOf("Original language", "English", "Spanish", "French", "German"), prefs.audioLanguage) { p, v -> p.copy(audioLanguage = v) } }
+                            pick(audioLanguageChoices.map { it.second }, prefs.audioLanguage) { p, v -> p.copy(audioLanguage = v) } }
                         "Subtitles" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = subtitleModeLabel(prefs.subtitleMode, prefs.audioLanguageTag()),
                             requester = requester, left = sidebar) {
                             pick(subtitleModeChoices(prefs.audioLanguageTag()).map { it.second }, subtitleModeLabel(prefs.subtitleMode, prefs.audioLanguageTag())) { p, v -> p.copy(subtitleMode = subtitleModeValue(v)) } }
                         "Subtitle language" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleLanguage, requester = requester, left = sidebar) {
-                            pick(listOf("Default", "English", "Spanish", "Portuguese", "French", "German"), prefs.subtitleLanguage) { p, v -> p.copy(subtitleLanguage = v) } }
-                        "Subtitle size" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleSize, requester = requester, left = sidebar) {
-                            pick(listOf("Small", "Medium", "Large", "Extra large"), prefs.subtitleSize) { p, v -> p.copy(subtitleSize = v) } }
-                        "Subtitle background" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleBackground, requester = requester, left = sidebar) {
-                            pick(if (actualPreferencesOnly) listOf("None", "Box") else listOf("None", "Shadow", "Box"), prefs.subtitleBackground) { p, v -> p.copy(subtitleBackground = v) } }
-                        "Subtitle colour" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = tvSubtitleColourLabel(prefs.subtitleColor),
+                            pick(subtitleLanguageChoices.map { it.second }, prefs.subtitleLanguage) { p, v -> p.copy(subtitleLanguage = v) } }
+                        "Size" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleSize, requester = requester, left = sidebar) {
+                            pick(subtitleSizeChoices.map { it.second }, prefs.subtitleSize) { p, v -> p.copy(subtitleSize = v) } }
+                        "Background" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = prefs.subtitleBackground, requester = requester, left = sidebar) {
+                            pick(listOf("None", "Box"), prefs.subtitleBackground) { p, v -> p.copy(subtitleBackground = v) } }
+                        "Text colour" -> TvSettingsRow(row, scale = scale, pending = mutations.isPending(preferenceTarget(row)), value = tvSubtitleColourLabel(prefs.subtitleColor),
                             requester = requester, left = sidebar) {
                             pick(tvSubtitleColours.map { it.first }, tvSubtitleColourLabel(prefs.subtitleColor)) { p, v -> p.copy(subtitleColor = tvSubtitleColours.first { it.first == v }.second) } }
                     }
@@ -76,11 +73,8 @@ private fun TvSubtitlePreview(prefs: TvSettingsPreferences, scale: Float) {
         AsyncImage(Res.getUri("files/entry/subtitle-preview.jpg"), "Subtitle style preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         val font = when (prefs.subtitleSize) { "Small" -> 26; "Medium" -> 32; "Large" -> 40; "Extra large" -> 48;
             else -> ((prefs.subtitleSize.removeSuffix("×").toDoubleOrNull() ?: 1.0) * 32).toInt().coerceIn(16, 64) } * ratio
-        val background = prefs.subtitleBackgroundColor.takeUnless { it == "#00000000" } ?: "#B3000000"
-        val backgroundColor = background.removePrefix("#").toLongOrNull(16)?.let { if (background.length == 7) it or 0xFF000000 else it } ?: 0xB3000000
-        Text("I didn’t hear you come in.", Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp * scale)
-            .background(if (prefs.subtitleBackground == "Box") Color(backgroundColor) else Color.Transparent).padding(horizontal = 10.dp * scale),
-            color = Color(prefs.subtitleColor), fontSize = (font * scale).sp, lineHeight = ((font + 8 * ratio) * scale).sp, fontWeight = FontWeight.SemiBold,
-            style = TextStyle(shadow = if (prefs.subtitleBackground == "Shadow") Shadow(Color.Black, Offset(2f, 2f), 4f) else null))
+        CaptionText("I didn’t hear you come in.", captionBacking(prefs.profilePreferences().subtitle_background_color),
+            Color(prefs.subtitleColor), (font * scale).sp, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp * scale),
+            PaddingValues(horizontal = 10.dp * scale), ((font + 8 * ratio) * scale).sp, FontWeight.SemiBold)
     }
 }

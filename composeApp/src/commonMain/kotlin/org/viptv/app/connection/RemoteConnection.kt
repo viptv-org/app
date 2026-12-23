@@ -3,6 +3,7 @@ package org.viptv.app.connection
 import io.ktor.client.request.*
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.sse.SSECapability
@@ -12,6 +13,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.*
+import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +41,8 @@ data class Profile(val id: String, val name: String, val avatar: String?, val lo
     val avatarStyle: String? = null, val avatarChoice: Int? = null, val avatarUrl: String? = null)
 data class Bootstrap(val profiles: List<Profile>, val selected: String?, val home: HomeSnapshot?, val addons: List<org.viptv.engine.wire.IntegrationConnection> = emptyList(), val enabledAddonIds: Set<String> = emptySet(), val profileManagement: ProfileManagement? = null, val plugins: List<org.viptv.engine.wire.PluginDescriptor> = emptyList(), val library: List<Card>? = null, val preferences: PreferencesSnapshot? = null, val libraryMembership: org.viptv.engine.wire.LibraryMembershipSnapshot? = null, val libraryImport: org.viptv.engine.wire.LibraryImportStatus? = null,
     val continuation: org.viptv.engine.wire.ContinuationPage? = null,
-    val revisions: org.viptv.app.state.Revisions? = null)
+    val revisions: org.viptv.app.state.Revisions? = null, val profileSetup: ProfileSetupNeed? = null)
+data class ProfileSetupNeed(val name: String, val profileId: String? = null)
 class RemoteFailure(val status: Int, message: String, val code: String? = null, val body: String? = null,
     val sessionExpired: Boolean = false, val detail: String? = null) : Exception(message)
 internal val RemoteFailure.metadataNotFound: Boolean get() = status == 404 && code == "metadata_not_found"
@@ -61,6 +64,16 @@ internal fun Throwable.searchStreamTimeout(): Throwable? {
     return null
 }
 
+internal fun Throwable.isResponseTimeout(): Boolean {
+    var current: Throwable? = this
+    while (current != null) {
+        if (current is ConnectTimeoutException) return false
+        if (current is HttpRequestTimeoutException || current is SocketTimeoutException) return true
+        current = current.cause.takeIf { it !== current }
+    }
+    return false
+}
+
 private val nativeSessionGate = Mutex()
 internal suspend fun <T> withNativeSessionStoreLock(store: RemoteSessionStore, block: suspend () -> T): T =
     nativeSessionGate.withLock { store.withSessionLock(block) }
@@ -75,6 +88,8 @@ open class RemoteConnection(
     client: HttpClient? = null,
     browserMode: Boolean = browserOrigin() != null,
     internal open val workerDispatcher: CoroutineDispatcher? = null,
+    private val clientDeviceId: () -> String? = { ClientDeviceId.value },
+    private val preferV4: Boolean = client == null,
 ) {
     private val codec = Json { ignoreUnknownKeys = true }
     private val browser = browserMode
@@ -89,14 +104,18 @@ open class RemoteConnection(
         private set
     internal var integrationManagementEnabled: Boolean? = null
         private set
+    private var ownAccountManagement: Boolean? = null
+    internal val ownAccountManagementReported: Boolean? get() = ownAccountManagement
     internal var accountAccessEpoch = 0L
         private set
     internal val accountDashboardUrl: String get() = origin + "/"
 
-    internal fun recordAccountAccess(manageAccount: Boolean?, role: String, manageIntegrations: Boolean? = null, identityRead: Boolean = true) {
+    internal fun recordAccountAccess(manageAccount: Boolean?, role: String, manageIntegrations: Boolean? = null, identityRead: Boolean = true,
+        manageOwnAccount: Boolean? = null) {
         if (identityRead) accountAccessRead = true
         manageAccount?.let { accountManagementEnabled = it }
         integrationManagementEnabled = manageIntegrations
+        ownAccountManagement = manageOwnAccount
         accountRole = role
         accountOwner = role == "owner"
     }
@@ -112,18 +131,21 @@ open class RemoteConnection(
     private var refreshVersion = 0L
     var persistenceWarning: String? = null
         private set
+    internal val persistedSession: Boolean get() = storedRefreshToken != null
     internal var requiredAudioIndexSupported = false
         private set
     internal var heartbeatStatsRejected = false
     // Raised from checkStatus, not a call site: a background call that swallows the failure must still say so.
     internal var onClientUpdateRequired: (() -> Unit)? = null
     internal var onBackendReachability: ((Boolean) -> Unit)? = null
+    private val backendAnswers = atomic(0L)
 
     internal fun devicePairing(active: () -> Boolean = { true }) = RemoteDevicePairing(
         send = { path, body -> send(path, HttpMethod.Post, body, null, null) },
+        clientDeviceId = clientDeviceId,
         adopt = { value ->
             if (!active()) throw CancellationException("Pairing cancelled")
-            authSession { installDeviceTokens(value, persist = false) }
+            authSession { installDeviceTokens(value, persist = false, replaceOwnership = true) }
             val result = bootstrap()
             if (!active()) throw CancellationException("Pairing cancelled")
             authSession { persistDeviceToken(requireNotNull(refreshToken)) }
@@ -135,21 +157,73 @@ open class RemoteConnection(
         ensureOpen()
         val result = try {
             requestJson(if (browser) "/api/auth/login" else "/api/auth/device/login", HttpMethod.Post,
-                buildJsonObject { put("username", username.trim()); put("password", password); put("device_name", deviceDisplayName()) })
+                buildJsonObject { put("username", username.trim()); put("password", password); putDeviceIdentity(clientDeviceId()) })
         } catch (failure: RemoteFailure) {
             if (failure.status != 401) throw failure
+            signInChallenge(failure)?.let { throw it }
             throw RemoteFailure(401, "The username or password is not correct.", failure.code, failure.body)
         }
-        if (!browser) authSession { installDeviceTokens(result.jsonObject) }
+        return finishSignIn(result)
+    }
+
+    internal suspend fun completeSignIn(challengeToken: String, code: String): Bootstrap {
+        ensureOpen()
+        return finishSignIn(requestJson("/api/auth/login/totp", HttpMethod.Post,
+            buildJsonObject { put("challenge_token", challengeToken); put("code", code) }))
+    }
+
+    private suspend fun finishSignIn(result: JsonElement): Bootstrap {
+        if (!browser) authSession { installDeviceTokens(result.jsonObject, replaceOwnership = true) }
         csrf = result.jsonObject["csrf_token"]?.jsonPrimitive?.contentOrNull
         return bootstrap()
     }
 
-    internal suspend fun registerAccount(username: String, name: String, password: String): RecoveryKit {
-        check(browser) { "Create accounts in a browser" }
+    internal suspend fun signInWithPasskey(authenticator: PasskeyAuthenticator, conditional: Boolean = false) {
+        check(browser) { "Sign in with a passkey in a browser" }
         ensureOpen()
+        val start = try {
+            requestJson("/api/auth/passkeys/login/start", HttpMethod.Post, buildJsonObject {}).jsonObject
+        } catch (failure: RemoteFailure) {
+            if (failure.passkeyUnsupported) throw RemoteFailure(failure.status, passkeyUnsupportedMessage, failure.code, failure.body)
+            throw failure
+        }
+        val credential = authenticator.get(start.getValue("publicKey").jsonObject, conditional)
+        val result = try {
+            requestJson("/api/auth/passkeys/login/finish", HttpMethod.Post, buildJsonObject {
+                put("challenge_id", start.getValue("challenge_id"))
+                put("credential", credential)
+                putDeviceIdentity(clientDeviceId())
+            }).jsonObject
+        } catch (failure: RemoteFailure) {
+            val message = when {
+                failure.code == passkeyNotFoundCode -> passkeyUnknownMessage
+                failure.passkeyUnsupported -> passkeyUnsupportedMessage
+                else -> passkeySignInFailedMessage
+            }
+            throw RemoteFailure(failure.status, message, failure.code, failure.body)
+        }
+        csrf = result["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
+    }
+
+    suspend fun loginWithPasskey(authenticator: PasskeyAuthenticator, conditional: Boolean = false): Bootstrap {
+        signInWithPasskey(authenticator, conditional)
+        return bootstrap()
+    }
+
+    internal suspend fun registerAccount(username: String, name: String, password: String): RecoveryKit {
+        ensureOpen()
+        if (!browser) {
+            val response = requestJson("/api/auth/device/register", HttpMethod.Post, buildJsonObject {
+                put("username", username.trim()); put("display_name", name.trim()); put("password", password)
+                putDeviceIdentity(clientDeviceId())
+            }).jsonObject
+            val kit = recoveryKit(response, recovered = false)
+            authSession { installDeviceTokens(response, replaceOwnership = true) }
+            return kit
+        }
         val response = requestJson("/api/auth/register", HttpMethod.Post, buildJsonObject {
             put("username", username.trim()); put("name", name.trim()); put("password", password)
+            putDeviceIdentity(clientDeviceId())
         }).jsonObject
         csrf = response["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
         return recoveryKit(response, recovered = false)
@@ -160,6 +234,7 @@ open class RemoteConnection(
         ensureOpen()
         val response = requestJson("/api/auth/recover", HttpMethod.Post, buildJsonObject {
             put("username", username.trim()); put("recovery_code", recoveryCode.trim()); put("password", password)
+            putDeviceIdentity(clientDeviceId())
         }).jsonObject
         csrf = response["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
         return recoveryKit(response, recovered = true)
@@ -181,38 +256,176 @@ open class RemoteConnection(
 
     private suspend fun restoreSession(currentSession: suspend () -> SavedRemoteSession): Bootstrap {
         check(!browser)
-        authSession {
+        val v4Result = authSession {
             val saved = currentSession()
             currentCoroutineContext().ensureActive()
             ensureOpen()
-            if (refreshToken != null && refreshToken != saved.refreshToken) return@authSession
-            refreshToken = saved.refreshToken
-            sessionId = saved.sessionId
-            storedRefreshToken = saved.refreshToken
+            if (refreshToken == null || refreshToken == saved.refreshToken) {
+                refreshToken = saved.refreshToken
+                sessionId = saved.sessionId
+                storedRefreshToken = saved.refreshToken
+            }
+            // Try 1-RTT POST /api/v4/boot (inline token rotation + home shell) first!
+            val booted = tryBootV4(inlineRefreshToken = refreshToken)
+            if (booted != null) {
+                refreshVersion++
+                return@authSession booted
+            }
             refreshDevice()
             refreshVersion++
+            null
         }
         currentCoroutineContext().ensureActive()
-        return bootstrap()
+        return v4Result ?: bootstrap()
     }
 
     suspend fun restoreBrowser(): Bootstrap? {
         if (!browser) return null
+        // Try 1-RTT POST /api/v4/boot using browser cookies first (kills 4-RTT status -> status -> refresh -> bootstrap)!
+        val booted = try { tryBootV4(inlineRefreshToken = null) }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { null }
+        if (booted != null) return booted
         val status = requestJson("/api/auth/status").jsonObject
+        registrationEnabled = status["registration_enabled"]?.jsonPrimitive?.booleanOrNull != false
         if (status["authenticated"]?.jsonPrimitive?.booleanOrNull != true) return null
         csrf = status["csrf_token"]?.jsonPrimitive?.contentOrNull
         try { refreshBrowser() } catch (error: CancellationException) { throw error } catch (_: Exception) { }
         return bootstrap()
     }
 
+    internal var registrationEnabled = true
+        private set
     internal var preferredSourceDiscoverySupported = false
     internal var castAppId: String? = null
     internal var sourceReuseSupported = false
     internal var providerAffinitySupported = true
+    internal var originalLanguageSupported = true
     internal val reuseAudioLanguages = mutableMapOf<String, String?>()
     internal val directAdmissions = mutableMapOf<String, Boolean>()
+    internal var v4Supported = false
+    private var v4Capability: Boolean? = null
+    internal var v4DiscoverySummary: V4DiscoverySummary? = null
+    internal var v4ContinueHasMore: Boolean? = null
+    internal var v4NextRowOffset: Int? = null
+    internal val v4ControlsCache = mutableMapOf<String, Pair<String, DiscoveryControls>>()
+
+    internal suspend fun <T> runWorker(block: suspend () -> T): T = withWorker(block)
+
+    private suspend fun tryBootV4(inlineRefreshToken: String?): Bootstrap? {
+        if (!preferV4 || v4Capability == false) return null
+        val accessEpoch = accountAccessEpoch
+        val body = buildJsonObject {
+            put("client", if (browser) "web" else "desktop")
+            put("initial_rows", 4)
+            put("cards_per_row", 12)
+            if (!browser && inlineRefreshToken != null) {
+                put("refresh_token", inlineRefreshToken)
+            }
+        }
+        val response = send("/api/v4/boot", HttpMethod.Post, body, accessToken, csrf)
+        if (response.status == HttpStatusCode.NotFound || response.status == HttpStatusCode.MethodNotAllowed) {
+            v4Capability = false
+            return null
+        }
+        if (response.status == HttpStatusCode.Unauthorized && inlineRefreshToken != null && !browser) {
+            accessToken = null; refreshToken = null
+            try { clearStoredSession(inlineRefreshToken) }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { }
+            throw sessionExpired()
+        }
+        if (response.status == HttpStatusCode.Unauthorized) {
+            // Let standard auth/refresh flow handle expired access token when no inline refresh was sent.
+            return null
+        }
+        val value = decode(response).jsonObject
+        if (value["contract_version"]?.jsonPrimitive?.intOrNull != 4) {
+            v4Capability = false
+            return null
+        }
+        v4Capability = true
+        v4Supported = true
+        (value["tokens"] as? JsonObject)?.let { tokensObj ->
+            if (!browser && (tokensObj["access_token"] != null || tokensObj["refresh_token"] != null)) {
+                installDeviceTokens(tokensObj, persist = storedRefreshToken != null || persistenceWarning == null)
+            } else {
+                csrf = tokensObj["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
+            }
+        }
+        return withWorker {
+            preferredSourceDiscoverySupported = value["preferred_source_discovery_supported"]?.jsonPrimitive?.booleanOrNull == true
+            sourceReuseSupported = preferredSourceDiscoverySupported
+            castAppId = castReceiverAppId(value["cast"])
+            reuseAudioLanguages.clear()
+            providerAffinitySupported = true
+            originalLanguageSupported = true
+            requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
+                ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
+            val identity = value.getValue("identity").jsonObject
+            csrf = identity["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
+            val capabilities = (identity["account_capabilities"] as? JsonObject)
+                ?: (value["capabilities"] as? JsonObject)
+                ?: (identity["capabilities"] as? JsonObject)
+            if (accessEpoch == accountAccessEpoch) {
+                if (capabilities != null) recordAccountAccess(
+                    capabilities["manage_account"]?.jsonPrimitive?.booleanOrNull,
+                    identity["role"]?.jsonPrimitive?.contentOrNull ?: "unknown",
+                    capabilities["manage_integrations"]?.jsonPrimitive?.booleanOrNull,
+                    identityRead = true,
+                    manageOwnAccount = capabilities["manage_own_account"]?.jsonPrimitive?.booleanOrNull,
+                ) else {
+                    integrationManagementEnabled = null; ownAccountManagement = null
+                }
+            }
+            val profiles = identity["profiles"]?.jsonArray.orEmpty().map {
+                val p = it.jsonObject
+                Profile(p.getValue("id").jsonPrimitive.content, p.getValue("name").jsonPrimitive.content, p["avatar"]?.jsonPrimitive?.contentOrNull,
+                    p["locked"]?.jsonPrimitive?.booleanOrNull ?: false, p["avatar_id"]?.jsonPrimitive?.contentOrNull,
+                    avatarStyle = p["avatar_style"]?.jsonPrimitive?.contentOrNull, avatarChoice = p["avatar_choice"]?.jsonPrimitive?.intOrNull,
+                    avatarUrl = serverPath(p["avatar_url"]?.jsonPrimitive?.contentOrNull, origin))
+            }
+            val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
+            val resolvedProfiles = management?.cards() ?: profiles
+            val origins = (value["origins"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            val hydratedHomePair = (value["home_shell"] as? JsonObject)?.let { hydrateV4HomeShell(it, origins) }
+            val home = hydratedHomePair?.first
+            v4NextRowOffset = hydratedHomePair?.second
+            v4DiscoverySummary = parseV4DiscoverySummary(value["discovery_summary"])
+            v4ContinueHasMore = value["continue_has_more"]?.jsonPrimitive?.booleanOrNull
+            val savedIdentities = parseSavedIdsToIdentities(value["saved_ids"])
+            val favCards = home?.rows?.find { it.id == "favorites" }?.cards
+            val revLong = home?.revision ?: 0L
+            val membership = if ("saved_ids" in value) {
+                org.viptv.engine.wire.LibraryMembershipSnapshot(
+                    identities = savedIdentities,
+                    revision = revLong,
+                    complete = true,
+                )
+            } else null
+            Bootstrap(
+                profiles = resolvedProfiles,
+                selected = identity["profile_id"]?.jsonPrimitive?.contentOrNull,
+                home = home,
+                profileManagement = management,
+                plugins = value["integrations"]?.let { codec.decodeFromJsonElement(it) } ?: emptyList(),
+                library = favCards,
+                preferences = value["preferences"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<PreferencesSnapshot>(it) },
+                libraryMembership = membership,
+                libraryImport = value["library_import"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
+                continuation = null,
+                revisions = parseRevisions(value["revisions"]),
+                profileSetup = profileSetupNeed(identity, resolvedProfiles, management),
+            )
+        }
+    }
 
     suspend fun bootstrap(): Bootstrap {
+        tryBootV4(inlineRefreshToken = null)?.let { return it }
+        v4Supported = false
+        v4DiscoverySummary = null
+        v4ContinueHasMore = null
+        v4NextRowOffset = null
         val accessEpoch = accountAccessEpoch
         val value = call("/api/bootstrap").jsonObject
         return withWorker {
@@ -221,6 +434,7 @@ open class RemoteConnection(
             castAppId = castReceiverAppId(value["cast"])
             reuseAudioLanguages.clear()
             providerAffinitySupported = true
+            originalLanguageSupported = true
             requiredAudioIndexSupported = value["playback_capabilities"]?.jsonObject
                 ?.get("required_audio_index")?.jsonPrimitive?.booleanOrNull == true
             val identity = value.getValue("identity").jsonObject
@@ -229,25 +443,27 @@ open class RemoteConnection(
             if (accessEpoch == accountAccessEpoch) {
                 if (capabilities != null) recordAccountAccess(capabilities["manage_account"]?.jsonPrimitive?.booleanOrNull,
                     identity["role"]?.jsonPrimitive?.contentOrNull ?: "unknown",
-                    capabilities["manage_integrations"]?.jsonPrimitive?.booleanOrNull, identityRead = false)
-                else integrationManagementEnabled = null
+                    capabilities["manage_integrations"]?.jsonPrimitive?.booleanOrNull, identityRead = false,
+                    manageOwnAccount = capabilities["manage_own_account"]?.jsonPrimitive?.booleanOrNull)
+                else { integrationManagementEnabled = null; ownAccountManagement = null }
             }
             val profiles = identity["profiles"]?.jsonArray.orEmpty().map {
                 val p = it.jsonObject
                 Profile(p.getValue("id").jsonPrimitive.content, p.getValue("name").jsonPrimitive.content, p["avatar"]?.jsonPrimitive?.contentOrNull,
                     p["locked"]?.jsonPrimitive?.booleanOrNull ?: false, p["avatar_id"]?.jsonPrimitive?.contentOrNull,
                     avatarStyle = p["avatar_style"]?.jsonPrimitive?.contentOrNull, avatarChoice = p["avatar_choice"]?.jsonPrimitive?.intOrNull,
-                    avatarUrl = p["avatar_url"]?.jsonPrimitive?.contentOrNull)
+                    avatarUrl = serverPath(p["avatar_url"]?.jsonPrimitive?.contentOrNull, origin))
             }
-            val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it) }
-            Bootstrap(management?.cards() ?: profiles, identity["profile_id"]?.jsonPrimitive?.contentOrNull,
+            val management = value["profile_management"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<ProfileManagement>(it).servedFrom(origin) }
+            val resolvedProfiles = management?.cards() ?: profiles
+            Bootstrap(resolvedProfiles, identity["profile_id"]?.jsonPrimitive?.contentOrNull,
                 value["home"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<HomeSnapshot>(it) }, profileManagement = management, plugins = value["integrations"]?.let { codec.decodeFromJsonElement(it) } ?: emptyList(),
                 library = value["library"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement<CatalogPage>(it).cards },
                 preferences = value["preferences"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 libraryMembership = value["library_membership"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 libraryImport = value["library_import"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
                 continuation = value["continuation"]?.takeUnless { it is JsonNull }?.let { codec.decodeFromJsonElement(it) },
-                revisions = parseRevisions(value["revisions"]))
+                revisions = parseRevisions(value["revisions"]), profileSetup = profileSetupNeed(identity, resolvedProfiles, management))
         }
     }
 
@@ -280,9 +496,13 @@ open class RemoteConnection(
         require(limit in 1..128)
         val parameters = mutableListOf<String>()
         if (offset != 0 || limit != 24) parameters += "offset=$offset&limit=$limit"
-        if (provider == "simkl" || provider == "stremio") parameters += "provider_id=$provider"
+        if (provider == "simkl" || provider == "stremio" || provider == "iptv") parameters += "provider_id=$provider"
         else provider?.removePrefix("addon:")?.takeIf { provider.startsWith("addon:") }?.toLongOrNull()?.takeIf { it > 0 }?.let {
             parameters += "provider_id=stremio&addon_id=$it"
+        } ?: provider?.removePrefix("iptv:")?.takeIf { provider.startsWith("iptv:") }?.let { raw ->
+            raw.toLongOrNull()?.takeIf { it > 0 && it.toString() == raw }?.let {
+                parameters += "provider_id=iptv"
+            }
         }
         expected?.metadata_origin?.let { origin ->
             parameters += "metadata_origin=${Json.encodeToString(origin).encodeURLParameter()}"
@@ -329,14 +549,14 @@ open class RemoteConnection(
     internal suspend fun accountCall(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonObject {
         check(accountManagementEnabled && path.startsWith("/api/auth/"))
         val value = call(path, method, body).jsonObject
-        if (path in setOf("/api/auth/status", "/api/auth/me", "/api/auth/login", "/api/auth/refresh"))
+        if (path in setOf("/api/auth/status", "/api/auth/me", "/api/auth/login", "/api/auth/login/totp", "/api/auth/refresh"))
             csrf = value["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
         return value
     }
 
     // Self-service credential routes answer to a native sign-in too, and a browser write still needs the fresh CSRF they return.
-    internal suspend fun credentialCall(path: String, body: JsonElement): JsonObject {
-        val value = call(path, HttpMethod.Post, body).jsonObject
+    internal suspend fun credentialCall(path: String, body: JsonElement, method: HttpMethod = HttpMethod.Post): JsonObject {
+        val value = call(path, method, body).jsonObject
         csrf = value["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
         return value
     }
@@ -397,7 +617,7 @@ open class RemoteConnection(
         ensureOpen()
         val version = refreshVersion
         var response = send(path, method, body, accessToken, csrf, timeoutMillis)
-        if (response.status == HttpStatusCode.Unauthorized && path !in setOf("/api/auth/login", "/api/auth/device/login", "/api/auth/logout")) {
+        if (response.status == HttpStatusCode.Unauthorized && path !in setOf("/api/auth/login", "/api/auth/device/login", "/api/auth/login/totp", "/api/auth/logout")) {
             response.bodyAsText()
             refreshAfterUnauthorized(version)
             currentCoroutineContext().ensureActive()
@@ -408,7 +628,8 @@ open class RemoteConnection(
     }
 
     private suspend fun send(path: String, method: HttpMethod, body: JsonElement?, access: String?, csrfValue: String?,
-        timeoutMillis: Long? = null): HttpResponse {
+        timeoutMillis: Long? = null, unreachableOnTimeout: Boolean = false): HttpResponse {
+        val sentAfter = backendAnswers.value
         val response = try {
             client.request(origin + path) {
                 this.method = method
@@ -421,8 +642,14 @@ open class RemoteConnection(
                 timeoutMillis?.let { limit -> timeout { requestTimeoutMillis = limit; socketTimeoutMillis = limit } }
             }
         } catch (error: CancellationException) { throw error }
-        catch (error: Exception) { onBackendReachability?.invoke(false); throw error }
-        onBackendReachability?.invoke(!response.gatewayUnreachable())
+        catch (error: Exception) {
+            if (sentAfter == backendAnswers.value && (unreachableOnTimeout || !error.isResponseTimeout()))
+                onBackendReachability?.invoke(false)
+            throw error
+        }
+        val previous = backendAnswers.getAndIncrement()
+        if (!response.gatewayUnreachable()) onBackendReachability?.invoke(true)
+        else if (sentAfter == previous) onBackendReachability?.invoke(false)
         return response
     }
 
@@ -433,11 +660,11 @@ open class RemoteConnection(
 
     internal suspend fun probeHealth(timeoutMillis: Long): Boolean = try {
         ensureOpen()
-        val response = send("/api/health", HttpMethod.Get, null, null, null, timeoutMillis)
+        val response = send("/api/health", HttpMethod.Get, null, null, null, timeoutMillis, unreachableOnTimeout = true)
         response.bodyAsText()
         response.status.isSuccess() && !response.gatewayUnreachable()
     } catch (error: CancellationException) { throw error }
-    catch (_: Exception) { false }
+    catch (error: Exception) { false }
 
     private suspend fun requestJson(path: String, method: HttpMethod = HttpMethod.Get, body: JsonElement? = null): JsonElement =
         decode(send(path, method, body, accessToken, csrf))
@@ -448,7 +675,7 @@ open class RemoteConnection(
     private suspend fun decode(response: HttpResponse): JsonElement = withWorker {
         val body = response.bodyAsText()
         checkStatus(response, body)
-        codec.parseToJsonElement(body).resolveRemoteImages(origin)
+        codec.parseToJsonElement(body).resolveRemoteImages(origin).decodeProviderText()
     }
 
     private suspend fun checkStatus(response: HttpResponse, body: String? = null) {
@@ -469,7 +696,8 @@ open class RemoteConnection(
             status == 403 -> forbiddenMessage(code)
             status == 429 -> tooManyRequestsMessage(response, code)
             clientUpdateRequired -> ServerMessages.UPDATE_APP
-            else -> ServerMessages.human(serverError(text), "The server could not complete this request.")
+            else -> sourceIntegrationErrorText(code, serverError(text))
+                ?: ServerMessages.human(serverError(text), "The server could not complete this request.")
         }, code, text)
     }
 
@@ -477,11 +705,17 @@ open class RemoteConnection(
         "parent_required" -> "Enter the household PIN to change this profile."
         "parent_pin_invalid" -> "Incorrect PIN. Try again."
         "owner_required" -> "Only the account owner can change household settings."
-        else -> "This action is not available for this profile."
+        "stremio_restricted_profile" -> "Switch to an unrestricted profile to import."
+        passkeyOnlyCode -> passkeyOnlyMessage
+        stepUpRequiredCode -> "Confirm it's you to continue."
+        else -> ServerMessages.REQUEST_REFUSED
     }
 
     private fun errorCode(body: String?): String? = body?.let {
-        try { codec.parseToJsonElement(it).jsonObject["error_code"]?.jsonPrimitive?.contentOrNull }
+        try {
+            val fields = codec.parseToJsonElement(it).jsonObject
+            (fields["error_code"] ?: fields["code"])?.jsonPrimitive?.contentOrNull
+        }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { null }
     }
@@ -499,10 +733,11 @@ open class RemoteConnection(
         return if (code == "rate_limited") "Too many attempts. Try again in $seconds s." else generic
     }
 
-    private suspend fun installDeviceTokens(value: JsonObject, persist: Boolean = true) {
+    private suspend fun installDeviceTokens(value: JsonObject, persist: Boolean = true, replaceOwnership: Boolean = false) {
         val nextAccess = value["access_token"]?.jsonPrimitive?.contentOrNull ?: throw RemoteFailure(502, "The server did not provide a device session.")
         val nextRefresh = value["refresh_token"]?.jsonPrimitive?.contentOrNull ?: throw RemoteFailure(502, "The server did not provide a refresh token.")
         val nextSessionId = value["session_id"]?.jsonPrimitive?.contentOrNull
+        if (replaceOwnership) storedRefreshToken = null
         if (persist) persistDeviceToken(nextRefresh, nextSessionId)
         accessToken = nextAccess
         refreshToken = nextRefresh
@@ -521,6 +756,7 @@ open class RemoteConnection(
     }
 
     private suspend fun clearStoredSession(token: String?, priorToken: String? = null) {
+        if (storedRefreshToken == null) return
         val saved = (sessionStore.savedConnection() as? SavedConnection.Remote)?.session ?: return
         if (remoteOriginOrNull(saved.origin) == origin &&
             (saved.refreshToken == token || saved.refreshToken == priorToken ||
@@ -528,16 +764,13 @@ open class RemoteConnection(
     }
 
     private suspend fun adoptStoredRotation() {
+        if (storedRefreshToken == null) return
         val stored = try { sessionStore.savedConnection() }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) {
-            if (storedRefreshToken == null) return
             throw LocalFailure("Secure storage is unavailable. Try again.")
         }
-        if (stored == SavedConnection.None) {
-            if (storedRefreshToken != null) throw LocalFailure("The saved connection changed. Choose your connection again.")
-            return
-        }
+        if (stored == SavedConnection.None) throw LocalFailure("The saved connection changed. Choose your connection again.")
         val saved = (stored as? SavedConnection.Remote)?.session
             ?: throw LocalFailure("The saved connection changed. Choose your connection again.")
         if (remoteOriginOrNull(saved.origin) != origin) throw LocalFailure("The saved connection changed. Choose your connection again.")
@@ -549,7 +782,7 @@ open class RemoteConnection(
     }
 
     // A sent rotation may already have consumed its one-use token: wait until its replacement is installed and persisted.
-    private suspend fun refreshDevice(timeoutMillis: Long? = null) = withContext(NonCancellable) {
+    private suspend fun refreshDevice(timeoutMillis: Long? = null, persist: Boolean = true) = withContext(NonCancellable) {
         try {
             withTimeout(timeoutMillis ?: 20_000) {
                 adoptStoredRotation()
@@ -563,7 +796,7 @@ open class RemoteConnection(
                     catch (_: Exception) { }
                     throw sessionExpired()
                 }
-                installDeviceTokens(decode(response).jsonObject)
+                installDeviceTokens(decode(response).jsonObject, persist = persist && (storedRefreshToken != null || persistenceWarning == null))
             }
         } catch (error: TimeoutCancellationException) {
             // A timeout is not navigation cancellation: the one-use token may already be consumed, so report it.
@@ -592,7 +825,7 @@ open class RemoteConnection(
                 val priorToken = refreshToken
                 try {
                     withTimeout(timeoutMillis) {
-                        if (browser) refreshBrowser(timeoutMillis) else if (refreshToken != null) refreshDevice(timeoutMillis)
+                        if (browser) refreshBrowser(timeoutMillis) else if (refreshToken != null) refreshDevice(timeoutMillis, persist = storedRefreshToken != null)
                         refreshVersion++
                         decode(send("/api/auth/logout", HttpMethod.Post, buildJsonObject {}, accessToken, csrf, timeoutMillis))
                     }

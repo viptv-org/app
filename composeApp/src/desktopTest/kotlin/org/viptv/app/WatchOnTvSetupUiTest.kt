@@ -15,7 +15,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CompletableDeferred
 import org.viptv.app.components.LocalReducedMotion
+import org.viptv.app.features.settings.VizioPairProblem
 import org.viptv.app.features.settings.VizioPairResult
+import org.viptv.app.features.settings.VizioPairStart
 import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.WatchOnTvSetupFlow
@@ -36,10 +38,13 @@ class WatchOnTvSetupUiTest {
             onResult(VizioTv("Living Room", "https://192.168.1.20:7345"))
         }
         override suspend fun probe(origin: String): VizioTv? = null
-        override suspend fun beginPair(tv: VizioTv): VizioPairingChallenge? = VizioPairingChallenge(1, 42L)
+        override suspend fun refresh(tv: VizioTv): VizioTv? = null
+        override suspend fun beginPair(tv: VizioTv): VizioPairStart = VizioPairStart.Ready(VizioPairingChallenge(1, 42L))
         override suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult =
             VizioPairResult.Paired
         override suspend fun cancelPair(tv: VizioTv) = Unit
+        override suspend fun unpair(tv: VizioTv) = Unit
+        override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean) = false
     }
 
     @Test fun introLeadsThroughSearchToThePinStep() {
@@ -123,7 +128,7 @@ class WatchOnTvSetupUiTest {
         val beginGate = CompletableDeferred<Unit>()
         val finishGate = CompletableDeferred<Unit>()
         val scene = scene(engine(
-            beginPair = { beginGate.await(); VizioPairingChallenge(1, 42L) },
+            beginPair = { beginGate.await(); VizioPairStart.Ready(VizioPairingChallenge(1, 42L)) },
             finishPair = { _, _, _ -> finishGate.await(); VizioPairResult.Paired },
         ))
         val probe = Probe(scene)
@@ -134,10 +139,12 @@ class WatchOnTvSetupUiTest {
             probe.click("Living Room")
             probe.frames(4)
             assertTrue(probe.has("Connecting to Living Room…"), probe.texts().toString())
+            assertFalse(probe.has("Living Room is showing a 4-digit PIN."), "No PIN is on the TV yet: ${probe.texts()}")
             assertTrue(probe.hasProgress(), probe.texts().toString())
 
             beginGate.complete(Unit)
             probe.await("the PIN boxes") { probe.has("New PIN") }
+            assertTrue(probe.has("Living Room is showing a 4-digit PIN."), probe.texts().toString())
             probe.frames(4)
             assertFalse(probe.hasProgress(), probe.texts().toString())
 
@@ -150,6 +157,30 @@ class WatchOnTvSetupUiTest {
             probe.await("the done step") { probe.has("Connected to Living Room") }
             probe.frames(4)
             assertFalse(probe.hasProgress(), probe.texts().toString())
+        } finally { scene.close() }
+    }
+
+    @Test fun aTvWithTooManyPairedDevicesSaysWhatToRemoveAndClaimsNoPin() {
+        var begun = 0
+        val scene = scene(engine(beginPair = {
+            if (begun++ == 0) VizioPairStart.Failed(VizioPairProblem.TooManyDevices) else VizioPairStart.Ready(VizioPairingChallenge(1, 42L))
+        }))
+        val probe = Probe(scene)
+        try {
+            probe.frames(12)
+            probe.click("Set up a TV")
+            probe.await("the discovered TV") { probe.has("Living Room") }
+            probe.click("Living Room")
+            probe.await("the refusal") { probe.has("Try again") }
+            assertTrue(probe.has("Can't pair with Living Room"), probe.texts().toString())
+            assertTrue(probe.has("Living Room can't pair another device. On the TV, open Menu › System › Mobile Devices and remove one, then try again."),
+                probe.texts().toString())
+            assertFalse(probe.has("Enter the PIN on your TV"), probe.texts().toString())
+            assertFalse(probe.has("Living Room is showing a 4-digit PIN."), probe.texts().toString())
+
+            probe.click("Try again")
+            probe.await("the PIN step") { probe.has("New PIN") }
+            assertTrue(probe.has("Enter the PIN on your TV"), probe.texts().toString())
         } finally { scene.close() }
     }
 
@@ -183,14 +214,17 @@ class WatchOnTvSetupUiTest {
 
     private fun engine(
         search: suspend (Int, (VizioTv) -> Unit) -> Unit = { _, onResult -> onResult(VizioTv("Living Room", "https://192.168.1.20:7345")) },
-        beginPair: suspend (VizioTv) -> VizioPairingChallenge? = { VizioPairingChallenge(1, 42L) },
+        beginPair: suspend (VizioTv) -> VizioPairStart = { VizioPairStart.Ready(VizioPairingChallenge(1, 42L)) },
         finishPair: suspend (VizioTv, VizioPairingChallenge, String) -> VizioPairResult = { _, _, _ -> VizioPairResult.Paired },
     ) = object : VizioSetupEngine {
         override suspend fun search(limit: Int, onResult: (VizioTv) -> Unit) = search(limit, onResult)
         override suspend fun probe(origin: String): VizioTv? = null
-        override suspend fun beginPair(tv: VizioTv): VizioPairingChallenge? = beginPair(tv)
+        override suspend fun refresh(tv: VizioTv): VizioTv? = null
+        override suspend fun beginPair(tv: VizioTv): VizioPairStart = beginPair(tv)
         override suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult = finishPair(tv, challenge, pin)
         override suspend fun cancelPair(tv: VizioTv) = Unit
+        override suspend fun unpair(tv: VizioTv) = Unit
+        override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean) = false
     }
 
     private class Probe(val scene: ImageComposeScene) {
@@ -211,8 +245,9 @@ class WatchOnTvSetupUiTest {
             node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
         }
         fun click(value: String) {
-            val node = assertNotNull(action(value), "No clickable \"$value\"")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click \"$value\"")
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click \"$value\"")
+            }) { action(value) }
             frames()
         }
         fun await(what: String, condition: () -> Boolean) {

@@ -11,11 +11,16 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import org.viptv.app.connection.airAtMillis
 import org.viptv.app.connection.epochMillis
+import org.viptv.app.player.standInClip
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
@@ -41,16 +46,19 @@ internal interface DownloadSink {
 }
 
 internal class DownloadResolution(val source: SourceCandidate, val url: String, val headers: Map<String, String>,
-    val mimeType: String?, val sizeBytes: Long?)
+    val mimeType: String?, val sizeBytes: Long?, val unfit: List<SourceCandidate> = emptyList())
 
 internal fun interface DownloadResolver {
     fun accepts(profileId: String): Boolean = true
     suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution
+    fun rejected(record: DownloadRecord) {}
 }
+
+internal class FetchedSubtitles(val files: List<Pair<SubtitleCandidate, ByteArray>>, val complete: Boolean = true)
 
 internal interface DownloadSubtitleFetcher {
     fun accepts(profileId: String): Boolean
-    suspend fun fetch(record: DownloadRecord): List<Pair<SubtitleCandidate, ByteArray>>
+    suspend fun fetch(record: DownloadRecord): FetchedSubtitles
 }
 
 internal interface DownloadSegmentFetcher {
@@ -58,8 +66,11 @@ internal interface DownloadSegmentFetcher {
     suspend fun fetch(record: DownloadRecord): List<DownloadSegment>
 }
 
+internal class ProbedTracks(val tracks: List<DownloadTrack>, val subtitlesListed: Boolean = false)
+
 internal fun interface DownloadProbe {
-    fun tracks(path: String): List<DownloadTrack>
+    suspend fun tracks(path: String): ProbedTracks
+    fun durationMillis(path: String): Long? = null
 }
 
 internal class DownloadUnavailable(message: String) : Exception(message)
@@ -82,11 +93,14 @@ internal class DownloadEngine(
     private val retryDelays: List<Long> = listOf(2_000L, 10_000L, 30_000L),
     private val sweepMillis: Long = 60_000L,
     private val saveDelayMillis: Long = 1_000L,
+    private val settleMillis: Long = 20_000L,
     private val probe: DownloadProbe? = null,
     val validated: StateFlow<Boolean> = MutableStateFlow(true),
+    private val subtitlePauses: List<Long> = listOf(5_000L, 15_000L, 30_000L),
 ) : Downloads {
     private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val lock = SynchronizedObject()
+    private val publishing = SynchronizedObject()
     private var book = load()
     private val itemFlow = MutableStateFlow(emptyList<DownloadItem>())
     private val storageFlow = MutableStateFlow(DownloadStorage(0, 0))
@@ -98,12 +112,16 @@ internal class DownloadEngine(
     private var resolverValue: DownloadResolver? = null
     private var subtitleFetcherValue: DownloadSubtitleFetcher? = null
     private val fetchingSubtitles = mutableSetOf<String>()
+    private val lateSubtitles = Mutex()
     private var segmentFetcherValue: DownloadSegmentFetcher? = null
     private val fetchingSegments = mutableSetOf<String>()
     private val probing = mutableSetOf<String>()
     private val answered = MutableStateFlow(false)
     val serverAnswered: StateFlow<Boolean> = answered.asStateFlow()
-    val online: Boolean get() = network.value != DownloadNetwork.None && (validated.value || answered.value)
+    private val answerChanges = MutableStateFlow(0L)
+    // A collector of serverAnswered can miss a quick false-then-true flip; this count never repeats.
+    val serverAnswerChanges: StateFlow<Long> = answerChanges.asStateFlow()
+    val online: Boolean get() = answered.value || (network.value != DownloadNetwork.None && validated.value)
 
     override val items: StateFlow<List<DownloadItem>> = itemFlow.asStateFlow()
     override val storage: StateFlow<DownloadStorage> = storageFlow.asStateFlow()
@@ -122,6 +140,9 @@ internal class DownloadEngine(
         get() = segmentFetcherValue
         set(value) { segmentFetcherValue = value; fetchPendingSegments() }
 
+    var languages: (profileId: String) -> DownloadLanguages? = { null }
+        set(value) { field = value; checkPending() }
+
     var playingId: String? = null
         private set
 
@@ -138,20 +159,26 @@ internal class DownloadEngine(
         scope.launch { while (true) { saves.receive(); save(); delay(saveDelayMillis) } }
         scope.launch { while (true) { sweep(); delay(sweepMillis) } }
         scope.launch { work() }
-        records().filter { it.state == DownloadState.Completed && !it.probed }.forEach(::probeTracks)
+        all().filter { it.state == DownloadState.Completed && !it.probed }.forEach { probeTracks(it) }
     }
 
     fun probeIfMissing(id: String) {
         record(id)?.takeIf { it.state == DownloadState.Completed && !it.probed }?.let(::probeTracks)
     }
 
-    fun wakeUp() { wake.trySend(Unit); fetchPendingSubtitles() }
+    fun wakeUp() { wake.trySend(Unit); fetchPendingSubtitles(); checkPending() }
 
-    fun serverReachable(reachable: Boolean) { answered.value = reachable }
+    fun checkPending() = all().filter { it.unchecked && it.state == DownloadState.Completed }.forEach { checkLanguage(it.id) }
 
-    fun records(): List<DownloadRecord> = synchronized(lock) { book.records }
+    fun serverReachable(reachable: Boolean) {
+        if (answered.compareAndSet(!reachable, reachable)) answerChanges.update { it + 1 }
+    }
 
-    fun record(id: String): DownloadRecord? = records().firstOrNull { it.id == id }
+    fun records(): List<DownloadRecord> = all().filter { it.replaces == null }
+
+    private fun all(): List<DownloadRecord> = synchronized(lock) { book.records }
+
+    fun record(id: String): DownloadRecord? = all().firstOrNull { it.id == id }
 
     fun enqueue(requests: List<DownloadRequest>): List<String> {
         val now = clock()
@@ -173,29 +200,57 @@ internal class DownloadEngine(
     }
 
     override fun updateSettings(settings: DownloadSettings) {
-        mutate { it.copy(settings = settings.record()) }
+        mutate { it.copy(settings = settings.record(), pendingNext = if (settings.keepNextEpisodes <= 0) emptyList() else it.pendingNext) }
         requeueWaiting()
         sweep()
         wake.trySend(Unit)
         fetchPendingSubtitles()
+        checkPending()
+    }
+
+    fun pendingNext(): List<PendingNext> = synchronized(lock) { book.pendingNext }
+
+    fun rememberPendingNext(entry: PendingNext) = mutate { current ->
+        current.copy(pendingNext = current.pendingNext.filterNot { it.matches(entry.profileId, entry.series) } + entry)
+    }
+
+    fun forgetPendingNext(profileId: String, series: Card): PendingNext? {
+        var removed: PendingNext? = null
+        mutate { current ->
+            val gone = current.pendingNext.filter { it.matches(profileId, series) }
+            if (gone.isEmpty()) current
+            else {
+                removed = gone.firstOrNull()
+                current.copy(pendingNext = current.pendingNext - gone.toSet())
+            }
+        }
+        return removed
+    }
+
+    fun forgetAllPendingNext() = mutate { current ->
+        if (current.pendingNext.isEmpty()) current else current.copy(pendingNext = emptyList())
     }
 
     fun replaceSource(id: String, source: SourceCandidate): Boolean {
         val current = record(id) ?: return false
         if (current.state != DownloadState.Failed && current.source != null && sameRelease(current.source, listOf(source)) != null) return false
         stopRunning(id)
-        change(id) { record ->
+        remove(all().filter { it.replaces == id }.map { it.id }.toSet())
+        change(id, erased = {
+            if (current.state != DownloadState.Completed) {
+                files.delete(current.fileName)
+                current.subtitles.forEach { files.delete(it.fileName) }
+            }
+        }) { record ->
             val kept = record.previous ?: record.takeIf { it.state == DownloadState.Completed }?.let {
-                DownloadPrevious(it.revision, it.source, it.mimeType, it.bytesDone, it.subtitles, it.tracks, it.subtitlesFetched)
+                DownloadPrevious(it.revision, it.source, it.mimeType, it.bytesDone, it.subtitles, it.tracks, it.subtitlesFetched,
+                    it.probeVersion, it.subtitlesListed, it.subtitlesUnanswered)
             }
             record.copy(revision = maxOf(record.revision, kept?.revision ?: 0) + 1, previous = kept, source = source, pinned = true,
                 release = source, url = null, headers = emptyMap(), mimeType = null, state = DownloadState.Queued, bytesDone = 0,
-                bytesTotal = null, failure = null, retryAtMillis = null, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false)
+                bytesTotal = null, failure = null, retryAtMillis = null, smartRetries = 0, subtitles = emptyList(), tracks = emptyList(), subtitlesFetched = false,
+                subtitlesUnanswered = false, probeVersion = 0, subtitlesListed = false)
         } ?: return false
-        if (current.state != DownloadState.Completed) {
-            files.delete(current.fileName)
-            current.subtitles.forEach { files.delete(it.fileName) }
-        }
         wake.trySend(Unit)
         return true
     }
@@ -208,7 +263,7 @@ internal class DownloadEngine(
     override fun resume(id: String) {
         change(id) {
             if (it.state == DownloadState.Paused || it.state == DownloadState.Failed || it.state == DownloadState.WaitingForSpace)
-                it.copy(state = DownloadState.Queued, failure = null) else it
+                it.copy(state = DownloadState.Queued, failure = null, rejected = if (it.state == DownloadState.Failed) emptyList() else it.rejected) else it
         }
         wake.trySend(Unit)
     }
@@ -217,9 +272,7 @@ internal class DownloadEngine(
 
     override fun delete(id: String) {
         stopRunning(id)
-        val removed = synchronized(lock) { book.records.firstOrNull { it.id == id } } ?: return
-        mutate { it.copy(records = it.records.filter { record -> record.id != id }) }
-        erase(removed)
+        if (!remove(setOf(id))) return
         requeueWaiting()
         wake.trySend(Unit)
     }
@@ -254,13 +307,24 @@ internal class DownloadEngine(
     fun playing(id: String?) {
         playingId = id
         if (id != null) change(id) { it.copy(lastPlayedAtMillis = clock()) }
-        else sweep()
+        else { checkPending(); sweep() }
     }
 
     fun played(id: String, positionMillis: Long, durationMillis: Long?, watched: Boolean) {
-        change(id) {
-            it.copy(positionMillis = positionMillis, durationMillis = durationMillis ?: it.durationMillis, lastPlayedAtMillis = clock(),
-                watchedAtMillis = if (watched) it.watchedAtMillis ?: clock() else it.watchedAtMillis)
+        change(id) { record ->
+            val duration = durationMillis ?: record.durationMillis
+            val state = org.viptv.app.state.playbackProgressState(positionMillis, duration, ended = watched)
+            val finished = state is org.viptv.app.state.PlaybackProgressState.Finished
+            record.copy(
+                positionMillis = if (finished && duration != null) duration else positionMillis,
+                durationMillis = duration,
+                lastPlayedAtMillis = clock(),
+                watchedAtMillis = when {
+                    finished -> record.watchedAtMillis ?: clock()
+                    state is org.viptv.app.state.PlaybackProgressState.Resume -> null
+                    else -> record.watchedAtMillis
+                },
+            )
         }
     }
 
@@ -284,9 +348,7 @@ internal class DownloadEngine(
         val now = clock()
         val gone = synchronized(lock) { expired(book.records, book.settings.settings(), now, playingId) }
         if (gone.isEmpty()) return
-        val ids = gone.map { it.id }.toSet()
-        mutate { it.copy(records = it.records.filter { record -> record.id !in ids }) }
-        gone.forEach(::erase)
+        remove(gone.map { it.id }.toSet())
         requeueWaiting()
         wake.trySend(Unit)
     }
@@ -295,7 +357,7 @@ internal class DownloadEngine(
         while (true) {
             val next = pick()
             if (next == null) {
-                val retryAt = records().filter { it.state == DownloadState.Queued }.mapNotNull { it.retryAtMillis }.minOrNull()
+                val retryAt = all().filter { it.state == DownloadState.Queued }.mapNotNull { it.retryAtMillis }.minOrNull()
                 if (retryAt == null) wake.receive()
                 else withTimeoutOrNull((retryAt - clock()).coerceAtLeast(1)) { wake.receive() }
                 continue
@@ -308,14 +370,13 @@ internal class DownloadEngine(
     }
 
     private fun allowed(settings: DownloadSettings): Boolean = if (!online) false else when (network.value) {
-        DownloadNetwork.None -> false
-        DownloadNetwork.Metered -> !settings.wifiOnly
+        DownloadNetwork.None, DownloadNetwork.Metered -> !settings.wifiOnly
         DownloadNetwork.Unmetered -> true
     }
 
     private fun pick(): DownloadRecord? {
         val waiting = setOf(DownloadState.Queued, DownloadState.WaitingForNetwork, DownloadState.Resolving, DownloadState.Downloading)
-        val pending = records().filter { it.state in waiting }.sortedBy { it.addedAtMillis }
+        val pending = all().filter { it.state in waiting }.sortedBy { it.addedAtMillis }
         if (pending.isEmpty()) return null
         if (!allowed(settingsFlow.value)) {
             pending.forEach { record -> change(record.id) { it.copy(state = DownloadState.WaitingForNetwork) } }
@@ -334,14 +395,19 @@ internal class DownloadEngine(
                 if (record.url == null) record = resolve(record)
                 ensureSpace(record)
                 record = transfer(record)
+                settle(record.id)
                 return
             } catch (error: CancellationException) { throw error }
-            catch (error: DownloadUnavailable) { fail(record.id, error.message); return }
+            catch (error: DownloadUnavailable) {
+                if (retrySmartSource(record, error)) return
+                fail(record.id, error.message); return
+            }
             catch (error: DownloadDeferred) {
                 change(record.id) { it.copy(state = DownloadState.Queued, retryAtMillis = clock() + error.retryAfterMillis) }
                 return
             }
             catch (_: OutOfSpace) {
+                if (record.replaces != null) { remove(setOf(record.id)); return }
                 change(record.id) { it.copy(state = DownloadState.WaitingForSpace) }
                 return
             }
@@ -366,6 +432,26 @@ internal class DownloadEngine(
         }
     }
 
+    private fun retrySmartSource(record: DownloadRecord, error: DownloadUnavailable): Boolean {
+        if (!record.smart || record.replaces != null || record.url != null) return false
+        if (error.message == DOWNLOAD_NEEDS_CONVERSION || error.message == DOWNLOAD_TORRENT_ONLY) return false
+        val airAt = record.card.airAtMillis() ?: return false
+        val now = clock()
+        val age = now - airAt
+        if (age < 0 || age >= SMART_SOURCE_WAIT_MILLIS) return false
+        val delay = when (record.smartRetries) {
+            0 -> SMART_FIRST_RETRY_MILLIS
+            1 -> SMART_SECOND_RETRY_MILLIS
+            else -> SMART_LATER_RETRY_MILLIS
+        }
+        change(record.id) {
+            it.copy(state = DownloadState.Queued, failure = null, retryAtMillis = now + delay, smartRetries = it.smartRetries + 1)
+        }
+        return true
+    }
+
+    suspend fun remoteTracks(source: DownloadResolution): List<DownloadTrack>? = remoteTracks(client, source.url, source.headers)
+
     private suspend fun resolve(record: DownloadRecord): DownloadRecord {
         val resolver = resolverValue?.takeIf { it.accepts(record.profileId) } ?: throw ExpiredUrl()
         change(record.id) { it.copy(state = DownloadState.Resolving, failure = null, retryAtMillis = null) }
@@ -376,20 +462,22 @@ internal class DownloadEngine(
         val total = resolution.sizeBytes ?: resolution.source.presentation?.size_bytes ?: record.bytesTotal.takeIf { keepBytes }
         return change(record.id) {
             it.copy(state = DownloadState.Downloading, source = resolution.source, url = resolution.url, headers = resolution.headers,
-                mimeType = resolution.mimeType, bytesTotal = total, bytesDone = if (keepBytes) it.bytesDone else 0)
+                mimeType = resolution.mimeType, bytesTotal = total, bytesDone = if (keepBytes) it.bytesDone else 0,
+                unfit = (it.unfit + resolution.unfit).distinct())
         } ?: throw CancellationException("removed")
     }
 
     private fun ensureSpace(record: DownloadRecord, grown: Boolean = false) {
-        val records = records()
+        if (record.replaces != null && maxOf(record.bytesTotal ?: 0, record.bytesDone) > MAX_REPLACEMENT_BYTES - record.replacementBytes)
+            throw DownloadUnavailable("The replacement is too large.")
+        val records = all()
         val used = records.sumOf { it.storedBytes }
         val limit = effectiveLimit(settingsFlow.value, used, files.freeBytes())
         val needed = if (grown) 0 else ((record.bytesTotal ?: 0) - record.bytesDone).coerceAtLeast(0)
         val plan = evictionPlan(records, protectedIds(records, playingId) + record.id, needed, limit) ?: throw OutOfSpace()
         if (plan.isEmpty()) return
-        val ids = plan.map { it.id }.toSet()
-        mutate { it.copy(records = it.records.filter { r -> r.id !in ids }, evicted = it.evicted + plan.size) }
-        plan.forEach(::erase)
+        if (record.replaces != null) throw OutOfSpace()
+        remove(plan.map { it.id }.toSet(), evicted = plan.size)
     }
 
     private suspend fun transfer(start: DownloadRecord): DownloadRecord {
@@ -404,7 +492,7 @@ internal class DownloadEngine(
                 status == 401 || status == 403 || status == 404 || status == 410 -> throw ExpiredUrl()
                 status == 416 -> {
                     val total = record.bytesTotal
-                    if (total != null && record.bytesDone >= total) { record = complete(record.id) ?: record; return@execute }
+                    if (total != null && record.bytesDone >= total) { record = finish(record.id) ?: record; return@execute }
                     files.delete(record.fileName)
                     change(record.id) { it.copy(bytesDone = 0) }
                     throw TransferFailed(status)
@@ -443,26 +531,101 @@ internal class DownloadEngine(
             }
             val expected = record(record.id)?.bytesTotal
             if (expected != null && done < expected) throw TransferFailed(status)
-            record = complete(record.id) ?: record
+            record = finish(record.id) ?: record
         }
         return record
     }
 
+    private fun finish(id: String): DownloadRecord? {
+        val record = record(id) ?: return null
+        val length = probe?.let { runCatching { it.durationMillis(files.path(record.fileName)) }.getOrNull() }
+        if (!standInClip(length, record.expectedTitle(records()))) return complete(id)
+        rejectSource(record, DOWNLOAD_NOT_READY)
+        return record(id)
+    }
+
+    private fun rejectSource(record: DownloadRecord, reason: String) {
+        if (record.replaces != null) { fail(record.id, reason); return }
+        files.delete(record.fileName)
+        val rejected = if (record.pinned) record.rejected else record.rejected + listOfNotNull(record.source)
+        val last = record.pinned || rejected.size >= DOWNLOAD_SOURCE_LIMIT
+        change(record.id) {
+            it.copy(state = if (last) it.state else DownloadState.Queued, source = if (last) it.source else null, rejected = rejected,
+                url = null, headers = emptyMap(), mimeType = null, bytesDone = 0, bytesTotal = null)
+        } ?: return
+        if (last) fail(record.id, reason) else wake.trySend(Unit)
+    }
+
     private fun complete(id: String): DownloadRecord? {
         val before = record(id)
-        val done = change(id) { it.copy(state = DownloadState.Completed, bytesTotal = it.bytesDone, failure = null, previous = null) } ?: return null
-        before?.previous?.let { previous ->
-            before.previousFileName?.let(files::delete)
-            previous.subtitles.forEach { files.delete(it.fileName) }
+        return change(id, erased = {
+            before?.previous?.let { previous ->
+                before.previousFileName?.let(files::delete)
+                previous.subtitles.forEach { files.delete(it.fileName) }
+            }
+        }) { it.copy(state = DownloadState.Completed, bytesTotal = it.bytesDone, failure = null, previous = null, unchecked = true) }
+    }
+
+    private suspend fun settle(id: String) {
+        val done = record(id)?.takeIf { it.state == DownloadState.Completed } ?: return
+        if (done.replaces == null) fetchSegments(done)
+        val reads = listOfNotNull(probeTracks(done), fetchSubtitles(done))
+        withTimeoutOrNull(settleMillis) { reads.joinAll() }
+        checkLanguage(id)
+    }
+
+    private fun failsLanguage(record: DownloadRecord): Boolean =
+        record.item(settingsFlow.value).tracksKnown && languages(record.profileId) != null && !hasLanguage(record)
+
+    private fun hasLanguage(record: DownloadRecord): Boolean {
+        val item = record.item(settingsFlow.value)
+        return record.probed && languages(record.profileId)?.run { missing(item.tracks, item.subtitlesListed, item.namedSubtitles) == null } == true
+    }
+
+    private fun checkLanguage(id: String) {
+        val record = record(id)?.takeIf { it.state == DownloadState.Completed && it.unchecked } ?: return
+        if (!record.item(settingsFlow.value).tracksKnown || languages(record.profileId) == null) return
+        if (!failsLanguage(record)) acceptFile(record)
+        else if (rejectFile(record)) resolverValue?.rejected(record)
+    }
+
+    private fun acceptFile(file: DownloadRecord) {
+        val owner = file.replaces
+        if (owner == null) { change(file.id) { if (it.revision == file.revision) it.copy(unchecked = false) else it }; return }
+        if (playingId == owner) return
+        var old: DownloadRecord? = null
+        mutate(erased = { old?.let(::eraseFiles) }) { current ->
+            val live = current.records.firstOrNull { it.id == file.id }
+            old = current.records.firstOrNull { it.id == owner && live != null }
+            if (live == null || old == null) current
+            else current.copy(records = current.records.filter { it.id != file.id }.map { if (it.id == owner) it.replacedBy(live) else it })
         }
-        probeTracks(done)
-        fetchSubtitles(done)
-        fetchSegments(done)
-        return done
+    }
+
+    private fun rejectFile(file: DownloadRecord): Boolean {
+        val owner = file.replaces ?: file.id
+        var rejected = false
+        mutate(erased = { if (file.replaces != null) eraseFiles(file) }) { current ->
+            rejected = current.records.any { it.id == file.id && it.revision == file.revision && it.unchecked }
+            if (!rejected) return@mutate current
+            val kept = current.records.firstOrNull { it.id == owner } ?: return@mutate current
+            val unanswered = kept.subtitlesUnanswered || file.subtitlesUnanswered
+            val counted = if (kept.picked()) kept.copy(unchecked = false) else kept.copy(unchecked = false, subtitlesUnanswered = unanswered,
+                unfit = (kept.unfit + file.unfit + listOfNotNull(file.source)).distinct(),
+                replacementBytes = kept.replacementBytes + if (file.replaces != null) file.bytesDone else 0)
+            val next = if (hasLanguage(kept)) null else counted.replacement()
+            val updated = if (next == null) counted else counted.copy(replacements = counted.replacements + 1)
+            current.copy(records = current.records.filter { it.id == owner || it.id != file.id }.map { if (it.id == owner) updated else it } +
+                listOfNotNull(next))
+        }
+        if (!rejected) return false
+        wake.trySend(Unit)
+        return true
     }
 
     private fun fail(id: String, message: String?) {
         val record = record(id) ?: return
+        if (record.replaces != null) { if (record.source == null) remove(setOf(id)) else rejectFile(record); return }
         val previous = record.previous
         if (previous == null) {
             change(id) { it.copy(state = DownloadState.Failed, failure = message ?: "The download failed.") }
@@ -473,19 +636,24 @@ internal class DownloadEngine(
         change(id) {
             it.copy(state = DownloadState.Completed, revision = previous.revision, source = previous.source, mimeType = previous.mimeType,
                 bytesDone = previous.bytes, bytesTotal = previous.bytes, subtitles = previous.subtitles, tracks = previous.tracks,
-                subtitlesFetched = previous.subtitlesFetched, previous = null, url = null, headers = emptyMap(), retryAtMillis = null,
+                subtitlesFetched = previous.subtitlesFetched, subtitlesUnanswered = previous.subtitlesUnanswered, probeVersion = previous.probeVersion,
+                subtitlesListed = previous.subtitlesListed, unchecked = false, previous = null, url = null, headers = emptyMap(), retryAtMillis = null,
                 failure = "Couldn't switch source: ${message ?: "the download failed."}")
         }
     }
 
-    private fun probeTracks(record: DownloadRecord) {
-        val probe = probe ?: return
-        if (!synchronized(lock) { probing.add(record.id) }) return
+    private fun probeTracks(record: DownloadRecord): Job? {
+        val probe = probe ?: return null
+        if (!synchronized(lock) { probing.add(record.id) }) return null
         val path = files.path(record.fileName)
-        scope.launch {
+        return scope.launch {
             try {
-                val tracks = try { probe.tracks(path) } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
-                change(record.id) { if (it.revision == record.revision) it.copy(tracks = tracks ?: it.tracks, probed = true) else it }
+                val read = try { probe.tracks(path) } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
+                change(record.id) {
+                    if (it.revision == record.revision) it.copy(tracks = read?.tracks ?: it.tracks, subtitlesListed = read?.subtitlesListed == true,
+                        probeVersion = DOWNLOAD_PROBE_VERSION) else it
+                }
+                checkLanguage(record.id)
             } finally {
                 synchronized(lock) { probing.remove(record.id) }
             }
@@ -493,24 +661,52 @@ internal class DownloadEngine(
     }
 
     private fun fetchPendingSubtitles() {
-        records().filter { it.state == DownloadState.Completed && !it.subtitlesFetched }.forEach(::fetchSubtitles)
+        all().filter { it.state == DownloadState.Completed && !it.subtitlesFetched }.forEach { fetchSubtitles(it) }
     }
 
-    private fun fetchSubtitles(record: DownloadRecord) {
-        if (!settingsFlow.value.downloadSubtitles || record.subtitlesFetched) return
-        val fetcher = subtitleFetcherValue?.takeIf { it.accepts(record.profileId) } ?: return
-        if (!online) return
-        if (!synchronized(lock) { fetchingSubtitles.add(record.id) }) return
+    fun waitedForSubtitles(file: DownloadRecord): Boolean =
+        file.subtitlesUnanswered || file.replaces?.let(::record)?.subtitlesUnanswered == true
+
+    private fun fetchSubtitles(record: DownloadRecord): Job? {
+        if (record.subtitlesFetched || !online || subtitleFetcherFor(record) == null) return null
+        if (!synchronized(lock) { fetchingSubtitles.add(record.id) }) return null
+        val firstAnswer = Job()
         scope.launch {
             try {
-                val fetched = try { fetcher.fetch(record) } catch (error: CancellationException) { throw error } catch (_: Exception) { return@launch }
-                if (record(record.id)?.revision != record.revision) return@launch
-                fetched.forEach { (subtitle, content) -> if (content.isNotEmpty()) storeSubtitle(record.id, subtitle, content) }
-                change(record.id) { if (it.revision == record.revision) it.copy(subtitlesFetched = true) else it }
+                val pauses = if (waitedForSubtitles(record)) emptyList() else subtitlePauses
+                for (pause in pauses) {
+                    if (!askForSubtitles(record, last = false)) return@launch
+                    firstAnswer.complete()
+                    delay(pause)
+                }
+                askForSubtitles(record, last = true)
             } finally {
                 synchronized(lock) { fetchingSubtitles.remove(record.id) }
+                firstAnswer.complete()
             }
         }
+        return firstAnswer
+    }
+
+    private fun subtitleFetcherFor(record: DownloadRecord): DownloadSubtitleFetcher? =
+        subtitleFetcherValue?.takeIf { settingsFlow.value.downloadSubtitles && it.accepts(record.profileId) }
+
+    private suspend fun askForSubtitles(asked: DownloadRecord, last: Boolean): Boolean {
+        val record = record(asked.id)?.takeIf { it.revision == asked.revision && it.state == DownloadState.Completed } ?: return false
+        val fetcher = subtitleFetcherFor(record) ?: return false
+        val found = try { if (record.subtitlesUnanswered) lateSubtitles.withLock { fetcher.fetch(record) } else fetcher.fetch(record) }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { return !last }
+        if (record(record.id)?.revision != record.revision) return false
+        found.files.forEach { (subtitle, content) -> if (content.isNotEmpty()) storeSubtitle(record.id, subtitle, content) }
+        val passes = record(record.id)?.let(::hasLanguage) == true
+        if (!found.complete && !passes && !last) return true
+        change(record.id) {
+            if (it.revision == record.revision) it.copy(subtitlesFetched = found.complete, subtitlesUnanswered = !found.complete) else it
+        }
+        if (passes && remove(all().filter { it.replaces == record.id }.map { it.id }.toSet())) { requeueWaiting(); wake.trySend(Unit) }
+        checkLanguage(record.id)
+        return false
     }
 
     private fun fetchPendingSegments() {
@@ -543,16 +739,27 @@ internal class DownloadEngine(
         })
     }
 
-    private fun erase(record: DownloadRecord) {
+    private fun remove(ids: Set<String>, evicted: Int = 0): Boolean {
+        var gone: List<DownloadRecord> = emptyList()
+        mutate(erased = {
+            gone.forEach { if (it.replaces != null) stopRunning(it.id); eraseFiles(it) }
+        }) { current ->
+            gone = current.records.filter { it.id in ids || it.replaces in ids }
+            current.copy(records = current.records - gone.toSet(), evicted = current.evicted + evicted)
+        }
+        return gone.isNotEmpty()
+    }
+
+    private fun eraseFiles(record: DownloadRecord) {
         files.delete(record.fileName)
         record.subtitles.forEach { files.delete(it.fileName) }
         record.previousFileName?.let(files::delete)
         record.previous?.subtitles?.forEach { files.delete(it.fileName) }
     }
 
-    private fun change(id: String, transform: (DownloadRecord) -> DownloadRecord): DownloadRecord? {
+    private fun change(id: String, erased: () -> Unit = {}, transform: (DownloadRecord) -> DownloadRecord): DownloadRecord? {
         var changed: DownloadRecord? = null
-        mutate { current ->
+        mutate(erased) { current ->
             current.copy(records = current.records.map { record ->
                 if (record.id == id) transform(record).also { changed = it } else record
             })
@@ -560,21 +767,23 @@ internal class DownloadEngine(
         return changed
     }
 
-    private fun mutate(transform: (DownloadBook) -> DownloadBook) {
+    private fun mutate(erased: () -> Unit = {}, transform: (DownloadBook) -> DownloadBook) {
         val changed = synchronized(lock) {
             val next = transform(book)
             if (next == book) false else { book = next; true }
         }
         if (!changed) return
+        erased()
         publish()
         saves.trySend(Unit)
     }
 
-    private fun publish() {
+    private fun publish() = synchronized(publishing) {
         val current = synchronized(lock) { book }
         val settings = current.settings.settings()
         settingsFlow.value = settings
-        itemFlow.value = current.records.map { it.item(settings) }
+        val replaced = current.records.filter { it.state in REPLACING }.mapNotNull { it.replaces }.toSet()
+        itemFlow.value = current.records.filter { it.replaces == null }.map { it.item(settings, replacing = it.id in replaced) }
         storageFlow.value = DownloadStorage(current.records.sumOf { it.storedBytes }, files.freeBytes())
         evictionFlow.value = current.evicted
     }
@@ -597,6 +806,11 @@ internal class DownloadEngine(
     private companion object {
         const val SPACE_CHECK_BYTES = 8L shl 20
         const val REPORT_BYTES = 512L shl 10
+        const val SMART_FIRST_RETRY_MILLIS = 60L * 60_000L
+        const val SMART_SECOND_RETRY_MILLIS = 3L * 60L * 60_000L
+        const val SMART_LATER_RETRY_MILLIS = 6L * 60L * 60_000L
+        const val SMART_SOURCE_WAIT_MILLIS = 3L * 24L * 60L * 60_000L
+        val REPLACING = setOf(DownloadState.Queued, DownloadState.Resolving, DownloadState.Downloading)
     }
 }
 

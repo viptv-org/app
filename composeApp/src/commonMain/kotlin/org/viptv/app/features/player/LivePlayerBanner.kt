@@ -4,13 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -25,8 +25,6 @@ import org.viptv.app.features.live.liveTimeAt
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.viptvDisplayFamily
 import org.viptv.engine.wire.LiveProgram
-
-private val TabularTime = TextStyle(fontFeatureSettings = "tnum")
 
 @Composable
 internal fun LivePlayerBanner(
@@ -60,7 +58,7 @@ internal fun LivePlayerBanner(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 LiveChannelLogo(channel, 52.dp, 34.dp, 6.dp, 4.dp, 12.sp)
-                Text("${channel.number}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1, style = TabularTime)
+                Text("${channel.number}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -68,7 +66,7 @@ internal fun LivePlayerBanner(
                     Text(channel.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     detail?.let { Text(it, fontSize = 12.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Spacer(Modifier.weight(1f))
-                    Text(liveTimeAt(nowMillis, true), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary, maxLines = 1, style = TabularTime)
+                    Text(liveTimeAt(nowMillis, true), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary, maxLines = 1, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 }
                 val program = now.program
                 if (program != null) {
@@ -99,7 +97,7 @@ internal fun LivePlayerBanner(
                 fontWeight = FontWeight.ExtraBold,
                 color = Palette.text,
                 maxLines = 1,
-                style = TabularTime,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
             )
             LiveChannelLogo(channel, 92.dp, 58.dp, 8.dp, 8.dp, 16.sp)
         }
@@ -158,7 +156,7 @@ internal fun LivePlayerBanner(
                 fontWeight = FontWeight.SemiBold,
                 color = Palette.text,
                 maxLines = 1,
-                style = TabularTime,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
             )
             last?.let { previous ->
                 val pillShape = RoundedCornerShape(50)
@@ -209,7 +207,7 @@ private fun LiveProgrammeProgressRow(program: LiveProgram, endMillis: Long, nowM
     val fontSize = if (compact) 11.sp else 13.sp
     val barHeight: Dp = if (compact) 3.dp else 4.dp
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)) {
-        Text(liveTimeAt(program.start_millis, false), fontSize = fontSize, color = Palette.secondary, maxLines = 1, style = TabularTime)
+        Text(liveTimeAt(program.start_millis, false), fontSize = fontSize, color = Palette.secondary, maxLines = 1, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
         Box(
             Modifier
                 .weight(1f, fill = false)
@@ -221,7 +219,7 @@ private fun LiveProgrammeProgressRow(program: LiveProgram, endMillis: Long, nowM
         ) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Palette.text))
         }
-        Text(liveTimeAt(program.end_millis, false), fontSize = fontSize, color = Palette.secondary, maxLines = 1, style = TabularTime)
-        Text("$left min left", fontSize = fontSize, color = Palette.secondary, maxLines = 1, style = TabularTime)
+        Text(liveTimeAt(program.end_millis, false), fontSize = fontSize, color = Palette.secondary, maxLines = 1, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
+        Text("$left min left", fontSize = fontSize, color = Palette.secondary, maxLines = 1, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
     }
 }

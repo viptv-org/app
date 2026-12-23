@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.viptv.app.theme.Palette
+import org.viptv.app.components.InputMenu
 import org.viptv.app.components.pointerSelectable
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.PhoneSheet
@@ -42,7 +43,7 @@ internal fun DetailSeasonPicker(seasons: List<DetailSeason>, selected: DetailSea
                 Spacer(Modifier.width(6.dp))
                 Icon(Lucide.ChevronDown, "Choose season", Modifier.size(if (phone) 18.dp else 16.dp))
             }
-            if (!phone) DropdownMenu(expanded = open, onDismissRequest = { open = false },
+            if (!phone) InputMenu(expanded = open, onDismissRequest = { open = false },
                 modifier = Modifier.widthIn(min = 240.dp), containerColor = Color(0xFF242428), shape = RoundedCornerShape(10.dp)) {
                 seasons.forEach { season ->
                     DropdownMenuItem(text = { Row(verticalAlignment = Alignment.CenterVertically) {
@@ -58,7 +59,7 @@ internal fun DetailSeasonPicker(seasons: List<DetailSeason>, selected: DetailSea
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
     }
     PhoneSheet(visible = phone && open, title = "Seasons", dismiss = { open = false },
-        touch = !LocalPointerHover.current, closeLabel = "Close seasons") {
+        touch = !LocalPointerHover.current, closeLabel = "Close seasons", scrollContent = false) {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 430.dp), contentPadding = PaddingValues(bottom = 24.dp), topEdgeFade = false) {
             items(seasons, key = { it.number?.toString() ?: "unknown" }) { season ->
                 val active = season.number == selected.number

@@ -24,7 +24,6 @@ import coil3.network.NetworkResponse
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -38,6 +37,8 @@ import java.io.IOException
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlin.test.*
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class MissingArtTileUiTest {
@@ -54,7 +55,7 @@ class MissingArtTileUiTest {
         for (portrait in listOf(false, true)) {
             val frame = if (portrait) "poster" else "landscape"
             withFakeArtwork { requested ->
-                val shown = render(artless, portrait)
+                val shown = render(artless, portrait) { nodes -> nodes.any { it.tag == MISSING_ART_TAG } }
                 assertTrue(requested.isEmpty(), "the $frame card has nothing to load: $requested")
                 val tile = shown.nodes.single { it.tag == MISSING_ART_TAG }
                 val bounds = tile.bounds
@@ -75,7 +76,7 @@ class MissingArtTileUiTest {
 
     @Test fun aBlankArtUrlIsNoArt() = onEdt {
         withFakeArtwork { requested ->
-            val shown = render(artless.copy(poster = "", landscape = "  "), portrait = false)
+            val shown = render(artless.copy(poster = "", landscape = "  "), portrait = false) { nodes -> nodes.any { it.tag == MISSING_ART_TAG } }
             assertTrue(requested.isEmpty(), "a blank URL is never loaded: $requested")
             assertEquals(1, shown.nodes.count { it.tag == MISSING_ART_TAG }, "a blank URL draws the tile")
         }
@@ -86,7 +87,7 @@ class MissingArtTileUiTest {
             "still over its poster" to artless.copy(poster = posterUrl, landscape = stillUrl),
             "still" to artless.copy(landscape = stillUrl))) {
             withFakeArtwork { requested ->
-                val shown = render(card, portrait = false)
+                val shown = render(card, portrait = false) { nodes -> requested.isNotEmpty() && nodes.none { it.tag == MISSING_ART_TAG } }
                 assertTrue(requested.isNotEmpty(), "the $kind is loaded: $requested")
                 assertTrue(shown.nodes.none { it.tag == MISSING_ART_TAG }, "the $kind replaces the tile")
             }
@@ -97,7 +98,7 @@ class MissingArtTileUiTest {
         withFakeArtwork(fail = true) { requested ->
             for (card in listOf(artless.copy(poster = posterUrl, landscape = stillUrl),
                 artless.copy(poster = posterUrl))) {
-                val shown = render(card, portrait = false)
+                val shown = render(card, portrait = false) { nodes -> requested.isNotEmpty() && nodes.any { it.tag == MISSING_ART_TAG } }
                 assertTrue(requested.isNotEmpty(), "Coil tried the art: $requested")
                 assertEquals(1, shown.nodes.count { it.tag == MISSING_ART_TAG },
                     "a failed image leaves the tile, not an empty block")
@@ -109,10 +110,10 @@ class MissingArtTileUiTest {
         val url = "https://art.example/missing/${UUID.randomUUID()}.jpg"
         val card = artless.copy(landscape = url)
         withMissingArtwork { requested ->
-            val first = render(card, portrait = false, frames = 240)
+            val first = render(card, portrait = false, hold = 2.seconds) { nodes -> requested[url] != null && nodes.any { it.tag == MISSING_ART_TAG } }
             assertEquals(1, requested[url], "a 404 for a still is not retried: $requested")
             assertEquals(1, first.nodes.count { it.tag == MISSING_ART_TAG }, "a missing still draws the tile")
-            val second = render(card, portrait = false, frames = 40)
+            val second = render(card, portrait = false, hold = 1.seconds) { nodes -> nodes.any { it.tag == MISSING_ART_TAG } }
             assertEquals(1, requested[url], "a still already known missing is not asked for again: $requested")
             assertEquals(1, second.nodes.count { it.tag == MISSING_ART_TAG }, "the tile is drawn without a request")
         }
@@ -145,7 +146,7 @@ class MissingArtTileUiTest {
     private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag)
     private fun SemanticsNode.description() = config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
 
-    private suspend fun render(card: Card, portrait: Boolean, frames: Int = 20): Shown {
+    private suspend fun render(card: Card, portrait: Boolean, hold: Duration = Duration.ZERO, until: (List<Node>) -> Boolean): Shown {
         val height = if (portrait) ART * 3 / 2 else ART * 9 / 16
         val scene = ImageComposeScene(ART + 80, height + 80, Density(1f)) { ViptvTheme {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -153,13 +154,14 @@ class MissingArtTileUiTest {
             }
         } }
         try {
-            repeat(frames) { scene.render(it * 16_666_667L).close(); delay(10) }
-            scene.render(1_000_000_000L).use { image ->
+            fun nodes() = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
+                .map { Node(it.boundsInRoot, it.tag(), it.description()) }
+            var frame = scene.awaitRender(what = "the expected art for ${card.title}") { until(nodes()) }
+            if (hold > Duration.ZERO) frame = scene.renderFor(hold, from = frame)
+            scene.render(maxOf(frame * FRAME_NANOS, 1_000_000_000L)).use { image ->
                 val pixels = Bitmap.makeFromImage(image)
                 // Read the bounds while the scene is open: closing it detaches the tree, and a detached node reports Rect.Zero.
-                val nodes = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
-                    .map { Node(it.boundsInRoot, it.tag(), it.description()) }
-                return Shown(Rect(0f, 0f, ART.toFloat(), height.toFloat()), nodes, pixels)
+                return Shown(Rect(0f, 0f, ART.toFloat(), height.toFloat()), nodes(), pixels)
             }
         } finally { scene.close() }
     }

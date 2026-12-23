@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 
+internal val PhoneBarHide = 24.dp
 internal val PhoneBarReveal = 48.dp
 
 // The bar and its bottom fade are one element: the same translation and alpha carry both, so the
@@ -27,7 +29,8 @@ internal val PhoneBarReveal = 48.dp
 @Composable
 internal fun PhoneBottomBar(selected: Screen, navigate: (Screen) -> Unit, hidden: Boolean) {
     val density = LocalDensity.current
-    val height = BottomBarHeight + ScrollEdgeFadeHeight
+    val inset = LocalBottomInset.current
+    val height = BottomBarHeight + ScrollEdgeFadeHeight + inset
     val solidStart = ScrollEdgeFadeHeight / height
     val slide by animateDpAsState(if (hidden) height else 0.dp,
         animationSpec = motionSpec(tween(Motion.leave, easing = Motion.exit)), label = "bottom bar slide")
@@ -41,7 +44,7 @@ internal fun PhoneBottomBar(selected: Screen, navigate: (Screen) -> Unit, hidden
         solidStart to Palette.background,
         1f to Palette.background,
     ))) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+        Column(Modifier.fillMaxSize().padding(bottom = inset), verticalArrangement = Arrangement.Bottom) {
             BottomNavigation(selected, navigate)
         }
     }

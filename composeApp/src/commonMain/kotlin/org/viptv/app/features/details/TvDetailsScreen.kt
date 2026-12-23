@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
 import kotlinx.coroutines.launch
@@ -22,6 +23,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.TextButton
 import org.viptv.app.features.settings.TvNoticeDialog
+import org.viptv.app.state.DetailSourcePreview
 
 internal enum class TvDetailRow { Hero, Episodes, Recommendations }
 
@@ -48,6 +50,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
     pageError: String? = null,
     retryPage: (() -> Unit)? = null,
     focus: DetailFocus? = null,
+    sourcePreview: DetailSourcePreview? = null,
     failures: List<AddonFailure> = emptyList()) {
     if (detail == null && busy) { DetailLoadingLayout(true); return }
     if (detail == null) {
@@ -61,6 +64,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         val scroll = rememberDetailListState(card)
         val scope = rememberCoroutineScope()
         val playFocus = remember { FocusRequester() }
+        val relatedFocus = remember { FocusRequester() }
         val shelfFocus = remember(card?.identity) { ShelfFocusHandle() }
         var notice by remember { mutableStateOf<String?>(null) }
         var leftFrom by rememberSaveable(card?.provider_id, card?.identity,
@@ -70,8 +74,12 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         var episodeMode by remember(card?.identity) { mutableStateOf(activeRow == TvDetailRow.Episodes) }
         val sectionScroll = org.viptv.app.components.rememberTvSectionScroll(scroll)
         val density = LocalDensity.current
-        fun offset(index: Int): Float = with(density) {
-            when (index) { 0 -> 0.dp; 1 -> 816.dp; else -> (816 + if (episodeMode) 656 else 461).dp }.toPx() * scale
+        var heroHeight by rememberSaveable(card?.provider_id, card?.identity, scale, density.density, density.fontScale) { mutableIntStateOf(0) }
+        var episodesHeight by rememberSaveable(card?.provider_id, card?.identity, scale, density.density, density.fontScale) { mutableIntStateOf(0) }
+        fun offset(index: Int): Float = when (index) {
+            0 -> 0f
+            1 -> heroHeight.toFloat()
+            else -> (heroHeight + episodesHeight).toFloat()
         }
         fun index(row: TvDetailRow): Int = when (row) {
             TvDetailRow.Hero -> 0
@@ -103,9 +111,21 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                 if (landing != ShelfLanding.Any && activeRow == TvDetailRow.Episodes) returnHero()
             }
         }
-        LaunchedEffect(card?.identity, shown) {
+        fun focusRecommendations() {
+            if (extras.recommendations.isEmpty()) { returnHero(); return }
+            activeRow = TvDetailRow.Recommendations; episodeMode = false
+            sectionScroll.focus(index(TvDetailRow.Recommendations), force = true) {
+                if (activeRow == TvDetailRow.Recommendations) relatedFocus.requestFocus()
+            }
+        }
+        LaunchedEffect(card?.identity, shown, focus?.related) {
             if (!shown) { if (visit.seen) leftFrom = activeRow; visit.shown = false; return@LaunchedEffect }
             leftFrom = null
+            if (focus?.related == true && extras.recommendations.isNotEmpty()) {
+                visit.shown = true; visit.seen = true
+                focusRecommendations()
+                return@LaunchedEffect
+            }
             if (visit.shown) return@LaunchedEffect
             visit.shown = true
             val firstLook = !visit.seen
@@ -127,7 +147,8 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         LazyColumn(state = scroll, sectionControlled = true, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp * scale)) {
             if (detail != null) {
                 item(key = "hero") {
-                    Column {
+                    Column(Modifier.onSizeChanged { heroHeight = it.height }) {
+                        val directPlay = detail.item.direct_play || extras.resume?.direct_play == true
                         TvDetailHero(detail.item, extras, scale,
                             play = { sources(extras.resume ?: detail.item) },
                             save = { save(detail.item) }, saved = saved,
@@ -135,7 +156,9 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                             restart = playFromStart?.let { start -> { start(extras.resume ?: detail.item) } }, first = playFocus,
                             down = null, requestInitialFocus = requestInitialFocus && visit.firstEntry && activeRow == TvDetailRow.Hero,
                             downAction = if (detail.episodes.isEmpty()) null else ({ focusEpisodes() }),
-                            hold = { chooseSource(extras.resume ?: detail.item) })
+                            hold = if (directPlay) null else ({ chooseSource(extras.resume ?: detail.item) }),
+                            chooseSource = if (directPlay) null else ({ chooseSource(extras.resume ?: detail.item) }),
+                            sourcePreview = sourcePreview)
                         if (failures.isNotEmpty() && !busy && error == null) {
                             AddonFailureNotice(failures, null, Modifier.padding(start = 96.dp * scale, top = 16.dp * scale),
                                 television = true, scale = scale)
@@ -149,16 +172,23 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                     busy -> item(key = "skeleton") { TvDetailBelowSkeleton(scale) }
                     else -> {
                         if (detail.episodes.isNotEmpty()) item(key = "episodes") {
-                            TvEpisodeShelf(detail.item, detail.episodes, scale, chooseSource,
+                            val openEpisode: (Card) -> Unit = { episode ->
+                                if (episode.direct_play || detail.item.direct_play) sources(episode.copy(direct_play = true))
+                                else chooseSource(episode)
+                            }
+                            TvEpisodeShelf(detail.item, detail.episodes, scale, openEpisode,
                                 focused = { episodeMode = true; focusRow(TvDetailRow.Episodes) }, expanded = episodeMode,
-                                resume = resume,
+                                resume = resume, modifier = Modifier.onSizeChanged { episodesHeight = it.height },
                                 returnToHero = ::returnHero, seasonIndex = detail.seasons, nextCursor = detail.next_cursor,
                                 busy = busy, loadPage = loadPage, focus = shelfFocus, paging = shown, detailFocus = focus,
                                 pageError = pageError, retryPage = retryPage)
                         }
                         if (extras.recommendations.isNotEmpty()) item(key = "recommendations") {
                             TvRecommendationShelf(detail.item, extras.recommendations, scale, open,
-                                focused = { focusRow(TvDetailRow.Recommendations) }, up = { focusEpisodes() })
+                                focused = { focusRow(TvDetailRow.Recommendations) },
+                                up = { if (detail.episodes.isEmpty()) returnHero() else focusEpisodes() },
+                                first = relatedFocus, pinned = activeRow == TvDetailRow.Recommendations,
+                                pinnedHeight = maxHeight - 96.dp * scale)
                         }
                     }
                 }

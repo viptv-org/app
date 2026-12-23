@@ -58,7 +58,7 @@ HDR display; no platform reports one yet.
 `tools/qa_desktop_frames.sh <launcher> [seconds]` encodes a 1080p60 H.264 fixture and plays it for 30 s
 on each path through the player QA window (`VIPTV_DESKTOP_PLAYER_QA=1`), then prints the last
 diagnostic and the share of played source frames that were drawn; the target is at least 99 %. The
-launcher is `composeApp/build/compose/binaries/main/app/VIPTV-Experiment/bin/VIPTV-Experiment` after
+launcher is `composeApp/build/compose/binaries/main/app/VIPTV/bin/VIPTV` after
 `:composeApp:createDistributable`. It needs an X display whose driver Skiko accepts; under Xvfb the GL
 run reports `path=mpv-software gl=unavailable`, which measures the fallback, not the GL path.
 

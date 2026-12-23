@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
 import org.viptv.app.player.*
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.connection.desktopVideoOutput
 import org.viptv.app.connection.subtitleMode
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -36,7 +37,7 @@ internal class MpvSession(input: PlaybackInput) {
     private val closing = AtomicBoolean(false)
     private var loaded = false
     @Volatile private var error: Int? = null
-    val state = MutableStateFlow(MpvState())
+    val state = MutableStateFlow(MpvState(volume = input.initialVolume.coerceIn(0f, 1f)))
     @Volatile var presentationAllowed = false
     val closed = CompletableDeferred<Unit>()
     val rendererReady = CompletableDeferred<Unit>()
@@ -59,8 +60,11 @@ internal class MpvSession(input: PlaybackInput) {
                 } else mpvCheck(code)
             }
             option("config", "no"); option("terminal", "no"); option("input-default-bindings", "no")
-            option("load-scripts", "no"); option("osc", "no"); option("ytdl", "no")
+            api.setOptionalOption(handle, "load-scripts", "no")
+            api.setOptionalOption(handle, "osc", "no")
+            api.setOptionalOption(handle, "ytdl", "no")
             option("vo", "libmpv"); option("pause", "yes"); option("keep-open", "yes")
+            option("volume", (input.initialVolume.coerceIn(0f, 1f) * 100f).toString())
             option("hwdec", "auto-safe"); option("network-timeout", "30")
             option("cache", "yes"); option("cache-pause-initial", "no")
             option("demuxer-max-bytes", (64L shl 20).toString()); option("demuxer-max-back-bytes", (16L shl 20).toString())
@@ -75,7 +79,7 @@ internal class MpvSession(input: PlaybackInput) {
                 subtitleOption("sub-ass-override", "force")
                 style.primaryColor?.let { subtitleOption("sub-color", mpvSubtitleColour(it)) }
             }
-            mpvSubtitleBoxOptions(caption.style?.backgroundColor).forEach { (name, value) -> subtitleOption(name, value) }
+            mpvCaptionBackingOptions(captionBacking(input.preferences.subtitle_background_color)).forEach { (name, value) -> subtitleOption(name, value) }
             if (input.headers.isNotEmpty()) setHeaders(input.headers)
             mpvCheck(api.mpv_initialize(handle))
         } catch (failure: Throwable) {
@@ -168,7 +172,7 @@ internal class MpvSession(input: PlaybackInput) {
 
     // Runs before the render context exists: mpv reads these when it initialises the video output.
     fun applyColourOptions(path: MpvRenderPath) {
-        for ((name, value) in mpvColourOptions(path, hdrDisplay = false)) runCatching { api.mpv_set_property_string(handle, name, value) }
+        for ((name, value) in mpvColourOptions(path, hdrDisplay = desktopVideoOutput().hdrDisplay)) runCatching { api.mpv_set_property_string(handle, name, value) }
     }
     suspend fun selectedAudio(): Int? = withContext(dispatcher) { number("aid")?.toInt() }
     fun closeAfterRenderer() {

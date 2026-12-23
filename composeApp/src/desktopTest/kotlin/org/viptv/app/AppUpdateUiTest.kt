@@ -48,6 +48,18 @@ class AppUpdateUiTest {
             assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
         }
         fun clickContaining(value: String) { press(value); render() }
+        fun hasControl(label: String) = nodes().any { node ->
+            node.config.getOrNull(SemanticsActions.OnClick)?.label == label ||
+                node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(label)
+        }
+        fun pressControl(label: String) {
+            val node = nodes().first { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == label ||
+                    node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(label)
+            }
+            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            render()
+        }
         fun renderOneFrame() = scene.render(frame++ * 16_666_667L).close()
         fun capture(name: String) {
             val dir = System.getenv("VIPTV_UPDATE_CAPTURE_DIR") ?: return
@@ -193,7 +205,7 @@ class AppUpdateUiTest {
             scene.render()
             scene.clickContaining("Install")
             assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
-            assertTrue(scene.shows("Writing the update. Android asks you to confirm before it installs."))
+            assertTrue(scene.shows("Writing the update."))
             assertEquals(1, scene.nodes().count { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null },
                 "A progress indicator is on screen")
             assertTrue(scene.shows("VIPTV restarts by itself when the update is installed."))
@@ -209,7 +221,7 @@ class AppUpdateUiTest {
             scene.render()
             scene.clickContaining("Install")
             assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
-            assertTrue(scene.shows("Writing the update. Android asks you to confirm before it installs."))
+            assertTrue(scene.shows("Writing the update."))
             scene.capture("phone-updating")
         }
     }
@@ -237,13 +249,33 @@ class AppUpdateUiTest {
         }
     }
 
-    @Test fun theUpdatingScreenWaitsBehindAndroidsConfirmation() {
+    @Test fun aPhoneSilentInstallNeverShowsTheConfirmLineUntilAndroidAsks() {
         updater.foreground(playing = false)
         Scene(390, 844) { ViptvTheme { Updates(television = false) } }.use { scene ->
             scene.render()
             scene.clickContaining("Install")
+            assertTrue(scene.shows("Installing the update."))
+            assertFalse(scene.shows("Confirm the update in the dialog Android is showing."))
+            scene.capture("phone-updating-installing")
+            platform.askConfirmation(); scene.render()
             assertTrue(scene.shows("Confirm the update in the dialog Android is showing."))
+            assertFalse(scene.shows("Installing the update."))
             scene.capture("phone-updating-confirm")
+        }
+    }
+
+    @Test fun aTvSilentInstallNeverShowsTheConfirmLineUntilAndroidAsks() {
+        updater.foreground(playing = false)
+        Scene(1920, 1080) { ViptvTheme(television = true) { Updates(television = true) } }.use { scene ->
+            scene.render()
+            scene.clickContaining("Install")
+            assertTrue(scene.shows("Installing the update."))
+            assertFalse(scene.shows("Confirm the update in the dialog Android is showing."))
+            scene.capture("tv-updating-installing")
+            platform.askConfirmation(); scene.render()
+            assertTrue(scene.shows("Confirm the update in the dialog Android is showing."))
+            assertFalse(scene.shows("Installing the update."))
+            scene.capture("tv-updating-confirm")
         }
     }
 
@@ -281,6 +313,82 @@ class AppUpdateUiTest {
             scene.render()
             assertTrue(scene.shows("Updated to 0.1.301+bbbbbbb"))
             scene.capture("phone-updated")
+        }
+    }
+
+    @Test fun desktopInstallsDescribeTheirOwnInstaller() {
+        val sizes = listOf(390 to 844, 1280 to 800, 1440 to 900)
+        for ((copy, name) in listOf(SelfInstallCopy to "linux", DebInstallCopy to "deb", MsiInstallCopy to "msi", DmgOpenCopy to "dmg")) {
+            for ((width, height) in sizes) {
+                val platform = FakeUpdatePlatform(feedJson(1301)).apply {
+                    verified += 1301
+                    installCopy = copy
+                    relaunchesAfterUpdate = copy != DmgOpenCopy
+                    installGate = CompletableDeferred()
+                }
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                val updater = AppUpdater(platform, scope) { "https://viptv.example/updates/desktop/linux-x64/update.json" }
+                updater.foreground(playing = false)
+                Scene(width, height) { DesktopUpdates(updater) }.use { scene ->
+                    scene.render()
+                    scene.clickContaining(if (scene.clickable("Install")) "Install" else "Update")
+                    assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
+                    assertTrue(scene.hasControl("Minimise") && scene.hasControl("Close"), "The window controls stay above the Updating screen")
+                    assertTrue(scene.shows(copy.writing))
+                    assertTrue(scene.shows(if (copy == DmgOpenCopy) copy.closes else copy.restarts))
+                    assertFalse(scene.shows("Android"), "$name copy never mentions Android")
+                    scene.capture("desktop-updating-$name-$width")
+                }
+                scope.cancel()
+            }
+        }
+    }
+
+    private val windowEvents = mutableListOf<String>()
+
+    @androidx.compose.runtime.Composable
+    private fun DesktopUpdates(updater: AppUpdater) = ViptvTheme(pointer = true) {
+        val controls = DesktopWindowControls(minimize = { windowEvents += "minimize" }, maximize = { windowEvents += "maximize" },
+            close = { windowEvents += updater.windowClose().name })
+        AppWithUpdates(updater, television = false, promptAllowed = true,
+            updatingChrome = { DesktopWindowOnlyTitleBar(mac = false, controls) }) { Page() }
+    }
+
+    @Test fun closingTheWindowBeforeTheHandoffCancelsTheUpdateAndAfterItLetsTheInstallFinish() {
+        platform.installGate = CompletableDeferred()
+        platform.returnCancelsInstall = false
+        updater.foreground(playing = false)
+        Scene(1280, 800) { DesktopUpdates(updater) }.use { scene ->
+            scene.render()
+            scene.clickContaining("Install")
+            assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
+            scene.pressControl("Minimise")
+            assertEquals(listOf("minimize"), windowEvents)
+            scene.pressControl("Close")
+            assertEquals(listOf("minimize", "Stay"), windowEvents, "Before the handoff, Close cancels and the window stays")
+            assertFalse(scene.shows("Updating VIPTV to 0.1.1301…"), "The Updating screen goes in the same frame")
+            assertIs<UpdateStatus.Ready>(updater.state.value.status)
+            assertTrue(platform.installCancelled)
+
+            platform.installGate = null
+            updater.install(); scene.render()
+            platform.installResult!!(InstallResult.Success); scene.render()
+            assertTrue(scene.shows("Updating VIPTV to 0.1.1301…"))
+            scene.pressControl("Close")
+            assertEquals("ExitAfterInstall", windowEvents.last(), "After the handoff, the window closes and the install proceeds")
+            assertTrue(updater.handingOff)
+        }
+    }
+
+    @Test fun aRolledBackUpdateSaysWhichVersionIsBack() {
+        updater.announceRolledBack("0.1.301+bbbbbbb", 1301)
+        assertEquals(setOf(1301L), updater.state.value.snoozed, "The broken build is not offered again at once")
+        for ((width, height) in listOf(390 to 844, 1280 to 800, 1440 to 900)) {
+            Scene(width, height) { ViptvTheme { Updates(television = false) } }.use { scene ->
+                scene.render()
+                assertTrue(scene.shows("VIPTV 0.1.301+bbbbbbb didn't start, so VIPTV 0.1.300+aaaaaaa is back."))
+                scene.capture("desktop-rolled-back-$width")
+            }
         }
     }
 

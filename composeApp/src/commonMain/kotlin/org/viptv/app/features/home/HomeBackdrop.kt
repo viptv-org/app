@@ -18,7 +18,7 @@ import org.viptv.app.theme.Scrim
 internal fun BoxScope.HomeBackdrop(artwork: String) {
     Box(Modifier.matchParentSize().clipToBounds()) {
         val blurred = org.viptv.app.images.blurredArtwork(artwork, 1280, 720, blur = 12)
-        AsyncImage(blurred ?: artwork.takeIf { it.isNotBlank() }, null, Modifier.matchParentSize().let { base ->
+        AsyncImage(blurred ?: org.viptv.app.images.runtimeBlurSource(artwork.takeIf { it.isNotBlank() }), null, Modifier.matchParentSize().let { base ->
             if (blurred != null) base.graphicsLayer { alpha = 0.45f; scaleX = 1.25f; scaleY = 1.25f }
             else base.graphicsLayer { alpha = 0.45f; scaleX = 1.25f; scaleY = 1.25f }.blur(60.dp, BlurredEdgeTreatment.Unbounded)
         }, contentScale = ContentScale.Crop)

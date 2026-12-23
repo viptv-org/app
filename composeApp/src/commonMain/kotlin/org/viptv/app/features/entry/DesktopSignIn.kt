@@ -31,7 +31,10 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.TextButton
 import org.viptv.app.connection.openAccountAuthorization
 
-internal enum class SignInStep { Choice, Password, Browser, Device }
+internal const val OPEN_WEB_SIGN_IN = "Open your server’s web sign-in page"
+internal const val CREATE_ACCOUNT_HEADING = "Create your account"
+
+internal enum class SignInStep { Choice, Password, Browser, Device, Account }
 
 @Composable
 internal fun DesktopSignIn(
@@ -45,13 +48,20 @@ internal fun DesktopSignIn(
     cancelPairing: () -> Unit = {},
     backChanged: ((() -> Unit)?) -> Unit = {},
     retry: (() -> Unit)? = null, openRegister: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
+    registerNative: ((String, String, String, String) -> Unit)? = null,
+    code: SignInCodeChallenge? = null,
+    errorCode: String? = null,
 ) {
+    val shownError = signInErrorFor(error, errorCode, television = false, passkeys = false)
+    val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
     var step by remember { mutableStateOf(SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
+    var username by remember { mutableStateOf("") }
+    SideEffect { code?.let { username = it.username } }
     var accountEntryServer by remember { mutableStateOf(false) }
-    val back = { step = SignInStep.Choice }
-    DisposableEffect(step) {
-        backChanged(if (step == SignInStep.Choice) null else back)
+    val back = { if (code != null) code.cancel() else step = SignInStep.Choice }
+    DisposableEffect(step, code != null) {
+        backChanged(if (step == SignInStep.Choice && code == null) null else back)
         onDispose { backChanged(null) }
     }
     Box(Modifier.fillMaxSize()) {
@@ -70,7 +80,7 @@ internal fun DesktopSignIn(
                             Text("Sign in to VIPTV", color = Palette.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(9.dp))
                             Text("Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 14.sp)
-                            error?.let {
+                            shownError?.let {
                                 Spacer(Modifier.height(12.dp))
                                 Text(it, color = Palette.danger, fontSize = 14.sp, lineHeight = 20.sp)
                             }
@@ -79,27 +89,40 @@ internal fun DesktopSignIn(
                             SignInChoice(SignInMethod.Browser, "Continue in browser", "Approve this sign-in through your server") { step = SignInStep.Browser }
                             SignInChoice(SignInMethod.Password, "Use a password") { step = SignInStep.Password }
                             SignInChoice(SignInMethod.Device, "Use another device", "Scan a code and approve this sign-in") { step = SignInStep.Device }
-                            SignInChoice(SignInMethod.Account, "Create account", "Open your server’s web sign-in page") {
-                                if (server.isNotBlank()) runCatching { openRegister(server) } else accountEntryServer = true
+                            SignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
+                                if (server.isBlank()) accountEntryServer = true
+                                else if (registerNative != null) step = SignInStep.Account
+                                else runCatching { openRegister(server) }
                             }
                             if (local != null) SignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", last = true, activate = local)
                         }
-                        SignInStep.Password -> DesktopPasswordPanel(server, busy, error, back,
-                            connect, serverChanged = { server = it })
+                        SignInStep.Password -> if (code != null) SignInPanel(440.dp, verticalPadding = 24.dp) {
+                            SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Desktop)
+                        } else DesktopPasswordPanel(server, busy, shownError, back,
+                            connect, serverChanged = { server = it }, initialUsername = username, allSignInOptions = back.takeIf { passkeyOnly })
                         SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
-                            NativeDevicePairing(server, pairing, busy, error, false, step == SignInStep.Browser,
+                            NativeDevicePairing(server, pairing, busy, shownError.takeUnless { passkeyOnly }, false, step == SignInStep.Browser,
                                 { server = it }, startPairing, cancelPairing, back)
                             else SignInPanel(480.dp) {
                                 Text("Device sign-in requires a server connection.", color = Palette.secondary)
                                 TextButton(back) { Text("All sign-in options") }
                             }
+                        SignInStep.Account -> SignInPanel(480.dp) {
+                            SignInBrand()
+                            Spacer(Modifier.height(16.dp))
+                            Text(CREATE_ACCOUNT_HEADING, color = Palette.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(12.dp))
+                            AccountForm(false, busy, error, register = { u, n, p -> registerNative?.invoke(server, u, n, p) })
+                            Spacer(Modifier.height(8.dp))
+                            TextButton(back, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
+                        }
                     }
                 }
             }
         }
     }
     if (accountEntryServer) ServerAddressDialog(server,
-        onConfirm = { server = it; accountEntryServer = false; runCatching { openRegister(it) } },
+        onConfirm = { server = it; accountEntryServer = false; if (registerNative != null) step = SignInStep.Account else runCatching { openRegister(it) } },
         onDismiss = { accountEntryServer = false })
 }
 

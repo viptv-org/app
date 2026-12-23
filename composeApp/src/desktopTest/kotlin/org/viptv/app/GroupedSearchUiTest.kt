@@ -13,6 +13,7 @@ import org.viptv.app.features.search.SearchScreen
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.IntegrationConnection
 import org.viptv.engine.wire.MediaIdentity
 import org.junit.Rule
 import kotlin.test.*
@@ -346,10 +347,127 @@ class GroupedSearchUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun catalogSearchRowsDrawTypeAddonCatalogHeadingsAcrossDesktopWebAndPhone() {
+        val movie = Card(MediaIdentity("sev-movie", "movie", emptyList()), provider_id = "addon:1", title = "Movie result", badges = emptyList())
+        val series = Card(MediaIdentity("sev-series", "series", emptyList()), provider_id = "addon:1", title = "Series result", badges = emptyList())
+        val aioMovie = Card(MediaIdentity("aio-movie", "movie", emptyList()), provider_id = "addon:2", title = "AIO movie", badges = emptyList())
+        val iptvVod = Card(MediaIdentity("iptv-vod", "movie", emptyList()), provider_id = "iptv:1", title = "IPTV film", badges = emptyList())
+        val addons = listOf(
+            IntegrationConnection("addon:1", "stremio", "account", name = "Cinemeta", enabled = true, revision = 1, capabilities = emptyList()),
+            IntegrationConnection("addon:2", "stremio", "account", name = "AIOMetadata", enabled = true, revision = 1, capabilities = emptyList()),
+            IntegrationConnection("iptv:1", "iptv", "account", name = "My IPTV", enabled = true, revision = 1, capabilities = emptyList()),
+        )
+        val rows = listOf(
+            SearchResultRow("addon:1:movie:popular", "Popular Movies", "stremio", addon_id = 1, cards = listOf(movie)),
+            SearchResultRow("addon:1:series:popular", "Popular Series", "stremio", addon_id = 1, cards = listOf(series)),
+            SearchResultRow("addon:2:movie:movies-search", "Movies Search", "stremio", addon_id = 2, cards = listOf(aioMovie)),
+            SearchResultRow("iptv:1:vod:action", "Action VOD", "iptv:1", cards = listOf(iptvVod)),
+        )
+        for ((label, width, desktop, browser) in listOf(
+            Quad("desktop", 1440, true, false),
+            Quad("web", 1440, false, true),
+            Quad("phone", 390, false, false),
+        )) {
+            val scene = ImageComposeScene(width, 1600, Density(1f)) {
+                ViptvTheme(pointer = desktop || browser) {
+                    Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                        SearchScreen("sev", emptyList(), addons, false, null, desktop, {}, {},
+                            editQuery = {}, searchRows = rows, browser = browser)
+                    }
+                }
+            }
+            try {
+                frames(scene, 0)
+                val texts = nodes(scene).map(::text)
+                assertTrue(texts.any { it == "Movie - Cinemeta: Popular" }, "$label: Cinemeta movie heading: $texts")
+                assertTrue(texts.any { it == "Series - Cinemeta: Popular" }, "$label: Cinemeta series heading: $texts")
+                assertTrue(texts.any { it == "Movie - AIOMetadata: Movies Search" }, "$label: AIOMetadata heading: $texts")
+                assertTrue(texts.any { it == "VOD - My IPTV: Action" }, "$label: IPTV VOD heading: $texts")
+                assertFalse(texts.any { it == "Popular Movies" }, "$label: raw catalog title is formatted")
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun desktopAndWebAlwaysRenderHorizontalPosterCarouselsInsteadOfFlatGrid() {
+        val cards = (1..12).map { index ->
+            Card(MediaIdentity("m-$index", "movie", emptyList()), provider_id = "addon:1", title = "Dune $index", badges = emptyList())
+        }
+        val addons = listOf(
+            IntegrationConnection("addon:1", "stremio", "account", name = "Cinemeta", enabled = true, revision = 1, capabilities = emptyList()),
+        )
+        for ((label, desktop, browser) in listOf(Triple("desktop", true, false), Triple("web", false, true))) {
+            val scene = ImageComposeScene(1440, 900, Density(1f)) {
+                ViptvTheme(pointer = true) {
+                    Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                        SearchScreen("dune", cards, addons, false, null, desktop, {}, {},
+                            editQuery = {}, browser = browser)
+                    }
+                }
+            }
+            try {
+                frames(scene, 0)
+                val all = nodes(scene)
+                val first = all.single { it.config.contains(SemanticsActions.OnClick) && text(it) == "Dune 1" }
+                val second = all.single { it.config.contains(SemanticsActions.OnClick) && text(it) == "Dune 2" }
+                assertEquals(first.boundsInRoot.top, second.boundsInRoot.top, 1f, "$label: poster cards sit in one horizontal row")
+                assertTrue(second.boundsInRoot.left > first.boundsInRoot.right, "$label: second card sits to the right of the first")
+                val row = all.filter { it.config.contains(SemanticsProperties.HorizontalScrollAxisRange) }
+                    .singleOrNull { strip -> flatten(strip).any { it.id == first.id } }
+                assertNotNull(row, "$label: results live in a horizontal LazyRow carousel, not a flat grid")
+                assertTrue(all.any { text(it) == "Cinemeta" }, "$label: single-provider carousel keeps its section header")
+                val next = all.single { it.config.contains(SemanticsActions.OnClick) && description(it).contains("Next items") }
+                assertFalse(next.config.contains(SemanticsProperties.Disabled), "$label: carousel Next button is enabled for 12 cards")
+                assertTrue(next.config[SemanticsActions.OnClick].action!!.invoke(), "$label: carousel Next button clicks")
+                frames(scene, 40)
+                val after = nodes(scene)
+                assertTrue(after.any { text(it) == "Dune 8" || text(it) == "Dune 9" }, "$label: Next button pages cards horizontally")
+            } finally { scene.close() }
+        }
+    }
+
+    @Test fun desktopCarouselsPreserveFilterChipsAndHeaderOrder() {
+        val movie = Card(MediaIdentity("m1", "movie", emptyList()), provider_id = "addon:1", title = "Dune Movie", badges = emptyList())
+        val series = Card(MediaIdentity("s1", "series", emptyList()), provider_id = "addon:1", title = "Dune Series", badges = emptyList())
+        val addons = listOf(
+            IntegrationConnection("addon:1", "stremio", "account", name = "Cinemeta", enabled = true, revision = 1, capabilities = emptyList()),
+        )
+        val rows = listOf(
+            SearchResultRow("addon:1:movie:popular", "Popular Movies", "stremio", addon_id = 1, cards = listOf(movie)),
+            SearchResultRow("addon:1:series:popular", "Popular Series", "stremio", addon_id = 1, cards = listOf(series)),
+        )
+        val filters = mutableStateOf(emptySet<String>())
+        val scene = ImageComposeScene(1440, 1000, Density(1f)) {
+            ViptvTheme(pointer = true) {
+                Surface(Modifier.fillMaxSize(), color = Palette.background) {
+                    SearchScreen("dune", emptyList(), addons, false, null, true, {}, {},
+                        editQuery = {}, searchRows = rows, filters = filters.value, filterChanged = { filters.value = it })
+                }
+            }
+        }
+        try {
+            frames(scene, 0)
+            val all = nodes(scene)
+            val movieHeading = all.first { text(it) == "Movie - Cinemeta: Popular" }
+            val seriesHeading = all.first { text(it) == "Series - Cinemeta: Popular" }
+            assertTrue(seriesHeading.boundsInRoot.top > movieHeading.boundsInRoot.bottom, "carousels stack vertically in order")
+            val seriesChip = all.single { it.config.contains(SemanticsActions.OnClick) && text(it) == "Series" }
+            assertTrue(seriesChip.config[SemanticsActions.OnClick].action!!.invoke())
+            frames(scene, 20)
+            val filtered = nodes(scene).map(::text)
+            assertTrue(filtered.any { it == "Series - Cinemeta: Popular" })
+            assertTrue(filtered.any { it == "Dune Series" })
+            assertFalse(filtered.any { it == "Movie - Cinemeta: Popular" })
+            assertFalse(filtered.any { it == "Dune Movie" })
+        } finally { scene.close() }
+    }
+
+    private data class Quad(val label: String, val width: Int, val desktop: Boolean, val browser: Boolean)
+
     private fun frames(scene: ImageComposeScene, start: Int) = repeat(20) {
         scene.render((start + it) * 16_666_667L).close()
     }
     private fun nodes(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+    private fun description(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
 }

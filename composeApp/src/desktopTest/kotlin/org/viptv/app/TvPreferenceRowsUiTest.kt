@@ -37,8 +37,8 @@ class TvPreferenceRowsUiTest {
         try {
             frames(scene)
             val rows = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) }.map(::text)
-                .mapNotNull { label -> tvPlaybackRows(false).firstOrNull { label.startsWith(it) } }
-            assertEquals(listOf("Next episode button", "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", "Default source", "Preferred quality", "HDR and Dolby Vision"), rows)
+                .mapNotNull { label -> tvPlaybackRows().firstOrNull { label.startsWith(it) } }
+            assertEquals(listOf("Next episode button", "Skip intros and recaps automatically", "Skip credits and outros automatically", "Remember source choices", "Default source", "Preferred quality", "HDR and Dolby Vision", "Match frame rate"), rows)
             assertFalse(nodes(scene).any { text(it).startsWith("Start with subtitles") })
             assertFocused(scene, "Next episode button")
             press(scene, Key.DirectionDown); assertFocused(scene, "Skip intros and recaps automatically")
@@ -53,10 +53,14 @@ class TvPreferenceRowsUiTest {
             assertTrue(focused(scene)!!.let(::text).contains("Auto"))
             press(scene, Key.DirectionDown); assertFocused(scene, "HDR and Dolby Vision")
             assertTrue(focused(scene)!!.let(::text).contains("No preference"))
-            press(scene, Key.DirectionDown); assertFocused(scene, "HDR and Dolby Vision")
             press(scene, Key.Enter); frames(scene, 20)
             click(scene, "Avoid"); frames(scene, 40)
             assertEquals("Avoid", prefs.hdr)
+            press(scene, Key.DirectionDown); assertFocused(scene, "Match frame rate")
+            press(scene, Key.Enter); frames(scene, 20)
+            assertFalse(prefs.frameRate)
+            press(scene, Key.Enter); frames(scene, 20)
+            assertTrue(prefs.frameRate)
             capture(scene, "tv-playback-settings")
             press(scene, Key.DirectionLeft); frames(scene, 60)
             assertTrue(focused(scene)!!.let(::text).startsWith("Playback"), "Left reaches the sidebar: ${focused(scene)?.let(::text)}")
@@ -71,7 +75,7 @@ class TvPreferenceRowsUiTest {
             frames(scene)
             assertFocused(scene, "Audio language")
             for (row in tvSubtitleRows.drop(1)) { press(scene, Key.DirectionDown); assertFocused(scene, row) }
-            press(scene, Key.DirectionDown); assertFocused(scene, "Subtitle colour")
+            press(scene, Key.DirectionDown); assertFocused(scene, "Text colour")
             press(scene, Key.DirectionUp); press(scene, Key.DirectionUp); press(scene, Key.DirectionUp); press(scene, Key.DirectionUp)
             assertFocused(scene, "Subtitles")
             assertTrue(focused(scene)!!.let(::text).contains("Always"))
@@ -115,8 +119,9 @@ class TvPreferenceRowsUiTest {
         frames(scene)
     }
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } ?: fail("no '$label' in ${nodes(scene).map(::text).filter(String::isNotBlank)}")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        clock = scene.clickWhenReady(what = "a clickable '$label'", from = clock / FRAME_NANOS) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        } * FRAME_NANOS
     }
     private fun capture(scene: ImageComposeScene, name: String) { System.getenv("VIPTV_PREFERENCES_CAPTURE_DIR")?.let { path ->
         File(path).mkdirs(); scene.render(4_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }

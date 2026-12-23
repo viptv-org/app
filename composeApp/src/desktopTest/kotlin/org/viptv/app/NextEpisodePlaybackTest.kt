@@ -15,8 +15,8 @@ class NextEpisodePlaybackTest {
     private fun playing() = PlaybackInput("current", "https://media.example/fixture.mp4", profileId = "owner")
 
     private class Device(fixture: LocalSetupFixture, private val rows: List<SourceCandidate>) : LocalConnection by fixture.local {
-        val opened = mutableListOf<String>()
-        val recorded = mutableListOf<Pair<Long, String>>()
+        val opened = RecordedList<String>()
+        val recorded = RecordedList<Pair<Long, String>>()
         val releasing = CompletableDeferred<Unit>()
         val listening = CompletableDeferred<Unit>()
         var holdOpen = false
@@ -96,7 +96,7 @@ class NextEpisodePlaybackTest {
         assertEquals(Screen.Player, pressed.screen, "Next keeps the player on screen in the same frame")
         assertEquals(StartupStage.Discovery, pressed.startup?.stage, "Startup progress shows at once")
         assertEquals(episode(25), pressed.sourceTitle)
-        withTimeout(5_000) { device.listening.await() }
+        withTimeout(WAIT_TIMEOUT) { device.listening.await() }
         assertEquals(Screen.Player, controller.state.value.screen, "Resolving sources never opens the picker")
         device.releasing.complete(Unit)
         settle(controller)
@@ -114,21 +114,21 @@ class NextEpisodePlaybackTest {
         controller.bestMatchGraceMillis = 400
         controller.mutable.value = controller.mutable.value.copy(preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best", max_quality_height = preferred)))
         controller.playEpisode(episode(25))
-        withTimeout(5_000) { device.listening.await() }
+        withTimeout(WAIT_TIMEOUT) { device.listening.await() }
     }
 
     @Test fun anInstantMatchStartsAfterTheGraceWithoutWaitingForASlowAddon() = transition("best", rows = instantRows, holdSources = true) { controller, device ->
         slowAddon(controller, device, preferred = 1080)
         delay(150)
         assertTrue(device.opened.isEmpty(), "Within the grace period the best match may still improve")
-        withTimeout(5_000) { while (device.opened.isEmpty()) delay(10) }
+        awaitState { device.opened.isNotEmpty() }
         assertEquals(listOf("best"), device.opened, "The instant row at the preferred quality starts while an add-on is still answering")
         assertFalse(device.releasing.isCompleted)
     }
 
     @Test fun aFourKProfileStartsTheBestInstantRowBelowItsPreferredQuality() = transition("best", rows = instantRows, holdSources = true) { controller, device ->
         slowAddon(controller, device, preferred = 2160)
-        withTimeout(5_000) { while (device.opened.isEmpty()) delay(10) }
+        awaitState { device.opened.isNotEmpty() }
         assertEquals(listOf("best"), device.opened, "The highest instant row not above 4K starts without waiting")
         assertFalse(device.releasing.isCompleted)
     }
@@ -193,7 +193,7 @@ class NextEpisodePlaybackTest {
 
     @Test fun backingOutOfTheTransitionPlaysNothing() = transition("best", holdSources = true) { controller, device ->
         controller.playEpisode(episode(25))
-        withTimeout(5_000) { device.listening.await() }
+        withTimeout(WAIT_TIMEOUT) { device.listening.await() }
         controller.closePlayer()
         device.releasing.complete(Unit)
         settle(controller)
@@ -203,7 +203,7 @@ class NextEpisodePlaybackTest {
 
     @Test fun anOpenThatOutlivesItsProfileNeverStartsThatEpisode() = transition("best", holdOpen = true) { controller, device ->
         controller.playEpisode(episode(25))
-        withTimeout(5_000) { while (device.opened.isEmpty()) delay(5) }
+        awaitState { device.opened.isNotEmpty() }
         controller.mutable.value = controller.mutable.value.copy(selectedProfile = "other")
         device.releasing.complete(Unit)
         settle(controller)
@@ -213,7 +213,7 @@ class NextEpisodePlaybackTest {
 
     @Test fun anOpenForATitleThatChangedMeanwhileNeverStartsPlayback() = transition("best", holdOpen = true) { controller, device ->
         controller.playEpisode(episode(25))
-        withTimeout(5_000) { while (device.opened.isEmpty()) delay(5) }
+        awaitState { device.opened.isNotEmpty() }
         controller.mutable.value = controller.mutable.value.copy(sourceTitle = episode(9))
         device.releasing.complete(Unit)
         settle(controller)

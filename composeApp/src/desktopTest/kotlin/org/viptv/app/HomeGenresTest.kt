@@ -66,7 +66,7 @@ class HomeGenresTest {
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "qa", home = home(1))
         try {
             controller.loadHomeGenres()
-            val genres = withTimeout(5_000) { controller.state.first { it.homeGenres != null } }.homeGenres!!
+            val genres = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.homeGenres != null } }.homeGenres!!
             assertEquals("qa", genres.profile)
             assertEquals(listOf("Action", "Comedy"), genres.choices.map { it.label })
             assertEquals("movie",  requests.single() .parameters["type"])
@@ -74,11 +74,11 @@ class HomeGenresTest {
             assertEquals(1, controlRequests(), "Home asks once per profile and Home revision")
             controller.mutable.value = controller.state.value.copy(home = home(2))
             controller.loadHomeGenres()
-            withTimeout(5_000) { controller.state.first { it.homeGenres?.homeRevision == 2L } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.homeGenres?.homeRevision == 2L } }
             assertEquals(2, controlRequests())
 
             controller.browseGenre(genres.choices[1])
-            val browsed = withTimeout(5_000) { controller.state.first { !it.busy && it.browseQuery.genre != null } }
+            val browsed = withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy && it.browseQuery.genre != null } }
             assertEquals(Screen.Discover, browsed.screen)
             assertEquals(BrowseQuery("movie", "top", "addon:1", genre = "Comedy"), browsed.browseQuery)
             val discover = requests.filter { it.encodedPath == "/api/discover" }

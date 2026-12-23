@@ -166,7 +166,7 @@ class EpisodeWatchedProgressTest {
         engine.queueProgress(OfflineProgress("C", card(16), STALE, DURATION, ended = false, atMillis = now - 3_600_000))
         holdEpisode = 15
         play(16)
-        withTimeout(5_000) { held.await() }
+        withTimeout(WAIT_TIMEOUT) { held.await() }
         at(1_427_772)
         controller.observePlayback(PlayerFact.Status("Ended"))
         release.complete(Unit)
@@ -231,26 +231,35 @@ class EpisodeWatchedProgressTest {
     }
 
     @Test fun leavingDuringTheEndCreditsCountsAsWatched() = scenario {
-        play(16, segments = listOf(TvSkipRange(1_300_000, DURATION, TvSkipKind.Credits)))
-        at(1_336_000)
+        play(16, segments = listOf(TvSkipRange(1_200_000, DURATION, TvSkipKind.Credits)))
+        at(1_250_000)
         controller.closePlayer()
         assertTrue(settled().single().ended)
     }
 
     @Test fun leavingBeforeTheEndCreditsStartStaysInProgress() = scenario {
-        play(16, segments = listOf(TvSkipRange(1_400_000, DURATION, TvSkipKind.Credits)))
-        at(1_336_000)
+        play(16, segments = listOf(TvSkipRange(1_270_000, DURATION, TvSkipKind.Credits)))
+        at(1_250_000)
         controller.closePlayer()
         val write = settled().single()
         assertFalse(write.ended)
-        assertEquals(1_336_000L, write.position)
+        assertEquals(1_250_000L, write.position)
     }
 
-    @Test fun leavingPastNinetyPercentWithoutSegmentsCountsAsWatched() = scenario {
+    @Test fun leavingAtFinishedThresholdWithoutSegmentsCountsAsWatched() = scenario {
         play(16)
-        at(1_336_000)
+        at(1_287_957)
         controller.closePlayer()
         assertTrue(settled().single().ended)
+    }
+
+    @Test fun leavingBelowFinishedThresholdWithoutSegmentsStaysInProgress() = scenario {
+        play(16)
+        at(1_287_956)
+        controller.closePlayer()
+        val write = settled().single()
+        assertFalse(write.ended)
+        assertEquals(1_287_956L, write.position)
     }
 
     @Test fun leavingMidwayWithoutSegmentsStaysInProgress() = scenario {

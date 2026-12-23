@@ -1,6 +1,6 @@
 package org.viptv.app.features.live
 
-internal const val LiveGridSpan = 90
+internal const val LiveGridSpan = 150
 internal const val LiveGridStep = 30
 internal const val LiveGridMinimumBlock = 3
 

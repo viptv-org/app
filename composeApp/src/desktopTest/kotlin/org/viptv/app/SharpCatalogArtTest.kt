@@ -18,7 +18,6 @@ import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import coil3.size.Dimension
 import io.ktor.http.Url
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -68,7 +67,7 @@ class SharpCatalogArtTest {
             val scene = ImageComposeScene((PHONE_DP * DENSITY).toInt(), (852 * DENSITY).toInt(), Density(DENSITY)) {
                 ViptvTheme(true) { Box(Modifier.fillMaxSize().background(Palette.background)) { content() } }
             }
-            try { repeat(10) { scene.render(it * 16_666_667L).close(); delay(10) } } finally { scene.close() }
+            try { scene.awaitRender(what = "the poster request") { requested.keys.any { it.contains("simkl.in") } } } finally { scene.close() }
         } finally { loader.shutdown(); SingletonImageLoader.setUnsafe(previous) }
         return requested
     }

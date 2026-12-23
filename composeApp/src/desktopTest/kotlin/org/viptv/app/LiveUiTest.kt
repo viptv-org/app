@@ -46,30 +46,6 @@ class LiveUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private fun channel() = LiveChannel(Card(MediaIdentity("one", "live", emptyList()), provider_id = "m3u:1", title = "Fixture news", badges = emptyList()), id = "one", connectionId = "m3u:1")
-    @Test fun tvChipsApplyAGroupFavouritesAndAllChannelsAtOnce() {
-        val groups = mutableListOf<String?>(); var favorites = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) {
-            ViptvTheme(true) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                LiveScreen(listOf(channel()), true, null, null, {}, groupLabels = mapOf("news" to "News", "sport" to "Sport"),
-                    groupChanged = { groups += it }, favoritesFilter = { favorites++ })
-            } }
-        }
-        try {
-            frames(scene)
-            fun tab(label: String) = nodes(scene).single { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == label }
-            assertEquals(true, tab("All channels").config.getOrNull(SemanticsProperties.Selected), "All channels starts selected")
-            assertTrue(tab("Sport").config[SemanticsActions.OnClick].action!!.invoke()); frames(scene)
-            assertEquals(listOf<String?>("sport"), groups, "a group chip applies at once")
-            assertEquals(true, tab("Sport").config.getOrNull(SemanticsProperties.Selected), "the picked chip lights in the next frame")
-            assertTrue(tab("All channels").config[SemanticsActions.OnClick].action!!.invoke()); frames(scene)
-            assertEquals(listOf<String?>("sport", null), groups, "All channels drops the group")
-            assertTrue(tab("Favourites").config[SemanticsActions.OnClick].action!!.invoke()); frames(scene)
-            assertEquals(1, favorites, "Favourites applies the favourites filter")
-            assertEquals(true, tab("Favourites").config.getOrNull(SemanticsProperties.Selected), "Favourites lights before the reload returns")
-            capture(scene, "tv-live-chips")
-        } finally { scene.close() }
-    }
-
     @Test fun sourceSelectorIsConditionalAndNamesTheSelectedAuthorizedFeed() {
         for (sources in listOf(mapOf("m3u:1" to "Playlist"), mapOf("m3u:1" to "Playlist", "xtream:2" to "Other feed"))) {
             val scene = ImageComposeScene(1200, 800, Density(1f)) {
@@ -117,8 +93,7 @@ class LiveUiTest {
                 val texts = nodes(scene).map(::text)
                 assertTrue(texts.contains(line), "${width}px ${if (television) "TV" else "app"} shows the filtered-empty line")
                 assertTrue(texts.contains("All channels"), "${width}px keeps the All channels recovery")
-                assertTrue(nodes(scene).any { if (television) it.config.getOrNull(SemanticsProperties.Role) == Role.Tab && text(it) == "News"
-                    else it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == "Group: All" }, "${width}px keeps the chips")
+                assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it) == "Group: All" }, "${width}px keeps the chips")
                 assertFalse(texts.contains("Manage add-ons"), "${width}px retires Manage add-ons from Live")
                 assertFalse(texts.contains("No channels are available for this profile."), "${width}px retires the profile-empty line")
                 capture(scene, "${if (television) "tv" else if (width == 390) "phone" else "desktop"}-live-empty-category")
@@ -127,7 +102,7 @@ class LiveUiTest {
     }
 
     @Test fun groupAndFavouritesAreChipsThatApplyAtOnceAndClear() {
-        for (tv in listOf(false)) {
+        for (tv in listOf(false, true)) {
             val groups = mutableListOf<String?>()
             var favorites = 0
             val channels = listOf(channel(), LiveChannel(Card(MediaIdentity("two", "live", emptyList()), provider_id = "m3u:1",
@@ -166,16 +141,9 @@ class LiveUiTest {
             }
             try {
                 frames(scene)
-                if (television) {
-                    val favorites = nodes(scene).single { text(it) == "Favourites" && it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
-                    assertEquals(true, favorites.config.getOrNull(SemanticsProperties.Selected), "${width}px TV: Favourites renders on")
-                    assertTrue(nodes(scene).single { text(it) == "All channels" && it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
-                        .config[SemanticsActions.OnClick].action!!.invoke())
-                } else {
-                    val favorites = nodes(scene).single { text(it) == "Favourites" && it.config.contains(SemanticsProperties.ToggleableState) }
-                    assertEquals(ToggleableState.On, favorites.config[SemanticsProperties.ToggleableState], "${width}px app: Favourites renders on")
-                    assertTrue(clickable(scene, "Clear").config[SemanticsActions.OnClick].action!!.invoke())
-                }
+                val favorites = nodes(scene).single { text(it) == "Favourites" && it.config.contains(SemanticsProperties.ToggleableState) }
+                assertEquals(ToggleableState.On, favorites.config[SemanticsProperties.ToggleableState], "${width}px: Favourites renders on")
+                assertTrue(clickable(scene, "Clear").config[SemanticsActions.OnClick].action!!.invoke())
                 assertEquals(1, resets, "${width}px: Clear resets the filter")
                 capture(scene, "${if (television) "tv" else if (width == 390) "phone" else "desktop"}-live-favourites")
             } finally { scene.close() }
@@ -277,7 +245,7 @@ class LiveUiTest {
         }
     }
 
-    @Test fun tvDownFromTheNavigationEntersTheEmptyStateOnTheSourceChipWhenThereIsNoRetry() {
+    @Test fun tvDownFromTheNavigationEntersTheEmptyStateOnGroupWhenThereIsNoRetry() {
         val controller = liveController(livePage("m3u:1" to "Playlist", "xtream:2" to "Other feed"))
         val focusManager = mutableListOf<androidx.compose.ui.focus.FocusManager>()
         var frame = 0L
@@ -301,7 +269,8 @@ class LiveUiTest {
             repeat(20) { scene.render(frame++ * 16_666_667L).close() }
             if (!consumed) focusManager.last().moveFocus(FocusDirection.Down)
             repeat(20) { scene.render(frame++ * 16_666_667L).close() }
-            assertTrue(focusedText(scene)?.startsWith("Source:") == true, "Down from the navigation lands on the Source chip when there is no retry")
+            assertTrue(focusedText(scene)?.startsWith("Group:") == true, "Down from the navigation lands on Group when there is no retry: ${focusedText(scene)}")
+            assertTrue(nodes(scene).any { text(it).startsWith("Source:") }, "the Source chip stays beside Group")
         } finally { scene.close() }
     }
 
@@ -387,7 +356,7 @@ class LiveUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun noChannelsWhileTheRequestIsOpenDrawsSixSkeletonsAndOnlyTheSourceChip() {
+    @Test fun noChannelsWhileTheRequestIsOpenDrawsSixSkeletonsAndNoFavouritesChip() {
         for (television in listOf(false, true)) {
             for (second in listOf(false, true)) {
                 val page = livePage(*if (second) arrayOf("m3u:1" to "Playlist", "xtream:2" to "Other feed") else arrayOf("m3u:1" to "Playlist"))
@@ -400,9 +369,11 @@ class LiveUiTest {
                     val layout = "${if (television) "TV" else "desktop"}, ${if (second) "two" else "one"} connection(s)"
                     assertFalse(texts.any { it.startsWith("No channels") }, "$layout: the page never says No channels while the request is open")
                     assertEquals(second, nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it).startsWith("Source:") },
-                        "$layout: the Source chip is the only chip, and only with a second connection")
+                        "$layout: the Source chip only with a second connection")
+                    assertEquals(television, nodes(scene).any { it.config.getOrNull(SemanticsProperties.Role) == Role.DropdownList && text(it).startsWith("Group:") },
+                        "$layout: TV keeps its Group control above the empty state")
                     assertFalse(nodes(scene).any { text(it) == "Favourites" }, "$layout: no favourites chip without channels")
-                    assertEquals(6, skeletonRows(scene, if (television) 1700 else 70, if (television) 1080 else 800),
+                    assertEquals(6, skeletonRows(scene, if (television) 120 else 70, if (television) 1080 else 800, if (television) 110 else 0),
                         "$layout: six skeleton rows in the page's row shape")
                     if (second) capture(scene, "${if (television) "tv" else "desktop"}-live-no-channels-loading")
                 } finally { scene.close() }
@@ -558,12 +529,12 @@ class LiveUiTest {
         }.size }
     }
 
-    private fun skeletonRows(scene: ImageComposeScene, x: Int, height: Int): Int =
+    private fun skeletonRows(scene: ImageComposeScene, x: Int, height: Int, from: Int = 0): Int =
         scene.render(1_000_000_000L).use { image ->
             Bitmap.makeFromImage(image).use { bitmap ->
                 val background = Palette.background.toArgb()
                 var runs = 0; var length = 0
-                for (y in 0 until height) {
+                for (y in from until height) {
                     val colour = bitmap.getColor(x, y)
                     if (colour != background) length++ else { if (length >= 20) runs++; length = 0 }
                 }
@@ -595,11 +566,7 @@ class LiveUiTest {
                     ?: fail("$width px: no channel search field; texts=" + nodes(scene).map(::text).filter(String::isNotBlank))
                 assertTrue(field.boundsInRoot.width > 0f, "$width px: the field is drawn")
                 field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("news"))
-                val deadline = System.nanoTime() + 3_000_000_000L
-                var frame = 0L
-                while (terms.isEmpty() && System.nanoTime() < deadline) {
-                    Thread.sleep(20); scene.render(frame++ * 16_666_667L).close()
-                }
+                scene.renderUntil(what = "$width px: the typed query") { terms.isNotEmpty() }
                 assertEquals(listOf("news"), terms, "$width px: typing reaches the page's query")
             } finally { scene.close() }
         }
@@ -644,7 +611,7 @@ class LiveUiTest {
                 frames(scene)
                 val labels = nodes(scene).map(::text)
                 assertTrue(labels.any { it == "No channels match your search." }, "$width px: copy.md's search line; texts=$labels")
-                assertTrue(labels.any { if (television) it == "All channels" else it.startsWith("Group:") }, "$width px: the filter row stays visible")
+                assertTrue(labels.any { it.startsWith("Group:") }, "$width px: the filter row stays visible")
                 assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.TestTag) == PAGE_STATE_TAG },
                     "$width px: the empty search is the shared page state block")
                 assertTrue(clickable(scene, "Clear search").config[SemanticsActions.OnClick].action!!.invoke())

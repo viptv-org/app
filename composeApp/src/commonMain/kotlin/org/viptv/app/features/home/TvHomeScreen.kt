@@ -2,6 +2,8 @@
 
 package org.viptv.app.features.home
 
+import org.viptv.app.components.withFrameTimeoutOrNull
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.features.continuewatching.ContinueWatchingRemoval
@@ -29,7 +31,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.first
@@ -90,7 +91,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
     val featured = slides.ifEmpty { home?.featured.orEmpty().ifEmpty { listOfNotNull(home?.hero) } }
     val firstReadyRow = visibleRows.indexOfFirst { it.state == RowState.READY && it.cards.isNotEmpty() }
     var firstReadyAttached by remember(home?.scope?.profile_id, visibleRows.getOrNull(firstReadyRow)?.id) { mutableStateOf(false) }
-    suspend fun focusWhenPlaced(requester: FocusRequester, ready: () -> Boolean): Boolean = withTimeoutOrNull(1500) {
+    suspend fun focusWhenPlaced(requester: FocusRequester, ready: () -> Boolean): Boolean = withFrameTimeoutOrNull(1500) {
         snapshotFlow { ready() }.first { it }
         input.requestInputMode(InputMode.Keyboard)
         while (!runCatching { requester.requestFocus() }.getOrDefault(false)) withFrameNanos { }
@@ -162,13 +163,14 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
         val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
         val density = androidx.compose.ui.platform.LocalDensity.current
         val shelfSlot = maxOf((40 + 12 + 255.2f * 1.5f + 76).dp * scale, with(density) { measuredShelfHeight.toDp() })
-        val listTop = (maxHeight - 24.dp * scale - shelfSlot).coerceAtLeast(0.dp)
+        val listTop = (maxHeight - 54.dp * scale - shelfSlot).coerceAtLeast(0.dp)
         val firstShelf = visibleRows.firstOrNull()
         val firstArtHeight = if (firstShelf?.id == "continue") 422.4f * 9f / 16f else 255.2f * 1.5f
         val firstHeight = if (firstShelfHeight > 0) with(density) { firstShelfHeight.toDp() }
             else (52f + firstArtHeight + if (firstShelf?.state == RowState.READY) 76f else 0f).dp * scale
         val targetTop = if (browsing) listTop else 824.dp * scale - (shelfSlot - firstHeight)
         val top = animateDpAsState(targetTop, motionSpec(tween(450, easing = easing)), label = "Billboard to rows")
+        val shelfLogos = androidx.compose.animation.core.animateFloatAsState(if (browsing) 1f else 0f, motionSpec(tween(450, easing = easing)), label = "Shelf logos")
         var heroTimerEnabled by remember(home?.scope?.owner()) { mutableStateOf(true) }
         LaunchedEffect(browsing) {
             if (browsing) heroTimerEnabled = false
@@ -181,7 +183,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
             val wPx = with(density) { viewport.toPx().toInt() }
             val hPx = with(density) { (620.dp * scale).toPx().toInt() }
             val sigma = with(density) { (70.dp * scale).toPx() / 4f }.toInt().coerceIn(1, 200)
-            val build = { c: Card -> c.poster?.let { org.viptv.app.images.blurredArtwork(it, wPx, hPx, blur = sigma) ?: it } }
+            val build = { c: Card -> c.poster?.let { org.viptv.app.images.blurredArtwork(it, wPx, hPx, blur = sigma) ?: org.viptv.app.images.runtimeBlurSource(it) } }
             build
         }
         val selection = rememberTvBillboardSelection(focused, { browsing }, portraitSelection, quietForMillis, softArtwork = softPlane,
@@ -208,7 +210,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                 if (card != null) {
                     TvHomeVisibility(browsing && settled != null, scale, 0, 220) {
                         org.viptv.app.components.FadeThrough(card, contentKey = { it.identity }) {
-                            TvBrowseSummary(it, scale)
+                            TvBrowseSummary(it, scale, maxBottom = listTop - 24.dp * scale)
                         }
                     }
                     TvHomeVisibility(!browsing, scale, -12, 220, retain = true, focusEnabled = { !browsing }) {
@@ -222,7 +224,7 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                     translationY = (top.value - listTop).toPx()
                 }, state = rows, sectionControlled = true, verticalArrangement = Arrangement.spacedBy(40.dp * scale)) {
                     itemsIndexed(visibleRows, key = { _, row -> row.id }, contentType = { _, _ -> "row" }) { index, row ->
-                        val shelfState = rememberLazyListState()
+                        val shelfState = rememberPageListState()
                         DisposableEffect(row.id, shelfState) {
                             shelfStates[row.id] = shelfState
                             onDispose { shelfStates.remove(row.id) }
@@ -241,7 +243,8 @@ internal fun TvHomeScreen(home: HomeSnapshot?, open: (Card) -> Unit, play: (Card
                                     rowAlpha = alpha,
                                     onHeightChange = { if (it > measuredShelfHeight) measuredShelfHeight = it; if (index == 0) firstShelfHeight = it },
                                     play = play, state = shelfState,
-                                    seeAllFor = seeAllFor, openSeeAll = openSeeAll)
+                                    seeAllFor = seeAllFor, openSeeAll = openSeeAll, logoAlpha = { shelfLogos.value },
+                                    modifier = Modifier.wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = true))
                             }
                         }
                     }

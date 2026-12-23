@@ -581,7 +581,7 @@ class QuietRefreshTest {
         ))
         try {
             controller.publishAddons(RemoteAddons(listOf(addon(1)), setOf("addon:1"), stremioBrowsing()), keepBrowse = false)
-            withTimeout(5_000) { controller.discoveryMediaTypesJob?.join() }
+            withTimeout(WAIT_TIMEOUT) { controller.discoveryMediaTypesJob?.join() }
             assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
             assertTrue(controller.state.value.animeAvailable)
         } finally {
@@ -606,7 +606,7 @@ class QuietRefreshTest {
         try {
             assertFalse(controller.state.value.animeAvailable)
             controller.refreshSnapshot(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = shown, library = emptyList()), refreshDiscovery = true)
-            withTimeout(5_000) { controller.discoveryMediaTypesJob?.join() }
+            withTimeout(WAIT_TIMEOUT) { controller.discoveryMediaTypesJob?.join() }
             assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
             assertTrue(controller.state.value.animeAvailable)
         } finally {
@@ -637,10 +637,10 @@ class QuietRefreshTest {
         try {
             controller.refreshSnapshot(Bootstrap(profiles = listOf(Profile("12", "Parent", null)), selected = "12", home = shown, library = emptyList()), refreshDiscovery = true)
             val pending = requireNotNull(controller.discoveryMediaTypesJob)
-            withTimeout(5_000) { entered.await() }
+            withTimeout(WAIT_TIMEOUT) { entered.await() }
             controller.mutable.value = controller.mutable.value.copy(selectedProfile = "13", discoveryMediaTypes = listOf("movie"))
             release.complete(Unit)
-            withTimeout(5_000) { pending.join() }
+            withTimeout(WAIT_TIMEOUT) { pending.join() }
             assertEquals("13", controller.state.value.selectedProfile)
             assertEquals(listOf("movie"), controller.state.value.discoveryMediaTypes)
         } finally {

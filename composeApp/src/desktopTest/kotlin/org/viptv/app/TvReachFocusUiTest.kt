@@ -1,0 +1,347 @@
+package org.viptv.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.viptv.app.components.LocalTvTabFocus
+import org.viptv.app.components.PAGE_STATE_TAG
+import org.viptv.app.components.TvNavigation
+import org.viptv.app.components.TvTabFocus
+import org.viptv.app.connection.HistoryCorrection
+import org.viptv.app.connection.HistoryDisplay
+import org.viptv.app.connection.defaultLibraryQuery
+import org.viptv.app.features.history.TvHistoryScreen
+import org.viptv.app.features.library.LibraryScreen
+import org.viptv.app.features.library.TvLibraryScreen
+import org.viptv.app.features.live.LiveChannel
+import org.viptv.app.features.live.LiveClock
+import org.viptv.app.features.live.LiveProgram
+import org.viptv.app.features.live.LocalLiveClock
+import org.viptv.app.features.live.TvLiveScreen
+import org.viptv.app.guardrails.TestTimeout
+import org.viptv.app.state.Screen
+import org.viptv.app.theme.Palette
+import org.viptv.engine.wire.Availability
+import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.Choice
+import org.viptv.engine.wire.ControlKind
+import org.viptv.engine.wire.HistoryEntry
+import org.viptv.engine.wire.LibrarySnapshot
+import org.viptv.engine.wire.MediaIdentity
+import org.viptv.engine.wire.QueryControl
+import kotlin.test.*
+
+@OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+@TestTimeout(180)
+class TvReachFocusUiTest {
+    @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
+
+    private fun card(id: String, title: String) =
+        Card(identity = MediaIdentity(id, "movie", emptyList()), provider_id = "simkl", title = title, badges = emptyList())
+
+    private fun historyRow(id: String, title: String, watched: Boolean = false) =
+        HistoryDisplay(HistoryEntry(card(id, title), 1L), "Today", position = 30.0, duration = 100.0,
+            watched = watched, resumeActive = !watched)
+
+    private fun channel(index: Int, favorite: Boolean = false, sourceCount: Long? = null) = LiveChannel(
+        card = Card(MediaIdentity("ch-$index", "live", emptyList()), provider_id = "xtream:1", title = "Channel $index", badges = emptyList()),
+        number = "${100 + index}",
+        category = "News",
+        id = "ch-$index",
+        favorite = favorite,
+        sourceCount = sourceCount,
+        programs = listOf(LiveProgram("p-$index", "Programme $index", -30, 60)),
+    )
+
+    @Test fun tvMyListReachesHistoryViaDPadAndOpensIt() {
+        var openedHistory = 0
+        val cards = (1..14).map { card("m-$it", "Movie $it") }
+        val tabs = TvTabFocus().also { it.chose(Screen.Library) }
+        Page {
+            CompositionLocalProvider(LocalTvTabFocus provides tabs) {
+                Column(Modifier.fillMaxSize().background(Palette.background)) {
+                    TvNavigation(Screen.Library, null) {}
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LibraryScreen(cards, available = true, television = true, open = {},
+                            history = { openedHistory++ }, home = {})
+                    }
+                }
+            }
+        }.use { page ->
+            page.until("My List nav tab") { "My List" in page.focusedText() }
+            page.press(Key.DirectionDown)
+            assertEquals("My List", page.focusedText(), "Down from nav enters the My List segment")
+            page.press(Key.DirectionRight)
+            assertEquals("Continue Watching", page.focusedText(), "Right moves to Continue Watching")
+            page.press(Key.DirectionRight)
+            assertTrue("History" in page.focusedText() && "Everything you've played" in page.focusedText(),
+                "Right from segments lands on the History row, got '${page.focusedText()}'")
+            page.press(Key.DirectionCenter)
+            assertEquals(1, openedHistory, "OK on the History row opens History")
+        }
+    }
+
+    @Test fun tvHistoryHoldOkActsOnANonLastRowWithoutJumpingToTheBottomBar(): Unit = runBlocking {
+        var entries by mutableStateOf(listOf(
+            historyRow("h1", "First Show"),
+            historyRow("h2", "Second Show"),
+            historyRow("h3", "Third Show"),
+        ))
+        val opened = mutableListOf<String>()
+        val corrections = mutableListOf<Pair<String, HistoryCorrection>>()
+        Page {
+            TvHistoryScreen(entries, busy = false, error = null, open = { opened += it.identity.id }, clear = {},
+                correct = { display, correction ->
+                    corrections += display.entry.card.identity.id to correction
+                    entries = entries.map {
+                        if (it.entry.card.identity.id == display.entry.card.identity.id) {
+                            when (correction) {
+                                HistoryCorrection.Watched -> it.copy(watched = true, resumeActive = false, position = it.duration)
+                                HistoryCorrection.Unwatched -> it.copy(watched = false, resumeActive = false, position = 0.0)
+                                is HistoryCorrection.Position -> it.copy(position = correction.seconds.toDouble(), watched = false)
+                            }
+                        } else it
+                    }
+                })
+        }.use { page ->
+            page.until("first history row") { page.focusedText().startsWith("First Show") }
+            page.hold()
+            page.until("history row menu") { page.hasText("Mark watched") && page.hasText("Resume at…") }
+            assertEquals(emptyList(), opened, "holding OK opens the row menu instead of opening details")
+            page.press(Key.DirectionDown)
+            assertEquals("Mark watched", page.focusedText(), "Down inside the menu focuses Mark watched")
+            page.press(Key.DirectionCenter)
+            page.until("first row updated") { entries.first().watched }
+            assertEquals(listOf<Pair<String, HistoryCorrection>>("h1" to HistoryCorrection.Watched), corrections, "action targeted the non-last focused row")
+            page.until("menu dismissed and focus returned to first row") {
+                !page.hasText("View details") && page.focusedText().startsWith("First Show")
+            }
+
+            page.hold()
+            page.until("menu reflects watched state") { page.hasText("Mark unwatched") }
+            page.press(Key.Back)
+            page.until("menu dismissed on Back") { !page.hasText("View details") }
+            assertTrue(page.focusedText().startsWith("First Show"), "Back returns focus to the same history row, got '${page.focusedText()}'")
+        }
+
+        Page {
+            TvHistoryScreen(entries, busy = false, error = null, open = {}, clear = {}, localMode = true)
+        }.use { page ->
+            page.until("first history row in local mode") { page.focusedText().startsWith("First Show") }
+            page.hold()
+            page.until("local mode history menu") { page.hasText("View details") && page.hasText("Cancel") }
+            assertFalse(page.hasText("Mark watched") || page.hasText("Mark unwatched"), "local mode offers no watch correction")
+            assertFalse(page.hasText("Resume at…"), "local mode offers no resume correction")
+        }
+    }
+
+    @Test fun tvLiveHoldOkTogglesFavouriteOnChannelNWithoutLosingRowPosition(): Unit = runBlocking {
+        var channels by mutableStateOf((1..12).map { channel(it, sourceCount = if (it == 6) 3L else 1L) })
+        val watched = mutableListOf<String>()
+        val toggled = mutableListOf<String>()
+        val sourcesOpened = mutableListOf<String>()
+        Page {
+            CompositionLocalProvider(LocalLiveClock provides LiveClock(1_796_869_800_000, 1_796_871_240_000)) {
+                TvLiveScreen(channels, 24, watch = { watched += it.id }, favoritesFilter = {},
+                    favoriteChanged = { ch ->
+                        toggled += ch.id
+                        channels = channels.map { if (it.id == ch.id) it.copy(favorite = !it.favorite) else it }
+                    },
+                    chooseSources = { sourcesOpened += it.id })
+            }
+        }.use { page ->
+            page.until("guide focus on channel 1") { page.focusedDescription()?.contains("Channel 1") == true }
+            repeat(5) { page.press(Key.DirectionDown) }
+            page.until("guide focus on channel 6") { page.focusedDescription()?.contains("Channel 6") == true }
+
+            page.hold()
+            page.until("channel actions menu") { page.hasText("Favourite channel") && page.hasText("Sources (3)") }
+            assertEquals(emptyList(), watched, "holding OK opens the channel menu without tuning")
+
+            page.press(Key.DirectionDown)
+            assertEquals("Favourite channel", page.focusedText(), "Down moves from Watch to Favourite channel")
+            page.press(Key.DirectionCenter)
+            page.until("favourite toggled and focus restored on channel 6") {
+                channels[5].favorite && !page.hasText("Cancel") && page.focusedDescription()?.contains("Channel 6") == true
+            }
+            assertEquals(listOf("ch-6"), toggled, "hold-OK menu toggled channel 6")
+            assertEquals(emptyList(), watched, "toggling favourite did not tune the channel")
+
+            page.hold()
+            page.until("menu offers Remove favourite channel") { page.hasText("Remove favourite channel") }
+            page.press(Key.DirectionDown)
+            page.press(Key.DirectionDown)
+            assertEquals("Sources (3)", page.focusedText(), "multi-source channel offers Sources in the menu")
+            page.press(Key.DirectionCenter)
+            page.until("sources callback invoked") { sourcesOpened == listOf("ch-6") }
+        }
+    }
+
+    @Test fun tvMyListFocusFlowsCleanlyBetweenNavSegmentsFiltersAndGrid() {
+        val cards = (1..14).map { card("m-$it", "Movie $it") }
+        val tabs = TvTabFocus().also { it.chose(Screen.Library) }
+        Page {
+            CompositionLocalProvider(LocalTvTabFocus provides tabs) {
+                Column(Modifier.fillMaxSize().background(Palette.background)) {
+                    TvNavigation(Screen.Library, null) {}
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        TvLibraryScreen(cards, available = true, open = {}, home = {})
+                    }
+                }
+            }
+        }.use { page ->
+            page.until("My List nav tab") { "My List" in page.focusedText() }
+
+            page.press(Key.DirectionDown)
+            assertEquals("My List", page.focusedText(), "Down from Nav lands on Segment")
+
+            page.press(Key.DirectionDown)
+            assertTrue(page.focusedText().startsWith("Type:"), "Down from Segment lands on Filter chips, got '${page.focusedText()}'")
+
+            page.press(Key.DirectionDown)
+            assertTrue(page.focusedText().startsWith("Movie 1"), "Down from Filter chips lands on Grid, got '${page.focusedText()}'")
+
+            page.press(Key.DirectionUp)
+            assertTrue(page.focusedText().startsWith("Type:") || page.focusedText().startsWith("Sort:"),
+                "Up from Grid lands on Filter chips without skipping, got '${page.focusedText()}'")
+
+            page.press(Key.DirectionUp)
+            assertEquals("My List", page.focusedText(), "Up from Filter chips lands on Segment without oscillating")
+
+            page.press(Key.DirectionUp)
+            assertTrue("My List" in page.focusedText(), "Up from Segment returns to Nav")
+        }
+    }
+
+    @Test fun tvMyListEmptyAndFailedStatesUsePageStateAndAreReachableWithDPad() {
+        var browsedHome = 0
+        val emptySnapshot = LibrarySnapshot(ListRemovalHost.scope, 1, defaultLibraryQuery(), emptyList(),
+            complete = true,
+            controls = listOf(QueryControl("type", "Type", ControlKind.SINGLECHOICE, false,
+                listOf(Choice("all", "All"), Choice("movie", "Movies"), Choice("series", "Series")))),
+            availability = Availability.AVAILABLE)
+        Page {
+            TvLibraryScreen(emptyList(), available = true, open = {}, home = { browsedHome++ }, snapshot = emptySnapshot)
+        }.use { page ->
+            page.until("empty PageState") { page.hasTag(PAGE_STATE_TAG) && page.hasText("Browse Home") }
+            page.until("segment focused") { page.focusedText() == "My List" }
+
+            page.press(Key.DirectionDown)
+            assertTrue(page.focusedText().startsWith("Type:"),
+                "Down from Segment visits Filter chips, got '${page.focusedText()}'")
+
+            page.press(Key.DirectionDown)
+            assertEquals("Browse Home", page.focusedText(), "Down from Filter chips reaches Browse Home")
+            page.press(Key.DirectionCenter)
+            assertEquals(1, browsedHome, "OK activates Browse Home")
+
+            page.press(Key.DirectionUp)
+            assertTrue(page.focusedText().startsWith("Type:"), "Up from Browse Home returns to Filter chips, got '${page.focusedText()}'")
+            page.press(Key.DirectionUp)
+            assertEquals("My List", page.focusedText(), "Up again returns to Segment")
+        }
+
+        var retried = 0
+        Page {
+            TvLibraryScreen(emptyList(), available = true, open = {}, home = {}, busy = false,
+                error = "The server did not answer.", retry = { retried++ })
+        }.use { page ->
+            page.until("failed PageState") { page.hasTag(PAGE_STATE_TAG) && page.hasText("Try again") }
+            page.until("segment focused") { page.focusedText() == "My List" }
+
+            page.press(Key.DirectionDown)
+            assertTrue(page.focusedText().startsWith("Type:"), "Down from Segment visits Filter chips, got '${page.focusedText()}'")
+
+            page.press(Key.DirectionDown)
+            assertEquals("Try again", page.focusedText(), "Down from Filter chips reaches Try again")
+            page.press(Key.DirectionCenter)
+            assertEquals(1, retried, "OK activates Try again")
+        }
+    }
+
+    private inner class Page(content: @Composable () -> Unit) : AutoCloseable {
+        private var focusManager: FocusManager? = null
+        private var frame = 0L
+        private val scene = Surfaces.tv.scene(deterministicImages) {
+            Surfaces.tv.Themed {
+                focusManager = LocalFocusManager.current
+                content()
+            }
+        }.also { s -> repeat(20) { s.render(frame++ * 16_666_667L).close() } }
+
+        fun frames(count: Int = 16) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
+        private fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
+        private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
+        private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
+        private fun description(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+        fun hasText(label: String) = nodes().any { text(it) == label }
+        fun hasTag(tag: String) = nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+        private fun topFirstNodes() = scene.semanticsOwners.toList().asReversed().flatMap { flatten(it.rootSemanticsNode) }
+        fun focusedDescription() = topFirstNodes()
+            .firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
+            ?.let(::description)?.takeIf { it.isNotBlank() }
+        fun focusedText(): String = topFirstNodes()
+            .firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
+            ?.let { node ->
+                val own = text(node).ifBlank { description(node) }
+                own.ifBlank { flatten(node).map(::text).filter { it.isNotBlank() }.joinToString(" ") }
+            }.orEmpty()
+
+        fun until(what: String, condition: () -> Boolean) {
+            val deadline = System.nanoTime() + 10_000_000_000L
+            while (!condition()) {
+                check(System.nanoTime() < deadline) { "timed out waiting for $what (focus: '${focusedText()}', desc: '${focusedDescription()}')" }
+                frames(2)
+            }
+        }
+
+        fun press(key: Key) {
+            val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+            scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+            frames()
+            val direction = when (key) {
+                Key.DirectionLeft -> FocusDirection.Left
+                Key.DirectionRight -> FocusDirection.Right
+                Key.DirectionUp -> FocusDirection.Up
+                Key.DirectionDown -> FocusDirection.Down
+                else -> null
+            }
+            if (!consumed && direction != null) {
+                focusManager!!.moveFocus(direction)
+                frames()
+            }
+        }
+
+        suspend fun hold() {
+            scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
+            repeat(45) { delay(20); frames(1) }
+            scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
+            frames()
+        }
+
+        override fun close() = scene.close()
+    }
+}

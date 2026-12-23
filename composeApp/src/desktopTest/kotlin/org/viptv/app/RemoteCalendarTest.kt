@@ -24,7 +24,7 @@ class RemoteCalendarTest {
 
     @Test fun publishesFirstPageBeforeFetchingTheRemainingPagesAndUsesServerCursor() = runBlocking {
         val second = CompletableDeferred<Unit>(); val release = CompletableDeferred<Unit>()
-        val snapshots = mutableListOf<List<CalendarEntry>>()
+        val snapshots = RecordedList<List<CalendarEntry>>()
         val client = HttpClient(MockEngine { request ->
             val page = when (request.url.parameters["skip"]) {
                 "0" -> {
@@ -44,7 +44,7 @@ class RemoteCalendarTest {
         val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         try {
             val pending = async { remote.calendar(window) { snapshots += it } }
-            withTimeout(2_000) { second.await() }
+            withTimeout(WAIT_TIMEOUT) { second.await() }
             assertEquals(listOf("first"), snapshots.single().map { it.id })
             release.complete(Unit)
             assertEquals(listOf("first", "second"), pending.await().entries.map { it.id })
@@ -79,10 +79,10 @@ class RemoteCalendarTest {
         controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = "owner")
         try {
             controller.navigate(Screen.Calendar)
-            withTimeout(2_000) { started.await() }
+            withTimeout(WAIT_TIMEOUT) { started.await() }
             val pending = requireNotNull(controller.job)
             controller.navigate(Screen.Home)
-            withTimeout(2_000) { pending.join() }
+            withTimeout(WAIT_TIMEOUT) { pending.join() }
             assertEquals(Screen.Home, controller.state.value.screen)
             assertFalse(controller.state.value.busy)
             assertTrue(controller.state.value.calendarEntries.isEmpty())

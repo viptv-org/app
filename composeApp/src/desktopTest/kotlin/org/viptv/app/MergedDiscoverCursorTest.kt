@@ -36,7 +36,7 @@ class MergedDiscoverCursorTest {
             override fun put(key: String, value: String) { values[key] = value }
             override fun remove(key: String) { values.remove(key) }
         }
-        private val native = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client)
+        private val native = NativeLocalConnection(storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets), secrets, client)
         @Volatile private var closed = false
         private fun guardClose() { if (!closed) { closed = true; native.close() } }
         private val device = object : LocalConnection by native {
@@ -78,9 +78,7 @@ class MergedDiscoverCursorTest {
             """{"metas":[""" + (from until until).joinToString(",") { """{"id":"$prefix$it","type":"movie","name":"$prefix$it"}""" } + "]}"
     }
 
-    private suspend fun await(what: String, predicate: () -> Boolean) {
-        withTimeout(10_000) { while (!predicate()) delay(10) }
-    }
+    private suspend fun await(what: String, predicate: () -> Boolean) = awaitState(what = what, condition = predicate)
 
     @Test fun aMergedDiscoverForwardsItsOpaqueCursorSoEveryCatalogIsPagedOnce() = runBlocking<Unit> {
         Fixture().use { fixture ->

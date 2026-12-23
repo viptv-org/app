@@ -26,8 +26,10 @@ class PhoneSettingsRoutingTest {
         fun matches(node: SemanticsNode, value: String) = node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true ||
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true
         fun click(value: String) {
-            val node = nodes().first { matches(it,value) && it.config.contains(SemanticsActions.OnClick) }
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); render()
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { matches(it, value) && it.config.contains(SemanticsActions.OnClick) }
+            }
+            render()
         }
         try {
             render()

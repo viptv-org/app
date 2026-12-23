@@ -43,9 +43,10 @@ class SettingsBackTest {
                 node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(value) == true
         fun shows(value: String) = nodes().any { labelled(it, value) }
         fun click(value: String) {
-            val node = nodes().firstOrNull { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$value' in ${nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { text -> text.text } }}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); render()
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) {
+                nodes().firstOrNull { labelled(it, value) && it.config.contains(SemanticsActions.OnClick) }
+            }
+            render()
         }
         fun atSettingsList() = controller.state.value.screen == Screen.Settings && shows("Settings") && shows("Switch profile")
         override fun close() { scene.close(); scope.cancel() }
@@ -57,8 +58,8 @@ class SettingsBackTest {
         ApplicationState(screen = Screen.Settings, navBack = navBack, selectedProfile = "1", localMode = localMode,
             manageAccount = manageAccount, accountOwner = accountOwner, accountRole = accountRole)
 
-    @Test fun backFromEachPhoneSubPageReturnsToTheSettingsList() = Harness(browser = false, settings()).use { ui ->
-        assertBackFromEachRow(ui, listOf("Add-ons", "Playback", "Subtitles & audio", "Source integrations", "Parental controls", "Help", "About"))
+    @Test fun backFromEachPhoneSubPageReturnsToTheSettingsList() = Harness(browser = false, settings(), height = 1100).use { ui ->
+        assertBackFromEachRow(ui, listOf("Add-ons", "Playback", "Subtitles & audio", "Source integrations", "Parental controls", "Display", "Help", "About"))
     }
 
     @Test fun backFromEachServerSubPageOfAPhoneWidthBrowserReturnsToTheSettingsList() =

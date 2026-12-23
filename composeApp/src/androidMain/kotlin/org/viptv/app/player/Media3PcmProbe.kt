@@ -30,7 +30,11 @@ internal class Media3PcmProbe(sink: AudioSink) : ForwardingAudioSink(sink) {
     private val generation = AtomicLong()
     private val observing = AtomicBoolean(true)
     private val configured = AtomicReference<SubtitlePcmFormat?>()
+    private val encoded = AtomicReference<String?>()
     val format: SubtitlePcmFormat? get() = configured.get()
+    // Media3 only hands the sink an encoded format when it bitstreams it to the output, so this is passthrough.
+    val passthrough: Boolean get() = encoded.get() != null
+    val sinkMimeType: String? get() = encoded.get()
     val epoch: Long get() = generation.get()
     val gaps = AtomicLong()
     private var sampleRate = 0
@@ -47,6 +51,7 @@ internal class Media3PcmProbe(sink: AudioSink) : ForwardingAudioSink(sink) {
         sampleRate = if (usable) format.sampleRate else 0
         channels = if (usable) format.channelCount else 0
         configured.set(if (usable) SubtitlePcmFormat(sampleRate, channels) else null)
+        encoded.set(format.sampleMimeType?.takeIf { it != MimeTypes.AUDIO_RAW && MimeTypes.isAudio(it) })
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
@@ -103,5 +108,5 @@ internal class Media3PcmProbe(sink: AudioSink) : ForwardingAudioSink(sink) {
     }
     override fun handleDiscontinuity() { invalidate(); super.handleDiscontinuity() }
     override fun flush() { invalidate(); super.flush() }
-    override fun reset() { invalidate(); sampleRate = 0; channels = 0; configured.set(null); super.reset() }
+    override fun reset() { invalidate(); sampleRate = 0; channels = 0; configured.set(null); encoded.set(null); super.reset() }
 }

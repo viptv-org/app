@@ -2,12 +2,27 @@ package org.viptv.app.player
 
 import android.app.PendingIntent
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 
-internal class AndroidMediaSession(context: Context, player: Player, seek: (Long) -> Unit, skip: (Long) -> Unit) {
+internal class AndroidMediaSession(context: Context, player: Player,
+    titleClock: (positionMillis: Long, durationMillis: Long?) -> PlayerFact.Progress,
+    seek: (Long) -> Unit, skip: (Long) -> Unit) {
+    private val bitmapLoader = CoilBitmapLoader(context.applicationContext)
+    private var appliedMetadata: MediaMetadata? = null
     private val seekPlayer = object : ForwardingPlayer(player) {
+        private fun title(mediaMillis: Long) = titleClock(mediaMillis, null).positionMillis
+        private fun titleDuration(mediaMillis: Long) =
+            titleClock(0, mediaMillis.takeIf { it != C.TIME_UNSET && it > 0 }).durationMillis ?: C.TIME_UNSET
+        override fun getCurrentPosition() = title(super.getCurrentPosition())
+        override fun getContentPosition() = title(super.getContentPosition())
+        override fun getBufferedPosition() = title(super.getBufferedPosition())
+        override fun getContentBufferedPosition() = title(super.getContentBufferedPosition())
+        override fun getDuration() = titleDuration(super.getDuration())
+        override fun getContentDuration() = titleDuration(super.getContentDuration())
         override fun seekTo(positionMs: Long) { seek(positionMs) }
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) { seek(positionMs) }
         override fun seekBack() { skip(-player.seekBackIncrement) }
@@ -15,10 +30,19 @@ internal class AndroidMediaSession(context: Context, player: Player, seek: (Long
     }
     val session: MediaSession = MediaSession.Builder(context, seekPlayer)
         .setId(java.util.UUID.randomUUID().toString())
+        .setBitmapLoader(bitmapLoader)
         .apply { launchIntent(context)?.let(::setSessionActivity) }
         .build()
 
-    fun close() { session.release() }
+    fun metadata(value: MediaMetadata) {
+        if (value == appliedMetadata) return
+        val player = session.player
+        val item = player.currentMediaItem ?: return
+        appliedMetadata = value
+        player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setMediaMetadata(value).build())
+    }
+
+    fun close() { session.release(); bitmapLoader.close() }
 }
 
 private fun launchIntent(context: Context): PendingIntent? =

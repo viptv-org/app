@@ -2,6 +2,7 @@ package org.viptv.app
 
 import kotlin.test.*
 import org.viptv.app.features.sources.*
+import org.viptv.app.format.sizeLabel
 import org.viptv.engine.wire.*
 
 class SourcePresentationTest {
@@ -22,6 +23,14 @@ class SourcePresentationTest {
         assertNull(candidate.addonText())
         assertNull(candidate.sizeLabel(), "a size read from the release name is not the add-on's own size")
         assertEquals(emptyList(), candidate.sourceTags())
+    }
+
+    @Test fun theSameBytesReadTheSameSizeEverywhere() {
+        val bytes = 94_355_244L
+        assertEquals("90 MB", sizeLabel(bytes))
+        assertEquals("90 MB", SourceCandidate("a", "p", "A", presentation = SourcePresentation(size_bytes = bytes)).sizeLabel())
+        assertEquals("On this device · 90 MB", savedLine(bytes))
+        assertEquals("90 MB", SourceCandidate("a", "p", "A", detail = "Show 2024\n💾 90 MB").sizeLabel())
     }
 
     @Test fun filtersKeepSameNamedProvidersSeparate() {

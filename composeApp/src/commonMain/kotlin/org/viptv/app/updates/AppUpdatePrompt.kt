@@ -14,8 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvAction
@@ -64,13 +63,14 @@ fun AppUpdater.settingsAction() {
 }
 
 @Composable
-fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean, content: @Composable () -> Unit) {
+fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
+    updatingChrome: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalAppUpdater provides updater) {
         Box(Modifier.fillMaxSize()) {
             content()
             if (updater != null) {
                 AppUpdatePrompt(updater, television, promptAllowed)
-                AppUpdating(updater, television)
+                AppUpdating(updater, television, updatingChrome)
                 AppUpdateNotice(updater, television)
             }
         }
@@ -158,7 +158,7 @@ private fun TvUpdateNotice(title: String, body: String, primary: String?, second
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         val first = remember { FocusRequester() }
-        Popup(alignment = Alignment.TopEnd, onDismissRequest = back, properties = PopupProperties(focusable = true)) {
+        InputPopup(alignment = Alignment.TopEnd, onDismissRequest = back) {
             TvFocusColumn(Modifier.padding(top = 96.dp * scale, end = 96.dp * scale)) {
                 Column(Modifier.width(760.dp * scale).clip(RoundedCornerShape(24.dp * scale)).background(Color(0xFF202023))
                     .padding(horizontal = 44.dp * scale, vertical = 40.dp * scale).testTag("app-update-prompt"),

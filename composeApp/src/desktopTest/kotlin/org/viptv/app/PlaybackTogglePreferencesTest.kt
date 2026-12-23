@@ -28,11 +28,12 @@ class PlaybackTogglePreferencesTest {
             assertState(scene, skipIntrosRow, ToggleableState.On)
             assertState(scene, skipCreditsRow, ToggleableState.On)
             toggle(scene, nextEpisodeButtonRow); frames(scene, 20)
+            assertEquals(false, saved.last().next_episode_button)
             toggle(scene, skipIntrosRow); frames(scene, 20)
+            assertEquals(false, saved.last().skip_intros)
             toggle(scene, skipCreditsRow); frames(scene, 20)
-            assertTrue(saved.isEmpty())
-            click(scene, "Save preferences")
-            val body = saved.single()
+            assertTrue(nodes(scene).none { text(it) == "Save preferences" })
+            val body = saved.last()
             assertEquals(false, body.next_episode_button)
             assertEquals(false, body.skip_intros)
             assertEquals(false, body.skip_credits)
@@ -55,11 +56,12 @@ class PlaybackTogglePreferencesTest {
             assertState(scene, skipCreditsRow, ToggleableState.On)
             toggle(scene, nextEpisodeButtonRow); frames(scene, 20)
             assertState(scene, nextEpisodeButtonRow, ToggleableState.Off)
+            assertEquals(false, saved.last().next_episode_button)
             toggle(scene, skipIntrosRow); frames(scene, 20)
+            assertEquals(false, saved.last().skip_intros)
             toggle(scene, skipCreditsRow); frames(scene, 20)
-            assertTrue(saved.isEmpty())
-            click(scene, "Save preferences")
-            val body = saved.single()
+            assertTrue(nodes(scene).none { text(it) == "Save preferences" })
+            val body = saved.last()
             assertEquals(false, body.next_episode_button)
             assertEquals(false, body.skip_intros)
             assertEquals(false, body.skip_credits)
@@ -82,7 +84,8 @@ class PlaybackTogglePreferencesTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 }

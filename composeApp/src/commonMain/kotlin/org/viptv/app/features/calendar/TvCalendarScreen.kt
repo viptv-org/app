@@ -1,5 +1,7 @@
 package org.viptv.app.features.calendar
 
+import org.viptv.app.components.rememberPageListState
+import org.viptv.app.components.ReleaseRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -65,7 +67,7 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
     val date = remember { FocusRequester() }; val preview = remember { FocusRequester() }; val typeChip = remember { FocusRequester() }
     val rowFocus = remember(activeDay) { mutableMapOf<String, FocusRequester>() }
     val selectedRow = focused?.let { rowFocus.getOrPut(it.id) { FocusRequester() } }
-    val rows = rememberLazyListState()
+    val rows = rememberPageListState()
     val returning = remember { restore.lastKey != null }
     val tabPage = rememberTvTabPage(Screen.Calendar, if (controls) typeChip else date)
     val noticeRow = if (notice != null) 1 else 0
@@ -88,7 +90,8 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
                 CalendarControls(type,week,true,scale,categoryChanged,weekChanged,
                     range = days.takeIf{it.isNotEmpty()}?.let{"${it.first().fullDate} – ${it.last().fullDate}"},
                     filter = filter, filterChanged = filterChanged, entry = typeChip, down = date,
-                    month = month, monthLabel = monthLabel, monthChanged = shiftMonth)
+                    month = month, monthLabel = monthLabel, monthChanged = shiftMonth,
+                    todayAway = month != 0 || activeDay != todayDay?.id)
             }
         }
         // onEnter also catches the restore's focus request; only a first visit sends it to the day rail.
@@ -149,7 +152,8 @@ internal fun TvCalendarScreen(days: List<CalendarDay>, entries: List<CalendarEnt
                     if (index == 0) date else null, preview, { focusedId = entry.id }, { restore.mark(entry.id, index); choose(entry) },
                     modifier = Modifier.pageAnchor(restore, entry.id, index, target = anchored == index), nowMillis = nowMillis)
             }
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
+            if (pageState == ListPageState.Loading) item(key = "loading") { ReleaseRowSkeleton(false, scale = scale) }
+            else if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
             error?.let { message ->
                 item {
                     if (pageState == ListPageState.Failed) TvCalendarFailure(message, retry, scale)

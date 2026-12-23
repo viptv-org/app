@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -62,8 +61,7 @@ class DetailRelatedHeadingTest {
 
         suspend fun settle() {
             repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
-            delay(200)
-            repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            frame = scene.awaitRender(from = frame, what = "the related heading") { !scene.hasInvalidations() && RELATED_HEADING in texts() }
         }
 
         fun texts(): List<String> {

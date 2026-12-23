@@ -51,7 +51,7 @@ class AccountDevicesTest {
         } finally { remote.close() }
     }
 
-    @Test fun nativeViewingConnectionsReadDevicesButCannotSignOut(): Unit = runBlocking {
+    @Test fun nativeConnectionsReadDevicesAndSendSignOutsToTheServer(): Unit = runBlocking {
         val calls = EngineRequests<HttpMethod>()
         val remote = RemoteConnection("https://watch.example",store,HttpClient(MockEngine { request ->
             calls += request.method
@@ -60,10 +60,8 @@ class AccountDevicesTest {
         try {
             val data = remote.accountDevices()
             assertEquals("viewer",data.account.username)
-            assertEquals(listOf(HttpMethod.Get),calls)
-            assertFailsWith<IllegalStateException> { remote.signOutDevice("other-family") }
-            assertFailsWith<IllegalStateException> { remote.signOutAllDevices() }
-            Unit
+            remote.signOutDevice("other-family"); remote.signOutAllDevices()
+            assertEquals(listOf(HttpMethod.Get,HttpMethod.Delete,HttpMethod.Delete),calls.toList())
         } finally { remote.close() }
     }
 
@@ -87,7 +85,7 @@ class AccountDevicesTest {
                 accountDevices = kotlinx.serialization.json.Json.decodeFromString<AccountDevices>(accountFixture))
             controller.refreshAccountDevices(); controller.job?.join()
             assertNull(controller.state.value.accountDevices)
-            assertEquals("This action is not available for this profile.", controller.state.value.error)
+            assertEquals("This request could not be completed. Try again.", controller.state.value.error)
             assertFalse(controller.state.value.devicesRetryable, "A refusal is never offered a retry")
         } finally { scope.cancel(); remote.close() }
     }
@@ -107,10 +105,11 @@ class AccountDevicesTest {
         } finally { scope.cancel(); remote.close() }
     }
 
-    @Test fun signingOutOneDeviceReconcilesThatRowWithoutRefetchingTheAccount(): Unit = runBlocking {
+    @Test fun signingOutOneDeviceRemovesTheRowAndAStaleRefreshNeverBringsItBack(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var requests = 0
         val remote = RemoteConnection("https://watch.example",store,HttpClient(MockEngine { request ->
+            if (request.method == HttpMethod.Get) return@MockEngine respond(accountFixture,headers = headersOf(HttpHeaders.ContentType,"application/json"))
             requests++
             assertEquals("/api/account/devices/other-family",request.url.encodedPath)
             assertEquals(HttpMethod.Delete,request.method)
@@ -126,6 +125,28 @@ class AccountDevicesTest {
             assertEquals(1,requests)
             controller.signOutDevice("current-family"); controller.job?.join()
             assertEquals(1,requests,"Current browser must not dispatch per-device revocation")
+        } finally { scope.cancel(); remote.close() }
+    }
+
+    @Test fun signingOutEveryDeviceForgetsTheSeriesOnlyOnceTheServerAgreed(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var status = HttpStatusCode.ServiceUnavailable
+        val remote = RemoteConnection("https://watch.example",store,HttpClient(MockEngine {
+            respond("{}",status,headersOf(HttpHeaders.ContentType,"application/json"))
+        }),browserMode = true)
+        try {
+            val controller = ApplicationController(scope,store)
+            controller.connection = remote
+            val memory = savedSeriesMemory("1","2")
+            controller.seriesMemory = SeriesMemoryBook(memory)
+            controller.mutable.value = ApplicationState(screen = Screen.Settings,
+                accountDevices = kotlinx.serialization.json.Json.decodeFromString<AccountDevices>(accountFixture))
+            controller.signOutAllDevices(); controller.job?.join()
+            assertTrue(memory.remembers("1") && memory.remembers("2"))
+            status = HttpStatusCode.OK
+            controller.signOutAllDevices(); controller.job?.join()
+            assertNull(controller.connection)
+            assertFalse(memory.remembers("1") || memory.remembers("2"))
         } finally { scope.cancel(); remote.close() }
     }
 }

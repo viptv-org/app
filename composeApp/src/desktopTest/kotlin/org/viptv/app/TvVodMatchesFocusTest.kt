@@ -13,7 +13,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.settings.TvSettingsScreen
 import org.viptv.app.features.settings.TvSettingsSection
@@ -124,9 +123,9 @@ class TvVodMatchesFocusTest {
         } finally { scene.close() }
     }
 
-    private suspend fun settle(scene: ImageComposeScene) = repeat(4) {
+    private suspend fun settle(scene: ImageComposeScene) {
         repeat(8) { scene.render(frame++ * 16_666_667L).close() }
-        delay(10)
+        frame = scene.awaitRender(from = frame, what = "an idle scene") { !scene.hasInvalidations() }
     }
 
     private fun press(scene: ImageComposeScene, key: Key) {

@@ -73,17 +73,17 @@ class AnimeMergeDetailsTest {
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }.joinToString(" ")
         fun node(text: String) = nodes().firstOrNull { node ->
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
-        suspend fun settle() { frames(); delay(200); frames() }
+        suspend fun settle(what: String, condition: () -> Boolean) { frames(); frame = scene.awaitRender(from = frame, what = what) { !scene.hasInvalidations() && condition() } }
         override fun close() = scene.close()
     }
 
     @Test fun openingAnAttackOnTitanDetailsPagePicksSeasonThreeEpisodeFive() = onEdt {
         Details(DetailSnapshot(series, episodes = firstPage, next_cursor = "8", seasons = seasonIndex)).use { page ->
-            page.settle()
+            page.settle("season 3 selected and paged") { page.node("Season 3") != null && page.pages.isNotEmpty() }
             assertNotNull(page.node("Season 3"), "the resumed season is selected: ${page.nodes().map(page::text)}")
             assertEquals(listOf(8L), page.pages, "season 3 pages from its canonical offset")
             page.detail = page.detail.copy(episodes = firstPage + (1L..22L).map { episode(3, it) }, next_cursor = null)
-            page.settle()
+            page.settle("the hero resumes S3 E5") { page.nodes().any { page.text(it).contains("Resume S3 E5") } }
             assertTrue(page.nodes().any { page.text(it).contains("Resume S3 E5") },
                 "the hero resumes the continued S3 E5: ${page.nodes().map(page::text)}")
             assertNull(page.node(label(3, 5)), "the page opens at the top instead of jumping to S3 E5")
@@ -101,12 +101,12 @@ class AnimeMergeDetailsTest {
     @Test fun theTvShelfKeepsSeasonZeroReachableAndLandsOnSeasonThree() = onEdt {
         Details(DetailSnapshot(series, episodes = firstPage, next_cursor = "8", seasons = seasonIndex),
             television = true).use { page ->
-            page.settle()
-            assertNotNull(page.node("Season 0"), "specials stay reachable as season 0: ${page.nodes().map(page::text)}")
+            page.settle("season 3 selected and paged") { page.node("Season 3") != null && page.pages.isNotEmpty() }
+            assertNotNull(page.node("Specials"), "specials stay reachable on the TV season strip: ${page.nodes().map(page::text)}")
             assertNotNull(page.node("Season 3"), "the resumed season is selected: ${page.nodes().map(page::text)}")
             assertEquals(listOf(8L), page.pages, "season 3 pages from its canonical offset")
             page.detail = page.detail.copy(episodes = firstPage + (1L..22L).map { episode(3, it) }, next_cursor = null)
-            page.settle()
+            page.settle("S3 E5 in the shelf") { page.node(label(3, 5)) != null }
             assertNotNull(page.node(label(3, 5)), "S3 E5 is placed in the shelf: ${page.nodes().map(page::text)}")
         }
     }

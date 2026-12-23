@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -26,6 +30,8 @@ import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
+import java.awt.Component
+import java.awt.Container
 import java.awt.Desktop
 import java.awt.Window as AwtWindow
 import org.viptv.app.theme.Palette
@@ -36,13 +42,58 @@ internal fun DesktopAppWindow(onCloseRequest: () -> Unit, title: String, state: 
     onPreviewKeyEvent: (KeyEvent) -> Boolean = { false },
     onKeyEvent: (KeyEvent) -> Boolean = { false },
     content: @Composable FrameWindowScope.() -> Unit) {
-    Window(onCloseRequest = onCloseRequest, title = title, state = state, visible = visible, undecorated = true,
+    val decoration = remember { desktopWindowDecoration(desktopIsMac()) }
+    val transitions = remember(state) { if (desktopIsMac()) FullscreenTransitions(state) else null }
+    Window(onCloseRequest = onCloseRequest, title = title, state = transitions ?: state, visible = visible, undecorated = decoration.undecorated,
         icon = painterResource("viptv-app-icon.png"),
         onPreviewKeyEvent = onPreviewKeyEvent,
         onKeyEvent = onKeyEvent) {
+        DisposableEffect(window) {
+            decoration.applyTo(window)
+            val restoreDrag = if (desktopIsMac()) disableNativeTitleBarDrag(window) else ({})
+            val disposeBacking = installDesktopWindowResizeBacking(
+                window = window,
+                color = java.awt.Color(Palette.background.toArgb(), false),
+            )
+            onDispose { restoreDrag(); disposeBacking() }
+        }
+        if (transitions != null) LaunchedEffect(window, transitions) {
+            val stop = MacFullscreenEvents.watch(window, transitions)
+            try { transitions.follow(ComposeWindowFullscreen(window)) } finally { stop() }
+        }
         // A supporting window sits behind the pointer until it is activated; the activating press is consumed before Compose sees it.
         LaunchedEffect(window) { window.toFront(); window.requestFocus() }
         DesktopWindowFrame(framed) { content() }
+    }
+}
+
+internal fun desktopIsMac(): Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac")
+
+internal class DesktopWindowDecoration(val undecorated: Boolean, val rootPaneProperties: Map<String, Boolean>) {
+    fun applyTo(window: ComposeWindow) {
+        rootPaneProperties.forEach { (key, value) -> window.rootPane.putClientProperty(key, value) }
+    }
+}
+
+// A borderless NSWindow is not resizable, so macOS fullscreen opens a black Space without resizing it.
+internal fun desktopWindowDecoration(mac: Boolean): DesktopWindowDecoration =
+    if (mac) DesktopWindowDecoration(undecorated = false, rootPaneProperties = mapOf(
+        "apple.awt.fullscreenable" to true,
+        "apple.awt.fullWindowContent" to true,
+        "apple.awt.transparentTitleBar" to true,
+        "apple.awt.windowTitleVisible" to false,
+    ))
+    else DesktopWindowDecoration(undecorated = true, rootPaneProperties = emptyMap())
+
+internal fun applyDesktopWindowBackground(
+    root: Component,
+    color: java.awt.Color = java.awt.Color(Palette.background.toArgb(), false),
+) {
+    if (!root.isBackgroundSet || root.background != color) {
+        root.background = color
+    }
+    if (root is Container) {
+        root.components.forEach { applyDesktopWindowBackground(it, color) }
     }
 }
 

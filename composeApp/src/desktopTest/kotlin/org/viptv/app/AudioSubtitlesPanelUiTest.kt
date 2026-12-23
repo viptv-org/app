@@ -9,6 +9,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import org.viptv.app.features.player.PLAYER_SETTINGS_LINK
 import org.viptv.app.player.*
@@ -32,8 +33,7 @@ class AudioSubtitlesPanelUiTest {
     private fun clickable(scene: ImageComposeScene, value: String) = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) }
         .firstOrNull { node -> texts(node).contains(value) || flatten(node).any { texts(it).contains(value) } }
     private fun click(scene: ImageComposeScene, value: String) {
-        val node = assertNotNull(clickable(scene, value), "No clickable \"$value\"")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$value'") { clickable(scene, value) }
     }
     private fun shows(scene: ImageComposeScene, value: String) = nodes(scene).any { texts(it).contains(value) }
 
@@ -143,6 +143,37 @@ class AudioSubtitlesPanelUiTest {
         fun panelOpen() = nodes(scene).any { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Audio and subtitles" }
         fun click(value: String) = click(scene, value)
         fun close() = scene.close()
+    }
+
+    @Test fun inlineSettingSegmentLabelsFitBesideTheirPillEdges() {
+        val audio = listOf(PlaybackTrack(1, "English · 5.1", true, "en"), PlaybackTrack(2, "Japanese · Stereo", false, "ja"))
+        for ((width, height) in listOf(1280 to 800, 1440 to 900)) {
+            val scene = scene(width, height, phone = false, audio = audio, subs = subtitles(3, 4, 5))
+            try {
+                frames(scene); click(scene, "Audio and subtitles"); frames(scene, 20)
+                val unmerged = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
+                for (label in listOf("Small", "Medium", "Large", "None", "Box")) {
+                    val pill = assertNotNull(clickable(scene, label), "No $label pill at $width").boundsInRoot
+                    val text = assertNotNull(unmerged.firstOrNull { node ->
+                        node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true && node.boundsInRoot.width > 0f
+                    }, "No $label label at $width")
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    assertTrue(text.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts), "No layout for $label at $width")
+                    val layout = layouts.single()
+                    assertEquals(1, layout.lineCount, "$width: $label stays on one line")
+                    assertFalse(layout.multiParagraph.didExceedMaxLines, "$width: $label is not cut")
+                    assertFalse(layout.overflowsWidth(), "$width: $label overflows its width")
+                    val textBounds = text.boundsInRoot
+                    assertTrue(textBounds.left >= pill.left - 0.5f && textBounds.right <= pill.right + 0.5f &&
+                        textBounds.top >= pill.top - 0.5f && textBounds.bottom <= pill.bottom + 0.5f,
+                        "$width: $label text $textBounds must sit inside its pill $pill")
+                    val leftRoom = textBounds.left - pill.left
+                    val rightRoom = pill.right - textBounds.right
+                    assertTrue(leftRoom >= 4f && rightRoom >= 4f,
+                        "$width: $label keeps breathing room inside its pill (left=$leftRoom right=$rightRoom pill=$pill text=$textBounds)")
+                }
+            } finally { scene.close() }
+        }
     }
 
     @Test fun thePhoneSheetShowsTheInlineSettingsVertically() {

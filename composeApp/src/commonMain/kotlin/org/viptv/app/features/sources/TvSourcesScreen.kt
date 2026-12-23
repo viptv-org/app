@@ -1,11 +1,15 @@
 package org.viptv.app.features.sources
 
+import org.viptv.app.components.withFrameTimeoutOrNull
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -22,6 +26,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,13 +34,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.*
-import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.components.LocalTvScale
 import org.viptv.app.components.ScrollEdge
 import org.viptv.app.components.scrollEdgeFade
 import org.viptv.app.components.TvAction
 import org.viptv.app.connection.SourceGroups
 import org.viptv.app.connection.SourceProducerOutcome
+import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.components.rememberTvDrawerMotion
 import org.viptv.app.components.rememberTvLoadingShimmer
 import org.viptv.app.components.requestPlacedFocus
@@ -56,7 +61,8 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
     checkedAddons: Int = 0, checkedProviders: Int = 0, checkAgain: () -> Unit = {}, manageAddons: () -> Unit = {},
     debridHelp: () -> Unit = {}, openingStage: String? = null, groups: SourceGroups = SourceGroups(),
     producers: List<SourceProducerOutcome> = emptyList(), banner: String? = null, failed: List<String> = emptyList(),
-    opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}, openFailure: OpenFailure? = null) {
+    opening: Boolean = false, retry: () -> Unit = {}, configureSource: (String) -> Unit = {}, openFailure: OpenFailure? = null,
+    playingSource: String? = null, downloadedSources: Map<String, DownloadItem> = emptyMap()) {
     val motion = rememberTvDrawerMotion(back)
     org.viptv.app.components.InputPopup(onDismissRequest = motion.dismiss, properties = PopupProperties(focusable = true)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -67,7 +73,8 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
             var detailsRow by remember { mutableStateOf<FocusRequester?>(null) }
             var navigated by remember { mutableStateOf(false) }
             val headerHeight = remember { SourceHeaderHeight() }
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val listState = rememberPageListState()
+            val emptyScroll = rememberScrollState()
             val filterFocus = remember { FocusRequester() }
             var quality by remember { mutableStateOf<String?>(null) }
             var provider by remember { mutableStateOf<String?>(null) }
@@ -77,39 +84,41 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
             val producer = sourceProducerFor(producers, provider)
             val pending = loadingMore && !opening
             val notice = sourceProducerNotice(producer, discoveryPending = pending, hasRows = visible.isNotEmpty())
+                ?: sourceIntegrationProducerNotice(producers).takeIf { visible.isEmpty() && error == null && provider == null }
             LaunchedEffect(offered) {
                 val id = provider ?: return@LaunchedEffect
                 if (offered.none { it.sourceFilterId() == id }) provider = null
             }
-            val rows = remember(visible, groups, failed) { sourceListRows(visible, groups, failed) }
-            val firstRowFocus = rows.firstOrNull()?.source?.id?.let { rowFocus.getOrPut(it) { FocusRequester() } }
+            val rows = remember(visible, groups, failed, downloadedSources) { sourceListRows(visible, groups, failed, downloadedSources) }
+            val firstRowFocus = rows.firstOrNull()?.key?.let { rowFocus.getOrPut(it) { FocusRequester() } }
             val finding = loadingMore || busy && sources.isEmpty()
             val shimmer = if (finding) rememberTvLoadingShimmer(scale) else Modifier
             val torrentOnly = !busy && !loadingMore && error == null && sources.isEmpty() && torrentOnlyProviders > 0
             val noSources = !busy && !loadingMore && error == null && sources.isEmpty() && torrentOnlyProviders == 0
+            val emptyState = noSources || torrentOnly
             val stateFocus = remember { FocusRequester() }
             val failure = openFailure?.takeIf { shown -> sources.any { it.id == shown.sourceId } }
             val failureNext = failure?.let { nextSourceAfter(rows, it.sourceId, failed) }
             val failureFocus = remember { FocusRequester() }
             LaunchedEffect(failure) {
                 if (failure == null) return@LaunchedEffect
-                withTimeoutOrNull(1500) { while (!failureFocus.requestPlacedFocus()) withFrameNanos { } }
+                withFrameTimeoutOrNull(1500) { while (!failureFocus.requestPlacedFocus()) withFrameNanos { } }
             }
-            LaunchedEffect(rows.firstOrNull()?.source?.id, error, failed) {
+            LaunchedEffect(rows.firstOrNull()?.key, error, failed) {
                 if (rows.isEmpty()) return@LaunchedEffect
                 if (navigated || failure != null) return@LaunchedEffect
-                val target = rows.find { it.source.id == selectedSource }?.source ?: rows.firstOrNull { it.source.id !in failed }?.source ?: rows.firstOrNull()?.source
-                if (target == null) { filterFocus.requestFocus(); return@LaunchedEffect }
-                val index = rows.indexOfFirst { it.source.id == target.id } + if (error != null) 1 else 0
+                val target = rows.firstOrNull { it.source.matchesSourceKey(selectedSource) }
+                    ?: rows.firstOrNull { it.source.id !in failed } ?: rows.firstOrNull() ?: return@LaunchedEffect
+                val index = rows.indexOfFirst { it.key == target.key } + if (error != null) 1 else 0
                 val shown = listState.layoutInfo.visibleItemsInfo.any {
-                    it.key == target.id && it.offset >= listState.layoutInfo.viewportStartOffset &&
+                    it.key == target.key && it.offset >= listState.layoutInfo.viewportStartOffset &&
                         it.offset + it.size <= listState.layoutInfo.viewportEndOffset
                 }
                 // scrollToItem remeasures now and throws while this frame's composition is still applying.
                 if (!shown) listState.requestScrollToItem(index)
-                withTimeoutOrNull(1500) {
+                withFrameTimeoutOrNull(1500) {
                     while (true) {
-                        val requester = rowFocus[target.id]
+                        val requester = rowFocus[target.key]
                         if (requester != null && requester.requestPlacedFocus()) break
                         withFrameNanos { }
                     }
@@ -122,26 +131,24 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
             }
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = motion.progress.value }.background(Color.Black.copy(alpha = 0.55f))
                 .focusProperties { canFocus = false }.dismissScrim(remember { MutableInteractionSource() }, motion.dismiss))
-            Column(Modifier.align(Alignment.CenterEnd).width(960.dp * scale).fillMaxHeight()
+            Column(Modifier.align(Alignment.CenterEnd).width(820.dp * scale).fillMaxHeight()
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key in DIRECTION_KEYS) navigated = true
                     false
                 }
                 .graphicsLayer { translationX = size.width * (1f - motion.progress.value) }.background(TvSourcePanel)
+                .semantics { paneTitle = "Choose a source" }
+                .then(if (emptyState) Modifier.verticalScroll(emptyScroll) else Modifier)
                 .padding(start = 64.dp * scale, end = 96.dp * scale, top = 72.dp * scale)) {
                 Text("Choose a source", fontSize = (44 * scale).sp, lineHeight = (53 * scale).sp, letterSpacing = (-0.88f * scale).sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp * scale))
-                val count = sourceSummary(offered)
-                val summary = when {
-                    opening -> "opening stream"
-                    loadingMore -> "Finding sources"
-                    busy && sources.isEmpty() -> "Finding sources"
-                    busy -> "opening stream"
+                val status = tvSourcesStatus(sources, opening, busy, loadingMore, openingStage)
+                val summary = status ?: when {
                     torrentOnly -> sourcesTorrentHeading(torrentOnlyProviders)
                     noSources -> sourcesCheckedLine(checkedAddons, checkedProviders)
-                    else -> count
+                    else -> sourceSummary(offered)
                 }
-                Text(listOfNotNull(sourceHeading(title, detail), summary).joinToString(" · "),
+                Text(listOfNotNull(sourceHeading(title, detail), summary?.replace("add-ons", "add\u2011ons")).joinToString(" · "),
                     fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary)
                 if (failure != null) {
                     Spacer(Modifier.height(18.dp * scale))
@@ -149,11 +156,12 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                         requester = failureFocus)
                 } else banner?.let { Spacer(Modifier.height(18.dp * scale)); SourceFallbackBanner(it, (24 * scale).sp, Modifier.fillMaxWidth()) }
                 Spacer(Modifier.height(22.dp * scale))
-                if (noSources || torrentOnly) {
+                if (emptyState) {
                     if (noSources) Spacer(Modifier.height(80.dp * scale))
                     if (torrentOnly) TvSourcesTorrentPanel(torrentOnlyProviders, scale, debridHelp, motion.dismiss, stateFocus)
                     else TvSourcesEmptyPanel(sourceHeading(title, detail), checkedAddons, checkedProviders, scale,
                         checkAgain, manageAddons, stateFocus)
+                    Spacer(Modifier.height(40.dp * scale))
                 } else {
                     Box(Modifier.focusGroup().focusRequester(filterFocus)) {
                         CompositionLocalProvider(LocalTvScale provides scale) {
@@ -162,55 +170,53 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
                                 Modifier.fillMaxWidth(), gutter = 0.dp, down = firstRowFocus)
                         }
                     }
-                }
-                Spacer(Modifier.height(20.dp * scale))
+                    Spacer(Modifier.height(20.dp * scale))
 
-                // The list needs a trailing inset of the footer's height, else the status line draws over its last source.
-                KeepSourceListPosition(listState, rows, focusedSource.takeIf { navigated }, headerHeight,
-                    leading = (if (error != null) 1 else 0) + (if (notice != null) 1 else 0))
-                val more by remember(listState) { derivedStateOf { listState.canScrollForward } }
-                LazyColumn(Modifier.weight(1f).then(if (more) Modifier.scrollEdgeFade(ScrollEdge.Bottom, fade = 120.dp * scale, color = TvSourcePanel) else Modifier),
-                    state = listState, verticalArrangement = Arrangement.spacedBy(8.dp * scale),
-                    contentPadding = PaddingValues(bottom = 56.dp * scale)) {
-                    error?.let {
-                        item(key = "error") {
-                            if (visible.isEmpty()) TvSourcesFailure(it, retry, scale)
-                            else Text(it, color = Palette.danger, fontSize = (22 * scale).sp)
+                    // The list needs a trailing inset of the footer's height, else the status line draws over its last source.
+                    KeepSourceListPosition(listState, rows, focusedSource.takeIf { navigated }, headerHeight,
+                        leading = (if (error != null) 1 else 0) + (if (notice != null) 1 else 0))
+                    val more by remember(listState) { derivedStateOf { listState.canScrollForward } }
+                    LazyColumn(Modifier.weight(1f).then(if (more) Modifier.scrollEdgeFade(ScrollEdge.Bottom, fade = 120.dp * scale, color = TvSourcePanel) else Modifier),
+                        state = listState, verticalArrangement = Arrangement.spacedBy(8.dp * scale),
+                        contentPadding = PaddingValues(bottom = 56.dp * scale)) {
+                        error?.let {
+                            item(key = "error") {
+                                if (visible.isEmpty()) TvSourcesFailure(it, retry, scale)
+                                else Text(it, color = Palette.danger, fontSize = (22 * scale).sp)
+                            }
+                        }
+                        notice?.let { message ->
+                            item(key = "producer") {
+                                Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.secondary, fontSize = (22 * scale).sp)
+                            }
+                        }
+                        itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                            val source = row.source
+                            TvSourceRow(source, info[source.id], scale, rowFocus.getOrPut(row.key) { FocusRequester() }, true, { if (!busy) choose(it) },
+                                up = if (index == 0) filterFocus else null, focusedSource = { focusedSource = row.key },
+                                selected = source.matchesSourceKey(selectedSource),
+                                header = row.header, bestMatch = row.bestMatch, didntStart = row.didntStart, headerMeasured = { headerHeight.pixels = it },
+                                details = { shown ->
+                                    detailsRow = rowFocus[row.key].takeIf { focusedSource == row.key }
+                                    details = shown
+                                },
+                                menu = source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id },
+                                playing = source.matchesSourceKey(playingSource), download = row.download)
+                        }
+                        if (finding) items(3) {
+                            Box(Modifier.fillMaxWidth().height(tvSourceRowHeight(scale)).clip(RoundedCornerShape(14.dp * scale)).then(shimmer)
+                                .semantics { contentDescription = "Loading source" })
+                        }
+                        if (!busy && !loadingMore && visible.isEmpty() && error == null && sources.isNotEmpty() && notice == null) item {
+                            Text("No sources match these filters.", color = Palette.secondary, fontSize = (22 * scale).sp)
                         }
                     }
-                    notice?.let { message ->
-                        item(key = "producer") {
-                            Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Palette.secondary, fontSize = (22 * scale).sp)
-                        }
-                    }
-                    itemsIndexed(rows, key = { _, row -> row.source.id }) { index, row ->
-                        val source = row.source
-                        TvSourceRow(source, info[source.id], scale, rowFocus.getOrPut(source.id) { FocusRequester() }, true, { if (!busy) choose(it) },
-                            up = if (index == 0) filterFocus else null, focusedSource = { focusedSource = it },
-                            header = row.header, bestMatch = row.bestMatch, didntStart = row.didntStart, headerMeasured = { headerHeight.pixels = it },
-                            details = { shown ->
-                                detailsRow = rowFocus[shown.id].takeIf { focusedSource == shown.id }
-                                details = shown
-                            },
-                            menu = source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id })
-                    }
-                    if (finding) items(3) {
-                        Box(Modifier.fillMaxWidth().height(tvSourceRowHeight(scale)).clip(RoundedCornerShape(14.dp * scale)).then(shimmer)
-                            .semantics { contentDescription = "Loading source" })
-                    }
-                    if (!busy && !loadingMore && visible.isEmpty() && error == null && sources.isNotEmpty() && notice == null) item {
-                        Text("No sources match these filters.", color = Palette.secondary, fontSize = (22 * scale).sp)
-                    }
-                }
 
-                if (!noSources && !torrentOnly && (pending || loadingMore || busy || opening)) Row(Modifier.padding(top = 12.dp * scale, bottom = 40.dp * scale).semantics { liveRegion = LiveRegionMode.Polite },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp * scale)) {
-                    CircularProgressIndicator(Modifier.size(20.dp * scale), color = Palette.secondary, strokeWidth = 2.dp * scale)
-                    Text(when {
-                        busy || opening -> openingStage ?: "Opening stream…"
-                        sources.isEmpty() -> "Finding sources"
-                        else -> "Still checking sources"
-                    }, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
+                    if (status != null) Row(Modifier.padding(top = 12.dp * scale, bottom = 40.dp * scale).semantics { liveRegion = LiveRegionMode.Polite },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp * scale)) {
+                        CircularProgressIndicator(Modifier.size(20.dp * scale), color = Palette.secondary, strokeWidth = 2.dp * scale)
+                        Text(status, color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
+                    }
                 }
             }
             details?.let { shown ->
@@ -227,6 +233,16 @@ internal fun TvSourcesScreen(title: Card?, sources: List<SourceCandidate>, busy:
 private val TvSourcePanel = Color(0xFF161618)
 
 private val DIRECTION_KEYS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+
+internal fun tvSourcesStatus(sources: List<SourceCandidate>, opening: Boolean, busy: Boolean, loadingMore: Boolean,
+    openingStage: String?): String? = when {
+    opening -> openingStage ?: "Opening stream…"
+    busy && sources.isEmpty() -> "Finding sources"
+    busy -> openingStage ?: "Opening stream…"
+    loadingMore && sources.isEmpty() -> "Finding sources"
+    loadingMore -> "Still checking sources"
+    else -> null
+}
 
 private fun Int.counted(one: String, many: String): String = "$this ${if (this == 1) one else many}"
 

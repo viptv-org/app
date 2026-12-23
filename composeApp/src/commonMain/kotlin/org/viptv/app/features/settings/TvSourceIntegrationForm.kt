@@ -21,8 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.CircleCheck
 import com.composables.icons.lucide.Info
@@ -35,7 +33,11 @@ import com.composables.icons.lucide.SlidersHorizontal
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Tv
 import kotlinx.serialization.json.JsonObject
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvTileLabel
+import org.viptv.app.components.TvTileLabelRow
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvPagePadding
 import org.viptv.app.components.tvFocusOutline
@@ -69,11 +71,18 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
         Row(Modifier.fillMaxWidth()) {
             org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.width(820.dp * scale).verticalScroll(rememberScrollState())) {
                 schema.credential_fields.forEach { field ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                        Text(field.label, fontSize = (24 * scale).sp, color = Palette.text, fontWeight = FontWeight.SemiBold)
-                        if (schema.keepsSaved(field)) Text(KEEP_SAVED_HINT, color = Palette.tertiary, fontSize = (20 * scale).sp)
-                        else if (field.required) Text("Required", color = Palette.tertiary, fontSize = (20 * scale).sp)
-                    }
+                    TvTileLabelRow(
+                        labels = listOfNotNull(
+                            TvTileLabel(field.label, color = Palette.text, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold),
+                            when {
+                                schema.keepsSaved(field) -> TvTileLabel(KEEP_SAVED_HINT, color = Palette.tertiary, fontSize = (20 * scale).sp)
+                                field.required -> TvTileLabel("Required", color = Palette.tertiary, fontSize = (20 * scale).sp)
+                                else -> null
+                            },
+                        ),
+                        scale = scale,
+                        gap = 16.dp * scale,
+                    )
                     Spacer(Modifier.height(10.dp * scale))
                     val requester = if (field.id == schema.credential_fields.firstOrNull()?.id) fieldFocus else remember { FocusRequester() }
                     val raw = values[field.id].orEmpty()
@@ -126,21 +135,32 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
             Spacer(Modifier.width(84.dp * scale))
             org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (schema.provider_choices.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
+                    val recommended = schema.recommendedProviders()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                         Text("Providers", fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold)
-                        Text("${selected.size} of ${schema.maximum_providers}", color = Palette.secondary, fontSize = (24 * scale).sp,
-                            modifier = Modifier.padding(bottom = 2.dp * scale))
+                        Text("${selected.size} of ${schema.maximum_providers}", color = Palette.secondary, fontSize = (24 * scale).sp)
+                        if (recommended.isNotEmpty()) {
+                            Spacer(Modifier.weight(1f))
+                            TvAction(Modifier.heightIn(min = 52.dp * scale).widthIn(min = 240.dp * scale), scale,
+                                enabled = !busy && selected != recommended, keepFocus = true, activate = { selected = recommended }) { tint ->
+                                Text("Use recommended", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     Spacer(Modifier.height(10.dp * scale))
-                    Text("Pick up to ${schema.maximum_providers}. Leave them all off to use the default set.", color = Palette.tertiary,
-                        fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
+                    Text(when {
+                        selected.isEmpty() && recommended.isNotEmpty() -> "No providers selected. Saving uses the recommended set."
+                        recommended.isNotEmpty() -> "Pick up to ${schema.maximum_providers}. Recommended providers are selected by default; Anime marks anime-only providers."
+                        else -> "Pick up to ${schema.maximum_providers}."
+                    }, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
                     Spacer(Modifier.height(24.dp * scale))
                     schema.provider_choices.chunked(3).forEach { chunk ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                             chunk.forEach { provider ->
                                 val chosen = provider.id in selected
+                                val info = provider.providerInfo()
                                 var focused by remember { mutableStateOf(false) }
-                                Row(Modifier.weight(1f).height(56.dp * scale)
+                                Row(Modifier.weight(1f).heightIn(min = 76.dp * scale).fillMaxHeight()
                                     .onFocusChanged { focused = it.isFocused }
                                     .tvFocusOutline(focused && !busy, 10.dp * scale, scale, width = 3.dp)
                                     .clip(RoundedCornerShape(10.dp * scale))
@@ -149,13 +169,25 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                                         selected = if (chosen) selected - provider.id
                                             else if (selected.size < schema.maximum_providers) selected + provider.id else selected
                                     }
-                                    .padding(horizontal = 14.dp * scale),
+                                    .padding(horizontal = 14.dp * scale, vertical = 8.dp * scale),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
                                     Box(Modifier.size((24 * scale).dp).clip(RoundedCornerShape(6.dp * scale))
                                         .background(if (chosen) Palette.text else Color.White.copy(alpha = 0.12f))) {
                                         if (chosen) Icon(Lucide.Check, null, Modifier.size((18 * scale).dp).align(Alignment.Center), tint = Palette.background)
                                     }
-                                    Text(provider.label, fontSize = (22 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(provider.label, Modifier.readsInFull(focused), fontSize = (21 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        TvTileLabelRow(
+                                            labels = listOfNotNull(
+                                                TvTileLabel(info.category.label,
+                                                    color = if (info.category == SourceProviderCategory.Anime) Palette.tertiary else Palette.secondary,
+                                                    fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp),
+                                                if (info.recommended) TvTileLabel("Recommended", color = Palette.accent,
+                                                    fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp) else null,
+                                            ),
+                                            scale = scale,
+                                        )
+                                    }
                                 }
                             }
                             repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
@@ -170,7 +202,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     TvAction(Modifier.heightIn(min = 72.dp * scale).width(280.dp * scale), scale, primary = true, enabled = !busy, keepFocus = true, activate = {
-                        save(schema.configuration(values, selected, hideAdult))
+                        if (!busy) save(schema.configuration(values, selected, hideAdult))
                     }) { tint ->
                         if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp * scale), color = tint, strokeWidth = 3.dp * scale)
                         else Text("Save", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
@@ -231,7 +263,8 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
     val configured = schema.connection_id != null
     val available = schema.runtime_enabled
     val ready = available && schema.state == "Ready"
-    Column(Modifier.fillMaxWidth().heightIn(min = 160.dp * scale).graphicsLayer { this.alpha = alpha }
+    var focused by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().heightIn(min = 160.dp * scale).onFocusChanged { focused = it.hasFocus }.graphicsLayer { this.alpha = alpha }
         .clip(RoundedCornerShape(16.dp * scale))
         .background(if (available) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.03f))
         .padding(start = 28.dp * scale, end = 28.dp * scale, top = 24.dp * scale, bottom = 20.dp * scale),
@@ -243,9 +276,9 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
             }
             Spacer(Modifier.width(24.dp * scale))
             Column(Modifier.weight(1f)) {
-                Text(schema.name, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(schema.name, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(6.dp * scale))
-                Text(sourceIntegrationRole(schema.plugin_id), color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
+                Text(sourceIntegrationRole(schema.plugin_id), Modifier.readsInFull(focused), color = Palette.secondary, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
@@ -278,7 +311,7 @@ private fun TvSourceIntegrationCard(schema: SourceIntegrationSchema, scale: Floa
                     Text("Saved", fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, color = Palette.body)
                 }
             }
-            Text(sourceIntegrationDetail(schema), Modifier.weight(1f), color = Palette.secondary, fontSize = (22 * scale).sp,
+            Text(sourceIntegrationDetail(schema), Modifier.weight(1f).readsInFull(focused), color = Palette.secondary, fontSize = (22 * scale).sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (available && canManage) {
                 if (configured) {
@@ -348,7 +381,7 @@ internal fun TvSourceRemoveConfirmation(schema: SourceIntegrationSchema, profile
         fields.size == 1 -> fields.first()
         else -> fields.dropLast(1).joinToString(", ") + " and " + fields.last()
     }
-    Popup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
+    InputPopup(onDismissRequest = dismiss) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .78f)), contentAlignment = Alignment.Center) {
             Column(Modifier.width(860.dp * scale).clip(RoundedCornerShape(24.dp * scale)).background(Palette.raised)
                 .padding(48.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {

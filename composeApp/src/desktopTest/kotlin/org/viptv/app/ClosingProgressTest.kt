@@ -33,7 +33,7 @@ class ClosingProgressTest {
             playback = PlaybackInput("lease", "https://media.example/movie", profileId = "12"))
         controller.lastProgress = PlayerFact.Progress(12_345, 60_000)
         owner.cancel(); controller.disconnect()
-        val value = withTimeout(2_000) { saved.await() }
+        val value = withTimeout(WAIT_TIMEOUT) { saved.await() }
         val record = Json.decodeFromJsonElement<PlaybackRecord>(value.getValue("record"))
         assertEquals(12_345L, record.position_millis)
         assertEquals(card.identity, record.identity)

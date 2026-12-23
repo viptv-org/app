@@ -1,5 +1,7 @@
 package org.viptv.app.smartcast
 
+import org.viptv.app.RecordedList
+
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,9 +19,9 @@ class SmartCastClientTest {
 
     private class FakeDriver(responses: List<VizioControllerOutput>) : SmartCastDriver {
         private val queue = ArrayDeque(responses)
-        val started = mutableListOf<Pair<String, String>>()
-        val resolved = mutableListOf<Triple<UInt, Int, String>>()
-        val rejected = mutableListOf<UInt>()
+        val started = RecordedList<Pair<String, String>>()
+        val resolved = RecordedList<Triple<UInt, Int, String>>()
+        val rejected = RecordedList<UInt>()
         var credential: String? = null
 
         override fun start(operation: String, input: String): VizioControllerOutput {
@@ -109,12 +111,16 @@ class SmartCastClientTest {
         assertEquals("ab12cd34", tokens.pins[origin])
     }
 
-    @Test fun forgetClearsTheCredentialPinAndStoredToken() = runTest {
-        val driver = FakeDriver(emptyList())
+    @Test fun unpairClearsTheStoredCredentialsBeforeTheTvAnswers() = runTest {
+        val driver = FakeDriver(listOf(emitted(), failed()))
         driver.credential = "old-token"
         val tokens = FakeTokens().apply { tokens[origin] = "stored"; pins[origin] = "pinned" }
-        val client = SmartCastClient(origin, FakeExchange { SmartCastHttpResponse(200, "ok") }, driver, tokens)
-        client.forget()
+        val client = SmartCastClient(origin, FakeExchange {
+            assertNull(tokens.tokens[origin])
+            throw RuntimeException("unreachable")
+        }, driver, tokens)
+        client.unpair()
+        assertEquals(listOf("unpair" to "{}"), driver.started)
         assertNull(driver.credential)
         assertNull(tokens.tokens[origin])
         assertNull(tokens.pins[origin])

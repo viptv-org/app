@@ -1,0 +1,42 @@
+--- a/libavutil/hwcontext_drm.c
++++ b/libavutil/hwcontext_drm.c
+@@ -54,6 +54,8 @@
+     AVDRMDeviceContext *hwctx = hwdev->hwctx;
+     drmVersionPtr version;
+ 
++    if (!viptv_host_load("drm"))
++        return AVERROR(ENOSYS);
+     hwctx->fd = open(device, O_RDWR);
+     if (hwctx->fd < 0)
+         return AVERROR(errno);
+--- a/libavutil/hwcontext_vaapi.c
++++ b/libavutil/hwcontext_vaapi.c
+@@ -1730,6 +1730,8 @@
+         try_x11 = HAVE_VAAPI_X11;
+         try_win32 = HAVE_VAAPI_WIN32;
+     }
++    try_drm = try_drm && viptv_host_load("drm") && viptv_host_load("va") && viptv_host_load("va-drm");
++    try_x11 = try_x11 && viptv_host_load("x11") && viptv_host_load("va") && viptv_host_load("va-x11");
+ 
+ #if HAVE_VAAPI_DRM
+     while (!display && try_drm) {
+@@ -1982,6 +1984,8 @@
+         VAAPIDevicePriv *priv;
+         int fd;
+ 
++        if (!viptv_host_load("drm") || !viptv_host_load("va") || !viptv_host_load("va-drm"))
++            return AVERROR(ENOSYS);
+         if (src_hwctx->fd < 0) {
+             av_log(ctx, AV_LOG_ERROR, "DRM instance requires an associated "
+                    "device to derive a VA display from.\n");
+--- a/libavutil/hwcontext_vdpau.c
++++ b/libavutil/hwcontext_vdpau.c
+@@ -476,6 +476,8 @@
+     VdpGetInformationString *get_information_string;
+     const char *display, *vendor;
+ 
++    if (!viptv_host_load("x11") || !viptv_host_load("vdpau"))
++        return AVERROR(ENOSYS);
+     priv = av_mallocz(sizeof(*priv));
+     if (!priv)
+         return AVERROR(ENOMEM);

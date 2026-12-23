@@ -39,54 +39,15 @@ class LivePreviewClockUiTest {
             }
         }
 
-    private fun phone(name: String, program: LiveProgram, now: Int): List<String> {
-        val scene = scene(390, 400, false) { LivePreview(channel(), program, now, phone = true, watch = {}, favourite = null) }
-        return try {
-            frames(scene)
-            capture(scene, "phone-390-$name")
-            texts(scene)
-        } finally { scene.close() }
+    private fun panel(program: LiveProgram, now: Int): List<String> {
+        val scene = scene(390, 400, false) { LivePreview(channel(), program, now, watch = {}, favourite = null, layout = LivePanelLayout.Stacked) }
+        return try { frames(scene); texts(scene) } finally { scene.close() }
     }
 
-    private fun tv(name: String, program: LiveProgram, now: Int): List<String> {
-        val scene = scene(1920, 1080, true) { TvGuidePanel(TvLiveGridTarget(channel(), LiveGridProgramme(program, program.start, program.end)), now, 1f, false) }
-        return try {
-            frames(scene)
-            capture(scene, "tv-1920-$name")
-            texts(scene)
-        } finally { scene.close() }
-    }
-
-    @Test fun phoneFramesAnAiringProgrammeAsLiveAndCountsDown() {
-        val texts = phone("on-air", program("Evening News", 0, 30), now = 15)
-        assertTrue(texts.any { it.contains("LIVE") })
-        assertTrue(texts.any { it.contains("15 min left") })
-        assertTrue(progressBars(phoneScene("Evening News", 0, 30, 15)))
-    }
-
-    @Test fun phoneReplacesTheLiveFramingOfAFutureProgrammeWithItsStartAndLength() {
-        val texts = phone("upcoming", program("The Late Show", 90, 150), now = 0)
-        assertTrue(texts.none { it.contains("LIVE") }, "a programme that has not started is not live")
-        assertEquals(1, texts.count { it.contains("Starts at ") && it.contains(" · 60 min") }, "the line names the start and the programme's own length")
-        assertFalse(progressBars(phoneScene("The Late Show", 90, 150, 0)))
-    }
-
-    @Test fun phoneReadsAnEndedProgrammeAsEndedWithNoBadgeOrBar() {
-        val texts = phone("ended", program("Evening News", 0, 30), now = 60)
-        assertTrue(texts.none { it.contains("LIVE") }, "a programme that ended is not live")
-        assertTrue(texts.any { it.contains("Ended") })
-        assertFalse(progressBars(phoneScene("Evening News", 0, 30, 60)))
-    }
-
-    @Test fun tvGuidePanelCountsDownWhatAirsAndCountsUpToWhatStartsLater() {
-        val airing = tv("on-air", program("Evening News", 0, 30), now = 15)
-        assertTrue(airing.any { it.endsWith("  ·  15 min left") }, "$airing")
-
-        val future = tv("upcoming", program("The Late Show", 90, 150), now = 0)
-        assertTrue(future.any { it.endsWith("  ·  Starts in 90 min") }, "$future")
-
-        val ended = tv("ended", program("Evening News", 0, 30), now = 60)
-        assertTrue(ended.none { it.contains("min left") || it.contains("Starts in") }, "$ended")
+    @Test fun thePhonePanelReadsTheSameClockState() {
+        assertTrue(panel(program("Evening News", 0, 30), 15).any { it.endsWith(" · 15 min left") })
+        assertEquals(1, panel(program("The Late Show", 90, 150), 0).count { it.contains("Starts at ") && it.contains(" · 60 min") })
+        assertTrue(panel(program("Evening News", 0, 30), 60).any { it == "Ended" })
     }
 
     private data class Case(val name: String, val program: LiveProgram, val now: Int, val expected: String)
@@ -96,7 +57,7 @@ class LivePreviewClockUiTest {
             Case("on-air", program("Evening News", 0, 30), 15, " · 15 min left"),
             Case("upcoming", program("The Late Show", 90, 150), 0, " · 60 min"),
             Case("ended", program("Evening News", 0, 30), 60, " · Ended"))) {
-            val scene = scene(1280, 420, false) { LivePreview(channel(), case.program, case.now, phone = false, watch = {}, favourite = null) }
+            val scene = scene(1280, 420, false) { LivePreview(channel(), case.program, case.now, watch = {}, favourite = null) }
             try {
                 frames(scene)
                 assertTrue(texts(scene).any { it.endsWith(case.expected) }, "${case.name} preview ends its range line with ${case.expected}")
@@ -104,12 +65,6 @@ class LivePreviewClockUiTest {
             } finally { scene.close() }
         }
     }
-
-    private fun phoneScene(title: String, start: Int, end: Int, now: Int) =
-        scene(390, 400, false) { LivePreview(channel(), program(title, start, end), now, phone = true, watch = {}, favourite = null) }
-
-    private fun progressBars(scene: ImageComposeScene) = try { frames(scene); nodes(scene).any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null } }
-        finally { scene.close() }
 
     private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render(it * 16_666_667L).close() }
     private fun texts(scene: ImageComposeScene) = nodes(scene).map(::text).filter { it.isNotEmpty() }

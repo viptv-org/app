@@ -26,7 +26,12 @@ internal val languageChoices: List<Pair<String, String>> = listOf(
     "no", "fi", "cs", "uk", "ar", "hi", "he", "el", "hu", "ro", "th", "vi", "id", "ta", "te",
 ).map { it to (languageName(it) ?: it) }
 
-internal fun languageOptionLabel(name: String, tag: String): String = "$name ($tag)"
+internal val audioLanguageChoices: List<Pair<String, String>> = listOf("" to "Original language") + languageChoices
+internal val subtitleLanguageChoices: List<Pair<String, String>> = listOf("" to "Default") + languageChoices
+
+internal val subtitleSizeChoices: List<Pair<Double, String>> = listOf(
+    0.75 to "Small", 1.0 to "Medium", 1.25 to "Large", 1.5 to "Extra large",
+)
 
 internal fun subtitleModeChoices(preferredAudio: String?): List<Pair<String, String>> =
     listOf("always" to "Always", "foreign" to "When audio isn’t ${preferredAudioName(preferredAudio)}", "never" to "Never")
@@ -41,8 +46,6 @@ internal fun subtitleModeValue(label: String): String = when {
     label.startsWith("When audio") -> "foreign"
     else -> "always"
 }
-
-internal val tvPlaceholderPlaybackRows = listOf("Match frame rate")
 
 internal const val autoplayNextRow = "Autoplay next episode"
 internal const val autoplayNextDescription =
@@ -60,6 +63,6 @@ internal const val crossTitleSourceDescription = "Try this profile’s manually 
 internal const val rememberedSourceRow = "Remember source choices"
 internal const val rememberedSourceDescription = "Reuses the source you picked for a title the next time you play it"
 
-internal fun tvPlaybackRows(actualPreferencesOnly: Boolean, deviceRows: Boolean = false): List<String> = listOf(
+internal fun tvPlaybackRows(deviceRows: Boolean = false): List<String> = listOf(
     nextEpisodeButtonRow, autoplayNextRow, stillWatchingRow, skipIntrosRow, skipCreditsRow, rememberedSourceRow, crossTitleSourceRow, "Default source", "Preferred quality", "HDR and Dolby Vision", "Match frame rate",
-).filterNot { actualPreferencesOnly && it in tvPlaceholderPlaybackRows || !deviceRows && it in listOf(autoplayNextRow, stillWatchingRow, crossTitleSourceRow) }
+).filterNot { !deviceRows && it in listOf(autoplayNextRow, stillWatchingRow, crossTitleSourceRow) }

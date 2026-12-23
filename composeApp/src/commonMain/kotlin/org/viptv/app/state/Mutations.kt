@@ -69,6 +69,7 @@ internal fun ApplicationController.mutate(
 
 fun ApplicationController.retryMutation(target: MutationTarget) {
     if (mutable.value.mutations.failure(target) == null) return
+    if (retryPreferenceMutation(target)) return
     val retry = mutationRetries[target] ?: return
     mutate(target, optimistic = retry.optimistic, revert = retry.revert, message = retry.message,
         operation = retry.operation)

@@ -1,5 +1,7 @@
 package org.viptv.app.state
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlaybackInput
@@ -24,6 +26,7 @@ internal fun RankedSources.instantTarget(preferredHeight: Int?): SourceCandidate
 internal class BestMatchClock {
     class Timers(val scope: CoroutineScope, val graceMillis: Long, val capMillis: Long, val wake: () -> Unit)
 
+    private val lock = SynchronizedObject()
     private var eligibleSince: TimeMark? = null
     private var fullSince: TimeMark? = null
     private var fullTargetId: String? = null
@@ -33,25 +36,32 @@ internal class BestMatchClock {
     private var capReached = false
     private var fullGraceDone = false
 
-    fun copy() = BestMatchClock().also { it.eligibleSince = eligibleSince; it.fullSince = fullSince; it.fullTargetId = fullTargetId }
+    fun copy() = synchronized(lock) {
+        BestMatchClock().also { it.eligibleSince = eligibleSince; it.fullSince = fullSince; it.fullTargetId = fullTargetId }
+    }
 
-    fun arm(timers: Timers) {
+    fun arm(timers: Timers) = synchronized(lock) {
         this.timers = timers
         eligibleSince?.let(::armEligible)
         fullSince?.let(::armFull)
     }
 
-    fun cancel() { jobs.forEach { it.cancel() }; jobs.clear() }
+    fun cancel() {
+        val cancelled = synchronized(lock) { jobs.toList().also { jobs.clear() } }
+        cancelled.forEach { it.cancel() }
+    }
 
     fun observe(ranked: RankedSources) {
         val target = ranked.autoplayTarget() ?: return
-        if (eligibleSince == null) armEligible(TimeSource.Monotonic.markNow().also { eligibleSince = it })
-        if (!ranked.bestMatchFullyMatches) return
-        if (fullSince == null) armFull(TimeSource.Monotonic.markNow().also { fullSince = it })
-        fullTargetId = target.id
+        synchronized(lock) {
+            if (eligibleSince == null) armEligible(TimeSource.Monotonic.markNow().also { eligibleSince = it })
+            if (!ranked.bestMatchFullyMatches) return
+            if (fullSince == null) armFull(TimeSource.Monotonic.markNow().also { fullSince = it })
+            fullTargetId = target.id
+        }
     }
 
-    fun due(ranked: RankedSources, preferredHeight: Int?, discoveryComplete: Boolean): SourceCandidate? {
+    fun due(ranked: RankedSources, preferredHeight: Int?, discoveryComplete: Boolean): SourceCandidate? = synchronized(lock) {
         val full = fullTargetId?.let { id -> ranked.rows.firstOrNull { it.id == id } }
         val best = ranked.autoplayTarget()
         if (discoveryComplete) return full ?: best
@@ -76,7 +86,7 @@ internal class BestMatchClock {
         val timers = timers ?: return
         val remaining = millis.milliseconds - mark.elapsedNow()
         if (remaining <= Duration.ZERO) { done(); return }
-        jobs += timers.scope.launch { delay(remaining); done(); timers.wake() }
+        jobs += timers.scope.launch { delay(remaining); synchronized(lock) { done() }; timers.wake() }
     }
 }
 
@@ -100,8 +110,13 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     val reason = cause.reason
     val session = mutable.value.bestMatch
     val playing = session?.playingId
-    if (session == null || playing == null || firstFrameSeen || session.exhausted) {
-        updateState { it.copy(playbackFailure = cause, paused = it.paused || input != null) }
+    val failedId = playing ?: mutable.value.playingSource?.id
+    val started = firstFrameSeen && origin != PlaybackFailureOrigin.StandIn
+    if (session == null || playing == null || started || session.exhausted) {
+        updateState { state ->
+            val failed = if (failedId != null) (state.failedOpens + failedId).distinct() else state.failedOpens
+            state.copy(playbackFailure = cause, failedOpens = failed, paused = state.paused || input != null)
+        }
         return
     }
     val after = session.failed(playing, dolbyVision)
@@ -112,6 +127,7 @@ internal fun ApplicationController.startFailed(origin: PlaybackFailureOrigin, in
     if (next == null || after.attempts >= BEST_MATCH_ATTEMPT_LIMIT) { exhaustFallback(after); return }
     val notice = BestMatchFallback(reason, next)
     updateState { it.copy(bestMatch = after.copy(attempts = after.attempts + 1, playingId = next.id),
+        failedOpens = (it.failedOpens + playing).distinct(),
         fallbackNotice = notice, playbackFailure = cause, paused = it.paused || input != null) }
     fallbackJob?.cancel()
     fallbackJob = scope.launch {
@@ -176,7 +192,8 @@ private fun ApplicationController.exhaustFallback(session: BestMatchSession) {
     fallbackJob?.cancel(); fallbackJob = null
     playbackSegmentsJob?.cancel()
     releaseRemotePlayback()
-    updateState { it.copy(bestMatch = session.copy(exhausted = true), fallbackNotice = null, audioNotice = null,
+    updateState { it.copy(bestMatch = session.copy(exhausted = true), failedOpens = (it.failedOpens + session.failed).distinct(),
+        fallbackNotice = null, audioNotice = null,
         playback = null, playbackSegments = PlaybackSegments(), playingSource = null, openingSource = null, paused = false,
         presentation = null, screen = Screen.Sources, error = null, playbackFailure = null) }
     lastProgress = null
@@ -192,7 +209,8 @@ private fun ApplicationController.expandRememberedSources(session: BestMatchSess
     val context = requireNotNull(session.reuseContext).copy(excludePreferred = true)
     val operation = generation
     val memoryRevision = sourceMemory.revision
-    updateState { it.copy(bestMatch = session.copy(expanded = true), findingSources = true, openingSource = null) }
+    updateState { it.copy(bestMatch = session.copy(expanded = true), failedOpens = (it.failedOpens + session.failed).distinct(),
+        findingSources = true, openingSource = null) }
     fallbackJob?.cancel()
     fallbackJob = scope.launch {
         try {
@@ -202,12 +220,12 @@ private fun ApplicationController.expandRememberedSources(session: BestMatchSess
                 ?: requireNotNull(remote).rankSources(profile, outcome.candidates, context)
             if (operation != generation || mutable.value.selectedProfile != profile) return@launch
             if (sourcesManualSelection || sourcesScrolled || sourceMemory.revision != memoryRevision) {
-                updateState { it.copy(sources = ranked.rows, sourceGroups = ranked.groups, findingSources = false, screen = Screen.Sources) }
+                updateState { it.withSourceList(card, ranked.rows, ranked.groups, complete = true).copy(findingSources = false, screen = Screen.Sources) }
                 return@launch
             }
             val after = session.copy(ranked = ranked.orderedStartCandidates(memory = true), expanded = true, reuseAudioLanguages = ranked.reuseAudioLanguages)
             val target = after.nextTarget()
-            updateState { it.copy(sources = ranked.rows, sourceGroups = ranked.groups, findingSources = false) }
+            updateState { it.withSourceList(card, ranked.rows, ranked.groups, complete = true).copy(findingSources = false) }
             if (target == null) { exhaustFallback(after); return@launch }
             val notice = BestMatchFallback(FALLBACK_REASON_FAILED, target)
             updateState { it.copy(bestMatch = after.copy(attempts = after.attempts + 1, playingId = target.id), fallbackNotice = notice) }

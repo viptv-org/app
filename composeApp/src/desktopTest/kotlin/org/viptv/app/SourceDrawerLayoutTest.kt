@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.features.sources.sourceDrawerWidth
+import org.viptv.app.features.sources.tvSourcesStatus
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
@@ -66,6 +67,30 @@ class SourceDrawerLayoutTest {
         render(1920, 1080, television = true, busy = true) { nodes ->
             assertTrue(texts(nodes).any { it == "Opening stream…" }, texts(nodes).toString())
         }
+    }
+
+    @Test fun tvHeaderAndFooterShareOneDiscoveryStatus() {
+        render(1920, 1080, television = true, loadingMore = true) { nodes ->
+            val shown = texts(nodes)
+            assertFalse(shown.any { it == "Finding sources" || it.endsWith("· Finding sources") },
+                "rows already exist, so the header moves to Still checking sources: $shown")
+            assertTrue(shown.any { it == "Still checking sources" }, "the footer reads Still checking sources: $shown")
+            assertTrue(shown.any { it.contains("Still checking sources") && it != "Still checking sources" },
+                "the header carries the same status: $shown")
+        }
+        render(1920, 1080, television = true, busy = true) { nodes ->
+            val shown = texts(nodes)
+            assertFalse(shown.any { "opening stream" in it }, "Opening stream is capitalised everywhere: $shown")
+            assertTrue(shown.any { it == "Opening stream…" }, shown.toString())
+            assertTrue(shown.any { it.contains("Opening stream…") && it != "Opening stream…" },
+                "the header carries the same opening stage: $shown")
+        }
+        val rows = sources
+        assertEquals("Finding sources", tvSourcesStatus(emptyList(), opening = false, busy = false, loadingMore = true, openingStage = null))
+        assertEquals("Still checking sources", tvSourcesStatus(rows, opening = false, busy = false, loadingMore = true, openingStage = null))
+        assertEquals("Opening stream…", tvSourcesStatus(rows, opening = true, busy = false, loadingMore = true, openingStage = null))
+        assertEquals("Opening gateway…", tvSourcesStatus(rows, opening = true, busy = false, loadingMore = false, openingStage = "Opening gateway…"))
+        assertNull(tvSourcesStatus(rows, opening = false, busy = false, loadingMore = false, openingStage = null))
     }
 
     @Test fun aRowTappedWhileDiscoveryIsPendingShowsTheOpeningStatus() {

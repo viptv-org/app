@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import org.viptv.app.connection.*
-import org.viptv.app.features.settings.AccountIdentityScreen
+import org.viptv.app.features.settings.AccountSecurityScreen
 import org.viptv.app.features.settings.HouseholdPinSettings
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.theme.Palette
@@ -32,9 +32,9 @@ class AccountGroupUiTest {
         val scene = scene(AccountIdentity("1", "viewer", "Viewer Name", "member"))
         try {
             frames(scene)
-            click(scene, "Account"); frames(scene)
-            assertTrue(nodes(scene).any { text(it) == "Name Viewer Name" })
-            assertTrue(nodes(scene).any { text(it) == "Username @viewer" })
+            click(scene, "Account & security"); frames(scene)
+            assertTrue(nodes(scene).any { text(it) == "Display name Viewer Name" })
+            assertTrue(nodes(scene).any { text(it) == "Username You sign in with this. @viewer" })
             assertTrue(nodes(scene).any { text(it) == "Role Member" })
             assertFalse(nodes(scene).any { text(it) == "Email" || text(it).startsWith("Email ") }, "accounts have no email row")
             click(scene, "Back"); frames(scene)
@@ -71,7 +71,7 @@ class AccountGroupUiTest {
         ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
             SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, { }, {},
                 profile = Profile("1", "Viewer", null),
-                account = { AccountIdentityScreen(identity, false, null, {}) },
+                account = { AccountSecurityScreen(identity, false, null, {}, null) },
                 householdPin = { HouseholdPinSettings(management, false, null, null, 0, {}, {}, { _, _ -> }) },
                 sourceIntegrations = { _, _, _ -> Text("Metadata provider") },
                 addDevice = { _, _ -> Text("Add device page") })
@@ -89,5 +89,9 @@ class AccountGroupUiTest {
         return held == label || held.startsWith("$label ") ||
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
     }
-    private fun click(scene: ImageComposeScene, label: String) { assertTrue(clickable(scene, label).config[SemanticsActions.OnClick].action!!.invoke()) }
+    private fun click(scene: ImageComposeScene, label: String) {
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { labelled(it, label) && it.config.contains(SemanticsActions.OnClick) }
+        }
+    }
 }

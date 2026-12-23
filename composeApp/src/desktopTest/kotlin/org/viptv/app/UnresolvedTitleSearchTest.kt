@@ -81,7 +81,7 @@ class UnresolvedTitleSearchTest {
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
-        try { withTimeout(5_000) { while (!condition()) delay(5) } } catch (_: TimeoutCancellationException) { fail("timed out waiting for $what") }
+        awaitState(what = what) { condition() }
     }
 
     @Test fun anUnresolvedTitleOpensSearchPrefilledWithItsTypeAndSearchesOnce() = runBlocking<Unit> {

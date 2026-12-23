@@ -200,7 +200,7 @@ class DesktopDirectPlayHttpTest {
             )
 
             controller.playTitle(movie)
-            withTimeout(5_000) {
+            withTimeout(WAIT_TIMEOUT) {
                 while (controller.state.value.playback == null) delay(5)
             }
 

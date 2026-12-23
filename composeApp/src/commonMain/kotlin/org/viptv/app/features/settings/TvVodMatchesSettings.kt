@@ -16,7 +16,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +26,8 @@ import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.closesOnBack
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
@@ -100,20 +101,21 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                         val requester = requesters.getOrPut(row.vodId) {
                             if (row.vodId == state.rows.firstOrNull()?.vodId) initial else FocusRequester()
                         }
+                        var focused by remember { mutableStateOf(false) }
                         TvAction(Modifier.fillMaxWidth().heightIn(min = 112.dp * scale).focusProperties { left = sidebar },
                             scale, requester = requester, ring = false, enabled = !state.saving && canManage, background = Color(0xFF191919),
                             arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
-                            activate = { openForm(row) }) { tint ->
+                            onFocusedChanged = { focused = it }, activate = { openForm(row) }) { tint ->
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-                                Text(row.name, color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
+                                Text(row.name, Modifier.readsInFull(focused), color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
                                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(listOfNotNull(state.providerName(row.providerId), vodMatchTypeLabel(row.type),
-                                    row.year?.toString()).joinToString(" · "), color = tint.copy(alpha = 0.7f),
+                                    row.year?.toString()).joinToString(" · "), Modifier.readsInFull(focused), color = tint.copy(alpha = 0.7f),
                                     fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
                                 Text(row.metadataId?.let { "Matched · $it" } ?: "No metadata match",
-                                    color = tint.copy(alpha = 0.7f), fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Modifier.readsInFull(focused), color = tint.copy(alpha = 0.7f), fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(if (row.metadataId != null) "Edit match" else "Match title", color = tint,
                                     fontSize = (22 * scale).sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -168,11 +170,12 @@ private fun TvVodMatchFilters(state: VodMatchesState, scale: Float, searchChip: 
 @Composable
 private fun TvVodMatchChip(label: String, icon: ImageVector?, selected: Boolean, scale: Float,
     requester: FocusRequester?, left: FocusRequester? = null, activate: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     TvAction(Modifier.heightIn(min = 56.dp * scale), scale, requester = requester, left = left, ring = false, cornerRadius = 28.dp * scale,
         background = if (selected) Palette.text.copy(alpha = 0.22f) else Color(0xFF191919),
-        contentPadding = PaddingValues(horizontal = 22.dp * scale), activate = activate) { tint ->
+        contentPadding = PaddingValues(horizontal = 22.dp * scale), onFocusedChanged = { focused = it }, activate = activate) { tint ->
         if (icon != null) { Icon(icon, null, Modifier.size(22.dp * scale), tint); Spacer(Modifier.width(10.dp * scale)) }
-        Text(label, color = tint, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
+        Text(label, Modifier.readsInFull(focused), color = tint, fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
@@ -197,16 +200,11 @@ private fun TvVodMatchSearchPanel(query: String, queryChange: (String) -> Unit, 
 private fun TvVodMatchForm(form: VodMatchForm, saving: Boolean, error: String?, scale: Float,
     change: (String) -> Unit, save: () -> Unit, cancel: () -> Unit, canManage: Boolean = true) {
     val field = remember { FocusRequester() }
-    Column(Modifier.fillMaxSize().imePadding().onPreviewKeyEvent { event ->
-        if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-            Key.Back, Key.Escape -> { if (!saving) cancel(); true }
-            else -> false
-        }
-    }, verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
+    Column(Modifier.fillMaxSize().imePadding().closesOnBack { if (!saving) cancel() }, verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
         Text(if (form.metadataId.isBlank()) "Match title" else "Edit match", fontSize = (44 * scale).sp,
             lineHeight = (52 * scale).sp, letterSpacing = (-0.88f * scale).sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(form.name, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold,
+        Text(form.name, Modifier.readsInFull(true), fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(vodMatchTypeLabel(form.type), form.providerName).joinToString(" · "),
             fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.secondary)

@@ -18,6 +18,7 @@ import org.w3c.dom.HTMLDivElement
 import org.w3c.dom.HTMLFormElement
 import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.HTMLStyleElement
+import org.w3c.dom.events.KeyboardEvent
 
 private class CredentialFormNodes {
     val inputs = mutableListOf<HTMLInputElement>()
@@ -25,6 +26,7 @@ private class CredentialFormNodes {
     var submit: HTMLButtonElement? = null
     var secondary: HTMLButtonElement? = null
     var errorRow: HTMLDivElement? = null
+    var focused: Int? = null
 }
 
 private const val inputHeight = 56
@@ -97,11 +99,13 @@ internal actual fun CredentialForm(
     secondaryLabel: String?,
     onSecondary: (() -> Unit)?,
     storePasswordOnSuccess: Boolean,
+    focusField: Int?,
 ) {
     val latestOnChange by rememberUpdatedState(onChange)
     val latestOnSubmit by rememberUpdatedState(onSubmit)
     val latestOnSecondary by rememberUpdatedState(onSecondary)
     val nodes = remember { CredentialFormNodes() }
+    val listeners = remember { DomListeners() }
     var pendingStore by remember { mutableStateOf<Pair<String, String>?>(null) }
     val formHeight: Dp = ((inputHeight + noteHeight + 4) * fields.size + gap * (fields.size + 1) + errorHeight + buttonHeight).dp
 
@@ -132,9 +136,9 @@ internal actual fun CredentialForm(
                     enterKeyHint(field.imeAction)?.let { setAttribute("enterkeyhint", it) }
                     setAttribute("aria-describedby", "viptv-cred-note-$index")
                 }
-                input.oninput = { latestOnChange(index, input.value); null }
-                input.onkeydown = { event ->
-                    if (event.key == "Enter") {
+                listeners.on(input, "input") { latestOnChange(index, input.value) }
+                listeners.on(input, "keydown") { event ->
+                    if (event is KeyboardEvent && event.key == "Enter") {
                         if (field.imeAction in submitImeActions) {
                             event.preventDefault()
                             requestFormSubmit(form)
@@ -144,7 +148,6 @@ internal actual fun CredentialForm(
                             if (next != null) next.focus() else requestFormSubmit(form)
                         }
                     }
-                    null
                 }
                 nodes.inputs += input
                 val fieldBox = document.createElement("div").apply { className = "viptv-cred-field" }
@@ -181,20 +184,20 @@ internal actual fun CredentialForm(
                     textContent = secondaryLabel
                     disabled = busy
                 }
-                secondary.onclick = { latestOnSecondary?.invoke(); null }
+                listeners.on(secondary, "click") { latestOnSecondary?.invoke() }
                 nodes.secondary = secondary
                 actions.appendChild(secondary)
             }
             form.appendChild(actions)
-            form.onsubmit = { event ->
+            listeners.on(form, "submit") { event ->
                 event.preventDefault()
                 if (storePasswordOnSuccess) {
-                    val username = nodes.inputs.firstOrNull { it.getAttribute("autocomplete") == autocompleteUsername }?.value
-                    val password = nodes.inputs.firstOrNull { it.getAttribute("autocomplete") == autocompleteCurrentPassword }?.value
+                    val username = nodes.inputs.firstOrNull { it.getAttribute("autocomplete")?.split(' ')?.firstOrNull() == autocompleteUsername }?.value
+                    val password = (nodes.inputs.firstOrNull { it.getAttribute("autocomplete") == autocompleteCurrentPassword }
+                        ?: nodes.inputs.firstOrNull { it.getAttribute("autocomplete") == autocompleteNewPassword })?.value
                     if (username != null && password != null) pendingStore = username to password
                 }
                 latestOnSubmit()
-                null
             }
             form
         },
@@ -216,12 +219,14 @@ internal actual fun CredentialForm(
             }
             nodes.secondary?.let { button -> button.disabled = busy }
             nodes.errorRow?.let { row -> row.textContent = error ?: "" }
+            if (focusField != nodes.focused) {
+                nodes.focused = focusField
+                focusField?.let { nodes.inputs.getOrNull(it) }?.focus()
+            }
             if (error != null) pendingStore = null
         },
-        onRelease = { form ->
-            nodes.inputs.forEach { it.oninput = null; it.onkeydown = null }
-            form.onsubmit = null
-            nodes.secondary?.onclick = null
+        onRelease = {
+            listeners.clear()
             pendingStore?.let { (id, password) -> runCatching { browserStorePassword(id, password) } }
             pendingStore = null
         },

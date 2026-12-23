@@ -8,7 +8,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
 internal suspend fun NativeLocalConnection.fetchMergedLocalSources(profile: String, card: Card,
-    publish: (SourcesOutcome) -> Unit, context: RankingContext = RankingContext()): SourcesOutcome = coroutineScope {
+    publish: (SourcesOutcome) -> Unit, context: RankingContext): SourcesOutcome = coroutineScope {
     val began = System.nanoTime()
     var preferredBudget: Long? = null
     var excludedAddon: String? = null
@@ -53,6 +53,7 @@ internal suspend fun NativeLocalConnection.fetchMergedLocalSources(profile: Stri
     }
     var stremioFailed = false
     var integrationFailed = false
+    var integrationError: LocalFailure? = null
     var torrentOnly = 0
     val stremio = async {
         try {
@@ -69,14 +70,13 @@ internal suspend fun NativeLocalConnection.fetchMergedLocalSources(profile: Stri
     val integrations = async {
         try { append(SourcesOutcome(fetchIntegrationSources(profile, prepared, ::append, activeContext) { fallback.complete(true) })) }
         catch (error: CancellationException) { throw error }
-        catch (error: Exception) { sourceFailureFact("integration", error); integrationFailed = true }
+        catch (error: Exception) { sourceFailureFact("integration", error); integrationFailed = true; integrationError = error as? LocalFailure }
         finally { fallback.complete(found.isEmpty()) }
     }
     stremio.await(); integrations.await()
     if (found.isEmpty() && (stremioFailed || integrationFailed))
-        throw LocalFailure(if (integrationFailed && !stremioFailed)
-            "VIPTV Sources could not run. Check its TMDB key in Settings, then try again."
-        else "Could not load sources. Check the configured providers and try again.")
+        throw LocalFailure(integrationError?.takeIf { integrationFailed && !stremioFailed }?.message
+            ?: "Could not load sources. Check the configured providers and try again.")
     SourcesOutcome(found.values.toList(), if (found.isEmpty()) torrentOnly else 0, producers.values.toList(), phase ?: "fallback")
 }
 

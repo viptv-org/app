@@ -1,9 +1,10 @@
 """Bundle a native libmpv runtime; hash every byte before it enters JVM resources.
 
 Use VIPTV_MPV_RUNTIME_DIR for an audited, preassembled runtime (manifest.json plus
-flat native files). Linux/macOS can assemble from the installed development
-library; Windows requires a flat runtime including its dependent DLLs. Builds
-record exact hashes and host ABI; qualification applies only to that host.
+flat native files). macOS builds the runtime and its dependency closure from the
+sources pinned in tools/build_mpv_macos.py; Linux assembles from the installed
+development library; Windows requires a flat runtime including its dependent DLLs.
+Builds record exact hashes and host ABI; qualification applies only to that host.
 """
 from pathlib import Path
 import argparse, hashlib, json, os, platform, re, shutil, subprocess, tempfile
@@ -40,7 +41,8 @@ def fingerprint(runtime):
     arch = 'aarch64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86-64'
     scripts = {
         name: sha(ROOT / name)
-        for name in ('tools/build_mpv.py', 'tools/macos_signing.py', 'tools/desktop_native_cache.py')
+        for name in ('tools/build_mpv.py', 'tools/build_mpv_macos.py', 'tools/macos-deployment-target.txt',
+                     'tools/macos_signing.py', 'tools/desktop_native_cache.py')
     }
     notices = {
         path.relative_to(ROOT).as_posix(): sha(path)
@@ -57,14 +59,9 @@ def fingerprint(runtime):
         host_info['library'] = [str(library), stat.st_size, stat.st_mtime_ns]
         host_info['mpv_version'] = subprocess.check_output(['mpv', '--version'], text=True)
     elif system == 'Darwin':
-        prefix = Path(subprocess.check_output(['brew', '--prefix'], text=True).strip())
-        library = (prefix / 'lib/libmpv.2.dylib').resolve()
-        assert library.is_file(), 'Install mpv using Homebrew or set VIPTV_MPV_RUNTIME_DIR'
-        ffmpeg_full = (prefix / 'opt/ffmpeg-full').resolve()
-        assert ffmpeg_full.is_dir(), 'Install ffmpeg-full using Homebrew; it is the FFmpeg build with zimg (zscale)'
-        stat = library.stat()
-        host_info['library'] = [str(library), stat.st_size, stat.st_mtime_ns, ffmpeg_full.name]
-        host_info['mpv_version'] = subprocess.check_output(['mpv', '--version'], text=True)
+        import build_mpv_macos
+        host_info['runtime_build'] = build_mpv_macos.fingerprint()
+        host_info['target'] = build_mpv_macos.floor()
     elif system == 'Windows':
         prefix = Path(os.getenv('VIPTV_MPV_PREFIX', 'C:/msys64/ucrt64'))
         binary = prefix / 'bin'
@@ -144,16 +141,11 @@ def build():
                         'upstream': 'https://github.com/mpv-player/mpv',
                         'source_versions': subprocess.check_output(['mpv', '--version'], text=True).splitlines()}
         elif system == 'Darwin':
-            prefix = Path(subprocess.check_output(['brew', '--prefix'], text=True).strip())
+            import build_mpv_macos
+            prefix = build_mpv_macos.ensure()
             library = prefix / 'lib/libmpv.2.dylib'
-            assert library.is_file(), 'Install mpv using Homebrew or set VIPTV_MPV_RUNTIME_DIR'
-            ffmpeg = (prefix / 'opt/ffmpeg').resolve()
-            ffmpeg_full = (prefix / 'opt/ffmpeg-full').resolve()
-            assert ffmpeg_full.is_dir(), 'Install ffmpeg-full using Homebrew; it is the FFmpeg build with zimg (zscale)'
-            # Homebrew's Cellar directory names carry its own revision, so compare the release only.
-            release = re.sub(r'_\d+$', '', ffmpeg.name)
-            assert release == re.sub(r'_\d+$', '', ffmpeg_full.name), f'ffmpeg {ffmpeg.name} and ffmpeg-full {ffmpeg_full.name} must be the same release'
-            files, links, pending, substituted = {}, {}, [library], 0
+            assert library.is_file(), 'The macOS mpv source build did not install libmpv'
+            files, links, pending = {}, {}, [library]
             while pending:
                 file = pending.pop()
                 if file.name in files:
@@ -167,14 +159,10 @@ def build():
                     dep = Path(dependency.replace('@loader_path', str(file.parent)))
                     if dependency.startswith('@rpath/'):
                         dep = prefix / 'lib' / Path(dependency).name
-                    if dep.parent.resolve() == ffmpeg / 'lib':
-                        dep = ffmpeg_full / 'lib' / dep.name
-                        substituted += 1
                     assert dep.is_file(), f'Unresolved mpv dependency: {dependency}'
                     if dep.resolve() == file.resolve(): continue
                     links[file.name].append((dependency, dep.name))
                     pending.append(dep)
-            assert substituted, 'mpv links no Homebrew ffmpeg library, so ffmpeg-full was not substituted'
             for filename, file in files.items():
                 output = stage / filename
                 shutil.copy2(file, output); output.chmod(0o755)
@@ -182,9 +170,11 @@ def build():
                 for old, new in links[filename]:
                     subprocess.run(['install_name_tool', '-change', old, '@loader_path/' + new, str(output)], check=True)
                 sign_like_packaging(output)
+            for license_file in sorted((prefix / 'licenses').iterdir()):
+                shutil.copy2(license_file, stage / license_file.name)
             manifest = {'library': library.name, 'abi_major': 2, 'platform': name + '-' + arch,
-                        'origin': 'Homebrew mpv with ffmpeg-full FFmpeg libraries and private dependency closure; rewritten loader paths and ad-hoc signatures',
-                        'source_versions': subprocess.check_output(['mpv', '--version'], text=True).splitlines() + ['ffmpeg-full ' + ffmpeg_full.name],
+                        'origin': f'pinned mpv and dependency sources built for macOS {build_mpv_macos.floor()}; rewritten loader paths and ad-hoc signatures',
+                        'source_versions': [f"{source['name']} {source['version']}" for source in build_mpv_macos.SOURCES],
                         'upstream': 'https://github.com/mpv-player/mpv'}
         elif system == 'Windows':
             prefix = Path(os.getenv('VIPTV_MPV_PREFIX', 'C:/msys64/ucrt64'))

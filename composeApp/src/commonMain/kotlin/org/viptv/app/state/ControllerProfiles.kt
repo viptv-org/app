@@ -1,5 +1,6 @@
 package org.viptv.app.state
 
+import kotlinx.coroutines.CancellationException
 import org.viptv.app.connection.*
 
 fun ApplicationController.selectProfile(id: String) {
@@ -16,7 +17,8 @@ fun ApplicationController.selectProfile(id: String) {
         askHouseholdPin("Switch profile") { openProfile(id) }
         return
     }
-    run { openProfile(id) }
+    val leaving = ProfileReturn(mutable.value)
+    run(pending = { it.enteringHome(id) }) { openProfile(id, leaving = leaving) }
 }
 
 fun ApplicationController.submitProfilePin(pin: String) = run {
@@ -33,18 +35,22 @@ fun ApplicationController.submitProfilePin(pin: String) = run {
 }
 
 internal fun ApplicationController.beginHomeTransition(profile: String) {
-    updateState { next -> next.copy(screen = Screen.Home, home = null, profileToOpen = profile,
-        homeGenres = null, homeRowBusy = emptySet(), homeRowErrors = emptyMap(), error = null) }
+    updateState { next -> next.enteringHome(profile) }
 }
 
-internal suspend fun ApplicationController.openProfile(id: String, pin: String? = null) {
+internal class ProfileReturn(val screen: Screen, val home: org.viptv.engine.wire.HomeSnapshot?, val homeGenres: HomeGenres?,
+    val profileToOpen: String?) {
+    constructor(state: ApplicationState) : this(state.screen, state.home, state.homeGenres, state.profileToOpen)
+}
+
+internal suspend fun ApplicationController.openProfile(id: String, pin: String? = null, leaving: ProfileReturn? = null) {
     saveLeavingProgress()?.join()
     releasePlaybackSession()?.join()
     val device = local
     val result = if (device != null) {
         beginHomeTransition(id)
         device.bootstrap(id)
-    } else switchRemoteProfile(id, pin) ?: return
+    } else switchRemoteProfile(id, pin, leaving) ?: return
     accept(result)
     if (device != null) {
         val home = device.refreshHome(id)
@@ -53,12 +59,16 @@ internal suspend fun ApplicationController.openProfile(id: String, pin: String? 
     resumeNavigation()
 }
 
-private suspend fun ApplicationController.switchRemoteProfile(id: String, pin: String?): Bootstrap? {
+private suspend fun ApplicationController.switchRemoteProfile(id: String, pin: String?, leaving: ProfileReturn?): Bootstrap? {
     val remote = requireNotNull(connection)
-    // The switch is validated before the slow Home bootstrap, so a rejected PIN never shows Home.
+    val from = leaving?.screen ?: mutable.value.screen
     try {
         remote.switchProfile(id, pin)
-    } catch (failure: RemoteFailure) {
+    } catch (failure: Exception) {
+        if (failure is CancellationException) throw failure
+        leaving?.let { back -> updateState { next -> next.copy(screen = back.screen, home = back.home, homeGenres = back.homeGenres,
+            profileToOpen = back.profileToOpen) } }
+        if (failure !is RemoteFailure) throw failure
         when {
             failure.code == "leave_pin_required" -> {
                 updateState { next -> next.copy(screen = Screen.ProfilePin, profileToOpen = id,
@@ -67,7 +77,7 @@ private suspend fun ApplicationController.switchRemoteProfile(id: String, pin: S
             }
             failure.code == "leave_pin_invalid" -> throw LocalFailure("That PIN was not accepted. Try again.")
             failure.code == "parent_required" -> {
-                if (mutable.value.screen != Screen.Profiles) throw failure
+                if (from != Screen.Profiles) throw failure
                 askHouseholdPin("Switch profile") { openProfile(id) }
                 return null
             }
@@ -108,7 +118,15 @@ fun ApplicationController.renameProfile(name: String, pin: String, householdPin:
     updateState { current -> current.copy(profiles=next.profiles, profileManagement=next.profileManagement,screen=Screen.Profiles,managingProfiles=true) }
 }
 
-fun ApplicationController.setProfileAvatar(style: String, choice: Int, pin: String, householdPin: String = ""): Unit = profileMutation(PROFILE_AVATAR) {
+fun ApplicationController.setProfileAvatar(style: String, choice: Int, pin: String, householdPin: String = "") {
+    val editing = mutable.value.profileToEdit
+    val gated = local == null && householdPin.isEmpty() && householdWritesGated()
+    val revert = editing?.takeIf { !gated && !mutable.value.mutations.running(MutationKind.Profile) }?.let { showAvatarAt(it, style, choice) }
+    writeProfileAvatar(style, choice, pin, householdPin, revert ?: { it })
+}
+
+private fun ApplicationController.writeProfileAvatar(style: String, choice: Int, pin: String, householdPin: String,
+    revert: (ApplicationState) -> ApplicationState): Unit = profileMutation(PROFILE_AVATAR, revert) {
     val id=mutable.value.profileToEdit ?: throw LocalFailure("Choose a profile first.")
     if (local == null && householdPin.isEmpty() && householdWritesGated()) {
         askHouseholdPin("Change this profile’s avatar") { setProfileAvatar(style, choice, pin) }
@@ -128,6 +146,7 @@ fun ApplicationController.deleteProfile(pin: String, householdPin: String = ""):
     }
     unlockHousehold(connection, householdPin)
     if (local != null) requireNotNull(local).deleteProfile(id,pin) else requireNotNull(connection).deleteProfile(id)
+    forgetProfileMemory(id)
     val next=local?.bootstrap() ?: requireNotNull(connection).bootstrap()
     if (mutable.value.selectedProfile == id) {
         progressJob?.cancel(); subtitleDiscovery?.cancel(); liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
@@ -148,10 +167,19 @@ fun ApplicationController.setProfilePin(oldPin: String, newPin: String) = profil
 }
 
 // The dialog that was confirmed names the write, so its button draws the pending state and a repeat press is dropped.
-internal fun ApplicationController.profileMutation(action: String, operation: suspend () -> Unit) {
+internal fun ApplicationController.profileMutation(action: String, revert: (ApplicationState) -> ApplicationState = { it },
+    operation: suspend () -> Unit) {
     // One profile write at a time: a second dialog must not stack on, or replace, the write already running.
     if (mutable.value.mutations.running(MutationKind.Profile)) return
-    mutate(profileMutationTarget(action), ownsControllerJob = true, operation = operation)
+    mutate(profileMutationTarget(action), revert = revert, ownsControllerJob = true, operation = operation)
+}
+
+internal fun ApplicationController.showAvatarAt(id: String, style: String, choice: Int): (ApplicationState) -> ApplicationState {
+    val before = mutable.value.profiles.find { it.id == id } ?: return { it }
+    updateState { state -> state.copy(profiles = state.profiles.map { profile ->
+        if (profile.id == id) profile.copy(avatarStyle = style, avatarChoice = choice, avatarId = null) else profile }) }
+    return { state -> state.copy(profiles = state.profiles.map { profile ->
+        if (profile.id == id && profile.avatarStyle == style && profile.avatarChoice == choice) before else profile }) }
 }
 
 internal fun profileMutationTarget(action: String) = MutationTarget(MutationKind.Profile, action)

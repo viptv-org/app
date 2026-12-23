@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -49,7 +48,7 @@ class PhoneSourceSummaryTest {
 
     @Test fun aPendingDiscoveryDrawsALayoutMatchingSkeletonNamedChooseSource() = onEdt {
         Page(390, 844, detail, DetailSourcePreview()).use { page ->
-            page.settle()
+            page.settle("the Choose source control") { page.chooseDescriptions().any { it.contains(CHOOSE_SOURCE_LABEL) } }
             page.save("phone-source-summary-pending")
             assertTrue(page.chooseDescriptions().any { it.contains(CHOOSE_SOURCE_LABEL) },
                 "the pending control is named Choose source: ${page.chooseDescriptions()}")
@@ -60,7 +59,7 @@ class PhoneSourceSummaryTest {
 
     @Test fun theRowPrintsTheQualityProviderAndCountBelowThePrimaryButton() = onEdt {
         Page(390, 844, detail, preview(source("a", "LordStreams"), source("b", "LordStreams", quality = 720))).use { page ->
-            page.settle()
+            page.settle("the source summary") { page.texts().contains("LordStreams · 2 sources") }
             page.save("phone-source-summary")
             assertTrue(page.texts().contains("1080p"), "the best source's quality: ${page.texts()}")
             assertTrue(page.texts().contains("LordStreams · 2 sources"), "provider and count: ${page.texts()}")
@@ -73,7 +72,7 @@ class PhoneSourceSummaryTest {
 
     @Test fun oneSourceIsSingularAndAnUnknownQualityReadsAuto() = onEdt {
         Page(390, 844, detail, preview(source("a", "Comet", quality = null))).use { page ->
-            page.settle()
+            page.settle("the source summary") { page.texts().contains("Comet · 1 source") }
             assertTrue(page.texts().contains("Auto"), "an unknown device limit stays unknown: ${page.texts()}")
             assertTrue(page.texts().contains("Comet · 1 source"), "one source is singular: ${page.texts()}")
         }
@@ -81,7 +80,7 @@ class PhoneSourceSummaryTest {
 
     @Test fun aSettledEmptyDiscoveryReadsNoSourcesFound() = onEdt {
         Page(390, 844, detail, preview()).use { page ->
-            page.settle()
+            page.settle("the empty summary") { page.texts().contains(SOURCES_EMPTY_LABEL) }
             assertTrue(page.texts().contains(SOURCES_EMPTY_LABEL), page.texts().toString())
             assertTrue(page.summaryNode() != null, "the empty summary stays actionable")
         }
@@ -89,7 +88,7 @@ class PhoneSourceSummaryTest {
 
     @Test fun aFailureWithoutRowsReadsSourcesUnavailable() = onEdt {
         Page(390, 844, detail, preview(failed = true)).use { page ->
-            page.settle()
+            page.settle("the unavailable summary") { page.texts().contains(SOURCES_UNAVAILABLE_LABEL) }
             assertTrue(page.texts().contains(SOURCES_UNAVAILABLE_LABEL), page.texts().toString())
             assertTrue(page.summaryNode() != null, "a failed summary opens a fresh picker attempt")
         }
@@ -97,7 +96,7 @@ class PhoneSourceSummaryTest {
 
     @Test fun aFailureAfterRowsKeepsThem() = onEdt {
         Page(390, 844, detail, preview(source("a", "LordStreams"), failed = true)).use { page ->
-            page.settle()
+            page.settle("the source summary") { page.texts().contains("LordStreams · 1 source") }
             assertTrue(page.texts().contains("LordStreams · 1 source"), page.texts().toString())
             assertFalse(page.texts().contains(SOURCES_UNAVAILABLE_LABEL))
         }
@@ -105,7 +104,7 @@ class PhoneSourceSummaryTest {
 
     @Test fun theSummaryOpensThePickerForTheResumeEpisode() = onEdt {
         Page(390, 844, detail, preview(source("a", "LordStreams")), continuing = resuming).use { page ->
-            page.settle()
+            page.settle("the source summary row") { page.summaryNode() != null }
             val summary = page.summaryNode() ?: fail("no source summary row")
             summary.config[SemanticsActions.OnClick].action!!.invoke()
             assertEquals(episode(1, 2).identity, page.chosen?.identity,
@@ -147,7 +146,7 @@ class PhoneSourceSummaryTest {
     @Test fun aTitleWithoutArtworkKeepsTheRowBelowItsPlayButton() = onEdt {
         val movie = Card(MediaIdentity("tt561", "movie", emptyList()), provider_id = "addon:21", title = "Fixture film", badges = emptyList())
         Page(360, 844, DetailSnapshot(movie, episodes = emptyList()), preview(source("a", "Comet"))).use { page ->
-            page.settle()
+            page.settle("the source summary") { page.texts().contains("Comet · 1 source") }
             assertTrue(page.texts().contains("Comet · 1 source"), page.texts().toString())
         }
     }
@@ -168,7 +167,7 @@ class PhoneSourceSummaryTest {
         } }
         private var frame = 0L
         suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
-        suspend fun settle() { frames(); delay(200); frames() }
+        suspend fun settle(what: String, condition: () -> Boolean) { frames(); frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         fun nodes() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         fun merged() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
         fun texts() = merged().flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }

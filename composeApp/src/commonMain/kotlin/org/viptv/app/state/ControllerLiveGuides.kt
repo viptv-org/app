@@ -1,8 +1,6 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import org.viptv.app.connection.*
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.LiveGuide
@@ -11,35 +9,26 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 internal const val LiveRecentLimit = 20
-private const val LiveGuideConcurrency = 4
 internal const val LiveGuideBatchLimit = 60
 private const val LiveGuideHorizonSeconds = 6 * 60 * 60L
 internal val LiveGuideRetryDelays = listOf(4.seconds, 10.seconds)
 
-internal class LiveGuideReply(val guides: List<LiveGuide>, val unanswered: Set<String> = emptySet())
+internal class LiveGuideReply(val guides: List<LiveGuide>, val unanswered: Set<String> = emptySet(), val failures: Map<String, RemoteFailure> = emptyMap())
 
 internal fun interface LiveGuideBatch {
     suspend fun guides(profile: String, channels: List<String>): LiveGuideReply
 }
 
 internal fun LiveContext.perChannelGuides(): LiveGuideBatch = LiveGuideBatch { profile, channels ->
-    val permits = Semaphore(LiveGuideConcurrency)
-    val fetched = coroutineScope {
-        channels.map { channel ->
-            async {
-                permits.withPermit {
-                    val fetched = try { device?.liveGuide(profile, channel) ?: requireNotNull(remote).liveGuide(profile, channel) }
-                    catch (error: CancellationException) { throw error }
-                    catch (error: Exception) {
-                        if (error is RemoteFailure && error.status == 401) throw error
-                        null
-                    }
-                    fetched?.takeIf { it.channel_id == channel }
-                }
-            }
-        }.awaitAll()
+    val result = perChannelLiveGuides(remote, device).guides(profile, channels)
+    val answered = result.guides.keys
+    val failures = result.failures
+    val failed = failures.mapNotNull { (channel, failure) ->
+        if (failure.channelNotFound) null
+        else unavailableGuide(channel, if (failure.liveChannelsWarming) failure.message ?: "Guide temporarily unavailable" else "Guide temporarily unavailable")
     }
-    unanswered(channels, fetched.filterNotNull())
+    val missing = channels.filterNot { it in answered }
+    LiveGuideReply(result.guides.values.toList() + failed + missing.filterNot { it in failures }.map(::unavailableGuide), missing.toSet(), failures)
 }
 
 private fun unanswered(channels: List<String>, guides: List<LiveGuide>): LiveGuideReply {
@@ -55,20 +44,21 @@ internal fun ApplicationController.guideBatch(context: LiveContext): LiveGuideBa
         if (liveGuideRouteMissing) return@LiveGuideBatch single.guides(profile, channels)
         val from = org.viptv.app.features.live.liveClock().originMillis / 1000
         try {
-            LiveGuideReply(channels.chunked(LiveGuideBatchLimit).flatMap { remote.liveGuides(profile, it, from, from + LiveGuideHorizonSeconds) })
+            LiveGuideReply(channels.chunked(LiveGuideBatchLimit).flatMap { retryLiveWarming { remote.liveGuides(profile, it, from, from + LiveGuideHorizonSeconds) } })
         } catch (error: CancellationException) { throw error }
         catch (error: RemoteFailure) {
-            when (error.status) {
-                401 -> throw error
-                404, 405 -> { liveGuideRouteMissing = true; single.guides(profile, channels) }
+            when {
+                error.status == 401 -> throw error
+                error.status == 404 || error.status == 405 -> { liveGuideRouteMissing = true; single.guides(profile, channels) }
+                error.liveChannelsWarming -> LiveGuideReply(channels.map { unavailableGuide(it, error.message ?: "Guide temporarily unavailable") }, channels.toSet(), channels.associateWith { error })
                 else -> unanswered(channels, emptyList())
             }
         } catch (error: Exception) { unanswered(channels, emptyList()) }
     }
 }
 
-private fun unavailableGuide(channel: String) = LiveGuide(channel_id = channel, programs = emptyList(),
-    availability = Availability.TEMPORARILYUNAVAILABLE, reason = "Guide temporarily unavailable")
+internal fun unavailableGuide(channel: String, reason: String = "Guide temporarily unavailable") = LiveGuide(channel_id = channel, programs = emptyList(),
+    availability = Availability.TEMPORARILYUNAVAILABLE, reason = reason)
 
 private fun ApplicationController.ownsLiveGuide(context: LiveContext): Boolean =
     ownsLive(context, visible = false) && liveDirectoryRequest == context.directory && mutable.value.screen in LiveGuideScreens
@@ -138,6 +128,12 @@ private fun ApplicationController.fetchLiveGuides(wanted: List<String>) {
             liveGuideInFlight.removeAll(wanted.toSet())
         }
         if (!ownsLiveGuide(context) || generation != operation) return@launch
+        reply.failures.forEach { (channel, failure) ->
+            if (failure.channelNotFound) {
+                dropLiveChannel(channel)
+                updateState { it.copy(error = failure.message, errorCode = failure.code) }
+            }
+        }
         showLiveGuides(reply.guides)
         retryUnavailableGuides(liveGuideRetries, reply.guides.filterNot { it.channel_id in reply.unanswered }, parent, ::fetchLiveGuides)
     }

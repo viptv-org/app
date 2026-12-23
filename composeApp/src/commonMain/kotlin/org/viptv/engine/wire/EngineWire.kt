@@ -62,6 +62,7 @@ data class Card(
     val released_at_millis: Long? = null,
     val released_at_date: String? = null,
     val metadata_origin: MetadataOrigin? = null,
+    val direct_play: Boolean = false,
 )
 
 @Serializable
@@ -75,6 +76,7 @@ data class CardMetadata(
     val certification: String? = null,
     val alternate_titles: List<String> = emptyList(),
     val cast: List<String> = emptyList(),
+    val original_language: String? = null,
 )
 
 @Serializable
@@ -476,6 +478,7 @@ data class ProfileConfiguration(
     val avatar_id: String? = null,
     val avatar_style: String? = null,
     val avatar_choice: Int? = null,
+    val setup_complete: Boolean = true,
     val browsing_plugin: String = "stremio",
     val assignments: List<ProfileAssignment>,
 )

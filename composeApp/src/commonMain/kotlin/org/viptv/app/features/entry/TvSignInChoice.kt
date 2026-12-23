@@ -17,25 +17,35 @@ import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import org.viptv.app.components.Brand
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.resources.Res
 import org.viptv.app.theme.Palette
 import com.composables.icons.lucide.*
 
 @Composable
-internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, select: (TvSignInStep) -> Unit) {
+internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, canCreateAccount: Boolean = true, select: (TvSignInStep) -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     Box(Modifier.fillMaxSize()) {
         Text("Sign in to VIPTV", Modifier.offset(96.dp * scale, 96.dp * scale), fontSize = (56 * scale).sp, lineHeight = (64 * scale).sp,
             letterSpacing = (-1.12f * scale).sp, fontWeight = FontWeight.Bold)
         Column(Modifier.offset(96.dp * scale, 250.dp * scale).width(900.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-            val options = listOf(
-                Triple(TvSignInStep.Phone, "Use your phone", "Scan a QR code — quickest"),
-                Triple(TvSignInStep.Browser, "Use a browser", "Go to a web address and type a code"),
-                Triple(TvSignInStep.Password, "Use a password", null))
+            val options = buildList {
+                add(Triple(TvSignInStep.Phone, "Use your phone", "Scan a QR code — quickest"))
+                add(Triple(TvSignInStep.Browser, "Use a browser", "Go to a web address and type a code"))
+                add(Triple(TvSignInStep.Password, "Use a password", null))
+                if (canCreateAccount) add(Triple(TvSignInStep.CreateChoice, "Create account", null))
+            }
             options.forEachIndexed { index, (step, title, subtitle) ->
                 TvEntryOption(scale, title, subtitle, if (index == 0) first else null,
-                    { select(step) }) { tint -> Icon(when (step) { TvSignInStep.Phone -> Lucide.Smartphone; TvSignInStep.Browser -> Lucide.ExternalLink; else -> Lucide.KeyRound }, null, Modifier.size(32.dp * scale), tint) }
+                    { select(step) }) { tint ->
+                    Icon(when (step) {
+                        TvSignInStep.Phone -> Lucide.Smartphone
+                        TvSignInStep.Browser -> Lucide.ExternalLink
+                        TvSignInStep.CreateChoice -> Lucide.UserPlus
+                        else -> Lucide.KeyRound
+                    }, null, Modifier.size(32.dp * scale), tint)
+                }
             }
             if (local != null) TvEntryOption(scale, "Use without an account", "Everything stays on this TV", null, local) {
                 Icon(Lucide.UserRound, null, Modifier.size(32.dp * scale), it)
@@ -53,17 +63,18 @@ internal fun TvSignInChoice(scale: Float, local: (() -> Unit)?, select: (TvSignI
 }
 
 @Composable
-private fun TvEntryOption(scale: Float, title: String, subtitle: String?, requester: FocusRequester?, activate: () -> Unit,
+internal fun TvEntryOption(scale: Float, title: String, subtitle: String?, requester: FocusRequester?, activate: () -> Unit,
     icon: @Composable (androidx.compose.ui.graphics.Color) -> Unit) {
-    TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale), scale, requester = requester, activate = activate,
+    var focused by remember { mutableStateOf(false) }
+    TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale), scale, requester = requester, onFocusedChanged = { focused = it }, activate = activate,
         contentPadding = PaddingValues(horizontal = 32.dp * scale), arrangement = Arrangement.Start,
         cornerRadius = 16.dp * scale, background = Color.White.copy(alpha = .07f)) { tint ->
         icon(tint)
         Spacer(Modifier.width(26.dp * scale))
         Column {
-            Text(title, color = tint, fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp, fontWeight = FontWeight.Bold,
+            Text(title, Modifier.readsInFull(focused), color = tint, fontSize = (30 * scale).sp, lineHeight = (36 * scale).sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            subtitle?.let { Text(it, color = if (tint == Palette.background) Color(0xFF4A4945) else Palette.secondary,
+            subtitle?.let { Text(it, Modifier.readsInFull(focused), color = if (tint == Palette.background) Color(0xFF4A4945) else Palette.secondary,
                 fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

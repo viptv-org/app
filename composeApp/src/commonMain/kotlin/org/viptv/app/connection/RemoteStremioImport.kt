@@ -11,7 +11,8 @@ import kotlinx.serialization.json.*
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-data class StremioAddon(val id: String, val name: String, val resources: List<String>, val status: String, val reason: String? = null)
+data class StremioAddon(val id: String, val name: String, val resources: List<String>, val status: String, val reason: String? = null,
+    val tracking: Boolean = false, val trackingEvents: List<String> = emptyList())
 data class StremioReviewItem(val id: String, val name: String, val type: String, val favoriteAction: String,
     val progressAction: String, val status: String, val counts: Map<String, Int>, val selectable: Boolean,
     val reason: String? = null, val season: Int? = null, val episode: Int? = null, val position: Double? = null,
@@ -21,7 +22,8 @@ sealed interface StremioPreview { val previewId: String; val profileId: String; 
 data class StremioAddonPreview(override val previewId: String, override val profileId: String, override val expiresAt: Long,
     val addons: List<StremioAddon>) : StremioPreview
 data class StremioReview(override val previewId: String, override val profileId: String, override val expiresAt: Long,
-    val summary: Map<String, Int>, val items: List<StremioReviewItem>, val addonsToAdd: Int, val revision: Long) : StremioPreview
+    val summary: Map<String, Int>, val items: List<StremioReviewItem>, val addonsToAdd: Int, val revision: Long,
+    val addonsTracking: Int = 0) : StremioPreview
 data class StremioCompletion(val profileId: String, val summary: Map<String, Int>, val alreadyCompleted: Boolean = false,
     val addonsAdded: Int? = null, val excludedItems: Int? = null)
 data class StremioDetailsStatus(val running: Boolean, val done: Int, val total: Int, val filled: Int? = null)
@@ -87,7 +89,7 @@ internal class RemoteStremioImport(private val remote: RemoteConnection, private
         val (status, text) = remote.exchange("/api/profiles/${profile.encodeURLPathPart()}/library/details", HttpMethod.Get)
         if (status == 404) return null
         if (status !in 200..299) throw StremioImportFailure(status, null)
-        val value = try { Json.parseToJsonElement(text) } catch (_: Exception) { null }
+        val value = try { Json.parseToJsonElement(text).decodeProviderText() } catch (_: Exception) { null }
         return parseDetails(value) ?: throw StremioInvalidResponse("Invalid details")
     }
 
@@ -102,7 +104,7 @@ internal class RemoteStremioImport(private val remote: RemoteConnection, private
         catch (error: RemoteFailure) { throw StremioImportFailure(error.status, null) }
         // Browser fetch failures surface as kotlin.Error on Wasm, so every transport failure is classified here.
         catch (error: Throwable) { throw StremioTransportFailure(error.isTimeout()) }
-        val value = try { text.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it) } } catch (_: Exception) { null }
+        val value = try { text.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it).decodeProviderText() } } catch (_: Exception) { null }
         if (status !in 200..299) {
             val record = value as? JsonObject
             val code = record?.get("error_code")?.text()
@@ -160,10 +162,15 @@ internal fun parseAddons(value: JsonElement?, profile: String, now: Long): Strem
         val id = row["item_id"]?.text()?.takeIf { stremioToken(it) && ids.add(it) } ?: return null
         val name = row["name"]?.text()?.takeIf(::safeName) ?: return null
         val status = row["status"]?.text()?.takeIf { it in setOf("add", "existing", "unavailable") } ?: return null
-        val resources = (row["resources"] as? JsonArray)?.takeIf { it.size <= 4 }?.map {
-            it.text()?.takeIf { r -> r in setOf("catalog", "meta", "stream", "subtitles") } ?: return null
+        val resources = (row["resources"] as? JsonArray)?.takeIf { it.size <= 6 }?.map {
+            it.text()?.takeIf { r -> r in setOf("catalog", "meta", "stream", "subtitles", "player", "library") } ?: return null
         } ?: return null
-        StremioAddon(id, name, resources, status, row["reason"]?.text())
+        val trackingEvents = if (row["tracking_events"].absent()) resources.filter { it == "player" || it == "library" }
+        else (row["tracking_events"] as? JsonArray)?.takeIf { it.size <= 2 }?.map {
+            it.text()?.takeIf { r -> r == "player" || r == "library" } ?: return null
+        } ?: return null
+        val tracking = if (row["tracking"].absent()) trackingEvents.isNotEmpty() else row["tracking"].flag() ?: return null
+        StremioAddon(id, name, resources, status, row["reason"]?.text(), tracking, trackingEvents)
     }
     return StremioAddonPreview(base.previewId, base.profileId, base.expiresAt, addons)
 }
@@ -201,7 +208,8 @@ internal fun parseReview(value: JsonElement?, profile: String, now: Long): Strem
         item
     }
     if (stremioRowKeys.any { key -> items.sumOf { it.counts.getValue(key).toLong() } != summary.getValue(key).toLong() }) return null
-    return StremioReview(base.previewId, base.profileId, base.expiresAt, summary, items, addonsToAdd, revision)
+    val addonsTracking = if (record["addons_tracking"].absent()) 0 else record["addons_tracking"].count() ?: return null
+    return StremioReview(base.previewId, base.profileId, base.expiresAt, summary, items, addonsToAdd, revision, addonsTracking)
 }
 
 internal fun parseCompletion(value: JsonElement?, profile: String): StremioCompletion? {

@@ -47,25 +47,26 @@ class LiveChannelEmblemTest {
     }
 
     @Test fun theEmblemShowsTheChannelLogoInsteadOfAnyTextWhenItHasOne() {
+        val logo = java.io.File.createTempFile("channel-logo", ".png").apply { deleteOnExit() }
+        org.jetbrains.skia.Surface.makeRasterN32Premul(32, 32).use { surface ->
+            surface.canvas.clear(0xFFE0E0E0.toInt())
+            surface.makeImageSnapshot().use { logo.writeBytes(it.encodeToData()!!.bytes) }
+        }
+        val channel = LiveChannel(channel(title = "LAT | Discovery Channel HD", landscape = logo.toURI().toString()), id = "one", connectionId = "m3u:1")
+        val scene = row(channel)
+        try {
+            scene.renderUntil(what = "the logo replacing the monogram") {
+                nodes(scene).map(::text).none { it.split(" ").contains("DC") }
+            }
+        } finally { scene.close() }
+    }
+
+    @Test fun theEmblemFallsBackToItsMonogramWhenTheLogoFails() {
         val channel = LiveChannel(channel(title = "LAT | Discovery Channel HD", landscape = "https://art.invalid/logo.png"), id = "one", connectionId = "m3u:1")
         val scene = row(channel)
         try {
             val texts = texts(scene)
-            assertFalse(texts.any { it.split(" ").contains("DC") }, "no monogram over a channel logo: $texts")
-        } finally { scene.close() }
-    }
-
-    @Test fun thePhoneHeroPrintsTheChannelNameOnceWhenNoProgrammeIsScheduled() {
-        val channel = LiveChannel(channel(title = "LAT | Animal Planet HD"), id = "one", connectionId = "m3u:1")
-        val scene = ImageComposeScene(390, 400, Density(1f)) {
-            ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                ConfigureImageLoading()
-                LivePreview(channel, null, null, phone = true, watch = {}, favourite = null)
-            } }
-        }
-        try {
-            val texts = texts(scene)
-            assertEquals(1, occurrences(texts, "LAT | Animal Planet HD"), "the hero names the channel in its eyebrow only: $texts")
+            assertTrue(texts.any { it.split(" ").contains("DC") }, "a failed logo leaves the initials: $texts")
         } finally { scene.close() }
     }
 

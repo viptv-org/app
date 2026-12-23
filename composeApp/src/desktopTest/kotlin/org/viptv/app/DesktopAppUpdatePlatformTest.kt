@@ -1,0 +1,157 @@
+package org.viptv.app
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.createTempDirectory
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.test.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.viptv.app.updates.*
+
+class DesktopAppUpdatePlatformTest {
+    private val temp: Path = createTempDirectory("viptv-desktop-update-test")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val files = DesktopUpdateFiles(temp.resolve("data").toFile())
+    private val host = RecordingHost()
+
+    @AfterTest fun clean() { scope.cancel(); temp.toFile().deleteRecursively() }
+
+    private fun updates(layout: DesktopInstall.LinuxArchive, code: Long = 1300, feedOverride: String? = null,
+        system: DesktopSystem = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile())),
+        refreshLegacyDesktopEntry: () -> Unit = {}): DesktopUpdates {
+        val build = DesktopBuild(code, "0.1.$code", feedOverride)
+        val context = DesktopInstallContext(system, host, files, scope, code, "0.1.$code")
+        val platform = DesktopAppUpdatePlatform(build, layout, files, desktopInstaller(layout, context, 10_000),
+            refreshLegacyDesktopEntry = refreshLegacyDesktopEntry)
+        return DesktopUpdates(AppUpdater(platform, scope) { platform.feedUrl("https://viptv.example") }, platform)
+    }
+
+    @Test fun theFeedComesFromTheServersDesktopPathOrTheBuildsOverride() {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        assertEquals("https://viptv.example/updates/desktop/linux-x64/update.json", updates(layout).platform.feedUrl("https://viptv.example/"))
+        assertNull(updates(layout).platform.feedUrl(null))
+        assertEquals("http://127.0.0.1:8765/u.json", updates(layout, feedOverride = "http://127.0.0.1:8765/u.json").platform.feedUrl(null))
+    }
+
+    @Test fun aFeedForAnotherPackageKindIsRejected() = runBlocking {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val deb = """{"version_code":1301,"version_name":"0.1.1301","url":"a.deb","sha256":"${"ab".repeat(32)}","size":10,"kind":"deb"}"""
+        LoopbackFeedServer(mapOf("/u.json" to { deb.toByteArray() })).use { server ->
+            val error = assertFailsWith<UpdateFeedException> { updates(layout).platform.fetchFeed("${server.origin}/u.json") }
+            assertFalse(error.missing)
+        }
+    }
+
+    @Test fun theNewBuildConfirmsItsStartAnnouncesTheUpdateAndKeepsOnlyTheRollbackBuild() = runBlocking {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        listOf("1299", "1301").forEach { Files.createDirectories(layout.versions.resolve(it)) }
+        files.pending = PendingUpdate(1300, 1301, "0.1.1301")
+        val updates = updates(layout, code = 1301)
+        updates.platform.started(updates.updater, rolledBack = null)
+        assertNull(files.pending, "Deleting the record tells the old build it can exit")
+        assertEquals("0.1.1301", updates.updater.state.value.updatedTo)
+        assertEquals(setOf("1300", "1301"), layout.versions.toFile().list()!!.toSet())
+    }
+
+    @Test fun aConfirmedStartRewritesTheLegacyMenuEntryButAnUnconfirmedOneDoesNot() {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        Files.createDirectories(layout.versions.resolve("1301"))
+        val dataHome = Files.createDirectories(temp.resolve("home/applications"))
+        val entry = dataHome.resolve("viptv-experiment.desktop")
+        val oldEntry = """
+            [Desktop Entry]
+            Type=Application
+            Name=VIPTV
+            Exec="${layout.root}/current/bin/VIPTV-Experiment"
+            Icon=${layout.root}/current/lib/VIPTV-Experiment.png
+            Terminal=false
+        """.trimIndent() + "\n"
+        entry.writeText(oldEntry)
+        var refreshes = 0
+        val refresh = {
+            refreshes++
+            refreshLegacyLinuxDesktopEntry(dataHome = temp.resolve("home").toString(), userHome = temp.toString())
+        }
+        files.pending = PendingUpdate(1300, 1301, "0.1.1301")
+        val oldBuild = updates(layout, code = 1300, refreshLegacyDesktopEntry = refresh)
+        oldBuild.platform.started(oldBuild.updater, rolledBack = null)
+        assertEquals(oldEntry, entry.readText(), "The old build must not rewrite the entry")
+        assertEquals(0, refreshes)
+
+        files.pending = PendingUpdate(1300, 1301, "0.1.1301")
+        val confirmed = updates(layout, code = 1301, refreshLegacyDesktopEntry = refresh)
+        confirmed.platform.started(confirmed.updater, rolledBack = null)
+        assertTrue(entry.readText().contains("bin/VIPTV\""))
+        assertTrue(entry.readText().contains("StartupWMClass=org.viptv.app"))
+        assertEquals(1, refreshes)
+    }
+
+    @Test fun anOldBuildThatOutlivedItsUpdateDropsTheStaleRecord() {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        files.pending = PendingUpdate(1300, 1301, "0.1.1301")
+        val updates = updates(layout)
+        updates.platform.started(updates.updater, rolledBack = null)
+        assertNull(files.pending)
+        assertNull(updates.updater.state.value.updatedTo)
+    }
+
+    @Test fun aRolledBackStartSaysSoAndDoesNotOfferThatBuildAgainThisSession() {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val updates = updates(layout)
+        updates.platform.started(updates.updater, rolledBack = "1301:0.1.1301")
+        val state = updates.updater.state.value
+        assertEquals("0.1.1301", state.rolledBackFrom)
+        assertTrue(1301L in state.snoozed)
+    }
+
+    @Test fun theCheckTimeAndReopenRouteSurviveARestart() {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val first = updates(layout).platform
+        first.lastCheckMillis = 1234
+        first.reopenRoute = SavedReopenRoute(1301, "search?q=x")
+        val second = updates(layout).platform
+        assertEquals(1234, second.lastCheckMillis)
+        assertEquals(SavedReopenRoute(1301, "search?q=x"), second.reopenRoute)
+        second.reopenRoute = null
+        assertNull(updates(layout).platform.reopenRoute)
+    }
+
+    @Test fun anUpdateTakenThroughTheUpdaterInstallsRelaunchesAndKeepsUserData() = runBlocking {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val userData = temp.resolve("data/local.sqlite").also { Files.createDirectories(it.parent); Files.writeString(it, "profiles") }
+        val archive = fakeAppArchive(temp, 1301)
+        LoopbackFeedServer(mapOf(
+            "/updates/desktop/linux-x64/update.json" to {
+                """{"version_code":1301,"version_name":"0.1.1301","url":"viptv-1301.tar.gz","sha256":"${sha256(archive)}","size":${archive.length()},"kind":"archive"}""".toByteArray()
+            },
+            "/updates/desktop/linux-x64/viptv-1301.tar.gz" to { archive.readBytes() },
+        )).use { server ->
+            val system = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile()))
+            val updates = updates(layout, feedOverride = "${server.origin}/updates/desktop/linux-x64/update.json", system = system)
+            val updater = updates.updater
+            updater.checkNow()
+            awaitState(what = "the update is offered") { updater.state.value.status is UpdateStatus.Available }
+            assertTrue(updates.platform.relaunchesAfterUpdate)
+            updater.accept()
+            assertIs<UpdateStatus.Downloading>(updater.state.value.status, "Update shows the download in the same frame")
+            awaitState(what = "the new build starts while the Updating screen says so") {
+                system.started.isNotEmpty() && (updater.state.value.status as? UpdateStatus.Installing)?.committed == true
+            }
+            assertEquals(SelfInstallCopy.confirming, updater.installCopy.confirming)
+            assertEquals(1301, currentVersionCode(layout))
+
+            val relaunched = updates(layout, code = 1301)
+            relaunched.platform.started(relaunched.updater, rolledBack = null)
+            awaitState(what = "the old build exits") { "exit" in host.events }
+            assertEquals("0.1.1301", relaunched.updater.state.value.updatedTo)
+            assertEquals("profiles", Files.readString(userData))
+            assertTrue(layout.versions.resolve("1300").exists())
+        }
+    }
+}

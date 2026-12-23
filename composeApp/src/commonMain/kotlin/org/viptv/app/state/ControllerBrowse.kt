@@ -20,19 +20,19 @@ fun ApplicationController.browseFilter(id: String, value: String) {
         else -> prior.firstPage().copy(extras = if (value.isBlank()) prior.extras - id else prior.extras + (id to value),
             values = prior.values.filterNot { it.id == id })
     }
-    if (query != prior) run { loadBrowse(query) }
+    if (query != prior) run(pending = { it.awaitingBrowse() }) { loadBrowse(query) }
 }
 
 fun ApplicationController.browseSelections(id: String, values: List<String>) {
     val prior = mutable.value.browseQuery
     if (prior.selections(id) == values) return
     val query = prior.withSelections(id, values)
-    run { loadBrowse(query) }
+    run(pending = { it.awaitingBrowse() }) { loadBrowse(query) }
 }
 
 fun ApplicationController.applyBrowse(query: BrowseQuery) {
     if (query == mutable.value.browseQuery) return
-    run { loadBrowse(query.firstPage()) }
+    run(pending = { it.awaitingBrowse() }) { loadBrowse(query.firstPage()) }
 }
 
 fun ApplicationController.retryBrowse() = run { loadBrowse(mutable.value.browseQuery) }
@@ -48,6 +48,28 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     if (!append) rememberNavigation(query)
     val profile = requireNotNull(mutable.value.selectedProfile)
     val controls = if (mutable.value.browseQuery.type.equals(query.type, ignoreCase = true) && mutable.value.browseQuery.genre == query.genre) mutable.value.browseControls else null
+    // Fast 1-RTT API v4 Browse path: fetches controls (if ETag missed) + first page in ONE request!
+    val remote = connection
+    if (local == null && remote != null && remote.v4Supported && !append && controls == null && query.search == null) {
+        val unified = remote.browseV4(profile, query)
+        val scoped = unified.controls
+        if (scoped != null) {
+            val types = scoped.availableTypes()
+            cancelDiscoveryMediaTypesRefresh()
+            if (scoped.discovery.availability != "Available") {
+                updateState { next -> next.copy(browseQuery = query, browseControls = scoped, discoveryMediaTypes = types,
+                    browseCards = emptyList(), browseNext = null, browseFailures = emptyList(),
+                    error = ServerMessages.human(scoped.discovery.message, "Configure a browsing integration for this profile.")) }
+                return
+            }
+            val selected = query.withDefaultCatalog(scoped).withRequiredDefaults(scoped)
+            if (selected != query) rememberNavigation(selected)
+            updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
+                browseCards = unified.page.cards.distinctBy(::cardLookupKey), browseNext = unified.page.next_cursor,
+                browseFor = next.screen, browseFailures = unified.page.failures, browsePageError = null) }
+            return
+        }
+    }
     val initialControls = controls ?: (local?.discoveryControls(profile, query.type) ?: requireNotNull(connection).discoveryControls(query.type, query.genre))
     val available = initialControls.availableTypes()
     val resolvedQuery = if (!append && mutable.value.screen == Screen.Discover && available.isNotEmpty() &&
@@ -95,6 +117,6 @@ internal suspend fun ApplicationController.loadBrowse(query: BrowseQuery, append
     }
     updateState { next -> next.copy(browseQuery = selected, browseControls = scoped, discoveryMediaTypes = types,
         browseCards = ((if (append) next.browseCards else emptyList()) + read.cards).distinctBy(::cardLookupKey),
-        browseNext = read.next_cursor,
+        browseNext = read.next_cursor, browseFor = if (append) next.browseFor else next.screen,
         browseFailures = if (append) next.browseFailures else read.failures) }
 }

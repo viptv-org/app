@@ -4,6 +4,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
 import org.viptv.app.connection.*
+import org.viptv.app.downloads.PendingNext
+import org.viptv.app.downloads.matches
 import org.viptv.app.features.home.CONTINUE_ROW
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.ContinuationPage
@@ -22,6 +24,8 @@ data class ContinueWatchingList(val profile: String, val cards: List<Card>, val 
 // Held until the viewer undoes the removal or removes another title.
 class ContinueUndo(val profile: String, val card: Card, val index: Int) {
     @Volatile var identity: MediaIdentity = card.identity
+    internal var pending: PendingNext? = null
+    internal var pendingRestored = false
 }
 
 internal data class ContinueCheck(val profile: String, val home: Scope, val revision: Long)
@@ -40,6 +44,7 @@ fun ApplicationController.checkContinueWatching() {
     if (local != null) return
     val home = state.home ?: return
     val loaded = state.continueWatching?.profile == profile
+    if (!loaded && remote.v4ContinueHasMore == false) return
     if (!loaded && (home.continueRow()?.cards?.size ?: 0) < HOME_CONTINUE_ROW_CAP) return
     val check = ContinueCheck(profile, home.scope.owner(), home.revision)
     if (continueChecked == check) return
@@ -166,6 +171,7 @@ fun ApplicationController.removeFromContinueWatching(card: Card) {
         removed.withRemovalNotice(REMOVED_FROM_CONTINUE, ++noticeSerial, continueWatching = offer)
     }
     val undo = mutable.value.continueUndo?.takeIf { it.profile == profile && cardLookupKey(it.card) == cardLookupKey(card) } ?: return
+    undo.pending = downloadEngine?.forgetPendingNext(profile, card)
     continueVisibilityJob = scope.launch {
         try {
             undo.identity = remote.hideFromContinueWatching(profile, card)
@@ -173,6 +179,7 @@ fun ApplicationController.removeFromContinueWatching(card: Card) {
         catch (error: CancellationException) { throw error }
         catch (error: Exception) {
             // A removal refused by the host has to put its card back even if a later removal now owns the offer.
+            restorePendingNext(undo)
             updateState { state ->
                 state.withContinueCardRestored(undo, clearOffer = state.continueUndo === undo)
                     .copy(error = failureMessage(error))
@@ -181,12 +188,21 @@ fun ApplicationController.removeFromContinueWatching(card: Card) {
     }
 }
 
+private fun ApplicationController.restorePendingNext(undo: ContinueUndo) {
+    if (undo.pendingRestored) return
+    val pending = undo.pending ?: return
+    undo.pendingRestored = true
+    val engine = downloadEngine ?: return
+    if (engine.pendingNext().none { it.matches(pending.profileId, undo.card) }) engine.rememberPendingNext(pending)
+}
+
 fun ApplicationController.undoRemoveFromContinueWatching() {
     val undo = mutable.value.continueUndo ?: return
     val remote = connection
     val pending = continueVisibilityJob
     continueVisibilityJob = null
     updateState { it.withContinueCardRestored(undo) }
+    restorePendingNext(undo)
     if (remote == null) return
     scope.launch {
         pending?.join()

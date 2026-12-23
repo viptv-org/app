@@ -34,14 +34,14 @@ class DownloadService : Service() {
         if (watcher?.isActive != true) watcher = scope.launch {
             var idleSince: Long? = null
             engine.items.collect { items ->
-                val busy = items.any { it.state == DownloadState.Resolving || it.state == DownloadState.Downloading || it.state == DownloadState.Queued }
+                val busy = items.any { it.replacing || it.state == DownloadState.Resolving || it.state == DownloadState.Downloading || it.state == DownloadState.Queued }
                 manager.notify(NOTIFICATION, notification(items))
                 if (busy) idleSince = null
                 else if (idleSince == null) {
                     idleSince = System.currentTimeMillis()
                     launch {
                         delay(IDLE_MILLIS)
-                        if (engine.items.value.none { it.state == DownloadState.Resolving || it.state == DownloadState.Downloading }) {
+                        if (engine.items.value.none { it.replacing || it.state == DownloadState.Resolving || it.state == DownloadState.Downloading }) {
                             engine.flush()
                             stopForeground(STOP_FOREGROUND_REMOVE)
                             stopSelf()

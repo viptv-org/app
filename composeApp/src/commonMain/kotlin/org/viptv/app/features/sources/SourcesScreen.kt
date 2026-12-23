@@ -1,5 +1,6 @@
 package org.viptv.app.features.sources
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
@@ -48,11 +49,13 @@ import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.features.details.TvDetailExtras
+import org.viptv.app.features.settings.TvNoticeDialog
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.components.dismissScrim
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.requestPlacedFocus
+import org.viptv.app.components.reportsUserInput
 import org.viptv.app.components.Motion
 import org.viptv.app.components.SheetHandle
 import org.viptv.app.components.motionSpec
@@ -66,14 +69,24 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     errorCode: String? = null, openGateways: (() -> Unit)? = null, producers: List<SourceProducerOutcome> = emptyList(),
     banner: String? = null, failed: List<String> = emptyList(), opening: Boolean = false, retry: () -> Unit = {}, manageAddons: () -> Unit = {},
     configureSource: (String) -> Unit = {}, forDownload: Boolean = false, blockedSources: Map<String, String?> = emptyMap(),
-    downloadedSources: Map<String, DownloadItem> = emptyMap(), openFailure: OpenFailure? = null) {
+    downloadedSources: Map<String, DownloadItem> = emptyMap(), openFailure: OpenFailure? = null,
+    checkedAddons: Int = 0, checkedProviders: Int = 0, playingSource: String? = null) {
+    var debridHelp by remember { mutableStateOf(false) }
     if (television) {
-        TvSourcesScreen(title, sources, busy, error, choose, back,
-            info = sources.associate { it.id to TvSourceInfo(quality = it.qualityLabel()) },
-            detail = detail,
-            loadingMore = loadingMore, selectedSource = selectedSource, torrentOnlyProviders = torrentOnlyProviders, openingStage = openingStage,
-            groups = groups, producers = producers, banner = banner, failed = failed, opening = opening, retry = retry, manageAddons = manageAddons,
-            configureSource = configureSource, openFailure = openFailure)
+        Box(Modifier.fillMaxSize()) {
+            TvSourcesScreen(title, sources, busy, error, choose, back,
+                info = sources.associate { it.id to TvSourceInfo(quality = it.qualityLabel()) },
+                detail = detail,
+                loadingMore = loadingMore, selectedSource = selectedSource, torrentOnlyProviders = torrentOnlyProviders, openingStage = openingStage,
+                checkedAddons = checkedAddons, checkedProviders = checkedProviders,
+                checkAgain = retry, manageAddons = manageAddons, debridHelp = { debridHelp = true },
+                groups = groups, producers = producers, banner = banner, failed = failed, opening = opening, retry = retry,
+                configureSource = configureSource, openFailure = openFailure, playingSource = playingSource, downloadedSources = downloadedSources)
+            if (debridHelp) BoxWithConstraints {
+                val scale = maxWidth / 1920.dp
+                TvNoticeDialog(scale, DEBRID_HELP_TITLE, DEBRID_HELP_BODY, action = "Close", onDismiss = { debridHelp = false })
+            }
+        }
         return
     }
     var quality by remember { mutableStateOf<String?>(null) }
@@ -83,16 +96,16 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
     val visible = offered.filter { (quality == null || it.qualityLabel() == quality) && (provider == null || it.sourceFilterId() == provider) }
     val producer = sourceProducerFor(producers, provider)
     val notice = sourceProducerNotice(producer, discoveryPending = loadingMore && !opening, hasRows = visible.isNotEmpty())
+        ?: sourceIntegrationProducerNotice(producers).takeIf { visible.isEmpty() && error == null && provider == null }
     LaunchedEffect(sources, hiddenAddons) {
         val id = provider ?: return@LaunchedEffect
         if (offered.none { it.sourceFilterId() == id }) provider = null
     }
-    val pinned = visible.firstOrNull { downloadedSources[it.id]?.state == DownloadState.Completed }?.id
-    val rows = remember(visible, groups, failed, pinned) { sourceListRows(visible, groups, failed, pinned) }
+    val rows = remember(visible, groups, failed, downloadedSources, blockedSources) { sourceListRows(visible, groups, failed, downloadedSources, blockedSources) }
     val failure = openFailure?.takeIf { shown -> sources.any { it.id == shown.sourceId } }
     val tryAnother = failure?.let { nextSourceAfter(rows, it.sourceId, failed) }?.let { next -> { if (!busy) choose(next) } }
     val heading = if (forDownload) CHOOSE_DOWNLOAD_SOURCE else "Choose a source"
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState()
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) scrolled()
@@ -159,7 +172,9 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                 else banner?.let { SourceFallbackBanner(it, if (television) 20.sp else 13.sp, Modifier.fillMaxWidth()) }
             }
             SourceFilters(offered, quality, provider, { quality = it }, { provider = it })
-            if (busy || loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+            Box(Modifier.fillMaxWidth().height(4.dp)) {
+                if (busy || loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+            }
             KeepSourceListPosition(listState, rows, focusedSource, headerHeight,
                 leading = (if (error != null) 1 else 0) + (if (notice != null) 1 else 0))
             LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(horizontal = if (television) 48.dp else 12.dp,
@@ -185,7 +200,10 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                     if (sources.isNotEmpty()) {
                         Text("No matching sources. Choose another provider or quality.", Modifier.padding(20.dp), color = Palette.secondary)
                     } else if (torrentOnlyProviders > 0) {
-                        Text("${torrentOnlyProviders} ${if (torrentOnlyProviders == 1) "provider returned torrent links this device cannot stream directly" else "providers returned torrent links this device cannot stream directly"}. Add a debrid service (for example TorBox) to play them, or try another title.", Modifier.padding(20.dp), color = Palette.secondary)
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${torrentOnlyProviders} ${if (torrentOnlyProviders == 1) "provider returned torrent links this device cannot stream directly" else "providers returned torrent links this device cannot stream directly"}. Add a debrid service (for example TorBox) to play them, or try another title.", color = Palette.secondary)
+                            org.viptv.app.components.TextButton({ debridHelp = true }, Modifier) { Text(DEBRID_HELP_TITLE) }
+                        }
                     } else {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("No sources available. Check your add-ons in Settings.", color = Palette.secondary)
@@ -193,19 +211,19 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                         }
                     }
                 }
-                items(rows, key = { it.source.id }) { row ->
+                items(rows, key = { it.key }) { row ->
                     val source = row.source
-                    val download = sourceRowDownload(downloadedSources[source.id], blockedSources[source.id])
+                    val download = row.download
                     val taken = forDownload && (download is SourceRowDownload.Saved || download is SourceRowDownload.Saving)
-                    SourceRow(source, television, choose, enabled = !busy && !taken && download !is SourceRowDownload.Blocked, selected = source.id == selectedSource,
+                    SourceRow(source, television, choose, enabled = !busy && !taken && download !is SourceRowDownload.Blocked, selected = source.matchesSourceKey(selectedSource),
                         header = row.header, bestMatch = row.bestMatch, didntStart = row.didntStart, headerMeasured = { headerHeight.pixels = it },
-                        focusChanged = { has -> if (has) focusedSource = source.id else if (focusedSource == source.id) focusedSource = null },
+                        focusChanged = { has -> if (has) focusedSource = row.key else if (focusedSource == row.key) focusedSource = null },
                         details = { shown ->
-                            detailsRow = rowFocus[shown.id].takeIf { focusedSource == shown.id }
+                            detailsRow = rowFocus[row.key].takeIf { focusedSource == row.key }
                             details = shown
-                        }, requester = rowFocus.getOrPut(source.id) { FocusRequester() },
+                        }, requester = rowFocus.getOrPut(row.key) { FocusRequester() },
                         menu = if (forDownload) null else source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id },
-                        download = download)
+                        download = download, playing = source.matchesSourceKey(playingSource))
                 }
             }
         }
@@ -216,6 +234,9 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                 back?.requestPlacedFocus()
             })
         }
+        if (debridHelp) AlertDialog(onDismissRequest = { debridHelp = false }, modifier = Modifier.reportsUserInput(), containerColor = Palette.surface,
+            title = { Text(DEBRID_HELP_TITLE) }, text = { Text(DEBRID_HELP_BODY, color = Palette.secondary) },
+            confirmButton = { org.viptv.app.components.TextButton({ debridHelp = false }) { Text("Close") } })
     }
 }
 
@@ -258,3 +279,6 @@ internal fun sourceSummary(sources: List<SourceCandidate>): String {
     val addons = sources.map { it.sourceFilterId() }.distinct().size
     return "${sources.size} ${if (sources.size == 1) "source" else "sources"} from $addons ${if (addons == 1) "add-on" else "add-ons"}"
 }
+
+internal const val DEBRID_HELP_TITLE = "What’s a debrid service?"
+internal const val DEBRID_HELP_BODY = "A debrid service, such as TorBox, is a paid account that turns torrent links into streams this device can play. Add your debrid account in your stream add-on’s settings, then check for sources again."

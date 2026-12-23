@@ -19,7 +19,7 @@ internal suspend fun NativeLocalConnection.fetchDetailPage(profile: String, card
                 if (card.metadata_origin != null) engine.detailPageForOrigin(profile, identity.kind, identity.id, expected, offset.toUInt(), limit.toUInt())
                 else engine.detailPageForProvider(profile, identity.kind, identity.id, "", offset.toUInt(), limit.toUInt())
             }
-            if (cached != null) return withContext(Dispatchers.IO) { json.decodeFromString(cached) }
+            if (cached != null) return withContext(Dispatchers.IO) { json.decodeProviderModel(cached) }
         }
         val plan = withContext(Dispatchers.IO) {
             if (card.metadata_origin != null) engine.planDetailForOrigin(profile, identity.kind, identity.id, expected)
@@ -28,7 +28,7 @@ internal suspend fun NativeLocalConnection.fetchDetailPage(profile: String, card
         val operation = json.parseToJsonElement(plan).jsonObject
         val body = addonJson(client, operation.getValue("url").jsonPrimitive.content)
         return withContext(Dispatchers.IO) {
-            json.decodeFromString(engine.projectDetailPage(operation.getValue("operation").jsonPrimitive.content,
+            json.decodeProviderModel(engine.projectDetailPage(operation.getValue("operation").jsonPrimitive.content,
                 body, offset.toUInt(), limit.toUInt()))
         }
     } catch (error: CancellationException) { throw error }
@@ -44,8 +44,8 @@ internal suspend fun NativeLocalConnection.prepareMetadataCard(profile: String, 
     val origin = card.metadata_origin
     if (origin != null) {
         val metadataProviders = withContext(Dispatchers.IO) {
-            val selected = json.decodeFromString<ProfileConfiguration>(engine.profile(profile))
-            val connections = json.decodeFromString<List<IntegrationConnection>>(engine.addons())
+            val selected = json.decodeProviderModel<ProfileConfiguration>(engine.profile(profile))
+            val connections = json.decodeProviderModel<List<IntegrationConnection>>(engine.addons())
             connections.filter { connection -> connection.enabled && selected.assignments.any {
                 it.connection_id == connection.id && Capability.METADATA in it.enabled
             } }.map { it.id }
@@ -61,7 +61,7 @@ internal suspend fun NativeLocalConnection.prepareMetadataCard(profile: String, 
     }
     if (!publicImdbLookup.matches(card.identity.id)) return card
     val hasMetadata = withContext(Dispatchers.IO) {
-        json.decodeFromString<ProfileConfiguration>(engine.profile(profile)).assignments.any { Capability.METADATA in it.enabled }
+        json.decodeProviderModel<ProfileConfiguration>(engine.profile(profile)).assignments.any { Capability.METADATA in it.enabled }
     }
     if (!hasMetadata) return card
     val detail = fetchDetailPage(profile, card, 0, 24)

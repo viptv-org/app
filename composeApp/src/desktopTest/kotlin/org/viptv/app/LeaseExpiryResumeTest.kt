@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.PresentationProof
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import kotlin.test.*
@@ -46,6 +47,7 @@ class LeaseExpiryResumeTest {
         val refreshes = EngineRequests<String>()
         var bestMatch: Stream? = null
         var fingerprints = true
+        var notFoundWithoutCode = false
 
         fun expireEverything() { grants.clear(); access = "access-2" }
 
@@ -86,7 +88,11 @@ class LeaseExpiryResumeTest {
                         path == "/api/playback" && request.method == HttpMethod.Post -> {
                             val start = body()
                             val id = start.getValue("stream_id").jsonPrimitive.content
-                            if (id !in server.grants) { server.failedOpens += id; json("""{"error":"This source or playback session is unavailable in your account. Refresh the sources.","error_code":"source_not_found"}""", HttpStatusCode.NotFound) }
+                            if (id !in server.grants) {
+                                server.failedOpens += id
+                                json(if (server.notFoundWithoutCode) """{"error":"Resource not found"}"""
+                                    else """{"error":"This source or playback session is unavailable in your account. Refresh the sources.","error_code":"source_not_found"}""", HttpStatusCode.NotFound)
+                            }
                             else {
                                 server.opens += start
                                 json("""{"id":"lease-${server.opens.size}","status":"ready","renew_after_seconds":20,
@@ -95,7 +101,8 @@ class LeaseExpiryResumeTest {
                         }
                         path.endsWith("/heartbeat") -> {
                             val status = server.heartbeat(path.removePrefix("/api/playback/").removeSuffix("/heartbeat"))
-                            json(if (status == HttpStatusCode.OK) "{}" else """{"error":"This source or playback session is unavailable in your account. Refresh the sources.","error_code":"playback_not_found"}""", status)
+                            val code = if (status == HttpStatusCode.Gone) "playback_expired" else "playback_not_found"
+                            json(if (status == HttpStatusCode.OK) "{}" else """{"error":"This source or playback session is unavailable in your account. Refresh the sources.","error_code":"$code"}""", status)
                         }
                         path.startsWith("/api/playback/") && request.method == HttpMethod.Delete -> json("{}")
                         path.endsWith("/progress") -> json("""{"ok":true}""")
@@ -118,7 +125,7 @@ class LeaseExpiryResumeTest {
     private suspend fun TestScope.discoverAndPlay(controller: ApplicationController, server: Server, choice: Stream, positionMillis: Long) {
         val remote = requireNotNull(controller.connection)
         remote.login("member", "password")
-        val ranked = remote.rankSources("profile", remote.sources(episode).candidates)
+        val ranked = remote.rankSources("profile", remote.sources(episode).candidates, RankingContext())
         controller.mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sources = ranked.rows,
             sourceTitle = episode, preferences = PreferencesSnapshot())
         controller.playSource(ranked.rows.first { server.grants[it.id] == choice }); runCurrent()
@@ -145,7 +152,7 @@ class LeaseExpiryResumeTest {
         leaveForAnHour(controller, server)
         returnToApp(controller)
 
-        assertEquals(1, server.failedOpens.size, "The expired grant is tried once, then found again: ${server.failedOpens}")
+        assertEquals(0, server.failedOpens.size, "The dropped grant is never admitted again: ${server.failedOpens}")
         assertEquals(2, server.opens.size)
         val reopened = server.opens.last()
         assertEquals(animeTime, server.grants[reopened.getValue("stream_id").jsonPrimitive.content])
@@ -160,7 +167,7 @@ class LeaseExpiryResumeTest {
         controller.closePlayer()
     }
 
-    @Test fun aStreamThatIsGoneFallsBackToBestMatchAtTheSavedPosition() = runTest {
+    @Test fun aStreamThatIsGoneLandsOnThePickerInsteadOfAnotherStream() = runTest {
         val server = Server(listOf(other, animeTime))
         val controller = controller(server)
         discoverAndPlay(controller, server, animeTime, 600_000)
@@ -169,11 +176,14 @@ class LeaseExpiryResumeTest {
         server.bestMatch = other
         returnToApp(controller)
 
-        assertEquals(2, server.opens.size)
-        assertEquals(other, server.grants[server.opens.last().getValue("stream_id").jsonPrimitive.content])
-        assertEquals(600.0, server.opens.last().getValue("position").jsonPrimitive.double)
-        assertEquals(Screen.Player, controller.state.value.screen)
-        assertNull(controller.state.value.error)
+        assertEquals(2, server.discoveries, "The restart resolution ran once")
+        assertEquals(1, server.opens.size, "A different stream is never admitted silently")
+        val state = controller.state.value
+        assertEquals(Screen.Sources, state.screen)
+        assertNull(state.playback)
+        assertContains(state.error.orEmpty(), "Choose the source again")
+        assertEquals(setOf(subsPlease, other), state.sources.mapNotNull { server.grants[it.id] }.toSet(), "The picker shows the fresh list")
+        assertTrue(state.sources.all { it.id in server.grants }, "The picker holds only live grants")
         controller.closePlayer()
     }
 
@@ -236,6 +246,123 @@ class LeaseExpiryResumeTest {
         assertEquals(animeTime, server.grants[server.opens.last().getValue("stream_id").jsonPrimitive.content])
         assertEquals(Screen.Player, controller.state.value.screen)
         assertNull(controller.state.value.error)
+        controller.closePlayer()
+    }
+
+    @Test fun aBackendRestartMidPlayResumesTheSameStreamAtTheCurrentPositionWithoutThePicker() = runTest {
+        val server = Server(listOf(other, animeTime))
+        val controller = controller(server)
+        discoverAndPlay(controller, server, animeTime, 480_000)
+        val playing = assertNotNull(controller.state.value.playback)
+        controller.observePlaybackFor(playing, PlayerFact.Presentation(PresentationProof.DesktopDrawCompleted))
+        runCurrent()
+        val seen = mutableListOf<ApplicationState>()
+        val watcher = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { controller.state.collect { seen += it } }
+        server.grants.clear()
+        server.heartbeat = { HttpStatusCode.NotFound }
+        advanceTimeBy(20_001); runCurrent()
+
+        assertEquals(2, server.discoveries, "A lost playback resolves its sources again")
+        assertEquals(2, server.opens.size, "One new admission after the restart")
+        assertEquals(0, server.failedOpens.size, "The dropped grant is never admitted again: ${server.failedOpens}")
+        val reopened = server.opens.last()
+        assertEquals(animeTime, server.grants[reopened.getValue("stream_id").jsonPrimitive.content])
+        assertEquals(480.0, reopened.getValue("position").jsonPrimitive.double)
+        val state = controller.state.value
+        assertEquals(Screen.Player, state.screen)
+        assertNull(state.error)
+        assertFalse(state.paused)
+        assertEquals("lease-2", state.playback?.id)
+        assertEquals(480_000L, state.playback?.positionMillis)
+        assertEquals(animeTime.detail, state.playingSource?.detail)
+        assertTrue(seen.none { it.screen == Screen.Sources }, "The source picker never flashes during reacquisition")
+        assertTrue(seen.any { it.screen == Screen.Player && it.playback == null && it.openingSource != null && it.startup?.stage == StartupStage.Opening },
+            "The player keeps an opening state while it resolves the source")
+        watcher.cancel()
+        controller.closePlayer()
+    }
+
+    @Test fun aBackendRestartWithNoSourceLeftReturnsToThePickerWithTheError() = runTest {
+        val server = Server(listOf(other, animeTime))
+        val controller = controller(server)
+        discoverAndPlay(controller, server, animeTime, 300_000)
+        server.offered = emptyList()
+        server.grants.clear()
+        server.heartbeat = { HttpStatusCode.NotFound }
+        advanceTimeBy(20_001); runCurrent()
+
+        assertEquals(2, server.discoveries, "The second resolution ran once")
+        assertEquals(1, server.opens.size, "No admission is attempted without a resolved source")
+        val state = controller.state.value
+        assertEquals(Screen.Sources, state.screen)
+        assertNull(state.playback)
+        assertContains(state.error.orEmpty(), "Choose the source again")
+        controller.closePlayer()
+    }
+
+    @Test fun aBackendRestartWithOnlyOtherStreamsLeftOpensThePickerInsteadOfGuessing() = runTest {
+        val server = Server(listOf(other, animeTime))
+        val controller = controller(server)
+        discoverAndPlay(controller, server, animeTime, 540_000)
+        server.offered = listOf(subsPlease, other)
+        server.bestMatch = other
+        server.grants.clear()
+        server.heartbeat = { HttpStatusCode.NotFound }
+        advanceTimeBy(20_001); runCurrent()
+
+        assertEquals(2, server.discoveries, "The second resolution ran once")
+        assertEquals(1, server.opens.size, "Neither the best match nor the first ranked stream is admitted")
+        assertEquals(0, server.failedOpens.size)
+        val state = controller.state.value
+        assertEquals(Screen.Sources, state.screen)
+        assertNull(state.playback)
+        assertContains(state.error.orEmpty(), "Choose the source again")
+        assertEquals(setOf(subsPlease, other), state.sources.mapNotNull { server.grants[it.id] }.toSet())
+        controller.closePlayer()
+    }
+
+    @Test fun aReopenAfterTheRestartDroppedItsGrantResolvesTheSourceAgain() = runTest {
+        val server = Server(listOf(other, animeTime))
+        val controller = controller(server)
+        discoverAndPlay(controller, server, animeTime, 360_000)
+        val stale = controller.state.value.sources.first { server.grants[it.id] == animeTime }.id
+        controller.suspendPlayback(); controller.appForeground(false); runCurrent()
+        advanceTimeBy(59 * 60_000); runCurrent()
+        server.grants.clear()
+        server.heartbeat = { HttpStatusCode.Gone }
+        returnToApp(controller)
+
+        assertEquals(listOf(stale), server.failedOpens.toList(), "The old grant is tried once, then resolved again")
+        assertEquals(2, server.opens.size)
+        assertEquals(animeTime, server.grants[server.opens.last().getValue("stream_id").jsonPrimitive.content])
+        assertEquals(360.0, server.opens.last().getValue("position").jsonPrimitive.double)
+        val state = controller.state.value
+        assertEquals(Screen.Player, state.screen)
+        assertNull(state.error)
+        assertFalse(state.paused)
+        assertEquals("lease-2", state.playback?.id)
+        controller.closePlayer()
+    }
+
+    @Test fun aNotFoundWithOnlyTheBareMessageIsNotAnExpiredSourceGrant() = runTest {
+        val server = Server(listOf(other, animeTime))
+        val controller = controller(server)
+        discoverAndPlay(controller, server, animeTime, 360_000)
+        val stale = controller.state.value.sources.first { server.grants[it.id] == animeTime }.id
+        controller.suspendPlayback(); controller.appForeground(false); runCurrent()
+        advanceTimeBy(59 * 60_000); runCurrent()
+        server.grants.clear()
+        server.notFoundWithoutCode = true
+        server.heartbeat = { HttpStatusCode.Gone }
+        returnToApp(controller)
+
+        assertEquals(listOf(stale), server.failedOpens.toList())
+        assertEquals(1, server.discoveries, "A 404 with only the bare message is not a dropped grant")
+        assertEquals(1, server.opens.size)
+        val state = controller.state.value
+        assertEquals(Screen.Sources, state.screen)
+        assertNull(state.playback)
+        assertContains(state.error.orEmpty(), "Choose the source again")
         controller.closePlayer()
     }
 }

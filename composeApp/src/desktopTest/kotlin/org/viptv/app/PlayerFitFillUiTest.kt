@@ -112,7 +112,6 @@ class PlayerFitFillUiTest {
             it.config.contains(SemanticsActions.OnClick)
     }
     private fun click(scene: ImageComposeScene, label: String) {
-        val node = fitFill(scene, label)
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") { fitFillOrNull(scene, label) }
     }
 }

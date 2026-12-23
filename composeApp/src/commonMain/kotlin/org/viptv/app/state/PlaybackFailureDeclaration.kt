@@ -18,6 +18,7 @@ internal enum class PlaybackFailureOrigin(val wire: String, val failure: Playbac
     Stall("stall", PlaybackFailure.Failed, false),
     StartTimeout("start_timeout", PlaybackFailure.Timeout, false),
     OpenFailed("open_failed", PlaybackFailure.Failed, false),
+    StandIn("open_failed", PlaybackFailure.NotReady, false),
 }
 
 internal data class PlaybackFailureRecord(val origin: PlaybackFailureOrigin, val operation: String?, val status: Int?,
@@ -71,8 +72,12 @@ internal fun ApplicationController.failOpen(source: SourceCandidate, error: Exce
 
 internal fun Exception.failureOperation(): String? = (this as? RemoteFailure)?.code ?: this::class.simpleName
 
-internal fun ApplicationState.openFailureDescription(): String? =
-    openFailure?.takeIf { playbackFailure != null && it.sourceId == playingSource?.id }?.let { "${it.message} Choose another source." }
+internal fun ApplicationState.openFailureDescription(): String? {
+    val failure = openFailure?.takeIf { playbackFailure != null } ?: return null
+    val failedRow = sources.firstOrNull { it.id == failure.sourceId }
+    val matches = failure.sourceId == playingSource?.id || failedRow != null && playingSource?.let { failedRow.playsSameRelease(it) } == true
+    return failure.takeIf { matches }?.let { "${it.message} Choose another source." }
+}
 
 internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
     val declared = declaredFailure ?: return
@@ -87,7 +92,13 @@ internal fun ApplicationController.clearDisprovedFailure(fact: PlayerFact) {
     if (!advancing) return
     declaredFailure = null
     input.reopenAt(lastProgress?.positionMillis, input.preferences)
-    updateState { it.copy(playbackFailure = null, paused = false) }
+    updateState { state ->
+        val playing = state.playingSource
+        val cleared = state.failedOpens.filter { id ->
+            id == playing?.id || state.sources.firstOrNull { it.id == id }?.let { row -> playing?.let { row.playsSameRelease(it) } } == true
+        }.toSet()
+        state.copy(playbackFailure = null, paused = false, failedOpens = state.failedOpens - cleared)
+    }
 }
 
 internal fun ApplicationController.reportPlaybackFailure(record: PlaybackFailureRecord) {

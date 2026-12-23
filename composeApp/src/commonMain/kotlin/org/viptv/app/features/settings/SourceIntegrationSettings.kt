@@ -23,7 +23,7 @@ import com.composables.icons.lucide.*
 
 @Composable
 internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
-    retry: () -> Unit, configure: (String, JsonObject) -> Unit, remove: (String) -> Unit, television: Boolean = false,
+    retry: () -> Unit, configure: (String, JsonObject, () -> Unit) -> Unit, remove: (String) -> Unit, television: Boolean = false,
     profileName: String? = null, origin: String? = null, tvScale: Float = 1f, first: androidx.compose.ui.focus.FocusRequester? = null,
     left: androidx.compose.ui.focus.FocusRequester? = null, canManage: Boolean = true,
     onOpenLiveOrganize: (() -> Unit)? = null,
@@ -33,7 +33,8 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
     updateXtream: (Long, String, XtreamScopes) -> Unit = { _, _, _ -> },
     replaceXtreamPassword: (Long, String) -> Unit = { _, _ -> },
     syncXtream: (Long) -> Unit = {}, checkXtream: (Long) -> Unit = {},
-    setXtreamDefault: (Long) -> Unit = {}, removeXtream: (Long) -> Unit = {}) {
+    setXtreamDefault: (Long) -> Unit = {}, removeXtream: (Long) -> Unit = {},
+    configurePending: (String) -> Boolean = { false }, configureError: (String) -> String? = { null }) {
     var editing by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var deleting by remember { mutableStateOf<SourceIntegrationSchema?>(null) }
     var xtreamMode by remember { mutableStateOf<XtreamFormMode?>(null) }
@@ -44,13 +45,16 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
     if (television) {
         val schema = editing
         if (schema != null) {
-            androidx.compose.ui.window.Popup(
-                onDismissRequest = { if (!busy) editing = null },
-                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
-            ) {
+            val saving = configurePending(schema.plugin_id)
+            val failure = configureError(schema.plugin_id)
+            var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
+            org.viptv.app.components.InputPopup(onDismissRequest = { if (!saving) editing = null }) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    TvSourceIntegrationPage(schema, busy, error, { editing = null }, { configuration ->
-                        configure(schema.plugin_id, configuration); editing = null
+                    TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editing = null }, { configuration ->
+                        attempted = true
+                        configure(schema.plugin_id, configuration) {
+                            if (editing?.plugin_id == schema.plugin_id) editing = null
+                        }
                     }, tvScale, profileName, origin)
                 }
             }
@@ -97,9 +101,17 @@ internal fun SourceIntegrationSettings(snapshot: SourceIntegrationSnapshot, busy
         }
     }
     editing?.let { schema ->
-        val dismiss = { editing = null }
-        val save: (JsonObject) -> Unit = { configuration -> configure(schema.plugin_id, configuration); editing = null }
-        SourceIntegrationForm(schema, busy, error, dismiss, save = save)
+        val saving = configurePending(schema.plugin_id)
+        val failure = configureError(schema.plugin_id)
+        var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
+        val dismiss = { if (!saving) editing = null }
+        val save: (JsonObject) -> Unit = { configuration ->
+            attempted = true
+            configure(schema.plugin_id, configuration) {
+                if (editing?.plugin_id == schema.plugin_id) editing = null
+            }
+        }
+        SourceIntegrationForm(schema, saving, if (attempted) failure else null, dismiss, save = save)
     }
     deleting?.let { schema -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Remove ${schema.name}?") },
         text = { Text("This removes its saved credentials and source assignment from this profile.") },
@@ -280,7 +292,7 @@ private fun SourceSectionHeader(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SourcePill(text: String, color: androidx.compose.ui.graphics.Color) {
+internal fun SourcePill(text: String, color: androidx.compose.ui.graphics.Color) {
     Surface(shape = RoundedCornerShape(999.dp), color = color.copy(alpha = .16f)) {
         Text(text, Modifier.padding(horizontal = 9.dp, vertical = 3.dp), fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold, color = color)

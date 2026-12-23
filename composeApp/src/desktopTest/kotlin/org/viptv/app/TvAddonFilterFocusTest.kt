@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.features.settings.*
 import org.viptv.app.theme.ViptvTheme
@@ -40,7 +39,10 @@ class TvAddonFilterFocusTest {
     private fun focusedText(scene: ImageComposeScene) = text(requireNotNull(focused(scene)) { "nothing focused" })
     private var focusManager: FocusManager? = null
     private var frame = 0L
-    private suspend fun settle(scene: ImageComposeScene) = repeat(4) { repeat(8) { scene.render(frame++ * 16_666_667L).close() }; delay(10) }
+    private suspend fun settle(scene: ImageComposeScene, what: String = "an idle scene", condition: () -> Boolean = { true }) {
+        repeat(8) { scene.render(frame++ * 16_666_667L).close() }
+        frame = scene.awaitRender(from = frame, what = what) { !scene.hasInvalidations() && condition() }
+    }
     private suspend fun press(scene: ImageComposeScene, key: Key) {
         val consumed = scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown)); scene.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
         if (!consumed) requireNotNull(focusManager).moveFocus(when (key) {
@@ -109,7 +111,7 @@ class TvAddonFilterFocusTest {
             assertNotNull(field, "the panel offers an editable field")
             assertTrue(field.config.getOrNull(SemanticsProperties.Focused) == true, "the field takes the D-pad")
             field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("zzz"))
-            settle(scene)
+            settle(scene, "the filtered list") { nodes(scene).any { text(it).contains("No add-ons match") } }
             assertTrue(nodes(scene).any { text(it).contains("No add-ons match") }, "the typed term filters the list")
         } finally { scene.close() }
     }

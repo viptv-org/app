@@ -81,4 +81,29 @@ class RemoteSourceReuseTest {
         } finally { connection.close() }
     }
 
+    @Test fun olderServersRankWithoutTheFieldsTheyDoNotKnow() = runBlocking {
+        val fields = listOf("original_language", "provider_affinity")
+        for (unknown in listOf(listOf("original_language"), fields)) {
+            val requests = EngineRequests<JsonObject>()
+            val client = HttpClient(MockEngine { request ->
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                requests += body
+                if (unknown.any { it in body }) respond("""{"error":"Unknown field"}""", HttpStatusCode.BadRequest,
+                    headersOf(HttpHeaders.ContentType, "application/json"))
+                else respond("""{"streams":[{"id":"fresh"}]}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }) { configureTransport() }
+            val connection = RemoteConnection("https://watch.example", store, client, browserMode = false)
+            try {
+                val rows = listOf(SourceCandidate("fresh", "connection", "Source"))
+                val context = RankingContext(providerAffinity = "connection", originalLanguage = "ja")
+                assertEquals("fresh", connection.rankSources("profile", rows, context).rows.single().id)
+                assertEquals(fields, fields.filter { it in requests.first() }, "The first request carries every known value")
+                assertEquals(fields - unknown.toSet(), fields.filter { it in requests.last() }, "Only the unknown fields are left out")
+                val before = requests.size
+                connection.rankSources("profile", rows, context)
+                assertEquals(before + 1, requests.size, "The server's answer is remembered")
+            } finally { connection.close() }
+        }
+    }
+
 }

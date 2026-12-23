@@ -39,7 +39,7 @@ class NativeProgressiveSourcesTest {
             override fun put(key: String, value: String) { values[key] = value }
             override fun remove(key: String) { values.remove(key) }
         }
-        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client)
+        val local = NativeLocalConnection(storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets), secrets, client)
         val providers = listOf("fast.example", "late.example").map { host ->
             val installed = local.engine.installAddon("default", "https://$host/manifest.json",
                 """{"id":"$host","name":"$host","version":"1","resources":["stream"],"types":["movie"]}""")
@@ -57,7 +57,7 @@ class NativeProgressiveSourcesTest {
                 progress.candidates.takeIf { it.isNotEmpty() }?.let { first.complete(it) }
             } }
             try {
-                val partial = withTimeout(3_000) { first.await() }
+                val partial = withTimeout(WAIT_TIMEOUT) { first.await() }
                 fixture.lateStarted.await(); assertFalse(loading.isCompleted)
                 assertEquals(1, partial.size); assertEquals(1080L, partial.single().quality_height)
                 assertTrue(fixture.local.engine.openSource(partial.single().id).contains("fast.example.mp4"))
@@ -74,9 +74,9 @@ class NativeProgressiveSourcesTest {
         Fixture().use { fixture ->
             val first = CompletableDeferred<SourceCandidate>(); val updates = mutableListOf<List<String>>()
             val loading = launch { fixture.local.fetchLocalSources("default", card) { progress -> updates += progress.candidates.map { s -> s.id }; progress.candidates.firstOrNull()?.let { first.complete(it) } } }
-            val selected = withTimeout(3_000) { first.await() }; fixture.lateStarted.await()
+            val selected = withTimeout(WAIT_TIMEOUT) { first.await() }; fixture.lateStarted.await()
             loading.cancelAndJoin()
-            withTimeout(3_000) { fixture.lateCancelled.await() }
+            withTimeout(WAIT_TIMEOUT) { fixture.lateCancelled.await() }
             assertEquals(1, updates.size)
             assertTrue(fixture.local.engine.openSource(selected.id).contains("fast.example.mp4"))
         }
@@ -86,7 +86,7 @@ class NativeProgressiveSourcesTest {
         Fixture().use { fixture ->
             val first = CompletableDeferred<SourceCandidate>(); val updates = mutableListOf<List<String>>()
             val loading = async { runCatching { fixture.local.fetchLocalSources("default", card) { progress -> updates += progress.candidates.map { s -> s.id }; progress.candidates.firstOrNull()?.let { first.complete(it) } } } }
-            val selected = withTimeout(3_000) { first.await() }; fixture.lateStarted.await()
+            val selected = withTimeout(WAIT_TIMEOUT) { first.await() }; fixture.lateStarted.await()
             fixture.local.engine.setAddonEnabled("default", fixture.providers.last(), false)
             fixture.releaseLate.complete(Unit)
             assertTrue(loading.await().isFailure); assertEquals(1, updates.size)
@@ -102,7 +102,7 @@ class NativeProgressiveSourcesTest {
                 detail = DetailSnapshot(card, episodes = emptyList()), preferences = PreferencesSnapshot())
             controller.chooseSource(card)
             try {
-                withTimeout(3_000) { while (controller.state.value.sources.isEmpty()) delay(5) }
+                awaitState { controller.state.value.sources.isNotEmpty() }
                 fixture.lateStarted.await(); val selected = controller.state.value.sources.single()
                 assertTrue(controller.state.value.findingSources); assertEquals(Screen.Sources, controller.state.value.screen)
                 controller.backSources(); controller.job?.join(); fixture.releaseLate.complete(Unit)
@@ -120,7 +120,7 @@ class NativeProgressiveSourcesTest {
                 detail = DetailSnapshot(card, episodes = emptyList()), preferences = PreferencesSnapshot())
             controller.chooseSource(card)
             try {
-                withTimeout(3_000) { while (controller.state.value.sources.isEmpty()) delay(5) }
+                awaitState { controller.state.value.sources.isNotEmpty() }
                 fixture.lateStarted.await(); val selected = controller.state.value.sources.single()
                 controller.playSource(selected)
                 controller.job!!.join()
@@ -128,7 +128,7 @@ class NativeProgressiveSourcesTest {
                 assertEquals(selected.id, controller.state.value.playingSource?.id)
                 assertContains(requireNotNull(controller.state.value.playback).uri, "fast.example.mp4")
                 assertFalse(controller.state.value.findingSources)
-                withTimeout(3_000) { fixture.lateCancelled.await() }
+                withTimeout(WAIT_TIMEOUT) { fixture.lateCancelled.await() }
                 assertEquals(Screen.Player, controller.state.value.screen)
                 assertEquals(listOf(selected.id), controller.state.value.sources.map { it.id })
             } finally { controller.job?.cancelAndJoin(); controller.subtitleDiscovery?.cancelAndJoin() }
@@ -143,12 +143,12 @@ class NativeProgressiveSourcesTest {
                 detail = DetailSnapshot(card, episodes = emptyList()), preferences = PreferencesSnapshot())
             controller.chooseSource(card)
             try {
-                withTimeout(3_000) { while (controller.state.value.sources.isEmpty()) delay(5) }
+                awaitState { controller.state.value.sources.isNotEmpty() }
                 val previous = controller.state.value.sources.single()
                 controller.backSources(); controller.job?.join()
                 val replacement = card.copy(identity = card.identity.copy(id = "tt7654321"), title = "Replacement film")
                 controller.chooseSource(replacement)
-                withTimeout(3_000) { while (controller.state.value.sources.isEmpty()) delay(5) }
+                awaitState { controller.state.value.sources.isNotEmpty() }
                 val current = controller.state.value.sources.single()
                 assertNotEquals(previous.id, current.id)
                 assertTrue(fixture.local.engine.openSource(previous.id).contains("fast.example.mp4"))

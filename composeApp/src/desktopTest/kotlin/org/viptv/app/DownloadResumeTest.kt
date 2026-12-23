@@ -136,7 +136,7 @@ class DownloadResumeTest {
     @Test fun onlineFoundUsesResumeEndpointPositionAndNeverPagesHistory() = scenario {
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":300.25,"reason":"found"}"""
         controller.playTitle(episode)
-        val playing = withTimeout(5_000) { controller.state.first { it.playback != null } }
+        val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
         assertTrue(playing.playback!!.uri.startsWith("file://"))
         assertEquals(300_250L, playing.playback!!.positionMillis)
         val seen = requests.snapshot()
@@ -153,7 +153,7 @@ class DownloadResumeTest {
             scenario(record = completed(episode, positionMillis = 120_000)) {
                 resumeAnswer = HttpStatusCode.OK to """{"position_seconds":45.0,"reason":"$reason"}"""
                 controller.playDownload(downloadId("12", episode))
-                val playing = withTimeout(5_000) { controller.state.first { it.playback != null } }
+                val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
                 assertEquals(0L, playing.playback!!.positionMillis, reason)
                 val seen = requests.snapshot()
                 assertEquals(1, seen.count { it.path == "/api/resume" }, reason)
@@ -170,7 +170,7 @@ class DownloadResumeTest {
         ) {
             resumeAnswer = HttpStatusCode.OK to """{"position_seconds":300.0,"reason":"found"}"""
             controller.playDownload(downloadId("12", episode))
-            val playing = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(450_000L, playing.playback!!.positionMillis)
             val seen = requests.snapshot()
             assertTrue(seen.none { it.path == "/api/resume" || it.path.endsWith("/history") })
@@ -183,7 +183,7 @@ class DownloadResumeTest {
         ) {
             resumeAnswer = HttpStatusCode.OK to """{"position_seconds":300.0,"reason":"found"}"""
             controller.playDownload(downloadId("12", episode))
-            val playing = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(0L, playing.playback!!.positionMillis)
             val seen = requests.snapshot()
             assertTrue(seen.none { it.path == "/api/resume" || it.path.endsWith("/history") })
@@ -200,7 +200,7 @@ class DownloadResumeTest {
             scenario(record = completed(episode, positionMillis = 120_000)) {
                 resumeAnswer = answer
                 controller.playDownload(downloadId("12", episode))
-                val playing = withTimeout(5_000) { controller.state.first { it.playback != null } }
+                val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
                 assertEquals(120_000L, playing.playback!!.positionMillis)
                 val seen = requests.snapshot()
                 assertTrue(seen.none { it.path.endsWith("/history") })
@@ -212,7 +212,7 @@ class DownloadResumeTest {
         scenario(network = DownloadNetwork.None, record = completed(episode, positionMillis = 120_000)) {
             resumeAnswer = HttpStatusCode.OK to """{"position_seconds":300.0,"reason":"found"}"""
             controller.playDownload(downloadId("12", episode))
-            val playing = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(120_000L, playing.playback!!.positionMillis)
             val seen = requests.snapshot()
             assertTrue(seen.none { it.path == "/api/resume" || it.path.endsWith("/history") })
@@ -220,7 +220,7 @@ class DownloadResumeTest {
 
         scenario(network = DownloadNetwork.None, record = completed(episode, positionMillis = 120_000, watchedAtMillis = FakeDownloads.NOW)) {
             controller.playDownload(downloadId("12", episode))
-            val playing = withTimeout(5_000) { controller.state.first { it.playback != null } }
+            val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
             assertEquals(0L, playing.playback!!.positionMillis)
             val seen = requests.snapshot()
             assertTrue(seen.none { it.path == "/api/resume" || it.path.endsWith("/history") })
@@ -230,21 +230,24 @@ class DownloadResumeTest {
     @Test fun startOverOpensAtZeroWithoutCallingResumeOrHistory() = scenario(record = completed(episode, positionMillis = 120_000)) {
         resumeAnswer = HttpStatusCode.OK to """{"position_seconds":300.0,"reason":"found"}"""
         controller.playDownload(downloadId("12", episode), startOver = true)
-        val playing = withTimeout(5_000) { controller.state.first { it.playback != null } }
+        val playing = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null } }
         assertEquals(0L, playing.playback!!.positionMillis)
         val seen = requests.snapshot()
         assertTrue(seen.none { it.path == "/api/resume" || it.path.endsWith("/history") })
     }
 
-    @Test fun aDownloadResumedFromDetailsReturnsToDetailsAndDetailsBackStillLeaves() = scenario {
+    @Test fun aDownloadResumedFromDetailsReturnsThroughThePickerToDetailsAndDetailsBackStillLeaves() = scenario {
         val show = Card(series, provider_id = "catalog", title = "Show", badges = emptyList())
         controller.mutable.value = controller.state.value.copy(screen = Screen.Details, detail = DetailSnapshot(show, episodes = listOf(episode)),
             detailReturnScreen = Screen.Home, navBack = listOf(BackEntry(Screen.Home)))
         controller.playTitle(episode)
-        withTimeout(5_000) { controller.state.first { it.playback != null && it.screen == Screen.Player } }
+        assertEquals(Screen.Sources, controller.state.value.screen, "the downloaded copy is offered in the picker first")
+        withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback != null && it.screen == Screen.Player } }
         assertEquals(Screen.Home, controller.state.value.detailReturnScreen, "playing a download never makes Details its own return")
         controller.navigateBack()
-        assertEquals(Screen.Details, controller.state.value.screen, "Back from the player returns to Details")
+        assertEquals(Screen.Sources, controller.state.value.screen, "Back from the player returns to the picker")
+        controller.navigateBack()
+        assertEquals(Screen.Details, controller.state.value.screen, "Back from the picker returns to Details")
         controller.navigateBack()
         assertEquals(Screen.Home, controller.state.value.screen, "Back from Details leaves Details")
     }

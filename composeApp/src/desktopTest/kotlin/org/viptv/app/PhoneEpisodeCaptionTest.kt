@@ -16,7 +16,6 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -40,7 +39,7 @@ class PhoneEpisodeCaptionTest {
     @Test fun phoneEpisodesCaptionTheDurationAndTheRemainingTime() = onEdt {
         val detail = DetailSnapshot(series, episodes = listOf(episode(1, watched = true), episode(2, progress = 0.4), episode(3)))
         Page(detail).use { page ->
-            page.settle()
+            page.settle("the first episode") { page.texts().any { it.contains("Episode 1") } }
             page.revealAllEpisodes()
             val texts = page.texts()
             assertTrue(texts.contains("44m · 26m left"), "a part-watched episode shows what is left: $texts")
@@ -49,12 +48,14 @@ class PhoneEpisodeCaptionTest {
         }
     }
 
-    @Test fun aWatchedEpisodeKeepsItsPillAndDropsTheDuplicateState() = onEdt {
+    @Test fun aWatchedEpisodeShowsTheArtworkBadgeAndDropsTheDuplicateState() = onEdt {
         val detail = DetailSnapshot(series, episodes = listOf(episode(1, watched = true)))
         Page(detail).use { page ->
-            page.settle()
+            page.settle("the watched badge") { page.watchedBadges() == 1 }
             val texts = page.texts()
-            assertTrue(texts.contains("Watched"), "the watched pill stays: $texts")
+            assertEquals(1, page.watchedBadges(), "the watched badge sits on the artwork")
+            assertTrue(texts.contains("44m"), "the caption shows the duration: $texts")
+            assertFalse(texts.contains("Watched"), "the state is not repeated inline: $texts")
             assertFalse(texts.contains("44m · Watched"), "the state is not printed twice: $texts")
         }
     }
@@ -62,7 +63,7 @@ class PhoneEpisodeCaptionTest {
     @Test fun anEpisodeWithoutADurationKeepsItsSubtitle() = onEdt {
         val detail = DetailSnapshot(series, episodes = listOf(episode(1, minutes = null)))
         Page(detail).use { page ->
-            page.settle()
+            page.settle("the episode subtitle") { page.texts().contains("S1 E1") }
             assertTrue(page.texts().contains("S1 E1"), "nothing better than the coordinates to print: ${page.texts()}")
         }
     }
@@ -78,7 +79,7 @@ class PhoneEpisodeCaptionTest {
         } }
         private var frame = 0L
         private suspend fun frames(count: Int = 12) = repeat(count) { scene.render(frame++ * 16_666_667L).close(); yield() }
-        suspend fun settle() { frames(); delay(200); frames() }
+        suspend fun settle(what: String, condition: () -> Boolean) { frames(); frame = scene.awaitRender(from = frame, what = what, condition = condition) }
         suspend fun revealAllEpisodes() {
             val at = Offset(195f, 500f)
             scene.sendPointerEvent(PointerEventType.Move, at, type = PointerType.Mouse)
@@ -91,6 +92,8 @@ class PhoneEpisodeCaptionTest {
         }
         fun texts() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
             .flatMap { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+        fun watchedBadges() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
+            .count { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Watched") }
         override fun close() = scene.close()
     }
 }

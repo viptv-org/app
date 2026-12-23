@@ -41,7 +41,7 @@ class PreferenceSettingsUiTest {
             assertFalse(nodes(scene).any { text(it) == "Retry settings" })
             assertTrue(nodes(scene).any { text(it).startsWith("Default source") && text(it).contains("Always ask") })
             assertTrue(nodes(scene).any { text(it).startsWith("Next episode button") })
-            assertFalse(nodes(scene).any { text(it).startsWith("Match frame rate") })
+            assertTrue(nodes(scene).any { text(it).startsWith("Match frame rate") })
             assertEquals(true, nodes(scene).single { text(it).startsWith("Next episode button") && it.config.contains(SemanticsActions.OnClick) }
                 .config.getOrNull(SemanticsProperties.Focused))
             assertEquals(0, changed)
@@ -87,38 +87,65 @@ class PreferenceSettingsUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun phonePlaybackDraftUsesActualSourceQualityAndPreservesOtherFieldsUntilSave() {
+    @Test fun phonePlaybackControlsSaveImmediatelyWithActualSourceQualityAndPreserveOtherFields() {
         val saved = mutableListOf<ProfilePreferences>()
         val scene = phone("Playback", save = { saved += it })
         try {
             frames(scene); assertFalse(nodes(scene).any { text(it) == "Playback preferences" || text(it) == "Skip intro button" })
+            assertFalse(nodes(scene).any { text(it) == "Save preferences" })
             click(scene, "Default source Best match"); frames(scene, 20); click(scene, "Cancel"); frames(scene, 40)
             assertTrue(saved.isEmpty())
             click(scene, "Default source Best match"); frames(scene, 60); click(scene, "Always ask"); frames(scene, 80)
-            assertTrue(saved.isEmpty()); click(scene, "Save preferences"); assertEquals(original.copy(source_selection = "ask"), saved.single())
+            assertEquals(original.copy(source_selection = "ask"), saved.last())
             click(scene, "Preferred quality 480p"); frames(scene, 100); click(scene, "4K"); frames(scene, 120)
-            capture(scene, "phone-playback-preferences"); click(scene, "Save preferences")
+            capture(scene, "phone-playback-preferences")
             assertEquals(original.copy(source_selection = "ask", max_quality_height = 2160), saved.last())
+            assertFalse(nodes(scene).any { text(it) == "Save preferences" })
         } finally { scene.close() }
     }
 
-    @Test fun phoneSubtitlePreviewAndSaveRetainAllEightFieldsWithCustomLanguagesAndAlpha() {
-        var saved: ProfilePreferences? = null
-        val scene = phone("Subtitles & audio", save = { saved = it })
+    @Test fun phoneSubtitleControlsSaveEachChangeWithCustomLanguagesAndAlpha() {
+        val saved = mutableListOf<ProfilePreferences>()
+        val scene = phone("Subtitles & audio", save = { saved += it })
         try {
-            frames(scene); click(scene, "L"); colour(scene, "Text colour Yellow"); click(scene, "Subtitles Always"); frames(scene, 10); click(scene, "Never"); frames(scene, 20)
-            click(scene, "Audio language cs-CZ"); frames(scene, 40); type(scene, "Language tag", "pt-BR"); frames(scene, 60)
-            click(scene, "Use value"); frames(scene, 80)
-            click(scene, "Custom background"); frames(scene, 100); type(scene, "Background colour", "#40223344"); frames(scene, 120)
-            click(scene, "Use value"); frames(scene, 140)
-            assertNull(saved)
+            frames(scene); assertFalse(nodes(scene).any { text(it) == "Save preferences" })
+            click(scene, "L"); frames(scene, 10); assertEquals(1.25, saved.last().subtitle_font_scale)
+            colour(scene, "Text colour Yellow"); frames(scene, 20); assertEquals("#FFE16B", saved.last().subtitle_text_color)
+            click(scene, "Subtitles Always"); frames(scene, 30); click(scene, "Never"); frames(scene, 40)
+            assertEquals(false, saved.last().subtitles_enabled)
+            click(scene, "Audio language cs-CZ"); frames(scene, 50); type(scene, "Language tag", "pt-BR"); frames(scene, 60)
+            click(scene, "Use value"); frames(scene, 70); assertEquals("pt-BR", saved.last().preferred_audio_language)
+            click(scene, "Custom background"); frames(scene, 80); type(scene, "Background colour", "#40223344"); frames(scene, 90)
+            click(scene, "Use value"); frames(scene, 100); assertEquals("#40223344", saved.last().subtitle_background_color)
             val results = mutableListOf<TextLayoutResult>()
             nodes(scene).single { text(it) == "I didn’t hear you come in." }.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
             assertEquals(22.5f, results.single().layoutInput.style.fontSize.value)
             assertEquals(phonePreferenceColor("#FFE16B"), results.single().layoutInput.style.color)
-            capture(scene, "phone-subtitle-preferences"); click(scene, "Save preferences")
+            capture(scene, "phone-subtitle-preferences")
             assertEquals(original.copy(preferred_audio_language = "pt-BR", subtitles_enabled = false, subtitle_mode = "never", subtitle_font_scale = 1.25,
-                subtitle_text_color = "#FFE16B", subtitle_background_color = "#40223344"), saved)
+                subtitle_text_color = "#FFE16B", subtitle_background_color = "#40223344"), saved.last())
+        } finally { scene.close() }
+    }
+
+    @Test fun phoneControlFlipsOptimisticallyAndRevertsWhenTheSavedSnapshotGoesBack() {
+        val snapshot0 = PreferencesSnapshot(9, original)
+        var snapshot by mutableStateOf(snapshot0)
+        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+            PhoneProfilePreferences("Playback", snapshot, false, null, {}, { next ->
+                snapshot = PreferencesSnapshot(10, next)
+            })
+        } }
+        try {
+            frames(scene)
+            val initial = nodes(scene).single { text(it).startsWith(skipIntrosRow) && it.config.contains(SemanticsActions.OnClick) }
+            assertEquals(androidx.compose.ui.state.ToggleableState.On, initial.config[SemanticsProperties.ToggleableState])
+            initial.config[SemanticsActions.OnClick].action!!.invoke(); frames(scene, 20)
+            val optimistic = nodes(scene).single { text(it).startsWith(skipIntrosRow) && it.config.contains(SemanticsProperties.ToggleableState) }
+            assertEquals(androidx.compose.ui.state.ToggleableState.Off, optimistic.config[SemanticsProperties.ToggleableState])
+            snapshot = PreferencesSnapshot(11, snapshot0.preferences.copy())
+            frames(scene, 40)
+            val reverted = nodes(scene).single { text(it).startsWith(skipIntrosRow) && it.config.contains(SemanticsProperties.ToggleableState) }
+            assertEquals(androidx.compose.ui.state.ToggleableState.On, reverted.config[SemanticsProperties.ToggleableState])
         } finally { scene.close() }
     }
 
@@ -149,7 +176,7 @@ class PreferenceSettingsUiTest {
             click(scene, "Audio language cs-CZ"); frames(scene, 60); type(scene, "Language tag", "not a tag"); frames(scene, 80)
             assertTrue(action(scene, "Use value").config.contains(SemanticsProperties.Disabled)); click(scene, "Cancel"); frames(scene, 100)
             assertTrue(nodes(scene).any { text(it) == "Audio language cs-CZ" }); assertEquals(0, saved)
-            assertTrue(action(scene, "Save preferences").config.contains(SemanticsProperties.Disabled))
+            assertFalse(nodes(scene).any { text(it) == "Save preferences" })
         } finally { scene.close() }
     }
 
@@ -169,7 +196,7 @@ class PreferenceSettingsUiTest {
                 assertTrue(bounds.top >= 0f && bounds.bottom <= visibleBottom, "$label hidden below keyboard: $bounds")
             }
             val body = nodes(scene).single { it.config.contains(SemanticsActions.ScrollBy) }
-            assertTrue(body.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 1000f)); frames(scene, 20)
+            assertTrue(body.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 5000f)); frames(scene, 20)
             val field = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
             assertTrue(field.boundsInRoot.height >= 48f, "Custom language field cannot be reached by scrolling")
             assertTrue(field.boundsInRoot.bottom <= action(scene, "Use value").boundsInRoot.top)
@@ -188,7 +215,11 @@ class PreferenceSettingsUiTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun action(scene: ImageComposeScene, label: String) = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-    private fun click(scene: ImageComposeScene, label: String) { assertTrue(action(scene, label).config[SemanticsActions.OnClick].action!!.invoke()) }
+    private fun click(scene: ImageComposeScene, label: String) {
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
+    }
     private fun back(scene: ImageComposeScene) {
         val node = nodes(scene).single { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Back") == true && it.config.contains(SemanticsActions.OnClick) }
         assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())

@@ -60,10 +60,9 @@ class DetailFocusLayoutsTest {
             it.text == text || it.text == text.substringAfter(". ") && text.matches(Regex("[0-9]+\\. .*")) } }
         fun top(text: String) = assertNotNull(node(text), "$text is composed: " + nodes().mapNotNull { node ->
             node.config.getOrNull(SemanticsProperties.Text)?.joinToString("|") { it.text }?.let { "$it@${node.boundsInRoot.top}" } }).boundsInRoot.top
-        suspend fun settle(pages: Int = 0) {
-            frames(); delay(200); frames()
-            val deadline = System.nanoTime() + 10_000_000_000L
-            while (this.pages.size < pages && System.nanoTime() < deadline) { frames(1); delay(20) }
+        suspend fun settle(pages: Int = 0, what: String = "an idle composition", condition: () -> Boolean = { true }) {
+            frames()
+            frame = scene.awaitRender(from = frame, what = "$what after $pages page requests") { this.pages.size >= pages && !scene.hasInvalidations() && condition() }
         }
         override fun close() = scene.close()
     }
@@ -115,7 +114,8 @@ class DetailFocusLayoutsTest {
             assertEquals(listOf(18L), page.pages, "the focus season pages from its canonical offset")
             page.scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))
             page.scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
-            page.settle()
+            page.settle(what = "focus on S4 E3") { page.nodes().any { node -> node.config.getOrNull(SemanticsProperties.Focused) == true &&
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }.contains(label(4, 3)) } }
             val focused = page.nodes().filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
                 .map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } }
             assertTrue(focused.any { it.contains(label(4, 3)) }, "focus is on S4 E3, not $focused")

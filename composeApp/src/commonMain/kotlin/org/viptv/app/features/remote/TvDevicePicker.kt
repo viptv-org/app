@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,7 +22,10 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.OutlinedButton
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.readsInFull
+import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.rememberVizioSetupEngine
 import org.viptv.app.theme.Palette
@@ -37,8 +41,9 @@ internal fun TvDevicePickerPanel(
     onAdd: () -> Unit,
     onRefreshDevice: (VizioTv) -> Unit,
     onClose: () -> Unit,
+    setupEngine: VizioSetupEngine? = null,
 ) {
-    val engine = rememberVizioSetupEngine()
+    val engine = setupEngine ?: rememberVizioSetupEngine()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var offline by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -50,7 +55,7 @@ internal fun TvDevicePickerPanel(
             val unreachable = mutableSetOf<String>()
             for (device in devices) {
                 val found = try {
-                    engine.probe(device.origin)
+                    engine.refresh(device)
                 } catch (_: Exception) {
                     null
                 }
@@ -62,7 +67,7 @@ internal fun TvDevicePickerPanel(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(RemoteScrim).pointerClickable { onClose() }) {
+    Box(Modifier.fillMaxSize().background(RemoteScrim).closesOnBack(close = onClose).pointerClickable { onClose() }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
                 IconButton({ onClose() }, Modifier.size(44.dp)) {
@@ -100,7 +105,9 @@ internal fun TvDevicePickerPanel(
 
 @Composable
 private fun DeviceRow(device: VizioTv, selected: Boolean, offline: Boolean, select: () -> Unit, details: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 74.dp)
+        .onFocusChanged { focused = it.hasFocus }
         .pointerClickable(onClickLabel = "Use ${device.name}") { select() }
         .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -108,10 +115,10 @@ private fun DeviceRow(device: VizioTv, selected: Boolean, offline: Boolean, sele
             Icon(Lucide.Tv, null, Modifier.size(22.dp), tint = Palette.text)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            ClampedText(device.name, maxLines = 1, color = Palette.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            ClampedText(device.name, Modifier.readsInFull(focused), maxLines = 1, color = Palette.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             ClampedText(
                 if (offline) "Offline" else device.model ?: device.origin.removePrefix("https://").substringBefore(":"),
-                maxLines = 1, color = Palette.secondary, fontSize = 13.sp,
+                Modifier.readsInFull(focused), maxLines = 1, color = Palette.secondary, fontSize = 13.sp,
             )
         }
         if (selected) {
@@ -128,12 +135,11 @@ private fun DeviceRow(device: VizioTv, selected: Boolean, offline: Boolean, sele
 
 @Composable
 internal fun TvDeviceDetailsPanel(tv: VizioTv, onPairAgain: () -> Unit, onForget: () -> Unit, onClose: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(RemoteScrim).pointerClickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(RemoteScrim).closesOnBack(close = onClose).pointerClickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.fillMaxWidth().clip(PickerSheetShape).background(Palette.background).navigationBarsPadding()
             .pointerClickable {}.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(tv.name, color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f), maxLines = 1)
+                Text(tv.name, Modifier.weight(1f).readsInFull(true), color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 IconButton({ onClose() }, Modifier.size(40.dp)) {
                     Icon(Lucide.X, "Close", Modifier.size(20.dp), tint = Palette.text)
                 }
@@ -152,7 +158,7 @@ internal fun TvDeviceDetailsPanel(tv: VizioTv, onPairAgain: () -> Unit, onForget
 private fun DetailRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, color = Palette.secondary, fontSize = 13.sp, modifier = Modifier.width(78.dp))
-        ClampedText(value, Modifier.weight(1f), maxLines = 1, color = Palette.text, fontSize = 15.sp)
+        ClampedText(value, Modifier.weight(1f).readsInFull(true), maxLines = 1, color = Palette.text, fontSize = 15.sp)
     }
 }
 

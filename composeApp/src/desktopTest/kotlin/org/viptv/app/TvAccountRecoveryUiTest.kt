@@ -39,7 +39,7 @@ class TvAccountRecoveryUiTest {
             assertTrue(action(scene, "Loading account…").config.contains(SemanticsProperties.Disabled))
             info = TvAccountInfo("Viewer Name", "viewer", "member"); busy = false; frames(scene)
             assertFalse(nodes(scene).any { text(it) == "Retry account" })
-            assertTrue(nodes(scene).any { text(it) == "Name Viewer Name" })
+            assertTrue(nodes(scene).any { text(it) == "Display name Viewer Name" })
             assertTrue(nodes(scene).any { text(it) == "Username @viewer" })
             assertTrue(nodes(scene).any { text(it) == "Role Member" })
             assertEquals(true, action(scene, "Devices & sessions Manage on the web").config.getOrNull(SemanticsProperties.Focused))
@@ -118,7 +118,11 @@ class TvAccountRecoveryUiTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
     private fun action(scene: ImageComposeScene, label: String) = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-    private fun click(scene: ImageComposeScene, label: String) { assertTrue(action(scene, label).config[SemanticsActions.OnClick].action!!.invoke()) }
+    private fun click(scene: ImageComposeScene, label: String) {
+        frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
+    }
     private fun capture(scene: ImageComposeScene, name: String) { System.getenv("VIPTV_ACCOUNT_CAPTURE_DIR")?.let { path ->
         File(path).mkdirs(); scene.render(frame++ * 16_666_667L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }
     } }

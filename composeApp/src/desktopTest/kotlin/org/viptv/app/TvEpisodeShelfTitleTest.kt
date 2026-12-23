@@ -21,7 +21,6 @@ import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
@@ -39,19 +38,18 @@ class TvEpisodeShelfTitleTest {
     private val title = "The Longest Running Television Series That Anyone Has Ever Made Keeps Going And Going Past The Second Line Until It Stops"
     private val overflowTitle = (1..40).joinToString(" ") { "chapter".plus(it) }
 
-    @Test fun aDeadLogoKeepsTheTitleVisibleAndItNeverCutsAGlyph() = runBlocking {
+    @Test fun aLogoNeverStandsInForTheTitleAndItNeverCutsAGlyph() = runBlocking {
         withDeadLogo { logo ->
             withScene(logo) { scene ->
-                settle(scene)
-                delay(250)
-                assertTrue(logo.requests() > 0, "the logo must actually be requested to prove it is dead")
+                settle(scene, logo)
+                assertEquals(0, logo.requests(), "the header draws the title as text and never loads the logo")
                 val node = titleNode(scene, logo.card())
                 val layout = layout(node)
                 assertTrue(layout.lineCount in 1..2, "the title stays within two complete lines, got ${layout.lineCount}")
                 assertLineFits(layout)
                 assertTitleGeometry(layout, node)
                 scene.render(3_000_000_000L).use { shot ->
-                    assertTrue(textInk(Bitmap.makeFromImage(shot), node) > 40, "the dead logo never blanks the title text")
+                    assertTrue(textInk(Bitmap.makeFromImage(shot), node) > 40, "the title text is drawn")
                 }
             }
         }
@@ -61,7 +59,7 @@ class TvEpisodeShelfTitleTest {
         withDeadLogo { logo ->
             logo.title = overflowTitle
             withScene(logo) { scene ->
-                settle(scene)
+                settle(scene, logo)
                 val node = titleNode(scene, logo.card())
                 val layout = layout(node)
                 assertEquals(2, layout.lineCount, "an over-long title is capped at two complete lines")
@@ -77,7 +75,7 @@ class TvEpisodeShelfTitleTest {
             withDeadLogo { logo ->
                 logo.title = value
                 withScene(logo) { scene ->
-                    settle(scene)
+                    settle(scene, logo)
                     System.getenv("VIPTV_SHELF_TITLE_CAPTURE_DIR")?.let { path ->
                         File(path).mkdirs()
                         scene.render(4_000_000_000L).use { image ->
@@ -93,6 +91,7 @@ class TvEpisodeShelfTitleTest {
         var title: String = ""
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         private val hits = AtomicInteger()
+        val failures = AtomicInteger()
 
         init {
             server.createContext("/") { exchange ->
@@ -122,7 +121,7 @@ class TvEpisodeShelfTitleTest {
         val scene = ImageComposeScene(1920, 1080, Density(1f)) {
             ViptvTheme(true) {
                 Box(Modifier.fillMaxSize().background(Palette.background)) {
-                    ConfigureImageLoading()
+                    ConfigureImageLoading { report -> if ("error=" in report) logo.failures.incrementAndGet() }
                     TvEpisodeShelf(card, emptyList(), 1f, {}, {}, true, null, {}, paging = false)
                 }
             }
@@ -136,8 +135,9 @@ class TvEpisodeShelfTitleTest {
         }
     }
 
-    private suspend fun settle(scene: ImageComposeScene) {
-        repeat(30) { scene.render(it * 16_666_667L).close(); delay(8) }
+    private suspend fun settle(scene: ImageComposeScene, logo: DeadLogo) {
+        val frame = scene.awaitRender(what = "the shelf title") { unmerged(scene).any { text(it) == logo.title } }
+        scene.awaitRender(from = frame, what = "the shelf settling") { !scene.hasInvalidations() }
     }
 
     private fun titleNode(scene: ImageComposeScene, card: Card): SemanticsNode = unmerged(scene).single {

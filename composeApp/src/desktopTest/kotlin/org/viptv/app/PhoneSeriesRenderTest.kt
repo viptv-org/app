@@ -10,10 +10,10 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -78,7 +78,7 @@ class PhoneSeriesRenderTest {
         } }
         var frame = 0L
         suspend fun frames(count: Int = 12) = repeat(count) { scrollTop.render(frame++ * 16_666_667L).close(); yield() }
-        frames(); delay(250); frames()
+        frames(); frame = scrollTop.awaitRender(from = frame, what = "the scrollable details") { scrollable(scrollTop) }; frames()
         scrollTopNode(scrollTop)
         frames()
         scrollTop.render(frame++ * 16_666_667L).use { image ->
@@ -94,13 +94,19 @@ class PhoneSeriesRenderTest {
         } }
         var scrolledFrame = 0L
         repeat(12) { scrolled.render(scrolledFrame++ * 16_666_667L).close(); yield() }
-        delay(250)
+        scrolledFrame = scrolled.awaitRender(from = scrolledFrame, what = "the title") { titled(scrolled) }
         repeat(12) { scrolled.render(scrolledFrame++ * 16_666_667L).close(); yield() }
         scrolled.render(scrolledFrame++ * 16_666_667L).use { image ->
             image.encodeToData()!!.use { File(dir, "phone-series-after-scrolled.png").writeBytes(it.bytes) }
         }
         scrolled.close()
     }
+
+    private fun scrollable(scene: ImageComposeScene) =
+        scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }.any { it.config.contains(SemanticsActions.ScrollToIndex) }
+
+    private fun titled(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
+        .any { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.contains(series.title) } }
 
     private fun scrollTopNode(scene: ImageComposeScene) {
         val node = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }

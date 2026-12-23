@@ -16,6 +16,8 @@ import org.viptv.app.theme.Palette
 
 internal val PlaybackTrackHeight = 3.dp
 private val ThumbSize = 12.dp
+internal val TimelineTrack = Color.White.copy(alpha = .16f)
+internal val TimelineBuffered = Color.White.copy(alpha = .32f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -24,7 +26,7 @@ internal fun PlaybackSlider(value: Float, change: (Float) -> Unit, modifier: Mod
     segments: List<TimelineSegment> = emptyList(), buffered: List<BufferedRange> = emptyList(), duration: Long? = null) {
     val accentColor = accent ?: Palette.accent
     val colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accentColor,
-        inactiveTrackColor = Color.White.copy(alpha = 0.3f))
+        inactiveTrackColor = TimelineTrack)
     val description = if (segments.isEmpty()) label else "$label. " + segments.joinToString(". ") { it.description }
     val bands = bufferedFractions(buffered, duration)
     Slider(value, change, modifier.semantics { contentDescription = description }, enabled = enabled, onValueChangeFinished = finish, colors = colors,
@@ -37,7 +39,7 @@ internal fun PlaybackSlider(value: Float, change: (Float) -> Unit, modifier: Mod
                         thumbTrackGapSize = 0.dp, drawStopIndicator = null)
                     else {
                         TimelineBarSpan(0f, 1f, colors.inactiveTrackColor, RoundedCornerShape(PlaybackTrackHeight / 2))
-                        bands.forEach { (start, end) -> TimelineBarSpan(start, end, Color.White.copy(alpha = 0.5f)) }
+                        bands.forEach { (start, end) -> TimelineBarSpan(start, end, TimelineBuffered) }
                         TimelineBarSpan(0f, state.coercedValueAsFraction, accentColor)
                         segments.forEach { segment -> TimelineBarSpan(segment.startFraction, segment.endFraction, segment.color, RoundedCornerShape(2.dp)) }
                     }

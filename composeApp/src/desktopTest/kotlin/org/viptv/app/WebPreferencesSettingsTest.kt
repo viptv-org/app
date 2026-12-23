@@ -40,8 +40,8 @@ class WebPreferencesSettingsTest {
                 })
         }.use { ui ->
             val triggers = ui.triggers()
-            assertEquals(listOf("Text size: Medium", "Background: None", "Text colour: White",
-                "Audio language: Original audio", "Subtitles: Always", "Subtitle language: None"), triggers)
+            assertEquals(listOf("Size: Medium", "Background: None", "Text colour: White",
+                "Audio language: Original language", "Subtitles: Always", "Subtitle language: Default"), triggers)
             assertTrue(ui.nodes().any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Subtitle style preview") == true },
                 "the live subtitle preview renders over the still frame")
             assertTrue(ui.nodes().any { ui.text(it) == "I didn’t hear you come in." })
@@ -77,14 +77,15 @@ class WebPreferencesSettingsTest {
                 ProfilePreferencesSettings("Subtitles & audio", PreferencesSnapshot(9, ProfilePreferences()), false, null, {}, { saved += it })
             }
         }.use { ui ->
-            ui.open("Audio language: Original audio")
+            ui.open("Audio language: Original language")
             ui.type("jap")
-            ui.click("Japanese (ja)")
-            ui.open("Subtitle language: None")
+            ui.click("Japanese")
+            assertEquals(ProfilePreferences(preferred_audio_language = "ja"), saved.last())
+            ui.open("Subtitle language: Default")
             ui.type("spa")
-            ui.click("Spanish (es)")
-            ui.clickText("Save preferences")
-            assertEquals(ProfilePreferences(preferred_audio_language = "ja", preferred_subtitle_language = "es"), saved.single())
+            ui.click("Spanish")
+            assertEquals(ProfilePreferences(preferred_audio_language = "ja", preferred_subtitle_language = "es"), saved.last())
+            assertTrue(ui.nodes().none { ui.text(it) == "Save preferences" })
         }
     }
 
@@ -136,14 +137,15 @@ class WebPreferencesSettingsTest {
             frames(10)
         }
         fun click(label: String) {
-            val option = options().singleOrNull { optionLabel(it) == label } ?: fail("no option '$label' in ${options().map(::optionLabel)}")
-            assertTrue(option.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "an option '$label'", from = frame) {
+                options().firstOrNull { optionLabel(it) == label }
+            }
             frames(30)
         }
         fun clickText(label: String) {
-            val node = nodes().singleOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-                ?: fail("no clickable '$label'")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+                nodes().firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+            }
             frames(30)
         }
         override fun close() = scene.close()

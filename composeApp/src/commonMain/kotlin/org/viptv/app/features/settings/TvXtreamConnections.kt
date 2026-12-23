@@ -26,6 +26,9 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvTileLabel
+import org.viptv.app.components.TvTileLabelRow
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.TvFocusScroll
 import org.viptv.app.components.pointerClickable
@@ -142,18 +145,26 @@ internal fun TvXtreamConnections(connections: List<XtreamConnection>?, defaultLi
 @Composable
 private fun TvXtreamRow(connection: XtreamConnection, defaultLive: Boolean, scale: Float, sidebar: FocusRequester,
     requester: FocusRequester?, activate: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     TvAction(Modifier.fillMaxWidth().heightIn(min = 100.dp * scale), scale, requester = requester, left = sidebar, ring = false,
         background = Color(0xFF191919), arrangement = Arrangement.Start, contentPadding = PaddingValues(horizontal = 24.dp * scale),
-        activate = activate) { tint ->
+        onFocusedChanged = { focused = it }, activate = activate) { tint ->
         Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)
         Spacer(Modifier.width(20.dp * scale))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-            Text(connection.name, color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
-                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(xtreamStatusLine(connection) + " · " + xtreamScopeSummary(connection.scopes), color = tint.copy(alpha = 0.75f),
+            TvTileLabelRow(
+                labels = listOfNotNull(
+                    TvTileLabel(connection.name, color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.readsInFull(focused)),
+                    if (defaultLive) TvTileLabel("Default live", color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp,
+                        fontWeight = FontWeight.SemiBold) else null,
+                ),
+                scale = scale,
+                gap = 10.dp * scale,
+            )
+            Text(xtreamStatusLine(connection) + " · " + xtreamScopeSummary(connection.scopes), Modifier.readsInFull(focused), color = tint.copy(alpha = 0.75f),
                 fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (defaultLive) Text("Default live", color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, fontWeight = FontWeight.SemiBold)
         Icon(Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)
     }
 }
@@ -206,7 +217,7 @@ internal fun TvXtreamPage(connection: XtreamConnection?, creating: Boolean, defa
                 Text(xtreamConnectionsSection, color = Palette.secondary, fontSize = (24 * scale).sp)
                 Spacer(Modifier.height(8.dp * scale))
                 Text(if (creating) "Add an Xtream connection" else requireNotNull(connection).name,
-                    fontSize = (56 * scale).sp, lineHeight = (64 * scale).sp, letterSpacing = (-1.12f * scale).sp,
+                    Modifier.readsInFull(true), fontSize = (56 * scale).sp, lineHeight = (64 * scale).sp, letterSpacing = (-1.12f * scale).sp,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(10.dp * scale))
                 Text(if (creating) "Enter the login your provider gave you. Saved credentials are never shown again."

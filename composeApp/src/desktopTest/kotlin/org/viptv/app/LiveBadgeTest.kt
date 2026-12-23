@@ -65,35 +65,7 @@ class LiveBadgeTest {
         }
     }
 
-    @Test fun everyLayoutDrawsThatOneBadge() {
-        val surfaces = listOf(
-            Triple(390 to 260, false, @Composable { LivePreview(channel, program, 15, phone = true, watch = {}, favourite = null) }),
-        )
-        for ((size, television, content) in surfaces) {
-            val scene = scene(size.first, size.second, television, content)
-            try {
-                assertTrue(drawsLive(scene), "${size.first}px: the badge draws the word")
-                val pixels = scene.render(1_000_000_000L).use { Bitmap.makeFromImage(it) }
-                val box = nodes(scene).first { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "LIVE" } == true }.boundsInRoot
-                val middle = box.center.y.toInt()
-                val left = box.left.toInt()
-                val dot = (2..12).map { step -> pixels.getColor((left - step).coerceAtLeast(0), middle) }
-                assertTrue(dot.any { it == LiveRed.toArgb() }, "${size.first}px: the badge carries the LIVE red dot")
-            } finally { scene.close() }
-        }
-    }
-
-    @Test fun aCardLiveTagDoesNotSayLiveTwiceBesideTheBadge() {
-        val tagged = channel.copy(card = channel.card.copy(badges = listOf("LIVE", "1080p")))
-        val surfaces = listOf(
-            Triple(390 to 260, false, @Composable { LivePreview(tagged, program, 15, phone = true, watch = {}, favourite = null) }),
-        )
-        for ((size, television, content) in surfaces) {
-            val scene = scene(size.first, size.second, television, content)
-            try {
-                assertEquals(1, words(scene, "LIVE"), "${size.first}px: the badge is the only LIVE on the surface")
-            } finally { scene.close() }
-        }
+    @Test fun aCardLiveTagIsDroppedWhereTheBadgeDraws() {
         assertEquals(listOf("1080p"), listOf("LIVE", "1080p").withoutLiveTag(), "the tag row keeps every other tag")
         assertEquals(listOf("1080p"), listOf("live", "1080p").withoutLiveTag(), "the tag is matched however the add-on spells it")
     }

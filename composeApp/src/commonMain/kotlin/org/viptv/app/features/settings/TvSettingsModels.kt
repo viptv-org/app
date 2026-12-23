@@ -9,15 +9,19 @@ internal enum class TvSettingsSection(val label: String, val group: SettingsGrou
     Parental("Parental controls", SettingsGroup.Profile, Lucide.LockKeyhole),
     Playback("Playback", SettingsGroup.Playback, Lucide.CirclePlay),
     Subtitles("Subtitles & audio", SettingsGroup.Playback, Lucide.Captions),
-    Display("Display", SettingsGroup.ThisDevice, Lucide.Monitor),
-    About("About", SettingsGroup.ThisDevice, Lucide.Info),
     Account("Account", SettingsGroup.Account, Lucide.UserRound),
     Addons("Add-ons", SettingsGroup.Account, Lucide.Puzzle),
     Sources("Source integrations", SettingsGroup.Account, Lucide.Server),
     VodMatches("VOD matches", SettingsGroup.Account, Lucide.Merge),
-    Gateways("Playback gateways", SettingsGroup.Account, Lucide.Network);
+    Gateways("Playback gateways", SettingsGroup.Account, Lucide.Network),
+    SignOut("Sign out", SettingsGroup.Account, Lucide.LogOut),
+    Display("Display", SettingsGroup.ThisDevice, Lucide.Monitor),
+    About("About", SettingsGroup.AboutHelp, Lucide.Info);
 
-    val leavesSettings: Boolean get() = this == SwitchProfile
+    val leavesSettings: Boolean get() = this == SwitchProfile || this == SignOut
+    val dangerous: Boolean get() = this == SignOut
+
+    fun label(local: Boolean): String = if (this == SignOut) signOutLabel(local) else label
 }
 
 internal fun tvSettingsGroups(): List<Pair<SettingsGroup, List<TvSettingsSection>>> =
@@ -38,7 +42,7 @@ internal data class TvSettingsPreferences(
     val subtitleLanguage: String = "English",
     val audioLanguage: String = "Original language",
     val subtitleSize: String = "Large",
-    val subtitleBackground: String = "Shadow",
+    val subtitleBackground: String = "None",
     val subtitleColor: Long = 0xFFFFFFFF,
     val subtitleBackgroundColor: String = "#00000000",
 )

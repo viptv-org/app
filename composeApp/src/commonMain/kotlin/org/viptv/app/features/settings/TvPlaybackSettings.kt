@@ -20,13 +20,13 @@ import org.viptv.app.features.player.stillWatchingLabel
 @Composable
 internal fun TvPlaybackSettings(name: String?, prefs: TvSettingsPreferences, scale: Float, initial: FocusRequester,
     sidebar: FocusRequester, change: (TvSettingsPreferences, String) -> Unit, choose: (String, List<String>, String?, (String) -> Unit) -> Unit,
-    actualPreferencesOnly: Boolean = false, devicePlayback: DevicePlaybackState? = null, profileId: String? = null) {
+    devicePlayback: DevicePlaybackState? = null, profileId: String? = null) {
     val sourceMemory = remember { org.viptv.app.state.SourceMemory.book() }
-    val rows = tvPlaybackRows(actualPreferencesOnly, deviceRows = devicePlayback != null)
+    val rows = tvPlaybackRows(deviceRows = devicePlayback != null)
     val deviceHeight = remember { deviceMaxVideoHeight() }
     val mutations = LocalPendingMutation.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-        TvSettingsHeading("Playback", scale, "These apply to ${name ?: "this profile"}’s profile.")
+        TvSettingsHeading("Playback", scale, profileScopeHeading(name))
         rows.forEachIndexed { index, row ->
             val requester = if (index == 0) initial else null
             when (row) {

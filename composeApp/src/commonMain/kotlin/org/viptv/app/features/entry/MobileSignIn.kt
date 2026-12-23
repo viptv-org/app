@@ -20,6 +20,7 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
+import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.connection.openAccountAuthorization
 
 @Composable
@@ -27,16 +28,23 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
     connect: (String, String, String) -> Unit, pairing: org.viptv.app.connection.DevicePairingDisplay? = null,
     startPairing: ((String) -> Unit)? = null, cancelPairing: () -> Unit = {}, backChanged: ((() -> Unit)?) -> Unit = {},
     retry: (() -> Unit)? = null, openRegister: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
+    registerNative: ((String, String, String, String) -> Unit)? = null,
+    code: SignInCodeChallenge? = null,
+    errorCode: String? = null,
 ) {
+    val shownError = signInErrorFor(error, errorCode, television = false, passkeys = false)
+    val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
     var step by remember { mutableStateOf(SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
+    var username by remember { mutableStateOf("") }
+    SideEffect { code?.let { username = it.username } }
     var accountEntryServer by remember { mutableStateOf(false) }
-    val back = { step = SignInStep.Choice }
-    DisposableEffect(step) {
-        backChanged(if (step == SignInStep.Choice) null else back)
+    val back = { if (code != null) code.cancel() else step = SignInStep.Choice }
+    DisposableEffect(step, code != null) {
+        backChanged(if (step == SignInStep.Choice && code == null) null else back)
         onDispose { backChanged(null) }
     }
-    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).pageBottomClearance().padding(horizontal = 16.dp)) {
         if (step == SignInStep.Choice) Spacer(Modifier.height(24.dp))
         else SignInBackBar(back)
         when (step) {
@@ -45,7 +53,7 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 Text("Sign in to VIPTV", color = Palette.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(14.dp))
                 Text("Pick whichever is easiest. They all reach the same account.", color = Palette.secondary, fontSize = 15.sp, lineHeight = 22.sp)
-                error?.let {
+                shownError?.let {
                     Spacer(Modifier.height(12.dp))
                     Text(it, color = Palette.danger, fontSize = 15.sp, lineHeight = 20.sp)
                 }
@@ -57,21 +65,35 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 MobileSignInChoice(SignInMethod.Browser, "Continue in browser", "Approve this sign-in through your server") { step = SignInStep.Browser }
                 MobileSignInChoice(SignInMethod.Password, "Use a password") { step = SignInStep.Password }
                 MobileSignInChoice(SignInMethod.Device, "Use another device", "Scan a code and approve this sign-in") { step = SignInStep.Device }
-                MobileSignInChoice(SignInMethod.Account, "Create account", "Open your server’s web sign-in page") {
-                    if (server.isNotBlank()) runCatching { openRegister(server) } else accountEntryServer = true
+                MobileSignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
+                    if (server.isBlank()) accountEntryServer = true
+                    else if (registerNative != null) step = SignInStep.Account
+                    else runCatching { openRegister(server) }
                 }
                 if (local != null) MobileSignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", local)
             }
-            SignInStep.Password -> MobilePasswordPanel(server, busy, error, connect, serverChanged = { server = it })
+            SignInStep.Password -> if (code != null) {
+                Spacer(Modifier.height(16.dp))
+                SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Phone)
+            } else MobilePasswordPanel(server, busy, shownError, connect, serverChanged = { server = it }, initialUsername = username,
+                allSignInOptions = back.takeIf { passkeyOnly })
+            SignInStep.Account -> {
+                Spacer(Modifier.height(12.dp))
+                Text(CREATE_ACCOUNT_HEADING, color = Palette.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(16.dp))
+                AccountForm(false, busy, error, register = { u, n, p -> registerNative?.invoke(server, u, n, p) })
+                Spacer(Modifier.height(8.dp))
+                TextButton(back, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Back to sign in") }
+            }
             SignInStep.Browser, SignInStep.Device -> if (startPairing != null)
-                NativeDevicePairing(server, pairing, busy, error, true, step == SignInStep.Browser,
+                NativeDevicePairing(server, pairing, busy, shownError.takeUnless { passkeyOnly }, true, step == SignInStep.Browser,
                     { server = it }, startPairing, cancelPairing, back)
                 else MobileSignInUnavailable(step, { step = SignInStep.Password })
         }
         Spacer(Modifier.height(24.dp))
     } }
     if (accountEntryServer) ServerAddressDialog(server,
-        onConfirm = { server = it; accountEntryServer = false; runCatching { openRegister(it) } },
+        onConfirm = { server = it; accountEntryServer = false; if (registerNative != null) step = SignInStep.Account else runCatching { openRegister(it) } },
         onDismiss = { accountEntryServer = false })
 }
 

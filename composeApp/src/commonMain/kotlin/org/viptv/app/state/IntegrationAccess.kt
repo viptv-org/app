@@ -13,6 +13,26 @@ private val ApplicationState.integrationParentBlocked: Boolean
 internal val ApplicationState.managesOwnIntegrations: Boolean
     get() = !integrationParentBlocked && AccountAccess(accountRole, manageAccount, manageIntegrations).managesSources
 
+internal enum class OwnAccountGate { Allowed, ParentLocked, OwnerOnly }
+
+internal const val parentLockedNote = "Unlock parental controls or switch to an adult profile to change this."
+
+internal val ApplicationState.ownAccountGate: OwnAccountGate
+    get() = when {
+        integrationParentBlocked || manageOwnAccount == false -> OwnAccountGate.ParentLocked
+        AccountAccess(accountRole, manageAccount, manageIntegrations, manageOwnAccount).managesOwnAccount -> OwnAccountGate.Allowed
+        else -> OwnAccountGate.OwnerOnly
+    }
+
+internal val ApplicationState.managesOwnAccount: Boolean
+    get() = ownAccountGate == OwnAccountGate.Allowed
+
+internal val ApplicationState.isServerOwner: Boolean
+    get() = !localMode && accountRole == "owner"
+
+internal val ApplicationState.sharesGatewaysWithAllAccounts: Boolean
+    get() = managesOwnAccount && AccountAccess(accountRole, manageAccount).sharesWithAllAccounts
+
 internal val ApplicationState.managesProfileIntegrations: Boolean
     get() {
         if (integrationParentBlocked || selectedProfile == null) return false

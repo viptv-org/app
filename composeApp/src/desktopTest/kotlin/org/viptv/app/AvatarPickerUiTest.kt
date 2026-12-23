@@ -78,6 +78,43 @@ class AvatarPickerUiTest {
         } finally { scene.close() }
     }
 
+    @Test fun characterNamesShowUnderTheirTilesAndTheFocusedOneNamesThePager() {
+        val mickey = Profile("kid", "Kid", null, avatarStyle = "disney", avatarChoice = 1)
+        val tv = picker(1920, 1080, mickey, AvatarPickerLayout.Television)
+        try {
+            frames(tv)
+            assertEquals("Mickey Mouse", label(focused(tv)))
+            assertTrue(nodes(tv).any { text(it) == "Mickey Mouse · 1 / 1" })
+            assertCaptionsSitUnderTheirTilesAboveThePager(tv, 1920, 1080)
+            click(tv, "Creatures"); frames(tv, 20)
+            assertTrue(nodes(tv).any { text(it) == "Creatures · 1 / 3" })
+            assertTrue(captions(tv).isEmpty())
+        } finally { tv.close() }
+        for ((width, height) in listOf(390 to 844, 360 to 640)) {
+            val phone = picker(width, height, mickey, AvatarPickerLayout.Phone)
+            try {
+                frames(phone)
+                assertTrue(nodes(phone).any { text(it) == "Disney favorites · 1 / 1" })
+                assertCaptionsSitUnderTheirTilesAboveThePager(phone, width, height)
+            } finally { phone.close() }
+        }
+    }
+
+    private fun assertCaptionsSitUnderTheirTilesAboveThePager(s: ImageComposeScene, width: Int, height: Int) {
+        val tiles = tiles(s)
+        val captions = captions(s)
+        assertEquals(tiles.map(::label), captions.map(::text))
+        assertEquals("Mickey Mouse", text(captions.first()))
+        val pager = nodes(s).first { text(it) == "Next" }.boundsInRoot.top
+        tiles.zip(captions).forEach { (tile, caption) ->
+            val t = tile.boundsInRoot
+            val c = caption.boundsInRoot
+            assertTrue(c.top >= t.bottom - .5f && c.left >= t.left - .5f && c.right <= t.right + .5f, "${text(caption)} at $c sits under $t")
+            assertTrue(c.bottom <= pager + .5f && c.bottom <= height + .5f && c.right <= width + .5f, "${text(caption)} at $c clears the pager at $pager")
+            tiles.filter { it.boundsInRoot.top > t.top + 1f }.forEach { below -> assertTrue(below.boundsInRoot.top >= c.bottom - .5f, "${label(below)} overlaps ${text(caption)}") }
+        }
+    }
+
     @Test fun televisionStartsOnThePinFieldWhileALocalLockDisablesTheGrid() {
         val scene = picker(1920, 1080, saved.copy(locked = true), AvatarPickerLayout.Television)
         try {
@@ -87,13 +124,12 @@ class AvatarPickerUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun profileWithoutAPickOpensOnTheFirstWorld() {
+    @Test fun profileWithoutAPickOpensOnTheDefaultAvatar() {
         val scene = picker(390, 844, Profile("new", "New", null, avatarStyle = "critters", avatarUrl = "https://avatars.example/seed.png"), AvatarPickerLayout.Phone)
         try {
             frames(scene)
-            assertTrue(nodes(scene).any { text(it) == "Disney favorites · 1 / 1" })
-            assertEquals(14, tiles(scene).size)
-            assertTrue(tiles(scene).none { it.config.getOrNull(SemanticsProperties.Selected) == true })
+            assertTrue(nodes(scene).any { text(it).startsWith("Creatures · 1 / ") })
+            assertEquals(1, tiles(scene).count { it.config.getOrNull(SemanticsProperties.Selected) == true })
         } finally { scene.close() }
     }
 
@@ -109,11 +145,15 @@ class AvatarPickerUiTest {
     private fun flatten(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::flatten)
     private fun text(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
     private fun label(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+    private fun captions(s: ImageComposeScene) = nodes(s).filter { it.config.contains(SemanticsProperties.HideFromAccessibility) && text(it).isNotEmpty() }
     private fun tiles(s: ImageComposeScene) = nodes(s).filter { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton }
     private fun focused(s: ImageComposeScene) = nodes(s).single { it.config.getOrNull(SemanticsProperties.Focused) == true && it.config.contains(SemanticsActions.OnClick) }
     private fun click(s: ImageComposeScene, label: String) {
-        val node = nodes(s).first { (text(it) == label || text(it.parentOrSelfClickable()) == label) && it.parentOrSelfClickable().config.contains(SemanticsActions.OnClick) }
-        assertTrue(node.parentOrSelfClickable().config[SemanticsActions.OnClick].action!!.invoke())
+        s.clickWhenReady(what = "a clickable '$label'", click = { node ->
+            assertTrue(node.parentOrSelfClickable().config[SemanticsActions.OnClick].action!!.invoke())
+        }) {
+            nodes(s).firstOrNull { (text(it) == label || text(it.parentOrSelfClickable()) == label) && it.parentOrSelfClickable().config.contains(SemanticsActions.OnClick) }
+        }
     }
     private fun SemanticsNode.parentOrSelfClickable(): SemanticsNode =
         if (config.contains(SemanticsActions.OnClick)) this else parent?.parentOrSelfClickable() ?: this

@@ -9,13 +9,14 @@ import org.viptv.engine.wire.SourceCandidate
 internal interface CastHost {
     val profileId: String?
     val senderName: String
-    suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease
+    suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease
     suspend fun channelSource(target: CastTarget): SourceCandidate?
     fun chooseSource(target: CastTarget)
     fun playHere(target: CastTarget, positionMillis: Long?)
     fun started(target: CastTarget)
     fun refusal(error: Exception): String?
     fun connected() {}
+    fun ended() {}
 }
 
 internal val defaultReceiverFacts: JsonObject = buildJsonObject {
@@ -181,6 +182,7 @@ internal class CastController(
         if (ending) sender.end()
         mutable.update { it.copy(session = null, expanded = false) }
         releaseLease()
+        host.ended()
     }
 
     fun playHere() {
@@ -212,6 +214,7 @@ internal class CastController(
         cancelWork()
         sender.leave()
         mutable.update { it.copy(session = null, expanded = false) }
+        host.ended()
     }
 
     fun dismissNotice() { noticeJob?.cancel(); mutable.update { it.copy(notice = null) } }
@@ -228,7 +231,7 @@ internal class CastController(
                 mutable.update { state -> state.copy(session = state.session?.copy(target = state.session.target.copy(source = source))) }
             val client = if (defaultReceiver) castClientFacts(defaultMediaReceiverFacts)
                 else castClientFacts(facts.value ?: withTimeoutOrNull(factsWaitMillis) { facts.filterNotNull().first() })
-            val next = try { host.admit(target, source, client, positionMillis) }
+            val next = try { host.admit(target, source, client, positionMillis, defaultReceiver) }
                 catch (error: CancellationException) { throw error }
                 catch (error: Exception) { failed(target, error); return@launch }
             if (!showing(target)) { withContext(NonCancellable) { runCatching { next.release() } }; return@launch }
@@ -370,6 +373,7 @@ internal class CastController(
                 cancelWork()
                 mutable.update { it.copy(session = null, expanded = false) }
                 releaseLease()
+                host.ended()
             }
             is CastEvent.Lost -> disconnected(event.otherSender)
             is CastEvent.LeaseLost -> {
@@ -389,6 +393,7 @@ internal class CastController(
                 cancelWork()
                 mutable.update { it.copy(session = null, expanded = false) }
                 releaseLease()
+                host.ended()
             }
             is CastEvent.ChannelStep -> if (mutable.value.session?.target?.live == true) stepChannel(event.step)
                 else seekBy(event.step * 10_000L)
@@ -407,6 +412,7 @@ internal class CastController(
             if (mutable.value.session?.phase != CastPhase.Disconnected) return@launch
             mutable.update { it.copy(session = null, expanded = false) }
             releaseLease()
+            host.ended()
         }
     }
 

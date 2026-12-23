@@ -1,5 +1,7 @@
 package org.viptv.app.features.history
 
+import org.viptv.app.components.rememberPageListState
+import org.viptv.app.components.ListRowSkeleton
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.connection.HistoryCorrection
 import org.viptv.app.connection.HistoryDisplay
@@ -18,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -27,14 +30,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.composables.icons.lucide.Circle
+import com.composables.icons.lucide.CircleCheck
+import com.composables.icons.lucide.History
+import com.composables.icons.lucide.Info
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.X
 import org.viptv.app.components.ListPageState
 import org.viptv.app.components.PageRestore
+import org.viptv.app.components.PopoverMenu
+import org.viptv.app.components.PopoverMenuDivider
+import org.viptv.app.components.PopoverMenuItem
 import org.viptv.app.components.listPageState
 import org.viptv.app.features.settings.TvConfirmDialog
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.rememberPageRestore
 import org.viptv.app.components.tvFocusOutline
+import org.viptv.app.components.tvHold
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LIST_TITLES
 import org.viptv.app.theme.Palette
@@ -84,7 +98,8 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 }
             }
             Spacer(Modifier.height(32.dp * scale))
-            if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
+            if (pageState == ListPageState.Loading) ListRowSkeleton(artwork = 232.dp * scale, artworkRatio = 232f / 124f, gap = 12.dp * scale, scale = scale)
+            else if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent)
             if (pageState == ListPageState.Failed) TvHistoryFailure(error.orEmpty(), retry, scale, requester = if (!attached) first else null)
             if (localMode) Text("Progress corrections need a server.", color = Palette.secondary, fontSize = (24 * scale).sp)
             if (pageState == ListPageState.Empty) {
@@ -98,7 +113,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                     }
                 }
             }
-            val list = rememberLazyListState()
+            val list = rememberPageListState()
             PageRestore(list, restore, claimOnEntry = true, target = { landing })
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 8.dp * scale),
                 verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
@@ -108,9 +123,12 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                             fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.secondary)
                         is HistoryLine.Entry -> {
                             val key = cardLookupKey(line.display.entry.card)
-                            TvHistoryRow(line.display, scale, onFocus = { lastFocused = it },
+                            TvHistoryRow(line.display, scale, localMode = localMode,
                                 modifier = Modifier.pageAnchor(restore, key, index, target = landing == index),
-                                open = { restore.mark(key, index); open(it) })
+                                onFocus = { lastFocused = it },
+                                open = { restore.mark(key, index); open(it) },
+                                correct = { correct(line.display, it) },
+                                resumeAt = { resuming = it })
                         }
                     }
                 }
@@ -126,7 +144,7 @@ internal fun TvHistoryScreen(history: List<HistoryDisplay>, busy: Boolean, error
                 val target = lastFocused ?: lines.filterIsInstance<HistoryLine.Entry>().firstOrNull()?.display
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp * scale, bottom = 96.dp * scale),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-                    Text(target?.entry?.card?.title?.let { "“$it”" }.orEmpty(), Modifier.weight(1f), color = Palette.secondary,
+                    Text(target?.entry?.card?.title?.let { "“$it”" }.orEmpty(), Modifier.weight(1f).readsInFull(true), color = Palette.secondary,
                         fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TvAction(Modifier.heightIn(min = 64.dp * scale).width(360.dp * scale), scale, requester = actionsFocus,
                         enabled = target != null, activate = {
@@ -165,37 +183,98 @@ private fun TvHistoryFailure(reason: String, retry: () -> Unit, scale: Float, re
 }
 
 @Composable
-private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, modifier: Modifier = Modifier,
-    onFocus: (HistoryDisplay) -> Unit, open: (Card) -> Unit) {
+private fun TvHistoryRow(entry: HistoryDisplay, scale: Float, localMode: Boolean, modifier: Modifier = Modifier,
+    onFocus: (HistoryDisplay) -> Unit, open: (Card) -> Unit, correct: (HistoryCorrection) -> Unit,
+    resumeAt: (HistoryDisplay) -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var wasMenuOpen by remember { mutableStateOf(false) }
+    var openingDialog by remember { mutableStateOf(false) }
+    val rowFocus = remember { FocusRequester() }
     val card = entry.entry.card
     val shape = RoundedCornerShape(16.dp * scale)
     val progress = entry.progressFraction()
-    Row(modifier.fillMaxWidth().heightIn(min = 148.dp * scale)
-        .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
-        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(entry) }
-        .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
-        .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
-        .tvFocusOutline(focused, 16.dp * scale, scale)
-        .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }
-        .padding(12.dp * scale), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
-        Box(Modifier.width(232.dp * scale).height(124.dp * scale).clip(RoundedCornerShape(10.dp * scale)).background(Palette.surface)) {
-            AsyncImage(card.landscape ?: card.poster, card.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-            Text(card.title, fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
-                color = if (focused) Palette.background else Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(entry.watchStateLine(), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
-                color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            entry.importedNote()?.let { note ->
-                Text(note, fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
-                    color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    LaunchedEffect(menuOpen) {
+        if (menuOpen) wasMenuOpen = true
+        else if (wasMenuOpen) {
+            wasMenuOpen = false
+            val skip = openingDialog
+            openingDialog = false
+            if (!skip) {
+                withFrameNanos { }
+                runCatching { rowFocus.requestFocus() }
             }
         }
-        if (progress > 0.0 && progress < 1.0) {
-            Text("${(progress * 100).toInt()}% watched", fontSize = (22 * scale).sp,
-                color = if (focused) Color(0xFF4A4945) else Palette.secondary)
+    }
+    Box(Modifier.fillMaxWidth()) {
+        Row(modifier.fillMaxWidth().heightIn(min = 148.dp * scale)
+            .focusRequester(rowFocus)
+            .focusProperties { this.left = FocusRequester.Cancel; this.right = FocusRequester.Cancel }
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(entry) }
+            .tvHold(enabled = !menuOpen, onHold = { menuOpen = true })
+            .graphicsLayer { this.shape = shape; shadowElevation = if (focused) 24.dp.toPx() * scale else 0f; clip = false }
+            .background(if (focused) Palette.text else Color.White.copy(alpha = .06f), shape)
+            .tvFocusOutline(focused, 16.dp * scale, scale)
+            .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, shape = shape) { open(card) }
+            .padding(12.dp * scale), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
+            Box(Modifier.width(232.dp * scale).height(124.dp * scale).clip(RoundedCornerShape(10.dp * scale)).background(Palette.surface)) {
+                AsyncImage(card.landscape ?: card.poster, card.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
+                Text(card.title, Modifier.readsInFull(focused), fontSize = (28 * scale).sp, lineHeight = (34 * scale).sp, fontWeight = FontWeight.SemiBold,
+                    color = if (focused) Palette.background else Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(entry.watchStateLine(), Modifier.readsInFull(focused), fontSize = (22 * scale).sp, lineHeight = (28 * scale).sp,
+                    color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                entry.importedNote()?.let { note ->
+                    Text(note, Modifier.readsInFull(focused), fontSize = (18 * scale).sp, lineHeight = (24 * scale).sp,
+                        color = if (focused) Color(0xFF4A4945) else Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (progress > 0.0 && progress < 1.0) {
+                Text("${(progress * 100).toInt()}% watched", fontSize = (22 * scale).sp,
+                    color = if (focused) Color(0xFF4A4945) else Palette.secondary)
+            }
         }
+        TvHistoryRowMenu(
+            entry = entry,
+            expanded = menuOpen,
+            localMode = localMode,
+            scale = scale,
+            onDismiss = { menuOpen = false },
+            onOpen = { openingDialog = true; open(card) },
+            onToggleWatched = { correct(if (entry.watched) HistoryCorrection.Unwatched else HistoryCorrection.Watched) },
+            onResumeAt = { openingDialog = true; resumeAt(entry) },
+        )
+    }
+}
+
+@Composable
+private fun TvHistoryRowMenu(
+    entry: HistoryDisplay,
+    expanded: Boolean,
+    localMode: Boolean,
+    scale: Float,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onToggleWatched: () -> Unit,
+    onResumeAt: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    PopoverMenu(expanded, onDismiss, paneTitle = "History actions", scale = scale, television = true) {
+        PopoverMenuItem("View details", Lucide.Info, requester = first, onClick = { onDismiss(); onOpen() })
+        if (!localMode) {
+            PopoverMenuDivider()
+            PopoverMenuItem(
+                if (entry.watched) "Mark unwatched" else "Mark watched",
+                if (entry.watched) Lucide.Circle else Lucide.CircleCheck,
+                onClick = { onDismiss(); onToggleWatched() },
+            )
+            if (entry.duration > 0.0) {
+                PopoverMenuItem("Resume at…", Lucide.History, onClick = { onDismiss(); onResumeAt() })
+            }
+        }
+        PopoverMenuDivider()
+        PopoverMenuItem("Cancel", Lucide.X, onClick = onDismiss)
     }
 }

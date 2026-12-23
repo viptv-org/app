@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import org.viptv.app.connection.ViptvClientIdentity
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
@@ -26,6 +27,7 @@ import org.junit.Rule
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.downloads.DOWNLOAD_PROBE_VERSION
 import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
@@ -49,6 +51,7 @@ import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.TimeSource
 
 @OptIn(ExperimentalComposeUiApi::class)
 class OfflineArtworkTest {
@@ -70,13 +73,14 @@ class OfflineArtworkTest {
         }
         server.start()
         val origin = "http://127.0.0.1:${server.address.port}"
+        ViptvClientIdentity.registerServer(origin)
         val me = Profile("p1", "Me", null, avatarUrl = "$origin/avatar.png")
         val other = Profile("p2", "Other", null, avatarUrl = "$origin/avatar-2.png")
         val episode = FakeDownloads.episode(1, 1).copy(landscape = "$origin/still.png")
         val movie = FakeDownloads.movie().copy(poster = "$origin/poster.png")
         val book = Json.encodeToString(DownloadBook(listOf(
-            DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probed = true),
-            DownloadRecord(downloadId(me.id, movie), me.id, movie, null, DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probed = true))))
+            DownloadRecord(downloadId(me.id, episode), me.id, episode, "Severance", DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION),
+            DownloadRecord(downloadId(me.id, movie), me.id, movie, null, DownloadState.Completed, 1, 1, addedAtMillis = FakeDownloads.NOW, probeVersion = DOWNLOAD_PROBE_VERSION))))
         val store = MemoryStore()
         val scopes = mutableListOf<CoroutineScope>()
         fun controller(network: DownloadNetwork): ApplicationController {
@@ -90,7 +94,7 @@ class OfflineArtworkTest {
         try {
             val online = controller(DownloadNetwork.Unmetered)
             online.mutable.value = ApplicationState(screen = Screen.Downloads, selectedProfile = me.id, profiles = listOf(me, other))
-            withTimeout(5_000) { while (store.last == null) delay(10) }
+            awaitState { store.last != null }
             val downloadsInks = listOf(AvatarInk, StillInk, PosterInk)
             val pickerInks = listOf(AvatarInk, SecondAvatarInk)
             for (layout in Layouts) {
@@ -104,7 +108,7 @@ class OfflineArtworkTest {
 
             val coldOffline = controller(DownloadNetwork.None)
             coldOffline.restore()
-            withTimeout(5_000) { coldOffline.state.first { it.screen == Screen.Downloads && it.offline && it.lastProfile != null } }
+            withTimeout(WAIT_TIMEOUT) { coldOffline.state.first { it.screen == Screen.Downloads && it.offline && it.lastProfile != null } }
             val midSession = controller(DownloadNetwork.None)
             midSession.mutable.value = ApplicationState(screen = Screen.Profiles, selectedProfile = me.id, profiles = listOf(me, other), offline = true)
             for (layout in Layouts) {
@@ -128,11 +132,13 @@ class OfflineArtworkTest {
         }
         try {
             var missing: List<Int> = inks
-            for (frame in 0 until 240) {
-                val shot = scene.render(frame * 16_666_667L).use { image -> Bitmap.makeFromImage(image) }
+            val deadline = TimeSource.Monotonic.markNow() + WAIT_TIMEOUT
+            var frame = 0L
+            while (!deadline.hasPassedNow()) {
+                val shot = scene.render(frame++ * FRAME_NANOS).use { image -> Bitmap.makeFromImage(image) }
                 missing = inks.filter { ink -> count(shot, ink) < 20 }
                 if (missing.isEmpty()) return
-                delay(25)
+                delay(2)
             }
             fail("$what shows a placeholder where an image was: missing ${missing.map { Integer.toHexString(it) }}")
         } finally {

@@ -29,14 +29,21 @@ fun ApplicationController.saveProfileName(name: String, pin: String, householdPi
     finishProfilePageSave()
 }
 
-fun ApplicationController.setSelectedProfileAvatar(style: String, choice: Int, pin: String, householdPin: String = "") =
+fun ApplicationController.setSelectedProfileAvatar(style: String, choice: Int, pin: String, householdPin: String = "") {
+    val id = mutable.value.selectedProfile ?: return
+    val revert = showAvatarAt(id, style, choice)
     pageWrite(profileMutationTarget(PROFILE_AVATAR)) {
-    val id = mutable.value.selectedProfile ?: throw LocalFailure("Choose a profile first.")
-    val remote = connection
-    unlockHousehold(remote, householdPin)
-    if (local != null) requireNotNull(local).setProfileAvatar(id, style, choice, pin)
-    else requireNotNull(remote).setProfileAvatar(id, style, choice)
-    finishProfilePageSave()
+        try {
+            val remote = connection
+            unlockHousehold(remote, householdPin)
+            if (local != null) requireNotNull(local).setProfileAvatar(id, style, choice, pin)
+            else requireNotNull(remote).setProfileAvatar(id, style, choice)
+            finishProfilePageSave()
+        } catch (error: Exception) {
+            if (error !is CancellationException) updateState(revert)
+            throw error
+        }
+    }
 }
 
 fun ApplicationController.setSelectedProfilePin(oldPin: String, newPin: String) =
@@ -76,6 +83,7 @@ fun ApplicationController.deleteSelectedProfile(pin: String, householdPin: Strin
     val remote = connection
     unlockHousehold(remote, householdPin)
     if (local != null) requireNotNull(local).deleteProfile(id, pin) else requireNotNull(remote).deleteProfile(id)
+    forgetProfileMemory(id)
     val next = local?.bootstrap() ?: requireNotNull(connection).bootstrap()
     progressJob?.cancel(); subtitleDiscovery?.cancel(); liveGuideJob?.cancel(); liveGuideBatchJob?.cancel()
     cancelLiveFavoriteMutations()

@@ -21,6 +21,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlinx.coroutines.*
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
 import org.viptv.app.state.*
@@ -42,6 +43,7 @@ class DesktopBackInputsTest {
         val input = DirectNavigationEventInput()
         var fieldShown by mutableStateOf(true)
         var dialogOpen by mutableStateOf(false)
+        var panelOpen by mutableStateOf(false)
         val field = FocusRequester()
         val scene = ImageComposeScene(480, 320, Density(1f)) {
             val dispatcher = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
@@ -50,6 +52,7 @@ class DesktopBackInputsTest {
             DesktopBackInputs(back, state) {
                 Box(Modifier.fillMaxSize()) {
                     if (fieldShown) Box(Modifier.size(40.dp).focusRequester(field).focusable().onKeyEvent { it.key == Key.Escape })
+                    if (panelOpen) Box(Modifier.fillMaxSize().closesOnBack { panelOpen = false })
                     if (dialogOpen) Dialog(onDismissRequest = { dialogOpen = false }) { Text("Leave VIPTV?") }
                 }
             }
@@ -97,6 +100,15 @@ class DesktopBackInputsTest {
         assertEquals(Screen.Calendar, w.screen)
         w.mouse(PointerButton.Forward)
         assertEquals(Screen.Library, w.screen)
+    }
+
+    @Test fun theMouseBackButtonClosesAnOpenPanelFirst() = Window(page(Screen.Library, listOf(BackEntry(Screen.Home)))).use { w ->
+        w.panelOpen = true; w.render()
+        w.mouse(PointerButton.Back)
+        assertFalse(w.panelOpen)
+        assertEquals(Screen.Library, w.screen)
+        w.mouse(PointerButton.Back)
+        assertEquals(Screen.Home, w.screen)
     }
 
     @Test fun aRoutesOwnStepComesFirstAndARootPageIgnoresBack() = Window(page(Screen.Home, emptyList())).use { w ->

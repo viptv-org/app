@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -14,7 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpSize
@@ -36,8 +37,15 @@ internal fun HeroCopyFade(card: Card, modifier: Modifier = Modifier, alignment: 
     var floor by remember(layoutSize, density) { mutableStateOf(0.dp) }
     LaunchedEffect(Unit) {
         snapshotFlow { latest }.conflate().collect { next ->
-            if (cardLookupKey(next) == cardLookupKey(shown.value)) { shown.value = next; return@collect }
-            if (fade.value >= 1f) { outgoing.value = shown.value; fade.snapTo(0f) }
+            val nextKey = cardLookupKey(next)
+            if (nextKey == cardLookupKey(shown.value)) { shown.value = next; return@collect }
+            if (fade.value >= 1f) {
+                outgoing.value = shown.value
+                fade.snapTo(0f)
+            } else if (outgoing.value?.let(::cardLookupKey) == nextKey) {
+                outgoing.value = shown.value
+                fade.snapTo(1f - fade.value)
+            }
             shown.value = next
             fade.animateTo(1f, arrive)
             outgoing.value = null
@@ -46,10 +54,19 @@ internal fun HeroCopyFade(card: Card, modifier: Modifier = Modifier, alignment: 
     Box(modifier.heightIn(min = floor).onSizeChanged {
         floor = maxOf(floor, with(density) { it.height.toDp() })
     }, contentAlignment = alignment) {
-        // A full-alpha copy needs no graphics layer: the hero copy is drawn on every
-        // scroll frame, and an unnecessary layer there is a per-frame cost.
-        outgoing.value?.let { Box(if (fade.value >= 1f) Modifier else Modifier.alpha(1f - fade.value)) { content(it) } }
-        val shownAlpha = fade.value
-        Box(if (shownAlpha >= 1f) Modifier else Modifier.alpha(shownAlpha)) { content(shown.value) }
+        // Key each slide in a single loop so Compose preserves outgoing TitleLogo state instead of remounting it.
+        val departing = outgoing.value
+        val current = shown.value
+        val slots = if (departing != null) listOf(departing to true, current to false) else listOf(current to false)
+        for ((entry, isOutgoing) in slots) {
+            key(cardLookupKey(entry)) {
+                val layerModifier = when {
+                    departing == null -> Modifier
+                    isOutgoing -> Modifier.graphicsLayer { alpha = (1f - fade.value).coerceIn(0f, 1f) }
+                    else -> Modifier.graphicsLayer { alpha = fade.value.coerceIn(0f, 1f) }
+                }
+                Box(layerModifier) { content(entry) }
+            }
+        }
     }
 }

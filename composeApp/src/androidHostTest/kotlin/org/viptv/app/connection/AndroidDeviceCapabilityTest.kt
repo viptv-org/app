@@ -33,8 +33,33 @@ class AndroidDeviceCapabilityTest {
             VideoCodecSupport("av1", DecodeSupport.UNSUPPORTED),
             VideoCodecSupport("vp9", DecodeSupport.UNSUPPORTED),
         ), videoCodecSupports(facts))
+    }
+
+    @Test fun aCodecWithOnlySoftwareDecodersIsReportedAsSoftwareOnly() {
+        val facts = listOf(
+            DecoderFact("video/avc", hardware = true, maxHeight = 1080),
+            DecoderFact("video/avc", hardware = false, maxHeight = null),
+            DecoderFact("video/av01", hardware = false, maxHeight = null),
+            DecoderFact("video/av01", hardware = false, maxHeight = null),
+        )
+        assertEquals(listOf(
+            VideoCodecSupport("avc", DecodeSupport.SUPPORTED, 1080),
+            VideoCodecSupport("hevc", DecodeSupport.UNSUPPORTED),
+            VideoCodecSupport("av1", DecodeSupport.SUPPORTED, softwareOnly = true),
+            VideoCodecSupport("vp9", DecodeSupport.UNSUPPORTED),
+        ), videoCodecSupports(facts))
+    }
+
+    @Test fun aDeviceThatCannotTellHardwareFromSoftwareClaimsNeither() {
         assertEquals(VideoCodecSupport("avc", DecodeSupport.SUPPORTED), videoCodecSupports(
-            listOf(DecoderFact("video/avc", hardware = false, maxHeight = null))).first())
+            listOf(DecoderFact("video/avc", hardware = null, maxHeight = null))).first())
+    }
+
+    @Test fun aSoftwareOnlyCodecKeepsItsPlaybackRequest() {
+        val base = buildJsonObject { put("platform", "android"); put("max_width", 1920); put("max_height", 1080) }
+        fun request(facts: List<DecoderFact>) = enrichPlaybackClientFacts(base, DeviceCapability(videoCodecs = videoCodecSupports(facts)))
+        assertEquals(request(listOf(DecoderFact("video/av01", hardware = null, maxHeight = null))),
+            request(listOf(DecoderFact("video/av01", hardware = false, maxHeight = null))))
     }
 
     @Test fun hardwareProfileLevelsPopulateTenBitAndMaxLevel() {
@@ -88,7 +113,7 @@ class AndroidDeviceCapabilityTest {
         assertEquals(listOf(
             VideoCodecSupport("avc", DecodeSupport.SUPPORTED, maxHeight = 1080, tenBit = false, maxLevel = 41),
             VideoCodecSupport("hevc", DecodeSupport.SUPPORTED, maxHeight = 2160, tenBit = true, maxLevel = 153),
-            VideoCodecSupport("av1", DecodeSupport.SUPPORTED, maxHeight = null, tenBit = false, maxLevel = null),
+            VideoCodecSupport("av1", DecodeSupport.SUPPORTED, maxHeight = null, tenBit = false, maxLevel = null, softwareOnly = true),
             VideoCodecSupport("vp9", DecodeSupport.SUPPORTED, maxHeight = 2160, tenBit = true, maxLevel = null),
         ), videoCodecSupports(facts))
     }

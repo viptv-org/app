@@ -13,6 +13,7 @@ internal class Media3Tracks(private val player: ExoPlayer, private val input: Pl
     private val requiredAudio = RequiredAudioSelection(input.requiredAudioIndex)
     private var requiredAudioFailed = false
     private var providerSelection: String? = null
+    private var held: TrackSelectionOverride? = null
     fun providerSelected(id: String?) { providerSelection = id; changed() }
     fun changed() {
         references.clear()
@@ -60,6 +61,22 @@ internal class Media3Tracks(private val player: ExoPlayer, private val input: Pl
             RequiredAudioChoice.Unchanged -> Unit
         }
         emit(PlayerFact.Tracks(PlaybackTracks(audio, text + input.providerTracks(selectedProvider))))
+    }
+    // Switching between passthrough and decoding changes how Media3 ranks tracks, so the automatic choice is held.
+    fun holdAudio() {
+        val parameters = player.trackSelectionParameters
+        val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val selected = groups.firstOrNull { it.isSelected }
+        val override = groups.firstNotNullOfOrNull { parameters.overrides[it.mediaTrackGroup] }
+        if (override != null) {
+            if (selected == null && override == held) player.trackSelectionParameters =
+                parameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).build()
+            return
+        }
+        val group = selected ?: return
+        val hold = TrackSelectionOverride(group.mediaTrackGroup, (0 until group.length).filter(group::isTrackSelected))
+        held = hold
+        player.trackSelectionParameters = parameters.buildUpon().setOverrideForType(hold).build()
     }
     fun select(kind: PlaybackTrackKind, id: Int?) {
         val type = if (kind == PlaybackTrackKind.Audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT

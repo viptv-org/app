@@ -224,6 +224,15 @@ class LiveControllerTest {
         } finally { f.close() }
     }
 
+    @Test fun aBareForbiddenFavoriteOffersRetryWithoutBlamingTheProfile() = runTest {
+        val f = Fixture(this, testScheduler, status = { HttpStatusCode.Forbidden }) { """{"error":"Forbidden"}""" }
+        try {
+            f.controller.toggleLiveFavorite("one"); advanceUntilIdle()
+            assertFalse(f.controller.state.value.isLiveFavorite("one"))
+            assertEquals("This request could not be completed. Try again.", f.controller.state.value.mutations.failure(liveFavoriteTarget("one")))
+        } finally { f.close() }
+    }
+
     @Test fun siblingMutationResponsesCannotUndoEachOtherWhenSnapshotsArriveOutOfOrder() = runTest {
         val first = CompletableDeferred<Unit>(); val second = CompletableDeferred<Unit>()
         val f = Fixture(this, testScheduler) { request ->
@@ -261,6 +270,23 @@ class LiveControllerTest {
             f.controller.showLiveGuide("one"); advanceUntilIdle(); assertEquals(2, reads)
             f.controller.retryLiveGuide(); advanceUntilIdle(); assertEquals(3, reads)
             assertEquals(Availability.AVAILABLE, f.controller.state.value.liveGuides["one"]?.availability); assertFalse(f.controller.state.value.liveGuideLoading)
+        } finally { f.close() }
+    }
+
+    @Test fun aBatchedGuideArrivingBeforeTheSelectionDebounceSkipsThePerChannelRequest() = runTest {
+        val paths = EngineRequests<String>()
+        val f = Fixture(this, testScheduler) { request ->
+            paths += request.url.encodedPath
+            if (request.url.encodedPath.endsWith("/guides")) """{"guides":[${guide("one")}]}""" else guide("one")
+        }
+        try {
+            f.controller.showLiveGuide("one")
+            f.controller.loadLiveGuides(listOf("one"))
+            runCurrent()
+            assertEquals(listOf("/api/profiles/1/live/guides"), paths.toList(), "the batch answers the selected channel")
+            assertEquals(Availability.AVAILABLE, f.controller.state.value.liveGuides["one"]?.availability)
+            advanceTimeBy(kotlin.time.Duration.parse("251ms")); advanceUntilIdle()
+            assertEquals(listOf("/api/profiles/1/live/guides"), paths.toList(), "the selection debounce does not follow up with a per-channel request")
         } finally { f.close() }
     }
 

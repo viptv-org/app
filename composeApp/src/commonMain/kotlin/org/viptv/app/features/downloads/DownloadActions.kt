@@ -39,6 +39,7 @@ internal class DownloadActions(
     val notice: (String) -> Unit,
     val clock: () -> Long = ::epochMillis,
     val detailsOpened: (String) -> Unit = {},
+    private val deleteSeriesDownloads: (List<DownloadItem>) -> Unit = { items -> items.forEach { downloads.delete(it.id) } },
 ) {
     private val requested = mutableStateMapOf<String, Long>()
 
@@ -83,6 +84,8 @@ internal class DownloadActions(
     fun dismissRelease() { releasePrompt = null }
 
     fun series(series: Card, episodes: List<Card>) { mark(episodes); startSeries(series) }
+
+    fun deleteSeries(items: List<DownloadItem>) { deleteSeriesDownloads(items) }
 
     fun retry(item: DownloadItem) { mark(listOf(item.card)); downloads.resume(item.id) }
 

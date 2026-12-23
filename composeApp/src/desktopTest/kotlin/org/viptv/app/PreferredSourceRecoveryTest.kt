@@ -19,8 +19,8 @@ class PreferredSourceRecoveryTest {
         val alternate = preferred.copy(id = "preferred-alt", label = "Alternative")
         val wrong = SourceCandidate("ineligible", "supplier-b", "Rejected by Core", audio_languages = listOf("en"))
         val backup = SourceCandidate("backup", "supplier-c", "Backup", audio_languages = listOf("en"))
-        val exclusions = mutableListOf<Boolean>()
-        val opened = mutableListOf<String>()
+        val exclusions = RecordedList<Boolean>()
+        val opened = RecordedList<String>()
         val device = object : LocalConnection by fixture.local, PreferredSourceDiscovery {
             override suspend fun discoverSources(profile: String, card: Card, context: RankingContext, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
                 exclusions += context.excludePreferred
@@ -45,12 +45,12 @@ class PreferredSourceRecoveryTest {
             detail = DetailSnapshot(movie, episodes = emptyList()), preferences = PreferencesSnapshot())
         try {
             controller.playTitle(movie)
-            val first = withTimeout(5_000) { controller.state.first { it.playback?.id == preferred.id } }
+            val first = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback?.id == preferred.id } }
             controller.observePlaybackFor(first.playback, PlayerFact.Failed)
-            val second = withTimeout(5_000) { controller.state.first { it.playback?.id == alternate.id } }
+            val second = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback?.id == alternate.id } }
             assertEquals(listOf(false), exclusions)
             controller.observePlaybackFor(second.playback, PlayerFact.Failed)
-            val recovered = withTimeout(5_000) { controller.state.first { it.playback?.id == backup.id } }
+            val recovered = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback?.id == backup.id } }
             controller.observePlaybackFor(recovered.playback, PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
             assertEquals(listOf(false, true), exclusions)
             assertEquals(listOf(preferred.id, alternate.id, backup.id), opened)
@@ -63,7 +63,7 @@ class PreferredSourceRecoveryTest {
         val fixture = LocalSetupFixture()
         val rows = listOf("b", "c", "d", "e").map { SourceCandidate(it, "supplier-a", it, audio_languages = listOf("en")) }
         var discoveries = 0
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val device = object : LocalConnection by fixture.local, PreferredSourceDiscovery {
             override suspend fun discoverSources(profile: String, card: Card, context: RankingContext, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
                 discoveries++
@@ -86,10 +86,10 @@ class PreferredSourceRecoveryTest {
         try {
             controller.playTitle(movie)
             for (id in listOf("b", "c", "d")) {
-                val state = withTimeout(5_000) { controller.state.first { it.playback?.id == id } }
+                val state = withTimeout(WAIT_TIMEOUT) { controller.state.first { it.playback?.id == id } }
                 controller.observePlaybackFor(state.playback, PlayerFact.Failed)
             }
-            withTimeout(5_000) { controller.state.first { it.screen == Screen.Sources && it.playback == null } }
+            withTimeout(WAIT_TIMEOUT) { controller.state.first { it.screen == Screen.Sources && it.playback == null } }
             assertEquals(listOf("b", "c", "d"), opened)
             assertEquals(1, discoveries)
             assertEquals(3, controller.state.value.bestMatch?.attempts)

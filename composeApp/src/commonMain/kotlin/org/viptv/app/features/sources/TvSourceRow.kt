@@ -5,9 +5,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +44,7 @@ import org.viptv.app.components.tvHold
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.components.tvRowInk
+import org.viptv.app.components.readsInFull
 import org.viptv.engine.wire.SourceCandidate
 
 private val TvQualitySize = 30.sp
@@ -72,12 +73,14 @@ private fun tvQualityColumnWidth(scale: Float): Dp {
 @Composable
 internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Float, requester: FocusRequester?,
     enabled: Boolean, choose: (SourceCandidate) -> Unit, up: FocusRequester? = null, focusedSource: (String) -> Unit = {},
-    header: String? = null, bestMatch: Boolean = false, didntStart: Boolean = false, headerMeasured: (Int) -> Unit = {},
-    details: ((SourceCandidate) -> Unit)? = null, menu: SourceRowMenuActions? = null) {
+    selected: Boolean = false, header: String? = null, bestMatch: Boolean = false, didntStart: Boolean = false, headerMeasured: (Int) -> Unit = {},
+    details: ((SourceCandidate) -> Unit)? = null, menu: SourceRowMenuActions? = null, playing: Boolean = false,
+    download: SourceRowDownload? = null) {
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val ink = tvRowInk(focused)
     val interaction = remember { MutableInteractionSource() }
+    val providerHeight = with(LocalDensity.current) { (TvNameLine.value * scale).sp.toDp() }
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .focusProperties { if (up != null) this.up = up }
@@ -93,22 +96,29 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
                         fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp * scale), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
-                        Text(source.providerLabel(), fontSize = (TvNameSize.value * scale).sp, lineHeight = (TvNameLine.value * scale).sp,
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                        Text(source.providerLabel(), Modifier.weight(1f, fill = false).height(providerHeight).readsInFull(focused), fontSize = (TvNameSize.value * scale).sp, lineHeight = (TvNameLine.value * scale).sp,
                             fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         source.cacheStatus()?.let { SourceCacheChip(it, ink, (16 * scale).sp, (14 * scale).dp, (9 * scale).dp, (4 * scale).dp, (6 * scale).dp, (5 * scale).dp) }
                         if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(ink.badgeFill(ink.highlight), RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
                             color = ink.highlight, fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        if (download is SourceRowDownload.Saved) Text(DOWNLOADED_BADGE,
+                            Modifier.background(if (ink.focused) ink.text else ink.highlight, RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),
+                            color = ink.fill, fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         if (didntStart) Text(DIDNT_START_LABEL, color = ink.danger,
                             fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        if (playing) Text(PLAYING_MARKER, color = if (ink.focused) ink.text else ink.highlight,
+                            fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
+                    if (download is SourceRowDownload.Saved) Text(savedLine(download.bytes), color = if (ink.focused) ink.text else ink.highlight,
+                        fontSize = (TvDetailSize.value * scale).sp, lineHeight = (TvDetailLine.value * scale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     SourceTextWindow(source.addonText(), active = focused,
                         style = LocalTextStyle.current.merge(TextStyle(fontSize = (TvDetailSize.value * scale).sp, lineHeight = (TvDetailLine.value * scale).sp,
                             color = ink.muted)))
                     SourceTagLine(source, ink.text, (15 * scale).sp, TvTagHeight * scale, (10 * scale).dp, (8 * scale).dp, (1.5 * scale).dp, (6 * scale).dp)
                 }
                 if (source.isPlayPending()) PendingActionSpinner(Modifier.size(28.dp * scale), size = 28.dp * scale, strokeWidth = 3.dp * scale, color = ink.text)
-                else if (ink.focused) Box(Modifier.size(28.dp * scale).clip(CircleShape).background(ink.text), contentAlignment = Alignment.Center) {
+                else if (selected) Box(Modifier.size(28.dp * scale).clip(CircleShape).background(ink.text), contentAlignment = Alignment.Center) {
                     Icon(Lucide.Check, "Selected source", Modifier.size(18.dp * scale), tint = ink.fill)
                 }
             }

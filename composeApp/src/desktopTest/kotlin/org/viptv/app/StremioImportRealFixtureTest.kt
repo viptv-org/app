@@ -95,9 +95,13 @@ class StremioImportRealFixtureTest {
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun has(text: String) = nodes().any { it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == text } == true }
         fun click(label: String) {
-            val node = nodes().last { it.config.contains(SemanticsActions.OnClick) && it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == label } == true }
-            assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
-            node.config[SemanticsActions.OnClick].action!!.invoke(); frames(10)
+            frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { node ->
+                assertFalse(node.config.contains(SemanticsProperties.Disabled), "$label is disabled")
+                node.config[SemanticsActions.OnClick].action!!.invoke()
+            }) {
+                nodes().lastOrNull { it.config.contains(SemanticsActions.OnClick) && it.config.getOrNull(SemanticsProperties.Text)?.any { t -> t.text == label } == true }
+            }
+            frames(10)
         }
         fun search(value: String) {
             nodes().first { it.config.contains(SemanticsProperties.EditableText) }.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)); frames(10)

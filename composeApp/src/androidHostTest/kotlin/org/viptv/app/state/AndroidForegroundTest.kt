@@ -34,6 +34,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import org.viptv.app.EngineRequests
 
 /**
  * app#75: Android's activity lifecycle drives the app's foreground hook. Start and
@@ -56,7 +57,7 @@ class AndroidForegroundTest {
     private val scheduler = TestCoroutineScheduler()
     private val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
     private val time = TestTimeSource()
-    private val requests = mutableListOf<String>()
+    private val requests = EngineRequests<String>()
     private val store = object : RemoteSessionStore {
         override suspend fun read(): SavedRemoteSession? = null
         override suspend fun save(session: SavedRemoteSession) = Unit
@@ -64,7 +65,7 @@ class AndroidForegroundTest {
     }
     private val revisions = mapOf("library" to "4", "configuration" to "2", "addons" to "a1", "policy" to "0", "preferences" to "1", "profiles" to "7")
     private val client = HttpClient(MockEngine { request ->
-        synchronized(requests) { requests += request.url.encodedPath }
+        requests += request.url.encodedPath
         if (request.url.encodedPath != "/api/profiles/12/revisions") error("Unexpected ${request.url.encodedPath}")
         respond(JsonObject(revisions.mapValues { JsonPrimitive(it.value) }).toString(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
     }) { configureTransport() }
@@ -92,7 +93,7 @@ class AndroidForegroundTest {
         }
     }
 
-    private fun revisionChecks() = synchronized(requests) { requests.count { it == "/api/profiles/12/revisions" } }
+    private fun revisionChecks() = requests.count { it == "/api/profiles/12/revisions" }
 
     @Test fun startStopAndRestartDriveTheForegroundHookOncePerTransition() {
         val app = signedInController().also { controller = it }

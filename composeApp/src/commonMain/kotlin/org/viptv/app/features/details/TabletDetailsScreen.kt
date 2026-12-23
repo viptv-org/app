@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -20,8 +22,11 @@ import com.composables.icons.lucide.Lucide
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.MediaMetadata
 import org.viptv.app.components.TitleLogo
+import org.viptv.app.components.hasMediaMetadata
+import org.viptv.app.features.home.BufferedArtwork
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
+import org.viptv.app.state.DetailSourcePreview
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
 import org.viptv.app.connection.DetailFocus
@@ -33,16 +38,19 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
-import org.viptv.app.format.providerText
+import org.viptv.app.connection.episodeUpcoming
+import org.viptv.app.connection.lastReleasedOrder
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, play: (Card) -> Unit, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = play, loadPage: (Long) -> Unit = {},
     continuing: List<Card> = emptyList(), paging: Boolean = true, focus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
-    manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play) {
+    manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play,
+    sourcePreview: DetailSourcePreview? = null) {
     val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
-    val resume = remember(detail, continuing) { detailResume(detail, continuing) }
+    val resume = remember(detail, continuing, airDateNow) { detailResume(detail, continuing, airDateNow) }
     val heroItem = remember(detail, continuing) { detail?.let { detailItem(it, continuing) } }
     val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
     val seasonChoice = rememberSeasonChoice(detail, focus)
@@ -52,7 +60,8 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
         if (maxWidth < 800.dp) {
             DetailsScreen(detail, busy, error, back, play, save = save, saved = saved, open = open, loadPage = loadPage,
                 continuing = continuing, paging = paging, focus = focus, pageError = pageError, retryPage = retryPage,
-                playFromStart = playFromStart, chooseSource = chooseSource)
+                playFromStart = playFromStart, chooseSource = chooseSource, sourcePreview = sourcePreview,
+                manageAddons = manageAddons, failures = failures)
             return@BoxWithConstraints
         }
         AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
@@ -64,26 +73,70 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
             Box(Modifier.fillMaxHeight().then(if (selected == null) Modifier.fillMaxWidth()
                 else Modifier.width(if (paneWidth >= 1100.dp) 560.dp else paneWidth * .5f))) {
                 heroItem?.let { card ->
-                    AsyncImage(card.landscape ?: card.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    Box(Modifier.fillMaxSize().background(Scrim.tabletDetailPane))
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.Bottom),
-                        contentPadding = PaddingValues(top = 72.dp, bottom = 36.dp)) {
+                    val landscape = card.landscape?.takeIf { it.isNotBlank() }
+                    val poster = card.poster?.takeIf { it.isNotBlank() }
+                    val posterOnly = landscape == null && poster != null
+                    val hasArtwork = landscape != null || poster != null
+                    when {
+                        landscape != null -> {
+                            AsyncImage(landscape, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            Box(Modifier.fillMaxSize().background(Scrim.tabletDetailPane))
+                        }
+                        posterOnly -> {
+                            AsyncImage(poster, null, Modifier.fillMaxSize().blur(48.dp), contentScale = ContentScale.Crop)
+                            Box(Modifier.fillMaxSize().background(Scrim.tabletPosterDetail))
+                        }
+                    }
+                    val heroList = rememberDetailListState(card)
+                    LaunchedEffect(card.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
+                        if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
+                            val relatedIndex = heroList.layoutInfo.totalItemsCount - 1
+                            if (relatedIndex >= 0) heroList.scrollToItem(relatedIndex)
+                        }
+                    }
+                    val alignTop = !hasArtwork && !busy
+                    LazyColumn(Modifier.fillMaxSize(), state = heroList,
+                        verticalArrangement = Arrangement.spacedBy(24.dp, if (alignTop) Alignment.Top else Alignment.Bottom),
+                        contentPadding = PaddingValues(top = if (alignTop) 96.dp else 72.dp, bottom = 36.dp)) {
                         item {
                             Column(Modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (posterOnly) {
+                                    Box(Modifier.width(152.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
+                                        .background(Palette.surface)) {
+                                        BufferedArtwork(poster, Modifier.fillMaxSize())
+                                    }
+                                }
                                 TitleLogo(card.logo, card.title, logoModifier = Modifier.width(300.dp).height(92.dp)) {
                                     Text(card.title, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
                                 }
-                                MediaMetadata(card, kindFirst = true)
-                                card.description.providerText()?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
+                                if (card.hasMediaMetadata(kindFirst = true)) MediaMetadata(card, kindFirst = true)
+                                card.description?.ifBlank { null }?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
                                 HeroStarring(card, 14.sp, 20.sp)
-                                val resumeCard = heroEpisode ?: card.takeIf(::resuming)
-                                Button(onClick = { play(resumeCard ?: card) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
-                                    Icon(painterResource(Res.drawable.ic_play_zip), null, Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp)); Text(heroPlayLabel(resumeCard), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                }
-                                HeroRestart(card, heroEpisode, playFromStart, fontSize = 15.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                                val actions = rememberDetailHeroActionModel(
+                                    card = card,
+                                    resumeEpisode = heroEpisode,
+                                    saved = saved,
+                                    canRestart = playFromStart != null,
+                                    sourcePreview = sourcePreview,
+                                )
+                                DetailHeroPlayButton(
+                                    actions = actions,
+                                    onClick = { play(actions.playTarget) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    buttonModifier = Modifier.fillMaxWidth(),
+                                    minHeight = 50.dp,
+                                    horizontalPadding = 19.dp,
+                                    barHorizontalInset = 16.dp,
+                                    barBottomPadding = 5.dp,
+                                    iconSize = 16.dp,
+                                    labelSize = 16.sp,
+                                    remainingSize = 14.sp,
+                                    fillWidth = true,
+                                    centeredWithoutRemaining = true,
+                                )
+                                HeroRestart(actions, playFromStart, fontSize = 15.sp)
+                                if (!actions.directPlay) DetailSourceSummaryPill(actions.sourcePreview) { chooseSource(actions.playTarget) }
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     FavoriteAction(card, saved, save)
                                     org.viptv.app.features.downloads.TitleDownloadAction(card, detail!!.episodes, selected?.number,
                                         org.viptv.app.features.downloads.TitleDownloadStyle.Tablet)
@@ -110,7 +163,11 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                         seasons.find { group -> group.number == it }?.nextOffset?.let(loadPage)
                     } }
                     items(season.episodes, key = ::episodeKey) { episode ->
-                        DetailEpisodeCard(resume.shown(episode), true, { chooseSource(episode) }, Modifier.fillMaxWidth(), tablet = true, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
+                        val openEpisode = {
+                            if (episode.direct_play || detail?.item?.direct_play == true) play(episode.copy(direct_play = true))
+                            else chooseSource(episode)
+                        }
+                        DetailEpisodeCard(resume.shown(episode), true, { openEpisode() }, Modifier.fillMaxWidth(), tablet = true, comingUp = episodeUpcoming(episode, latestReleased, airDateNow), download = true)
                     }
                     if (pageError != null) item(key = "page-failure") {
                         DetailInlineFailure(pageError, retryPage, Modifier.padding(top = 16.dp))

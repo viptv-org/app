@@ -11,14 +11,15 @@ import org.viptv.app.downloads.*
 import org.viptv.app.features.player.TvSkipKind
 import org.viptv.app.features.player.TvSkipRange
 import org.viptv.app.player.PlaybackInput
+import org.viptv.app.player.signsOnlySubtitle
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
 private const val DOWNLOAD_PLAYBACK_PREFIX = "download:"
 private const val DOWNLOAD_GONE = "This download is no longer on this device."
-private const val WATCHED_FRACTION = 0.95
 private const val EPISODE_PAGE_LIMIT = 128
 private const val EPISODE_PAGE_COUNT = 40
+private const val REMOTE_CHECK_LIMIT = 3
 
 val ApplicationController.downloads: Downloads? get() = downloadEngine
 
@@ -27,10 +28,12 @@ internal fun ApplicationController.startDownloads() {
     engine.resolver = RemoteDownloadResolver(this)
     engine.subtitleFetcher = RemoteDownloadSubtitles(this)
     engine.segmentFetcher = RemoteDownloadSegments(this)
+    engine.languages = { profile -> mutable.value.takeIf { it.selectedProfile == profile }?.preferences?.let { DownloadLanguages(it.preferences) } }
+    scope.launch { mutable.map { it.selectedProfile to it.preferences?.preferences }.distinctUntilChanged().collect { engine.wakeUp() } }
     scope.launch {
         mutable.collect { state ->
             val items = engine.items.value
-            if (state.downloads != items || connectivityChanged(state)) updateState { withConnectivity(it.copy(downloads = items)) }
+            if (state.downloads != items || connectivityChanged(state)) updateConnectivity { it.copy(downloads = items) }
             confirmServer(engine, state)
             val downloaded = downloadedSourcesFor(engine, state)
             val downloadable = if (state.sourcesForDownload) state.sources.associate { it.id to downloadBlockReason(it) } else emptyMap()
@@ -47,19 +50,19 @@ internal fun ApplicationController.startDownloads() {
     }
     scope.launch {
         combine(engine.network, engine.validated) { network, validated -> network to validated }.distinctUntilChanged().collect { (network, validated) ->
-            if (network != DownloadNetwork.None && !validated) engine.serverReachable(false)
-            updateState { withConnectivity(it) }
+            if (!validated) engine.serverReachable(false)
+            updateConnectivity()
             if (network != DownloadNetwork.None) {
                 if (!validated || mutable.value.backendUnreachableSince != null) checkServer()
-                if (offlineStart) reconnectWake.trySend(Unit)
+                if (offlineStart || startupRetryJob?.isActive == true) reconnectWake.trySend(Unit)
                 syncOfflineProgress()
             }
         }
     }
     scope.launch {
-        engine.serverAnswered.collect { answered ->
-            updateState { withConnectivity(it) }
-            if (answered) syncOfflineProgress()
+        engine.serverAnswerChanges.collect {
+            updateConnectivity()
+            if (engine.serverAnswered.value) syncOfflineProgress()
         }
     }
     scope.launch {
@@ -105,18 +108,54 @@ fun ApplicationController.downloadSeason(series: Card, season: Long, source: Sou
 fun ApplicationController.downloadNext(series: Card, count: Int, source: SourceCandidate? = null) =
     downloadEpisodes(series, source) { episodes ->
         val regular = episodes.filter { (it.identity.episode?.season ?: 1L) != 0L }
-        val lastWatched = regular.indexOfLast { (it.progress ?: 0.0) >= WATCHED_FRACTION }
+        val lastWatched = regular.indexOfLast { it.isFinished() }
         regular.drop(lastWatched + 1).take(count)
     }
 
 fun ApplicationController.downloadSeries(series: Card, source: SourceCandidate? = null) =
     downloadEpisodes(series, source) { episodes -> episodes.filter { (it.identity.episode?.season ?: 1L) != 0L } }
 
+internal fun ApplicationState.downloadedSourceItems(): Map<String, DownloadItem> =
+    downloadedSources.mapNotNull { (source, id) -> downloads.firstOrNull { it.id == id }?.let { source to it } }.toMap()
+
 private fun downloadedSourcesFor(engine: DownloadEngine, state: ApplicationState): Map<String, String> {
     val title = state.sourceTitle ?: return emptyMap()
     val profile = state.selectedProfile ?: return emptyMap()
     if (state.sources.isEmpty()) return emptyMap()
-    return downloadedSourceIds(listOfNotNull(engine.record(downloadId(profile, title))), state.sources)
+    val records = listOfNotNull(engine.record(downloadId(profile, title)), state.pickerDownload?.let(engine::record)).distinctBy { it.id }
+    val local = records.filter { it.state == DownloadState.Completed }.mapNotNull { record ->
+        state.sources.firstOrNull { it.id == record.localSource().id }?.let { it.id to record.id }
+    }
+    return downloadedSourceIds(records, state.sources) + local
+}
+
+internal fun ApplicationController.offerDownload(id: String, startOver: Boolean) {
+    val record = downloadEngine?.record(id)?.takeIf { it.state == DownloadState.Completed } ?: return
+    sourcesManualSelection = true
+    updateState { it.copy(screen = Screen.Sources, pendingAction = null).withSourceList(record.card, rows = withPickerDownload(it.sources, id)).copy(pickerDownload = id) }
+    if (downloadGraceJob?.isActive == true) return
+    downloadGraceJob = scope.launch {
+        delay(bestMatchGraceMillis)
+        val now = mutable.value
+        if (now.screen != Screen.Sources || now.pickerDownload != record.id || now.sourcesForDownload || now.openingSource != null || sourcesScrolled) return@launch
+        downloadGraceJob = null
+        playDownload(id, startOver)
+    }
+}
+
+internal fun ApplicationController.withPickerDownload(rows: List<SourceCandidate>, id: String?): List<SourceCandidate> {
+    val record = id?.let { downloadEngine?.record(it) }?.takeIf { it.state == DownloadState.Completed } ?: return rows
+    val row = record.localSource()
+    return if (rows.any { it.id == row.id } || downloadedSourceIds(listOf(record), rows).isNotEmpty()) rows else listOf(row) + rows
+}
+
+internal fun ApplicationController.pickerDownloadFor(card: Card, current: String?): String? {
+    val record = current?.let { downloadEngine?.record(it) } ?: return null
+    return current.takeIf { sameTitle(record.card, card) }
+}
+
+internal fun ApplicationController.cancelDownloadGrace() {
+    downloadGraceJob?.cancel(); downloadGraceJob = null
 }
 
 internal fun ApplicationController.completedDownloadFor(card: Card): String? {
@@ -163,10 +202,9 @@ internal fun ApplicationController.playDownload(id: String, startOver: Boolean) 
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
         error = null, playbackFailure = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin()) }
     openSource(source, forceGateway = false, positionMillis = if (startOver) 0L else null, localCopy = id)
-    if (keptDetail == null) loadLocalPlaybackDetail(record.card)
 }
 
-private fun DownloadRecord.localSource(): SourceCandidate = source ?: SourceCandidate(id, "download", card.title)
+internal fun DownloadRecord.localSource(): SourceCandidate = source ?: SourceCandidate(id, "download", card.title)
 
 internal fun ApplicationController.serverOffline(state: ApplicationState = mutable.value): Boolean {
     val engine = downloadEngine ?: return false
@@ -184,20 +222,29 @@ internal fun ApplicationController.offlineWithoutCopy(): Boolean {
 internal suspend fun ApplicationController.openDownload(id: String, profile: String, positionMillis: Long?): PlaybackInput {
     val engine = requireNotNull(downloadEngine)
     val record = engine.record(id)?.takeIf { it.state == DownloadState.Completed && it.profileId == profile } ?: throw LocalFailure(DOWNLOAD_GONE)
-    val path = engine.localFile(id) ?: throw LocalFailure(DOWNLOAD_GONE)
     engine.probeIfMissing(id)
     val resume = positionMillis ?: localResume(record, profile)
     engine.playing(id)
+    val path = engine.localFile(id) ?: run { engine.playing(null); throw LocalFailure(DOWNLOAD_GONE) }
+    val opened = engine.record(id) ?: record
     val input = PlaybackInput("$DOWNLOAD_PLAYBACK_PREFIX${kotlin.uuid.Uuid.random()}:$id", "file://$path", positionMillis = resume, profileId = profile,
-        durationMillis = record.durationMillis, mimeType = record.mimeType)
-    input.updateProviderSubtitles(record.subtitles.map { it.candidate() })
+        durationMillis = record.durationMillis, mimeType = opened.mimeType)
+    input.updateProviderSubtitles(opened.subtitles.map { it.candidate() })
     return input
 }
 
 private suspend fun ApplicationController.localResume(record: DownloadRecord, profile: String): Long {
-    val stored = record.positionMillis.takeIf { record.watchedAtMillis == null && it > 0 } ?: 0L
+    val stored = when (val state = playbackProgressState(record.positionMillis, record.durationMillis, watched = record.watchedAtMillis != null)) {
+        is PlaybackProgressState.Resume -> state.positionMillis
+        PlaybackProgressState.Finished, PlaybackProgressState.Unstarted -> 0L
+    }
     val unsynced = downloadEngine?.pendingProgress()?.lastOrNull { it.profileId == profile && sameLookupIdentity(it.card.identity, record.card.identity) }
-    if (unsynced != null) return if (unsynced.ended) 0L else unsynced.positionMillis
+    if (unsynced != null) {
+        return when (val state = playbackProgressState(unsynced.positionMillis, unsynced.durationMillis ?: record.durationMillis, ended = unsynced.ended)) {
+            is PlaybackProgressState.Resume -> state.positionMillis
+            PlaybackProgressState.Finished, PlaybackProgressState.Unstarted -> 0L
+        }
+    }
     val remote = connection?.takeIf { downloadsOnline() } ?: return stored
     val saved = try { withTimeoutOrNull(5_000) { remote.savedPosition(record.card) } }
         catch (error: CancellationException) { throw error }
@@ -222,24 +269,6 @@ internal suspend fun ApplicationController.downloadSubtitleContent(input: Playba
     downloadEngine?.subtitleBytes(id, subtitleId)?.let { return it }
     val remote = connection?.takeIf { downloadsOnline() } ?: return ByteArray(0)
     return remote.subtitleContent(subtitleId).encodeToByteArray().also { content -> storeDownloadSubtitle(input, card, subtitleId, content) }
-}
-
-private fun ApplicationController.loadLocalPlaybackDetail(card: Card) {
-    val profile = mutable.value.selectedProfile ?: return
-    val remote = connection?.takeIf { downloadsOnline() }
-    val device = local
-    if (remote == null && device == null) return
-    val parent = card.parent_identity ?: return
-    scope.launch {
-        val detail = try { withTimeoutOrNull(12_000) { device?.detail(profile, card) ?: requireNotNull(remote).detail(card) } }
-            catch (error: CancellationException) { throw error }
-            catch (_: Exception) { null } ?: return@launch
-        val state = mutable.value
-        if (state.selectedProfile != profile || state.screen != Screen.Player || state.sourceTitle?.let(::cardLookupKey) != cardLookupKey(card) ||
-            !sameLookupIdentity(detail.item.identity, parent)) return@launch
-        updateState { it.copy(detail = detail.withCardPresentation(card).withOpenedProgress(card), detailShell = false) }
-        loadPlaybackSeason()
-    }
 }
 
 internal fun ApplicationController.downloadedNextEpisode(profile: String, card: Card): Card? =
@@ -267,15 +296,15 @@ internal fun ApplicationController.streamInsteadOfDownload(origin: PlaybackFailu
     val device = local
     fallbackJob?.cancel()
     fallbackJob = scope.launch {
-        val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability)
+        val context = rankingContext(profile, card)
         val prepared = try { withTimeoutOrNull(NEXT_EPISODE_PREPARE_TIMEOUT_MILLIS) { nextSourcePreparer.prepare(remote, device, profile, card, null, context) } }
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { null } ?: return@launch
-        if (mutable.value.selectedProfile != profile || mutable.value.sourceTitle?.let(::cardLookupKey) != cardLookupKey(card)) return@launch
+        if (mutable.value.viewerMovedOn(profile, card)) return@launch
         val ranked = prepared.ranked
         val automatic = ranked.automaticIds?.toSet()
         val notice = BestMatchFallback(cause.reason, prepared.source)
-        updateState { it.copy(sources = ranked.rows, sourceGroups = ranked.groups, fallbackNotice = notice,
+        updateState { it.withSourceList(card, ranked.rows, ranked.groups).copy(fallbackNotice = notice,
             bestMatch = BestMatchSession(ranked.rows.filter { row -> automatic == null || row.id in automatic }, tried = listOf(prepared.source.id),
                 playingId = prepared.source.id, fromDownload = true)) }
         delay(bestMatchNoticeMillis)
@@ -315,10 +344,10 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     val engine = downloadEngine ?: return null
     val record = engine.record(id) ?: return null
     val snapshot = lastProgress ?: return null
-    val duration = snapshot.durationMillis
+    val duration = snapshot.durationMillis ?: record.durationMillis
     val position = if (completed && duration != null) duration else snapshot.positionMillis
     if (position <= 0) return null
-    val watched = completed || (duration != null && duration > 0 && position >= duration * WATCHED_FRACTION)
+    val watched = playbackProgressState(position, duration, ended = completed) is PlaybackProgressState.Finished
     engine.played(id, position, duration, watched)
     engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis()))
     progressSavedAt = freshness.time.markNow()
@@ -329,8 +358,10 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
 internal fun ApplicationController.noteStreamedProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
     val engine = downloadEngine ?: return
     val profile = input.profileId ?: return
-    val watched = completed || (durationMillis != null && durationMillis > 0 && positionMillis >= durationMillis * WATCHED_FRACTION)
-    engine.record(downloadId(profile, card))?.takeIf { it.state == DownloadState.Completed }?.let { engine.played(it.id, positionMillis, durationMillis, watched) }
+    val record = engine.record(downloadId(profile, card))?.takeIf { it.state == DownloadState.Completed }
+    val duration = durationMillis ?: record?.durationMillis
+    val watched = playbackProgressState(positionMillis, duration, ended = completed) is PlaybackProgressState.Finished
+    record?.let { engine.played(it.id, positionMillis, duration, watched) }
     if (watched) noteWatched(input, profile, card)
 }
 
@@ -344,10 +375,92 @@ private fun ApplicationController.noteWatched(input: PlaybackInput, profile: Str
     scope.launch {
         val episodes = try { seriesEpisodes(series) } catch (error: CancellationException) { throw error } catch (_: Exception) { return@launch }
         if (mutable.value.selectedProfile != profile) return@launch
-        val index = episodes.indexOfFirst { cardLookupKey(it) == cardLookupKey(card) }
+        val index = anchorIndex(episodes, card)
         if (index < 0) return@launch
-        val next = episodes.drop(index + 1).filter { (it.identity.episode?.season ?: 1L) != 0L }.take(keep)
-        engine.enqueue(next.map { DownloadRequest(profile, it, series.title, smart = true) })
+        val currentKeep = engine.settings.value.keepNextEpisodes
+        if (currentKeep <= 0) { engine.forgetPendingNext(profile, series); return@launch }
+        val now = clockMillis()
+        val anchor = lastFinishedIndex(episodes, index)
+        val anchorCard = if (anchor == index) card else episodes[anchor]
+        val candidates = airedWindowCandidates(episodes, anchor, now)
+        val window = candidates.take(currentKeep)
+        val downloaded = downloadedEpisodeKeys(profile)
+        val toQueue = window.filter { cardLookupKey(it) !in downloaded }
+        if (toQueue.isNotEmpty()) engine.enqueue(toQueue.map { DownloadRequest(profile, it, series.title, smart = true) })
+        val upcoming = upcomingAirTime(episodes, anchor, now)
+        if (candidates.size < currentKeep && upcoming != null) {
+            engine.rememberPendingNext(PendingNext(profile, series, series.title, anchorCard, upcoming.second, storedAtMillis = now))
+        } else engine.forgetPendingNext(profile, series)
+    }
+}
+
+internal suspend fun ApplicationController.queueDueNextEpisodes(owner: QuietOwner) {
+    val engine = downloadEngine ?: return
+    val keep = engine.settings.value.keepNextEpisodes
+    if (keep <= 0) { engine.forgetAllPendingNext(); return }
+    val now = clockMillis()
+    val due = engine.pendingNext().filter { it.profileId == owner.profile && it.airAtMillis <= now }.sortedBy { it.airAtMillis }
+    for (entry in due) {
+        if (!current(owner) || mutable.value.selectedProfile != entry.profileId) return
+        if (!downloadsOnline()) return
+        val episodes = try { seriesEpisodes(entry.series) }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { continue }
+        if (!current(owner) || mutable.value.selectedProfile != entry.profileId) return
+        refreshDueNext(entry, episodes, keep)
+    }
+}
+
+private fun ApplicationController.refreshDueNext(entry: PendingNext, episodes: List<Card>, keep: Int) {
+    val engine = downloadEngine ?: return
+    val storedAnchor = anchorIndex(episodes, entry.anchor)
+    if (storedAnchor < 0) { engine.forgetPendingNext(entry.profileId, entry.series); return }
+    val now = clockMillis()
+    val anchor = lastFinishedIndex(episodes, storedAnchor)
+    val anchorCard = if (anchor == storedAnchor) entry.anchor else episodes[anchor]
+    val candidates = airedWindowCandidates(episodes, anchor, now)
+    val window = candidates.take(keep)
+    val downloaded = downloadedEpisodeKeys(entry.profileId)
+    val toQueue = window.filter { card ->
+        cardLookupKey(card) !in downloaded && card.airAtMillis()?.let { at -> at > entry.storedAtMillis } == true
+    }
+    if (toQueue.isNotEmpty()) engine.enqueue(toQueue.map { DownloadRequest(entry.profileId, it, entry.seriesTitle, smart = true) })
+    val upcoming = upcomingAirTime(episodes, anchor, now)
+    if (candidates.size < keep && upcoming != null) {
+        engine.rememberPendingNext(entry.copy(anchor = anchorCard, airAtMillis = upcoming.second, storedAtMillis = now))
+    } else engine.forgetPendingNext(entry.profileId, entry.series)
+}
+
+private fun regularEpisode(card: Card): Boolean = (card.identity.episode?.season ?: 1L) != 0L
+
+private fun anchorIndex(episodes: List<Card>, anchor: Card): Int =
+    episodes.indexOfFirst { cardLookupKey(it) == cardLookupKey(anchor) }
+        .takeIf { it >= 0 } ?: episodes.indexOfFirst { sameEpisodeCoordinates(it, anchor) }
+
+private fun lastFinishedIndex(episodes: List<Card>, start: Int): Int =
+    episodes.indices.lastOrNull { it > start && episodes[it].isFinished() } ?: start
+
+private fun airedWindowCandidates(episodes: List<Card>, anchorIndex: Int, now: Long): List<Card> {
+    val aired = airedEpisodes(episodes, now).mapTo(mutableSetOf(), ::cardLookupKey)
+    return episodes.drop(anchorIndex + 1)
+        .filter { regularEpisode(it) && cardLookupKey(it) in aired && !it.isFinished() }
+}
+
+private fun upcomingAirTime(episodes: List<Card>, anchorIndex: Int, now: Long): Pair<Card, Long>? {
+    val upcoming = episodes.drop(anchorIndex + 1)
+        .firstOrNull { regularEpisode(it) && it.airAtMillis()?.let { at -> at > now } == true } ?: return null
+    val at = upcoming.airAtMillis() ?: return null
+    return upcoming to at
+}
+
+private fun ApplicationController.downloadedEpisodeKeys(profile: String): Set<String> =
+    downloadEngine?.records().orEmpty().filter { it.profileId == profile }.mapTo(mutableSetOf()) { cardLookupKey(it.card) }
+
+internal fun ApplicationController.deleteSeriesDownloads(items: List<DownloadItem>) {
+    val engine = downloadEngine ?: return
+    items.forEach { item ->
+        engine.delete(item.id)
+        engine.forgetPendingNext(item.profileId, item.card)
     }
 }
 
@@ -385,7 +498,7 @@ private fun ApplicationController.downloadEpisodes(series: Card, release: Source
     val engine = downloadEngine ?: return
     val profile = mutable.value.selectedProfile ?: return
     val detail = mutable.value.detail?.takeIf { cardLookupKey(it.item) == cardLookupKey(series) }
-    val known = detail?.let { choose(it.episodes) }.orEmpty()
+    val known = detail?.let { choose(airedEpisodes(it.episodes, clockMillis())) }.orEmpty()
     if (known.isNotEmpty()) enqueueDownloads(known.map { DownloadRequest(profile, it, series.title, release = release) })
     scope.launch {
         val episodes = try { seriesEpisodes(series) }
@@ -395,7 +508,7 @@ private fun ApplicationController.downloadEpisodes(series: Card, release: Source
             return@launch
         }
         if (mutable.value.selectedProfile != profile) return@launch
-        engine.enqueue(choose(episodes).map { DownloadRequest(profile, it, series.title, release = release) })
+        engine.enqueue(choose(airedEpisodes(episodes, clockMillis())).map { DownloadRequest(profile, it, series.title, release = release) })
         updateState { it.copy(downloads = engine.items.value) }
     }
 }
@@ -436,7 +549,7 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
     override suspend fun resolve(record: DownloadRecord, settings: DownloadSettings): DownloadResolution {
         val remote = controller.connection ?: throw IllegalStateException("offline")
         val profile = record.profileId
-        val context = rankingContext(controller.seriesMemoryOf(profile, record.card), controller.sourceMemory.affinity(profile), controller.capability)
+        val context = controller.rankingContext(profile, record.card)
         val outcome = remote.sources(record.card, SourceReuseContext(), context.device)
         val ranked = remote.rankSources(profile, outcome.candidates, context)
         val pinned = record.source?.takeIf { record.pinned }
@@ -445,32 +558,67 @@ internal class RemoteDownloadResolver(private val controller: ApplicationControl
             downloadBlockReason(candidate)?.let { throw DownloadUnavailable(it) }
             val delivery = try { remote.admitDownload(candidate) }
                 catch (_: DownloadSourceUnsupported) { throw DownloadUnavailable(DOWNLOAD_NEEDS_CONVERSION) }
-            controller.rememberStartedSource(profile, record.card, candidate)
             return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
                 ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
         }
-        val candidates = downloadCandidates(ranked, settings.maxQualityHeight)
-        val ordered = downloadOrder(candidates, record.source, record.release)
-        for (candidate in ordered) {
+        val languages = DownloadLanguages(controller.mutable.value.preferences?.preferences)
+        val avoided = unfitInSeries(controller.downloadEngine?.records().orEmpty(), record)
+        val failing = mutableListOf<DownloadResolution>()
+        var listed: List<DownloadTrack>? = null
+        for (candidate in downloadChoices(ranked, record, settings.maxQualityHeight, languages, avoided)) {
+            if (failing.isNotEmpty() && record.unfit(candidate)) break
             val delivery = try { remote.admitDownload(candidate) } catch (_: DownloadSourceUnsupported) { continue }
-            controller.rememberStartedSource(profile, record.card, candidate)
-            return DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
-                ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes)
+            val found = DownloadResolution(candidate, delivery.url, delivery.headers, delivery.mimeType
+                ?: org.viptv.app.player.playbackMimeType(candidate.presentation?.delivery_format), delivery.sizeBytes, failing.map { it.source })
+            val settled = record.unfit(candidate) || record.copy(source = candidate).picked() || record.source?.let { sameRelease(it, listOf(candidate)) } != null
+            if (settled || failing.size >= REMOTE_CHECK_LIMIT) return found
+            val tracks = controller.downloadEngine?.remoteTracks(found) ?: return found
+            if (languages.missing(tracks, subtitlesListed = true, candidate.subtitle_languages) == null) return found
+            val addOn = listed ?: addOnSubtitles(record, candidate, settings).also { listed = it } ?: return found
+            if (languages.missing(tracks + addOn, subtitlesListed = true, candidate.subtitle_languages) == null) return found
+            controller.forgetStartedSource(profile, record.card, candidate)
+            failing += found
         }
-        throw DownloadUnavailable(if (candidates.isEmpty()) "No source for this title can be downloaded at this quality."
-            else "No source for this title can be downloaded to this device.")
+        val best = failing.firstOrNull()?.takeIf { record.replaces == null }
+            ?: throw DownloadUnavailable("No source for this title can be downloaded to this device.")
+        return DownloadResolution(best.source, best.url, best.headers, best.mimeType, best.sizeBytes, failing.drop(1).map { it.source })
+    }
+
+    private suspend fun addOnSubtitles(record: DownloadRecord, source: SourceCandidate, settings: DownloadSettings): List<DownloadTrack>? {
+        if (!settings.downloadSubtitles) return emptyList()
+        val found = try { controller.connection?.subtitles(record.card) ?: return null }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { return null }
+        if (!found.answered && controller.downloadEngine?.waitedForSubtitles(record) != true) return null
+        return downloadSubtitleChoice(found.candidates, controller.mutable.value.preferences?.preferences ?: ProfilePreferences(), source)
+            .map { DownloadTrack("subtitle", it.language, it.label, embedded = false) }
+    }
+
+    override fun rejected(record: DownloadRecord) {
+        record.source?.let { controller.forgetStartedSource(record.profileId, record.card, it) }
     }
 }
 
 internal class RemoteDownloadSubtitles(private val controller: ApplicationController) : DownloadSubtitleFetcher {
     override fun accepts(profileId: String): Boolean =
-        controller.connection != null && controller.mutable.value.selectedProfile == profileId
+        controller.connection != null && controller.mutable.value.let { it.selectedProfile == profileId && it.preferences != null }
 
-    override suspend fun fetch(record: DownloadRecord): List<Pair<org.viptv.engine.wire.SubtitleCandidate, ByteArray>> {
+    override suspend fun fetch(record: DownloadRecord): FetchedSubtitles {
         val remote = controller.connection ?: throw IllegalStateException("offline")
         val preferences = controller.mutable.value.preferences?.preferences ?: ProfilePreferences()
-        val chosen = downloadSubtitleChoice(remote.subtitles(record.card).candidates, preferences, record.source)
-        return chosen.map { it to remote.subtitleContent(it.id).encodeToByteArray() }
+        val found = remote.subtitles(record.card)
+        var answered = found.answered
+        val files = downloadSubtitleChoice(found.candidates, preferences, record.source)
+            .filter { chosen -> record.subtitles.none { it.providerId == chosen.provider_id && it.language == chosen.language && it.label == chosen.label } }
+            .mapNotNull { chosen ->
+                try { chosen to remote.subtitleContent(chosen.id).encodeToByteArray() }
+                catch (error: RemoteFailure) {
+                    if (error.status == 401) throw error
+                    answered = false
+                    null
+                }
+            }
+        return FetchedSubtitles(files, complete = answered || files.any { (chosen, _) -> !signsOnlySubtitle(chosen.label, forced = false) })
     }
 }
 

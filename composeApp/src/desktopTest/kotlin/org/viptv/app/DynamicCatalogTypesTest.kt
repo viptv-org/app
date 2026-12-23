@@ -395,7 +395,7 @@ class DynamicCatalogTypesTest {
             override fun put(key: String, value: String) { values[key] = value }
             override fun remove(key: String) { values.remove(key) }
         }
-        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets, client)
+        val local = NativeLocalConnection(storeWithoutSeededAddons(directory.resolve("local.sqlite").toString(), secrets), secrets, client)
         val controller = ApplicationController(this)
         try {
             val installed = local.installAddon("default", "https://aiom.example/manifest.json")
@@ -423,7 +423,7 @@ class DynamicCatalogTypesTest {
 
             controller.local = local
             controller.accept(local.bootstrap("default"))
-            withTimeout(5_000) { while (controller.state.value.discoveryMediaTypes == null) delay(10) }
+            awaitState { controller.state.value.discoveryMediaTypes != null }
             assertEquals(listOf("movie", "series", "anime"), controller.state.value.discoveryMediaTypes)
             assertTrue(controller.state.value.animeAvailable)
 

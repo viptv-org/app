@@ -6,7 +6,7 @@ import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.http.Url
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.update
-import org.viptv.app.features.settings.VIPTV_VERSION
+import org.viptv.app.version.BuildVersion
 
 const val VIPTV_CLIENT_HEADER = "X-VIPTV-Client"
 
@@ -24,12 +24,16 @@ internal expect fun defaultClientPlatform(): ClientPlatform
 
 object ViptvClientIdentity {
     private val identity = atomic<String?>(null)
+    private val installed = atomic<ClientPlatform?>(null)
     private val origins = atomic(emptySet<String>())
 
-    val value: String get() = identity.value ?: clientIdentity(defaultClientPlatform(), VIPTV_VERSION)
+    val value: String get() = identity.value ?: clientIdentity(defaultClientPlatform(), BuildVersion.name)
+    val platform: ClientPlatform get() = installed.value ?: defaultClientPlatform()
 
     fun install(platform: ClientPlatform, version: String) {
+        installed.value = platform
         identity.value = clientIdentity(platform, version)
+        BuildVersion.install(version)
     }
 
     internal fun registerServer(origin: String) {
@@ -38,6 +42,8 @@ object ViptvClientIdentity {
     }
 
     fun headerFor(url: String): String? = originKey(url)?.takeIf { it in origins.value }?.let { value }
+
+    fun servesFromViptv(url: String): Boolean = originKey(url)?.let { it in origins.value } == true
 }
 
 internal fun clientIdentity(platform: ClientPlatform, version: String): String {

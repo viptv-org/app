@@ -6,9 +6,8 @@ import org.viptv.engine.wire.LibraryQuery
 import kotlinx.coroutines.CancellationException
 
 fun ApplicationController.libraryQuery(query: LibraryQuery) {
-    updateState { next -> next.copy(libraryQuery = query.copy(offset = 0)) }
+    run(pending = { it.awaitingLibrary(query.copy(offset = 0)) }) { loadLibraryPage(query.copy(offset = 0)) }
     rememberNavigation()
-    run { loadLibraryPage(query.copy(offset = 0)) }
 }
 fun ApplicationController.libraryMore() = run {
     val offset = mutable.value.libraryPage?.next_cursor?.toLongOrNull() ?: return@run

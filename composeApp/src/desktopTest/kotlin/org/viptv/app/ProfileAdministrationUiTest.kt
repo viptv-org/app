@@ -29,7 +29,7 @@ class ProfileAdministrationUiTest {
         var avatar:Pair<AvatarPick,String>?=null
         runBlocking{loadAvatarCatalog()}
         val picker=ImageComposeScene(800,800,Density(1f)){ViptvTheme{AvatarPicker(parentLocked,false,AvatarPickerLayout.Desktop,{}, {a,b->avatar=a to b},pinAvailable=false)}}
-        try{frames(picker);assertFalse(nodes(picker).any{text(it)=="Current PIN"});val choice=nodes(picker).first{it.config.contains(SemanticsActions.OnClick)&&it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Disney favorites 2")};assertFalse(choice.config.contains(SemanticsProperties.Disabled));choice.config[SemanticsActions.OnClick].action!!.invoke();assertEquals(AvatarPick("disney",2) to "",avatar)}finally{picker.close()}
+        try{frames(picker);assertFalse(nodes(picker).any{text(it)=="Current PIN"});val choice=nodes(picker).first{it.config.contains(SemanticsActions.OnClick)&&it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Creatures 2")};assertFalse(choice.config.contains(SemanticsProperties.Disabled));choice.config[SemanticsActions.OnClick].action!!.invoke();assertEquals(AvatarPick("critters",2) to "",avatar)}finally{picker.close()}
     }
     @Test fun actualLocalPinRemainsRequiredAndRemotePolicyCannotBecomeLocalLock(){
         assertTrue(parentLocked.copy(lockKind=null).requiresLocalPin(true));assertFalse(parentLocked.requiresLocalPin(true));assertFalse(parentLocked.copy(lockKind=null).requiresLocalPin(false))
@@ -50,7 +50,7 @@ class ProfileAdministrationUiTest {
     private fun flatten(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::flatten)
     private fun text(n:SemanticsNode)=n.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" "){it.text}
     private fun clickable(s:ImageComposeScene,label:String)=nodes(s).single{text(it)==label&&it.config.contains(SemanticsActions.OnClick)}
-    private fun click(s:ImageComposeScene,label:String){assertTrue(clickable(s,label).config[SemanticsActions.OnClick].action!!.invoke())}
+    private fun click(s:ImageComposeScene,label:String){s.clickWhenReady(what="a clickable '$label'"){nodes(s).firstOrNull{text(it)==label&&it.config.contains(SemanticsActions.OnClick)}}}
     private fun capture(scene:ImageComposeScene,name:String){System.getenv("VIPTV_PROFILE_CAPTURE_DIR")?.let{path->File(path).mkdirs();scene.render(1_000_000_000L).use{image->image.encodeToData()!!.use{File(path,"$name.png").writeBytes(it.bytes)}}}}
 
 }

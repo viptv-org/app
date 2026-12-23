@@ -53,20 +53,22 @@ fun Modifier.pointerClickable(enabled: Boolean = true, onClickLabel: String? = n
     if (shape == null) cursorIf(enabled).clickable(enabled, onClickLabel, role, interactionSource, onClick).minimumTapTarget()
     else cursorIf(enabled).clickable(interactionSource, ShapedHighlight(shape, hover, null, useLocalIndication = true), enabled, onClickLabel, role, onClick).minimumTapTarget()
 
+@OptIn(ExperimentalFoundationApi::class)
 fun Modifier.pointerClickable(interactionSource: MutableInteractionSource?, indication: Indication?,
     enabled: Boolean = true, onClickLabel: String? = null, role: Role? = null,
     shape: Shape? = null, hover: Color? = HoverFill.wash,
-    longClickLabel: String? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
+    longClickLabel: String? = null, onLongClick: (() -> Unit)? = null, onDoubleClick: (() -> Unit)? = null,
+    onClick: () -> Unit): Modifier {
     val cursor = cursorIf(enabled)
-    return if (onLongClick == null) cursor.clickable(interactionSource, shaped(indication, shape, hover), enabled, onClickLabel, role, onClick).minimumTapTarget()
-    else cursor.longPressable(interactionSource, enabled, onClickLabel, role, longClickLabel, onLongClick, onClick).minimumTapTarget()
+    val shown = shaped(indication, shape, hover)
+    return when {
+        onLongClick != null || onDoubleClick != null -> cursor.combinedClickable(enabled = enabled,
+            onClickLabel = onClickLabel, role = role, onLongClickLabel = longClickLabel,
+            onLongClick = onLongClick, onDoubleClick = onDoubleClick, interactionSource = interactionSource,
+            indication = shown, onClick = onClick).minimumTapTarget()
+        else -> cursor.clickable(interactionSource, shown, enabled, onClickLabel, role, onClick).minimumTapTarget()
+    }
 }
-
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.longPressable(interactionSource: MutableInteractionSource?, enabled: Boolean,
-    onClickLabel: String?, role: Role?, longClickLabel: String?, onLongClick: () -> Unit, onClick: () -> Unit): Modifier =
-    combinedClickable(enabled = enabled, onClickLabel = onClickLabel, role = role, onLongClickLabel = longClickLabel,
-        onLongClick = onLongClick, onDoubleClick = null, interactionSource = interactionSource, onClick = onClick)
 
 fun Modifier.pointerSelectable(selected: Boolean, enabled: Boolean = true, role: Role? = null,
     shape: Shape? = null, hover: Color? = HoverFill.wash, onClick: () -> Unit): Modifier =

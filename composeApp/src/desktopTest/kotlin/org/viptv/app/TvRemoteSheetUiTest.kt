@@ -3,7 +3,9 @@ package org.viptv.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -13,12 +15,17 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Rule
 import org.viptv.app.features.remote.RemoteHeaderButton
 import org.viptv.app.features.remote.TvRemoteOverlay
 import org.viptv.app.features.remote.VizioRemoteEngine
+import org.viptv.app.features.settings.VizioPairProblem
+import org.viptv.app.features.settings.VizioPairResult
+import org.viptv.app.features.settings.VizioPairStart
+import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -26,6 +33,7 @@ import org.viptv.engine.wire.VizioControllerOutput
 import org.viptv.engine.wire.VizioControllerOutputKind
 import org.viptv.engine.wire.VizioFailure
 import org.viptv.engine.wire.VizioFailureKind
+import org.viptv.engine.wire.VizioPairingChallenge
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
 
@@ -38,7 +46,7 @@ class TvRemoteSheetUiTest {
     private val bedroom = VizioTv("Bedroom", "https://192.168.1.21:7345", "V4K55X-0804")
 
     private class FakeEngine(vararg outputs: VizioControllerOutput) : VizioRemoteEngine {
-        val operations = mutableListOf<Pair<String, JsonObject>>()
+        val operations = RecordedList<Pair<String, JsonObject>>()
         private val queue = ArrayDeque(outputs.toList())
         override suspend fun run(operation: String, input: JsonObject): VizioControllerOutput {
             operations += operation to input
@@ -46,6 +54,152 @@ class TvRemoteSheetUiTest {
         }
         override fun close() = Unit
         fun keys(key: String) = operations.filter { it.first == "key" && it.second["key"]?.jsonPrimitive?.content == key }.map { it.second }
+    }
+
+    private class FakeSetup(
+        private val probed: VizioTv? = null,
+        private val refreshFn: (VizioTv) -> VizioTv? = { null },
+        private val relocated: suspend () -> VizioTv? = { null },
+    ) : VizioSetupEngine {
+        val refreshed = RecordedList<VizioTv>()
+        val probedOrigins = RecordedList<String>()
+        override suspend fun search(limit: Int, onResult: (VizioTv) -> Unit) = Unit
+        override suspend fun probe(origin: String): VizioTv? { probedOrigins += origin; return probed }
+        override suspend fun refresh(tv: VizioTv): VizioTv? { refreshed += tv; return refreshFn(tv) }
+        override suspend fun beginPair(tv: VizioTv): VizioPairStart = VizioPairStart.Failed(VizioPairProblem.Unreachable)
+        override suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult = VizioPairResult.Paired
+        override suspend fun cancelPair(tv: VizioTv) = Unit
+        override suspend fun unpair(tv: VizioTv) = Unit
+        override suspend fun relocate(tv: VizioTv, moved: (VizioTv) -> Boolean) = relocated()?.let(moved) ?: false
+    }
+
+    @Test fun theRemoteLooksForATvThatMovedAndConnectsAtItsNewAddress() {
+        val moved = tv.copy(origin = "https://192.168.1.44:7345")
+        val found = CompletableDeferred<VizioTv?>()
+        val setup = FakeSetup { found.await() }
+        val opened = mutableListOf<String>()
+        var current by mutableStateOf(tv)
+        val scene = scene(390, 844) { scope ->
+            val shown = current
+            TvRemoteOverlay(shown, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}, setupEngine = setup,
+                onMoveDevice = { from, to -> assertEquals(tv, from); current = to; true }) {
+                opened += shown.origin
+                if (shown == tv) FakeEngine(error(VizioFailureKind.TRANSPORT)) else FakeEngine()
+            }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the search") { probe.has("Looking for Living Room…") }
+            assertTrue(probe.has("It didn't answer at its last address. Checking your Wi-Fi for it."), probe.texts().toString())
+            assertFalse(probe.has("Can't reach Living Room"), probe.texts().toString())
+            assertFalse(probe.enabled("Try again"), "The search is already running")
+            assertTrue(probe.enabled("Pair again"))
+            found.complete(moved)
+            probe.await("the connected remote") { probe.has("Watch VIPTV on this TV") && probe.has("OK") }
+            assertEquals(listOf(tv.origin, moved.origin), opened)
+        } finally { scene.close() }
+    }
+
+    @Test fun aSearchThatFindsNothingSaysHowToReachTheTvAndMovesNoButton() {
+        val found = CompletableDeferred<VizioTv?>()
+        val setup = FakeSetup { found.await() }
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}, setupEngine = setup) {
+                FakeEngine(error(VizioFailureKind.TRANSPORT))
+            }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the search") { probe.has("Looking for Living Room…") }
+            val buttons = listOf("Try again", "Pair again", "More controls")
+            val whileLooking = buttons.map(probe::bounds)
+            found.complete(null)
+            probe.await("the offline card") { probe.has("Can't reach Living Room") }
+            assertTrue(probe.enabled("Try again"))
+            assertEquals(whileLooking, buttons.map(probe::bounds))
+        } finally { scene.close() }
+    }
+
+    @Test fun aDeviceAtTheOldAddressDoesNotRenameTheTv() {
+        val renamed = mutableListOf<VizioTv>()
+        val setup = FakeSetup(probed = bedroom.copy(origin = tv.origin))
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}, setupEngine = setup,
+                onUpdateDevice = { renamed += it }) { FakeEngine(error(VizioFailureKind.TRANSPORT)) }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the offline card") { probe.has("Can't reach Living Room") }
+            assertTrue(renamed.isEmpty(), "Only the TV that holds the pin may change the entry: $renamed")
+        } finally { scene.close() }
+    }
+
+    @Test fun refreshKeepsTheEntryWhenAnotherVizioHasItsAddress() {
+        val updated = mutableListOf<VizioTv>()
+        val setup = FakeSetup(probed = VizioTv("Guest Room", tv.origin, "V4K65X"), refreshFn = { null })
+        var devices by mutableStateOf(listOf(tv, bedroom))
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}, devices = devices,
+                setupEngine = setup,
+                onUpdateDevice = { found ->
+                    updated += found
+                    devices = devices.map { if (it.origin == found.origin) found else it }
+                }) { FakeEngine(error(VizioFailureKind.TRANSPORT)) }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the offline card") { probe.has("Can't reach Living Room") }
+            probe.click("Living Room")
+            probe.await("the device picker") { probe.has("Paired devices") && probe.has("Bedroom") }
+            probe.click("Refresh")
+            probe.await("the offline row") { probe.has("Offline") }
+            assertTrue(probe.has("Living Room"), probe.texts().toString())
+            assertFalse(probe.has("Guest Room"), probe.texts().toString())
+            assertTrue(updated.isEmpty(), "Another TV must not change the entry: $updated")
+            assertEquals(listOf(tv, bedroom), devices)
+            assertEquals(listOf(tv, bedroom), setup.refreshed.toList())
+            assertTrue(setup.probedOrigins.isEmpty(), "Refresh must not probe without the pin")
+        } finally { scene.close() }
+    }
+
+    @Test fun refreshUpdatesTheEntryFromTheTvThatHoldsThePin() {
+        val refreshed = tv.copy(name = "Living Room 65", model = "V4K65X")
+        val setup = FakeSetup(refreshFn = { if (it.origin == tv.origin) refreshed else null })
+        var devices by mutableStateOf(listOf(tv))
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}, devices = devices,
+                setupEngine = setup,
+                onUpdateDevice = { found -> devices = devices.map { if (it.origin == found.origin) found else it } }) {
+                FakeEngine(error(VizioFailureKind.TRANSPORT))
+            }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the offline card") { probe.has("Can't reach Living Room") }
+            probe.click("Living Room")
+            probe.await("the device picker") { probe.has("Paired devices") }
+            probe.click("Refresh")
+            probe.await("the refreshed row") { probe.has("Living Room 65") && probe.has("V4K65X") }
+            assertEquals(listOf(tv), setup.refreshed.toList())
+            assertEquals(listOf(refreshed), devices)
+        } finally { scene.close() }
+    }
+
+    @Test fun theOnlineRemoteRefreshesTheNameOnlyThroughThePinnedCheck() {
+        val refreshed = tv.copy(name = "Living Room 65", model = "V4K65X")
+        val updates = mutableListOf<VizioTv>()
+        val setup = FakeSetup(refreshFn = { if (it.origin == tv.origin) refreshed else null })
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}, setupEngine = setup,
+                onUpdateDevice = { updates += it }) { FakeEngine() }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the pinned name refresh") { updates.isNotEmpty() }
+            assertEquals(listOf(refreshed), updates)
+            assertEquals(listOf(tv), setup.refreshed.toList())
+            assertTrue(setup.probedOrigins.isEmpty(), "The online name refresh must not probe without the pin")
+        } finally { scene.close() }
     }
 
     @Test fun theSheetShowsEveryControlAndSendsKeysOnceOnline() {
@@ -313,6 +467,7 @@ class TvRemoteSheetUiTest {
         fun texts() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
         fun contents() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
         fun has(value: String) = value in texts()
+        fun enabled(value: String) = !assertNotNull(action(value), "No clickable \"$value\" in ${texts()}").config.contains(SemanticsProperties.Disabled)
         private fun action(value: String) = nodes().firstOrNull { node ->
             node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == value } == true
         }
@@ -329,13 +484,15 @@ class TvRemoteSheetUiTest {
         }
         fun center(value: String) = assertNotNull(action(value), "No clickable \"$value\" in ${texts()}").boundsInRoot.center
         fun click(value: String) {
-            val node = assertNotNull(action(value), "No clickable \"$value\" in ${texts()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click \"$value\"")
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click \"$value\"")
+            }) { action(value) }
             frames()
         }
         fun clickContent(value: String) {
-            val node = assertNotNull(contentAction(value), "No clickable content \"$value\" in ${contents()}")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click content \"$value\"")
+            frame = scene.clickWhenReady(what = "clickable content '$value'", from = frame, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), "Could not click content \"$value\"")
+            }) { contentAction(value) }
             frames()
         }
         fun await(what: String, condition: () -> Boolean) {

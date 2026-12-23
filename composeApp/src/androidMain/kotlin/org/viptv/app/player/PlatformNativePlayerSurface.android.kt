@@ -37,6 +37,8 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
         var starts by remember(lifecycle) { mutableIntStateOf(0) }
         val session = remember(model, input) { model.acquire(context, input) { latestObserve(it) } }
         SideEffect { session.observe = { latestObserve(it) } }
+        val sessionMetadata = LocalPlaybackSessionMetadata.current
+        SideEffect { session.sessionMetadata(sessionMetadata) }
         val clearance = LocalSubtitleClearance.current
         var surfaceTop by remember { mutableFloatStateOf(0f) }
         AndroidView(factory = { viewContext -> PlayerView(viewContext).apply {
@@ -49,12 +51,13 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
         } }, modifier = modifier.onGloballyPositioned { surfaceTop = it.positionInRoot().y }, update = { view ->
             view.player = session.player
             session.view = view
+            session.activity = activity
             view.applyFill(fill)
         }, onRelease = { if (session.view === it) session.view = null; it.player = null })
         DisposableEffect(session, lifecycle) {
             AndroidPictureInPicture.bind(session)
             val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) { session.progress(); session.player.pause() }
+                if (event == Lifecycle.Event.ON_STOP) { session.progress(); session.pause(); session.restoreFrameRate() }
                 // onStart can run before the pause is recomposed: apply the intent on the next composition, never feed a stale pause back.
                 if (event == Lifecycle.Event.ON_START) starts++
             }
@@ -67,8 +70,8 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
         }
         LaunchedEffect(session) { session.open(paused || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
         LaunchedEffect(session, paused, starts) {
-            if (paused) session.player.pause()
-            else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) session.player.play()
+            if (paused) session.pause()
+            else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) session.play()
         }
         LaunchedEffect(session, commands) { commands.collect(session::command) }
         LaunchedEffect(session, clearance) {

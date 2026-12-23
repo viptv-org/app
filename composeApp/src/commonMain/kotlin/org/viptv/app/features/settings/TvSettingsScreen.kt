@@ -31,9 +31,9 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     notice: String?, install: (String) -> Unit, toggle: (String, Boolean) -> Unit, profiles: () -> Unit, leave: () -> Unit, profile: Profile?,
     initialSection: TvSettingsSection = TvSettingsSection.Playback, prefs: TvSettingsPreferences? = null,
     change: ((TvSettingsPreferences, String) -> Unit)? = null, addonInfo: Map<String, TvAddonInfo> = emptyMap(), account: TvAccountInfo? = null,
-    initialLeave: Boolean = false, placeholderQr: Boolean = false, sourceIntegrations: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null, gateways: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null, actualPreferencesOnly: Boolean = false,
+    initialLeave: Boolean = false, placeholderQr: Boolean = false, sourceIntegrations: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null, gateways: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
     parental: (@Composable (FocusRequester, FocusRequester, Float) -> Unit)? = null,
-    accountRequested: (() -> Unit)? = null, accountDashboard: (() -> Unit)? = null,
+    accountRequested: (() -> Unit)? = null, adminSettingsRequested: (() -> Unit)? = null, accountDashboard: (() -> Unit)? = null,
     gatewaysRequested: (() -> Unit)? = null,
     dashboardAddress: String? = null, preferencesError: String? = null, retryPreferences: (() -> Unit)? = null,
     installWithCompletion: ((String, (Boolean) -> Unit) -> Unit)? = null,
@@ -48,10 +48,17 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     configurableAddons: Set<String> = emptySet(), configureAddon: (String) -> Unit = {},
     addonConfigure: org.viptv.app.state.AddonConfigureRequest? = null, dismissAddonConfigure: () -> Unit = {},
     removeAddon: (String) -> Unit = {},
-    addonLogos: Map<String, String> = emptyMap(), sectionShown: (String) -> Unit = {}) {
+    reorderAddons: ((List<String>) -> Unit)? = null,
+    addonLogos: Map<String, String> = emptyMap(), sectionShown: (String) -> Unit = {},
+    addonTracking: Map<String, org.viptv.app.connection.AddonTrackingStatus> = emptyMap(),
+    previewAddon: (suspend (String) -> org.viptv.app.connection.AddonInstallPreview?)? = null,
+    installWithConsent: ((String, org.viptv.app.connection.AddonInstallConsent?, (Boolean) -> Unit) -> Unit)? = null,
+    setTrackingConsent: ((String, Boolean?, Boolean?) -> Unit)? = null,
+    retryTrackingConsent: ((String) -> Unit)? = null) {
     var section by remember { mutableStateOf(initialSection) }
     LaunchedEffect(section) { sectionShown(section.label) }
     var leaving by remember { mutableStateOf(initialLeave) }
+    var leavingFromRail by remember { mutableStateOf(false) }
     var choice by remember { mutableStateOf<TvSettingsChoice?>(null) }
     var browserFallback by remember { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
@@ -59,9 +66,33 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
     var confirming by remember { mutableStateOf(false) }
     var installPending by remember { mutableStateOf(false) }
     var installGeneration by remember { mutableIntStateOf(0) }
+    var installPreview by remember { mutableStateOf<org.viptv.app.connection.AddonInstallPreview?>(null) }
+    var installPreviewing by remember { mutableStateOf(false) }
+    var installPreviewError by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) { onDispose { installGeneration++ } }
     val installBusy = busy || installPending
     var address by remember { mutableStateOf("") }
+    LaunchedEffect(confirming, address, previewAddon) {
+        val trimmed = address.trim()
+        if (!confirming || trimmed.isEmpty() || previewAddon == null) {
+            installPreview = null
+            installPreviewing = false
+            installPreviewError = null
+            return@LaunchedEffect
+        }
+        installPreview = null
+        installPreviewing = true
+        installPreviewError = null
+        try {
+            installPreview = previewAddon(trimmed)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            installPreviewError = e.message ?: "Could not check this add-on. Try again."
+        } finally {
+            installPreviewing = false
+        }
+    }
     val preferenceSection = section in listOf(TvSettingsSection.Playback, TvSettingsSection.Subtitles)
     val failedPreferences = preferenceSection && prefs == null && preferencesError != null && retryPreferences != null
     val missingPreferences = preferenceSection && (prefs == null || change == null) && !failedPreferences
@@ -72,15 +103,21 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
             ?: dashboardAddress?.let { { browserFallback = true } }
     }
     LaunchedEffect(section, local) { if (section == TvSettingsSection.Account && !local) accountRequested?.invoke() }
+    val shouldLoadAdminSettings = section == TvSettingsSection.Account && !local && adminSettingsRequested != null
+    LaunchedEffect(shouldLoadAdminSettings) { if (shouldLoadAdminSettings) adminSettingsRequested?.invoke() }
     LaunchedEffect(section) { devicesPage = false }
     LaunchedEffect(section) { if (section == TvSettingsSection.Gateways) gatewaysRequested?.invoke() }
     val sidebar = remember { FocusRequester() }; val first = remember { FocusRequester() }
+    val signOutRow = remember { FocusRequester() }
+    LaunchedEffect(leaving) {
+        if (!leaving && leavingFromRail) { withFrameNanos { }; runCatching { signOutRow.requestFocus() }; leavingFromRail = false }
+    }
     CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(lineHeightStyle =
         LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None, LineHeightStyle.Mode.Fixed))) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background)) {
         val scale = maxWidth / 1920.dp
         org.viptv.app.components.TvRequestedFocus(first, listOf(section, failedPreferences, missingPreferences, missingAccount, installing, devicesPage),
-            enabled = !installing && !leaving && (!(failedPreferences || missingPreferences || missingAccount) || !busy))
+            enabled = !installing && (!leaving || leavingFromRail) && (!(failedPreferences || missingPreferences || missingAccount) || !busy))
         if (installing) {
             TvAddonEntryPage(address, { address = it }, installBusy, error, scale, placeholderQr,
                 back = { if (!installBusy) { installGeneration++; confirming = false; installing = false } },
@@ -102,11 +139,29 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                         }
                     }
                 },
-                cancel = { if (!installBusy) { installGeneration++; confirming = false } })
+                cancel = { if (!installBusy) { installGeneration++; confirming = false } },
+                preview = installPreview,
+                previewing = installPreviewing,
+                previewError = installPreviewError,
+                confirmWithConsent = installWithConsent?.let { submit ->
+                    { consent ->
+                        if (!busy && !installPending && address.isNotBlank()) {
+                            installPending = true
+                            val attempt = ++installGeneration
+                            submit(address.trim(), consent) { installed ->
+                                if (attempt == installGeneration && installing) {
+                                    installPending = false
+                                    if (installed) { installGeneration++; confirming = false; address = ""; installing = false }
+                                }
+                            }
+                        }
+                    }
+                })
         } else Row(Modifier.fillMaxSize()) {
-            TvSettingsSidebar(section, scale, sidebar, first, modal = leaving || choice != null || installing || browserFallback) { chosen ->
+            TvSettingsSidebar(section, scale, sidebar, first, local, signOutRow, modal = leaving || choice != null || installing || browserFallback) { chosen ->
                 when (chosen) {
                     TvSettingsSection.SwitchProfile -> profiles()
+                    TvSettingsSection.SignOut -> { leavingFromRail = true; leaving = true }
                     else -> section = chosen
                 }
             }
@@ -115,7 +170,11 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                 TvAddonSettings(addons, enabled, local, busy, scale, first, sidebar, addonInfo, toggle,
                     { installing = true }, placeholderQr, manage = addonsManageable, profileChanges = addonsProfileChangesAvailable, logos = addonLogos,
                     initialAddonId = addonTarget, configurableAddons = configurableAddons, configure = configureAddon,
-                    addonConfigure = addonConfigure, dismissConfigure = dismissAddonConfigure, remove = removeAddon)
+                    addonConfigure = addonConfigure, dismissConfigure = dismissAddonConfigure, remove = removeAddon,
+                    reorder = reorderAddons,
+                    addonTracking = addonTracking,
+                    setTrackingConsent = setTrackingConsent,
+                    retryTrackingConsent = retryTrackingConsent)
             }
             else if (section == TvSettingsSection.Parental && parental != null && !failedPreferences) Box(Modifier.weight(1f).padding(start = 80.dp * scale, end = 96.dp * scale, top = 96.dp * scale)) {
                 parental(first, sidebar, scale)
@@ -139,12 +198,12 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     TvSettingsSection.Playback -> {
                         val active = requireNotNull(change)
                         TvPlaybackSettings(profile?.name, requireNotNull(prefs), scale, first, sidebar, active,
-                            { title, values, current, select -> choice = TvSettingsChoice(title, values, current, select) }, actualPreferencesOnly, devicePlayback, profile?.id)
+                            { title, values, current, select -> choice = TvSettingsChoice(title, values, current, select) }, devicePlayback, profile?.id)
                     }
                     TvSettingsSection.Subtitles -> {
                         val active = requireNotNull(change)
                         TvSubtitleSettings(requireNotNull(prefs), scale, first, sidebar, active,
-                            { title, values, current, select -> choice = TvSettingsChoice(title, values, current, select) }, actualPreferencesOnly)
+                            { title, values, current, select -> choice = TvSettingsChoice(title, values, current, select) })
                     }
                     TvSettingsSection.Addons -> { } // handled above: the add-on list scrolls itself
                     TvSettingsSection.Sources -> if (sourceIntegrations != null) sourceIntegrations(first, sidebar, scale) else {
@@ -165,7 +224,8 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                     TvSettingsSection.Account -> if (devicesPage && tvDevices != null) tvDevices(first, sidebar, scale) { devicesPage = false }
                         else TvSettingsAccount(local, account, scale, first, sidebar, { leaving = true }, openAccount,
                             openDevices = if (tvDevices != null && !local) ({ devicesPage = true }) else null,
-                            busy = busy, error = error.takeIf { accountRequested != null }, retry = accountRequested)
+                            busy = busy, error = error.takeIf { accountRequested != null },
+                            retry = accountRequested?.let { reload -> { reload(); adminSettingsRequested?.invoke() } })
                     TvSettingsSection.Display -> {
                         val display = LocalTvDisplayState.current ?: rememberTvDisplayState()
                         TvDisplaySettings(display.value, scale, first, sidebar,
@@ -175,7 +235,7 @@ internal fun TvSettingsScreen(local: Boolean, addons: List<IntegrationConnection
                         error, notice, scale, first, sidebar, openDashboard = accountDashboard)
                     TvSettingsSection.Profile -> profilePage?.invoke(first, sidebar, scale, { chosen -> section = chosen })
                     TvSettingsSection.VodMatches -> { }
-                    TvSettingsSection.SwitchProfile -> { }
+                    TvSettingsSection.SwitchProfile, TvSettingsSection.SignOut -> { }
                 }
                 if (preferenceSection && preferencesError != null && !failedPreferences) {
                     Text(preferencesError, Modifier.padding(top = 20.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp)

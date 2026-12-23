@@ -22,8 +22,10 @@ import org.viptv.app.connection.configureTransport
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.Screen
+import org.viptv.app.state.SeriesMemoryBook
 import org.viptv.app.state.connect
 import org.viptv.app.state.disconnect
+import org.viptv.app.state.expireSession
 import org.viptv.app.state.leaveLocal
 import org.viptv.app.state.navigate
 import org.viptv.app.state.signOut
@@ -115,7 +117,7 @@ class OfflineSignOutTest {
         assertNull(store.saved)
         assertEquals(1, store.clears)
         assertFailsWith<CancellationException> { remote.bootstrap() }
-        withTimeout(2_000) { client.coroutineContext.job.join() }
+        withTimeout(WAIT_TIMEOUT) { client.coroutineContext.job.join() }
         assertFalse(client.isActive)
     }
 
@@ -133,6 +135,25 @@ class OfflineSignOutTest {
             assertSignedOut(harness.controller, remote, client, harness.store)
             assertTrue("POST /api/auth/device/refresh" in harness.paths)
         } finally { harness.controller.disconnect() }
+    }
+
+    @Test fun signingOutForgetsEverySeriesAndLosingTheSessionKeepsThem() = runBlocking {
+        val signedOut = Harness(this)
+        val expired = Harness(this)
+        try {
+            val saved = savedSeriesMemory("p1", "p2")
+            signedOut.controller.seriesMemory = SeriesMemoryBook(saved)
+            signedOut.signInAndOpenSettings()
+            signedOut.controller.signOut()
+            requireNotNull(signedOut.controller.job).join()
+            assertFalse(saved.remembers("p1") || saved.remembers("p2"))
+
+            val kept = savedSeriesMemory("p1", "p2")
+            expired.controller.seriesMemory = SeriesMemoryBook(kept)
+            expired.controller.expireSession(expired.signInAndOpenSettings(), null)
+            assertEquals(Screen.Connect, expired.controller.state.value.screen)
+            assertTrue(kept.remembers("p1") && kept.remembers("p2"))
+        } finally { signedOut.controller.disconnect(); expired.controller.disconnect() }
     }
 
     @Test fun signOutClearsSessionWhenLogoutRequestThrowsIoException() = runBlocking {
@@ -168,7 +189,7 @@ class OfflineSignOutTest {
             assertNull(controller.connection)
             assertEquals(listOf("POST /api/auth/logout"), paths)
             assertFailsWith<CancellationException> { remote.bootstrap() }
-            withTimeout(2_000) { client.coroutineContext.job.join() }
+            withTimeout(WAIT_TIMEOUT) { client.coroutineContext.job.join() }
             assertFalse(client.isActive)
         } finally { controller.disconnect() }
     }
@@ -211,7 +232,7 @@ class OfflineSignOutTest {
 
             val started = System.nanoTime()
             hangingRefresh.controller.signOut()
-            withTimeout(2_000) { requireNotNull(hangingRefresh.controller.job).join() }
+            withTimeout(WAIT_TIMEOUT) { requireNotNull(hangingRefresh.controller.job).join() }
             val elapsedMillis = (System.nanoTime() - started) / 1_000_000
 
             assertTrue(elapsedMillis < 2_000, "sign-out hung for ${elapsedMillis}ms")
@@ -226,7 +247,7 @@ class OfflineSignOutTest {
 
             val started = System.nanoTime()
             hangingLogout.controller.signOut()
-            withTimeout(2_000) { requireNotNull(hangingLogout.controller.job).join() }
+            withTimeout(WAIT_TIMEOUT) { requireNotNull(hangingLogout.controller.job).join() }
             val elapsedMillis = (System.nanoTime() - started) / 1_000_000
 
             assertTrue(elapsedMillis < 2_000, "sign-out hung for ${elapsedMillis}ms")
@@ -280,6 +301,8 @@ class OfflineSignOutTest {
             val http = HttpClient(MockEngine { throw IOException("no route to host") }) { configureTransport() }
             RemoteConnection(origin, storage, http, browserMode = false)
         })
+        val memory = savedSeriesMemory("p1", "p2")
+        controller.seriesMemory = SeriesMemoryBook(memory)
         try {
             controller.startOffline()
             controller.navigate(Screen.Settings)
@@ -291,6 +314,7 @@ class OfflineSignOutTest {
             assertNull(controller.connection)
             assertNull(store.saved)
             assertEquals(1, store.clears)
+            assertFalse(memory.remembers("p1") || memory.remembers("p2"))
         } finally { controller.disconnect() }
     }
 
@@ -346,7 +370,7 @@ class OfflineSignOutTest {
             }) { configureTransport() }
             val remote = RemoteConnection("https://watch.example", store, client, browserMode = true)
             try {
-                withTimeout(2_000) { remote.signOut(timeoutMillis = 150L) }
+                withTimeout(WAIT_TIMEOUT) { remote.signOut(timeoutMillis = 150L) }
                 assertNull(store.saved)
                 assertEquals(1, store.clears)
             } finally { remote.close() }

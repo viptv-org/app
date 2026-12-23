@@ -14,6 +14,83 @@ import tempfile
 import zipfile
 
 
+V3_BMI_MNEMONICS = {
+    "andn", "bextr", "blsi", "blsmsk", "blsr", "bzhi", "mulx", "pdep", "pext",
+    "rorx", "sarx", "shlx", "shrx", "movbe",
+}
+INSTRUCTION_PREFIXES = {
+    "lock", "rep", "repe", "repz", "repne", "repnz", "data16", "data32",
+    "cs", "ds", "es", "fs", "gs", "ss", "addr32", "addr16", "bnd", "notrack",
+    "xacquire", "xrelease",
+}
+OPMASK_MNEMONIC = re.compile(r"^k(and|andn|andnr|mov|not|or|ortest|shiftl|shiftr|unpckbw|xor|xnor|add|test)")
+
+
+def elf_requirements(path: Path) -> dict:
+    dynamic = subprocess.check_output(["readelf", "-d", str(path)], text=True)
+    needed = re.findall(r"\(NEEDED\).*?\[(.+?)\]", dynamic)
+    sonames = re.findall(r"\(SONAME\).*?\[(.+?)\]", dynamic)
+    header = subprocess.check_output(["readelf", "-h", str(path)], text=True)
+    elf_class = re.search(r"^\s*Class:\s+(.+?)\s*$", header, re.M)
+    machine = re.search(r"^\s*Machine:\s+(.+?)\s*$", header, re.M)
+    # Binutils 2.42 prints every note but exits 1 on an unknown type such as .note.dlopen.
+    notes = subprocess.run(["readelf", "-n", str(path)], text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+    isa_needed = [item.strip() for raw in re.findall(r"x86 ISA needed:\s*(.+)", notes) for item in raw.split(",")]
+    feature_needed = [item.strip() for raw in re.findall(r"x86 feature needed:\s*(.+)", notes) for item in raw.split(",")]
+    architecture_variant = re.findall(r'architectureVariant["\']?\s*[:=]\s*["\']?([A-Za-z0-9_-]+)', notes)
+    versions = subprocess.check_output(["readelf", "--version-info", str(path)], text=True)
+    requirements = {}
+    provider = None
+    in_needs = False
+    for line in versions.splitlines():
+        if line.startswith("Version needs section"):
+            in_needs = True
+        elif line.startswith("Version ") and "section" in line:
+            in_needs = False
+        if not in_needs:
+            continue
+        match = re.search(r"File: (\S+)", line)
+        if match:
+            provider = match[1]
+        match = re.search(r"Name: ((?:GLIBCXX|GLIBC|CXXABI|GCC)_[\w.]+)", line)
+        if match:
+            requirements.setdefault(provider, []).append(match[1])
+    return {
+        "needed": needed,
+        "sonames": sonames,
+        "class": elf_class.group(1) if elf_class else "",
+        "machine": machine.group(1) if machine else "",
+        "isa_needed": [item for item in isa_needed if item],
+        "feature_needed": [item for item in feature_needed if item],
+        "architecture_variant": architecture_variant,
+        "version_needs": requirements,
+    }
+
+
+def v3_instruction_samples(path: Path, limit: int = 5) -> list:
+    output = subprocess.check_output(
+        ["objdump", "-d", "--no-show-raw-insn", str(path)], text=True, errors="replace"
+    )
+    samples = []
+    for line in output.splitlines():
+        match = re.match(r"^\s*[0-9a-f]+:\s+(.*)$", line)
+        if not match:
+            continue
+        tokens = match.group(1).split()
+        index = 0
+        while index < len(tokens) and tokens[index] in INSTRUCTION_PREFIXES:
+            index += 1
+        if index >= len(tokens):
+            continue
+        mnemonic = tokens[index].lower()
+        if (mnemonic.startswith("v") and mnemonic not in ("verr", "verw")) or \
+                mnemonic in V3_BMI_MNEMONICS or OPMASK_MNEMONIC.match(mnemonic):
+            samples.append(line.strip())
+            if len(samples) >= limit:
+                break
+    return samples
+
+
 def audit(image: Path) -> dict:
     image = image.resolve()
     entries = []
@@ -28,34 +105,24 @@ def audit(image: Path) -> dict:
         for jar in image.rglob("*.jar"):
             with zipfile.ZipFile(jar) as archive:
                 for name in archive.namelist():
-                    if name.endswith(".so") and any(part in name for part in ("linux-x64/", "linux-x86-64/")):
+                    if ".so" in Path(name).name and any(part in name for part in ("linux-x64/", "linux-x86-64/")):
                         path = Path(temporary) / str(len(files))
                         path.write_bytes(archive.read(name))
                         files.append((str(jar.relative_to(image)) + "!" + name, path))
         for label, path in files:
-            dynamic = subprocess.check_output(["readelf", "-d", str(path)], text=True)
-            needed = re.findall(r"\(NEEDED\).*?\[(.+?)\]", dynamic)
-            sonames = re.findall(r"\(SONAME\).*?\[(.+?)\]", dynamic)
-            provided.update(sonames or [Path(label.split("!")[-1]).name])
-            versions = subprocess.check_output(["readelf", "--version-info", str(path)], text=True)
-            requirements = {}
-            provider = None
-            in_needs = False
-            for line in versions.splitlines():
-                if line.startswith("Version needs section"):
-                    in_needs = True
-                elif line.startswith("Version ") and "section" in line:
-                    in_needs = False
-                if not in_needs:
-                    continue
-                match = re.search(r"File: (\S+)", line)
-                if match:
-                    provider = match[1]
-                match = re.search(r"Name: ((?:GLIBCXX|GLIBC|CXXABI|GCC)_[\w.]+)", line)
-                if match:
-                    requirements.setdefault(provider, []).append(match[1])
-            entries.append({"file": label, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                            "needed": needed, "version_needs": requirements})
+            requirements = elf_requirements(path)
+            provided.update(requirements["sonames"] or [Path(label.split("!")[-1]).name])
+            entries.append({
+                "file": label,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "needed": requirements["needed"],
+                "version_needs": requirements["version_needs"],
+                "class": requirements["class"],
+                "machine": requirements["machine"],
+                "isa_needed": requirements["isa_needed"],
+                "feature_needed": requirements["feature_needed"],
+                "architecture_variant": requirements["architecture_variant"],
+            })
     maxima = {}
     for entry in entries:
         entry["external_needed"] = [name for name in entry["needed"] if name not in provided]

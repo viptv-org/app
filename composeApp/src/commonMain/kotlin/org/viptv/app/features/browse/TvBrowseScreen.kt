@@ -1,5 +1,6 @@
 package org.viptv.app.features.browse
 
+import org.viptv.app.components.rememberPageGridState
 import org.viptv.app.components.FocusLazyVerticalGrid as LazyVerticalGrid
 import org.viptv.app.components.tvGridItem
 import org.viptv.app.connection.cardLookupKey
@@ -67,7 +68,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
     val gridFocus = remember { FocusRequester() }
     val noticeFocus = remember { FocusRequester() }
     val stateFocus = remember { FocusRequester() }
-    val grid = rememberLazyGridState()
+    val grid = rememberPageGridState()
     val tabPage = rememberTvTabPage(screen, if (controls != null) chromeFocus else gridFocus)
     PageRestore(grid, restore, claimOnEntry = true, stayOnNav = tabPage.enteredFromNav, target = { restore.landing(selected.size) { cardLookupKey(selected[it]) } })
     AutomaticPage(selected.size, busy, more) { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
@@ -83,7 +84,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                             down = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else gridFocus)
                     }
                 }
-                Spacer(Modifier.height(40.dp * scale))
+                Spacer(Modifier.height(64.dp * scale))
                 if (pageState == ListPageState.Failed || pageState == ListPageState.Empty) {
                     val catalogState = if (pageState == ListPageState.Failed) catalogFailureState(label, error, otherCatalog = false)
                         else catalogEmptyState(label, source, catalogNoun(query.type), applied, otherCatalog = false)
@@ -113,6 +114,7 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                         }
 
                         LazyVerticalGrid(GridCells.Fixed(7), Modifier.width(1720.dp * scale).weight(1f), state = grid,
+                            entry = gridFocus,
                             horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
                             verticalArrangement = Arrangement.spacedBy(36.dp * scale),
                             contentPadding = PaddingValues(bottom = 96.dp * scale)) {
@@ -120,13 +122,13 @@ internal fun TvBrowseScreen(cards: List<Card>, busy: Boolean, open: (Card) -> Un
                                 val key = cardLookupKey(card)
                                 TvCatalogCard(card, scale, true,
                                     Modifier.tvGridItem(index)
-                                        .then(if (index == 0) Modifier.focusRequester(gridFocus).then(if (controls == null) tabPage.topControls() else Modifier) else Modifier)
+                                        .then(if (index == 0 && controls == null) tabPage.topControls() else Modifier)
                                         .pageAnchor(restore, key, index, target = anchored == index)
                                         .focusProperties {
                                             if (index < 7) up = if (selected.isNotEmpty() && failures.isNotEmpty() && !busy) noticeFocus else chromeFocus
                                             if (index % 7 == 6) { if (rtl) left = FocusRequester.Cancel else right = FocusRequester.Cancel }
                                         },
-                                    {}, { restore.mark(key, index); open(it) }, focusedCaptions = true)
+                                    {}, { restore.mark(key, index); open(it) })
                             }
                             if (selected.isNotEmpty() && !busy && pageError != null) item(span = { GridItemSpan(maxLineSpan) }, key = "footer") {
                                 ListEndFooter(failed = true, retry = more, noun = LIST_TITLES, modifier = Modifier.fillMaxWidth(), television = true, scale = scale)

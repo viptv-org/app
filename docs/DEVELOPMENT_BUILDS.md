@@ -26,6 +26,14 @@ the worktree you are editing. Initialize its pinned engine once with
 `git submodule update --init native/core`. The helper locates a playback-gateway
 checkout next to the primary app checkout and honors `VIPTV_PLAYBACK_GATEWAY`.
 
+On macOS the desktop tasks build libmpv, FFmpeg and their dependency closure from
+the sources pinned in `tools/build_mpv_macos.py`. The first run needs
+`brew install meson ninja pkgconf autoconf automake libtool` and a few minutes;
+later runs reuse `build/mpv-macos` until that script or
+`tools/macos-deployment-target.txt` changes.
+
+Set `VIPTV_MAC_NOW_PLAYING=0` (or `-Dviptv.macNowPlaying=0`) to disable the macOS Now Playing and media-key bridge.
+
 Gradle and Kotlin/Native share their user caches. Each worktree keeps its own
 `build/rust` and Gradle outputs. Keep them between edits. For cache diagnostics
 append `--info --console=plain` and look for `FROM-CACHE`, `UP-TO-DATE`, and

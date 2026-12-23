@@ -1,7 +1,10 @@
 package org.viptv.app
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -23,6 +26,7 @@ import kotlinx.coroutines.cancel
 import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.components.BottomBarHeight
+import org.viptv.app.components.LocalKeyboardInsets
 import org.viptv.app.components.BottomNavigation
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.RemoteConnection
@@ -71,7 +75,7 @@ class SearchPhoneNavTest {
             val results = app.nodes().filter { app.text(it).startsWith("Result ") }
             assertTrue(results.isNotEmpty(), "${width}dp: Search shows results: ${app.texts()}")
             val lowest = results.maxOf { it.boundsInRoot.bottom }
-            assertTrue(lowest >= bar, "${width}dp: the last row fills the former bar region once the bar is gone (${lowest.roundToInt()} vs bar ${bar.roundToInt()})")
+            assertTrue(lowest <= bar + 1f, "${width}dp: the list keeps the bar's clearance while the bar hides, so its end never shifts (${lowest.roundToInt()} vs bar ${bar.roundToInt()})")
 
             app.scrollBy(-48f); app.frames(80)
             assertFalse(app.barHidden(), "${width}dp: a 48 dp scroll up brings the bar back (Home tab top=${app.homeTabTop().roundToInt()}, page bottom=${app.height})")
@@ -79,6 +83,17 @@ class SearchPhoneNavTest {
             assertTrue(homeTop >= bar - 1f && homeTop <= app.height - 1f,
                 "${width}dp: the bar sits back in its slot with the 80 dp padding restored (${homeTop.roundToInt()} vs bar ${bar.roundToInt()})")
         }
+    }
+
+    @Test fun thePhoneBottomBarHidesWhileTheKeyboardIsVisible() = shell { app ->
+        app.frames()
+        assertFalse(app.barHidden(), "the bar starts visible without a keyboard")
+        app.keyboard.intValue = 320
+        app.frames(40)
+        assertTrue(app.barHidden(), "the bar slides out under the keyboard")
+        app.keyboard.intValue = 0
+        app.frames(40)
+        assertFalse(app.barHidden(), "the bar returns when the keyboard closes")
     }
 
     @Test fun theBottomNavLeavesSearchAndComesBackToTheSameQuery() = shell { app ->
@@ -129,6 +144,7 @@ class SearchPhoneNavTest {
         }) { configureTransport() }
         private val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
         val controller = ApplicationController(scope, store)
+        val keyboard = mutableIntStateOf(0)
         val scene: ImageComposeScene
         private var frame = 0L
 
@@ -137,13 +153,15 @@ class SearchPhoneNavTest {
             controller.mutable.value = ApplicationState(screen = Screen.Search, profiles = listOf(profile),
                 selectedProfile = profile.id, searchTerm = query, results = results())
             scene = ImageComposeScene(width, height, Density(1f)) {
-                App(providedController = controller, manageControllerLifecycle = false)
+                CompositionLocalProvider(LocalKeyboardInsets provides WindowInsets(bottom = keyboard.intValue)) {
+                    App(providedController = controller, manageControllerLifecycle = false)
+                }
             }
         }
 
         fun barTop() = height - BottomBarHeight.value.roundToInt().toFloat()
         fun homeTabTop() = (clickable("Home") ?: fail("no Home tab: ${texts()}")).boundsInRoot.top
-        fun barHidden() = homeTabTop() >= height - 1f
+        fun barHidden() = homeTabTop() >= height - keyboard.intValue - 1f
         fun frames(count: Int = 20) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
         fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
@@ -160,7 +178,7 @@ class SearchPhoneNavTest {
             .config[SemanticsActions.OnClick].action!!.invoke(), "the Search button is clickable")
 
         fun until(what: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 5_000_000_000L
+            val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
             while (!condition()) {
                 check(System.nanoTime() < deadline) { "timed out waiting for $what (screen=${controller.state.value.screen})" }
                 frames(2)

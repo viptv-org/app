@@ -13,15 +13,37 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: app-checks-${{ github.event.pull_request.number || github.ref }}
+  group: app-checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   LC_ALL: C
   RUSTUP_TOOLCHAIN: 1.98.0
 jobs:
+  decide:
+    name: decide whether the checks are needed
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.main.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the commit's app checks and simulator runs on edge
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci/main-checks-needed.py --repo "$GITHUB_REPOSITORY"
+          --sha "$GITHUB_SHA" --out "$GITHUB_OUTPUT"
   compile-android:
     name: compile Android main
-    if: github.event_name != 'pull_request'
+    needs: decide
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,14 +56,16 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Compile Android main
-        run: ./gradlew --max-workers=4 :composeApp:compileAndroidMain
+        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileAndroidMain
   compile-wasm:
     name: compile Wasm JS main
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -54,7 +78,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - name: Set up Python for scoped integration contract validation
         if: github.event_name == 'workflow_dispatch' && inputs.validate_integration_contract
         uses: actions/setup-python@v7
@@ -75,9 +99,11 @@ jobs:
           python3 -m pip install --disable-pip-version-check Pillow==13.0.0 numpy==2.2.6
           python3 .ci-integration-design/scripts/validate.py
       - name: Compile Wasm JS main
-        run: ./gradlew --max-workers=4 :composeApp:compileKotlinWasmJs
+        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileKotlinWasmJs
   compile-ios:
     name: compile iOS main and tests
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -92,11 +118,55 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
+      - name: Restore the Kotlin/Native toolchain
+        id: konan
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.konan
+          key: konan-ios-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'composeApp/build.gradle.kts') }}
+          restore-keys: konan-ios-${{ runner.os }}-${{ runner.arch }}-
       - name: Compile iOS main and test klibs
-        run: ./gradlew --max-workers=4 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:compileTestKotlinIosSimulatorArm64
+        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileKotlinIosSimulatorArm64 :composeApp:compileTestKotlinIosSimulatorArm64
+      - name: Save the Kotlin/Native toolchain
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.konan.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.konan
+          key: ${{ steps.konan.outputs.cache-primary-key }}
+  ios-simulator:
+    name: wait for the iOS simulator run
+    needs: [decide, desktop-test]
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' && needs.desktop-test.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      EVENT: ${{ github.event_name }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check what the pull request changes
+        id: pull-request
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/ci/ios-run-needed.py --head "$HEAD_SHA" --out "$GITHUB_OUTPUT"
+      - name: Start the simulator workflow for a manual run
+        if: github.event_name == 'workflow_dispatch' && github.run_attempt == 1
+        run: gh workflow run ios-simulator.yml --ref "$BRANCH"
+      - name: Check for the simulator job or its result
+        if: steps.pull-request.outputs.run != 'false'
+        run: python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --check-result --event "$EVENT" --sha "$HEAD_SHA"
   compile-android-app:
     name: compile Android app debug
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -111,19 +181,20 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Restore Android compiler and dependency caches
-        uses: actions/cache@v6
+        id: compilers
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             ~/.cargo/bin/cargo-ndk
             build/rust
-          key: android-check-compilers-${{ runner.os }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock') }}-${{ github.sha }}
+          key: android-check-compilers-${{ runner.os }}-${{ hashFiles('tools/android-toolchains.json', 'native/core/Cargo.lock') }}
           restore-keys: android-check-compilers-${{ runner.os }}-
       - name: Install pinned Android native toolchain
         shell: bash
@@ -136,11 +207,118 @@ jobs:
           fi
           sdkmanager 'ndk;28.2.13676358'
       - name: Compile Android app debug
-        run: ./gradlew --max-workers=4 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
+        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 -Pviptv.torrentRuntime=false -Pviptv.abis=x86_64 :androidApp:compileDebugKotlin
+      - name: Save Android compiler and dependency caches
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.compilers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-ndk
+            build/rust
+          key: ${{ steps.compilers.outputs.cache-primary-key }}
+  linux-mpv-runtime:
+    name: linux mpv runtime
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Test the Linux ELF policy
+        run: python3 -m unittest discover -s tools/tests -p 'test_linux_desktop_check.py'
+      - name: Compute the portable Linux mpv runtime cache key
+        id: key
+        run: echo "key=$(python3 tools/build_linux_mpv_runtime.py --print-cache-key)" >> "$GITHUB_OUTPUT"
+      - name: Restore the portable Linux mpv runtime
+        id: runtime
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ runner.temp }}/linux-mpv/runtime
+            ${{ runner.temp }}/linux-mpv/smoke-probe
+          key: ${{ steps.key.outputs.key }}
+      - name: Build the portable Linux mpv runtime
+        if: steps.runtime.outputs.cache-hit != 'true'
+        run: python3 tools/build_linux_mpv_runtime.py --output "$RUNNER_TEMP/linux-mpv/runtime" --probe "$RUNNER_TEMP/linux-mpv/smoke-probe" --cache "$RUNNER_TEMP/linux-mpv-sources"
+      - name: Save the portable Linux mpv runtime
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.runtime.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ runner.temp }}/linux-mpv/runtime
+            ${{ runner.temp }}/linux-mpv/smoke-probe
+          key: ${{ steps.key.outputs.key }}
+      - name: Verify the portable Linux mpv runtime
+        run: python3 tools/verify_linux_mpv_runtime.py --runtime "$RUNNER_TEMP/linux-mpv/runtime"
+      - name: Play the fixtures in older distributions and on a baseline CPU
+        run: python3 tools/verify_linux_mpv_containers.py --runtime "$RUNNER_TEMP/linux-mpv/runtime" --probe "$RUNNER_TEMP/linux-mpv/smoke-probe"
+      - name: Upload the portable Linux mpv runtime
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-mpv-runtime
+          path: ${{ runner.temp }}/linux-mpv
+          if-no-files-found: error
+          retention-days: 1
+  android-host-test:
+    name: Android host tests
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Restore, fetch and save the Robolectric Android runtimes
+        id: robolectric
+        uses: ./.github/actions/robolectric-runtimes
+      - name: Run the Android host tests
+        id: host
+        shell: bash
+        env:
+          CI_GRADLE_LOG: ${{ runner.temp }}/gradle.log
+        run: |
+          started=$SECONDS
+          status=0
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:testAndroidHostTest || status=$?
+          echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Report the host test count and duration
+        if: always()
+        env:
+          HOST_TEST_SECONDS: ${{ steps.host.outputs.seconds }}
+        run: python3 scripts/ci/android-host-tests.py summary --results composeApp/build/test-results/testAndroidHostTest
+      - name: Upload host test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-host-test-results
+          path: |
+            composeApp/build/test-results/testAndroidHostTest
+            composeApp/build/reports/tests/testAndroidHostTest
+          if-no-files-found: ignore
+          retention-days: 14
   native-prep:
     name: build desktop natives and tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: [decide, linux-mpv-runtime]
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' && needs.linux-mpv-runtime.result == 'success' }}
     env:
       GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: desktop
     steps:
@@ -150,8 +328,25 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
+      - name: Download the portable Linux mpv runtime
+        uses: actions/download-artifact@v7
+        with:
+          name: linux-mpv-runtime
+          path: ${{ runner.temp }}/linux-mpv
+      - name: Use the portable Linux mpv runtime
+        run: echo "VIPTV_MPV_RUNTIME_DIR=$RUNNER_TEMP/linux-mpv/runtime" >> "$GITHUB_ENV"
       - name: Check CI coverage and native cache tooling
         run: python3 -m unittest discover -s scripts/ci/tests
+      - name: Check the desktop update publishing tool
+        run: python3 -m unittest discover -s tools/tests -p 'test_publish_desktop_update.py'
+      - name: Check the desktop installer verification tool
+        run: python3 -m unittest discover -s tools/tests -p 'test_desktop_installers.py'
+      - name: Check the packaged version tooling
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_packaged_version.py'
+      - name: Check macOS minimum version tooling
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_macos_min_version.py'
+      - name: Check the macOS runtime component tooling
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_macos_runtime_components.py'
       - name: Prepare exact native cache identity
         id: selection
         run: python3 scripts/ci/desktop-regression.py prepare-natives --output "$RUNNER_TEMP/natives"
@@ -186,7 +381,7 @@ jobs:
         timeout-minutes: 12
         run: bash scripts/ci/install-apt-packages.sh
       - name: Save the apt deb cache
-        if: always() && steps.apt-debs.outputs.cache-hit != 'true'
+        if: always() && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/apt-debs
@@ -199,7 +394,9 @@ jobs:
       - name: Install pinned Rust
         if: steps.natives.outputs.cache-hit != 'true'
         run: rustup toolchain install 1.98.0 --profile minimal
-      - uses: actions/cache@v6
+      - name: Restore desktop compiler caches
+        id: compilers
+        uses: actions/cache/restore@v6
         if: steps.natives.outputs.cache-hit != 'true'
         with:
           path: |
@@ -228,6 +425,17 @@ jobs:
           wait "$engine" || status=1
           wait "$torrent" || status=1
           exit "$status"
+      - name: Save desktop compiler caches
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.natives.outputs.cache-hit != 'true' && steps.compilers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            build/rust
+          key: ${{ steps.compilers.outputs.cache-primary-key }}
       - name: Verify exact native outputs
         run: python3 scripts/ci/desktop-regression.py verify-natives --output "$RUNNER_TEMP/natives"
       - name: Save exact desktop natives
@@ -244,13 +452,13 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - name: Compile desktop classes and test resources
         shell: bash
         env:
           VIPTV_NATIVE_PREBUILT: '1'
         run: |
-          ./gradlew --max-workers=4 :composeApp:desktopTestClasses :composeApp:resolveDesktopTestRuntimeClasspath
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:desktopTestClasses :composeApp:resolveDesktopTestRuntimeClasspath
           test -d composeApp/build/classes/kotlin/desktop/main
           test -d composeApp/build/classes/kotlin/desktop/test
           test -f composeApp/build/processedResources/desktop/main/linux-x86-64/libviptv_core.so
@@ -271,10 +479,11 @@ jobs:
     name: desktop test shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: native-prep
+    needs: [decide, native-prep]
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' && needs.native-prep.result == 'success' }}
     env:
       APT_PACKAGES: libegl1 libgl1 libdrm2 libgbm1 libvulkan1 libwayland-client0 libwayland-cursor0 libwayland-egl1
-      # Read-only shards restore this run's native-prep Gradle home, which holds the test runtime jars.
+      # Read-only shards restore the native-prep Gradle home edge saves, which holds the test runtime jars.
       GRADLE_BUILD_ACTION_CACHE_KEY_JOB: native-prep
       GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: desktop
     strategy:
@@ -308,7 +517,7 @@ jobs:
         shell: bash
         run: bash scripts/ci/install-apt-packages.sh
       - name: Save the apt deb cache
-        if: always() && steps.apt-debs.outputs.cache-hit != 'true'
+        if: always() && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/apt-debs
@@ -393,6 +602,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/desktop-flakes.py file-issues --results results
+  baseline-profile:
+    name: baseline profile coverage
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Check baseline profile coverage
+        run: python3 tools/check_baseline_profile.py
+      - name: Check baseline profile tooling
+        run: python3 -m unittest discover -s tools/tests -p 'test_baseline_profile.py'
   submodule-guard:
     name: native/core forward only
     if: github.event_name == 'pull_request'
@@ -412,8 +639,8 @@ jobs:
   checks:
     name: app checks
     runs-on: ubuntu-latest
-    needs: [compile-android, compile-wasm, compile-ios, compile-android-app, native-prep, desktop-test, submodule-guard]
-    if: always()
+    needs: [decide, compile-android, compile-wasm, compile-ios, ios-simulator, compile-android-app, android-host-test, linux-mpv-runtime, native-prep, desktop-test, baseline-profile, submodule-guard]
+    if: ${{ always() && needs.decide.outputs.run != 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:

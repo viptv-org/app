@@ -28,7 +28,7 @@ import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.bottomBarClearance
 import org.viptv.app.connection.AccountIdentity
 import org.viptv.app.features.browse.BrowseScreen
-import org.viptv.app.features.settings.AccountIdentityScreen
+import org.viptv.app.features.settings.AccountSecurityScreen
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -40,7 +40,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-// The window's safe area is applied once, around every page and the bar; a page reserves the bar's box and nothing else.
+// Where the safe area pads the whole window (iOS), it is applied once, around every page and the bar; a page reserves the bar's box and nothing else.
 @OptIn(ExperimentalComposeUiApi::class)
 class BottomBarSafeAreaUiTest {
     @get:Rule val uiThread = UiThreadRule()
@@ -65,7 +65,7 @@ class BottomBarSafeAreaUiTest {
 
     private fun pages(): List<Pair<String, @Composable () -> Unit>> = listOf(
         "browse" to { BrowseScreen(Screen.Movies, null, false, {}, cards) },
-        "settings" to { AccountIdentityScreen(AccountIdentity("1", "viewer", "Viewer", "owner"), false, null, {}) },
+        "settings" to { AccountSecurityScreen(AccountIdentity("1", "viewer", "Viewer", "owner"), false, null, {}, null) },
     )
 
     private fun assertBarClearsThePage(config: Config, page: String, content: @Composable () -> Unit) {

@@ -21,19 +21,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import org.viptv.app.components.ArtWatchedBadge
 import org.viptv.app.components.GoneArtwork
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.isGoneArtwork
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
-import org.viptv.app.format.providerText
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.resumableFraction
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
 @Composable
 internal fun DesktopEpisodeRow(episode: Card, play: (Card) -> Unit, browser: Boolean = false, modifier: Modifier = Modifier, comingUp: Boolean = false, showAirDate: Boolean = true, download: Boolean = false) {
     val number = episode.identity.episode?.episode?.toString().orEmpty()
-    val watched = (episode.progress ?: 0.0) >= 1.0 || episode.badges.contains("Watched")
+    val watched = episode.isFinished()
     var showUpcoming by remember { mutableStateOf(false) }
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(if (browser) 10.dp else 12.dp))
         .pointerClickable(shape = RoundedCornerShape(if (browser) 10.dp else 12.dp)) { if (comingUp) showUpcoming = true else play(episode) }
@@ -47,12 +50,13 @@ internal fun DesktopEpisodeRow(episode: Card, play: (Card) -> Unit, browser: Boo
             if (art != null && !GoneArtwork.contains(art)) AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                 onError = { error -> if (error.result.throwable.isGoneArtwork()) GoneArtwork.record(art) })
             EpisodeFillerTag(episode)
+            if (watched) ArtWatchedBadge(Modifier.matchParentSize())
             if (episode.isPlayPending()) {
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
                     PendingActionSpinner(Modifier.size(30.dp), size = 30.dp, strokeWidth = 3.dp, color = Palette.text)
                 }
             }
-            episode.progress?.takeIf { it.isFinite() && it > 0.0 && it < 1.0 }?.let { progress ->
+            episode.resumableFraction()?.let { progress ->
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp).height(3.dp)
                     .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = .25f))
                     .progressSemantics(progress.toFloat().coerceIn(0f, 1f))) {
@@ -64,15 +68,13 @@ internal fun DesktopEpisodeRow(episode: Card, play: (Card) -> Unit, browser: Boo
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (browser) 4.dp else 6.dp)) {
             Text(episode.title, fontSize = if (browser) 15.sp else 16.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                 color = if (comingUp) Palette.secondary else Color.Unspecified, overflow = TextOverflow.Ellipsis)
-            if (browser && watched) EpisodeWatchedPill(television = false)
-            episode.description.providerText()?.let { Text(it, color = Palette.secondary, fontSize = if (browser) 13.sp else 14.sp,
-                lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            episode.description?.ifBlank { null }?.let { Text(it, Modifier.allowsTruncation("episode synopsis clamped to one line"), color = Palette.secondary, fontSize = if (browser) 13.sp else 14.sp,
+                lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (showAirDate) EpisodeAirDateLine(episode, comingUp)
         }
         if (!browser) {
             val runtime = episode.metadata?.runtime_minutes
             Text(when {
-                watched -> "Watched"
                 runtime != null && runtime > 0 -> formatMinutes(runtime)
                 else -> episode.subtitle ?: ""
             }, fontSize = 13.sp, color = Palette.secondary)

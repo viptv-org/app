@@ -20,8 +20,6 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.Profile
-import org.viptv.app.connection.SimklLinkStatus
-import org.viptv.app.features.settings.LinkedServicesSettings
 import org.viptv.app.features.settings.MaturityLimitDialog
 import org.viptv.app.features.settings.ProfilePageActions
 import org.viptv.app.features.settings.ProfilePageValues
@@ -72,17 +70,20 @@ class ProfilePageTest {
             values(node).any { it == label || it.startsWith("$label ") }
         }
         fun click(label: String) {
-            click(nodes(), label)
+            click(scene, label)
             render()
         }
         fun clickLast(label: String) {
-            val matches = nodes().filter { text(it) == label && it.config.contains(SemanticsActions.OnClick) }.reversed()
-            for (node in matches) {
-                node.config[SemanticsActions.OnClick].action!!.invoke()
-                render()
-                if (calls.isNotEmpty()) return
-            }
-            fail("no '$label' changed anything")
+            val next = scene.clickWhenReady(what = "a clickable '$label'", from = frame, click = { _ ->
+                val matches = nodes().filter { text(it) == label && it.config.contains(SemanticsActions.OnClick) }.reversed()
+                for (node in matches) {
+                    node.config[SemanticsActions.OnClick].action!!.invoke()
+                    render()
+                    if (calls.isNotEmpty()) return@clickWhenReady
+                }
+                fail("no '$label' changed anything")
+            }) { nodes().lastOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) } }
+            frame = maxOf(frame, next)
         }
         fun type(value: String) {
             val field = nodes().firstOrNull { it.config.contains(SemanticsActions.SetText) } ?: fail("no text field")
@@ -99,11 +100,11 @@ class ProfilePageTest {
         node.config.getOrNull(SemanticsProperties.EditableText)?.let { add(it.text) }
     }
 
-    private fun click(nodes: List<SemanticsNode>, label: String) {
-        val node = nodes.firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-            ?: nodes.firstOrNull { text(it).startsWith("$label ") && it.config.contains(SemanticsActions.OnClick) }
-            ?: fail("no clickable '$label' in ${nodes.map(::text).filter(String::isNotBlank)}")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+    private fun click(scene: ImageComposeScene, label: String) {
+        frame = scene.clickWhenReady(what = "a clickable '$label'", from = frame) {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+                ?: nodes(scene).firstOrNull { text(it).startsWith("$label ") && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
 
     @Test fun renamingSavesAndAFailedSaveKeepsTheDialogOpenWithTheTypedValue() {
@@ -181,12 +182,12 @@ class ProfilePageTest {
         }
         try {
             render(scene)
-            click(nodes(scene), "PG-13"); render(scene)
-            click(nodes(scene), "TV-14"); render(scene)
+            click(scene, "PG-13"); render(scene)
+            click(scene, "TV-14"); render(scene)
             nodes(scene).single {
                 it.config.contains(SemanticsProperties.ToggleableState) && it.config.contains(SemanticsActions.OnClick)
             }.config[SemanticsActions.OnClick].action!!.invoke(); render(scene)
-            click(nodes(scene), "Save")
+            click(scene, "Save")
             assertEquals(Triple("PG-13", "TV-14", true), saved)
         } finally { scene.close() }
     }
@@ -336,32 +337,6 @@ class ProfilePageTest {
             page.clickLast("Delete profile")
             assertEquals(listOf("delete::"), calls)
         }
-    }
-
-    @Test fun linkedServicesShowsTheSelectedProfilesSimklStateAndConfirmsUnlink() {
-        var loads = 0
-        val scene = ImageComposeScene(1000, 800, Density(1f)) { ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-            LinkedServicesSettings(SimklLinkStatus(configured = true, linked = false), "Viewer", compact = false, busy = false,
-                error = null, load = { loads += 1 }, link = { calls += "link" }, unlink = { calls += "unlink" })
-        } } }
-        try {
-            render(scene)
-            assertEquals(1, loads, "the page reads the profile's link state when it opens")
-            click(nodes(scene), "Link Simkl"); render(scene)
-            assertEquals(listOf("link"), calls)
-        } finally { scene.close() }
-        calls.clear()
-        val linked = ImageComposeScene(1000, 800, Density(1f)) { ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-            LinkedServicesSettings(SimklLinkStatus(configured = true, linked = true), "Viewer", compact = false, busy = false,
-                error = null, load = { }, link = { }, unlink = { calls += "unlink" })
-        } } }
-        try {
-            render(linked)
-            assertTrue(nodes(linked).any { values(it).any { value -> value == "Linked to this profile" } })
-            click(nodes(linked), "Unlink Simkl"); render(linked)
-            click(nodes(linked), "Unlink"); render(linked)
-            assertEquals(listOf("unlink"), calls)
-        } finally { linked.close() }
     }
 
     @Test fun theRemoteReachesEveryRowAndLeftReturnsToTheRail() = runBlocking {

@@ -2,8 +2,11 @@ package org.viptv.app.downloads
 
 import kotlinx.serialization.Serializable
 import org.viptv.app.connection.cardLookupKey
+import org.viptv.app.connection.sameLookupIdentity
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
+
+internal const val DOWNLOAD_PROBE_VERSION = 1
 
 @Serializable
 internal data class DownloadRecord(
@@ -27,6 +30,7 @@ internal data class DownloadRecord(
     val durationMillis: Long? = null,
     val smart: Boolean = false,
     val retryAtMillis: Long? = null,
+    val smartRetries: Int = 0,
     val subtitles: List<DownloadSubtitle> = emptyList(),
     val tracks: List<DownloadTrack> = emptyList(),
     val pinned: Boolean = false,
@@ -34,16 +38,38 @@ internal data class DownloadRecord(
     val revision: Int = 0,
     val previous: DownloadPrevious? = null,
     val subtitlesFetched: Boolean = false,
-    val probed: Boolean = false,
+    val subtitlesUnanswered: Boolean = false,
+    val probeVersion: Int = 0,
+    val subtitlesListed: Boolean = false,
     val segments: List<DownloadSegment>? = null,
+    val unchecked: Boolean = false,
+    val replaces: String? = null,
+    val replacements: Int = 0,
+    val replacementBytes: Long = 0,
+    val unfit: List<SourceCandidate> = emptyList(),
+    val rejected: List<SourceCandidate> = emptyList(),
 ) {
-    val fileName: String get() = downloadFileName(id, revision)
+    val fileName: String get() = downloadFileName(replaces ?: id, revision)
+
+    val probed: Boolean get() = probeVersion >= DOWNLOAD_PROBE_VERSION
 
     val storedBytes: Long get() = bytesDone + (previous?.bytes ?: 0)
 
     val previousFileName: String? get() = previous?.let { downloadFileName(id, it.revision) }
 
-    fun item(settings: DownloadSettings): DownloadItem = DownloadItem(
+    fun replacement(): DownloadRecord? =
+        if (picked() || replacements >= MAX_REPLACEMENTS || replacementBytes >= MAX_REPLACEMENT_BYTES) null
+        else (revision + replacements + 1).let { next ->
+            DownloadRecord("$id#$next", profileId, card, seriesTitle, addedAtMillis = addedAtMillis, revision = next, unchecked = true,
+                replaces = id, replacementBytes = replacementBytes, unfit = unfit, rejected = rejected)
+        }
+
+    fun replacedBy(file: DownloadRecord): DownloadRecord = copy(revision = file.revision, source = file.source, mimeType = file.mimeType,
+        bytesDone = file.bytesDone, bytesTotal = file.bytesTotal, subtitles = file.subtitles, tracks = file.tracks,
+        probeVersion = file.probeVersion, subtitlesListed = file.subtitlesListed, subtitlesFetched = file.subtitlesFetched,
+        subtitlesUnanswered = file.subtitlesUnanswered, failure = null)
+
+    fun item(settings: DownloadSettings, replacing: Boolean = false): DownloadItem = DownloadItem(
         id = id, profileId = profileId, card = card, seriesTitle = seriesTitle, state = state,
         bytesDone = bytesDone, bytesTotal = bytesTotal, sourceLabel = source?.label,
         qualityHeight = source?.quality_height?.toInt(), failure = failure, addedAtMillis = addedAtMillis,
@@ -52,6 +78,8 @@ internal data class DownloadRecord(
         sourceProvider = source?.let { it.presentation?.provider_name?.takeIf(String::isNotBlank) ?: it.provider_id },
         sourceDetail = source?.detail, format = downloadFormat(source, mimeType),
         tracks = tracks + subtitles.map { DownloadTrack("subtitle", it.language, it.label, embedded = false) },
+        tracksKnown = probed && (subtitlesFetched || subtitlesUnanswered || !settings.downloadSubtitles), subtitlesListed = subtitlesListed,
+        namedSubtitles = source?.subtitle_languages.orEmpty(), replacing = replacing,
     )
 
     fun expiresAt(settings: DownloadSettings): Long? {
@@ -71,11 +99,25 @@ internal data class DownloadSegment(val kind: String, val startMillis: Long, val
 
 @Serializable
 internal data class DownloadPrevious(val revision: Int, val source: SourceCandidate?, val mimeType: String?, val bytes: Long,
-    val subtitles: List<DownloadSubtitle>, val tracks: List<DownloadTrack>, val subtitlesFetched: Boolean)
+    val subtitles: List<DownloadSubtitle>, val tracks: List<DownloadTrack>, val subtitlesFetched: Boolean,
+    val probeVersion: Int = 0, val subtitlesListed: Boolean = false, val subtitlesUnanswered: Boolean = false)
 
 @Serializable
 internal data class OfflineProgress(val profileId: String, val card: Card, val positionMillis: Long, val durationMillis: Long?,
     val ended: Boolean, val atMillis: Long)
+
+@Serializable
+internal data class PendingNext(
+    val profileId: String,
+    val series: Card,
+    val seriesTitle: String?,
+    val anchor: Card,
+    val airAtMillis: Long,
+    val storedAtMillis: Long = 0,
+)
+
+internal fun PendingNext.matches(profileId: String, series: Card): Boolean =
+    this.profileId == profileId && sameLookupIdentity(this.series.parent_identity ?: this.series.identity, series.parent_identity ?: series.identity)
 
 @Serializable
 internal data class DownloadBook(
@@ -83,6 +125,7 @@ internal data class DownloadBook(
     val settings: DownloadSettingsRecord = DownloadSettingsRecord(),
     val progress: List<OfflineProgress> = emptyList(),
     val evicted: Int = 0,
+    val pendingNext: List<PendingNext> = emptyList(),
 )
 
 @Serializable

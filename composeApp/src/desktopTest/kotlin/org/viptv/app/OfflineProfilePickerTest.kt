@@ -71,8 +71,8 @@ class OfflineProfilePickerTest {
                 tile.config[SemanticsActions.OnClick].action!!.invoke()
                 assertEquals(Screen.Profiles, controller.state.value.screen, "$layout: ${other.name} never switches offline")
                 assertTrue(brightNotePixels(scene) > 20, "$layout: choosing ${other.name} brightens the line on the next frame")
-                val deadline = System.nanoTime() + 5_000_000_000L
-                while (brightNotePixels(scene) > 0) { assertTrue(System.nanoTime() < deadline, "$layout: the line settles back"); Thread.sleep(16) }
+                val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
+                while (brightNotePixels(scene) > 0) { assertTrue(System.nanoTime() < deadline, "$layout: the line settles back"); Thread.yield() }
             }
             if (layout.television) scene.renderUntil(what = "focus on the current profile") {
                 nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && labels(it).contains(me.name) }

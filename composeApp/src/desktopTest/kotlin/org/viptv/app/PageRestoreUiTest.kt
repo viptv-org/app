@@ -408,7 +408,7 @@ class PageRestoreUiTest {
             ?.let { Regex("Show \\d+").find(it)?.value }
 
     private fun focusOn(scene: ImageComposeScene, title: String) {
-        val deadline = System.nanoTime() + 5_000_000_000L
+        val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
         while (!nodes(scene).any { it.config.getOrNull(SemanticsProperties.Focused) == true && label(it).contains(title) }) {
             check(System.nanoTime() < deadline) {
                 "focus never reached $title; it is ${nodes(scene).filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.map(::label)}"
@@ -426,8 +426,9 @@ class PageRestoreUiTest {
     }
 
     private fun click(scene: ImageComposeScene, text: String) {
-        val node = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && label(it).contains(text) }
-        assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
+        frame = scene.clickWhenReady(what = "a clickable '$text'", from = frame, click = { node ->
+            assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
+        }) { nodes(scene).firstOrNull { it.config.contains(SemanticsActions.OnClick) && label(it).contains(text) } }
         frames(scene)
     }
 

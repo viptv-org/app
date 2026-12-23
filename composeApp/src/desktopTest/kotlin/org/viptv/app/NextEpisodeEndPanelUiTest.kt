@@ -270,9 +270,15 @@ class NextEpisodeEndPanelUiTest {
 
     @Test fun tvNavigationKeysKeepTheCountdownAndBackPlayPauseStopIt() {
         val played = mutableListOf<Card>()
-        val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true) { played += it }
+        val credits = listOf(TvSkipRange(1_700_000, 1_790_000, TvSkipKind.Credits))
+        val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true, skips = credits) { played += it }
         try {
-            player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
+            player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_700_500, 1_800_000)); player.frames(60)
+            player.focus("Next episode in 3"); player.key(Key.DirectionRight); player.seconds(1.0)
+            player.click("Keep watching credits"); player.seconds(12.0)
+            assertFalse(player.hasText("Play next episode")); assertTrue(played.isEmpty(), "Keep watching cancels")
+            player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
+            assertFalse(player.hasText("Keep watching credits"), "After playback ends, Keep watching credits is gone")
             player.focus("Next episode in 3")
             listOf(Key.DirectionRight, Key.DirectionLeft, Key.DirectionUp, Key.DirectionDown).forEach(player::key)
             player.seconds(.5)
@@ -280,10 +286,6 @@ class NextEpisodeEndPanelUiTest {
             player.seconds(8.0)
             assertEquals(listOf(episode(25)), played, "Navigation never cancels")
             played.clear()
-            player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
-            player.focus("Next episode in 3"); player.key(Key.DirectionRight); player.seconds(1.0)
-            player.click("Keep watching credits"); player.seconds(12.0)
-            assertFalse(player.hasText("Play next episode")); assertTrue(played.isEmpty(), "Keep watching cancels")
             player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
             player.focus("Next episode in 3"); player.key(Key.MediaPlayPause); player.seconds(12.0)
             assertTrue(played.isEmpty(), "Play/pause cancels"); assertTrue(player.hasText("Play next episode"))
@@ -298,9 +300,10 @@ class NextEpisodeEndPanelUiTest {
 
     @Test fun tvKeepWatchingSeekingAndPointerEachStopTheCountdown() {
         val played = mutableListOf<Card>()
-        val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true) { played += it }
+        val credits = listOf(TvSkipRange(1_700_000, 1_790_000, TvSkipKind.Credits))
+        val player = Player(1920, 1080, television = true, next = episode(25), autoplay = true, skips = credits) { played += it }
         try {
-            player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.frames(60)
+            player.frames(); player.facts(PlayerFact.Status("Playing"), PlayerFact.Progress(1_700_500, 1_800_000)); player.frames(60)
             player.click("Keep watching credits"); player.seconds(12.0)
             assertFalse(player.hasText("Play next episode")); assertTrue(played.isEmpty(), "Keep watching credits cancels")
             player.facts(PlayerFact.Status("Playing"), PlayerFact.Status("Ended")); player.seconds(1.0)
@@ -411,7 +414,12 @@ class NextEpisodeEndPanelUiTest {
         fun ring() = nodes().firstNotNullOfOrNull { node ->
             node.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.takeIf { it.range == 0f..1f }?.current }
         fun action(value: String) = nodes().single { label(it) == value && it.config.contains(SemanticsActions.OnClick) }
-        fun click(value: String) { assertTrue(action(value).config[SemanticsActions.OnClick].action!!.invoke()); frames() }
+        fun click(value: String) {
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
+                nodes().firstOrNull { label(it) == value && it.config.contains(SemanticsActions.OnClick) }
+            } * FRAME_NANOS)
+            frames()
+        }
         private fun composite(still: SkiaImage? = null): SkiaImage {
             val surface = Surface.makeRasterN32Premul(width, height)
             if (still == null) surface.canvas.clear(frameColor.toArgb()) else {

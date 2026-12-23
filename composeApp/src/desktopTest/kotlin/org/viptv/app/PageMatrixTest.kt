@@ -2,16 +2,30 @@
 
 package org.viptv.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.junit.Rule
+import org.viptv.app.components.TruncationReasonKey
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 
@@ -30,12 +44,98 @@ class PageMatrixTest {
 
     @Test fun noPageRunsTextPastTheScreenOnAnySurface() = assertNone(Invariant.OnScreen, "texts past the screen edge")
 
+    @Test fun noPageTruncatesTextUnlessExplicitlyAllowed() = assertNone(Invariant.NoEllipsis, "unallowed truncated texts")
+
+    @Test fun everyTvPageHonorsTheTvCanvasScale() = assertNone(Invariant.TvScale, "TV scale violations")
+
+    @Test fun noPageDrawsTextWithoutAFontFamily() = assertNone(Invariant.FontFamily, "texts without a font family")
+
+    @Test fun ellipsizedTextWithoutAllowanceFailsTheCheck() {
+        val problems = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(90.dp)) {
+                        Text("Português (Brasil)", fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        assertTrue(problems[Invariant.NoEllipsis].orEmpty().isNotEmpty(), "expected ellipsized text without allowsTruncation to fail")
+    }
+
+    @Test fun explicitlyAllowedTruncationPassesTheCheck() {
+        val text = "A very long media title that truncates"
+        val disallowed = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(90.dp)) {
+                        Text(text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        assertTrue(disallowed[Invariant.NoEllipsis].orEmpty().isNotEmpty(), "precondition: the fixture must actually truncate")
+        val allowed = inspect(Surfaces.phone) { surface ->
+            surface.Themed {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(90.dp)) {
+                        Text(text, Modifier.allowsTruncation("long media title"),
+                            fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        assertTrue(allowed[Invariant.NoEllipsis].orEmpty().isEmpty(), "expected allowsTruncation text to pass, got ${allowed[Invariant.NoEllipsis]}")
+    }
+
+    @Test fun tvPageIgnoringCanvasScaleFailsTheCheck() {
+        val problems = inspect(Surfaces.tv) { surface ->
+            surface.Themed {
+                Text("Source integrations", fontSize = 28.sp)
+            }
+        }
+        assertTrue(problems[Invariant.TvScale].orEmpty().isNotEmpty(), "expected unscaled 28.sp TV text to fail TV canvas scale check")
+    }
+
+    @Test fun tvPageWithUnscaledBodyTextFailsTheCheck() {
+        val problems = inspect(Surfaces.tv) { surface ->
+            surface.Themed {
+                Text("Settings value", fontSize = 14.sp)
+            }
+        }
+        assertTrue(problems[Invariant.TvScale].orEmpty().isNotEmpty(), "expected unscaled 14.sp TV text to fail TV canvas scale check")
+    }
+
+    @Test fun tvPageWithOutOfScaleCanvasFontFailsTheCheck() {
+        val problems = inspect(Surfaces.tv) { surface ->
+            surface.Themed {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val scale = maxWidth / 1920.dp
+                    Text("Oversized heading", fontSize = (120 * scale).sp)
+                }
+            }
+        }
+        assertTrue(problems[Invariant.TvScale].orEmpty().isNotEmpty(), "expected 120px TV canvas font to fail TV type scale check")
+    }
+
+    @Test fun tvPageUsingCanvasScalePassesTheCheck() {
+        val problems = inspect(Surfaces.tv) { surface ->
+            surface.Themed {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val scale = maxWidth / 1920.dp
+                    Text("Source integrations", fontSize = (28 * scale).sp)
+                }
+            }
+        }
+        assertTrue(problems[Invariant.TvScale].orEmpty().isEmpty(), "expected properly scaled TV text to pass, got ${problems[Invariant.TvScale]}")
+    }
+
     private fun assertNone(invariant: Invariant, what: String) {
         val failures = renders().flatMap { render -> render.problems[invariant].orEmpty().map { "${render.surface} / ${render.page}: $it" } }
         assertTrue(failures.isEmpty(), failures.joinToString("\n", prefix = "${failures.size} $what:\n"))
     }
 
-    private enum class Invariant { TextFits, OnScreen }
+    private enum class Invariant { TextFits, OnScreen, NoEllipsis, TvScale, FontFamily }
 
     private class Render(val surface: TestSurface, val page: CatalogPage, val problems: Map<Invariant, List<String>>)
 
@@ -43,14 +143,39 @@ class PageMatrixTest {
         PageCatalog.on(surface).map { page -> render(surface, page) }
     }.also { cache = it }
 
-    private fun render(surface: TestSurface, page: CatalogPage): Render {
-        val scene = surface.scene(deterministicImages) { page.content(surface) }
+    private fun render(surface: TestSurface, page: CatalogPage): Render =
+        Render(surface, page, inspect(surface, captureName = page.name, content = page.content))
+
+    private fun inspect(surface: TestSurface, captureName: String? = null, content: @Composable (TestSurface) -> Unit): Map<Invariant, List<String>> {
+        val scene = surface.scene(deterministicImages) { content(surface) }
         try {
             settle(scene)
-            scene.capture("VIPTV_PAGES_CAPTURE_DIR", surface, page.name, SETTLE_FRAMES * FRAME_NANOS)
+            captureName?.let { scene.capture("VIPTV_PAGES_CAPTURE_DIR", surface, it, SETTLE_FRAMES * FRAME_NANOS) }
             val screen = Rect(0f, 0f, surface.width.toFloat(), surface.height.toFloat())
-            val problems = textNodes(scene).mapNotNull { (text, ancestors) -> problem(surface, screen, text, ancestors) }.distinct()
-            return Render(surface, page, problems.groupBy({ it.first }, { it.second }))
+            val referenceFonts = if (surface.television && surface.fontScale == 1f && surface.tvTextScale == 1f && surface.density != 1f) {
+                tvReferenceFonts(surface, content)
+            } else null
+            val problems = textNodes(scene).flatMap { (text, ancestors) ->
+                problemsFor(surface, screen, text, ancestors, referenceFonts)
+            }.distinct()
+            return problems.groupBy({ it.first }, { it.second })
+        } finally { scene.close() }
+    }
+
+    private fun tvReferenceFonts(surface: TestSurface, content: @Composable (TestSurface) -> Unit): Map<String, Set<Float>> {
+        val reference = TestSurface("${surface.name}-1x", surface.width, surface.height, 1f, FormFactor.Television)
+        val scene = reference.scene(deterministicImages) { content(reference) }
+        return try {
+            settle(scene)
+            val fonts = mutableMapOf<String, MutableSet<Float>>()
+            for ((node, _) in textNodes(scene)) {
+                if (!node.config.contains(SemanticsProperties.Text) || !node.config.contains(SemanticsActions.GetTextLayoutResult)) continue
+                val label = node.label()
+                if (label.isBlank()) continue
+                val layout = node.layout() ?: continue
+                fonts.getOrPut(label) { mutableSetOf() } += layout.fontPx()
+            }
+            fonts
         } finally { scene.close() }
     }
 
@@ -74,32 +199,60 @@ class PageMatrixTest {
         }
     }
 
-    private fun problem(surface: TestSurface, screen: Rect, text: SemanticsNode, ancestors: List<SemanticsNode>): Pair<Invariant, String>? {
-        if (!text.config.contains(SemanticsProperties.Text) || !text.config.contains(SemanticsActions.GetTextLayoutResult)) return null
+    private fun problemsFor(
+        surface: TestSurface,
+        screen: Rect,
+        text: SemanticsNode,
+        ancestors: List<SemanticsNode>,
+        referenceFonts: Map<String, Set<Float>>?,
+    ): List<Pair<Invariant, String>> {
+        if (!text.config.contains(SemanticsProperties.Text) || !text.config.contains(SemanticsActions.GetTextLayoutResult)) return emptyList()
         val label = text.label()
-        if (label.isBlank() || text.boundsInRoot.height <= 0f || text.boundsInRoot.width <= 0f) return null
+        if (label.isBlank() || text.boundsInRoot.height <= 0f || text.boundsInRoot.width <= 0f) return emptyList()
         val drawn = Rect(text.positionInRoot.x, text.positionInRoot.y, text.positionInRoot.x + text.size.width, text.positionInRoot.y + text.size.height)
-        if (!screen.overlaps(drawn)) return null
-        if (ancestors.any { it.scrolls() && !it.boundsInRoot.containsRect(drawn) }) return null
-        val layout = text.layout() ?: return null
+        if (!screen.overlaps(drawn)) return emptyList()
+        if (ancestors.any { it.scrolls() && !it.boundsInRoot.containsRect(drawn) }) return emptyList()
+        val layout = text.layout() ?: return emptyList()
         val name = "\"${label.replace('\n', ' ').take(48)}\""
-        return when {
-            !screen.containsRect(drawn) -> Invariant.OnScreen to "$name runs past the screen edge ($drawn)"
-            layout.size.height < layout.multiParagraph.height - 1f ->
-                Invariant.TextFits to "$name is cut vertically (${layout.size.height} of ${layout.multiParagraph.height} px)"
-            text.boundsInRoot.height < text.size.height - 1f ->
-                Invariant.TextFits to "$name is clipped by its container (${text.boundsInRoot.height} of ${text.size.height} px shown)"
-            layout.overflowsWidth() -> Invariant.TextFits to "$name overflows its width (${layout.size.width} px)"
-            surface.television && layout.lineSpacing() > MAX_LINE_SPACING ->
-                Invariant.TextFits to "$name sits in a line ${"%.1f".format(layout.lineSpacing())}x its font size"
-            else -> null
+        val found = mutableListOf<Pair<Invariant, String>>()
+        if (!screen.containsRect(drawn)) {
+            found += Invariant.OnScreen to "$name runs past the screen edge ($drawn)"
         }
+        when {
+            layout.size.height < layout.multiParagraph.height - 1f ->
+                found += Invariant.TextFits to "$name is cut vertically (${layout.size.height} of ${layout.multiParagraph.height} px)"
+            text.boundsInRoot.height < text.size.height - 1f ->
+                found += Invariant.TextFits to "$name is clipped by its container (${text.boundsInRoot.height} of ${text.size.height} px shown)"
+            layout.overflowsWidth() ->
+                found += Invariant.TextFits to "$name overflows its width (${layout.size.width} px)"
+            surface.television && layout.lineSpacing() > MAX_LINE_SPACING ->
+                found += Invariant.TextFits to "$name sits in a line ${"%.1f".format(layout.lineSpacing())}x its font size"
+        }
+        val truncated = (0 until layout.lineCount).any { layout.isLineEllipsized(it) } || layout.multiParagraph.didExceedMaxLines
+        if (truncated && text.config.getOrNull(TruncationReasonKey).isNullOrBlank()) {
+            found += Invariant.NoEllipsis to "$name is truncated without allowsTruncation (${layout.lineCount}/${layout.layoutInput.maxLines} lines, ${layout.layoutInput.overflow})"
+        }
+        val family = layout.layoutInput.style.fontFamily
+        if (family == null || family == FontFamily.Default) {
+            found += Invariant.FontFamily to "$name draws in the platform default font"
+        }
+        if (surface.television) {
+            val fontPx = layout.fontPx()
+            val canvasPx = fontPx / (surface.fontScale * surface.tvTextScale)
+            if (canvasPx < TV_MIN_CANVAS_PX || canvasPx > TV_MAX_CANVAS_PX) {
+                found += Invariant.TvScale to "$name renders at ${"%.1f".format(canvasPx)}px on the 1920px TV canvas (expected ${TV_MIN_CANVAS_PX.toInt()}..${TV_MAX_CANVAS_PX.toInt()}px)"
+            }
+            val expected = referenceFonts?.get(label)
+            if (expected != null && expected.none { abs(fontPx - it) <= TV_SCALE_TOLERANCE_PX }) {
+                found += Invariant.TvScale to "$name renders at ${"%.1f".format(fontPx)}px at ${surface.density}x density vs ${expected.joinToString("/") { "%.1f".format(it) }}px at 1x"
+            }
+        }
+        return found
     }
 
-    private fun TextLayoutResult.lineSpacing(): Float {
-        val fontPx = with(layoutInput.density) { layoutInput.style.fontSize.toPx() }
-        return multiParagraph.height / lineCount / fontPx
-    }
+    private fun TextLayoutResult.fontPx(): Float = with(layoutInput.density) { layoutInput.style.fontSize.toPx() }
+
+    private fun TextLayoutResult.lineSpacing(): Float = multiParagraph.height / lineCount / fontPx()
 
     private fun flatten(node: SemanticsNode, ancestors: List<SemanticsNode>): List<Pair<SemanticsNode, List<SemanticsNode>>> =
         listOf(node to ancestors) + node.children.flatMap { flatten(it, ancestors + node) }
@@ -123,6 +276,9 @@ class PageMatrixTest {
         const val SETTLE_FRAMES = 90
         const val MAX_SETTLE_PASSES = 12
         const val MAX_LINE_SPACING = 1.7f
+        const val TV_MIN_CANVAS_PX = 14.5f
+        const val TV_MAX_CANVAS_PX = 108f
+        const val TV_SCALE_TOLERANCE_PX = 1.5f
         var cache: List<Render>? = null
     }
 }

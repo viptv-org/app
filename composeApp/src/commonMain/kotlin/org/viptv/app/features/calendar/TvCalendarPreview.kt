@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.TvAction
-import org.viptv.app.format.providerText
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
@@ -32,7 +31,7 @@ internal fun TvCalendarPreview(entry: CalendarEntry, action: TvCalendarAction?, 
             if (entry.library) CalendarYourShow(22 * scale, Palette.accent)
             if (entry.watched) CalendarWatched(22 * scale, CalendarWatchedTint)
         }
-        entry.description.providerText()?.let { Text(it, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.body,
+        entry.description?.ifBlank { null }?.let { Text(it, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, color = Palette.body,
             maxLines = 4, overflow = TextOverflow.Ellipsis) }
         TvAction(Modifier.width(300.dp * scale).heightIn(min = 72.dp * scale)
             .focusProperties { if (left != null) this.left = left; this.up = up; this.right = FocusRequester.Cancel }, scale, requester = requester,

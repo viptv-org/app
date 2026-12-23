@@ -67,7 +67,7 @@ class ProgressWriteFailureTest {
         val input = controller.playing()
         controller.saveProgress(false)?.join()
         controller.observePlayback(PlayerFact.Progress(42_000, 60_000))
-        val body = withTimeout(5_000) { sent.await() }
+        val body = withTimeout(WAIT_TIMEOUT) { sent.await() }
         controller.progressRetryJob?.cancel()
         val record = Json.decodeFromJsonElement<PlaybackRecord>(body.getValue("record"))
         assertEquals(42_000L, record.position_millis)

@@ -49,6 +49,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var local: LocalConnection? = null
     internal var localPersistenceWarning: String? = null
     @Volatile internal var job: Job? = null
+    internal val shownLists = ShownLists()
     @Volatile internal var generation = 0L
     internal var lastSearchedTerm: String? = null
     internal val stillWatching = org.viptv.app.features.player.StillWatching()
@@ -80,6 +81,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var rememberedNavigation: SavedNavigation? = null
     internal var rememberedNavigationProfile: String? = null
     internal var pendingReopen: ReopenRoute? = null
+    var pendingWebLocation: WebLocation? = null
+        internal set
     internal var pickedDetailSeason: Pair<String, Long>? = null
     internal var continueChecked: ContinueCheck? = null
     internal var continueVisibilityJob: Job? = null
@@ -133,23 +136,32 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var playbackSeasonGeneration = 0L
     internal var sourceDetailJob: Job? = null
     internal var sourcePreviewSession: DetailSourcePreviewSession? = null
-    internal var sourcesDiscoveryComplete = false
     internal var sourcesScrolled = false
     internal var sourcesStartPlayback = false
     internal var sourcesManualSelection = false
+    @Volatile internal var playerSourcesJob: Job? = null
     internal var pairingJob: Job? = null
     internal var vodMatchesJob: Job? = null
     internal var vodMatchesRequest = 0L
     internal var accountIdentityRequest = 0L
+    internal var signInChallenge: PendingSignInChallenge? = null
+    internal var adminSettingsRequest = 0L
+    internal var adminSettingsJob: Job? = null
     internal var pairingGeneration = 0L
     internal var pairingCode: PairingCode? = null
     internal var stremioImport: StremioImportSession? = null
     internal var firstFrameSeen = false
     internal var startupBuffered: Float? = null
-    internal var presentedPlayback: PresentedPlayback? = null
+    internal var presentedPlayback: PlaybackKey? = null
     internal var fallbackJob: Job? = null
+    internal val playingDetailGate = SynchronizedObject()
+    internal var playingDetailJob: Job? = null
+    internal var playingDetailCard: org.viptv.engine.wire.Card? = null
+    @Volatile internal var offeredDetailRemote: RemoteConnection? = null
+    internal var downloadGraceJob: Job? = null
     internal var startDeadlineJob: Job? = null
     internal var declaredFailure: DeclaredPlaybackFailure? = null
+    internal var refusedStandIn: RefusedStandIn? = null
     internal var playbackFailureReporter: ((PlaybackFailureRecord) -> Unit)? = null
     internal var audioNoticeDismissed: Any? = null
     internal var playbackStall: Job? = null
@@ -158,6 +170,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var liveRecoveryJob: Job? = null
     internal val liveFailoverTried = mutableSetOf<String>()
     internal val liveGatewayFallback = mutableSetOf<String>()
+    internal var gatewayFallbackCause: GatewayFallbackCause? = null
     internal var liveAutoFailover = false
     internal var playbackWaiting = false
     internal var sourceChoice = SourceChoice.None
@@ -176,15 +189,21 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var quietDetail = false
     internal var freshnessWatcher: Job? = null
     internal var addonOperation: Job? = null
+    internal var addonOrderWanted: List<String>? = null
     internal val discoveryMediaTypesGate = SynchronizedObject()
     internal var discoveryMediaTypesJob: Job? = null
     internal var discoveryMediaTypesVersion = 0L
     internal val mutationJobs = mutableMapOf<MutationTarget, Job>()
     internal val mutationRetries = mutableMapOf<MutationTarget, MutationRetry>()
+    internal var preferenceConfirmed: PreferencesSnapshot? = null
+    internal val preferencePending = mutableListOf<PreferenceWrite>()
+    internal val preferenceRetries = mutableMapOf<MutationTarget, PreferenceRetry>()
+    internal var preferenceWorker: Job? = null
+    internal val signedOutDevices = mutableSetOf<String>()
     internal var householdPinAction: (suspend () -> Unit)? = null
     internal var crashReportChecked = false
     internal var startupDatabase: String? = null
-    internal val seriesMemory = mutableMapOf<SeriesMemoryKey, SeriesMemory>()
+    internal var seriesMemory = SourceMemory.series()
     internal val fillerCache = mutableMapOf<String, Map<Long, org.viptv.app.connection.FillerKind>>()
     internal var episodeFillerJob: Job? = null
     internal var downloadWatchNoted: Any? = null
@@ -192,6 +211,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     @Volatile internal var offlineStart = false
     internal var offlineLanding = false
     internal var reconnectJob: Job? = null
+    internal var passkeyAutofill: Job? = null
     internal var startupRetryJob: Job? = null
     internal var startupFailures = 0
     internal val reconnectWake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
@@ -207,12 +227,14 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
         task.invokeOnCompletion { settle(current) }
     }
 
-    internal fun run(operation: suspend () -> Unit) {
+    // The operation starts on a later dispatch, so whatever the next frame must draw goes in `pending`.
+    internal fun run(pending: (ApplicationState) -> ApplicationState = { it }, quiet: Boolean = false, operation: suspend () -> Unit) {
         detailPagingJob?.cancel(); detailPagingJob = null
         val claimed = synchronized(runGate) {
             val prior = job
             val current = ++generation
-            updateState { it.copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
+            rememberShownList()
+            if (!quiet) updateState { pending(it).copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
             val started = scope.launch(start = CoroutineStart.LAZY) {
                 try { prior?.join(); operation() }
                 catch (e: CancellationException) { throw e }
@@ -243,7 +265,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     private fun settle(current: Long) {
         synchronized(runGate) {
             if (generation != current) return
-            updateState { it.copy(starting = false, busy = false, findingSources = false,
+            updateState { it.copy(starting = false, busy = false, findingSources = pickerSearching(it),
                 sessionNotice = connection?.persistenceWarning ?: localPersistenceWarning) }
             checkPendingCrashReport()
         }
@@ -255,8 +277,12 @@ private class RunClaim(val prior: Job?, val generation: Long, val job: Job)
 // A write built from a snapshot drops whatever another coroutine published in between, so every state change publishes atomically.
 internal fun ApplicationController.updateState(change: (ApplicationState) -> ApplicationState) {
     mutable.update { before ->
-        val changed = change(before).keepingPlaybackReturns(before)
-        val startup = startupProgress(changed.startup, changed.startupSignals(startupBuffered, presentedPlayback))
+        val raw = change(before).keepingPlaybackReturns(before).keepingOwnSources()
+        val titleChanged = !sameTitle(before.sourceTitle, raw.sourceTitle)
+        val changed = if (titleChanged && raw.failedOpens == before.failedOpens && raw.failedOpens.isNotEmpty())
+            raw.copy(failedOpens = emptyList()) else raw
+        if (titleChanged) startupBuffered = null
+        val startup = startupProgress(if (titleChanged) null else changed.startup, changed.startupSignals(startupBuffered, presentedPlayback))
         val after = if (startup == changed.startup) changed else changed.copy(startup = startup)
         if (startup == null) startupBuffered = null
         CrashFacts.lastScreen = after.screen.name
@@ -270,12 +296,14 @@ internal fun ApplicationController.updateState(change: (ApplicationState) -> App
     }
 }
 
+internal const val SERVER_TIMEOUT_MESSAGE = "Your server took too long to answer. Try again."
+
 internal fun ApplicationController.failureMessage(error: Exception): String? = when (error) {
     is RemoteFailure -> error.message
     is LocalFailure -> error.message
     is kotlinx.serialization.SerializationException -> "The server returned an incompatible response."
     is IllegalArgumentException -> if (offlineStart) offlineMessage(offlineCause()) else SERVER_ADDRESS_ERROR
-    else -> if (local != null) "Could not complete this action on this device." else "Could not reach your server. Check the connection and try again."
+    else -> if (error.isResponseTimeout()) SERVER_TIMEOUT_MESSAGE else if (local != null) "Could not complete this action on this device." else "Could not reach your server. Check the connection and try again."
 }
 
 // Local mode has no signed-in account: keep the report on disk until one exists.

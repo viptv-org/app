@@ -15,6 +15,8 @@ import org.viptv.engine.wire.HomeSnapshot
 
 interface LocalConnection : AutoCloseable {
     suspend fun createProfile(name: String): Profile
+    suspend fun createProfile(name: String, style: String, choice: Int): Profile =
+        createProfile(name).also { setProfileAvatar(it.id, style, choice, "") }
     suspend fun renameProfile(id: String, name: String, pin: String)
     suspend fun setProfileAvatar(id: String, style: String, choice: Int, pin: String)
     suspend fun deleteProfile(id: String, pin: String)
@@ -35,13 +37,15 @@ interface LocalConnection : AutoCloseable {
     suspend fun setLiveFavorite(profile: String, channel: String, saved: Boolean): Set<String> = throw UnsupportedOperationException("Channel favourites are unavailable on this device.")
     suspend fun liveGuide(profile: String, channel: String): LiveGuide = LiveGuide(channel_id = channel, programs = emptyList(), availability = Availability.UNSUPPORTED, reason = "The program guide is unavailable.")
     suspend fun liveSources(profile: String, channel: String): List<SourceCandidate> = throw LocalFailure("This live channel is unavailable.")
-    suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext = RankingContext()): RankedSources = RankedSources(sources)
+    suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources = RankedSources(sources)
     suspend fun openSource(id: String): PlaybackInput
     suspend fun subtitles(profile: String, card: Card): org.viptv.engine.wire.SubtitleSnapshot
     suspend fun subtitleContent(id: String, input: PlaybackInput): ByteArray
     suspend fun enabledAddons(profile: String): Set<String>
     suspend fun setAddonEnabled(profile: String, id: String, enabled: Boolean)
     suspend fun removeAddon(id: String)
+    val addonsReorderable: Boolean get() = false
+    suspend fun reorderAddons(orderedIds: List<String>): Unit = throw LocalFailure("Add-on order is unavailable on this device.")
     suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?)
     suspend fun history(profile: String): List<HistoryDisplay>
     suspend fun discoveryControls(profile: String, type: String): DiscoveryControls = throw LocalFailure("Browse is unavailable for this profile.")

@@ -82,7 +82,8 @@ class RemoteDevicePairingTest {
             bodies += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
             respond(challenge, headers = headersOf(HttpHeaders.ContentType, "application/json"))
         }) { configureTransport() }
-        val remote = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
+        val remote = RemoteConnection("https://watch.example", Store(), client, browserMode = false,
+            clientDeviceId = { "tv-installation-1" })
         try {
             val pairing = remote.devicePairing()
             val first = pairing.create()
@@ -91,7 +92,7 @@ class RemoteDevicePairingTest {
 
             pairing.create(first.secret)
             assertEquals("private-device-secret", bodies.last().getValue("device_code").jsonPrimitive.content)
-            assertEquals(setOf("device_name", "device_code"), bodies.last().keys)
+            assertEquals(setOf("device_name", "client_device_id", "device_code"), bodies.last().keys)
 
             pairing.create("  ")
             assertFalse(bodies.last().containsKey("device_code"), "a blank previous code is not sent")

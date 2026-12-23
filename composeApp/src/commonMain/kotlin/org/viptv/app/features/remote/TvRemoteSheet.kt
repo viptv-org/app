@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -36,9 +37,13 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerHoldable
+import org.viptv.app.components.readsInFull
+import org.viptv.app.features.settings.BusyRing
+import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.rememberVizioSetupEngine
 import org.viptv.app.theme.Palette
@@ -64,19 +69,25 @@ internal fun TvRemoteOverlay(
     onForgetDevice: (VizioTv) -> Unit = {},
     onAddDevice: () -> Unit = {},
     onUpdateDevice: (VizioTv) -> Unit = {},
+    onMoveDevice: (from: VizioTv, to: VizioTv) -> Boolean = { _, _ -> false },
+    setupEngine: VizioSetupEngine? = null,
     engineFactory: (() -> VizioRemoteEngine?)? = null,
 ) {
     val context = LocalPlatformContext.current
-    val controller = remember(context, scope, tv, receiverUrl) {
-        TvRemoteController(engineFactory ?: ({ vizioRemoteEngine(context, tv.origin) }), scope, receiverUrl)
+    val resolvedSetup = setupEngine ?: if (engineFactory == null) rememberVizioSetupEngine() else null
+    val moveDevice by rememberUpdatedState(onMoveDevice)
+    val controller = remember(context, scope, tv.origin, receiverUrl, resolvedSetup) {
+        TvRemoteController(engineFactory ?: ({ vizioRemoteEngine(context, tv.origin) }), scope, receiverUrl,
+            relocate = resolvedSetup?.let { setup -> suspend { setup.relocate(tv) { found -> moveDevice(tv, found) } } })
     }
     DisposableEffect(controller) {
         controller.open()
         onDispose { controller.close() }
     }
-    val setup = rememberVizioSetupEngine()
-    LaunchedEffect(tv.origin) {
-        val found = runCatching { setup?.probe(tv.origin) }.getOrNull()
+    val online = controller.online
+    LaunchedEffect(tv.origin, resolvedSetup, online) {
+        if (!online) return@LaunchedEffect
+        val found = runCatching { resolvedSetup?.refresh(tv) }.getOrNull()
         if (found != null && found != tv) onUpdateDevice(found)
     }
     var pickerOpen by remember { mutableStateOf(false) }
@@ -84,7 +95,7 @@ internal fun TvRemoteOverlay(
     var moreOpen by remember { mutableStateOf(false) }
     RemoteKeepScreenOn(true)
     RemoteHardwareVolume(controller.online, controller::volumeUp, controller::volumeDown)
-    Box(Modifier.fillMaxSize().background(Palette.background)
+    Box(Modifier.fillMaxSize().background(Palette.background).closesOnBack(close = onClose)
         .pointerClickable(interactionSource = null, indication = null) {}) {
         RemotePage(tv, controller, swipeMode, onClose,
             onDevices = { pickerOpen = true }, onMore = { moreOpen = true }, onPairAgain = { onPairAgain(tv) })
@@ -99,6 +110,7 @@ internal fun TvRemoteOverlay(
             onAdd = { pickerOpen = false; onAddDevice() },
             onRefreshDevice = onUpdateDevice,
             onClose = { pickerOpen = false },
+            setupEngine = resolvedSetup,
         )
         details?.let { chosen ->
             TvDeviceDetailsPanel(chosen,
@@ -148,22 +160,23 @@ private fun RemotePage(
             RemoteBottomRow(send, sendAction)
             controller.appNotice?.let { RemoteNotice(it, controller::dismissAppNotice) }
         } else {
-            RemoteOfflineCard(tv.name, controller::retry, onPairAgain, onMore)
+            RemoteOfflineCard(tv.name, controller.looking, controller::retry, onPairAgain, onMore)
         }
     }
 }
 
 @Composable
 private fun RemoteHeader(tv: VizioTv, controller: TvRemoteController, onDevices: () -> Unit, dismiss: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton({ dismiss() }, Modifier.size(40.dp)) {
             Icon(Lucide.ArrowLeft, "Close remote", Modifier.size(22.dp), tint = Palette.text)
         }
-        Column(Modifier.weight(1f).pointerClickable(onClickLabel = "Choose TV") { onDevices() }
+        Column(Modifier.weight(1f).onFocusChanged { focused = it.hasFocus }.pointerClickable(onClickLabel = "Choose TV") { onDevices() }
             .padding(horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ClampedText(tv.name, Modifier.weight(1f, fill = false), maxLines = 1,
+                ClampedText(tv.name, Modifier.weight(1f, fill = false).readsInFull(focused), maxLines = 1,
                     fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Palette.text)
                 Icon(Lucide.ChevronRight, null, Modifier.size(20.dp), tint = Palette.secondary)
             }
@@ -378,7 +391,7 @@ private fun RemoteMorePanel(
     onPairAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(RemoteScrim).pointerClickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(RemoteScrim).closesOnBack(close = onClose).pointerClickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.fillMaxWidth().clip(RemoteSheetShape).background(Palette.background).navigationBarsPadding()
             .pointerClickable {}.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -430,7 +443,7 @@ private fun RowScope.RemoteModeSegment(label: String, selected: Boolean, choose:
 
 @Composable
 private fun RemoteInputPanel(controller: TvRemoteController) {
-    Box(Modifier.fillMaxSize().background(RemoteScrim).pointerClickable { controller.closeInputs() }, contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(RemoteScrim).closesOnBack(close = controller::closeInputs).pointerClickable { controller.closeInputs() }, contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.fillMaxWidth().clip(RemoteSheetShape).background(Palette.background).navigationBarsPadding()
             .pointerClickable {}.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -468,12 +481,18 @@ private fun RemoteInputPanel(controller: TvRemoteController) {
 }
 
 @Composable
-private fun RemoteOfflineCard(tvName: String, retry: () -> Unit, pairAgain: () -> Unit, more: () -> Unit) {
+private fun RemoteOfflineCard(tvName: String, looking: Boolean, retry: () -> Unit, pairAgain: () -> Unit, more: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.raised).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Can't reach $tvName", color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Turn the TV on and check it's on the same Wi-Fi as this phone.", color = Palette.secondary, fontSize = 14.sp)
-        TextButton(retry, contentPadding = PaddingValues(0.dp)) { Text("Try again", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (looking) BusyRing(20.dp, 2.dp)
+            Text(if (looking) "Looking for $tvName…" else "Can't reach $tvName", color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(if (looking) "It didn't answer at its last address. Checking your Wi-Fi for it."
+            else "Turn the TV on and check it's on the same Wi-Fi as this phone.", color = Palette.secondary, fontSize = 14.sp)
+        TextButton(retry, enabled = !looking, contentPadding = PaddingValues(0.dp)) {
+            Text("Try again", color = if (looking) Palette.tertiary else Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
         TextButton(pairAgain, contentPadding = PaddingValues(0.dp)) { Text("Pair again", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         TextButton(more, contentPadding = PaddingValues(0.dp)) { Text("More controls", color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
     }

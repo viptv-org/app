@@ -25,6 +25,8 @@ import org.viptv.app.components.BottomBarHeight
 import org.viptv.app.components.BottomNavigation
 import org.viptv.app.components.LocalBottomBarFades
 import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.LocalPhoneBars
+import org.viptv.app.components.PhoneBars
 import org.viptv.app.components.bottomBarClearance
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.connection.AccountDevices
@@ -46,7 +48,8 @@ import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LiveScreen
 import org.viptv.app.features.search.SearchScreen
 import org.viptv.app.features.settings.AccountDevicesScreen
-import org.viptv.app.features.settings.AccountIdentityScreen
+import org.viptv.app.features.settings.AccountSecurityScreen
+import org.viptv.app.features.settings.DeviceCommands
 import org.viptv.app.features.settings.AddDeviceScreen
 import org.viptv.app.features.settings.AddonSettings
 import org.viptv.app.features.settings.ParentControlsSettings
@@ -77,7 +80,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
-// Bottom bar at phone size: the shared clearance reserves the bar's box and nothing more, so no page leaves a blank band
+// Bottom bar at phone size: the shared clearance reserves the bar's box, the system bar and nothing more, so no page leaves a blank band
 // under it or scrolls its last content behind it.
 @OptIn(ExperimentalComposeUiApi::class)
 class BottomClearanceUiTest {
@@ -135,10 +138,10 @@ class BottomClearanceUiTest {
         add(Case("Settings") {
             PhoneSettings(null, 0, false, null, profiles = {}, addons = {}, leave = {}, back = {},
                 account = {}, devices = {}, stremioImport = {}, preferences = { _ -> }, parental = {},
-                information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {}, password = {},
-                deleteAccount = {}, profilePage = {}, linkedServices = {})
+                information = { _ -> }, addDevice = {}, householdPin = {}, sourceIntegrations = {},
+                deleteAccount = {}, profilePage = {})
         })
-        add(Case("Settings › Account") { AccountIdentityScreen(AccountIdentity("1", "viewer", "Viewer", "owner"), false, null, {}) })
+        add(Case("Settings › Account") { AccountSecurityScreen(AccountIdentity("1", "viewer", "Viewer", "owner"), false, null, {}, null) })
         add(Case("Settings › Profile") {
             ProfileSettingsPage(ProfilePageValues(profile = Profile("1", "Viewer", null), local = false),
                 false, null, 0L, null, ProfilePageActions(), SettingsLayout.Phone)
@@ -152,7 +155,7 @@ class BottomClearanceUiTest {
         add(Case("Settings › Devices") {
             AccountDevicesScreen(AccountDevices(AccountIdentity("1", "viewer", "Viewer", "owner"),
                 (1..20).map { AccountDevice("device-$it", "Phone $it", "phone", 1_000_000L + it, it == 1, true) }, true),
-                false, null, {}, {}, {}, compact = true)
+                false, null, {}, DeviceCommands(), compact = true)
         })
         add(Case("Settings › Add a device") { AddDeviceScreen(null, true) })
         add(Case("Settings › Help") { SettingsInformation("Help", false, null) })
@@ -160,16 +163,20 @@ class BottomClearanceUiTest {
     }
 
     @Test fun everyPageReservesTheBarsBoxAndNoMore() {
-        val barTop = HEIGHT - BottomBarHeight.value.roundToInt()
         for (case in cases()) {
             val unrestrained = end(case, 0.dp)
-            val cleared = end(case, bottomBarClearance())
-            assertTrue(cleared.lowest <= barTop,
-                "${case.name}: the last content at ${cleared.lowest} sits behind the bar whose box starts at $barTop")
-            if (!unrestrained.scrolled) continue
-            val shift = (unrestrained.lowest - cleared.lowest).toFloat()
-            assertTrue(abs(shift - BottomBarHeight.value) <= 1f,
-                "${case.name}: the clearance moves the last content from ${unrestrained.lowest} to ${cleared.lowest}, not by the bar's ${BottomBarHeight.value}")
+            for (systemBar in listOf(0.dp, 24.dp, 48.dp)) {
+                val clearance = bottomBarClearance() + systemBar
+                val name = "${case.name} over a $systemBar system bar"
+                val barTop = HEIGHT - clearance.value.roundToInt()
+                val cleared = end(case, clearance)
+                assertTrue(cleared.lowest <= barTop,
+                    "$name: the last content at ${cleared.lowest} sits behind the bar whose box starts at $barTop")
+                if (!unrestrained.scrolled) continue
+                val shift = (unrestrained.lowest - cleared.lowest).toFloat()
+                assertTrue(abs(shift - clearance.value) <= 1f,
+                    "$name: the clearance moves the last content from ${unrestrained.lowest} to ${cleared.lowest}, not by ${clearance.value}")
+            }
         }
     }
 
@@ -180,12 +187,12 @@ class BottomClearanceUiTest {
         },
     )
 
-    @Test fun everySheetKeepsItsActionsAboveTheBar() {
-        val barTop = HEIGHT - BottomBarHeight.value
+    @Test fun everyPhoneSheetKeepsItsActionsAboveTheSystemBar() {
+        val systemBar = 48.dp
         for (case in sheets()) {
             val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
                 ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                    CompositionLocalProvider(LocalBottomBarFades provides true, LocalBottomClearance provides bottomBarClearance()) {
+                    CompositionLocalProvider(LocalPhoneBars provides PhoneBars(0.dp, 0.dp, systemBar)) {
                         case.content()
                     }
                 } }
@@ -194,9 +201,10 @@ class BottomClearanceUiTest {
                 frames(scene)
                 val actions = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) && label(it).isNotEmpty() }
                 assertTrue(actions.isNotEmpty(), "${case.name}: no actions")
+                val systemTop = HEIGHT - systemBar.value
                 actions.forEach { action ->
-                    assertTrue(action.boundsInRoot.bottom <= barTop + .5f,
-                        "${case.name}: ${label(action)} ends at ${action.boundsInRoot.bottom}, behind the bar whose box starts at $barTop")
+                    assertTrue(action.boundsInRoot.bottom <= systemTop + .5f,
+                        "${case.name}: ${label(action)} ends at ${action.boundsInRoot.bottom}, behind the system bar whose box starts at $systemTop")
                 }
             } finally { scene.close() }
         }

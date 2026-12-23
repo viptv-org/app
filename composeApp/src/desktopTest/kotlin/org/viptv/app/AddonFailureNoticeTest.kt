@@ -208,11 +208,12 @@ class AddonFailureNoticeTest {
     private fun texts(scene: ImageComposeScene): List<String> = nodes(scene).map(::label)
 
     private fun click(scene: ImageComposeScene, text: String) {
-        val node = nodes(scene).first {
-            it.config.contains(SemanticsActions.OnClick) &&
-                (label(it).contains(text) || it.children.any { child -> label(child).contains(text) })
+        frame = scene.clickWhenReady(what = "a clickable '$text'", from = frame) {
+            nodes(scene).firstOrNull {
+                it.config.contains(SemanticsActions.OnClick) &&
+                    (label(it).contains(text) || it.children.any { child -> label(child).contains(text) })
+            }
         }
-        assertTrue(node.config[SemanticsActions.OnClick].action?.invoke() == true, "$text is clickable")
         frames(scene)
     }
 

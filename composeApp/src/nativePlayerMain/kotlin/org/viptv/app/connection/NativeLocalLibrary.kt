@@ -31,7 +31,7 @@ internal suspend fun NativeLocalConnection.fetchLocalLibrary(profile: String): L
         val cards = mutableListOf<Card>()
         var offset = 0u
         do {
-            val page = json.decodeFromString<CatalogPage>(engine.library(profile, offset, 100u))
+            val page = json.decodeProviderModel<CatalogPage>(engine.library(profile, offset, 100u))
             cards += page.cards
             offset += page.cards.size.toUInt()
             if (page.complete || page.cards.isEmpty()) break
@@ -42,14 +42,14 @@ internal suspend fun NativeLocalConnection.fetchLocalLibrary(profile: String): L
 internal suspend fun NativeLocalConnection.fetchLocalSaveFavorite(profile: String, card: Card) {
     val prepared = prepareMetadataCard(profile, card)
     withContext(Dispatchers.IO) {
-        val revision = json.decodeFromString<ProfileConfiguration>(engine.profile(profile)).scope.revision.toULong()
+        val revision = json.decodeProviderModel<ProfileConfiguration>(engine.profile(profile)).scope.revision.toULong()
         engine.saveFavorite(profile, revision, json.encodeToString(prepared))
     }
 
 }
 
 internal suspend fun NativeLocalConnection.fetchLocalRemoveFavorite(profile: String, card: Card) = withContext(Dispatchers.IO) {
-        val revision = json.decodeFromString<ProfileConfiguration>(engine.profile(profile)).scope.revision.toULong()
+        val revision = json.decodeProviderModel<ProfileConfiguration>(engine.profile(profile)).scope.revision.toULong()
         if (card.metadata_origin != null) engine.removeFavoriteForOrigin(profile, revision, json.encodeToString(card))
         else engine.removeFavorite(profile, revision, card.identity.kind, card.identity.id)
     }

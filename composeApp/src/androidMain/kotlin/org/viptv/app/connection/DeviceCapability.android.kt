@@ -3,13 +3,14 @@ package org.viptv.app.connection
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
 import android.view.Display
+import androidx.media3.exoplayer.audio.AudioCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.viptv.app.player.Media3MovieAudioAttributes
 
 private const val DOLBY_VISION_MIME = "video/dolby-vision"
 
@@ -29,7 +30,7 @@ private val AUDIO_CODECS = listOf(
 
 private val AUDIO_ENCODINGS = mapOf(
     "audio/ac3" to setOf(AudioFormat.ENCODING_AC3),
-    "audio/eac3" to setOf(AudioFormat.ENCODING_E_AC3),
+    "audio/eac3" to setOf(AudioFormat.ENCODING_E_AC3, AudioFormat.ENCODING_E_AC3_JOC),
     "audio/true-hd" to setOf(AudioFormat.ENCODING_DOLBY_TRUEHD),
     "audio/vnd.dts" to setOf(AudioFormat.ENCODING_DTS, AudioFormat.ENCODING_DTS_HD),
 )
@@ -38,7 +39,7 @@ private val HEIGHT_TIERS = listOf(720, 1080, 1440, 2160)
 
 internal data class DecoderFact(
     val mime: String,
-    val hardware: Boolean,
+    val hardware: Boolean?,
     val maxHeight: Int?,
     val tenBit: Boolean = false,
     val maxLevel: Int? = null,
@@ -65,13 +66,14 @@ internal fun videoCodecSupports(facts: List<DecoderFact>): List<VideoCodecSuppor
         val matching = facts.filter { it.mime == mime }
         if (matching.isEmpty()) VideoCodecSupport(codec, DecodeSupport.UNSUPPORTED)
         else {
-            val hardware = matching.filter { it.hardware }
+            val hardware = matching.filter { it.hardware == true }
             VideoCodecSupport(
                 codec = codec,
                 support = DecodeSupport.SUPPORTED,
                 maxHeight = hardware.mapNotNull { it.maxHeight }.maxOrNull(),
                 tenBit = hardware.any { it.tenBit },
                 maxLevel = hardware.mapNotNull { it.maxLevel }.maxOrNull(),
+                softwareOnly = matching.all { it.hardware == false },
             )
         }
     }
@@ -93,7 +95,7 @@ internal fun audioCodecSupports(facts: List<DecoderFact>, passthrough: Set<Int>?
 private fun decoderFacts(decoders: List<MediaCodecInfo>): List<DecoderFact> = decoders.flatMap { info ->
     val hardware = hardwareDecode(info)
     info.supportedTypes.map { mime ->
-        if (!hardware) DecoderFact(mime, hardware = false, maxHeight = null)
+        if (hardware != true) DecoderFact(mime, hardware = hardware, maxHeight = null)
         else {
             val capabilities = runCatching { info.getCapabilitiesForType(mime) }.getOrNull()
             val maxHeight = capabilities?.videoCapabilities?.let { video ->
@@ -161,9 +163,9 @@ private fun avcWireLevel(level: Int): Int? = when {
     else -> null
 }
 
-// isHardwareAccelerated needs API 29; older devices answer no hardware height rather than guess.
-private fun hardwareDecode(info: MediaCodecInfo): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && info.isHardwareAccelerated
+// isHardwareAccelerated needs API 29; older devices answer null rather than guess.
+private fun hardwareDecode(info: MediaCodecInfo): Boolean? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.isHardwareAccelerated else null
 
 private fun displayHdrSupport(context: Context): List<HdrSupport> = runCatching {
     val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
@@ -176,8 +178,9 @@ private fun displayHdrSupport(context: Context): List<HdrSupport> = runCatching 
     ).map { (hdr, type) -> HdrSupport(hdr, if (type in supported) DecodeSupport.SUPPORTED else DecodeSupport.UNSUPPORTED) }
 }.getOrElse { emptyList() }
 
-private fun passthroughEncodings(context: Context): Set<Int>? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
-    val manager = context.getSystemService(AudioManager::class.java) ?: return null
-    return manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).flatMap { it.encodings.toList() }.toSet()
-}
+internal fun passthroughEncodings(capabilities: AudioCapabilities): Set<Int> =
+    AUDIO_ENCODINGS.values.flatten().filter(capabilities::supportsEncoding).toSet()
+
+private fun passthroughEncodings(context: Context): Set<Int>? = runCatching {
+    passthroughEncodings(AudioCapabilities.getCapabilities(context, Media3MovieAudioAttributes, null))
+}.getOrNull()

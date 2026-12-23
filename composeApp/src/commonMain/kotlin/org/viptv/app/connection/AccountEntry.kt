@@ -14,6 +14,8 @@ internal fun recoveryKit(value: JsonObject, recovered: Boolean): RecoveryKit {
     return RecoveryKit(codes, recovered)
 }
 
+internal const val USERNAME_TAKEN = "That username is unavailable. Choose another."
+
 internal fun validAccountUsername(value: String): Boolean = value.trim().let { name ->
     name.isNotEmpty() && name.length <= 80 && name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "._-@" }
 }

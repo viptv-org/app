@@ -3,14 +3,17 @@ package org.viptv.app.features.player
 import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.viptv.app.player.*
+import org.viptv.engine.wire.Card
 import kotlin.time.TimeSource
 import kotlin.time.Duration.Companion.seconds
 
 internal const val MediaSkipMillis = 10_000L
 internal const val ScrubCommitMillis = 1_000L
 
-internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, scene: TvPlayerScene) {
-    val live = input?.live == true
+internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, scene: TvPlayerScene, title: Card? = null, val upNext: UpNext = UpNext()) {
+    private val inputLive = input?.live == true
+    private val titleLive = isLiveChannelTitle(title)
+    val live: Boolean get() = inputLive || (titleLive && duration == null)
     val commands = MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16)
     var position by mutableLongStateOf(input?.let { it.positionMillis + it.timelineOffsetMillis } ?: 0)
     var duration by mutableStateOf<Long?>(input?.durationMillis)
@@ -22,14 +25,12 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     private var seekTarget: Long? = null
     private var seekStarted = TimeSource.Monotonic.markNow()
     var failed by mutableStateOf(scene == TvPlayerScene.Error)
-    var visible by mutableStateOf(scene !in listOf(TvPlayerScene.Skip, TvPlayerScene.Buffer, TvPlayerScene.Error, TvPlayerScene.Next))
+    var visible by mutableStateOf(scene !in listOf(TvPlayerScene.Skip, TvPlayerScene.Buffer, TvPlayerScene.Error))
     var showTracks by mutableStateOf(scene == TvPlayerScene.Tracks)
     var sync by mutableStateOf<SyncKind?>(null)
-    var showNext by mutableStateOf(scene == TvPlayerScene.Next)
-    var stillAsking = false
+    val showNext: Boolean get() = upNext.episode != null
     var showEpisodes by mutableStateOf(false)
-    var ended by mutableStateOf(false)
-    val upNext = UpNextDismissal()
+    val ended: Boolean get() = upNext.ended
     var progressed by mutableStateOf(false)
     var scrub by mutableStateOf<Long?>(if (scene == TvPlayerScene.Scrub) 1300000 else null)
     var scrubSteps by mutableIntStateOf(0)
@@ -38,7 +39,6 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     var focusAudio by mutableStateOf(false)
     var dismissTracks: (() -> Unit)? = null
     var interaction by mutableIntStateOf(0)
-    var interruptions by mutableIntStateOf(0)
     var controlError by mutableStateOf<String?>(null)
     var pendingSubtitle by mutableStateOf<SubtitleSelection?>(null)
     var subtitleError by mutableStateOf<SubtitleSelection?>(null)
@@ -48,7 +48,10 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
     val autoSkip = SegmentAutoSkip()
     private var lastPosition = position
     private var advancingTicks = 0
-    init { initial.forEach(::observe) }
+    init {
+        upNext.opened = { showTracks = false; showEpisodes = false; scrub = null }
+        initial.forEach(::observe)
+    }
 
     fun checkFirstFrame(): Boolean {
         if (hasPresented || failed || undecodable) return false
@@ -82,8 +85,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             is PlayerFact.Startup -> Unit
             is PlayerFact.Status -> {
                 buffering = fact.name in PlaybackWaitingStatuses
-                ended = fact.name == "Ended"
-                upNext.status(ended)
+                upNext.status(fact.name == "Ended")
             }
             is PlayerFact.Presentation -> { hasPresented = true; buffering = false; undecodable = false }
             PlayerFact.Failed, PlayerFact.Undecodable -> if (live) buffering = true else if (fact == PlayerFact.Failed) {
@@ -96,14 +98,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             }
         }
     }
-    fun keepWatching() { showNext = false; visible = false; stillAsking = false; upNext.dismiss(ended) }
-    fun playNext() { showNext = false; stillAsking = false; upNext.dismiss(ended = true) }
-    fun offerNext(available: Boolean, due: Boolean) {
-        if (showNext && !available) showNext = false
-        else if (due && available && !live && !failed && !undecodable && !showNext) {
-            showTracks = false; showEpisodes = false; scrub = null; showNext = true
-        }
-    }
+    fun keepWatching() { upNext.dismiss(); visible = false }
     fun reveal(audio: Boolean = false) { focusAudio = audio; visible = true; interaction++ }
     fun send(command: PlayerCommand, preview: ((PlayerCommand) -> Unit)?) {
         if (live && command is PlayerCommand.Seek) return
@@ -159,7 +154,7 @@ internal class TvPlayerState(input: PlaybackInput?, initial: List<PlayerFact>, s
             sync != null -> sync = null
             showTracks -> dismissTracks?.invoke() ?: run { showTracks = false }
             showEpisodes -> showEpisodes = false
-            showNext && stillAsking -> { close(); return false }
+            upNext.asking -> { close(); return false }
             showNext -> keepWatching()
             scrub != null -> { scrub = null; reveal() }
             visible && chromeDrawn && !failed -> visible = false

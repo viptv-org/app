@@ -2,6 +2,7 @@ package org.viptv.app.cast
 
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.json.JsonObject
+import org.viptv.app.format.decodeHtmlEntities
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -10,6 +11,9 @@ internal const val DEFAULT_MEDIA_RECEIVER = "CC1AD845"
 
 @Immutable
 internal data class CastDevice(val name: String)
+
+internal fun castReceiver(friendlyName: String?): CastDevice =
+    CastDevice(friendlyName?.let(::decodeHtmlEntities)?.trim()?.takeIf { it.isNotEmpty() } ?: "TV")
 
 @Immutable
 internal sealed interface CastLink {

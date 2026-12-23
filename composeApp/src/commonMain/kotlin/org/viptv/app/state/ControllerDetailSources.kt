@@ -3,35 +3,39 @@ package org.viptv.app.state
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.viptv.app.connection.LocalFailure
-import org.viptv.app.connection.RankedSources
-import org.viptv.app.connection.SourceGroups
-import org.viptv.app.connection.SourceProducerOutcome
 import org.viptv.app.connection.SourcesOutcome
+import org.viptv.app.connection.discoverSources
 import org.viptv.app.connection.rankSources
-import org.viptv.app.connection.rankingContext
 import org.viptv.app.connection.sources
 import org.viptv.engine.wire.Card
-import org.viptv.engine.wire.SourceCandidate
 
 internal const val DETAIL_SOURCE_PREVIEW_DELAY_MILLIS = 400L
 internal const val DETAIL_SOURCE_PREVIEW_TIMEOUT_MILLIS = 180_000L
 internal val DETAIL_SOURCE_PREVIEW_SCREENS = setOf(Screen.Details, Screen.Sources, Screen.Player)
 
 fun ApplicationController.previewDetailSources(card: Card) {
+    if (card.direct_play || mutable.value.detail?.item?.direct_play == true) {
+        cancelDetailSourcePreview()
+        return
+    }
     val profile = mutable.value.selectedProfile ?: return
     val target = resolveSourcePreviewTarget(card) ?: return
+    if (target.direct_play) {
+        cancelDetailSourcePreview()
+        return
+    }
     val key = detailSourcePreviewKey(target, profile)
     if (sourcePreviewSession?.key == key) return
     val state = mutable.value
-    if (sourcesDiscoveryComplete && !state.findingSources && !state.sourcesForDownload &&
+    if (state.sourceListOwner?.complete == true && !state.findingSources && !state.sourcesForDownload &&
         state.sources.isNotEmpty() && state.sourceTitle != null &&
         detailSourcePreviewKey(state.sourceTitle, profile) == key) {
         cancelDetailSourcePreview()
-        sourcePreviewSession = DetailSourcePreviewSession(key)
+        sourcePreviewSession = DetailSourcePreviewSession(key, target)
         updateState {
             it.copy(detailSourcePreview = DetailSourcePreview(
                 rows = state.sources, groups = state.sourceGroups, producers = state.sourceProducers,
@@ -40,17 +44,13 @@ fun ApplicationController.previewDetailSources(card: Card) {
         return
     }
     cancelDetailSourcePreview()
-    val session = DetailSourcePreviewSession(key)
+    val session = DetailSourcePreviewSession(key, target)
     sourcePreviewSession = session
     updateState { it.copy(detailSourcePreview = DetailSourcePreview()) }
     session.job = scope.launch {
-        try {
-            delay(DETAIL_SOURCE_PREVIEW_DELAY_MILLIS)
-            discoverDetailSources(session, target, profile)
-        } catch (error: CancellationException) {
-            throw error
-        }
-    }
+        withTimeoutOrNull(DETAIL_SOURCE_PREVIEW_DELAY_MILLIS) { session.wanted.await() }
+        discoverDetailSources(session, target, profile)
+    }.also { job -> job.invokeOnCompletion { session.end(PreviewEnd.Failed) } }
 }
 
 fun ApplicationController.releaseDetailSourcePreview() {
@@ -79,14 +79,10 @@ internal fun ApplicationController.detailSourceSeed(card: Card): SourceStartSeed
     val session = sourcePreviewSession ?: return null
     val profile = mutable.value.selectedProfile ?: return null
     if (session.key != detailSourcePreviewKey(card, profile)) return null
-    val preview = mutable.value.detailSourcePreview?.takeIf { it.rows.isNotEmpty() } ?: return null
-    val ranked = session.ranked?.takeIf { it.rows == preview.rows } ?: return null
-    return SourceStartSeed(preview, ranked, session.clock.copy())
-}
-
-private fun DetailSourcePreviewSession.observe(ranked: RankedSources) {
-    this.ranked = ranked
-    clock.observe(ranked)
+    val preview = mutable.value.detailSourcePreview ?: return null
+    val search = session.search.value
+    if (preview.settled && (preview.rows.isEmpty() || search.ranked?.rows != preview.rows)) return null
+    return SourceStartSeed(if (search.unranked) preview.copy(settled = false) else preview, session)
 }
 
 private fun ApplicationController.resolveSourcePreviewTarget(card: Card): Card? {
@@ -105,30 +101,27 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
         publishDetailSourcePreview(session, DetailSourcePreview(settled = true, failed = true))
         return
     }
-    val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability)
-    var rows: List<SourceCandidate> = emptyList()
-    var groups = SourceGroups()
-    var producers: List<SourceProducerOutcome> = emptyList()
-    var torrentOnly = 0
-    fun publish(settled: Boolean, failed: Boolean = false) =
-        publishDetailSourcePreview(session, DetailSourcePreview(rows, groups, producers, torrentOnly, settled, failed))
+    val context = rankingContext(profile, card)
+    session.search.update { it.copy(context = context) }
+    fun publish(settled: Boolean, failed: Boolean = false) = publishDetailSourcePreview(session, session.search.value.shown(settled, failed))
+    fun report(outcome: SourcesOutcome) =
+        session.search.update { it.copy(producers = producersLabelled(outcome.producers), torrentOnly = outcome.torrentOnlyProviders) }
     val finished = try {
         withTimeoutOrNull(DETAIL_SOURCE_PREVIEW_TIMEOUT_MILLIS) {
             coroutineScope {
-                val ranking = ProgressiveSourceRanking(this,
+                lateinit var ranking: ProgressiveSourceRanking
+                ranking = ProgressiveSourceRanking(this,
                     rank = { candidates -> device?.rankSources(profile, candidates, context) ?: remote!!.rankSources(profile, candidates, context) },
-                    show = { ranked -> rows = ranked.rows; groups = ranked.groups; session.observe(ranked); publish(false) })
+                    show = { ranked -> session.ranked(ranked, usable = !ranking.failed); publish(false) })
                 val observed: (SourcesOutcome) -> Unit = { outcome ->
-                    producers = producersLabelled(outcome.producers)
-                    torrentOnly = outcome.torrentOnlyProviders
+                    report(outcome)
                     publish(false)
                     ranking.arrived(outcome.candidates)
                 }
-                val outcome = device?.sources(profile, card, observed) ?: remote!!.sources(card, observed)
-                producers = producersLabelled(outcome.producers)
-                torrentOnly = outcome.torrentOnlyProviders
+                val outcome = device?.discoverSources(profile, card, context, observed) ?: remote!!.sources(card, context.reuse, context.device, publish = observed)
+                report(outcome)
                 ranking.arrived(outcome.candidates)
-                ranking.finish().also { ranked -> ranked?.let { rows = it.rows; groups = it.groups; session.observe(it) } }
+                ranking.finish()
             }
             true
         } ?: false
@@ -139,20 +132,21 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
     } catch (_: Exception) {
         false
     }
-    publish(settled = true, failed = !finished && rows.isEmpty())
+    session.end(if (finished) PreviewEnd.Finished else PreviewEnd.Failed)
+    publish(settled = true, failed = !finished && session.search.value.ranked?.rows.isNullOrEmpty())
 }
 
 private fun ApplicationController.publishDetailSourcePreview(session: DetailSourcePreviewSession, preview: DetailSourcePreview) {
     if (sourcePreviewSession !== session) return
-    if (!session.adopted || mutable.value.screen != Screen.Sources) {
+    val listed = session.adopted && mutable.value.screen == Screen.Sources && mutable.value.sourceTitle?.let { sameTitle(it, session.card) } == true
+    if (!listed) {
         updateState { it.copy(detailSourcePreview = preview) }
         return
     }
     val unavailable = preview.settled && preview.failed && preview.rows.isEmpty()
     updateState {
-        it.copy(detailSourcePreview = preview, sources = preview.rows, sourceGroups = preview.groups,
-            sourceProducers = preview.producers, torrentOnlySources = preview.torrentOnly, findingSources = !preview.settled,
-            error = if (unavailable) SOURCES_UNAVAILABLE_LABEL else it.error)
+        it.withSourceList(session.card, preview.rows, preview.groups, preview.producers, preview.torrentOnly, complete = preview.settled && !preview.failed)
+            .copy(detailSourcePreview = preview, findingSources = !preview.settled, error = if (unavailable) SOURCES_UNAVAILABLE_LABEL else it.error)
     }
 }
 

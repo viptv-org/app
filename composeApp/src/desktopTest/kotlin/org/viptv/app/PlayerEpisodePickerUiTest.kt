@@ -72,20 +72,20 @@ class PlayerEpisodePickerUiTest {
             ui.scrollTo(0)
             for (number in 1L..2L) {
                 val row = ui.row(number)
-                assertTrue("Watched" in ui.text(row), "E$number is watched: ${ui.text(row)}")
+                assertTrue(ui.watched(row), "E$number carries the watched badge: ${ui.text(row)}")
                 assertNull(ui.progress(row), "a watched episode has no bar")
                 assertFalse("Now playing" in ui.text(row))
             }
             ui.row(3).let { row ->
                 assertEquals(0.45f, ui.progress(row)!!, 0.001f)
-                assertFalse("Watched" in ui.text(row))
+                assertFalse(ui.watched(row))
             }
             ui.assertArtwork(ui.row(3), still(3))
             ui.scrollTo(1); ui.capture("phone-player-episodes")
             ui.assertRowsInside(right = 844 - 48, bottom = 390 - 16)
             ui.scrollTo(4)
             ui.row(5).let { row ->
-                assertNull(ui.progress(row)); assertFalse("Watched" in ui.text(row)); assertFalse("Now playing" in ui.text(row))
+                assertNull(ui.progress(row)); assertFalse(ui.watched(row)); assertFalse("Now playing" in ui.text(row))
             }
             assertTrue(still(1) in requested && poster(1) !in requested, "landscape is the episode still: $requested")
             assertTrue(poster(2) in requested, "a poster stands in when there is no still: $requested")
@@ -160,7 +160,7 @@ class PlayerEpisodePickerUiTest {
             ui.scrollTo(0)
             for (number in 1L..2L) {
                 val row = ui.row(number)
-                assertTrue("Watched" in ui.text(row), "E$number is watched: ${ui.text(row)}")
+                assertTrue(ui.watched(row), "E$number carries the watched badge: ${ui.text(row)}")
                 assertNull(ui.progress(row))
             }
             assertEquals(0.45f, ui.progress(ui.row(3))!!, 0.001f)
@@ -197,9 +197,13 @@ class PlayerEpisodePickerUiTest {
         fun clickable() = nodes().filter { it.config.contains(SemanticsActions.OnClick) }
         fun row(number: Long) = clickable().single { Regex("""(^| )$number\. Episode $number( |$)""").containsMatchIn(text(it)) }
         fun click(label: String) {
-            assertTrue(clickable().single { text(it) == label }.config[SemanticsActions.OnClick].action!!.invoke(), label); frames()
+            time = maxOf(time, scene.clickWhenReady(what = "a clickable '$label'", from = time / FRAME_NANOS, click = { node ->
+                assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke(), label)
+            }) { clickable().firstOrNull { text(it) == label } } * FRAME_NANOS)
+            frames()
         }
         fun progress(node: SemanticsNode) = flatten(node).firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current }
+        fun watched(node: SemanticsNode) = flatten(node).any { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Watched") }
         fun scrollTo(index: Int) {
             val list = nodes().single { it.config.contains(SemanticsActions.ScrollToIndex) }
             assertTrue(list.config[SemanticsActions.ScrollToIndex].action!!.invoke(index)); frames()

@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -42,9 +41,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.Lucide
@@ -52,6 +49,8 @@ import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ArtFailure
 import org.viptv.app.components.ArtWatchedBadge
+import org.viptv.app.components.InputPopup
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.HoverFill
 import org.viptv.app.components.pointerHovered
@@ -65,24 +64,25 @@ import org.viptv.app.components.caughtUpNextCaption
 import org.viptv.app.components.LocalNextEpisodes
 import org.viptv.app.components.Motion
 import org.viptv.app.components.MutationFailure
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.resumableFraction
 import org.viptv.app.state.saveTarget
 import org.viptv.app.components.LocalListRemoval
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.components.LocalCardOverflow
-import org.viptv.app.components.LocalKeyboardFocusVisible
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.isKeyboardFocusVisible
-import org.viptv.app.components.observeKeyboardFocusVisibility
 import org.viptv.app.components.newEpisodesDescription
-import org.viptv.app.components.isWatched
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.holdMenu
 import org.viptv.app.components.secondaryClickMenu
+import org.viptv.app.components.titleNewTabClick
 import org.viptv.app.features.search.searchMatchHighlight
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.theme.Palette
+import org.viptv.app.components.focusLift
 import org.viptv.engine.wire.Card
 import org.viptv.app.components.pointerClickable
 
@@ -132,9 +132,11 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
         .secondaryClickMenu(desktop || removal != null) { menuAt = it; menuOpen = true }
         .tvHold(enabled = television && menu, onHold = { menuOpen = true })
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(card) }
+        .titleNewTabClick(card)
         .pointerClickable(interactionSource = press, indication = null) { (select ?: open)(card) }
         .holdMenu(LocalCardOverflow.current && menu) { menuAt = it; menuOpen = true }) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9).pressScale(press, Motion.card)
+            .focusLift(focusVisible && showFocusOutline, cornerRadius)
             .clip(RoundedCornerShape(cornerRadius)).background(Palette.raised)) {
             if (width > 0) {
                 val density = LocalDensity.current
@@ -147,7 +149,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                 val spoken = newEpisodesDescription(chip)
                 ClampedText(chip, Modifier.padding(horizontal = 6.dp, vertical = 3.dp).semantics { contentDescription = spoken }, color = Palette.background, fontSize = (10 * labelScale.coerceAtLeast(1f)).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             } }
-            if (card.isWatched()) {
+            if (card.isFinished()) {
                 if (watchedBadgeSize != null) WatchedBadge(watchedBadgeSize, Modifier.align(Alignment.TopEnd))
                 else ArtWatchedBadge(Modifier.matchParentSize())
             }
@@ -165,7 +167,7 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
                     Icon(Lucide.Ellipsis, "More actions", Modifier.size(20.dp), tint = Palette.text)
                 }
             }
-            card.progress?.let { progress ->
+            card.resumableFraction()?.let { progress ->
                 val p = progress.toFloat().coerceIn(0f, 1f)
                 Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).height(4.dp).drawBehind {
                     val bar = size.height
@@ -187,33 +189,28 @@ fun MediaCard(card: Card, width: Int = 240, portrait: Boolean = false, showLabel
             val title = remember(card.title, searchQuery) {
                 searchQuery?.takeIf { it.isNotBlank() }?.let { searchMatchHighlight(card.title, it) } ?: AnnotatedString(card.title)
             }
-            Text(title, Modifier.fillMaxWidth().then(if (focused) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            Text(title, Modifier.fillMaxWidth().readsInFull(focused), fontSize = (14 * labelScale).sp, lineHeight = (18 * labelScale).sp, fontWeight = FontWeight.Medium, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
-            (card.subtitle ?: caughtUp)?.let { Text(it, fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            nextCaption?.let { Text(it, fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            (card.subtitle ?: caughtUp)?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            nextCaption?.let { Text(it, Modifier.readsInFull(focused), fontSize = (12 * labelScale).sp, lineHeight = (16 * labelScale).sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
             MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 6.dp), scale = labelScale.coerceAtLeast(1f), retry = !television)
         if (menu) {
-            val focusVisibility = LocalKeyboardFocusVisible.current
             val present: @Composable () -> Unit = {
-                Box(Modifier.observeKeyboardFocusVisibility(focusVisibility), propagateMinConstraints = true) {
-                    CardMenu(card, saved, removal, actions,
-                        onDismiss = { menuOpen = false },
-                        onPlay = { menuOpen = false; activate(card) },
-                        onInfo = { menuOpen = false; open(card) },
-                        onToggleSave = actions?.let { { menuOpen = false; it.toggleSave(card) } },
-                        visible = menuOpen, onClosed = { menuAt = null }, scale = scale, television = television)
-                }
+                CardMenu(card, saved, removal, actions,
+                    onDismiss = { menuOpen = false },
+                    onPlay = { menuOpen = false; activate(card) },
+                    onInfo = { menuOpen = false; open(card) },
+                    onToggleSave = actions?.let { { menuOpen = false; it.toggleSave(card) } },
+                    visible = menuOpen, onClosed = { menuAt = null }, scale = scale, television = television)
             }
             menuAt?.let { at ->
-                Popup(popupPositionProvider = CardMenuPosition(at),
-                    onDismissRequest = { menuOpen = false }, properties = PopupProperties(focusable = true)) {
+                InputPopup(popupPositionProvider = CardMenuPosition(at), onDismissRequest = { menuOpen = false }) {
                     present()
                 }
             }
             if (menuAt == null && menuOpen) {
-                Popup(popupPositionProvider = TvCardMenuPosition(),
-                    onDismissRequest = { menuOpen = false }, properties = PopupProperties(focusable = true)) {
+                InputPopup(popupPositionProvider = TvCardMenuPosition(), onDismissRequest = { menuOpen = false }) {
                     present()
                 }
             }

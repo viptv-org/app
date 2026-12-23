@@ -1,5 +1,7 @@
 package org.viptv.app.cast
 
+import org.viptv.app.RecordedList
+
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,8 +26,8 @@ class CastControllerTest {
     private class FakeSender : CastSender {
         override val link = MutableStateFlow<CastLink>(CastLink.Available)
         override val events = MutableSharedFlow<CastEvent>(extraBufferCapacity = 16)
-        val loads = mutableListOf<CastLoad>()
-        val calls = mutableListOf<String>()
+        val loads = RecordedList<CastLoad>()
+        val calls = RecordedList<String>()
         override fun choose() { calls += "choose" }
         override suspend fun load(load: CastLoad) { loads += load }
         override fun send(message: JsonObject) { calls += "send:${message["type"]?.jsonPrimitive?.content}" }
@@ -44,15 +46,15 @@ class CastControllerTest {
     private class FakeHost : CastHost {
         override val profileId = "adult"
         override val senderName = "Pixel 9"
-        val admitted = mutableListOf<String>()
-        val released = mutableListOf<String>()
-        val clients = mutableListOf<JsonObject>()
-        val played = mutableListOf<Pair<CastTarget, Long?>>()
-        val started = mutableListOf<CastTarget>()
-        val chosen = mutableListOf<CastTarget>()
+        val admitted = RecordedList<String>()
+        val released = RecordedList<String>()
+        val clients = RecordedList<JsonObject>()
+        val played = RecordedList<Pair<CastTarget, Long?>>()
+        val started = RecordedList<CastTarget>()
+        val chosen = RecordedList<CastTarget>()
         var refuse: Exception? = null
         var sources: (CastTarget) -> SourceCandidate? = { source(it.channelId ?: it.card.identity.id) }
-        override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?): CastLease {
+        override suspend fun admit(target: CastTarget, source: SourceCandidate, client: JsonObject, positionMillis: Long?, defaultReceiver: Boolean): CastLease {
             refuse?.let { throw it }
             val id = "lease-${target.channelId ?: target.card.identity.id}-${admitted.size}"
             admitted += id

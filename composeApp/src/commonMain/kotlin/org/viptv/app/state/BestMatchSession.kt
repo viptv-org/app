@@ -52,11 +52,13 @@ internal fun failedSourcesNotice(count: Int): String =
 internal const val FALLBACK_REASON_FAILED = "This source could not play"
 internal const val FALLBACK_REASON_UNDECODABLE = "This device can’t decode this stream"
 internal const val FALLBACK_REASON_TIMEOUT = "This source did not start"
+internal const val FALLBACK_REASON_NOT_READY = "This source isn’t ready yet"
 
 internal val PlaybackFailure.reason: String get() = when (this) {
     PlaybackFailure.Failed -> FALLBACK_REASON_FAILED
     PlaybackFailure.Undecodable -> FALLBACK_REASON_UNDECODABLE
     PlaybackFailure.Timeout -> FALLBACK_REASON_TIMEOUT
+    PlaybackFailure.NotReady -> FALLBACK_REASON_NOT_READY
 }
 
 internal fun ApplicationState.sourcesBanner(): String? =
@@ -66,6 +68,18 @@ internal fun ApplicationState.sourcesBanner(): String? =
     }
 
 internal fun ApplicationState.failedSources(): List<String> = (bestMatch?.failed.orEmpty() + failedOpens).distinct()
+
+internal fun ApplicationState.nextFallbackSource(): SourceCandidate? {
+    val excluded = failedSources().toMutableSet()
+    val playing = playingSource
+    fun excludedSource(source: SourceCandidate): Boolean = source.id in excluded || playing?.let { source.playsSameRelease(it) } == true
+    val ordered = if (sourceGroups.bestMatches.isEmpty()) sources else {
+        val members = sourceGroups.bestMatches.toSet()
+        sources.filter { it.id in members } + sources.filter { it.id !in members }
+    }
+    return ordered.firstOrNull { !excludedSource(it) && !it.failsHardFilter() }
+        ?: ordered.firstOrNull { !excludedSource(it) }
+}
 
 // No original language reaches the client yet, so only a named preference can prove a track is missing.
 internal fun missingAudioNotice(preferred: String?, tracks: PlaybackTracks): String? {

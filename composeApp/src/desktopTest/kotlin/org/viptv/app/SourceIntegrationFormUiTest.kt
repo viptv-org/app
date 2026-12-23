@@ -2,17 +2,20 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.viptv.app.components.LocalKeyboardInsets
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
-import org.viptv.app.features.settings.SourceIntegrationForm
-import org.viptv.app.features.settings.initialProviders
-import org.viptv.app.features.settings.savedSummary
+import org.viptv.app.features.settings.*
 import org.viptv.app.theme.ViptvTheme
 import java.io.File
 import org.junit.Rule
@@ -51,6 +54,43 @@ class SourceIntegrationFormUiTest {
             assertEquals(emptyList(), saved?.get("providers")?.jsonArray?.toList())
         } finally { scene.close() }
     }
+    @Test fun savingShowsBusyOnTheButtonKeepsTheTypedKeyAndShowsTheErrorBesideTheForm() {
+        val schema = SourceIntegrationSchema("vsources", "VIPTV Sources", "NeedsConfiguration", true,
+            listOf(SourceCredentialField("tmdb_api_key", "TMDB API key", required = true, secret = true)),
+            provider_choices = listOf(SourceProviderChoice("provider-1", "Provider 1")))
+        var busy by mutableStateOf(false)
+        var error by mutableStateOf<String?>(null)
+        var saves = 0
+        var saved: JsonObject? = null
+        val scene = ImageComposeScene(390, 844, Density(1f)) { ViptvTheme {
+            SourceIntegrationForm(schema, busy, error, {}, save = { saved = it; saves++; busy = true })
+        } }
+        try {
+            frames(scene)
+            val field = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+            assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("fixture-key")))
+            frames(scene, 20)
+            val typed = nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+                .config.getOrNull(SemanticsProperties.EditableText)?.text
+            assertTrue(!typed.isNullOrEmpty())
+            assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(1, saves)
+            frames(scene, 32)
+            assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) == ProgressBarRangeInfo.Indeterminate },
+                "the Save button shows the save running")
+            assertTrue(nodes(scene).filter { text(it) == "Save" }.any { it.config.contains(SemanticsProperties.Disabled) })
+            val failure = "TMDB rejected this API key. Check the key and try again."
+            busy = false
+            error = failure
+            frames(scene, 64)
+            assertTrue(nodes(scene).any { text(it) == failure }, "the failure appears beside the form")
+            assertEquals(typed, nodes(scene).single { it.config.contains(SemanticsActions.SetText) }
+                .config.getOrNull(SemanticsProperties.EditableText)?.text, "the typed key stays in the field")
+            assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(2, saves)
+            assertEquals("fixture-key", saved?.get("tmdb_api_key")?.jsonPrimitive?.content)
+        } finally { scene.close() }
+    }
     @Test fun savedConfigurationShowsSavedProvidersAndKeepsTheKeyWhenLeftBlank() {
         val schema = SourceIntegrationSchema("vsources", "VIPTV Sources", "Ready", true,
             listOf(SourceCredentialField("tmdb_api_key", "TMDB API key", required = true, secret = true)),
@@ -76,6 +116,94 @@ class SourceIntegrationFormUiTest {
         assertEquals(emptySet(), schema.initialProviders())
         assertEquals("Settings saved · 20 providers", schema.savedSummary())
     }
+    @Test fun curatedSelectionAndCategoryLabelsShowWithRecommendedDefaults() {
+        val choices = providerChoices()
+        val schema = vsourcesSchema(choices, connection_id = "vsources:7")
+        var saved: JsonObject? = null
+        val scene = ImageComposeScene(390, 1000, Density(1f)) { ViptvTheme {
+            SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
+        } }
+        try {
+            frames(scene)
+            val labels = nodes(scene).map(::text)
+            assertTrue(labels.any { it == "Providers · 6 of 12" }, "curated default is selected: $labels")
+            assertTrue(labels.any { it == "Recommended providers are selected by default. Pick up to 12; Anime marks anime-only providers." })
+            assertTrue(labels.any { it == "Anime" }, "anime-only providers carry the Anime label")
+            assertTrue(labels.any { it == "Movies & TV" })
+            assertTrue(labels.any { it == "Recommended" })
+            assertTrue(labels.any { it == "Use recommended" })
+            val boxes = checkboxes(scene)
+            assertEquals(choices.size, boxes.size)
+            val checked = choices.filterIndexed { index, _ ->
+                boxes[index].config[SemanticsProperties.ToggleableState] == ToggleableState.On
+            }.map { it.id }.toSet()
+            assertEquals(RECOMMENDED_PROVIDER_IDS.toSet(), checked)
+        } finally { scene.close() }
+    }
+
+    @Test fun togglingAndSavingProvidersKeepsTheSelectedSetAndUseRecommendedRestoresIt() {
+        val choices = providerChoices()
+        val schema = vsourcesSchema(choices, connection_id = "vsources:7")
+        var saved: JsonObject? = null
+        val scene = ImageComposeScene(390, 1000, Density(1f)) { ViptvTheme {
+            SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
+        } }
+        try {
+            frames(scene)
+            clickCheckbox(scene, choices.indexOfFirst { it.id == "reanime" })
+            clickCheckbox(scene, choices.indexOfFirst { it.id == "animekai" })
+            frames(scene)
+            assertTrue(nodes(scene).any { text(it) == "Providers · 6 of 12" })
+            assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
+            val expected = RECOMMENDED_PROVIDER_IDS.toSet() - "reanime" + "animekai"
+            assertEquals(expected, saved?.get("providers")?.jsonArray?.map { it.jsonPrimitive.content }?.toSet())
+            frames(scene)
+            assertTrue(action(scene, "Use recommended").config[SemanticsActions.OnClick].action!!.invoke())
+            frames(scene)
+            assertTrue(nodes(scene).any { text(it) == "Providers · 6 of 12" })
+            assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(RECOMMENDED_PROVIDER_IDS.toSet(), saved?.get("providers")?.jsonArray?.map { it.jsonPrimitive.content }?.toSet())
+        } finally { scene.close() }
+    }
+
+    @Test fun savingWithEveryProviderOffUsesTheRecommendedSetInsteadOfAllProviders() {
+        val choices = providerChoices()
+        val schema = vsourcesSchema(choices, connection_id = "vsources:7")
+        var saved: JsonObject? = null
+        val scene = ImageComposeScene(390, 1000, Density(1f)) { ViptvTheme {
+            SourceIntegrationForm(schema, false, null, {}, save = { saved = it })
+        } }
+        try {
+            frames(scene)
+            RECOMMENDED_PROVIDER_IDS.forEach { id -> clickCheckbox(scene, choices.indexOfFirst { it.id == id }) }
+            frames(scene)
+            assertTrue(nodes(scene).any { text(it) == "Providers · 0 of 12" })
+            assertTrue(nodes(scene).any { text(it) == "No providers selected. Saving uses the recommended set." })
+            assertTrue(action(scene, "Save").config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(RECOMMENDED_PROVIDER_IDS.toSet(), saved?.get("providers")?.jsonArray?.map { it.jsonPrimitive.content }?.toSet())
+        } finally { scene.close() }
+    }
+
+    private fun providerChoices() = listOf(
+        "vidlink2", "playimdb", "2dhive", "itachi", "aniwaves", "reanime",
+        "animekai", "vidsrcsbs", "cinewave", "acermovies",
+    ).map { SourceProviderChoice(it, it.replaceFirstChar { char -> char.uppercase() }) }
+
+    private fun vsourcesSchema(choices: List<SourceProviderChoice>, connection_id: String?) = SourceIntegrationSchema(
+        "vsources", "VIPTV Sources", if (connection_id == null) "NeedsConfiguration" else "Ready",
+        runtime_enabled = true,
+        credential_fields = listOf(SourceCredentialField("tmdb_api_key", "TMDB API key", required = true, secret = true)),
+        connection_id = connection_id, provider_choices = choices,
+    )
+
+    private fun checkboxes(scene: ImageComposeScene) = nodes(scene).filter {
+        it.config.contains(SemanticsProperties.ToggleableState) && it.config.contains(SemanticsActions.OnClick)
+    }
+
+    private fun clickCheckbox(scene: ImageComposeScene, index: Int) {
+        scene.clickWhenReady(what = "checkbox $index") { checkboxes(scene).getOrNull(index) }
+    }
+
     private fun frames(scene: ImageComposeScene, start: Int = 0) = repeat(16) { scene.render((start + it) * 16_666_667L).close() }
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)

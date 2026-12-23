@@ -1,6 +1,8 @@
 package org.viptv.app
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
@@ -22,7 +24,7 @@ import kotlin.test.*
 class TvRemoteControllerTest {
 
     private class FakeEngine : VizioRemoteEngine {
-        val operations = mutableListOf<Pair<String, JsonObject>>()
+        val operations = RecordedList<Pair<String, JsonObject>>()
         val outputs = ArrayDeque<VizioControllerOutput>()
         var closedBy = 0
 
@@ -237,6 +239,72 @@ class TvRemoteControllerTest {
         controller.retry(); advanceUntilIdle()
         assertTrue(controller.online)
         assertEquals(listOf(ping, ping), engine.operations)
+    }
+
+    @Test fun aTvThatDoesNotAnswerIsLookedForOnceAndThenChecked() = runTest {
+        val engine = FakeEngine().apply { outputs += error(VizioFailureKind.TRANSPORT) }
+        val found = CompletableDeferred<Boolean>()
+        var searches = 0
+        val controller = TvRemoteController({ engine }, this, receiverUrl, relocate = { searches++; found.await() })
+        controller.open(); runCurrent()
+        assertTrue(controller.looking)
+        assertFalse(controller.online)
+        controller.retry(); runCurrent()
+        assertEquals(1, searches, "Looking is not restarted while it runs")
+        assertEquals(listOf(ping), engine.operations)
+
+        found.complete(true); advanceUntilIdle()
+        assertFalse(controller.looking)
+        assertTrue(controller.online)
+        assertEquals(1, searches)
+    }
+
+    @Test fun aSearchThatFindsNothingEndsAndTryAgainSearchesAgain() = runTest {
+        val engine = FakeEngine()
+        var searches = 0
+        val controller = TvRemoteController({ engine }, this, receiverUrl, relocate = { if (searches++ == 0) false else throw IllegalStateException("no Wi-Fi") })
+        repeat(2) { round ->
+            engine.outputs += error(VizioFailureKind.TRANSPORT)
+            if (round == 0) controller.open() else controller.retry()
+            advanceUntilIdle()
+            assertFalse(controller.looking)
+            assertFalse(controller.online)
+            assertEquals(round + 1, searches)
+        }
+    }
+
+    @Test fun aFoundTvThatStopsAnsweringIsNotLookedForInALoop() = runTest {
+        val engine = FakeEngine().apply { repeat(2) { outputs += error(VizioFailureKind.TRANSPORT) } }
+        var searches = 0
+        val controller = TvRemoteController({ engine }, this, receiverUrl, relocate = { searches++; true })
+        controller.open(); advanceUntilIdle()
+        assertEquals(1, searches)
+        assertFalse(controller.online)
+        assertFalse(controller.looking)
+    }
+
+    @Test fun aTvThatAnswersWithARefusalIsNotLookedFor() = runTest {
+        for (kind in listOf(VizioFailureKind.AUTHENTICATION, VizioFailureKind.HTTPSTATUS)) {
+            val engine = FakeEngine().apply { outputs += error(kind) }
+            var searches = 0
+            val controller = TvRemoteController({ engine }, this, receiverUrl, relocate = { searches++; true })
+            controller.open(); advanceUntilIdle()
+            assertEquals(0, searches, "$kind came from the TV's own address")
+            assertFalse(controller.online)
+        }
+    }
+
+    @Test fun closingTheRemoteStopsLooking() = runTest {
+        val engine = FakeEngine().apply { outputs += error(VizioFailureKind.TRANSPORT) }
+        var cancelled = false
+        val controller = TvRemoteController({ engine }, this, receiverUrl, relocate = {
+            try { CompletableDeferred<Boolean>().await() } finally { cancelled = true }
+        })
+        controller.open(); runCurrent()
+        assertTrue(controller.looking)
+        controller.close(); advanceUntilIdle()
+        assertTrue(cancelled)
+        assertFalse(controller.looking)
     }
 
     @Test fun swipeMapsDistantGesturesToDirectionsAndIgnoresShortOnes() {

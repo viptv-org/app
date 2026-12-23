@@ -15,8 +15,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
+import org.viptv.app.components.rememberFallbackImage
 import org.viptv.app.components.tileGlyphSize
 import org.viptv.app.connection.Profile
 import org.viptv.app.resources.Res
@@ -43,18 +43,20 @@ internal fun ProfileAvatar(profile: Profile?, size: Dp, radius: Dp) {
         "zayne" -> Res.drawable.avatar_zayne
         else -> null
     }
-    val remote = profile?.avatarUrl ?: profile?.avatar
-    val image = packaged != null || waiting || artwork != null || remote != null
+    val remote = profile?.servedAvatarImage()
+    val loaded = rememberFallbackImage((packaged ?: remote).takeIf { !waiting && (packaged != null || artwork == null) }, ContentScale.Crop)
+    val image = waiting || !loaded.failed || artwork != null && packaged == null
     Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(if (image) Color(0xFF0E0E10) else profileColor(profile)),
         contentAlignment = Alignment.Center) {
         when {
-            packaged != null -> AsyncImage(packaged, profile?.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             waiting -> Unit
-            artwork != null -> androidx.compose.foundation.Image(painterResource(artwork), profile?.name,
+            artwork != null && packaged == null -> androidx.compose.foundation.Image(painterResource(artwork), profile?.name,
                 Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            remote != null -> AsyncImage(remote, profile?.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else -> Text(profile?.name?.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString().orEmpty(),
-                fontSize = tileGlyphSize(if (size <= 40.dp) 0.57f else 0.45f, size), fontWeight = FontWeight.Bold)
+            else -> {
+                if (loaded.failed) Text(profile?.name?.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString().orEmpty(),
+                    fontSize = tileGlyphSize(if (size <= 40.dp) 0.57f else 0.45f, size), fontWeight = FontWeight.Bold)
+                loaded.painter?.let { androidx.compose.foundation.Image(it, profile?.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
         }
     }
 }

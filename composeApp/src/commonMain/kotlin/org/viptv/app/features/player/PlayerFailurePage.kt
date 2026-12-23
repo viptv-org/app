@@ -29,30 +29,52 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.rememberArriveFade
+import org.viptv.app.state.FALLBACK_REASON_NOT_READY
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
 internal enum class PlayerFailureLayout { Phone, Desktop, Tv }
 
-enum class PlaybackFailure { Failed, Undecodable, Timeout }
+enum class PlaybackFailure { Failed, Undecodable, Timeout, NotReady }
 
 internal const val ChooseAnotherSource = "Choose another source"
 
 internal class PlayerFailureAction(val label: String, val icon: ImageVector?, val activate: () -> Unit)
 
+internal fun failureHeadline(live: Boolean = false, failure: PlaybackFailure? = null): String = when {
+    live -> "Can’t play this channel"
+    failure == PlaybackFailure.NotReady -> FALLBACK_REASON_NOT_READY
+    else -> "This source stopped working"
+}
+
+internal fun notReadyDescription(source: String?, positionMillis: Long): String {
+    val next = if (positionMillis > 0) " to continue from ${playbackTime(positionMillis)}" else ""
+    return "${source ?: "This source"} is still preparing this video. Try again in a few minutes, or choose another source$next."
+}
+
 // A decode failure is the device's, not the source's, so it keeps its own sentence.
-internal fun failureDescription(failure: PlaybackFailure?, source: String?, positionMillis: Long): String {
+internal fun failureDescription(failure: PlaybackFailure?, source: String?, positionMillis: Long, live: Boolean = false): String {
     val cause = when {
         failure == PlaybackFailure.Undecodable -> "This device can’t decode this stream."
         source != null -> "$source didn’t respond."
+        live -> "This channel didn’t respond."
         else -> null
     }
-    val action = if (positionMillis > 0) "$ChooseAnotherSource to continue from ${playbackTime(positionMillis)}." else "$ChooseAnotherSource."
+    val action = when {
+        live -> "Try again or choose another source."
+        positionMillis > 0 -> "$ChooseAnotherSource to continue from ${playbackTime(positionMillis)}."
+        else -> "$ChooseAnotherSource."
+    }
     return listOfNotNull(cause, action).joinToString(" ")
 }
 
+internal fun failureAction(failure: PlaybackFailure?, tryAgain: (() -> Unit)?, retry: (() -> Unit)?, fallbackLabel: String?): PlayerFailureAction? =
+    if (failure == PlaybackFailure.NotReady) tryAgain?.let(::tryAgainAction) else retry?.let { retryAction(fallbackLabel, it) }
+
 internal fun retryAction(fallbackLabel: String?, activate: () -> Unit) =
     PlayerFailureAction(fallbackLabel?.let { "Try $it" } ?: "Retry", Lucide.RefreshCw, activate)
+
+internal fun tryAgainAction(activate: () -> Unit) = PlayerFailureAction("Try again", Lucide.RefreshCw, activate)
 
 internal fun chooseSourceAction(activate: () -> Unit) =
     PlayerFailureAction(ChooseAnotherSource, Lucide.SlidersHorizontal, activate)
@@ -105,12 +127,12 @@ internal fun tvFailureStyle(scale: Float) = PlayerFailureStyle(PlayerFailureLayo
     titleHeight = 55.2.dp * scale, textSize = (28 * scale).sp, textLine = (40.6f * scale).sp,
     gap = 18.dp * scale, actionTop = 18.dp * scale, actionGap = 16.dp * scale, actionHeight = 72.dp * scale,
     actionWidth = 380.dp * scale, backWidth = 200.dp * scale, actionText = (26 * scale).sp, actionLine = (37.7f * scale).sp,
-    actionIcon = 28.dp * scale, actionIconGap = 12.dp * scale, actionPadding = 0.dp,
+    actionIcon = 28.dp * scale, actionIconGap = 12.dp * scale, actionPadding = 28.dp * scale,
     actionShadow = 50.dp * scale, actionLift = 18.dp * scale, maxWidth = 1400.dp * scale, corner = 12.dp * scale)
 
 @Composable
 internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, failure: PlaybackFailure? = null,
-    source: String? = null, positionMillis: Long = 0, description: String? = null,
+    source: String? = null, positionMillis: Long = 0, live: Boolean = false, description: String? = null,
     primary: PlayerFailureAction? = null, choose: PlayerFailureAction? = null, back: (() -> Unit)? = null,
     title: Card? = null, insets: WindowInsets = WindowInsets(0, 0, 0, 0)) {
     val initial = remember { FocusRequester() }
@@ -132,7 +154,7 @@ internal fun PlayerFailurePage(style: PlayerFailureStyle, headline: String, fail
                 Modifier.height(height).wrapContentHeight(Alignment.CenterVertically, unbounded = true) } ?: Modifier),
                 fontSize = style.titleSize, lineHeight = style.titleLine, letterSpacing = style.titleTracking,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(description ?: failureDescription(failure, source, positionMillis), fontSize = style.textSize, lineHeight = style.textLine, color = Palette.secondary,
+            Text(description ?: failureDescription(failure, source, positionMillis, live), fontSize = style.textSize, lineHeight = style.textLine, color = Palette.secondary,
                 textAlign = TextAlign.Center, maxLines = style.textLines, overflow = TextOverflow.Ellipsis)
             FailureActions(style, primary, choose, back, initial)
         }
@@ -169,7 +191,7 @@ private fun FailureActions(style: PlayerFailureStyle, primary: PlayerFailureActi
 @Composable
 private fun FailureAction(style: PlayerFailureStyle, kind: FailureActionKind, action: PlayerFailureAction, requester: FocusRequester?) {
     val width = if (kind == FailureActionKind.Back) style.backWidth else style.actionWidth
-    val size = Modifier.height(style.actionHeight).then(width?.let { Modifier.width(it) } ?: Modifier)
+    val size = Modifier.heightIn(min = style.actionHeight).then(width?.let { Modifier.widthIn(min = it) } ?: Modifier)
     val ink: @Composable (Color) -> Unit = { color ->
         action.icon?.let { Icon(it, null, Modifier.size(style.actionIcon), tint = color); Spacer(Modifier.width(style.actionIconGap)) }
         Text(action.label, color = color, fontSize = style.actionText, lineHeight = style.actionLine,
@@ -179,9 +201,10 @@ private fun FailureAction(style: PlayerFailureStyle, kind: FailureActionKind, ac
         val modifier = size.then(style.actionShadow?.let { radius ->
             Modifier.dropShadow(RoundedCornerShape(style.corner), Shadow(radius = radius,
                 color = Color.Black.copy(alpha = .45f), offset = DpOffset(0.dp, style.actionLift))) } ?: Modifier)
+        val padding = PaddingValues(horizontal = style.actionPadding)
         if (kind == FailureActionKind.Primary) TvAction(modifier, style.scale, primary = true, requester = requester,
-            activate = action.activate) { color -> ink(color) }
-        else TvGlassAction(modifier, style.scale, requester = requester, activate = action.activate,
+            contentPadding = padding, activate = action.activate) { color -> ink(color) }
+        else TvGlassAction(modifier, style.scale, requester = requester, contentPadding = padding, activate = action.activate,
             background = Color.White.copy(alpha = .16f)) { color -> ink(color) }
     } else {
         val shape = RoundedCornerShape(style.corner)

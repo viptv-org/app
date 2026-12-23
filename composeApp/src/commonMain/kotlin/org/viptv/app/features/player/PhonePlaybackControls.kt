@@ -1,6 +1,5 @@
 package org.viptv.app.features.player
 
-import org.viptv.app.components.reportsUserInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -9,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -19,6 +19,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.theme.Palette
+import org.viptv.app.components.InputMenu
 import org.viptv.app.components.Motion
 import org.viptv.app.components.PlayerTextScaleCap
 import org.viptv.app.components.TextButton
@@ -27,11 +28,14 @@ import org.viptv.app.components.DropdownMenuItem
 import org.viptv.app.components.pressScale
 
 @Composable
-internal fun PhoneTransport(paused: Boolean, toggle: () -> Unit, skip: (Long) -> Unit, seekEnabled: Boolean = true, buffering: Boolean = false) {
+internal fun PhoneTransport(paused: Boolean, toggle: () -> Unit, skip: (Long) -> Unit, seekEnabled: Boolean = true, buffering: Boolean = false,
+    previousChannel: (() -> Unit)? = null, nextChannel: (() -> Unit)? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (seekEnabled) IconButton(enabled = true, onClick = { skip(-10000) }, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
             PlaybackSkipIcon(false, 34.dp)
-        }
+        } else previousChannel?.let { action -> IconButton(onClick = action, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
+            Icon(Lucide.ChevronDown, "Previous channel", Modifier.size(30.dp))
+        } }
         val toggleSource = remember { MutableInteractionSource() }
         Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
             if (buffering) CircularProgressIndicator(Modifier.requiredSize(84.dp).testTag(TransportBufferingTag), color = Palette.text, strokeWidth = 3.dp)
@@ -44,7 +48,9 @@ internal fun PhoneTransport(paused: Boolean, toggle: () -> Unit, skip: (Long) ->
         }
         if (seekEnabled) IconButton(enabled = true, onClick = { skip(10000) }, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
             PlaybackSkipIcon(true, 34.dp)
-        }
+        } else nextChannel?.let { action -> IconButton(onClick = action, modifier = Modifier.size(56.dp), pressedScale = Motion.control) {
+            Icon(Lucide.ChevronUp, "Next channel", Modifier.size(30.dp))
+        } }
     }
 }
 
@@ -73,7 +79,8 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false, next: (() -> Unit)? = null,
     nextEnabled: Boolean = false, episodesFocus: FocusRequester? = null, nextFocus: FocusRequester? = null,
     fill: Boolean = false, toggleFill: () -> Unit = {},
-    live: Boolean = false, streams: (() -> Unit)? = null) {
+    live: Boolean = false, streams: (() -> Unit)? = null,
+    streamsFocus: FocusRequester? = null, streamsFocusedChanged: ((Boolean) -> Unit)? = null) {
     var speeds by remember { mutableStateOf(false) }
     val episodeAction: @Composable () -> Unit = {
         if (episodes != null) TextButton(episodes, enabled = episodesEnabled, pressedScale = Motion.control,
@@ -87,8 +94,13 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
         }
     }
     val streamsAction: @Composable () -> Unit = {
-        if (streams != null) TextButton(onClick = streams, pressedScale = Motion.control) {
-            Icon(Lucide.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Streams")
+        if (streams != null) {
+            val modifier = Modifier
+                .then(if (streamsFocus != null) Modifier.focusRequester(streamsFocus) else Modifier)
+                .then(if (streamsFocusedChanged != null) Modifier.onFocusChanged { streamsFocusedChanged(it.isFocused) } else Modifier)
+            TextButton(onClick = streams, modifier = modifier, pressedScale = Motion.control) {
+                Icon(Lucide.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Streams")
+            }
         }
     }
     val speedAction: @Composable () -> Unit = {
@@ -96,7 +108,7 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
             TextButton(onClick = { speeds = true }, pressedScale = Motion.control) {
                 Icon(Lucide.Gauge, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(playbackSpeed(speed))
             }
-            DropdownMenu(speeds, onDismissRequest = { speeds = false }, modifier = Modifier.reportsUserInput()) {
+            InputMenu(speeds, onDismissRequest = { speeds = false }) {
                 listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).forEach { value ->
                     DropdownMenuItem(text = { Text(playbackSpeed(value)) }, onClick = { setSpeed(value); speeds = false })
                 }

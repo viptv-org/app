@@ -31,9 +31,11 @@ class LiveGatewayFallbackTest {
         val failures = mutableListOf<JsonObject>()
         var directFails = false
         var gatewayFails = false
+        var noGateway = false
     }
 
-    private class Observed(val failures: MutableList<PlaybackFailure?> = mutableListOf(), val errors: MutableList<String?> = mutableListOf())
+    private class Observed(val failures: MutableList<PlaybackFailure?> = mutableListOf(), val errors: MutableList<String?> = mutableListOf(),
+        val openFailures: MutableList<String?> = mutableListOf())
 
     private fun TestScope.controller(server: Server, observed: Observed = Observed()): ApplicationController {
         var opens = 0
@@ -50,6 +52,8 @@ class LiveGatewayFallbackTest {
                             val gateway = body.getValue("force_gateway").jsonPrimitive.boolean
                             val kind = if (gateway) "gateway" else "direct"
                             server.requests += "open:$kind"
+                            if (gateway && server.noGateway)
+                                return@addHandler json("""{"code":"gateway_required","error":"$GATEWAY_MESSAGE"}""", HttpStatusCode.Conflict)
                             if (if (gateway) server.gatewayFails else server.directFails)
                                 return@addHandler json("""{"error":"source_unavailable"}""", HttpStatusCode.BadGateway)
                             opens++
@@ -80,7 +84,7 @@ class LiveGatewayFallbackTest {
         controller.mutable.value = ApplicationState(screen = Screen.Sources, selectedProfile = "profile", sources = listOf(news),
             sourceTitle = title, preferences = PreferencesSnapshot())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            controller.state.collect { observed.failures += it.playbackFailure; observed.errors += it.error }
+            controller.state.collect { observed.failures += it.playbackFailure; observed.errors += it.error; observed.openFailures += it.openFailure?.message }
         }
         return controller
     }
@@ -131,9 +135,14 @@ class LiveGatewayFallbackTest {
         val observed = Observed()
         val controller = controller(server, observed)
         controller.playSource(news); runCurrent()
-        advanceTimeBy(60_000); runCurrent()
         assertEquals(listOf("open:direct", "open:gateway"), server.requests)
+        assertTrue(controller.state.value.liveReconnecting)
+        for (wait in liveRecoveryDelaysMillis) {
+            advanceTimeBy(wait + 1); runCurrent()
+        }
+        assertEquals(listOf("open:direct") + List(1 + liveRecoveryDelaysMillis.size) { "open:gateway" }, server.requests)
         assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure)
+        assertFalse(controller.state.value.liveReconnecting)
         assertEquals(1, observed.failures.zipWithNext().count { (before, after) -> before == null && after != null }, "The error appears once")
         controller.closePlayer()
     }
@@ -142,9 +151,66 @@ class LiveGatewayFallbackTest {
         val server = Server().apply { gatewayFails = true }
         val controller = controller(server)
         controller.openSource(news, forceGateway = true); runCurrent()
-        advanceTimeBy(60_000); runCurrent()
-        assertEquals(listOf("open:gateway"), server.requests)
+        assertEquals(listOf("open:gateway"), server.requests, "No immediate gateway fallback runs for a gateway open")
+        for (wait in liveRecoveryDelaysMillis) {
+            advanceTimeBy(wait + 1); runCurrent()
+        }
+        assertTrue(server.requests.all { it == "open:gateway" }, "Recovery retries keep gateway delivery: ${server.requests}")
         assertNotNull(controller.state.value.playbackFailure)
         controller.closePlayer()
+    }
+
+    @Test fun withoutAGatewayTheDirectFailureIsShownInsteadOfTheGatewayError() = runTest {
+        val server = Server().apply { noGateway = true }
+        val observed = Observed()
+        val controller = controller(server, observed)
+        controller.playSource(news); runCurrent()
+        val direct = assertNotNull(controller.state.value.playback)
+        controller.observePlaybackFor(direct, PlayerFact.Failed); runCurrent()
+        assertEquals(listOf("open:direct", "close:lease-1", "open:gateway"), server.requests)
+        val state = controller.state.value
+        assertEquals(PlaybackFailure.Failed, state.playbackFailure)
+        assertNull(state.openFailure)
+        assertNull(state.openFailureDescription())
+        assertNull(state.openingSource)
+        assertFalse(state.liveReconnecting)
+        assertTrue(observed.openFailures.none { it == GATEWAY_MESSAGE } && observed.errors.none { it == GATEWAY_MESSAGE },
+            "The gateway error never reaches the screen")
+        for (wait in liveRecoveryDelaysMillis) {
+            advanceTimeBy(wait + 1); runCurrent()
+        }
+        assertEquals(listOf("open:direct", "close:lease-1", "open:gateway"), server.requests, "A missing gateway is not retried")
+        assertEquals(listOf("renderer"), server.failures.map { it.getValue("cause").jsonPrimitive.content })
+        controller.closePlayer()
+    }
+
+    @Test fun aDirectOpenThatTimesOutWithoutAGatewayShowsTheTimeout() = runTest {
+        val server = Server().apply { noGateway = true }
+        val controller = controller(server)
+        controller.playSource(news); runCurrent()
+        advanceTimeBy(controller.liveDirectStartMillis + 1); runCurrent()
+        assertEquals(listOf("open:direct", "close:lease-1", "open:gateway"), server.requests)
+        assertEquals(PlaybackFailure.Timeout, controller.state.value.playbackFailure)
+        assertNull(controller.state.value.openFailure)
+        controller.closePlayer()
+    }
+
+    @Test fun retryingAfterAMissingGatewayTriesDirectPlaybackAgain() = runTest {
+        val server = Server().apply { noGateway = true }
+        val controller = controller(server)
+        controller.playSource(news); runCurrent()
+        controller.observePlaybackFor(assertNotNull(controller.state.value.playback), PlayerFact.Failed); runCurrent()
+        server.requests.clear()
+        controller.retrySource(news); runCurrent()
+        assertEquals(listOf("open:direct"), server.requests)
+        controller.observePlaybackFor(assertNotNull(controller.state.value.playback), PlayerFact.Failed); runCurrent()
+        assertEquals(listOf("open:direct", "close:lease-2", "open:gateway"), server.requests)
+        assertEquals(PlaybackFailure.Failed, controller.state.value.playbackFailure)
+        assertNull(controller.state.value.openFailure)
+        controller.closePlayer()
+    }
+
+    private companion object {
+        const val GATEWAY_MESSAGE = "This device or source requires a playback gateway. Configure one in account settings or ask the server operator."
     }
 }

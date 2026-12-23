@@ -112,7 +112,7 @@ class DetailsPlayResumeTest {
         metadata = CardMetadata(year = 2025, runtime_minutes = 100),
     )
 
-    private suspend fun settle(controller: ApplicationController) = withTimeout(5_000) {
+    private suspend fun settle(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) {
         while (true) {
             controller.sourceDetailJob?.join()
             val job = controller.job ?: break
@@ -121,7 +121,7 @@ class DetailsPlayResumeTest {
         }
     }
 
-    private suspend fun settleQuiet(controller: ApplicationController) = withTimeout(5_000) {
+    private suspend fun settleQuiet(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) {
         while (true) {
             controller.progressJob?.join()
             val quiet = controller.quietJob ?: return@withTimeout
@@ -142,7 +142,7 @@ class DetailsPlayResumeTest {
     @Test fun playStartsQuietlyInBestMatchModeWhileChooseSourceOpensPicker() = runBlocking<Unit> {
         val fixture = LocalSetupFixture()
         val discoveryGate = CompletableDeferred<Unit>()
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         val best = SourceCandidate("best-1080", "addon:best", "Best 1080p", quality_height = 1080,
             presentation = SourcePresentation(provider_name = "BestAddon", source_id = "best-src"))
         val other = SourceCandidate("other-720", "addon:other", "Other 720p", quality_height = 720,
@@ -194,7 +194,8 @@ class DetailsPlayResumeTest {
             controller.local = gatedDevice
 
             controller.playTitle(movie)
-            assertEquals(Screen.Details, controller.state.value.screen, "Play in best-match mode stays off Screen.Sources while resolving")
+            assertEquals(Screen.Player, controller.state.value.screen, "Play in best-match mode enters Screen.Player immediately while resolving")
+            assertNotNull(controller.state.value.startup)
             assertTrue(controller.state.value.findingSources)
 
             hold.complete(Unit)
@@ -395,7 +396,7 @@ class DetailsPlayResumeTest {
             audio_languages = listOf("en"), presentation = SourcePresentation(provider_name = "Best", source_id = "best"))
         val other = SourceCandidate("other-1", "addon:other", "Other 4K", quality_height = 2160,
             audio_languages = listOf("en"), presentation = SourcePresentation(provider_name = "Other", source_id = "other"))
-        val opened = mutableListOf<String>()
+        val opened = RecordedList<String>()
         var capturedContext: RankingContext? = null
 
         val device = object : LocalConnection by fixture.local {

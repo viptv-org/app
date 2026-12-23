@@ -17,6 +17,7 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import org.viptv.app.connection.*
+import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import java.io.File
@@ -26,6 +27,10 @@ import kotlin.test.*
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class)
 class LibraryCollapsingHeaderUiTest {
+    private companion object {
+        // A finger leaves the touch slop on its first move, before a card's long-press timer can see it held still.
+        const val TouchSlopBreak = 32f
+    }
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
     private fun onEdt(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
@@ -73,12 +78,13 @@ class LibraryCollapsingHeaderUiTest {
         suspend fun frames(count: Int = 16) = repeat(count) { scene.render(time.addAndGet(16_666_667L)).close(); delay(4) }
         suspend fun drag(distance: Float) {
             val start = Offset(center, height * if (distance < 0) 0.8f else 0.35f)
+            val gate = if (distance < 0) -minOf(abs(distance), TouchSlopBreak) else minOf(abs(distance), TouchSlopBreak)
+            val rest = distance - gate
+            val steps = 30
             var at = start
             scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch, timeMillis = time.get() / 1_000_000)
-            frames(2)
-            val steps = 30
             repeat(steps) {
-                at = start + Offset(0f, distance * (it + 1) / steps)
+                at = start + Offset(0f, if (it == 0) gate else gate + rest * it / (steps - 1))
                 scene.sendPointerEvent(PointerEventType.Move, at, type = PointerType.Touch, timeMillis = time.get() / 1_000_000)
                 frames(1)
             }
@@ -102,11 +108,11 @@ class LibraryCollapsingHeaderUiTest {
             }
             frames(60)
         }
-        suspend fun await(description: String, condition: () -> Boolean) {
-            val deadline = System.nanoTime() + 5_000_000_000L
+        suspend fun await(description: String, scroll: suspend () -> Unit = { frames(1) }, condition: () -> Boolean) {
+            val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
             while (!condition()) {
                 if (System.nanoTime() > deadline) fail("$description timed out; texts=" + nodes().map(::text).filter(String::isNotBlank))
-                frames(1)
+                scroll()
             }
         }
         fun nodes() = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }
@@ -132,8 +138,7 @@ class LibraryCollapsingHeaderUiTest {
             assertTrue(phone.historyShown(), "History shows at the top")
             val filters = phone.top("Type: All"); val message = phone.top("Couldn't refresh My List")
             phone.capture("phone-top")
-            phone.drag(-1400f)
-            assertFalse(phone.historyShown(), "History scrolled away")
+            phone.await("History scrolls away", scroll = { phone.drag(-1400f) }) { !phone.historyShown() }
             assertEquals(filters, phone.top("Type: All"), "the filter bar stays pinned")
             assertEquals(message, phone.top("Couldn't refresh My List"), "the error stays with the pinned controls")
             phone.capture("phone-scrolled")
@@ -144,13 +149,12 @@ class LibraryCollapsingHeaderUiTest {
             assertEquals(filters, phone.top("Type: All"), "the filter bar stays pinned while the grid keeps scrolling")
             phone.drag(1000f)
             assertEquals(0, phone.bootstraps.get(), "no pull-to-refresh before the list is back at the top")
-            repeat(4) { if (!phone.historyShown()) phone.drag(500f) }
-            phone.await("History returns at the top") { phone.historyShown() }
+            phone.await("History returns at the top", scroll = { phone.drag(500f) }) { phone.historyShown() }
             assertEquals(filters, phone.top("Type: All"))
         } finally { phone.close() }
     }
 
-    @Test fun onATabletTheTitleAndHistoryScrollAwayAndTheControlsPinToTheTop() = onEdt {
+    @TestTimeout(120) @Test fun onATabletTheTitleAndHistoryScrollAwayAndTheControlsPinToTheTop() = onEdt {
         val tablet = Fixture(this, 1280, 800, 1f)
         try {
             tablet.frames()
@@ -159,17 +163,14 @@ class LibraryCollapsingHeaderUiTest {
             assertTrue(tablet.historyShown())
             val filters = tablet.top("Type: All")
             tablet.capture("tablet-top")
-            tablet.drag(-500f)
-            assertFalse(tablet.historyShown(), "History scrolled away")
+            tablet.await("History scrolls away", scroll = { tablet.drag(-500f) }) { !tablet.historyShown() }
             val pinned = tablet.top("Type: All")
             assertTrue(pinned < filters, "the controls take the title's place: $pinned < $filters")
             val cards = tablet.cardTops()
             tablet.capture("tablet-scrolled")
-            tablet.drag(-300f)
+            tablet.await("the grid scrolls under the controls", scroll = { tablet.drag(-300f) }) { tablet.cardTops() != cards }
             assertEquals(pinned, tablet.top("Type: All"), "the filter bar stays pinned while the grid scrolls")
-            assertNotEquals(cards, tablet.cardTops(), "the grid scrolled under the controls")
-            repeat(6) { if (tablet.top("Type: All") != filters) tablet.drag(300f) }
-            tablet.await("History returns") { tablet.historyShown() }
+            tablet.await("History returns", scroll = { tablet.drag(300f) }) { tablet.historyShown() && tablet.top("Type: All") == filters }
             assertEquals(filters, tablet.top("Type: All"))
         } finally { tablet.close() }
     }
@@ -182,16 +183,13 @@ class LibraryCollapsingHeaderUiTest {
             assertTrue(web.historyShown())
             val filters = web.top("Type: All")
             web.capture("browser-top")
-            var settled = Float.NaN
-            repeat(40) { val bar = web.top("Type: All"); if (web.historyShown() || bar != settled) { settled = bar; web.wheel(3) } }
-            assertFalse(web.historyShown(), "History scrolled away")
+            web.await("History scrolls away", scroll = { web.wheel(3) }) { !web.historyShown() }
             val pinned = web.top("Type: All")
             assertTrue(pinned < filters, "the controls take the title's place: $pinned < $filters")
             web.capture("browser-scrolled")
             web.wheel(4)
             assertEquals(pinned, web.top("Type: All"), "the filter bar stays pinned while the grid scrolls")
-            repeat(40) { if (!web.historyShown() || web.top("Type: All") != filters) web.wheel(-3) }
-            web.await("History returns") { web.historyShown() }
+            web.await("History returns", scroll = { web.wheel(-3) }) { web.historyShown() && web.top("Type: All") == filters }
             assertEquals(filters, web.top("Type: All"))
         } finally { web.close() }
     }
@@ -207,15 +205,17 @@ class LibraryCollapsingHeaderUiTest {
         } finally { phone.close() }
     }
 
-    @Test fun theTvLayoutKeepsItsFixedHeaderWithoutAHistoryCard() = onEdt {
+    @Test fun theTvLayoutKeepsItsFixedHeaderWithTheHistoryEntry() = onEdt {
         val tv = Fixture(this, 1920, 1080, 1f, television = true)
         try {
             tv.frames()
             tv.await("TV My List on screen") { tv.node("Type: All") != null }
-            assertNull(tv.nodes().firstOrNull { text(it).contains("Everything you've played") }, "TV has no History card")
+            val history = assertNotNull(tv.nodes().firstOrNull { text(it).contains("Everything you've played") }, "TV My List includes the History entry")
+            val historyTop = history.boundsInRoot.top
             val filters = tv.top("Type: All")
             tv.wheel(6)
             assertEquals(filters, tv.top("Type: All"), "TV header stays where it was")
+            assertEquals(historyTop, tv.nodes().first { text(it).contains("Everything you've played") }.boundsInRoot.top, "TV History entry stays in the fixed header")
         } finally { tv.close() }
     }
 

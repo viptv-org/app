@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,12 +22,13 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.closesOnBack
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.tvRingReach
 import org.viptv.app.components.tvRingRoom
 import org.viptv.app.connection.*
-import org.viptv.app.format.providerText
 import org.viptv.app.state.LiveOrganizeState
 import org.viptv.app.theme.Palette
 
@@ -84,12 +84,7 @@ internal fun TvLiveOrganizeScreen(
         Modifier
             .fillMaxSize()
             .background(Palette.background)
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) {
-                    onClose()
-                    true
-                } else false
-            },
+            .closesOnBack(close = onClose),
     ) {
         val scale = maxWidth / 1920.dp
         val reach = tvRingReach(scale)
@@ -198,6 +193,7 @@ internal fun TvLiveOrganizeScreen(
                                     Triple("lineup", "Rebuilt lineup", "Curated guide with failover"),
                                 ).forEach { (id, label, detail) ->
                                     val selected = state.settings.mode == id
+                                    var focused by remember { mutableStateOf(false) }
                                     TvAction(
                                         Modifier.weight(1f).heightIn(min = 104.dp * scale),
                                         scale,
@@ -207,11 +203,12 @@ internal fun TvLiveOrganizeScreen(
                                         cornerRadius = 16.dp * scale,
                                         arrangement = Arrangement.Start,
                                         contentPadding = PaddingValues(horizontal = 24.dp * scale, vertical = 16.dp * scale),
+                                        onFocusedChanged = { focused = it },
                                         activate = { onUpdateSettings(state.settings.copy(mode = id)) },
                                     ) { ink ->
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
                                             Text(label, color = ink, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold)
-                                            Text(detail, color = ink.copy(alpha = 0.72f), fontSize = (18 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(detail, Modifier.readsInFull(focused), color = ink.copy(alpha = 0.72f), fontSize = (18 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -279,6 +276,7 @@ internal fun TvLiveOrganizeScreen(
                         }
                         items(state.presets, key = { "tv-preset:${it.id}" }) { preset ->
                             val selected = preset.id == selectedPresetId
+                            var focused by remember { mutableStateOf(false) }
                             TvAction(
                                 Modifier.fillMaxWidth().heightIn(min = 86.dp * scale),
                                 scale,
@@ -287,6 +285,7 @@ internal fun TvLiveOrganizeScreen(
                                 cornerRadius = 14.dp * scale,
                                 arrangement = Arrangement.Start,
                                 contentPadding = PaddingValues(horizontal = 24.dp * scale, vertical = 14.dp * scale),
+                                onFocusedChanged = { focused = it },
                                 activate = { selectedPresetId = preset.id },
                             ) { ink ->
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
@@ -296,9 +295,10 @@ internal fun TvLiveOrganizeScreen(
                                         fontSize = (24 * scale).sp,
                                         fontWeight = FontWeight.Bold,
                                     )
-                                    val summary = preset.description.providerText()
+                                    val summary = preset.description.ifBlank { null }
                                     Text(
                                         listOfNotNull("${preset.channelCount} ch · ${preset.categoryCount} categories", summary).joinToString(" — "),
+                                        Modifier.readsInFull(focused),
                                         color = ink.copy(alpha = 0.7f),
                                         fontSize = (18 * scale).sp,
                                         maxLines = 1,
@@ -356,6 +356,7 @@ internal fun TvLiveOrganizeScreen(
                                         val streams = sample.streams.joinToString(", ") { "${it.streamName} [${it.method}]" }
                                         Text(
                                             "${sample.channelName} → $streams",
+                                            Modifier.readsInFull(true),
                                             fontSize = (18 * scale).sp,
                                             color = Palette.secondary,
                                             maxLines = 1,
@@ -435,6 +436,7 @@ internal fun TvLiveOrganizeScreen(
                             }
                         } else {
                             items(filteredCategories, key = { "tv-cat:${it.key}" }) { item ->
+                                var focused by remember { mutableStateOf(false) }
                                 TvAction(
                                     Modifier.fillMaxWidth().heightIn(min = 82.dp * scale),
                                     scale,
@@ -443,11 +445,13 @@ internal fun TvLiveOrganizeScreen(
                                     cornerRadius = 14.dp * scale,
                                     arrangement = Arrangement.Start,
                                     contentPadding = PaddingValues(horizontal = 24.dp * scale),
+                                    onFocusedChanged = { focused = it },
                                     activate = { onToggleCategory(item.sourceId, item.categoryId, !item.hidden) },
                                 ) { ink ->
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp * scale)) {
                                         Text(
                                             item.displayName,
+                                            Modifier.readsInFull(focused),
                                             color = if (item.hidden && ink == Palette.text) Palette.tertiary else ink,
                                             fontSize = (24 * scale).sp,
                                             fontWeight = FontWeight.Bold,
@@ -460,6 +464,7 @@ internal fun TvLiveOrganizeScreen(
                                                 "${item.channelCount} ch",
                                                 "18+".takeIf { item.isAdult },
                                             ).joinToString(" · "),
+                                            Modifier.readsInFull(focused),
                                             color = ink.copy(alpha = 0.7f),
                                             fontSize = (18 * scale).sp,
                                             maxLines = 1,
@@ -597,6 +602,7 @@ private fun TvToggleRow(
     modifier: Modifier = Modifier,
     onToggle: () -> Unit,
 ) {
+    var focused by remember { mutableStateOf(false) }
     TvAction(
         modifier.heightIn(min = 72.dp * scale),
         scale,
@@ -605,9 +611,10 @@ private fun TvToggleRow(
         cornerRadius = 14.dp * scale,
         arrangement = Arrangement.Start,
         contentPadding = PaddingValues(horizontal = 24.dp * scale),
+        onFocusedChanged = { focused = it },
         activate = onToggle,
     ) { ink ->
-        Text(label, Modifier.weight(1f), color = ink, fontSize = (20 * scale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, Modifier.weight(1f).readsInFull(focused), color = ink, fontSize = (20 * scale).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(if (enabledState) "On" else "Off", color = ink.copy(alpha = 0.75f), fontSize = (20 * scale).sp, fontWeight = FontWeight.Bold)
     }
 }

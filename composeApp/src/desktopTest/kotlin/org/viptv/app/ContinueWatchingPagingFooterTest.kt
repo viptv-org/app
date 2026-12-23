@@ -23,9 +23,7 @@ class ContinueWatchingPagingFooterTest {
         record = PlaybackRecord(identity = identity(number), provider_id = "stremio", title = "Movie $number",
             position_millis = 0, duration_millis = 0, updated_at_millis = 0), status = ContinuationStatus.RESUME)
 
-    private suspend fun await(what: String, predicate: () -> Boolean) {
-        withTimeout(5_000) { while (!predicate()) delay(10) }
-    }
+    private suspend fun await(what: String, predicate: () -> Boolean) = awaitState(what = what, condition = predicate)
 
     private fun initial() = ContinueWatchingList("owner", listOf(card(1), card(2)), next = "2")
     private fun cards(controller: ApplicationController) = controller.state.value.continueWatching!!.cards

@@ -29,11 +29,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.components.ArtFailure
+import org.viptv.app.components.InputPopup
+import org.viptv.app.components.rememberFallbackImage
+import androidx.compose.foundation.Image
 import org.viptv.app.components.tvHold
 import org.viptv.app.components.LiveBadge
 import org.viptv.app.components.LocalListRemoval
@@ -44,7 +45,6 @@ import org.viptv.app.components.TvMediaBadge
 import org.viptv.app.components.WATCHED_BADGE
 import org.viptv.app.components.caughtUpNextCaption
 import org.viptv.app.components.WatchedBadge
-import org.viptv.app.components.isWatched
 import org.viptv.app.components.isCaughtUp
 import org.viptv.app.components.isCapabilityBadge
 import org.viptv.app.components.isNewEpisodesBadge
@@ -53,11 +53,17 @@ import org.viptv.app.components.newEpisodesDescription
 import org.viptv.app.components.metadataParts
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
+import org.viptv.app.state.isFinished
+import org.viptv.app.state.resumableFraction
 import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.LocalShowRatings
 import org.viptv.app.theme.Palette
+import androidx.compose.ui.graphics.graphicsLayer
+import org.viptv.app.components.focusLift
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.NextEpisode
+import org.viptv.app.components.TvCardName
+import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
@@ -65,9 +71,9 @@ import org.viptv.app.connection.seasonNumber
 
 @Composable
 internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier: Modifier = Modifier,
-    focused: (Card) -> Unit, open: (Card) -> Unit, showFocus: Boolean = true, focusedCaptions: Boolean = false,
+    focused: (Card) -> Unit, open: (Card) -> Unit, showFocus: Boolean = true,
     onUp: (() -> Unit)? = null, artworkWidth: androidx.compose.ui.unit.Dp? = null,
-    info: (Card) -> Unit = open) {
+    info: (Card) -> Unit = open, logoAlpha: () -> Float = { 1f }) {
     val focus = remember { mutableStateOf(false) }
     val actions = LocalCardActions.current
     val removal = LocalListRemoval.current
@@ -80,6 +86,8 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     val showRatings = LocalShowRatings.current
     val states = remember(card, nextEpisode, showRatings) { TvCardStates.of(card, nextEpisode, showRatings) }
     val description = remember(card, states) { cardDescription(card, states) }
+    val logoRequest = org.viptv.app.images.rememberLogoRequest(card.logo, org.viptv.app.images.ImagePriority.Visible)
+    val logo = rememberFallbackImage(logoRequest.takeIf { !portrait && card.logo != null })
     Column(modifier.width(artworkWidth ?: (if (portrait) 232 else 384).dp * scale)
         .tvHold(enabled = menu, onHold = { menuOpen = true })
         // Clearing semantics also drops the focusable node's own properties, so the focus state is restated here.
@@ -97,7 +105,8 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             onClick { open(card); true }
         }) {
         // The surface fill is the no-art fallback, not just a loading colour: an AsyncImage with a null model draws no placeholder.
-        Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9).clip(shape).background(Palette.surface)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9)
+            .focusLift(focus.value && showFocus, 12.dp * scale).clip(shape).background(Palette.surface)) {
             val landscapeArt = if (portrait) null else card.landscapeArt()
             val still = if (portrait) card.poster?.takeIf { it.isNotBlank() } else (landscapeArt as? LandscapeArt.Still)?.url
             val posterUrl = (landscapeArt as? LandscapeArt.Poster)?.url
@@ -123,13 +132,14 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (states.watched) WatchedBadge(34.dp * scale, Modifier.align(Alignment.TopEnd), description = null)
-            card.progress?.let {
+            card.resumableFraction()?.let {
                 TvWatchProgress(it, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(start = 3.dp * scale, end = 3.dp * scale, bottom = 3.dp * scale).height(5.dp * scale), scale)
             }
-            if (!portrait && card.logo != null) AsyncImage(org.viptv.app.images.rememberLogoRequest(card.logo), card.title,
-                Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale),
-                contentScale = ContentScale.Fit, alignment = Alignment.BottomStart)
+            logo.painter?.let { Image(it, card.title,
+                Modifier.align(Alignment.BottomStart).padding(18.dp * scale).fillMaxWidth(.62f).height(56.dp * scale)
+                    .graphicsLayer { alpha = logoAlpha() },
+                contentScale = ContentScale.Fit, alignment = Alignment.BottomStart) }
             CardFocusRing(focus, showFocus, scale, Modifier.matchParentSize())
             if (!portrait && !card.isPlayPending()) CardPlayBadge(focus, showFocus, scale, Modifier.align(Alignment.Center))
             if (card.isPlayPending()) {
@@ -138,13 +148,10 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                 }
             }
         }
-        // The caption box holds one meta line; a third clips into the row below.
-        if (!portrait || focusedCaptions) Box(Modifier.fillMaxWidth().heightIn(min = 76.dp * scale)) {
-            CardCaptions(card, states, focus, portrait, focusedCaptions, scale)
-        }
+        CardCaptions(card, states, focus, scale)
         MutationFailure(saveTarget(card), Modifier.fillMaxWidth().padding(top = 10.dp * scale), scale = scale * 1.7f, retry = false)
         if (menu && menuOpen) {
-            Popup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }, properties = PopupProperties(focusable = true)) {
+            InputPopup(onDismissRequest = { menuOpen = false }, popupPositionProvider = remember { TvCardMenuPosition() }) {
                 CardMenu(card, saved, removal, actions,
                     onDismiss = { menuOpen = false },
                     onPlay = { menuOpen = false; (actions?.play ?: open).invoke(card) },
@@ -169,7 +176,7 @@ private data class TvCardStates(
         fun of(card: Card, nextEpisode: NextEpisode?, includeRating: Boolean): TvCardStates {
             val badges = card.badges.filter { !it.equals("Simkl", true) }
             val lower = badges.map { it.lowercase() }
-            val watched = card.isWatched()
+            val watched = card.isFinished()
             val live = card.identity.kind.equals("channel", true) || card.identity.kind.equals("tv", true) ||
                 "live" in lower
             val newEpisode = card.newEpisodesBadge()
@@ -218,7 +225,7 @@ private fun cardDescription(card: Card, states: TvCardStates): String = buildStr
     if (states.watched) append(", ").append(WATCHED_BADGE)
     states.metaLabel?.let { append(", ").append(it) }
     states.certification?.let { append(", rated ").append(it) }
-    card.progress?.takeIf { it.isFinite() }?.let { append(", ").append(((it.toFloat().coerceIn(0f, 1f)) * 100).toInt()).append("% watched") }
+    card.resumableFraction()?.let { append(", ").append(((it.toFloat().coerceIn(0f, 1f)) * 100).toInt()).append("% watched") }
 }
 
 @Composable
@@ -255,26 +262,17 @@ private fun CardPlayBadge(focus: State<Boolean>, showFocus: Boolean, scale: Floa
 }
 
 @Composable
-private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>, portrait: Boolean, focusedCaptions: Boolean, scale: Float) {
-    // Keep the caption text composed and skip its draw while hidden, so focus changes never re-lay-out text.
-    val focused = focus.value
-    Column(Modifier.drawWithContent { if (!portrait || focus.value) drawContent() }
-        .padding(top = 14.dp * scale), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-        if (portrait || card.logo == null) {
-            Text(card.title, Modifier.fillMaxWidth(),
-                fontSize = (24 * scale).sp, lineHeight = (29 * scale).sp, color = if (portrait || focused) Palette.text else Palette.body,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun CardCaptions(card: Card, states: TvCardStates, focus: State<Boolean>, scale: Float) {
+    val hasMeta = states.metaText != null || states.metaLabel != null || states.certification != null
+    TvCardName(card.title, focus, scale, meta = if (!hasMeta) null else ({
+        states.metaText?.let {
+            Text(it, Modifier.readsInFull(focus.value), fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-            states.metaText?.let {
-                Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
-                    color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            states.metaLabel?.let {
-                Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
-                    color = Palette.secondary, maxLines = 1)
-            }
-            states.certification?.let { TvMediaBadge(it, scale) }
+        states.metaLabel?.let {
+            Text(it, fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp,
+                color = Palette.secondary, maxLines = 1)
         }
-    }
+        states.certification?.let { TvMediaBadge(it, scale) }
+    }))
 }

@@ -1,44 +1,77 @@
 package org.viptv.app.features.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.composables.icons.lucide.*
+import com.composables.icons.lucide.Ellipsis
+import com.composables.icons.lucide.Lucide
+import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.OutlinedButton
 import org.viptv.app.connection.AccountDevice
-import org.viptv.app.connection.historyDayLabel
 import org.viptv.app.theme.Palette
 
-internal fun AccountDevice.displayName(): String = name.trim().takeIf { it.isNotEmpty() }
-    ?: when {
-        current && kind == "browser" -> "This browser"
-        current -> "This device"
-        kind == "browser" -> "Browser"
-        else -> "VIPTV app"
+@Composable
+internal fun DeviceIconTile(device: AccountDevice, size: Dp = 40.dp, tint: Color = Palette.text, fill: Color = Palette.text.copy(alpha = .08f)) {
+    Box(Modifier.size(size).background(fill, RoundedCornerShape(size / 4)), contentAlignment = Alignment.Center) {
+        Icon(device.platform().glyph.icon, null, Modifier.size(size / 2), tint)
     }
+}
 
 @Composable
-internal fun AccountDeviceRow(device: AccountDevice, busy: Boolean, compact: Boolean, canSignOut: Boolean = true, signOut: () -> Unit) {
-    val joined = historyDayLabel(device.created_at * 1000L).let { if (it == "Today" || it == "Yesterday") it.lowercase() else it }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+internal fun AccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean, compact: Boolean, focus: FocusRequester,
+    rename: (() -> Unit)?, signOut: (() -> Unit)?, more: () -> Unit) {
+    val activity = device.activityLine(now, clock24)
+    Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 72.dp else 0.dp)
+        .padding(start = 16.dp, end = if (compact) 4.dp else 16.dp, top = if (compact) 12.dp else 14.dp, bottom = if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(40.dp).background(Palette.text.copy(alpha = .08f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center) {
-            Icon(if (device.kind == "browser") Lucide.ExternalLink else Lucide.Monitor, null, Modifier.size(20.dp))
-        }
+        DeviceIconTile(device)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(device.displayName(), fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (device.current) "Now" else "Signed in $joined",
-                fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary)
+            Text(device.displayName(), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            Text(device.platformLine(), color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (compact) FlowRow {
+                activity.forEachIndexed { index, part ->
+                    Text(if (index < activity.lastIndex) "$part · " else part, color = Palette.tertiary, fontSize = 13.sp,
+                        lineHeight = 18.sp, fontWeight = FontWeight.Medium, softWrap = false)
+                }
+            } else Text(activity.joinToString(" · "), color = Palette.tertiary, fontSize = 13.sp, lineHeight = 18.sp,
+                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (device.current) Text("This device", color = Palette.tertiary, fontSize = 13.sp)
-        else if (device.can_sign_out && canSignOut) AccountSignOutButton("Sign out", busy, compact, signOut)
+        if (compact) {
+            if (rename != null || signOut != null)
+                AccessibleIconButton(Lucide.Ellipsis, "More", more, Modifier.focusRequester(focus))
+        } else {
+            rename?.let { DeviceInlineAction("Rename", Modifier.focusRequester(focus), click = it) }
+            signOut?.let { DeviceInlineAction("Sign out", if (rename == null) Modifier.focusRequester(focus) else Modifier, danger = true, click = it) }
+        }
+    }
+}
+
+@Composable
+internal fun DeviceInlineAction(label: String, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true,
+    click: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        OutlinedButton(click, modifier.height(32.dp).onFocusChanged { focused = it.isFocused }, enabled = enabled,
+            contentPadding = PaddingValues(horizontal = 14.dp), shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(if (focused) 2.dp else 1.dp, Palette.text.copy(alpha = if (focused) .9f else .14f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) Palette.danger else Palette.text)) {
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }

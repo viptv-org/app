@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import org.viptv.app.connection.ViptvClientIdentity
 import kotlinx.coroutines.runBlocking
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.entry.*
@@ -17,6 +18,24 @@ class AvatarCatalogTest {
         assertEquals(624, catalog.total)
         assertEquals("Disney favorites", catalog.world("disney")?.name)
         assertEquals("Creatures", catalog.world("critters")?.name)
+    }
+
+    @Test fun characterNamesLabelTheirTilesAndGeneratedWorldsKeepTheirPosition() {
+        val parsed = parseAvatarCatalog("""{"per_category": 2, "categories": [
+            {"style": "heroes", "name": "Heroes", "items": [
+                {"name": "Mickey Mouse", "local": "pkg:/images/avatar-characters/heroes-1.png"},
+                {"local": "pkg:/images/avatar-characters/heroes-2.png"},
+                {"name": "  ", "local": "pkg:/images/avatar-characters/heroes-3.png"}]},
+            {"style": "bots", "name": "Robots"}]}""")
+        val heroes = parsed.world("heroes")!!
+        assertEquals("Mickey Mouse", heroes.characterName(1))
+        assertEquals(listOf("Mickey Mouse", "Heroes 2", "Heroes 3"), (1..3).map(heroes::label))
+        assertEquals("files/avatars/avatar-characters/heroes-1.png", heroes.paths.first())
+        val bots = parsed.world("bots")!!
+        assertNull(bots.characterName(1))
+        assertEquals(listOf("Robots 1", "Robots 2"), (1..2).map(bots::label))
+        assertEquals("Mickey Mouse", catalog.world("disney")?.label(1))
+        assertEquals("Creatures 1", catalog.world("critters")?.label(1))
     }
 
     @Test fun choicesResolveToBundledFilesAndRejectPositionsOutsideTheirWorld() {
@@ -46,7 +65,10 @@ class AvatarCatalogTest {
     }
 
     @Test fun noPickShowsTheServerSeedOrTheLocalDefault() {
-        assertNull(Profile("1", "Ann", null, avatarStyle = "critters", avatarUrl = "https://avatars.example/seed.png").avatarPick())
+        ViptvClientIdentity.registerServer("https://watch.example")
+        assertNull(Profile("1", "Ann", null, avatarStyle = "critters", avatarUrl = "https://watch.example/api/avatars/1/critters-1.png").avatarPick())
+        assertEquals(AvatarPick("critters", 1), Profile("1", "Ann", null, avatarStyle = "critters", avatarUrl = "https://avatars.example/seed.png").avatarPick())
+        assertEquals(AvatarPick("critters", 1), Profile("1", "Ann", null, avatarUrl = "https://avatars.example/seed.png").avatarPick())
         assertEquals(AvatarPick("critters", 1), Profile("1", "Ann", null, avatarStyle = "critters").avatarPick())
         assertNull(Profile("1", "Ann", null, avatarId = "zayne", avatarStyle = "critters").avatarPick())
         assertNull(Profile("1", "Ann", null).avatarPick())

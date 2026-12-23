@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
 import org.viptv.app.state.StartupProgress
+import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import coil3.compose.AsyncImage
@@ -53,12 +54,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import org.viptv.app.LocalBrowserPlayerFullscreenHost
 import org.viptv.app.components.LocalActivationKeys
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.hiddenPointerIcon
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.Motion
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.frameDelay
@@ -79,26 +82,44 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     slateProvider: String? = null, configureSource: (() -> Unit)? = null,
     preferences: ProfilePreferences? = null, updatePreferences: (ProfilePreferences) -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
-    failure: PlaybackFailure? = null, failedSource: String? = null,
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null,
+    failure: PlaybackFailure? = null, failedSource: String? = null, tryAgain: (() -> Unit)? = null,
     stillWatching: StillWatching? = null, stillWatchingEpisodes: Int = 0, show: String? = null,
     desktopShortcuts: Boolean = false, liveSurf: org.viptv.app.features.live.LiveSurf? = null,
     guide: (@Composable ((androidx.compose.ui.layout.LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
     liveChannel: org.viptv.app.features.live.LiveSurfChannel? = null,
     liveGuides: Map<String, org.viptv.engine.wire.LiveGuide> = emptyMap(),
     liveNowMillis: Long? = null,
-    controlsVisibleChanged: (Boolean) -> Unit = {}) {
+    controlsVisibleChanged: (Boolean) -> Unit = {},
+    liveReconnecting: Boolean = false,
+    replay: (() -> Unit)? = null,
+    backToDetails: (() -> Unit)? = null,
+    moreLikeThis: (() -> Unit)? = null,
+    setPaused: ((Boolean) -> Unit)? = null,
+    nextEpisodeLoading: Boolean = false,
+    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
-        TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
-            previewFrame = previewFrame, initialFacts = listOfNotNull(preview), externalFacts = externalFacts, playbackKey = playbackKey,
-            trackChosen = trackChosen, canvasColor = canvasColor, openSettings = openSettings, autoplayNext = autoplayNext, reduceMotion = reduceMotion,
-            fallback = fallback, stopFallback = stopFallback, audioNotice = shownAudioNotice, nextSource = nextSource,
-            slateProvider = slateProvider, configureSource = configureSource,
-            failure = failure, failedSource = failedSource, startup = startup,
-            stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
-            guide = guide, openGuide = openGuide)
+        val televisionChannel = liveSurf?.view?.shown ?: liveSurf?.playing ?: liveChannel
+        val televisionLive = input?.live == true || liveReconnecting || televisionChannel != null ||
+            title?.let { it.isLiveCard() || isLiveChannelTitle(it) } == true
+        val sessionMetadata = rememberPlaybackSessionMetadata(input, title, mediaCard, show, televisionLive, televisionChannel,
+            televisionChannel?.let { liveGuides[it.id]?.programs }.orEmpty(), liveNowMillis)
+        CompositionLocalProvider(LocalPlaybackSessionMetadata provides sessionMetadata) {
+            TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
+                previewFrame = previewFrame, initialFacts = listOfNotNull(preview), externalFacts = externalFacts, playbackKey = playbackKey,
+                trackChosen = trackChosen, canvasColor = canvasColor, openSettings = openSettings, autoplayNext = autoplayNext, reduceMotion = reduceMotion,
+                fallback = fallback, stopFallback = stopFallback, audioNotice = shownAudioNotice, nextSource = nextSource,
+                slateProvider = slateProvider, configureSource = configureSource,
+                failure = failure, failedSource = failedSource, tryAgain = tryAgain, startup = startup,
+                stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
+                guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting,
+                replay = replay, backToDetails = backToDetails, moreLikeThis = moreLikeThis, nextEpisodeLoading = nextEpisodeLoading,
+                sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker)
+        }
         return
     }
+    val session = LocalPlayerSession.current
     val commands = remember(playbackKey) { MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16) }
     var playerSizePx by remember { mutableStateOf(IntSize.Zero) }
     var timelineTopPx by remember { mutableStateOf(Float.NaN) }
@@ -114,13 +135,18 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
+    val chrome = playerChromePolicy(input, title, duration, renderingLive = rendering?.live == true,
+        liveReconnecting = liveReconnecting, liveChannel = liveChannel != null, liveSurfPlaying = liveSurf?.playing != null)
+    val isLive = chrome.live
     var showTracks by remember(if (phone) playbackKey else Unit) { mutableStateOf(false) }
     var locked by remember(playbackKey) { mutableStateOf(false) }
     var sync by remember(playbackKey) { mutableStateOf<SyncKind?>(null) }
     val pointerHover = LocalPointerHover.current && !phone
-    val pictureInPicture by PictureInPictureWindow.active.collectAsState()
+    val pictureInPictureWindow by PictureInPictureWindow.active.collectAsState()
     var visible by remember(if (phone) playbackKey else Unit) { mutableStateOf(true) }
     var interaction by remember { mutableStateOf(0) }
+    val previousChannel = if (isLive && liveSurf != null) ({ liveSurf.step(-1); interaction++; visible = true }) else null
+    val nextChannel = if (isLive && liveSurf != null) ({ liveSurf.step(1); interaction++; visible = true }) else null
     var playbackActive by remember(playbackKey) { mutableStateOf(false) }
     var menuOpen by remember(playbackKey) { mutableStateOf(false) }
     var pointerPressed by remember { mutableStateOf(false) }
@@ -131,12 +157,16 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val bottomHovered by bottomControlsHover.collectIsHoveredAsState()
     val pointerTracker = remember { PlayerPointerTracker() }
     val pointerActivity = remember { MutableStateFlow(0L) }
-    var volume by remember { mutableStateOf(1f) }
-    var unmutedVolume by remember { mutableStateOf(1f) }
+    val devicePlayback = org.viptv.app.features.settings.rememberDevicePlaybackState()
+    var volume by remember { mutableStateOf(devicePlayback.value.volume.coerceIn(0f, 1f)) }
+    var unmutedVolume by remember { mutableStateOf(devicePlayback.value.unmutedVolume.coerceIn(0.05f, 1f)) }
     var subtitleSize by remember { mutableStateOf(1f) }
     var speed by remember { mutableStateOf(1.0) }
     var controlError by remember(playbackKey) { mutableStateOf<String?>(null) }
     val playerFocus = remember { FocusRequester() }
+    val streamsFocus = remember { FocusRequester() }
+    var streamsFocused by remember { mutableStateOf(false) }
+    var restoringStreams by remember { mutableStateOf(false) }
     var playerHasFocus by remember { mutableStateOf(false) }
     var controlsFocused by remember { mutableStateOf(false) }
     var hadControlsFocus by remember { mutableStateOf(false) }
@@ -151,46 +181,59 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val stopped = failed || failure != null
     var fill by remember(title?.identity) { mutableStateOf(false) }
     val toggleFill = { fill = !fill; interaction++; visible = true }
-    var phonePanel by remember(playbackKey) { mutableStateOf<PhonePlaybackPanel?>(null) }
-    var nextChoice by remember(playbackKey) { mutableStateOf<Card?>(null) }
+    val ownUpNext = remember(playbackKey) { UpNext(stillWatching) }
+    val upNext = session?.upNext(playbackKey) ?: ownUpNext
+    val ended = upNext.ended
+    var episodesOpen by remember(playbackKey) { mutableStateOf(false) }
+    val phonePanel by remember(playbackKey, upNext) { derivedStateOf {
+        if (upNext.episode != null) PhonePlaybackPanel.Next else if (episodesOpen) PhonePlaybackPanel.Episodes else null
+    } }
     var restorePanel by remember(playbackKey) { mutableStateOf<PhonePlaybackPanel?>(null) }
-    var ended by remember(playbackKey) { mutableStateOf(false) }
-    val upNext = remember(playbackKey) { UpNextDismissal() }
     var progressed by remember(playbackKey) { mutableStateOf(preview != null) }
     val episodesFocus = remember { FocusRequester() }; val nextFocus = remember { FocusRequester() }
-    val episodes = if (input?.live != true) phonePlaybackEpisodes(title, tvExtras.episodes) else emptyList()
-    val next = tvExtras.nextEpisode.takeIf { input?.live != true }
-    val seriesEpisode = input?.live != true && title?.identity?.episode != null
+    val episodes = if (chrome.showsEpisodes) phonePlaybackEpisodes(title, tvExtras.episodes) else emptyList()
+    val next = tvExtras.nextEpisode.takeIf { chrome.showsNext }
+    val seriesEpisode = chrome.showsEpisodes && title?.identity?.episode != null
     val episodeTitle = phone && seriesEpisode
-    val activeSkip = tvExtras.skips.firstOrNull { position in it.startMillis until it.endMillis }
-    val creditsReached = progressed && tvExtras.skips.endCreditsReached(position, tvExtras.skipCredits, duration)
-    val upNextDue = upNext.due(ended, creditsReached)
-    val creditsStart = tvExtras.skips.endCreditsStart(tvExtras.skipCredits, duration)
-    SideEffect { upNext.creditsStart = creditsStart }
+    val activeSkip = if (chrome.showsTimeline) tvExtras.skips.firstOrNull { position in it.startMillis until it.endMillis } else null
     val playNext = { next?.let { playEpisode?.invoke(it) }; Unit }
-    val openEpisodes = if (seriesEpisode) ({ phonePanel = PhonePlaybackPanel.Episodes; interaction++; Unit }) else null
+    val openEpisodes = if (seriesEpisode) ({ episodesOpen = true; interaction++; Unit }) else null
     val nextEnabled = next != null && playEpisode != null
+    val hasNextEpisode = seriesEpisode && next != null && playEpisode != null
+    val previousEpisode = if (seriesEpisode && playEpisode != null) previousEpisodeBefore(title, episodes) else null
+    val showEnded = !stopped && !liveReconnecting && startup == null && !isLive && ended && phonePanel == null && !hasNextEpisode && !nextEpisodeLoading
+    KeepDisplayAwake(playbackKeepsScreenAwake(rendering != null, paused || input == null, ended, stopped))
     val latestEpisodes by rememberUpdatedState(episodes)
-    val latestNext by rememberUpdatedState(next)
     val latestPlayEpisode by rememberUpdatedState(playEpisode)
     val latestPlaybackKey by rememberUpdatedState(playbackKey)
     val latestTitle by rememberUpdatedState(title)
     val latestClose by rememberUpdatedState(close)
+    val latestBackToDetails by rememberUpdatedState(backToDetails ?: close)
+    val latestReplay by rememberUpdatedState(replay)
     val latestStopped by rememberUpdatedState(stopped)
-    fun closePanel() { restorePanel = if (phone) phonePanel else null; phonePanel = null; visible = true; interaction++ }
-    fun dismissPanel() { if (phonePanel == PhonePlaybackPanel.Next) upNext.dismiss(ended); closePanel() }
+    fun dismissPanel() {
+        restorePanel = if (phone) phonePanel else null
+        if (phonePanel == PhonePlaybackPanel.Next) upNext.dismiss() else episodesOpen = false
+        visible = true; interaction++
+    }
+    val latestSourcesOpen by rememberUpdatedState(sourcesOpen)
+    val latestCloseSources by rememberUpdatedState(closeSources)
     val phoneBack = {
-        when { sync != null -> sync = null
+        when { latestSourcesOpen -> latestCloseSources()
+            sync != null -> sync = null
             showTracks -> { showTracks = false; visible = true }
             phonePanel != null -> dismissPanel()
+            showEnded -> latestBackToDetails()
             locked -> { locked = false; visible = true }
             else -> latestClose() }
     }
     val latestPhoneBack by rememberUpdatedState(phoneBack)
     val keyboardBack = {
-        when { sync != null -> sync = null
+        when { latestSourcesOpen -> latestCloseSources()
+            sync != null -> sync = null
             showTracks -> { showTracks = false; visible = true }
             phonePanel != null -> dismissPanel()
+            showEnded -> latestBackToDetails()
             fullscreen && toggleFullscreen != null -> { toggleFullscreen(); interaction++; visible = true }
             else -> latestClose() }
     }
@@ -208,24 +251,62 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             restorePanel = null
         }
     }
-    LaunchedEffect(phonePanel, next, playEpisode, episodes.isEmpty()) {
-        if (phonePanel != null && (playEpisode == null ||
-                phonePanel == PhonePlaybackPanel.Next && (next == null || nextChoice?.let(::cardLookupKey) != cardLookupKey(next)) ||
-                phonePanel == PhonePlaybackPanel.Episodes && episodes.isEmpty())) closePanel()
+    LaunchedEffect(phonePanel, playEpisode, episodes.isEmpty()) {
+        if (phonePanel == PhonePlaybackPanel.Episodes && (playEpisode == null || episodes.isEmpty())) dismissPanel()
     }
-    LaunchedEffect(upNextDue, next, playEpisode != null, phonePanel, stopped) {
-        if (upNextDue && seriesEpisode && next != null && playEpisode != null && phonePanel == null && !stopped) {
-            showTracks = false; locked = false
-            nextChoice = next; phonePanel = PhonePlaybackPanel.Next
-        }
+    DisposableEffect(upNext) {
+        upNext.opened = { showTracks = false; locked = false }
+        upNext.withdrawn = { visible = true; interaction++ }
+        onDispose { upNext.opened = {}; upNext.withdrawn = {} }
+    }
+    val upNextTerms = upNextTerms(next.takeIf { hasNextEpisode }, tvExtras.skips, tvExtras.skipCredits, position.takeIf { progressed }, duration,
+        stopped, nextEpisodeAutoplays(autoplayNext, title, isLive), stillWatchingEpisodes)
+    if (session == null) UpNextEffects(upNext, upNextTerms, paused, held = episodesOpen) { latestPlayEpisode?.invoke(it) }
+    else LaunchedEffect(upNext, episodesOpen) { session.hold(upNext, episodesOpen) }
+    fun playUpNext() {
+        if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey))
+            upNext.take()?.let { latestPlayEpisode?.invoke(it) }
+    }
+    val latestPlayNext by rememberUpdatedState(playNext)
+    val offersNext = seriesEpisode && nextEnabled
+    val upNextOpen = offersNext && upNext.due(upNextTerms)
+    val nextOffer = remember { { latestPlayNext() } }
+    DisposableEffect(offersNext, upNextOpen) {
+        if (offersNext) PictureInPictureWindow.offerNext(nextOffer, upNextOpen)
+        onDispose { PictureInPictureWindow.withdrawNext(nextOffer) }
+    }
+    LaunchedEffect(showEnded) {
+        if (showEnded) { showTracks = false; locked = false; sync = null }
     }
     LaunchedEffect(paused) { if (paused) visible = true }
+    var sourcesWereOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(sourcesOpen) {
+        if (sourcesOpen) {
+            sourcesWereOpen = true
+            visible = true
+            interaction++
+        } else if (sourcesWereOpen) {
+            sourcesWereOpen = false
+            visible = true
+            interaction++
+            restoringStreams = true
+            repeat(FocusRestoreFrames) {
+                withFrameNanos { }
+                if (!latestSourcesOpen && streamsFocus.requestPlacedFocus()) {
+                    restoringStreams = false
+                    return@LaunchedEffect
+                }
+            }
+            restoringStreams = false
+        }
+    }
     fun revealControls() { interaction++; visible = true }
     fun send(command: PlayerCommand) { commands.tryEmit(command); interaction++; visible = true; controlError = null }
     fun setPlayerVolume(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
         volume = clamped
         if (clamped > 0f) unmutedVolume = clamped
+        devicePlayback.setVolume(clamped, unmutedVolume)
         send(PlayerCommand.Volume(clamped))
     }
     fun adjustVolume(delta: Float) {
@@ -243,13 +324,20 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         pendingAudio = id; audioError = null; controlError = null; send(PlayerCommand.SelectTrack(PlaybackTrackKind.Audio, id))
     }
     fun retryAudio() { audioError?.let(::chooseAudio) }
-    fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false) { if (input?.live != true) {
+    fun seekTo(value: Long, reveal: Boolean, automatic: Boolean = false) { if (chrome.showsSeek) {
         val target = value.coerceIn(0, duration ?: Long.MAX_VALUE)
         seekTarget = target; seekPending = target; position = target; seekMark = kotlin.time.TimeSource.Monotonic.markNow()
         if (!automatic) { autoSkip.seeked(target); upNext.seeked(target) }
         if (reveal) send(PlayerCommand.Seek(target)) else { commands.tryEmit(PlayerCommand.Seek(target, automatic)); interaction++; if (!automatic) controlError = null }
     } }
     fun seek(value: Long) { seekTo(value, reveal = true) }
+    fun replayPlayback() {
+        upNext.status(false)
+        visible = false
+        seekTo(0L, reveal = false)
+        val callback = latestReplay
+        if (callback != null) callback() else if (paused) toggle()
+    }
     fun skipSegment(range: TvSkipRange) { if (seekTarget == null) seekTo(range.endMillis, reveal = false) }
     LaunchedEffect(rendering, position, tvExtras.skips, tvExtras.skipIntros, tvExtras.skipCredits, paused) {
         val nextOffered = seriesEpisode && next != null && playEpisode != null
@@ -283,9 +371,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Startup -> Unit
             is PlayerFact.Status -> {
                 buffering = !stopped && fact.name in PlaybackWaitingStatuses
-                ended = fact.name == "Ended"
+                upNext.status(fact.name == "Ended")
                 if (fact.name == "Playing") playbackActive = true
-                upNext.status(ended)
             }
             is PlayerFact.Presentation -> Unit
             is PlayerFact.ControlFailed -> when {
@@ -305,11 +392,13 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val activationKeys = LocalActivationKeys.current
     val keyboardFocusVisible = isKeyboardFocusVisible()
     val playerKeys = LocalDesktopPlayerKeyHost.current
+    val browserFullscreenHost = LocalBrowserPlayerFullscreenHost.current
     val waiting = buffering || seekPending != null || input == null && rendering != null
-    val controlsShown = visible && !locked && phonePanel == null && sync == null && startup == null && !(phone && showTracks || stopped)
-    val modalOverlayOpen = menuOpen || showTracks || phonePanel != null || sync != null || stopped || startup != null
-    val isLive = input?.live == true || title?.identity?.kind in listOf("channel", "tv") && duration == null
+    val reconnecting = liveReconnecting && !stopped
+    val controlsShown = visible && !locked && phonePanel == null && !showEnded && sync == null && startup == null && !(phone && showTracks || stopped)
+    val modalOverlayOpen = sourcesOpen || menuOpen || showTracks || phonePanel != null || showEnded || sync != null || stopped || startup != null
     val displayedLiveChannel = liveSurf?.view?.shown ?: liveChannel
+    val reconnectLabel = liveReconnectingLabel(displayedLiveChannel?.name ?: title?.title)
     val displayedLivePrograms = displayedLiveChannel?.let { liveGuides[it.id]?.programs }.orEmpty()
     var liveClockMillis by remember(liveNowMillis) { mutableStateOf(liveNowMillis ?: org.viptv.app.features.live.liveClock().nowMillis) }
     LaunchedEffect(isLive, controlsShown, liveNowMillis) {
@@ -323,46 +412,80 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             liveSurf.hideBanner()
         }
     }
+    val sessionMetadata = rememberPlaybackSessionMetadata(input, title, mediaCard, show, isLive, displayedLiveChannel,
+        displayedLivePrograms, liveClockMillis)
+    val sessionNext = if (isLive) nextChannel != null else hasNextEpisode
+    val sessionPrevious = if (isLive) previousChannel != null else previousEpisode != null
+    val mediaState = mediaSessionState(MediaSessionSnapshot(
+        metadata = sessionMetadata,
+        live = isLive,
+        ended = ended,
+        stopped = stopped,
+        paused = paused,
+        positionMillis = position,
+        durationMillis = duration,
+        playbackRate = speed,
+        seekable = chrome.showsSeek,
+        next = sessionNext,
+        previous = sessionPrevious,
+    ))
+    val pause = setPaused ?: { wanted -> if (wanted != paused) toggle() }
+    PlayerMediaSession(
+        state = mediaState,
+        onPlay = { if (!stopped) pause(false) },
+        onPause = { pause(true) },
+        onSeek = { millis -> seekTo(millis, reveal = false) },
+        onNext = { if (isLive) nextChannel?.invoke() else playNext() },
+        onPrevious = { if (isLive) previousChannel?.invoke() else previousEpisode?.let { playEpisode?.invoke(it) } },
+    )
     DisposableEffect(Unit) { onDispose { controlsVisibleChanged(false) } }
     val latestModalOverlayOpen by rememberUpdatedState(modalOverlayOpen)
     LaunchedEffect(desktopShortcuts, controlsFocused, keyboardFocusVisible, modalOverlayOpen) {
-        if (desktopShortcuts && controlsFocused && !keyboardFocusVisible && !modalOverlayOpen) {
+        if (desktopShortcuts && controlsFocused && !keyboardFocusVisible && !modalOverlayOpen && !streamsFocused && !restoringStreams) {
             playerFocus.requestPlacedFocus()
         }
     }
     LaunchedEffect(desktopShortcuts, playbackKey) {
-        if (desktopShortcuts && !latestModalOverlayOpen) {
+        if (desktopShortcuts && !latestModalOverlayOpen && !restoringStreams) {
             withFrameNanos { }
-            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+            if (!latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         }
     }
     var wasModalOpen by remember { mutableStateOf(false) }
+    var modalWasSourcePicker by remember { mutableStateOf(false) }
     LaunchedEffect(desktopShortcuts, modalOverlayOpen) {
         if (!desktopShortcuts) {
             wasModalOpen = false
+            modalWasSourcePicker = false
             return@LaunchedEffect
         }
-        if (modalOverlayOpen) wasModalOpen = true
-        else if (wasModalOpen) {
+        if (modalOverlayOpen) {
+            wasModalOpen = true
+            modalWasSourcePicker = latestSourcesOpen
+        } else if (wasModalOpen) {
             wasModalOpen = false
-            withFrameNanos { }
-            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+            val skipPlayerFocus = modalWasSourcePicker
+            modalWasSourcePicker = false
+            if (!skipPlayerFocus) {
+                withFrameNanos { }
+                if (!latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
+            }
         }
     }
     LaunchedEffect(desktopShortcuts, controlsShown) {
-        if (desktopShortcuts && !controlsShown && hadControlsFocus && !latestModalOverlayOpen) {
+        if (desktopShortcuts && !controlsShown && hadControlsFocus && !latestModalOverlayOpen && !restoringStreams) {
             hadControlsFocus = false
             withFrameNanos { }
-            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+            if (!latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         }
     }
     var seenFullscreen by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(desktopShortcuts, fullscreen) {
         val previous = seenFullscreen
         seenFullscreen = fullscreen
-        if (desktopShortcuts && previous != null && previous != fullscreen && !latestModalOverlayOpen && (playerHasFocus || fullscreen)) {
+        if (desktopShortcuts && previous != null && previous != fullscreen && !latestModalOverlayOpen && !restoringStreams && (playerHasFocus || fullscreen)) {
             withFrameNanos { }
-            if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+            if (!latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         }
     }
     val handleDesktopShortcut: (KeyEvent) -> Boolean = { event ->
@@ -377,12 +500,13 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         surfHandled ?: when (val action = desktopPlayerShortcut(event, controlsFocused)) {
             null -> false
             DesktopPlayerAction.BackOrExitFullscreen -> {
-                if (menuOpen) false
+                if (menuOpen || sourcesOpen) false
                 else {
                     when {
                         sync != null -> sync = null
                         showTracks -> { showTracks = false; visible = true }
                         phonePanel != null -> dismissPanel()
+                        showEnded -> latestBackToDetails()
                         fullscreen && toggleFullscreen != null -> { toggleFullscreen(); revealControls() }
                         else -> close()
                     }
@@ -405,7 +529,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             }
             is DesktopPlayerAction.SeekBy -> {
                 if (!modalOverlayOpen && !locked) {
-                    if (input?.live != true) seek(position + action.deltaMillis) else revealControls()
+                    if (chrome.showsSeek) seek(position + action.deltaMillis) else revealControls()
                     true
                 } else false
             }
@@ -425,21 +549,44 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     val latestFallbackShortcut by rememberUpdatedState<(KeyEvent) -> Boolean>({ event ->
         val handled = handleDesktopShortcut(event)
-        if (handled && !latestModalOverlayOpen) playerFocus.requestPlacedFocus()
+        if (handled && !latestModalOverlayOpen && !restoringStreams) playerFocus.requestPlacedFocus()
         handled
     })
+    val latestMenuActions by rememberUpdatedState(DesktopPlayerMenuActions(
+        togglePlayPause = { if (!modalOverlayOpen && !locked) { revealControls(); toggle() } },
+        skipBackward = { if (!modalOverlayOpen && !locked) { if (chrome.showsSeek) seek(position - DesktopJumpSeekMillis) else revealControls() } },
+        skipForward = { if (!modalOverlayOpen && !locked) { if (chrome.showsSeek) seek(position + DesktopJumpSeekMillis) else revealControls() } },
+    ))
     DisposableEffect(playerKeys, desktopShortcuts) {
         if (!desktopShortcuts || playerKeys == null) return@DisposableEffect onDispose { }
         playerKeys.handler = { event -> latestFallbackShortcut(event) }
         playerKeys.requestFocus = { if (!latestModalOverlayOpen) playerFocus.requestPlacedFocus() }
+        playerKeys.togglePlayPause = { latestMenuActions.togglePlayPause() }
+        playerKeys.skipBackward = { latestMenuActions.skipBackward() }
+        playerKeys.skipForward = { latestMenuActions.skipForward() }
         onDispose {
             playerKeys.handler = null
             playerKeys.requestFocus = null
+            playerKeys.togglePlayPause = null
+            playerKeys.skipBackward = null
+            playerKeys.skipForward = null
         }
+    }
+    val latestBrowserFullscreenShortcut by rememberUpdatedState<() -> Boolean>({
+        if (!phone && toggleFullscreen != null && !modalOverlayOpen && !locked) {
+            toggleFullscreen()
+            revealControls()
+            true
+        } else false
+    })
+    DisposableEffect(browserFullscreenHost, desktopShortcuts, phone) {
+        if (browserFullscreenHost == null || desktopShortcuts || phone) return@DisposableEffect onDispose { }
+        browserFullscreenHost.toggleFromShortcut = { latestBrowserFullscreenShortcut() }
+        onDispose { browserFullscreenHost.toggleFromShortcut = null }
     }
     val controlsHovered = controlsShown && (topHovered || bottomHovered || pointerOverControls)
     val hasPlayback = input != null || playbackActive
-    val shouldAutoHide = visible && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
+    val shouldAutoHide = visible && !sourcesOpen && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
         !stopped && startup == null && hasPlayback &&
         (!pointerHover || !controlsHovered && !menuOpen && !pointerPressed)
     LaunchedEffect(shouldAutoHide, pointerHover, interaction) {
@@ -450,7 +597,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             visible = false
         }
     }
-    val hideCursor = pointerHover && !visible && !paused && !locked && !stopped &&
+    val hideCursor = pointerHover && !sourcesOpen && !visible && !paused && !locked && !stopped && !reconnecting &&
         phonePanel == null && !showTracks && sync == null && startup == null
     val surfaceCursor = when {
         hideCursor -> hiddenPointerIcon() ?: PointerIcon.Default
@@ -464,10 +611,15 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        if (rendering != null && !stopped) PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
-            if (input === rendering) { applyFact(fact); observe(fact) }
-        }, commands)
-        if (!pictureInPicture) {
+        if (rendering != null && !stopped) {
+            rendering.initialVolume = volume
+            CompositionLocalProvider(LocalPlaybackSessionMetadata provides sessionMetadata) {
+                PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
+                    if (input === rendering) { applyFact(fact); observe(fact) }
+                }, commands)
+            }
+        }
+        if (!pictureInPictureWindow) {
             PlayerOverlayHost(Modifier.fillMaxSize()
                 .onGloballyPositioned { pointerTracker.rootOrigin = it.positionInRoot() }
                 .then(if (desktopShortcuts) Modifier.focusRequester(playerFocus).onFocusChanged { playerHasFocus = it.hasFocus }.focusable() else Modifier)
@@ -514,38 +666,74 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         }
                     }
                 } else Modifier)
+                .closesOnBack(sourcesOpen, close = closeSources)
                 .onPreviewKeyEvent { event ->
-                if (desktopShortcuts) {
+                if (sourcesOpen) false
+                else if (desktopShortcuts) {
                     if (handleDesktopShortcut(event)) true
                     else if (event.type != KeyEventType.KeyDown) false
-                    else if (sync == null && !visible && !locked && !menuOpen && !showTracks && phonePanel == null && !stopped &&
+                    else if (sync == null && !visible && !locked && !menuOpen && !showTracks && phonePanel == null && !showEnded && !stopped &&
                         !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && event.key != Key.Tab) {
                         revealControls(); true
                     } else false
                 } else if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-                    Key.Escape -> {
+                    Key.ChannelUp, Key.PageUp -> if (liveSurf != null && !modalOverlayOpen && !locked) { liveSurf.step(1); interaction++; true } else false
+                    Key.ChannelDown, Key.PageDown -> if (liveSurf != null && !modalOverlayOpen && !locked) { liveSurf.step(-1); interaction++; true } else false
+                    Key.LastChannel -> if (liveSurf != null && !modalOverlayOpen && !locked) { liveSurf.last(); interaction++; true } else false
+                    Key.Escape -> if (menuOpen) false else {
                         if (phone) latestPhoneBack()
                         else if (sync != null) sync = null
                         else if (showTracks) { showTracks = false; visible = true }
                         else if (phonePanel != null) dismissPanel()
-                        else if (fullscreen && toggleFullscreen != null) toggleFullscreen()
+                        else if (showEnded) latestBackToDetails()
+                        else if (fullscreen && toggleFullscreen != null) { toggleFullscreen(); revealControls() }
                         else close()
                         true
                     }
-                    Key.Spacebar -> if (activationKeys && !controlsFocused) { if (!stopped) { visible = true; interaction++; toggle() }; true } else false
-                    Key.MediaPlayPause -> if (activationKeys) { if (!stopped) { visible = true; interaction++; toggle() }; true } else false
-                    Key.MediaFastForward -> if (activationKeys) { seek(position + MediaSkipMillis); true } else false
-                    Key.MediaRewind -> if (activationKeys) { seek(position - MediaSkipMillis); true } else false
-                    else -> if (sync == null && !visible && !locked) { visible = true; interaction++; true } else false
+                    Key.F -> if (!phone && toggleFullscreen != null && !modalOverlayOpen && !locked &&
+                        !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && !event.isShiftPressed) {
+                        browserFullscreenHost?.markComposeHandled()
+                        toggleFullscreen()
+                        revealControls()
+                        true
+                    } else false
+                    Key.Spacebar -> if (activationKeys && !controlsFocused && !showEnded) { if (!stopped) { visible = true; interaction++; toggle() }; true } else false
+                    Key.MediaPlayPause -> if (activationKeys && !showEnded) { if (!stopped) { visible = true; interaction++; toggle() }; true } else false
+                    Key.MediaFastForward -> if (activationKeys && !showEnded) { seek(position + MediaSkipMillis); true } else false
+                    Key.MediaRewind -> if (activationKeys && !showEnded) { seek(position - MediaSkipMillis); true } else false
+                    else -> if (sync == null && !visible && !locked && !showEnded) { visible = true; interaction++; true } else false
                 }
             }) {
+                val surfaceClickLabel = sync?.let { "Close ${syncTitle(it)}" } ?: when {
+                    desktopShortcuts -> if (paused) "Play" else "Pause"
+                    visible -> "Hide controls"
+                    else -> "Show controls"
+                }
                 Box(Modifier.fillMaxSize()
                     .then(if (surfaceCursor != null) Modifier.pointerHoverIcon(surfaceCursor, overrideDescendants = true) else Modifier)
                     .pointerClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-                        enabled = !locked && !stopped && startup == null,
-                        onClickLabel = sync?.let { "Close ${syncTitle(it)}" } ?: if (visible) "Hide controls" else "Show controls") {
+                        enabled = !locked && !stopped && !showEnded && startup == null,
+                        onClickLabel = surfaceClickLabel,
+                        onDoubleClick = if (desktopShortcuts && toggleFullscreen != null) ({
+                            toggleFullscreen?.invoke()
+                            visible = true
+                            interaction++
+                        }) else null) {
                         if (desktopShortcuts && !playerHasFocus) playerFocus.requestPlacedFocus()
-                        if (sync != null) sync = null else visible = !visible; interaction++ })
+                        when {
+                            sync != null -> sync = null
+                            // Desktop viewers expect a click on the picture to play/pause; double-click is fullscreen.
+                            desktopShortcuts -> {
+                                if (!visible) visible = true
+                                interaction++
+                                toggle()
+                            }
+                            else -> {
+                                visible = !visible
+                                interaction++
+                            }
+                        }
+                    })
                 if (locked) FilledIconButton(onClick = { locked = false; visible = true; interaction++ },
                     modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)).padding(start = 32.dp).size(56.dp)) {
                     Icon(Lucide.LockKeyholeOpen, "Unlock controls", Modifier.size(24.dp))
@@ -585,9 +773,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     }
                     if (phone) org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player, Modifier.align(Alignment.TopEnd)
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(18.dp))
-                    if (phone) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
-                        PhoneTransport(paused, { interaction++; toggle() }, { seek(position + it) }, seekEnabled = !isLive,
-                            buffering = waiting && startup == null)
+                    if (phone && !reconnecting) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
+                        PhoneTransport(paused, { interaction++; toggle() }, { seek(position + it) }, seekEnabled = chrome.showsSeek,
+                            buffering = waiting && startup == null, previousChannel = previousChannel, nextChannel = nextChannel)
                     }
                     BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().testTag(PlayerChromeTag)
                         .hoverable(bottomControlsHover)
@@ -600,7 +788,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         val gutter = if (!phone && maxWidth < CompactButtonsBelow) 12.dp else 24.dp
                         Column(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp)) {
                             Box(Modifier.onGloballyPositioned { timelineTopPx = it.positionInRoot().y }) {
-                                if (isLive) {
+                                if (!chrome.showsTimeline) {
                                     LivePlayerBanner(
                                         channel = displayedLiveChannel,
                                         last = liveSurf?.view?.last,
@@ -619,20 +807,23 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                     next = if (episodeTitle && next != null) playNext else null,
                                     nextEnabled = nextEnabled, episodesFocus = episodesFocus, nextFocus = nextFocus,
                                     fill = fill, toggleFill = toggleFill,
-                                    live = isLive, streams = if (isLive) chooseSources else null)
+                                    live = isLive, streams = if (isLive) chooseSources else null,
+                                    streamsFocus = streamsFocus, streamsFocusedChanged = { streamsFocused = it })
                             }
                             else PlaybackButtons(paused, { interaction++; toggle() }, { seek(position + it) }, volume,
-                                ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, { showTracks = true }, seekEnabled = !isLive,
+                                ::setPlayerVolume, speed, { speed = it; send(PlayerCommand.Speed(it)) }, { showTracks = true }, seekEnabled = chrome.showsSeek,
                                 streams = chooseSources, streamLabel = tvExtras.sourceLabel,
+                                streamsFocus = streamsFocus, streamsFocusedChanged = { streamsFocused = it },
                                 next = if (seriesEpisode && next != null) playNext else null, nextEnabled = nextEnabled,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                 fill = fill, toggleFill = toggleFill,
                                 fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
+                                pictureInPicture = pictureInPicture, togglePictureInPicture = togglePictureInPicture,
                                 menuOpenChanged = { menuOpen = it },
                                 toggleMute = ::toggleMute,
                                 live = isLive,
-                                previousChannel = if (isLive && liveSurf != null) ({ liveSurf.step(-1); interaction++; visible = true }) else null,
-                                nextChannel = if (isLive && liveSurf != null) ({ liveSurf.step(1); interaction++; visible = true }) else null)
+                                previousChannel = previousChannel,
+                                nextChannel = nextChannel)
                         }
                     }
                 }
@@ -654,32 +845,36 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         Modifier.windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)))
                 if (phonePanel == PhonePlaybackPanel.Episodes) PhoneEpisodePicker(title, episodes, { selected ->
                     if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey)) {
-                        latestEpisodes.find { cardLookupKey(it) == cardLookupKey(selected) }?.let { phonePanel = null; latestPlayEpisode?.invoke(it) }
+                        latestEpisodes.find { cardLookupKey(it) == cardLookupKey(selected) }?.let { episodesOpen = false; latestPlayEpisode?.invoke(it) }
                     }
                 }, ::dismissPanel, controlInsets)
-                // The countdown's last tick can land in the frame that closes the panel: only an open panel plays.
-                if (phonePanel == PhonePlaybackPanel.Next) nextChoice?.let { candidate ->
-                    val playCandidate = {
-                        if (phonePanel == PhonePlaybackPanel.Next && latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey) &&
-                            latestNext?.let(::cardLookupKey) == cardLookupKey(candidate)) {
-                            upNext.dismiss(ended = true); phonePanel = null; latestNext?.let { latestPlayEpisode?.invoke(it) }
-                        }
-                    }
-                    val autoplay = nextEpisodeAutoplays(autoplayNext, title, input?.live == true)
-                    if (rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey))
-                        StillWatchingPrompt(show, candidate, playCandidate, latestClose, controlInsets)
-                    else PhoneNextEpisode(candidate, playCandidate, ::dismissPanel, controlInsets, autoplay, ended, reduceMotion,
-                        autoAdvanced = { stillWatching?.autoAdvanced(candidate) })
+                upNext.episode?.let { candidate ->
+                    if (upNext.asking) StillWatchingPrompt(show, candidate, ::playUpNext, latestClose, controlInsets)
+                    else PhoneNextEpisode(candidate, ::playUpNext, ::dismissPanel, controlInsets, upNext.countdown, reduceMotion)
                 }
+                if (showEnded) PlaybackEndPanel(if (phone) PhoneEndStyle else DesktopEndStyle, title,
+                    replay = ::replayPlayback, backToDetails = { latestBackToDetails() }, moreLikeThis = moreLikeThis, insets = controlInsets)
                 val failureStyle = if (phone) PhoneFailureStyle else DesktopFailureStyle
                 when {
                     stopped && fallback != null -> PlayerFallbackPage(fallback, stopFallback, failureStyle, controlInsets)
-                    stopped -> PlayerFailurePage(failureStyle, "This source stopped working",
+                    stopped -> PlayerFailurePage(failureStyle, failureHeadline(isLive, failure),
                         failure = if (undecodable) PlaybackFailure.Undecodable else failure,
-                        source = failedSource, positionMillis = position, description = tvExtras.failureDescription,
-                        primary = retry?.let { retryAction(tvExtras.fallbackLabel, it) },
+                        source = failedSource, positionMillis = position, live = isLive,
+                        description = tvExtras.failureDescription,
+                        primary = failureAction(failure, tryAgain, retry, tvExtras.fallbackLabel),
                         choose = chooseSources?.let(::chooseSourceAction),
                         back = close, title = title, insets = controlInsets)
+                    reconnecting -> {
+                        if (!controlsShown && !locked) BackControl(close, Modifier.align(Alignment.TopStart)
+                            .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(24.dp),
+                            desktop = !phone)
+                        if (phone && controlsShown) CentredClearOfChrome(chromeHeight, controlInsets, Modifier.fillMaxSize()) {
+                            LiveReconnectingNotice(reconnectLabel)
+                        } else {
+                            LiveReconnectingNotice(reconnectLabel, Modifier.align(Alignment.Center)
+                                .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)).padding(24.dp))
+                        }
+                    }
                     else -> {
                         if (startup != null) StartupProgressScreen(startup, title, artWidth = if (phone) 300.dp else 440.dp,
                             artMaxHeight = if (phone) 220.dp else 320.dp, reduceMotion = reduceMotion, backdrop = !phone,
@@ -688,15 +883,16 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         controlError?.let { Text(it, Modifier.align(Alignment.Center).windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal)).padding(24.dp), color = Palette.danger) }
                     }
                 }
-                if (!stopped && slateNotice && phonePanel == null && !showTracks)
+                if (!stopped && !showEnded && slateNotice && phonePanel == null && !showTracks)
                     PlayerSlateNotice(slateProvider, phone, controlInsets, if (phone) panelBottomInset else 104.dp, configureSource, chooseSources)
-                else if (!stopped) shownAudioNotice?.let { PhoneAudioNotice(it, controlInsets, nextSource) }
+                else if (!stopped && !showEnded) shownAudioNotice?.let { PhoneAudioNotice(it, controlInsets, nextSource) }
                 val skippedNotice = autoSkip.notice
-                if (!locked && phonePanel == null && !showTracks && sync == null && !stopped) {
+                if (!locked && phonePanel == null && !showEnded && !showTracks && sync == null && !stopped) {
                     val promptBottom = maxOf(panelBottomInset, 104.dp)
                     if (skippedNotice != null) PlayerSkippedNotice(skippedNotice, controlInsets, promptBottom) { undoSkip(skippedNotice) }
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
+                if (sourcesOpen) sourcePicker()
             }
         }
     }
@@ -716,6 +912,8 @@ private class PlayerPointerTracker {
         return topBounds?.contains(root) == true || bottomBounds?.contains(root) == true
     }
 }
+
+private const val FocusRestoreFrames = 30
 
 private enum class PhonePlaybackPanel { Episodes, Next }
 

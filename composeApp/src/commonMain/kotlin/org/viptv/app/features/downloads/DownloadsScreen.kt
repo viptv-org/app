@@ -1,5 +1,6 @@
 package org.viptv.app.features.downloads
 
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -37,11 +38,12 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
+import org.viptv.app.format.sizeLabel
 import org.viptv.app.theme.Palette
 
 @Composable
 internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse: () -> Unit, showTitle: Boolean,
-    status: org.viptv.app.components.OfflineStatus? = null) {
+    status: org.viptv.app.components.OfflineStatus? = null, preferences: org.viptv.app.connection.ProfilePreferences? = null) {
     val items by actions.downloads.items.collectAsState()
     val storage by actions.downloads.storage.collectAsState()
     val settings by actions.downloads.settings.collectAsState()
@@ -54,7 +56,7 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
     var limitDialog by remember { mutableStateOf(false) }
     var detailsId by remember { mutableStateOf<String?>(null) }
     val showDetails = { id: String -> detailsId = id }
-    val list = rememberLazyListState()
+    val list = rememberPageListState()
     val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = maxWidth < 640.dp
@@ -85,24 +87,24 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
             if (items.isEmpty()) item(key = "empty") { DownloadsEmpty(if (offline) null else browse) }
             groups.forEach { group ->
                 when (group) {
-                    is MovieDownload -> item(key = group.key) { DownloadRow(group.item, actions, settings, now, showDetails, offline = offline) }
+                    is MovieDownload -> item(key = group.key) { DownloadRow(group.item, actions, settings, now, showDetails, offline = offline, missing = missingSubtitlesLine(group.item, preferences)) }
                     is SeriesDownloads -> {
                         item(key = group.key) {
-                            SeriesHeader(group) { group.items.forEach { actions.downloads.delete(it.id) } }
+                            SeriesHeader(group) { actions.deleteSeries(group.items) }
                         }
                         group.seasons.forEach { (season, episodes) ->
                             item(key = "${group.key}:season:$season") {
                                 Text(if (season == 0L) "Specials" else "Season $season", Modifier.padding(top = 4.dp),
                                     color = Palette.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
-                            items(episodes, key = { it.id }) { DownloadRow(it, actions, settings, now, showDetails, offline = offline) }
+                            items(episodes, key = { it.id }) { DownloadRow(it, actions, settings, now, showDetails, offline = offline, missing = missingSubtitlesLine(it, preferences)) }
                         }
                     }
                 }
             }
             item(key = "end") { Spacer(Modifier.pageBottomClearance()) }
         }
-        items.firstOrNull { it.id == detailsId }?.let { shown -> DownloadDetailsSheet(shown, actions, offline = offline) { detailsId = null } }
+        items.firstOrNull { it.id == detailsId }?.let { shown -> DownloadDetailsSheet(shown, actions, offline = offline, missing = missingSubtitlesLine(shown, preferences)) { detailsId = null } }
     }
     if (limitDialog) DownloadChoiceDialog("Storage limit", storageLimitChoices(storage), settings.storageLimitBytes,
         { actions.downloads.updateSettings(settings.copy(storageLimitBytes = it)) }) { limitDialog = false }
@@ -179,7 +181,7 @@ private fun SeriesHeader(group: SeriesDownloads, delete: () -> Unit) {
 
 @Composable
 internal fun DownloadRow(item: DownloadItem, actions: DownloadActions, settings: DownloadSettings, nowMillis: Long, details: (String) -> Unit,
-    offline: Boolean = false) {
+    offline: Boolean = false, missing: String? = null) {
     val failed = item.state == DownloadState.Failed
     val expiring = item.state == DownloadState.Completed && item.watched && !item.keep && item.expiresAtMillis != null
     val retryReason = retryDisabledReason(offline)
@@ -205,6 +207,7 @@ internal fun DownloadRow(item: DownloadItem, actions: DownloadActions, settings:
             downloadSourceLine(item)?.let { Text(it, fontSize = 13.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (failed) item.failure?.let { Text(it, fontSize = 13.sp, color = Palette.secondary, maxLines = 2) }
             else if (item.state == DownloadState.Completed) item.failure?.let { Text(it, fontSize = 13.sp, color = Palette.danger, maxLines = 2) }
+            missing?.let { Text(it, fontSize = 13.sp, color = Palette.danger, maxLines = 2) }
         }
         DownloadControl(item.card, item, actions, details = { details(item.id) }, offline = offline)
     }

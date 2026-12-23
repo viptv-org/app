@@ -28,7 +28,7 @@ import org.viptv.app.components.dashedOutline
 @Composable
 internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, local: Boolean, managing: Boolean,
     select: (String) -> Unit, edit: (String) -> Unit, manage: () -> Unit, done: () -> Unit, add: () -> Unit,
-    unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary) {
+    unavailable: Set<String> = emptySet(), note: String? = null, noteColor: Color = Palette.secondary, canCreate: Boolean = local) {
     val first = remember { FocusRequester() }; val manageFocus = remember { FocusRequester() }
     var leftTile by remember { mutableStateOf<FocusRequester?>(null) }
     val arrivals = remember { mutableMapOf<String, Animatable<Float, AnimationVector1D>>() }
@@ -45,7 +45,7 @@ internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, 
         val scale = maxWidth / 1920.dp
         androidx.compose.runtime.CompositionLocalProvider(org.viptv.app.components.LocalTvScale provides scale) {
         val cardSize = 200.dp * scale
-        val count = profiles.size + if (local) 1 else 0
+        val count = profiles.size + if (canCreate) 1 else 0
         Text(if (managing) "Manage profiles" else "Who's watching?",
             Modifier.align(Alignment.TopCenter).padding(top = 220.dp * scale),
             fontSize = (56 * scale).sp, letterSpacing = (-1.12f * scale).sp, lineHeight = (64.4f * scale).sp, fontWeight = FontWeight.Bold)
@@ -68,7 +68,7 @@ internal fun TvProfiles(profiles: List<Profile>, busy: Boolean, error: String?, 
                     ProfileAvatar(profile, cardSize, 28.dp * scale)
                 }
             }
-            if (local) item {
+            if (canCreate) item {
                 val canAdd = !busy && profiles.size < ProfileLimit
                 val tile = remember { FocusRequester() }
                 DisposableEffect(tile) { onDispose { if (leftTile === tile) leftTile = null } }

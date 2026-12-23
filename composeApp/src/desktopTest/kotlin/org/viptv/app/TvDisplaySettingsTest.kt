@@ -43,7 +43,7 @@ class TvDisplaySettingsTest {
         metadata = CardMetadata(year = 1999, runtime_minutes = 136, genres = listOf("Action"), rating = 8.7))
 
     @Test fun accentChoiceRecolorsTheAccentToken() {
-        assertEquals(Color(0xFFF5C542), accentColor(TvDisplayPreferences()), "Amber is still the default")
+        assertEquals(Color(0xFFD4D4D8), accentColor(TvDisplayPreferences()), "Silver is the default")
         assertEquals(Color(0xFFFF8B5C), accentColor(TvDisplayPreferences(accent = 0xFFFF8B5C)), "Coral maps to the chosen colour")
         val scene = ImageComposeScene(20, 20, Density(1f)) {
             CompositionLocalProvider(LocalAccent provides Color(0xFFFF0000)) {
@@ -88,7 +88,7 @@ class TvDisplaySettingsTest {
         }
         try {
             render(scene)
-            assertEquals("${Color(0xFFF5C542).toArgb()},true,1.0,false", description(scene), "defaults reach every reader")
+            assertEquals("${Color(0xFFD4D4D8).toArgb()},true,1.0,false", description(scene), "defaults reach every reader")
             display.change(TvDisplayPreferences(accent = 0xFFFF8B5C, ratings = false, textSize = "Larger", fitToScreen = true))
             render(scene)
             assertEquals("${Color(0xFFFF8B5C).toArgb()},false,1.3,true", description(scene), "a change reaches every reader without a restart")

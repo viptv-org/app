@@ -27,46 +27,70 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
     var selected by remember(schema.plugin_id) { mutableStateOf(schema.initialProviders()) }
     var hideAdult by remember(schema.plugin_id) { mutableStateOf(true) }
     val valid = schema.canSave(values)
-    AlertDialog(onDismissRequest = dismiss,
+    AlertDialog(onDismissRequest = { if (!busy) dismiss() },
         modifier = Modifier.aboveKeyboard(),
         title = { Text(schema.name) }, text = {
-        org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            schema.savedSummary()?.let { Text(it, color = Palette.secondary) }
-            schema.credential_fields.forEach { field ->
-                AppTextField(values[field.id].orEmpty(), { values[field.id] = it }, label = field.label, enabled = !busy, onEscape = dismiss,
-                    keyboardOptions = if (field.secret) KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false) else KeyboardOptions.Default,
-                    visualTransformation = if (field.secret) PasswordVisualTransformation() else VisualTransformation.None,
-                    supportingText = if (schema.keepsSaved(field)) ({ Text(KEEP_SAVED_HINT) }) else null)
-            }
-            if (schema.provider_choices.isNotEmpty()) {
-                Text("Providers · ${selected.size} of ${schema.maximum_providers}")
-                Text("Leave them all off to use the default set.", color = Palette.secondary)
-                schema.provider_choices.forEach { provider ->
-                    Row {
-                        Checkbox(provider.id in selected, { checked ->
-                            selected = if (checked) selected + provider.id else selected - provider.id
-                        }, enabled = !busy && (provider.id in selected || selected.size < schema.maximum_providers))
-                        Text(provider.label, Modifier.padding(top = 12.dp))
-                    }
-                }
-            }
-            if (schema.supportsAdultFilter()) {
-                Text("Content filtering", style = MaterialTheme.typography.titleSmall)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(hideAdult, { hideAdult = it }, enabled = !busy)
-                    Column(Modifier.padding(start = 4.dp)) {
-                        Text("Hide adult / XXX content")
-                        Text("Hides adult channels and titles from this playlist.", color = Palette.secondary)
-                    }
-                }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        } }
+            org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                schema.savedSummary()?.let { Text(it, color = Palette.secondary) }
+                schema.credential_fields.forEach { field ->
+                    AppTextField(values[field.id].orEmpty(), { values[field.id] = it }, label = field.label, enabled = !busy, onEscape = { if (!busy) dismiss() },
+                        keyboardOptions = if (field.secret) KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false) else KeyboardOptions.Default,
+                        visualTransformation = if (field.secret) PasswordVisualTransformation() else VisualTransformation.None,
+                        supportingText = if (schema.keepsSaved(field)) ({ Text(KEEP_SAVED_HINT) }) else null)
+                }
+                if (schema.provider_choices.isNotEmpty()) {
+                    val recommended = schema.recommendedProviders()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Providers · ${selected.size} of ${schema.maximum_providers}", Modifier.weight(1f))
+                        if (recommended.isNotEmpty()) TextButton({ selected = recommended }, enabled = !busy && selected != recommended) {
+                            Text("Use recommended")
+                        }
+                    }
+                    Text(when {
+                        selected.isEmpty() && recommended.isNotEmpty() -> "No providers selected. Saving uses the recommended set."
+                        recommended.isNotEmpty() -> "Recommended providers are selected by default. Pick up to ${schema.maximum_providers}; Anime marks anime-only providers."
+                        else -> "Pick up to ${schema.maximum_providers}."
+                    }, color = Palette.secondary)
+                    schema.provider_choices.forEach { provider ->
+                        val info = provider.providerInfo()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(provider.id in selected, { checked ->
+                                selected = if (checked) selected + provider.id else selected - provider.id
+                            }, enabled = !busy && (provider.id in selected || selected.size < schema.maximum_providers))
+                            Column(Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp)) {
+                                Text(provider.label)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SourcePill(info.category.label,
+                                        if (info.category == SourceProviderCategory.Anime) Palette.tertiary else Palette.secondary)
+                                    if (info.recommended) SourcePill("Recommended", Palette.accent)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (schema.supportsAdultFilter()) {
+                    Text("Content filtering", style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(hideAdult, { hideAdult = it }, enabled = !busy)
+                        Column(Modifier.padding(start = 4.dp)) {
+                            Text("Hide adult / XXX content")
+                            Text("Hides adult channels and titles from this playlist.", color = Palette.secondary)
+                        }
+                    }
+                }
+            } }
+        }
     }, confirmButton = {
         TextButton({
-            val configuration = schema.configuration(values, selected, hideAdult)
-            values.clear()
-            save(configuration)
-        }, enabled = valid && !busy) { Text("Save") }
-    }, dismissButton = { TextButton({ values.clear(); dismiss() }, enabled = !busy) { Text("Cancel") } })
+            if (!busy && valid) save(schema.configuration(values, selected, hideAdult))
+        }, enabled = valid && !busy) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text("Save")
+        }
+    }, dismissButton = { TextButton({ if (!busy) { values.clear(); dismiss() } }, enabled = !busy) { Text("Cancel") } })
 }

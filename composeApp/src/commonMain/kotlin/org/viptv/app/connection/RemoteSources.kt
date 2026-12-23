@@ -8,10 +8,7 @@ import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SourcePresentation
 
 // The host's SDK producer spends up to 10s on metadata plus 45s on providers: poll through that whole interval.
-internal suspend fun RemoteConnection.sources(card: Card, publish: (SourcesOutcome) -> Unit = {}): SourcesOutcome =
-    sources(card, SourceReuseContext(), publish = publish)
-
-internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseContext,
+internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseContext = SourceReuseContext(),
     device: DeviceCapability = DeviceCapability(), excludePreferred: Boolean = false,
     publish: (SourcesOutcome) -> Unit = {}): SourcesOutcome = withTimeout(60_000) {
     val started = call("/api/streams", HttpMethod.Post, buildJsonObject {
@@ -28,10 +25,19 @@ internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseCont
             coordinates.season?.let { put("season", it) }; put("episode", coordinates.episode)
         }
     }).jsonObject
+    val presentationCodec = Json { ignoreUnknownKeys = true }
+    if (started["done"]?.jsonPrimitive?.booleanOrNull == true && started["streams"] is JsonArray) {
+        val fallbackSource = card.provider_id.ifBlank { "server" }
+        val candidates = started.getValue("streams").jsonArray.map { stream ->
+            parseStreamCandidate(stream.jsonObject, fallbackSource, presentationCodec)
+        }
+        val outcome = SourcesOutcome(candidates)
+        if (candidates.isNotEmpty()) publish(outcome)
+        return@withTimeout outcome
+    }
     val job = started.getValue("id").jsonPrimitive.content.encodeURLPathPart()
     var completed = false
     try {
-        val presentationCodec = Json { ignoreUnknownKeys = true }
         val found = linkedMapOf<String, SourceCandidate>()
         val producers = linkedMapOf<String, SourceProducerOutcome>()
         var after = 0
@@ -44,25 +50,15 @@ internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseCont
                 val event = raw.jsonObject
                 event["source"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { id ->
                     val prior = producers[id]
-                    producers[id] = SourceProducerOutcome(id, prior?.label.orEmpty(),
-                        event["error_code"]?.jsonPrimitive?.contentOrNull ?: prior?.errorCode,
-                        event["error"]?.jsonPrimitive?.contentOrNull ?: prior?.errorMessage)
+                    val code = event["error_code"]?.jsonPrimitive?.contentOrNull ?: prior?.errorCode
+                    val raw = event["error"]?.jsonPrimitive?.contentOrNull
+                    producers[id] = SourceProducerOutcome(id, prior?.label.orEmpty(), code,
+                        sourceIntegrationErrorText(code, raw) ?: raw ?: prior?.errorMessage)
                 }
                 event["streams"]?.jsonArray.orEmpty().forEach { stream ->
-                    val value = stream.jsonObject
-                    val id = value.getValue("id").jsonPrimitive.content
-                    found[id] = SourceCandidate(id, value["source_addon_id"]?.jsonPrimitive?.contentOrNull
-                        ?: event["source"]?.jsonPrimitive?.content ?: "server",
-                        value["name"]?.jsonPrimitive?.contentOrNull ?: value["title"]?.jsonPrimitive?.contentOrNull ?: "Source",
-                        detail = value["detail"]?.jsonPrimitive?.contentOrNull
-                            ?: value["description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                            ?: value["title"]?.jsonPrimitive?.contentOrNull,
-                        quality_height = value["quality_height"]?.jsonPrimitive?.longOrNull,
-                        audio_languages = value["audio_languages"]?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull },
-                        presentation = value["presentation"]?.takeUnless { it is JsonNull }?.let { presentationCodec.decodeFromJsonElement<SourcePresentation>(it) },
-                        binge_group = value.text("source_binge_group"),
-                        source_fingerprint = value.text("source_fingerprint"))
-                        .withReleaseFacts(value)
+                    val candidate = parseStreamCandidate(stream.jsonObject,
+                        event["source"]?.jsonPrimitive?.contentOrNull ?: "server", presentationCodec)
+                    found[candidate.id] = candidate
                 }
             }
             after += events.size
@@ -78,6 +74,21 @@ internal suspend fun RemoteConnection.sources(card: Card, reuse: SourceReuseCont
                 catch (_: Exception) { } }
         }
     }
+}
+
+private fun parseStreamCandidate(value: JsonObject, fallbackSource: String, presentationCodec: Json): SourceCandidate {
+    val id = value.getValue("id").jsonPrimitive.content
+    return SourceCandidate(id, value["source_addon_id"]?.jsonPrimitive?.contentOrNull ?: fallbackSource,
+        value["name"]?.jsonPrimitive?.contentOrNull ?: value["title"]?.jsonPrimitive?.contentOrNull ?: "Source",
+        detail = value["detail"]?.jsonPrimitive?.contentOrNull
+            ?: value["description"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: value["title"]?.jsonPrimitive?.contentOrNull,
+        quality_height = value["quality_height"]?.jsonPrimitive?.longOrNull,
+        audio_languages = value["audio_languages"]?.jsonArray.orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull },
+        presentation = value["presentation"]?.takeUnless { it is JsonNull }?.let { presentationCodec.decodeFromJsonElement<SourcePresentation>(it) },
+        binge_group = value.text("source_binge_group"),
+        source_fingerprint = value.text("source_fingerprint"))
+        .withReleaseFacts(value)
 }
 
 // The host rejects the whole request when a field it validates is malformed, so send only accepted values.

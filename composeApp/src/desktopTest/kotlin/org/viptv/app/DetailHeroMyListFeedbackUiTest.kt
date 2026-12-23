@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Rule
@@ -82,10 +81,9 @@ class DetailHeroMyListFeedbackUiTest {
             }
         } }
 
-        suspend fun settle() {
+        suspend fun settle(what: String, condition: () -> Boolean) {
             repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
-            delay(200)
-            repeat(12) { scene.render(frame++ * 16_666_667L).close(); yield() }
+            frame = scene.awaitRender(from = frame, what = what, condition = condition)
         }
 
         fun nodes(): List<SemanticsNode> {
@@ -116,7 +114,7 @@ class DetailHeroMyListFeedbackUiTest {
     @Test fun everyLayoutSpinsTheMyListControlWhileTheWriteRuns() = onEdt {
         for ((name, layout) in layouts) {
             layout(feedback(pending = true)).use { page ->
-                page.settle()
+                page.settle("$name: the My List spinner") { page.spinning() }
                 assertTrue(page.spinning(), "$name: the My List control spins while the write runs")
                 assertNull(page.nodes().firstOrNull { node -> page.texts(node).any { it == message } },
                     "$name: no failure line while the write runs")
@@ -128,7 +126,7 @@ class DetailHeroMyListFeedbackUiTest {
         for ((name, layout) in layouts) {
             retried = null
             layout(feedback(failure = message)).use { page ->
-                page.settle()
+                page.settle("$name: the failure line") { page.shownTexts().contains(message) && !page.spinning() }
                 assertTrue(page.shownTexts().contains(message), "$name: the shared failure line is on screen: ${page.shownTexts()}")
                 assertTrue(!page.spinning(), "$name: the control is back to its own state after the revert")
                 if (name in listOf("phone", "desktop")) assertTrue(page.nodes().any { "Add to My List" in page.described(it) },

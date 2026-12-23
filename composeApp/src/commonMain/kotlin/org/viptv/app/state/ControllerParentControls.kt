@@ -26,6 +26,7 @@ fun ApplicationController.unlockParentControls(pin: String) {
             remote.unlockParent(pin)
             remote.profileManagement()
         }
+        refreshAccountAccess()
     }
 }
 

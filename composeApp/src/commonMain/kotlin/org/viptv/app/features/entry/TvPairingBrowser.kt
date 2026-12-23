@@ -40,7 +40,8 @@ internal fun TvPairingBrowser(session: TvPairingSession?, scale: Float, first: F
             // The code is one identifier, not prose: it shrinks to fit its box instead of splitting a character group.
             val full = (if (session == null) 36 else 72) * scale
             val density = LocalDensity.current
-            val measured = rememberTextMeasurer().measure(code, PairingCodeStyle(full.sp, (5.76f * scale).sp), softWrap = false,
+            val codeStyle = LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontSize = full.sp, letterSpacing = (5.76f * scale).sp, fontWeight = FontWeight.Bold))
+            val measured = rememberTextMeasurer().measure(code, codeStyle, softWrap = false,
                 constraints = Constraints()).size.width
             val available = with(density) { maxWidth.toPx() }
             val fitted = if (measured > available) full * (available / measured) else full
@@ -64,9 +65,6 @@ internal fun TvPairingBrowser(session: TvPairingSession?, scale: Float, first: F
         }
     }
 }
-
-private fun PairingCodeStyle(size: androidx.compose.ui.unit.TextUnit, track: androidx.compose.ui.unit.TextUnit) =
-    androidx.compose.ui.text.TextStyle(fontSize = size, letterSpacing = track, fontWeight = FontWeight.Bold)
 
 @Composable
 private fun TvPairingInstruction(number: String, label: String, scale: Float) {

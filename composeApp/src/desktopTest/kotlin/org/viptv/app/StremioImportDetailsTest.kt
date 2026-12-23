@@ -25,7 +25,7 @@ class StremioImportDetailsTest {
         return { statuses[minOf(next++, statuses.lastIndex)] }
     }
     private suspend fun StremioImportSession.until(predicate: (StremioImportState) -> Boolean) =
-        withTimeout(5_000) { state.first(predicate) }
+        withTimeout(WAIT_TIMEOUT) { state.first(predicate) }
     private fun FakeStremioTransport.detailsCalls() = detailsReads.get()
 
     @Test fun completionFollowsTheFillUntilTheServerFinishesAndThenRefreshesHome() = runBlocking<Unit> {

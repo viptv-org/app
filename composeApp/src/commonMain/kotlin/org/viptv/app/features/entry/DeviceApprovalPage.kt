@@ -21,9 +21,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ScanQrCode
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.Copy
 import org.viptv.app.connection.DeviceApproval
 import org.viptv.app.connection.DeviceApprovalApi
 import org.viptv.app.connection.RemoteFailure
+import org.viptv.app.connection.browserOrigin
+import org.viptv.app.connection.openAccountAuthorization
 import org.viptv.app.connection.ParentAuthorizationRequired
 import org.viptv.app.features.settings.ParentPinDialog
 import org.viptv.app.state.DeviceApprovalController
@@ -32,7 +36,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
 
-private enum class DeviceApprovalStep { Restore, SignIn, Code, Confirm, Done, Denied }
+private enum class DeviceApprovalStep { Restore, SignIn, TwoFactor, Code, Confirm, Done, Denied, Create, Recovery }
 
 @Composable
 internal fun DeviceApprovalPage(
@@ -40,6 +44,7 @@ internal fun DeviceApprovalPage(
     controller: DeviceApprovalController,
     initialCode: String = "",
     openApp: ((String) -> Unit)? = null,
+    create: Boolean = false,
 ) {
     var step by remember { mutableStateOf(DeviceApprovalStep.Restore) }
     var code by remember { mutableStateOf(initialCode.filter(Char::isDigit).take(8)) }
@@ -48,11 +53,18 @@ internal fun DeviceApprovalPage(
     var parentAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var parentError by remember { mutableStateOf<String?>(null) }
     var device by remember { mutableStateOf<DeviceApproval?>(null) }
+    var codeAttempt by remember { mutableStateOf(0) }
+    var lastUsername by remember { mutableStateOf("") }
+    var kit by remember { mutableStateOf<org.viptv.app.connection.RecoveryKit?>(null) }
 
     LaunchedEffect(controller) {
         controller.reset()
         controller.restore {
-            step = if (controller.username == null) DeviceApprovalStep.SignIn else DeviceApprovalStep.Code
+            step = when {
+                create -> DeviceApprovalStep.Create
+                controller.username == null -> DeviceApprovalStep.SignIn
+                else -> DeviceApprovalStep.Code
+            }
         }
     }
 
@@ -89,10 +101,68 @@ internal fun DeviceApprovalPage(
 
     fun signIn(username: String, password: String) {
         if (busy) return
-        busy = true; error = null
-        controller.signIn(username, password) { message ->
+        busy = true; error = null; lastUsername = username
+        controller.signIn(username, password, onCode = { busy = false; codeAttempt = 0; step = DeviceApprovalStep.TwoFactor }) { message ->
             busy = false
             if (message == null) step = DeviceApprovalStep.Code else error = message
+        }
+    }
+
+    fun verifySignInCode(value: String) {
+        if (busy) return
+        busy = true; error = null
+        controller.verifyCode(value) { failure ->
+            busy = false
+            when {
+                failure == null -> step = DeviceApprovalStep.Code
+                failure.ended -> { error = failure.message; step = DeviceApprovalStep.SignIn }
+                else -> { error = failure.message; codeAttempt++ }
+            }
+        }
+    }
+
+    fun cancelSignInCode() {
+        if (busy) return
+        controller.cancelCode()
+        error = null
+        step = DeviceApprovalStep.SignIn
+    }
+
+    fun register(username: String, name: String, password: String) {
+        if (busy) return
+        busy = true; error = null
+        controller.register(username, name, password) { result ->
+            busy = false
+            result.fold(onSuccess = { kit = it; step = DeviceApprovalStep.Recovery },
+                onFailure = { failure -> error = when {
+                    failure is RemoteFailure && failure.status == 409 -> org.viptv.app.connection.USERNAME_TAKEN
+                    failure is RemoteFailure -> org.viptv.app.components.ServerMessages.human(failure.message, org.viptv.app.components.ServerMessages.GENERIC)
+                    else -> "Could not reach your server. Try again."
+                } })
+        }
+    }
+
+    fun approveCreated() {
+        if (busy) return
+        kit = null
+        if (code.length != 8) { step = DeviceApprovalStep.Code; return }
+        busy = true; error = null
+        controller.approve(code) { result ->
+            busy = false
+            result.fold(onSuccess = { step = DeviceApprovalStep.Done },
+                onFailure = { step = DeviceApprovalStep.Code; handleFailure(it, ::lookup) })
+        }
+    }
+
+    val passkeys = org.viptv.app.connection.LocalPasskeyAuthenticator.current
+    var passkeyWaiting by remember { mutableStateOf(false) }
+
+    fun signInWithPasskey() {
+        if (busy) return
+        busy = true; passkeyWaiting = true; error = null
+        controller.signInWithPasskey(passkeys) { signedIn, message ->
+            busy = false; passkeyWaiting = false
+            if (signedIn) step = DeviceApprovalStep.Code else error = message
         }
     }
 
@@ -117,7 +187,11 @@ internal fun DeviceApprovalPage(
                 DeviceTile()
                 DeviceSubtitle("Checking your session...", compact)
             }
-            DeviceApprovalStep.SignIn -> DeviceSignInCard(busy, error, ::signIn)
+            DeviceApprovalStep.SignIn -> DeviceSignInCard(busy, error, ::signIn, lastUsername,
+                passkey = if (passkeys.available) ::signInWithPasskey else null, passkeyWaiting = passkeyWaiting)
+            DeviceApprovalStep.TwoFactor -> SignInCodeStep(SignInCodeChallenge(controller.pendingCodeUsername ?: lastUsername, busy, error,
+                codeAttempt, ::verifySignInCode, ::cancelSignInCode, recover = { browserOrigin()?.let { runCatching { openAccountAuthorization(it) } } }),
+                SignInCodeMetrics.Desktop)
             DeviceApprovalStep.Code -> {
                 DeviceTile()
                 DeviceTitle("Enter the code on your TV", compact)
@@ -150,6 +224,17 @@ internal fun DeviceApprovalPage(
                     DeviceSecondaryButton("Deny") { decide(false) }
                     error?.let { DeviceError(it) }
                 }
+            }
+            DeviceApprovalStep.Create -> {
+                DeviceTitle(CREATE_ACCOUNT_HEADING, compact)
+                AccountForm(false, busy, error, register = ::register)
+                DeviceSecondaryButton("Back to sign in") {
+                    if (!busy) { error = null; step = if (controller.username == null) DeviceApprovalStep.SignIn else DeviceApprovalStep.Code }
+                }
+            }
+            DeviceApprovalStep.Recovery -> {
+                DeviceTitle("Save your recovery code", compact)
+                DeviceRecoveryCode(kit, busy, ::approveCreated)
             }
             DeviceApprovalStep.Done -> {
                 DeviceCheckTile()
@@ -276,14 +361,17 @@ internal fun DeviceConfirmCard(device: DeviceApproval, code: String) {
 }
 
 @Composable
-private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, String) -> Unit) {
+private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, String) -> Unit, initialUsername: String = "",
+    passkey: (() -> Unit)? = null, passkeyWaiting: Boolean = false) {
     DeviceTitle("Sign in to continue")
     DeviceSubtitle("Approve the TV with your VIPTV account.")
-    var username by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
+    val passkeyFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(error) { if (error == org.viptv.app.connection.passkeyOnlyMessage && passkey != null) runCatching { passkeyFocus.requestFocus() } }
     CredentialForm(
         fields = CredentialFields.signIn(username, password),
-        submitLabel = if (busy) "Signing in…" else "Sign in",
+        submitLabel = if (busy && !passkeyWaiting) "Signing in…" else "Sign in",
         valid = username.isNotBlank() && password.isNotBlank(),
         busy = busy,
         error = error,
@@ -292,6 +380,7 @@ private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, Str
         modifier = Modifier.fillMaxWidth(),
         storePasswordOnSuccess = true,
     )
+    if (passkey != null) PasskeySignInSection(passkeyWaiting, !busy, passkeyFocus, passkey)
 }
 
 @Composable
@@ -311,4 +400,30 @@ internal fun DeviceCheckTile() {
             drawPath(path, Color(0xFF111113), style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
+}
+
+@Composable
+private fun DeviceRecoveryCode(kit: org.viptv.app.connection.RecoveryKit?, busy: Boolean, proceed: () -> Unit) {
+    var saved by remember(kit) { mutableStateOf(false) }
+    var copied by remember(kit) { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    DeviceSubtitle(NEW_ACCOUNT_RECOVERY)
+    kit?.codes?.forEach { value ->
+        Row(Modifier.fillMaxWidth().background(Color(0x0FFFFFFF), RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(value, Modifier.weight(1f), color = Palette.text, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            TextButton({ clipboard.setText(androidx.compose.ui.text.AnnotatedString(kit.codes.joinToString("\n"))); copied = true }) {
+                Icon(if (copied) com.composables.icons.lucide.Lucide.Check else com.composables.icons.lucide.Lucide.Copy, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Copy")
+            }
+        }
+    }
+    org.viptv.app.components.rememberRecoveryCodeSave(kit?.codes, org.viptv.app.connection.browserOrigin())
+        ?.let { saveFile -> SaveRecoveryCodeFile(saveFile) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        org.viptv.app.components.Checkbox(saved, { saved = it }, enabled = !busy)
+        Text("I saved my recovery code", color = Palette.text)
+    }
+    DevicePrimaryButton("Continue", saved && !busy, busy, proceed)
 }

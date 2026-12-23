@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -39,6 +40,7 @@ internal fun settingsPaneVerticalPadding(compact: Boolean, fallback: Dp = if (co
 @Composable
 internal fun SettingsPaneTitle(text: String, modifier: Modifier = Modifier, color: Color = Palette.text) {
     val pane = LocalSettingsPaneStyle.current
-    Text(text, modifier, style = if (pane == null) TextStyle(fontSize = 28.sp, lineHeight = 34.sp) else
-        TextStyle(fontSize = pane.titleSize, lineHeight = pane.titleLineHeight), fontWeight = FontWeight.Bold, color = color)
+    val style = LocalTextStyle.current.merge(if (pane == null) TextStyle(fontSize = 28.sp, lineHeight = 34.sp) else
+        TextStyle(fontSize = pane.titleSize, lineHeight = pane.titleLineHeight))
+    Text(text, modifier, style = style, fontWeight = FontWeight.Bold, color = color)
 }

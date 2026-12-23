@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -20,6 +21,8 @@ import org.viptv.app.connection.epochMillis
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import kotlinx.coroutines.launch
+import org.viptv.app.connection.episodeUpcoming
+import org.viptv.app.connection.lastReleasedOrder
 
 internal enum class ShelfFocus {
     Focused,
@@ -37,13 +40,15 @@ internal enum class ShelfLanding {
 internal class ShelfFocusHandle { var request: ((landing: ShelfLanding) -> ShelfFocus)? = null }
 
 internal const val TV_FOCUS_RETRY_FRAMES = 32
+internal const val TV_DETAIL_EPISODES_TAG = "tv-detail-episodes"
 
 @Composable
 internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, play: (Card) -> Unit,
     focused: () -> Unit, expanded: Boolean, resume: DetailResume?, returnToHero: () -> Unit,
     seasonIndex: List<org.viptv.engine.wire.EpisodeSeason> = emptyList(), nextCursor: String? = null,
     busy: Boolean = false, loadPage: (Long) -> Unit = {}, focus: ShelfFocusHandle = remember { ShelfFocusHandle() },
-    paging: Boolean = true, detailFocus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null) {
+    paging: Boolean = true, detailFocus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
+    modifier: Modifier = Modifier) {
     val groups = remember(episodes, seasonIndex) { detailSeasons(episodes, seasonIndex) }
     val airDateNow = remember { epochMillis() }
     val latestReleased = remember(episodes) { lastReleasedOrder(episodes, airDateNow) }
@@ -62,7 +67,7 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
     val visible = group?.episodes.orEmpty()
     val focusIndex = detailFocus.episodeIn(activeSeason, visible)
     var lastFocused by rememberSaveable(parent.provider_id, parent.identity.id, activeSeason) { mutableStateOf<String?>(null) }
-    val episodeRows = key(parent.identity, activeSeason) { rememberLazyListState() }
+    val episodeRows = key(parent.identity, activeSeason) { rememberPageListState() }
     var landed by remember(parent.identity) { mutableStateOf(false) }
     val landingIndex = visible.indexOfFirst { episodeKey(it) == lastFocused }.takeIf { it >= 0 } ?: resume.indexIn(visible) ?: focusIndex
     LaunchedEffect(episodeRows, landingIndex) {
@@ -136,17 +141,10 @@ internal fun TvEpisodeShelf(parent: Card, episodes: List<Card>, scale: Float, pl
     AutomaticEpisodes(group, nextCursor, busy, loadPage, enabled = paging, scopeKey = parent.provider_id to parent.identity)
     SideEffect { focus.request = ::requestFocus }
     DisposableEffect(parent.identity, focus) { onDispose { focus.request = null } }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth().testTag(TV_DETAIL_EPISODES_TAG)) {
 
         Column(Modifier.fillMaxWidth().heightIn(min = if (expanded) 656.dp * scale else 460.dp * scale)) {
-            if (expanded) Box(Modifier.fillMaxWidth().height(154.dp * scale)
-                .padding(start = 96.dp * scale, end = 96.dp * scale, top = 56.dp * scale)) {
-                TitleLogo(parent.logo, parent.title, Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart,
-                    logoModifier = Modifier.height(64.dp * scale).width(260.dp * scale)) {
-                    Text(parent.title, color = Palette.text, fontSize = (36 * scale).sp, lineHeight = (44 * scale).sp,
-                        fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            if (expanded) TvDetailSectionHeader(parent.title, scale)
             TvSeasonSelector(seasons, activeSeason, scale, seasonFocus, ::enterEpisodes,
                 select = { season -> pendingEntry = null; kept = true; selected = season; seasonPicked(parent, season); groups.find { it.number == season }?.nextOffset?.let(loadPage) },
                 returnHero = returnToHero, entered = focused,

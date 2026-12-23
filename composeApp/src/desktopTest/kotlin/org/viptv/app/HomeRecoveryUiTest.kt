@@ -275,7 +275,7 @@ class HomeRecoveryUiTest {
         scene.render((start + it) * 16_666_667L).close(); delay(4)
     }
     private suspend fun awaitState(scene: ImageComposeScene, description: String, start: Int, condition: () -> Boolean): Int {
-        val deadline = System.nanoTime() + 2_000_000_000L
+        val deadline = System.nanoTime() + WAIT_TIMEOUT.inWholeNanoseconds
         var frame = start
         do {
             check(EventQueue.isDispatchThread())
@@ -293,11 +293,15 @@ class HomeRecoveryUiTest {
         text(it) == "Cached title" && it.config.getOrNull(SemanticsProperties.Focused) == true
     }
     private fun navigationSearchFocused(scene: ImageComposeScene) = nodes(scene).any {
-        it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Search") == true &&
+        text(it) == "Search" &&
             it.config.getOrNull(SemanticsProperties.Focused) == true
     }
     private fun action(scene: ImageComposeScene, label: String) = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-    private fun click(scene: ImageComposeScene, label: String) { assertTrue(action(scene, label).config[SemanticsActions.OnClick].action!!.invoke()) }
+    private fun click(scene: ImageComposeScene, label: String) {
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
+    }
     private fun capture(scene: ImageComposeScene, name: String) { System.getenv("VIPTV_HOME_CAPTURE_DIR")?.let { path ->
         File(path).mkdirs(); scene.render(4_000_000_000L).use { image -> image.encodeToData()!!.use { File(path, "$name.png").writeBytes(it.bytes) } }
     } }

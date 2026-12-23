@@ -63,3 +63,12 @@ fun lastCheckLabel(lastCheckMillis: Long?, nowMillis: Long): String {
         else -> "Checked ${minutes / (24 * 60)} days ago"
     }
 }
+
+data class UpdateAboutLines(val status: String, val lastCheck: String?)
+
+fun updateAboutLines(status: UpdateStatus, lastCheckMillis: Long?, nowMillis: Long): UpdateAboutLines {
+    if (status == UpdateStatus.Unchecked) {
+        return UpdateAboutLines(if (lastCheckMillis == null) updateStatusLabel(status) else lastCheckLabel(lastCheckMillis, nowMillis), null)
+    }
+    return UpdateAboutLines(updateStatusLabel(status), lastCheckLabel(lastCheckMillis, nowMillis))
+}

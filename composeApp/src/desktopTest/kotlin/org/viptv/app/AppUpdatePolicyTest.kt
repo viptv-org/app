@@ -69,9 +69,9 @@ class AppUpdatePolicyTest {
         assertFalse(showUpdatingScreen(UpdateStatus.Ready(feed)))
         assertFalse(showUpdatePrompt(UpdateStatus.NeedsPermission(feed, true), allowed = true, snoozedVersionCodes = emptySet()),
             "The prompt never sits on top of the Updating screen")
-        assertFalse(showUpdatePrompt(UpdateStatus.Installing(feed, confirming = true), allowed = true, snoozedVersionCodes = emptySet()))
+        assertFalse(showUpdatePrompt(UpdateStatus.Installing(feed, committed = true), allowed = true, snoozedVersionCodes = emptySet()))
         assertTrue(backIgnoredWhileUpdating(UpdateStatus.Installing(feed)))
-        assertTrue(backIgnoredWhileUpdating(UpdateStatus.Installing(feed, confirming = true)), "Android is replacing the process")
+        assertTrue(backIgnoredWhileUpdating(UpdateStatus.Installing(feed, committed = true)), "Android is replacing the process")
         assertFalse(backIgnoredWhileUpdating(UpdateStatus.NeedsPermission(feed, true)), "The permission step has nothing to cancel")
         assertFalse(backIgnoredWhileUpdating(UpdateStatus.Ready(feed)))
         assertFalse(backIgnoredWhileUpdating(UpdateStatus.Failed("x", feed, installAttempt = true)))
@@ -80,7 +80,7 @@ class AppUpdatePolicyTest {
 
     @Test fun backOnThePermissionStepActsAsLater() {
         assertEquals(UpdatingBack.Ignored, updatingBack(UpdateStatus.Installing(feed)))
-        assertEquals(UpdatingBack.Ignored, updatingBack(UpdateStatus.Installing(feed, confirming = true)))
+        assertEquals(UpdatingBack.Ignored, updatingBack(UpdateStatus.Installing(feed, committed = true)))
         assertEquals(UpdatingBack.Later, updatingBack(UpdateStatus.NeedsPermission(feed, settingsScreen = true)),
             "Before the session starts Back is Later")
         assertEquals(UpdatingBack.Later, updatingBack(UpdateStatus.NeedsPermission(feed, settingsScreen = false)),
@@ -106,5 +106,13 @@ class AppUpdatePolicyTest {
         assertEquals("Checked 5 min ago", lastCheckLabel(0, 5 * 60_000))
         assertEquals("Checked 3 h ago", lastCheckLabel(0, 3 * hour))
         assertEquals("Checked 2 days ago", lastCheckLabel(0, 48 * hour))
+    }
+
+    @Test fun onlyTheStatusLineSaysNotCheckedYet() {
+        assertEquals(UpdateAboutLines("Not checked yet", null), updateAboutLines(UpdateStatus.Unchecked, null, 0))
+        assertEquals(UpdateAboutLines("Checked just now", null), updateAboutLines(UpdateStatus.Unchecked, 0, 59_000))
+        assertEquals(UpdateAboutLines("Checked 5 min ago", null), updateAboutLines(UpdateStatus.Unchecked, 0, 5 * 60_000))
+        assertEquals(UpdateAboutLines("Up to date", "Checked just now"), updateAboutLines(UpdateStatus.UpToDate, 0, 59_000))
+        assertEquals(UpdateAboutLines("Checking for updates…", "Not checked yet"), updateAboutLines(UpdateStatus.Checking, null, 0))
     }
 }

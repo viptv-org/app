@@ -42,18 +42,28 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
       - name: Compute apt cache identity
         run: bash scripts/ci/apt-cache-key.sh >> "$GITHUB_ENV"
-      - uses: actions/cache@v6
+      - name: Restore the apt deb cache
+        id: apt-debs
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/apt-debs
           key: ${{ env.APT_DEB_CACHE_KEY }}
       - name: Install native dependencies
         timeout-minutes: 12
         run: bash scripts/ci/install-apt-packages.sh
+      - name: Save the apt deb cache
+        if: always() && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/apt-debs
+          key: ${{ env.APT_DEB_CACHE_KEY }}
       - name: Restore exact native outputs
         id: natives
         uses: actions/cache/restore@v6
@@ -70,7 +80,9 @@ jobs:
       - name: Install pinned Rust
         if: steps.natives.outputs.cache-hit != 'true'
         run: rustup toolchain install 1.98.0 --profile minimal
-      - uses: actions/cache@v6
+      - name: Restore the cargo cache
+        id: cargo
+        uses: actions/cache/restore@v6
         if: steps.natives.outputs.cache-hit != 'true'
         with:
           path: |
@@ -87,10 +99,19 @@ jobs:
           export VIPTV_PLAYBACK_GATEWAY="$RUNNER_TEMP/playback-gateway"
           python3 tools/build_engine.py desktop
           python3 tools/build_desktop_torrent.py
+      - name: Save the cargo cache
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.natives.outputs.cache-hit != 'true' && steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/rust
+          key: ${{ steps.cargo.outputs.cache-primary-key }}
       - name: Verify native outputs
         run: python3 scripts/ci/desktop-regression.py verify-natives --output "$RUNNER_TEMP/regression"
       - name: Save built native prerequisites before running regressions
-        if: steps.natives.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.natives.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -104,7 +125,7 @@ jobs:
           mapfile -t filters < "$RUNNER_TEMP/regression/filters.txt"
           args=()
           for filter in "${filters[@]}"; do args+=(--tests "$filter"); done
-          ./gradlew --max-workers=1 --build-cache :composeApp:desktopTest "${args[@]}"
+          scripts/ci/gradle-retry.sh ./gradlew --max-workers=1 --build-cache :composeApp:desktopTest "${args[@]}"
       - name: Verify executed cases and summarize
         if: always() && steps.selection.outcome == 'success'
         env:

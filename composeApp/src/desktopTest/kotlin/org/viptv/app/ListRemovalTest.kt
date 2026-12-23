@@ -19,7 +19,7 @@ class ListRemovalTest {
         }
 
     private suspend fun until(what: String, condition: () -> Boolean) =
-        withTimeout(5_000) { while (!condition()) delay(10) }.also { assertTrue(condition(), what) }
+        awaitState(what = what) { condition() }
 
     private fun libraryPage(host: ListRemovalHost) = LibrarySnapshot(ListRemovalHost.scope, 1,
         defaultLibraryQuery(), host.libraryCards, complete = true, availability = Availability.AVAILABLE)

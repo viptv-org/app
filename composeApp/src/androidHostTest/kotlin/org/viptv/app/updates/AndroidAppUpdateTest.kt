@@ -24,20 +24,35 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowPackageInstaller
 import kotlin.random.Random
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import org.viptv.app.EngineRequests
+import org.viptv.app.RecordedList
+
+@Implements(PackageInstaller::class)
+class RecordingPackageInstaller : ShadowPackageInstaller() {
+    override fun createSession(params: PackageInstaller.SessionParams): Int {
+        recorded += params
+        return super.createSession(params)
+    }
+
+    companion object { val recorded = RecordedList<PackageInstaller.SessionParams>() }
+}
 
 /** app#64: a fake feed on loopback, the real Android download, verification and PackageInstaller session. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], shadows = [RecordingPackageInstaller::class])
 class AndroidAppUpdateTest {
     private val application = RuntimeEnvironment.getApplication()
     private val apk = Random(64).nextBytes(300_000)
     private var feedSha = sha(apk)
-    private val ranges = mutableListOf<String?>()
+    private val ranges = EngineRequests<String?>()
     /** Bytes the next APK response sends before dropping the connection; null sends all. */
     private var cutAfter: Int? = null
     private lateinit var server: HttpServer
@@ -45,6 +60,7 @@ class AndroidAppUpdateTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
     @Before fun serve() {
+        RecordingPackageInstaller.recorded.clear()
         org.robolectric.shadows.ShadowLog.stream = System.out
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/updates/android/update.json") { exchange ->
@@ -54,7 +70,7 @@ class AndroidAppUpdateTest {
         }
         server.createContext("/updates/android/viptv-999999.apk") { exchange ->
             val range = exchange.requestHeaders.getFirst("Range")
-            synchronized(ranges) { ranges += range }
+            ranges += range
             val start = range?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
             exchange.sendResponseHeaders(if (start > 0) 206 else 200, (apk.size - start).toLong())
             val cut = cutAfter.also { cutAfter = null }
@@ -92,24 +108,24 @@ class AndroidAppUpdateTest {
         updater.foreground(playing = false)
         val available = assertIs<UpdateStatus.Available>(awaitStatus(updater) { it is UpdateStatus.Available || it is UpdateStatus.Failed })
         assertEquals("http://127.0.0.1:${server.address.port}/updates/android/viptv-999999.apk", available.feed.url)
-        assertTrue(synchronized(ranges) { ranges.isEmpty() }, "A check makes no APK request")
+        assertTrue(ranges.isEmpty(), "A check makes no APK request")
 
         shadowOf(application.packageManager).setCanRequestPackageInstalls(true)
         // Every status the Updating screen would show, in order (app#139). The history is read only once the
         // collector has seen the state that waits for Android: the updater publishes it from the install
         // coroutine after the session is committed, which can land after Robolectric has already reported
         // the session finished on the main looper.
-        val seen = java.util.Collections.synchronizedList(mutableListOf<UpdateStatus>())
+        val seen = RecordedList<UpdateStatus>()
         val confirmed = CompletableDeferred<Unit>()
         val collector = scope.launch {
             updater.state.collect { state ->
                 seen += state.status
-                if ((state.status as? UpdateStatus.Installing)?.confirming == true) confirmed.complete(Unit)
+                if ((state.status as? UpdateStatus.Installing)?.committed == true) confirmed.complete(Unit)
             }
         }
         val installer = application.packageManager.packageInstaller
-        val created = mutableListOf<Int>()
-        val finished = mutableListOf<Boolean>()
+        val created = RecordedList<Int>()
+        val finished = RecordedList<Boolean>()
         installer.registerSessionCallback(object : PackageInstaller.SessionCallback() {
             override fun onCreated(sessionId: Int) { created += sessionId }
             override fun onBadgingChanged(sessionId: Int) = Unit
@@ -128,8 +144,9 @@ class AndroidAppUpdateTest {
         runBlocking { withTimeout(15_000) { confirmed.await() } }
         val progress = seen.toList().filterIsInstance<UpdateStatus.Installing>()
         assertTrue(progress.any { it.bytes in 1 until apk.size.toLong() }, "The session write reports progress: \$progress")
-        assertTrue(progress.any { it.bytes == apk.size.toLong() && it.confirming },
-            "The committed session waits for Android's confirmation: \$progress")
+        assertTrue(progress.any { it.bytes == apk.size.toLong() && it.committed },
+            "The committed session is installing: \$progress")
+        assertFalse((updater.state.value.status as UpdateStatus.Installing).confirming, "Silent until Android asks")
         collector.cancel()
 
         // Android asks the viewer to confirm: the updater opens the installer's own confirmation.
@@ -138,6 +155,25 @@ class AndroidAppUpdateTest {
             .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION).putExtra(Intent.EXTRA_INTENT, confirm))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("android.content.pm.action.CONFIRM_INSTALL", shadowOf(application).nextStartedActivity?.action)
+        assertTrue((updater.state.value.status as UpdateStatus.Installing).confirming, "The pending status switches to confirming")
+    }
+
+    @Test fun androidTwelveAndLaterAskTheInstallerNotToRequireUserAction() {
+        assertEquals(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED, installedSessionRequireUserAction())
+    }
+
+    @Test @Config(sdk = [28]) fun olderAndroidLeavesAndroidToAskForConfirmation() {
+        assertEquals(0, installedSessionRequireUserAction())
+    }
+
+    private fun installedSessionRequireUserAction(): Int {
+        val platform = platform()
+        val feed = feed(platform)
+        runBlocking { platform.download(feed) {} }
+        runBlocking { platform.install(feed) {} }
+        val params = RecordingPackageInstaller.recorded.single()
+        val field = runCatching { PackageInstaller.SessionParams::class.java.getDeclaredField("requireUserAction") }.getOrNull()
+        return field?.getInt(params) ?: 0
     }
 
     @Test fun androidTenAndLaterReopenTheAppOnlyWithTheOverlayPermission() {

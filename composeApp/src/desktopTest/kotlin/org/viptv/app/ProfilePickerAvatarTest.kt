@@ -1,5 +1,6 @@
 package org.viptv.app
 
+import org.viptv.app.connection.ViptvClientIdentity
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -23,9 +24,10 @@ class ProfilePickerAvatarTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private val advanced = Profile("1", "Stremio import QA", avatar = null, avatarUrl = "https://avatars.example/art.png")
+    private val advanced = Profile("1", "Stremio import QA", avatar = null, avatarUrl = "https://watch.example/api/avatars/1/clay-4.png")
 
     @Test fun everyPickerWidthDrawsTheProfileAvatar() {
+        ViptvClientIdentity.registerServer("https://watch.example")
         // Phone picks the compact grid, tablet/web the centred row, desktop the chrome tiles.
         for ((width, desktop) in listOf(390 to false, 800 to false, 1440 to true)) {
             val scene = ImageComposeScene(width, 900, Density(1f)) { ViptvTheme(pointer = desktop) {

@@ -11,6 +11,8 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import kotlinx.serialization.json.Json
+import org.viptv.app.connection.decodeProviderModel
 import org.viptv.app.features.calendar.CalendarDay
 import org.viptv.app.features.calendar.CalendarEntry
 import org.viptv.app.features.calendar.CalendarScreen
@@ -25,9 +27,6 @@ import org.viptv.app.features.home.TvHeroSummary
 import org.viptv.app.features.live.LiveChannel
 import org.viptv.app.features.live.LivePreview
 import org.viptv.app.features.live.LiveProgram
-import org.viptv.app.features.live.TvGuidePanel
-import org.viptv.app.features.live.TvLiveGridTarget
-import org.viptv.app.features.live.LiveGridProgramme
 import org.viptv.app.features.player.TvNextEpisode
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -43,12 +42,15 @@ class ProviderMarkupUiTest {
 
     private val markup = "First line<br>Second <i>italic</i> &amp; more"
     private val prose = "First line\nSecond italic & more"
-    private val card = Card(MediaIdentity("fixture-episode", "episode", emptyList()), provider_id = "simkl",
-        title = "Furry tale", description = markup, badges = emptyList())
+    private val codec = Json { ignoreUnknownKeys = true }
+    private val card = codec.decodeProviderModel<Card>(codec.encodeToString(Card(MediaIdentity("fixture-episode", "episode", emptyList()),
+        provider_id = "simkl", title = "Furry tale", description = markup, badges = emptyList())))
+    private val guide = codec.decodeProviderModel<org.viptv.engine.wire.LiveProgram>(codec.encodeToString(
+        org.viptv.engine.wire.LiveProgram("p1", "Morning news", description = markup, start_millis = 0, end_millis = 180)))
     private val channel = LiveChannel(card, id = "one", connectionId = "m3u:1")
-    private val program = LiveProgram("p1", "Morning news", 0, 180, description = markup)
+    private val program = LiveProgram(guide.id, guide.title, 0, 180, description = guide.description)
     private val day = CalendarDay("one", "Thu", "15", "Today", "Oct 15")
-    private val entry = CalendarEntry("release", "one", "4 PM", card, aired = true, description = markup)
+    private val entry = CalendarEntry("release", "one", "4 PM", card, aired = true, description = card.description)
     private val requester = FocusRequester()
     private val focus = FocusRequester()
 
@@ -60,13 +62,12 @@ class ProviderMarkupUiTest {
         Surface("DesktopEpisodeRow", 1200, 800, false) { DesktopEpisodeRow(card, play = {}) },
         Surface("TvEpisodeCard", 960, 720, true) { TvEpisodeCard(card, 1f, play = {}, onFocus = {}, requester = null, up = focus) },
         Surface("TvHeroSummary", 1920, 1080, true) { TvHeroSummary(card, 1f) },
-        Surface("TvBrowseSummary", 1920, 1080, true) { TvBrowseSummary(card, 1f) },
+        Surface("TvBrowseSummary", 1920, 1080, true) { TvBrowseSummary(card, 1f, maxBottom = androidx.compose.ui.unit.Dp(491.2f)) },
         Surface("DesktopHero", 1280, 800, false) { DesktopHero(card, open = {}, play = {}) },
         Surface("TabletHero", 1024, 768, false) { TabletHero(card, open = {}, play = {}, navigate = {}, save = {}, saved = false) },
         Surface("LivePreview", 1200, 800, false) {
-            LivePreview(channel, program, 30, phone = false, watch = {}, favourite = null)
+            LivePreview(channel, program, 30, watch = {}, favourite = null)
         },
-        Surface("TvGuidePanel", 1920, 1080, true) { TvGuidePanel(TvLiveGridTarget(channel, LiveGridProgramme(program, program.start, program.end)), 30, 1f, false) },
         Surface("TvCalendarPreview", 1920, 1080, true) {
             TvCalendarPreview(entry, action = null, scale = 1f, requester = requester, left = null, up = focus, open = {}, watch = {})
         },

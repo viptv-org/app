@@ -1,5 +1,6 @@
 package org.viptv.app.features.live
 
+import org.viptv.app.components.ImageWithFallback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -18,8 +19,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import org.viptv.app.components.LiveRed
+import org.viptv.app.components.readsInFull
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.viptvDisplayFamily
 import org.viptv.engine.wire.LiveProgram
@@ -51,8 +52,9 @@ private val LogoTile = Color(0xFF26262A)
 internal fun LiveChannelLogo(channel: LiveSurfChannel, width: Dp, height: Dp, radius: Dp, padding: Dp, monogram: TextUnit) {
     Box(Modifier.size(width, height).clip(RoundedCornerShape(radius)).background(LogoTile), contentAlignment = Alignment.Center) {
         val art = channel.channel.card.logo ?: channel.channel.card.poster
-        if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().padding(padding), contentScale = ContentScale.Fit)
-        else Text(liveChannelMonogram(channel.channel.card.title) ?: "TV", fontSize = monogram, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+        ImageWithFallback(art, null, Modifier.fillMaxSize(), Modifier.fillMaxSize().padding(padding)) {
+            Text(liveChannelMonogram(channel.channel.card.title) ?: "TV", fontSize = monogram, fontWeight = FontWeight.Bold, color = Palette.secondary, maxLines = 1)
+        }
     }
 }
 
@@ -62,7 +64,8 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
     val now = liveBannerNow(programs, nowMillis)
     val detail = channel.channel.group_name
     val display = viptvDisplayFamily()
-    Box(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val sideMax = (maxWidth - (64 + 64 + 150 + 28 + 28).u(scale)) * .375f
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(420.u(scale))
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .78f), Color.Black.copy(alpha = .94f)))))
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.u(scale), end = 64.u(scale), bottom = 48.u(scale)),
@@ -73,12 +76,12 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.u(scale))) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.u(scale))) {
-                    Text(channel.name, fontSize = 28.t(scale), fontWeight = FontWeight.Bold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    detail?.let { Text(it, fontSize = 22.t(scale), color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Text(channel.name, Modifier.weight(1f, fill = false).readsInFull(true), fontSize = 28.t(scale), fontWeight = FontWeight.Bold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    detail?.let { Text(it, Modifier.widthIn(max = 360.u(scale)).readsInFull(true), fontSize = 22.t(scale), color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 val program = now.program
                 if (program != null) {
-                    Text(program.title, fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold,
+                    Text(program.title, Modifier.readsInFull(true), fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold,
                         color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (unplayable) LiveUnplayable(scale)
                     else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.u(scale))) {
@@ -93,17 +96,17 @@ internal fun TvChannelBanner(channel: LiveSurfChannel, last: LiveSurfChannel?, p
                     if (unplayable) LiveUnplayable(scale)
                 }
                 now.next?.let { next ->
-                    Text("Next ${liveTimeAt(next.start_millis, false)}   ${next.title}", fontSize = 20.t(scale), color = Palette.tertiary,
+                    Text("Next ${liveTimeAt(next.start_millis, false)}   ${next.title}", Modifier.readsInFull(true), fontSize = 20.t(scale), color = Palette.tertiary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Column(Modifier.weight(.6f, fill = false), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(14.u(scale))) {
+            Column(Modifier.widthIn(max = sideMax), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(14.u(scale))) {
                 Text(liveTimeAt(nowMillis, true), fontSize = 24.t(scale), fontWeight = FontWeight.SemiBold, color = Palette.text, maxLines = 1)
                 last?.let { previous ->
                     Row(Modifier.background(Color.White.copy(alpha = .12f), RoundedCornerShape(50)).padding(horizontal = 16.u(scale), vertical = 8.u(scale)),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.u(scale))) {
                         Text("↺", fontSize = 18.t(scale), color = Palette.secondary)
-                        Text("Last  ${previous.number} ${previous.name}", fontSize = 17.t(scale), color = Palette.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Last  ${previous.number} ${previous.name}", Modifier.readsInFull(true), fontSize = 17.t(scale), color = Palette.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -131,7 +134,7 @@ private fun LiveNowTitle(detail: String?, scale: Float) {
         Text("Live", fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold, color = Palette.text, maxLines = 1)
         detail?.let {
             Text("·", fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, color = Palette.tertiary, maxLines = 1)
-            Text(it, fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold, color = Palette.secondary,
+            Text(it, Modifier.readsInFull(true), fontSize = 38.t(scale), lineHeight = 44.t(scale), fontFamily = display, fontWeight = FontWeight.ExtraBold, color = Palette.secondary,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -150,9 +153,9 @@ internal fun TvNumberEntry(entry: LiveNumberEntry, programs: List<LiveProgram>, 
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.u(scale))) {
                 LiveChannelLogo(match, 72.u(scale), 48.u(scale), 8.u(scale), 5.u(scale), 14.t(scale))
                 Column {
-                    Text("${match.number} ${match.name}", fontSize = 20.t(scale), fontWeight = FontWeight.Bold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${match.number} ${match.name}", Modifier.readsInFull(true), fontSize = 20.t(scale), fontWeight = FontWeight.Bold, color = Palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val line = liveBannerNow(programs, nowMillis).program?.title ?: match.channel.group_name
-                    line?.let { Text(it, fontSize = 17.t(scale), color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    line?.let { Text(it, Modifier.readsInFull(true), fontSize = 17.t(scale), color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }

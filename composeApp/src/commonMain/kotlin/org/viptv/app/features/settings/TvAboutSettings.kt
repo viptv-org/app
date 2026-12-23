@@ -15,49 +15,40 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusColumn
-import org.viptv.app.resources.Res
 import org.viptv.app.theme.Palette
 import org.viptv.app.updates.*
+import org.viptv.app.version.BuildVersion
 
-internal const val VIPTV_VERSION = "0.1.0-experiment"
-
-private enum class TvAboutPanel { Build, Connection, Diagnostics, Privacy, Licences, ThirdParty }
-
-private data class AboutLicence(val file: String, val title: String)
-private data class AboutNotice(val title: String, val firstLine: String)
-
-private val aboutLicences = listOf(
-    AboutLicence("application.txt", "VIPTV application — GNU General Public License v2"),
-    AboutLicence("onest.txt", "Onest font — SIL Open Font License 1.1"),
-    AboutLicence("bricolage-grotesque.txt", "Bricolage Grotesque font — SIL Open Font License 1.1"),
-    AboutLicence("live-photography.txt", "Live sport photography — CC0"),
-)
+private enum class TvAboutPanel { Build, Connection, Diagnostics, Privacy, Licences }
 
 @Composable
 internal fun TvAboutSettings(local: Boolean, address: String?, profileName: String?, addonCount: Int, enabledCount: Int,
     error: String?, notice: String?, scale: Float, initial: FocusRequester, sidebar: FocusRequester,
     openDashboard: (() -> Unit)? = null) {
     var panel by remember { mutableStateOf<TvAboutPanel?>(null) }
+    val licences = remember { FocusRequester() }
+    var restoreLicences by remember { mutableStateOf(false) }
+    val works = remember { licenceWorks(licenceBuild()) }
+    val notices = rememberLicenceNotices(works)
     val updater = LocalAppUpdater.current
     val updates = updater?.state?.collectAsState()?.value
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
         TvSettingsHeading("About", scale)
-        TvSettingsRow("Version", updates?.versionName ?: VIPTV_VERSION, scale, requester = initial, left = sidebar) { panel = TvAboutPanel.Build }
+        TvSettingsRow("Version", BuildVersion.display(updates?.versionName), scale, requester = initial, left = sidebar) { panel = TvAboutPanel.Build }
         if (updater != null && updates != null) {
-            TvSettingsRow(updateActionLabel(updates.status), subtitle = updateStatusLabel(updates.status), scale = scale,
-                value = lastCheckLabel(updates.lastCheckMillis, updater.nowMillis()), left = sidebar, rowHeight = 112) { updater.settingsAction() }
+            val lines = updateAboutLines(updates.status, updates.lastCheckMillis, updater.nowMillis())
+            TvSettingsRow(updateActionLabel(updates.status), subtitle = lines.status, scale = scale,
+                value = lines.lastCheck, left = sidebar, rowHeight = 112) { updater.settingsAction() }
         }
         TvSettingsRow("Connected to", scale = scale, value = if (local) "Local mode" else address ?: "Not connected", left = sidebar) {
             panel = TvAboutPanel.Connection }
         TvSettingsRow("Send diagnostics", scale = scale, left = sidebar) {
             panel = TvAboutPanel.Diagnostics }
         TvSettingsRow("Privacy", scale = scale, left = sidebar) { panel = TvAboutPanel.Privacy }
-        TvSettingsRow("Open-source licences", scale = scale, left = sidebar) { panel = TvAboutPanel.Licences }
-        TvSettingsRow("Third-party notices", scale = scale, left = sidebar) { panel = TvAboutPanel.ThirdParty }
+        TvSettingsRow("Open-source licences", scale = scale, requester = licences, left = sidebar) { panel = TvAboutPanel.Licences }
         Column(Modifier.padding(top = 16.dp * scale), verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
             Text(FILLER_CREDIT, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
             Text("This product uses the TMDB API but is not endorsed or certified by TMDB.", color = Palette.tertiary,
@@ -66,18 +57,29 @@ internal fun TvAboutSettings(local: Boolean, address: String?, profileName: Stri
     }
     panel?.let { open ->
         TvAboutPanelContent(open, local, address, profileName, addonCount, enabledCount, error, notice, scale,
-            openDashboard) { panel = null }
+            works, notices, openDashboard) {
+            restoreLicences = open == TvAboutPanel.Licences
+            panel = null
+        }
+    }
+    LaunchedEffect(panel, restoreLicences) {
+        if (panel != null || !restoreLicences) return@LaunchedEffect
+        restoreLicences = false
+        repeat(30) {
+            if (runCatching { licences.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            withFrameNanos { }
+        }
     }
 }
 
 @Composable
 private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: String?, profileName: String?,
     addonCount: Int, enabledCount: Int, error: String?, notice: String?, scale: Float,
-    openDashboard: (() -> Unit)?, dismiss: () -> Unit) {
+    works: List<LicenceWork>, notices: LicenceNotices, openDashboard: (() -> Unit)?, dismiss: () -> Unit) {
     when (panel) {
         TvAboutPanel.Build -> AboutDialogFrame("Build", scale, dismiss) {
             val updates = LocalAppUpdater.current?.state?.collectAsState()?.value
-            AboutParagraph("VIPTV ${updates?.versionName ?: VIPTV_VERSION}", scale)
+            AboutParagraph("VIPTV ${BuildVersion.display(updates?.versionName)}", scale)
             AboutParagraph(if (updates != null) "Updates come from the server you are signed in to. VIPTV checks when you open the app or come back to it, never while you watch. When a new build is out it asks first and downloads it only after you choose Update."
                 else "Experimental native build. There is no update check in this build: updates are installed with a new build.",
                 scale, Palette.secondary)
@@ -105,7 +107,7 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
             }
         }
         TvAboutPanel.Diagnostics -> AboutDialogFrame("Diagnostics report", scale, dismiss) {
-            AboutDetail("App version", LocalAppUpdater.current?.state?.collectAsState()?.value?.versionName ?: VIPTV_VERSION, scale)
+            AboutDetail("App version", BuildVersion.display(LocalAppUpdater.current?.state?.collectAsState()?.value?.versionName), scale)
             AboutDetail("Connection", if (local) "Local mode" else address ?: "Not connected", scale)
             AboutDetail("Profile", profileName ?: "No profile selected", scale)
             AboutDetail("Add-ons", "$enabledCount of $addonCount enabled", scale)
@@ -122,43 +124,7 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
             AboutParagraph("This build has no analytics, advertising or crash reporting. Nothing about how you watch leaves the app except the requests your add-ons and signed-in server need.",
                 scale, Palette.secondary)
         }
-        TvAboutPanel.ThirdParty -> ThirdPartyPanel(scale, dismiss)
-        TvAboutPanel.Licences -> {
-            var notices by remember { mutableStateOf<List<AboutNotice>?>(null) }
-            LaunchedEffect(Unit) {
-                notices = aboutLicences.mapNotNull { licence ->
-                    try {
-                        AboutNotice(licence.title, Res.readBytes("files/licenses/${licence.file}").decodeToString()
-                            .lineSequence().first { it.isNotBlank() }.trim())
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (_: Exception) { null }
-                }
-            }
-            AboutDialogFrame("Open-source licences", scale, dismiss) {
-                val entries = notices
-                when {
-                    entries == null -> AboutParagraph("Reading the bundled notices…", scale, Palette.secondary)
-                    entries.isEmpty() -> AboutParagraph("No licence files are bundled with this build.", scale, Palette.secondary)
-                    else -> entries.forEach { notice ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-                            AboutParagraph(notice.title, scale)
-                            AboutParagraph(notice.firstLine, scale, Palette.secondary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThirdPartyPanel(scale: Float, dismiss: () -> Unit) = AboutDialogFrame("Third-party notices", scale, dismiss, width = 1040.dp) {
-    AboutParagraph(THIRD_PARTY_INTRO, scale, Palette.secondary)
-    thirdPartyNotices.forEach { notice ->
-        Column {
-            Text("${notice.name} — ${notice.licence}", color = Palette.body, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
-            Text(notice.source, color = Palette.tertiary, fontSize = (20 * scale).sp, lineHeight = (28 * scale).sp)
-        }
+        TvAboutPanel.Licences -> TvLicencePanel(works, notices, scale, dismiss)
     }
 }
 
@@ -166,7 +132,7 @@ private fun ThirdPartyPanel(scale: Float, dismiss: () -> Unit) = AboutDialogFram
 private fun AboutDialogFrame(title: String, scale: Float, dismiss: () -> Unit, width: Dp = 880.dp,
     content: @Composable ColumnScope.() -> Unit) {
     val close = remember { FocusRequester() }
-    Popup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
+    InputPopup(onDismissRequest = dismiss) {
         TvFocusColumn(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)), contentAlignment = Alignment.Center) {
                 Column(Modifier.width(width * scale).clip(RoundedCornerShape(24.dp * scale)).background(Color(0xFF202023))

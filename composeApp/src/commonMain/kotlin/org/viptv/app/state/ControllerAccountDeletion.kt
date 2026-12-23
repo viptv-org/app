@@ -38,7 +38,7 @@ internal fun accountDeletionFailure(failure: RemoteFailure): String = when {
     else -> "Could not delete your account. Nothing was changed. Try again."
 }
 
-private fun ApplicationController.clearDeletedSession(remote: RemoteConnection) {
+private suspend fun ApplicationController.clearDeletedSession(remote: RemoteConnection) {
     discardStremioImport()
     cancelDevicePairing()
     libraryImportRefresh?.cancel(); libraryImportRefresh = null
@@ -52,5 +52,6 @@ private fun ApplicationController.clearDeletedSession(remote: RemoteConnection) 
     releaseRemotePlayback()
     connection = null
     remote.close()
+    forgetAllDeviceMemory()
     mutable.value = ApplicationState(error = "Your account was deleted.")
 }

@@ -1,5 +1,6 @@
 package org.viptv.app.cast
 
+import org.viptv.app.components.ImageWithFallback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.Button
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.features.player.PlaybackSkipIcon
 import org.viptv.app.features.player.PlaybackSlider
@@ -47,9 +49,10 @@ internal fun OnTvLabel(modifier: Modifier = Modifier) {
 internal fun CastArt(target: CastTarget, size: Dp, radius: Dp) {
     Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(Palette.raised), contentAlignment = Alignment.Center) {
         val art = target.art
-        if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().padding(if (target.live) size / 8 else 0.dp),
-            contentScale = if (target.live) ContentScale.Fit else ContentScale.Crop)
-        else Text(target.card.title.take(1).uppercase(), fontSize = (size.value / 2.4f).sp, fontWeight = FontWeight.Bold, color = Palette.secondary)
+        ImageWithFallback(art, null, Modifier.fillMaxSize(), Modifier.fillMaxSize().padding(if (target.live) size / 8 else 0.dp),
+            contentScale = if (target.live) ContentScale.Fit else ContentScale.Crop) {
+            Text(target.card.title.take(1).uppercase(), fontSize = (size.value / 2.4f).sp, fontWeight = FontWeight.Bold, color = Palette.secondary)
+        }
     }
 }
 
@@ -235,7 +238,7 @@ private fun VolumeRow(session: CastSession, controller: CastController) {
 
 @Composable
 private fun CastSheetPanel(title: String, close: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).pointerClickable(hover = null, onClickLabel = "Close", onClick = close),
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).closesOnBack(close = close).pointerClickable(hover = null, onClickLabel = "Close", onClick = close),
         contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight(0.7f)
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(Palette.dialog)

@@ -2,6 +2,7 @@ package org.viptv.app.features.sources
 
 import org.viptv.app.connection.SOURCE_FORMAT_UNSUPPORTED
 import org.viptv.app.connection.SourceProducerOutcome
+import org.viptv.app.connection.sourceIntegrationErrorText
 
 internal fun sourceProducerFilterId(providerId: String): String = providerId + ":"
 
@@ -23,9 +24,13 @@ internal fun sourceProducerNotice(producer: SourceProducerOutcome?, discoveryPen
     return when {
         producer.errorCode == SOURCE_FORMAT_UNSUPPORTED -> "$label returned formats this app cannot play. Choose another source."
         producer.errorMessage != null -> producer.errorMessage
-        producer.errorCode != null -> "$label could not return sources. Choose another source."
+        producer.errorCode != null -> sourceIntegrationErrorText(producer.errorCode, null)
+            ?: "$label could not return sources. Choose another source."
         hasRows -> null
         discoveryPending -> "Still checking $label"
         else -> "No playable sources from $label"
     }
 }
+
+internal fun sourceIntegrationProducerNotice(producers: List<SourceProducerOutcome>): String? =
+    producers.firstNotNullOfOrNull { producer -> sourceIntegrationErrorText(producer.errorCode, producer.errorMessage) }

@@ -20,6 +20,7 @@ import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.features.player.TvPlayerScene
 import org.viptv.app.features.player.TvPlayerScreen
+import org.viptv.app.features.player.notReadyDescription
 import org.viptv.app.player.PlayerFact
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -132,14 +133,39 @@ class PlayerFailurePageTest {
     }
 
     @Test fun aDecodeFailureKeepsItsDeviceSentenceOnEveryPlatform() {
-        for ((name, labels) in failurePages(PlaybackFailure.Undecodable, 0L)) {
+        val pages = failurePages(PlaybackFailure.Undecodable, 0L)
+        for ((name, labels) in pages) {
             assertTrue("This source stopped working" in labels, "$name: the page headline")
-            assertTrue(labels.any { it.startsWith("This ") && it.contains("can’t decode this stream") && it.contains("Choose another source") },
-                "$name keeps a device-decode sentence; saw $labels")
+            assertTrue(decode in labels, "$name keeps the shared device-decode sentence; saw $labels")
             assertFalse(labels.any { it.contains("didn’t respond") }, "$name must not blame the source for the device; saw $labels")
+            assertFalse(labels.any { it.contains("Dolby Vision") }, "$name must not blame ordinary decode failures on Dolby Vision; saw $labels")
         }
-        assertTrue(failurePages(PlaybackFailure.Undecodable, 0L).getValue("television")
-            .any { it.contains("4K Dolby Vision releases are not supported") }, "TV keeps its decode guidance")
+    }
+
+    @Test fun aSourceThatIsNotReadyOffersTryAgainFirstOnEveryPlatform() {
+        for (television in listOf(false, true)) for (phone in if (television) listOf(false) else listOf(true, false)) {
+            val clicks = Clicks()
+            var again = 0
+            val description = notReadyDescription(source, 467_000)
+            assertEquals("$source is still preparing this video. Try again in a few minutes, or choose another source to continue from 7:47.", description)
+            val extras = TvPlaybackExtras(fallbackLabel = "Fixture 1080p", failureDescription = description)
+            val (width, height) = if (television) 1920 to 1080 else if (phone) 390 to 844 else 1440 to 900
+            scene(width, height, television = television) {
+                if (television) TvPlayerScreen(null, false, {}, {}, { clicks.close++ }, title, extras, { clicks.choose++ }, null, { clicks.retry++ }, {},
+                    scene = TvPlayerScene.Error, failure = PlaybackFailure.NotReady, failedSource = source, tryAgain = { again++ })
+                else PlayerScreen(null, true, {}, {}, { clicks.close++ }, title, phone = phone, tvExtras = extras, retry = { clicks.retry++ },
+                    chooseSources = { clicks.choose++ }, failure = PlaybackFailure.NotReady, failedSource = source, tryAgain = { again++ })
+            }.use { scene ->
+                assertPage(scene, description, listOf("Try again", "Choose another source"), back = !phone, headline = "This source isn’t ready yet")
+                assertFalse(nodes(scene).any { text(it) == "Try Fixture 1080p" }, "Try again stays on the source the person picked")
+                click(scene, "Try again"); click(scene, "Choose another source")
+                scene.clickWhenReady(what = "Back, an arrow in the phone's header") {
+                    nodes(scene).firstOrNull { label(it) == "Back" && it.config.contains(SemanticsActions.OnClick) }
+                }
+                assertEquals(listOf(1, 1, 1, 0), listOf(again, clicks.choose, clicks.close, clicks.retry))
+            }
+        }
+        assertEquals("$source is still preparing this video. Try again in a few minutes, or choose another source.", notReadyDescription(source, 0))
     }
 
     private fun failurePages(cause: PlaybackFailure, position: Long): Map<String, List<String>> {
@@ -189,10 +215,45 @@ class PlayerFailurePageTest {
         }
     }
 
-    private fun assertPage(scene: ImageComposeScene, description: String, actions: List<String>, back: Boolean = true) {
+    @Test fun liveChannelFailureUsesLiveCopyWithoutAContinueClock() {
+        val liveTitle = Card(MediaIdentity("bbc-news", "channel", emptyList()), provider_id = "xtream:1", title = "BBC News", badges = emptyList())
+        val expectedDescription = "$source didn’t respond. Try again or choose another source."
+        val layouts = listOf(
+            "phone" to pageLabels(844, 390) {
+                PlayerScreen(null, true, {}, {}, {}, liveTitle, phone = true,
+                    preview = PlayerFact.Progress(842_000, null), tvExtras = TvPlaybackExtras(fallbackLabel = "Backup HD"),
+                    retry = {}, chooseSources = {}, failure = PlaybackFailure.Failed, failedSource = source)
+            },
+            "desktop" to pageLabels(1440, 900) {
+                PlayerScreen(null, true, {}, {}, {}, liveTitle, phone = false,
+                    preview = PlayerFact.Progress(842_000, null), tvExtras = TvPlaybackExtras(fallbackLabel = "Backup HD"),
+                    retry = {}, chooseSources = {}, failure = PlaybackFailure.Failed, failedSource = source)
+            },
+            "web" to pageLabels(1440, 900) {
+                PlayerScreen(null, true, {}, {}, {}, liveTitle, canvasColor = androidx.compose.ui.graphics.Color.Transparent,
+                    preview = PlayerFact.Progress(842_000, null), tvExtras = TvPlaybackExtras(fallbackLabel = "Backup HD"),
+                    retry = {}, chooseSources = {}, failure = PlaybackFailure.Failed, failedSource = source)
+            },
+            "television" to pageLabels(1920, 1080, television = true) {
+                TvPlayerScreen(null, false, {}, {}, {}, liveTitle,
+                    TvPlaybackExtras(fallbackLabel = "Backup HD"), {}, null, {}, {},
+                    initialFacts = listOf(PlayerFact.Progress(842_000, null)),
+                    failure = PlaybackFailure.Failed, failedSource = source)
+            },
+        )
+        for ((name, labels) in layouts) {
+            assertTrue("Can’t play this channel" in labels, "$name: live headline; saw $labels")
+            assertTrue(expectedDescription in labels, "$name: live description; saw $labels")
+            assertFalse(labels.any { it.contains("to continue from") }, "$name must never show a resume clock for live: $labels")
+            assertFalse("This source stopped working" in labels, "$name uses live headline: $labels")
+        }
+    }
+
+    private fun assertPage(scene: ImageComposeScene, description: String, actions: List<String>, back: Boolean = true,
+        headline: String = "This source stopped working") {
         frames(scene)
         val texts = nodes(scene).map(::text)
-        assertTrue("This source stopped working" in texts, "the page headline is drawn; saw $texts")
+        assertTrue(headline in texts, "the page headline is drawn; saw $texts")
         assertTrue(description in texts, "the page explains the failure; saw $texts")
         for (action in actions) assertNotNull(nodes(scene).firstOrNull {
             text(it) == action && it.config.contains(SemanticsActions.OnClick) }, "no \"$action\" action; saw $texts")
@@ -218,8 +279,9 @@ class PlayerFailurePageTest {
     private fun label(node: SemanticsNode) = text(node).ifEmpty {
         node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty() }
     private fun click(scene: ImageComposeScene, label: String) {
-        val action = nodes(scene).single { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
-        assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke())
+        scene.clickWhenReady(what = "a clickable '$label'") {
+            nodes(scene).firstOrNull { text(it) == label && it.config.contains(SemanticsActions.OnClick) }
+        }
     }
     private inline fun <T> ImageComposeScene.use(block: (ImageComposeScene) -> T): T = try { block(this) } finally { close() }
 }

@@ -52,8 +52,11 @@ class EdgeToEdgeRowsUiTest {
         Case("Home phone", Surfaces.phone, 16, "Popular", "Phone") { HomeScreen(home("Phone"), false, {}, {}) },
         Case("Details desktop", Surfaces.desktop1440, 40, "More like this", "Related") { DetailsScreen(detail("Related"), false, null, {}, {}) },
         Case("Details phone", Surfaces.phoneFractional, 16, "More like this", "Similar") { DetailsScreen(detail("Similar"), false, null, {}, {}) },
-        Case("Search desktop", Surfaces.desktop1280, 40, "First provider", "Found") {
+        Case("Search desktop", Surfaces.desktop1280, 40, "First provider", "Found", arrows = true) {
             SearchScreen("fixture", emptyList(), emptyList(), false, null, true, {}, {}, editQuery = {}, searchRows = search("Found"))
+        },
+        Case("Search web", Surfaces.webHiDpi, 57, "First provider", "WebFound", arrows = true) {
+            SearchScreen("fixture", emptyList(), emptyList(), false, null, false, {}, {}, editQuery = {}, searchRows = search("WebFound"), browser = true)
         },
         Case("Search phone", Surfaces.phone, 16, "First provider", "Match") {
             SearchScreen("fixture", emptyList(), emptyList(), false, null, false, {}, {}, editQuery = {}, searchRows = search("Match"))

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.jetbrains.skia.Bitmap
@@ -40,12 +41,12 @@ class BufferedTimelineUiTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
-    private val accent = Color(0xFFF5C542).toArgb()
-    // White 50% over the inactive bar: .3 white over black for the pointer slider, .22 on the TV timeline.
-    private val pointerBase = 0xFF4D4D4D.toInt()
-    private val pointerBand = 0xFFA6A6A6.toInt()
-    private val tvBase = 0xFF383838.toInt()
-    private val tvBand = 0xFF9B9B9B.toInt()
+    private val accent = Color(0xFFD4D4D8).toArgb()
+    // White .32 over the .16 white track over black, on the pointer slider and the TV timeline alike.
+    private val pointerBase = 0xFF292929.toInt()
+    private val pointerBand = 0xFF6E6E6E.toInt()
+    private val tvBase = pointerBase
+    private val tvBand = pointerBand
 
     @Test fun theBandSitsBetweenThePlayheadAndTheBufferedEnd() {
         for (width in intArrayOf(390, 1280)) {
@@ -109,7 +110,7 @@ class BufferedTimelineUiTest {
         val track = scene.rendered { frames(it); track(it) }
         assertSameFraction(track, track.bands.single().last + 1, .5f, "the band ends at the thumb centre: $track")
         assertSameFraction(track, track.marker.first, .5f, "the marker starts at the thumb centre: $track", 3)
-        assertTrue(track.row.take(track.start).all { (it and 0xFFFFFF) == 0 }, "no layer paints left of the bar: $track")
+        assertTrue(track.row.take(track.start).all { near(it, 0xFF000000.toInt(), 2) }, "no layer paints left of the bar: $track")
         for (fraction in listOf(0f, .5f, 1f)) {
             assertSameFraction(track, sliderScene(fraction).rendered { frames(it); track(it) }.playhead, fraction, "the thumb sits at $fraction")
         }
@@ -147,17 +148,19 @@ class BufferedTimelineUiTest {
         } finally { scene.close() }
     }
 
-    @Test fun liveDrawsNoBandOnTheTvTimeline() {
+    @Test fun liveDrawsNoTimelineOrElapsedLabelsOnTv() {
         val state = TvPlayerState(PlaybackInput("live", "https://media.example/live.m3u8", live = true),
             listOf(PlayerFact.Progress(60_000, null), PlayerFact.Buffered(listOf(BufferedRange(0, 120_000)))), TvPlayerScene.Controls)
         val scene = scene(1920, 1080) {
-            Box(Modifier.fillMaxSize()) { TvPlaybackTimeline(state, TvPlaybackExtras(), 1f, FocusRequester(), FocusRequester(), null, live = true) }
+            Box(Modifier.fillMaxSize()) { TvPlaybackTimeline(state, TvPlaybackExtras(), 1f, FocusRequester(), FocusRequester(), null) }
         }
         try {
             frames(scene)
-            val track = track(scene, tvBase, tvBand)
-            assertTrue(track.end > track.start, "the live timeline still draws its bar")
-            assertTrue(track.bands.isEmpty(), "live has no buffered band: $track")
+            assertTrue(nodes(scene).none { it.config.contains(SemanticsActions.SetProgress) }, "live draws no seek slider")
+            val texts = nodes(scene).flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { t -> t.text } }
+            assertFalse("--:--" in texts, "live draws no duration placeholder: $texts")
+            assertFalse("1:00" in texts, "live draws no elapsed time: $texts")
+            assertFalse("LIVE" in texts, "the live badge belongs to the player header, not a dead timeline: $texts")
         } finally { scene.close() }
     }
 

@@ -129,10 +129,9 @@ class DetailsHeroResumeTest {
             node.config.contains(SemanticsActions.OnClick) && (text in texts(node) || text in described(node))
         }
         fun click(text: String) {
-            val node = assertNotNull(clickable(text), "\"$text\" is a button (${width}x$height): " + nodes().flatMap { texts(it) + described(it) })
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+            frame = scene.clickWhenReady(what = "a clickable '$text'", from = frame) { clickable(text) }
         }
-        suspend fun settle() { frames(); delay(200); frames() }
+        suspend fun settle() { frames(); frame = scene.awaitRender(from = frame, what = "an idle composition") { !scene.hasInvalidations() } }
         fun save(name: String) {
             val dir = System.getenv("VIPTV_DETAILS_HERO_CAPTURE_DIR")?.let(::File) ?: return
             dir.mkdirs()

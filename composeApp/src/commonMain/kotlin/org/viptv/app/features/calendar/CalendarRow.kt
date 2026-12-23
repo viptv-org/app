@@ -22,6 +22,7 @@ import org.viptv.app.components.textColumnWidth
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.allowsTruncation
 import org.viptv.app.components.ClampedText
 import org.viptv.app.connection.calendarClock
 
@@ -47,9 +48,9 @@ internal fun CalendarRow(entry: CalendarEntry, phone: Boolean, television: Boole
             if (art != null) AsyncImage(art, entry.card.title, Modifier.width(if (phone) 36.dp else 72.dp * scale).aspectRatio(2f / 3)
                 .clip(RoundedCornerShape(6.dp * scale)), contentScale = ContentScale.Crop)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 8.dp * scale)) {
-                Text(entry.card.title, fontSize = (if (phone) 14f else 28 * scale).sp, fontWeight = FontWeight.SemiBold, color = color,
+                Text(entry.card.title, Modifier.allowsTruncation("calendar show title in fixed-width row"), fontSize = (if (phone) 14f else 28 * scale).sp, fontWeight = FontWeight.SemiBold, color = color,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                entry.subtitle?.let { ClampedText(it, fontSize = (if (phone) 12f else 24 * scale).sp, color = color.copy(alpha = 0.7f), maxLines = 1) }
+                entry.subtitle?.let { ClampedText(it, Modifier.allowsTruncation("calendar episode metadata in fixed-width row"), fontSize = (if (phone) 12f else 24 * scale).sp, color = color.copy(alpha = 0.7f), maxLines = 1) }
                 if (phone && (status != null || entry.library || entry.watched)) FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),

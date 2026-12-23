@@ -3,11 +3,19 @@ package org.viptv.app.downloads
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.failsHardFilter
+import org.viptv.app.connection.seasonNumber
 import org.viptv.app.connection.subtitleMode
+import org.viptv.app.player.ExpectedTitle
+import org.viptv.app.player.declaredBytes
 import org.viptv.app.player.languageCode
+import org.viptv.app.player.runtimeMillis
 import org.viptv.app.player.signsOnlySubtitle
+import org.viptv.app.player.usualRuntimeMillis
+import org.viptv.app.state.FALLBACK_REASON_NOT_READY
+import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SubtitleCandidate
+import org.viptv.engine.wire.SubtitleSnapshot
 
 internal const val DOWNLOAD_FREE_RESERVE_BYTES = 2L shl 30
 
@@ -20,7 +28,9 @@ internal fun protectedIds(records: List<DownloadRecord>, playingId: String?): Se
     val smartNext = records.filter { it.smart && it.watchedAtMillis == null }
         .groupBy { it.profileId to (it.card.parent_identity?.id ?: it.card.identity.id) }
         .values.mapNotNull { episodes -> episodes.minWithOrNull(compareBy({ it.card.identity.episode?.season ?: 0 }, { it.card.identity.episode?.episode ?: 0 }))?.id }
-    return records.filter { it.state.active || it.keep }.map { it.id }.toSet() + smartNext + listOfNotNull(playingId)
+    val replaced = records.mapNotNull { it.replaces }.toSet()
+    return records.filter { it.state.active || it.keep || it.replaces != null || it.id in replaced }.map { it.id }.toSet() +
+        smartNext + listOfNotNull(playingId)
 }
 
 internal fun evictionOrder(records: List<DownloadRecord>, protected: Set<String>): List<DownloadRecord> {
@@ -48,7 +58,7 @@ internal fun expired(records: List<DownloadRecord>, settings: DownloadSettings, 
         at != null && at <= nowMillis && record.id != playingId && !record.state.active
     }
 
-internal fun downloadCandidates(ranked: RankedSources, maxQualityHeight: Int?): List<SourceCandidate> {
+internal fun downloadCandidates(ranked: RankedSources, maxQualityHeight: Int?, languages: DownloadLanguages = DownloadLanguages(null)): List<SourceCandidate> {
     val usable = ranked.rows.filter { source ->
         source.delivery != "torrent" && !source.failsHardFilter() &&
             (maxQualityHeight == null || (source.quality_height ?: 0) <= maxQualityHeight)
@@ -58,7 +68,7 @@ internal fun downloadCandidates(ranked: RankedSources, maxQualityHeight: Int?): 
         val last = runs.lastOrNull()
         if (last != null && sameRank(last.first(), source)) last += source else runs += mutableListOf(source)
     }
-    return runs.flatMap { run -> run.sortedBy { it.presentation?.size_bytes ?: Long.MAX_VALUE } }
+    return runs.flatMap { run -> run.sortedBy { it.presentation?.size_bytes ?: Long.MAX_VALUE } }.sortedBy { !languages.names(it) }
 }
 
 private fun sameRank(a: SourceCandidate, b: SourceCandidate): Boolean =
@@ -72,6 +82,33 @@ internal fun sameRelease(stale: SourceCandidate, rows: List<SourceCandidate>): S
                 it.presentation?.size_bytes != null && it.presentation?.size_bytes == stale.presentation?.size_bytes
         }
 
+internal const val DOWNLOAD_SOURCE_LIMIT = 3
+internal const val DOWNLOAD_NOT_READY = "$FALLBACK_REASON_NOT_READY."
+
+internal fun downloadChoices(ranked: RankedSources, record: DownloadRecord, maxQualityHeight: Int?,
+    languages: DownloadLanguages = DownloadLanguages(null), avoided: List<SourceCandidate> = emptyList()): List<SourceCandidate> {
+    val candidates = downloadCandidates(ranked, maxQualityHeight, languages)
+        .filter { source -> record.rejected.none { sameRelease(it, listOf(source)) != null } }
+        .let { if (record.replaces == null) it else replacementCandidates(it, record, languages) }
+    if (candidates.isNotEmpty()) return downloadOrder(candidates, record.source, record.release, avoided).sortedBy(record::unfit)
+    val notReady = record.rejected.isNotEmpty() || ranked.rows.any { it.delivery != "torrent" && it.debrid_cached == false }
+    throw DownloadUnavailable(if (notReady) DOWNLOAD_NOT_READY else "No source for this title can be downloaded at this quality.")
+}
+
+internal fun DownloadRecord.expectedTitle(records: List<DownloadRecord>): ExpectedTitle {
+    val episode = card.identity.episode
+    val season = records.filter { it.id != id && it.profileId == profileId && card.parent_identity != null && it.card.parent_identity == card.parent_identity &&
+        it.card.identity.episode?.season == episode?.season }
+    return ExpectedTitle(
+        savedMillis = maxOf(positionMillis, durationMillis ?: 0),
+        runtimeMillis = card.runtimeMillis,
+        seasonMillis = usualRuntimeMillis(season.map { it.card }),
+        special = episode?.seasonNumber() == 0L,
+        notCached = source?.debrid_cached == false,
+        declaredBytes = source?.declaredBytes,
+    )
+}
+
 internal const val DOWNLOAD_NEEDS_CONVERSION = "Needs the server to convert it, so it can't be saved to this device."
 internal const val DOWNLOAD_TORRENT_ONLY = "Torrent sources can't be saved to this device."
 
@@ -83,17 +120,27 @@ internal fun downloadBlockReason(source: SourceCandidate): String? = when {
 
 private val STREAMED_FORMATS = setOf("hls", "m3u8", "dash", "mpd")
 
-internal fun downloadOrder(candidates: List<SourceCandidate>, stale: SourceCandidate?, release: SourceCandidate?): List<SourceCandidate> {
+internal fun replacementCandidates(candidates: List<SourceCandidate>, record: DownloadRecord, languages: DownloadLanguages): List<SourceCandidate> =
+    candidates.filter { languages.names(it) && !record.unfit(it) && (it.presentation?.size_bytes ?: 0) <= MAX_REPLACEMENT_BYTES - record.replacementBytes }
+
+private fun sameGroup(a: SourceCandidate, b: SourceCandidate): Boolean =
+    a.binge_group != null && a.binge_group == b.binge_group && a.provider_id == b.provider_id
+
+internal fun downloadOrder(candidates: List<SourceCandidate>, stale: SourceCandidate?, release: SourceCandidate?,
+    avoided: List<SourceCandidate> = emptyList()): List<SourceCandidate> {
     val first = listOfNotNull(stale?.let { sameRelease(it, candidates) })
     val binge = release?.binge_group?.let { group -> candidates.filter { it.binge_group == group && it.provider_id == release.provider_id } }.orEmpty()
     val same = listOfNotNull(release?.let { sameRelease(it, candidates) })
-    return (first + binge + same + candidates).distinct()
+    return (first + binge + same + candidates.sortedBy { row -> avoided.any { sameGroup(it, row) } }).distinct()
 }
 
 internal fun downloadedSourceIds(records: List<DownloadRecord>, rows: List<SourceCandidate>): Map<String, String> =
     records.filter { it.state != DownloadState.Failed }.mapNotNull { record ->
         record.source?.let { sameRelease(it, rows) }?.let { it.id to record.id }
     }.toMap()
+
+internal val SubtitleSnapshot.answered: Boolean
+    get() = complete && providers.none { it.state == RowState.FAILED || it.state == RowState.PENDING }
 
 internal fun downloadSubtitleChoice(candidates: List<SubtitleCandidate>, preferences: ProfilePreferences, source: SourceCandidate?): List<SubtitleCandidate> {
     val wanted = languageCode(preferences.preferred_subtitle_language) ?: languageCode(preferences.preferred_audio_language) ?: "en"

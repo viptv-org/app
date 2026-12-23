@@ -13,6 +13,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.viptv.app.state.Screen
@@ -22,6 +23,7 @@ internal class TvTabFocus(internal var backChanged: ((() -> Unit)?) -> Unit = {}
     val tab = FocusRequester()
     internal var tabFocused = false
     private var chosen: Screen? = null
+    internal var restoring: CompletableDeferred<Boolean>? = null
 
     fun chose(screen: Screen) { chosen = screen }
     fun settle() { chosen = null }

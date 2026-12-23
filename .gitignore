@@ -10,3 +10,5 @@ native/target/
 artifacts/
 __pycache__/
 *.pyc
+iosApp/Frameworks/
+iosApp/Assets.xcassets/AppIcon.appiconset/*.png

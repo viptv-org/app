@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Rule
 import kotlin.test.*
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -83,7 +84,7 @@ class DevicePairingDenialUiTest {
             assertFalse(probe.has("ABCD-0001"), "the declined code is still offered")
             if (television) assertTrue(probe.focused("New code"), "New code must hold focus on the TV")
             probe.capture(name)
-            Thread.sleep(2_500); probe.frames()
+            probe.hold(2.5.seconds)
             assertEquals(1, server.pollsAfterDenial.get(), "polling must stop after a denial")
 
             probe.click("New code")
@@ -110,13 +111,14 @@ class DevicePairingDenialUiTest {
             flatten(it).any { child -> label(child).any { text -> text == value } } }
         fun focused(value: String) = action(value)?.config?.getOrNull(SemanticsProperties.Focused) == true
         fun click(value: String) {
-            val node = assertNotNull(action(value), "No clickable \"$value\"")
-            assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke()); frames(20)
+            frame = scene.clickWhenReady(what = "a clickable '$value'", from = frame) { action(value) }
+            frames(20)
         }
         fun await(what: String, condition: () -> Boolean) {
             frame = scene.renderUntil(timeout = 10.seconds, from = frame, what = what, condition = condition)
             frames()
         }
+        fun hold(duration: Duration) { frame = runBlocking { scene.renderFor(duration, from = frame) } }
         fun capture(variant: String) {
             val dir = System.getenv("VIPTV_PAIRING_DENIAL_CAPTURE_DIR") ?: return
             File(dir).mkdirs()

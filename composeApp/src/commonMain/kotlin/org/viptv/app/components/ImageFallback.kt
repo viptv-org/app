@@ -1,0 +1,63 @@
+package org.viptv.app.components
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+
+@Stable
+internal class FallbackImage(private val model: Any?, val painter: AsyncImagePainter?, private val state: State<AsyncImagePainter.State>) {
+    val loaded: Boolean
+        get() {
+            val success = state.value as? AsyncImagePainter.State.Success ?: return false
+            return painter != null && success.result.request.data == data
+        }
+
+    val failed: Boolean
+        get() {
+            if (painter == null) return true
+            val error = state.value as? AsyncImagePainter.State.Error ?: return false
+            return error.result.request.data == data
+        }
+
+    private val data: Any? get() = (model as? ImageRequest)?.data ?: model
+}
+
+@Composable
+internal fun rememberFallbackImage(model: Any?, contentScale: ContentScale = ContentScale.Fit): FallbackImage {
+    val painter = rememberAsyncImagePainter(model, contentScale = contentScale)
+    val state = painter.state.collectAsState()
+    return FallbackImage(model, painter.takeIf { model != null }, state)
+}
+
+// The image needs a bounded imageModifier: an unsized painter never measures, so it never loads.
+@Composable
+internal fun ImageWithFallback(
+    model: Any?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    imageModifier: Modifier = Modifier.fillMaxSize(),
+    contentScale: ContentScale = ContentScale.Fit,
+    alignment: Alignment = Alignment.Center,
+    alpha: Float = 1f,
+    contentAlignment: Alignment = Alignment.Center,
+    fallback: @Composable BoxScope.() -> Unit,
+) {
+    val image = rememberFallbackImage(model, contentScale)
+    Box(modifier, contentAlignment = contentAlignment) {
+        if (!image.loaded) fallback()
+        image.painter?.let {
+            Image(it, contentDescription, imageModifier, alignment = alignment, contentScale = contentScale, alpha = alpha)
+        }
+    }
+}

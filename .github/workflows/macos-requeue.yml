@@ -1,0 +1,31 @@
+name: macOS re-queue
+on:
+  workflow_run:
+    workflows: [iOS simulator, Experimental KMP platforms]
+    types: [completed]
+  schedule:
+    - cron: '3-59/10 * * * *'
+  workflow_dispatch:
+permissions:
+  actions: write
+  checks: read
+  contents: read
+  pull-requests: read
+  statuses: read
+jobs:
+  requeue:
+    name: re-queue jobs that never got a runner
+    if: >-
+      github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: macos-requeue
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Re-queue lost macOS jobs and re-run answered waits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --sweep

@@ -1,6 +1,9 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.*
+import org.viptv.app.components.WATCHED_BADGE
+import org.viptv.app.components.caption
+import org.viptv.app.components.isWatched
 import org.viptv.app.connection.*
 import org.viptv.app.features.player.endCreditsStart
 import org.viptv.app.player.PlaybackInput
@@ -71,8 +74,6 @@ internal suspend fun ApplicationController.closeForExit(timeoutMillis: Long, onE
     onExit()
 }
 
-internal const val LEAVE_WATCHED_FRACTION = 0.9
-
 internal fun ApplicationController.saveLeavingProgress(acceptedNext: Boolean = false): Job? {
     if (completionSeen) return progressJob
     val watched = acceptedNext || leavingInEndCredits()
@@ -84,7 +85,7 @@ internal fun ApplicationController.leavingInEndCredits(): Boolean {
     val snapshot = lastProgress ?: return false
     val duration = snapshot.durationMillis?.takeIf { it > 0 } ?: return false
     val creditsStart = mutable.value.currentPlayback().segments.endCreditsStart(credits = true, durationMillis = duration)
-    return snapshot.positionMillis >= (creditsStart ?: (duration * LEAVE_WATCHED_FRACTION).toLong())
+    return playbackProgressState(snapshot.positionMillis, duration, creditsStartMillis = creditsStart) is PlaybackProgressState.Finished
 }
 
 internal data class ProgressWrite(val sequence: Long, val input: PlaybackInput, val card: Card, val positionMillis: Long, val durationMillis: Long?,
@@ -101,7 +102,7 @@ private fun sentProgress(input: PlaybackInput, card: Card?, positionMillis: Long
 
 internal fun ApplicationController.saveProgress(completed: Boolean, final: Boolean = false): Job? {
     val input=mutable.value.playback ?: return null
-    if (input.live) return null
+    if (input.live || input.playsAnotherTitle(mutable.value.sourceTitle)) return null
     val observed = lastProgress ?: return null
     val unchanged = sentProgress(input, mutable.value.sourceTitle, observed.positionMillis)
     if (!completed && unchanged != null && unchanged == progressWritten) return null
@@ -156,47 +157,79 @@ private suspend fun ApplicationController.writeProgress(write: ProgressWrite): E
 }
 
 private fun ApplicationController.reflectSavedProgress(card: Card, positionMillis: Long, durationMillis: Long?, completed: Boolean) {
-    val progress = when {
-        completed -> null
-        durationMillis != null && durationMillis > 0 ->
-            if (positionMillis > 0 && positionMillis * 100 < durationMillis * 95)
-                (positionMillis.toDouble() / durationMillis.toDouble()).coerceIn(0.0, 1.0).takeIf { it > 0.0 && it < 1.0 }
-            else null
-        else -> return
-    }
-    updateState { state -> state.withReflectedProgress(card, progress) }
+    val state = playbackProgressState(positionMillis, durationMillis, ended = completed)
+    val finished = state is PlaybackProgressState.Finished
+    val progress = (state as? PlaybackProgressState.Resume)?.progress
+    if (!finished && progress == null && durationMillis?.takeIf { it > 0 } == null) return
+    updateState { current -> current.withReflectedProgress(card, progress, finished = finished) }
 }
 
 private fun sameContinuingCard(existing: Card, played: Card): Boolean =
     if (played.identity.episode == null && played.identity.kind != "series")
-        org.viptv.app.features.details.continuesMovie(played, existing)
+        continuesMovieCard(played, existing)
     else sameLookupIdentity(existing.identity, played.identity)
 
-internal fun ApplicationState.withReflectedProgress(card: Card, progress: Double?): ApplicationState {
+private fun Card.withReflectedWatchState(progress: Double?, finished: Boolean): Card {
+    val updatedBadges = when {
+        finished && !isWatched() -> badges + WATCHED_BADGE
+        !finished && progress != null && isWatched() -> badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) }
+        else -> badges
+    }
+    val updatedProgress = if (finished) null else progress
+    return if (this.progress == updatedProgress && badges == updatedBadges) this
+    else copy(progress = updatedProgress, badges = updatedBadges)
+}
+
+private fun Card.withReflectedContinueState(progress: Double?, finished: Boolean, nextEpisode: Card?): Card {
+    if (!finished) return withReflectedWatchState(progress, finished = false)
+    if (identity.episode != null && nextEpisode != null) {
+        val nextProgress = nextEpisode.resumableFraction()
+        return copy(
+            identity = nextEpisode.identity,
+            parent_identity = nextEpisode.parent_identity ?: parent_identity,
+            subtitle = nextEpisode.identity.episode?.caption(),
+            progress = nextProgress,
+            badges = nextEpisode.badges.filterNot { it.equals(WATCHED_BADGE, ignoreCase = true) },
+            metadata_origin = nextEpisode.metadata_origin ?: metadata_origin,
+        )
+    }
+    val updated = withReflectedWatchState(progress = null, finished = true)
+    return if (identity.episode != null && updated.subtitle != null) updated.copy(subtitle = null) else updated
+}
+
+internal fun ApplicationState.withReflectedProgress(card: Card, progress: Double?, finished: Boolean = false): ApplicationState {
     val updatedDetail = detail?.takeIf { it.ownsCard(card) }?.let { loaded ->
         val coordinates = card.identity.episode
         when {
             coordinates == null && card.identity.kind != "series" ->
-                if (org.viptv.app.features.details.continuesMovie(card, loaded.item) && loaded.item.progress != progress)
-                    loaded.copy(item = loaded.item.copy(progress = progress))
-                else loaded
+                if (continuesMovieCard(card, loaded.item)) {
+                    val nextItem = loaded.item.withReflectedWatchState(progress, finished)
+                    if (nextItem == loaded.item) loaded else loaded.copy(item = nextItem)
+                } else loaded
             coordinates != null -> {
                 val episodes = loaded.episodes.map { existing ->
                     val same = sameLookupIdentity(existing.identity, card.identity) ||
                         existing.identity.episode?.let { it.seasonNumber() == coordinates.seasonNumber() && it.episode == coordinates.episode } == true
-                    if (same && existing.progress != progress) existing.copy(progress = progress) else existing
+                    if (same) existing.withReflectedWatchState(progress, finished) else existing
                 }
                 if (episodes == loaded.episodes) loaded else loaded.copy(episodes = episodes)
             }
             else -> loaded
         }
     } ?: detail
+    val nextEpisode = if (finished && card.identity.episode != null && updatedDetail != null && updatedDetail.ownsCard(card)) {
+        when (val next = resolveContinuationAfterFinished(releasedRegularEpisodes(updatedDetail.episodes), card)) {
+            is TitleContinuation.NextEpisode -> next.card
+            is TitleContinuation.Resume -> next.card
+            TitleContinuation.Finished, TitleContinuation.Play -> null
+        }
+    } else null
     val updatedHome = home?.let { snapshot ->
         val rows = snapshot.rows.map { row ->
             if (row.id != org.viptv.app.features.home.CONTINUE_ROW) row
             else {
                 val cards = row.cards.map { existing ->
-                    if (sameContinuingCard(existing, card) && existing.progress != progress) existing.copy(progress = progress) else existing
+                    if (sameContinuingCard(existing, card)) existing.withReflectedContinueState(progress, finished, nextEpisode) else existing
                 }
                 if (cards == row.cards) row else row.copy(cards = cards)
             }
@@ -205,7 +238,7 @@ internal fun ApplicationState.withReflectedProgress(card: Card, progress: Double
     }
     val updatedContinue = continueWatching?.takeIf { it.profile == selectedProfile }?.let { list ->
         val cards = list.cards.map { existing ->
-            if (sameContinuingCard(existing, card) && existing.progress != progress) existing.copy(progress = progress) else existing
+            if (sameContinuingCard(existing, card)) existing.withReflectedContinueState(progress, finished, nextEpisode) else existing
         }
         if (cards == list.cards) list else list.copy(cards = cards)
     } ?: continueWatching

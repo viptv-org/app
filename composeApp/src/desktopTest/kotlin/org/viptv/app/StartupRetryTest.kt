@@ -8,6 +8,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import java.io.IOException
@@ -17,7 +18,8 @@ import kotlin.test.*
 class StartupRetryTest {
     private val saved = SavedRemoteSession("https://fixture.example", "r1")
 
-    private class Fixture(scope: CoroutineScope, private val session: SavedRemoteSession, delays: List<Long> = emptyList()) {
+    private class Fixture(scope: CoroutineScope, private val session: SavedRemoteSession, delays: List<Long> = emptyList(),
+        reconnectDelays: List<Long> = listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L)) {
         val requests = EngineRequests<String>()
         var failWith: (Int) -> Unit = {}
         var gate: CompletableDeferred<Unit>? = null
@@ -33,7 +35,7 @@ class StartupRetryTest {
         val controller: ApplicationController
 
         init {
-            controller = ApplicationController(scope, store, startupRetryDelays = delays, remoteFactory = { origin, storage ->
+            controller = ApplicationController(scope, store, startupRetryDelays = delays, reconnectDelays = reconnectDelays, remoteFactory = { origin, storage ->
                 // A connection closes its own client, so every restore builds its own.
                 RemoteConnection(origin, storage, HttpClient(MockEngine { request -> answer(request.url.encodedPath) }) { configureTransport() },
                     browserMode = false)
@@ -106,16 +108,37 @@ class StartupRetryTest {
         }
     }
 
-    @Test fun anUnreachableSavedSessionKeepsTheStartupScreen() = runBlocking<Unit> {
-        val fixture = Fixture(this, saved)
+    @Test fun anUnreachableSavedSessionKeepsTheStartupScreenWhileItRetries() = runBlocking<Unit> {
+        val fixture = Fixture(this, saved, delays = emptyList(), reconnectDelays = listOf(60_000L))
         fixture.failWith = { throw IOException("no route to host") }
         try {
             fixture.launch()
             val stalled = fixture.controller.state.value
             assertTrue(startupUnreachable(stalled, browser = false), "a connectivity failure keeps the startup screen, not sign-in")
             assertFalse(startupUnreachable(stalled, browser = true), "the browser keeps its own sign-in form")
-            delay(200)
-            assertEquals(1, fixture.refreshes(), "without offline mode the retry waits for Try again or a return to the app")
+            assertNotNull(fixture.controller.startupRetryJob, "the startup screen retries by itself")
+            fixture.controller.reconnectWake.trySend(Unit)
+            awaitState(what = "the automatic retry") { fixture.refreshes() >= 2 }
+            val retrying = fixture.controller.state.value
+            assertEquals(stalled.error, retrying.error, "the reason stays while it retries")
+            assertTrue(startupUnreachable(retrying, browser = false))
+            assertFalse(retrying.starting, "the retry does not flash the loading state")
+            assertTrue(retrying.startupRetryable, "Try again and Change connection stay available")
+        } finally { fixture.controller.disconnect() }
+    }
+
+    @Test fun aStalledStartupRetriesOnItsOwnUntilTheServerAnswers() = runBlocking<Unit> {
+        val fixture = Fixture(this, saved, delays = emptyList(), reconnectDelays = listOf(30L, 30L, 30L))
+        fixture.failWith = { attempt -> if (attempt <= 3) throw IOException("the network is not up yet") }
+        try {
+            fixture.controller.restore()
+            val state = withTimeout(WAIT_TIMEOUT) { fixture.controller.state.first { it.screen == Screen.Home } }
+            assertEquals("p1", state.selectedProfile)
+            assertNull(state.error)
+            assertFalse(state.starting)
+            assertEquals(4, fixture.refreshes(), "The launch attempt and three automatic retries")
+            assertEquals(1, fixture.bootstraps())
+            assertEquals(0, fixture.logins())
         } finally { fixture.controller.disconnect() }
     }
 
@@ -195,6 +218,60 @@ class StartupRetryTest {
             observer.onStateChanged(NoOwner, Lifecycle.Event.ON_STOP)
             fixture.controller.disconnect()
         }
+    }
+
+    @Test fun aBackgroundedStartupMakesNoAttemptAndRetriesOnReturn() = runBlocking<Unit> {
+        val fixture = Fixture(this, saved, delays = emptyList(), reconnectDelays = listOf(60_000L))
+        fixture.failWith = { attempt -> if (attempt == 1) throw IOException("offline") }
+        val observer: LifecycleEventObserver = fixture.controller.foregroundObserver()
+        try {
+            fixture.launch()
+            assertEquals(1, fixture.refreshes())
+            observer.onStateChanged(NoOwner, Lifecycle.Event.ON_STOP)
+            fixture.controller.reconnectWake.trySend(Unit)
+            fixture.controller.startupRetryJob?.join()
+            assertEquals(1, fixture.refreshes(), "no attempt runs while the app is in the background")
+            observer.onStateChanged(NoOwner, Lifecycle.Event.ON_START)
+            val state = withTimeout(WAIT_TIMEOUT) { fixture.controller.state.first { it.screen == Screen.Home } }
+            assertEquals("p1", state.selectedProfile)
+            assertEquals(2, fixture.refreshes(), "returning to the app tries at once")
+        } finally {
+            observer.onStateChanged(NoOwner, Lifecycle.Event.ON_STOP)
+            fixture.controller.disconnect()
+        }
+    }
+
+    @Test fun aViewerNeededAnswerStopsTheAutomaticRetries() = runBlocking<Unit> {
+        val expired = Fixture(this, saved, delays = listOf(0L), reconnectDelays = listOf(0L))
+        expired.failWith = { attempt ->
+            if (attempt == 1) throw IOException("offline")
+            throw RemoteFailure(401, "Sign in to continue.", sessionExpired = true)
+        }
+        try {
+            expired.launch()
+            assertEquals(2, expired.refreshes())
+            assertNull(expired.controller.startupRetryJob, "an expired session is not retried on its own")
+            assertEquals("Session expired. Sign in again.", expired.controller.state.value.error)
+            assertFalse(expired.controller.state.value.startupRetryable)
+        } finally { expired.controller.disconnect() }
+
+        val refused = Fixture(this, saved, delays = emptyList(), reconnectDelays = listOf(0L))
+        refused.failWith = { throw RemoteFailure(401, "Sign in to continue.") }
+        try {
+            refused.launch()
+            assertEquals(1, refused.refreshes())
+            assertNull(refused.controller.startupRetryJob, "a sign-in answer is not retried on its own")
+            assertEquals("Sign in to continue.", refused.controller.state.value.error)
+        } finally { refused.controller.disconnect() }
+
+        val wrongAddress = Fixture(this, saved, delays = emptyList(), reconnectDelays = listOf(0L))
+        wrongAddress.failWith = { throw IllegalArgumentException("invalid address") }
+        try {
+            wrongAddress.launch()
+            assertEquals(1, wrongAddress.refreshes())
+            assertNull(wrongAddress.controller.startupRetryJob, "a wrong address is not retried on its own")
+            assertEquals(SERVER_ADDRESS_ERROR, wrongAddress.controller.state.value.error)
+        } finally { wrongAddress.controller.disconnect() }
     }
 
     @Test fun anExpiredSessionIsNotOfferedAsARetry() = runBlocking<Unit> {
@@ -283,7 +360,7 @@ class StartupRetryTest {
             fixture.gate = released
             fixture.controller.retryStartup()
             val retrying = fixture.controller.job
-            withTimeout(2_000) { while (fixture.refreshes() < 2) delay(10) }
+            awaitState { fixture.refreshes() >= 2 }
             assertTrue(fixture.controller.state.value.starting, "A retry shows the loading state again")
             repeat(3) { fixture.controller.retryStartup() }
             released.complete(Unit)
