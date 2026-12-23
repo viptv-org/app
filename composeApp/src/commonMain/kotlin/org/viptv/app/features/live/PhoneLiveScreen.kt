@@ -231,7 +231,7 @@ internal fun PhoneLiveScreen(
                         LiveLoadFailed(false, 1f, compact = true, noChannelsReason, noChannelsRetry, sourceIntegrations)
                     }
                 visible.isEmpty() && search.isNotBlank() && draft != null ->
-                    Box(Modifier.bodyMessage(bars, centred = true).padding(horizontal = gutter).padding(bottom = LocalBottomInset.current)) {
+                    Box(Modifier.bodyMessage(bars, PaddingValues(0.dp)).padding(horizontal = gutter).padding(bottom = LocalBottomInset.current)) {
                         LiveSearchEmpty(false, 1f, phone = true, clearSearch = draft::clear)
                     }
                 visible.isEmpty() && controls.recentOnly ->

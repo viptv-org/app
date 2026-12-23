@@ -33,7 +33,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.LocalReducedMotion
+import org.viptv.app.components.ScrollAwayHeader
+import org.viptv.app.components.bodyMessage
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.PageRestoreState
 import org.viptv.app.components.ListEntrance
@@ -85,7 +88,11 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
     val gutter = pageGutter(false, tablet, browser, maxWidth)
     val margin = if (phone) 8.dp else 24.dp
     val bottomMargin = pageBottomMargin(margin)
-    Column(Modifier.fillMaxSize().imePadding().padding(top = margin, bottom = bottomMargin.page), verticalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 18.dp)) {
+    val idle = term.isBlank() && pageState != ListPageState.Failed
+    val message = !idle && (pageState == ListPageState.Failed || pageState == ListPageState.Empty)
+    val bars = LocalBottomClearance.current
+    ScrollAwayHeader(modifier = Modifier.imePadding().padding(top = margin, bottom = bottomMargin.page), scrolls = message, header = {
+    Column(verticalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 18.dp)) {
         if (!phone) Text(if (desktop && term.isNotBlank()) "Results for “$term”" else "Search",
             Modifier.padding(horizontal = gutter),
             style = if (desktop) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
@@ -110,24 +117,28 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
+        Spacer(Modifier)
+    } }) {
         val footer: (@Composable (Modifier) -> Unit)? = when {
             !busy && error != null && hasResults -> { { ListEndFooter(failed = true, retry = retry, noun = LIST_TITLES, modifier = it, television = false, scale = 1f) } }
             busy && hasResults -> { { ListEndFooter(loading = true, noun = LIST_TITLES, modifier = it, television = false, scale = 1f) } }
             !busy && error == null && hasResults -> { { ListEndFooter(ended = true, noun = LIST_TITLES, modifier = it, television = false, scale = 1f) } }
             else -> null
         }
-        if (term.isBlank() && pageState != ListPageState.Failed) {
-            SearchIdle(recentSearches, trendingSearches, gutter, query, clearRecents, Modifier.weight(1f))
+        if (idle) {
+            SearchIdle(recentSearches, trendingSearches, gutter, query, clearRecents, Modifier)
         } else when (pageState) {
-            ListPageState.Failed -> SearchFailureLine(error.orEmpty(), retry, Modifier.fillMaxWidth().padding(horizontal = gutter))
-            ListPageState.Loading -> PosterSkeleton(phone = phone, modifier = Modifier.weight(1f).padding(horizontal = gutter),
+            ListPageState.Failed -> SearchFailureLine(error.orEmpty(), retry, Modifier.bodyMessage(bars).fillMaxWidth().padding(horizontal = gutter))
+            ListPageState.Loading -> PosterSkeleton(phone = phone, modifier = Modifier.padding(horizontal = gutter),
                 gap = if (phone) 10.dp else 14.dp, verticalGap = if (phone) 10.dp else 20.dp, tile = 172.dp)
             ListPageState.Empty -> {
                 val copy = searchNoResultsCopy(searchRows, filters)
-                if (searchFailed(searchRows)) SearchFailureLine(copy, retry, Modifier.fillMaxWidth().padding(horizontal = gutter))
-                else Text(copy, Modifier.padding(horizontal = gutter), color = Palette.secondary)
+                if (searchFailed(searchRows)) SearchFailureLine(copy, retry, Modifier.bodyMessage(bars).fillMaxWidth().padding(horizontal = gutter))
+                else Text(copy, Modifier.bodyMessage(bars).padding(horizontal = gutter), color = Palette.secondary)
             }
-            else -> SearchResults(visible, groups, answered, footer, restore, entrance, phone, tablet, browser, gutter, bottomMargin.list, term, searchRows, retry, open)
+            else -> Column(verticalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 18.dp)) {
+                SearchResults(visible, groups, answered, footer, restore, entrance, phone, tablet, browser, gutter, bottomMargin.list, term, searchRows, retry, open)
+            }
         }
     }
 }
