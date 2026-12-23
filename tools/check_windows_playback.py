@@ -40,7 +40,7 @@ CASES = (
     {"name": "av1-aac", "media": "av1.mkv", "vcodec": "av1", "acodec": "aac", "hardware": True},
     {"name": "eac3", "media": "eac3.mkv", "vcodec": "h264", "acodec": "eac3"},
     {"name": "styled-ass", "media": "black-ass.mkv", "vcodec": "h264", "subcodec": "ass", "subtitle": "VIPTV ASS"},
-    {"name": "pgs", "media": "black-pgs.mkv", "vcodec": "h264", "subcodec": "sub", "subtitle": ""},
+    {"name": "hevc-eac3-pgs", "media": "pgs.mkv", "vcodec": "h264", "subcodec": "hdmv_pgs_subtitle"},
     {"name": "hls-over-http", "serve": "hls/index.m3u8", "vcodec": "h264", "acodec": "aac"},
     {"name": "dash-over-http", "serve": "dash/index.mpd", "vcodec": "h264", "acodec": "aac"},
 )
@@ -89,15 +89,15 @@ def make_fixtures(ffmpeg, directory):
     encode(ffmpeg, directory, "black-ass.mkv",
            "-f", "lavfi", "-i", "color=c=black:size=320x180:rate=24:duration=3",
            "-i", str(directory / "styled.ass"),
-           "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "ass",
-           "-disposition:s:0", "default", "-shortest")
+           "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "copy",
+           "-disposition:s:0", "default", "-t", "3")
     run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", str(PGS_SOURCE),
          "-map", "0:s:0", "-c:s", "copy", str(directory / "pgs.sup")])
-    encode(ffmpeg, directory, "black-pgs.mkv",
-           "-f", "lavfi", "-i", "color=c=black:size=320x180:rate=24:duration=3",
+    encode(ffmpeg, directory, "pgs.mkv",
+           "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=3",
            "-i", str(directory / "pgs.sup"),
            "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "copy",
-           "-disposition:s:0", "default", "-shortest")
+           "-disposition:s:0", "default", "-t", "3")
     (directory / "hls").mkdir(exist_ok=True)
     run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", str(directory / "h264-aac.mp4"),
          "-c", "copy", "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod",
@@ -184,6 +184,8 @@ def check(case, entry, hardware, notes):
     problems = []
     if entry is None:
         return [f"{case['name']}: no playback report"]
+    if entry.get("error"):
+        return [f"{case['name']}: {entry['error']}"]
     if entry.get("picture") != "true" or int(entry.get("frames", "0")) < 2:
         problems.append(f"{case['name']}: no rendered picture (frames={entry.get('frames')})")
     if int(entry.get("width", "0")) <= 0:

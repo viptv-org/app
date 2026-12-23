@@ -56,6 +56,7 @@ private class FixturePlayback {
     var subtitle = ""
     var subtitleCodec = ""
     var gamma = ""
+    var error = ""
 }
 
 private suspend fun playFixture(media: String): FixturePlayback {
@@ -87,20 +88,14 @@ private suspend fun playFixture(media: String): FixturePlayback {
             }
             delay(10)
         }
-        check(playback.frames >= 1 && playback.picture) { "fixture produced no picture frame (frames=${playback.frames}, picture=${playback.picture})" }
         playback.videoCodec = session.readText("current-tracks/video/codec").orEmpty()
-        playback.audioCodec = session.readText("current-tracks/audio/codec").orEmpty()
+        playback.audioCodec = session.readText("audio-codec-name").orEmpty()
         playback.subtitleCodec = session.readText("current-tracks/sub/codec").orEmpty()
-        // A text subtitle arrives with the first subtitle packet, which is not the first video frame.
-        val subtitleDeadline = System.nanoTime() + 5_000_000_000L
-        while (playback.subtitle.isEmpty() && playback.subtitleCodec.isNotEmpty() &&
-            System.nanoTime() < subtitleDeadline && session.state.value.error == null) {
-            playback.subtitle = session.readText("sub-text").orEmpty()
-            if (playback.subtitle.isNotEmpty()) break
-            delay(50)
-        }
+        playback.subtitle = session.readText("sub-text").orEmpty()
         playback.hwdec = session.state.value.hwdec
         playback.gamma = session.state.value.transfer.orEmpty()
+    } catch (failure: Throwable) {
+        playback.error = failure.message ?: failure::class.simpleName.orEmpty()
     } finally {
         session.api.mpv_render_context_free(context)
         session.closeAfterRenderer()
@@ -139,7 +134,8 @@ internal fun verifyPackagedMpv() = runBlocking {
             "frames" to playback.frames.toString(), "picture" to playback.picture.toString(),
             "hwdec" to playback.hwdec, "vcodec" to playback.videoCodec, "acodec" to playback.audioCodec,
             "sub" to playback.subtitle, "subcodec" to playback.subtitleCodec,
-            "gamma" to playback.gamma, "ms" to ((System.nanoTime() - started) / 1_000_000).toString(),
+            "gamma" to playback.gamma, "error" to playback.error,
+            "ms" to ((System.nanoTime() - started) / 1_000_000).toString(),
         ))
         report?.let { Files.writeString(it, line + "\n", StandardOpenOption.APPEND) }
     }
