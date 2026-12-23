@@ -31,11 +31,12 @@ Vulkan/OpenGL/D3D11 render contexts. It keeps the hardware decoders (d3d11va,
 dxva2, d3d12va, NVDEC/CUVID), libdav1d, libass with DirectWrite fonts, zimg,
 libplacebo, SChannel TLS and the HLS/DASH demuxers. Vulkan and D3D11 render
 contexts need shaderc and SPIRV-Cross and are left for the GPU video path.
-zimg is the one dependency fetched instead of built: the checksummed MSYS2
-`mingw-w64-ucrt-x86_64-zimg` package, because MSYS2's aclocal cannot regenerate
-its autotools build inside a relocated installation. `tools/windows-mpv/mpv.patch`
-compiles mpv's D3D11 helpers with `d3d-hwaccel` and settles the DXGI debug GUID
-with mingw-w64's `dxgidebug.h`.
+Two dependencies are fetched instead of built, both by version and checksum: the
+MSYS2 `mingw-w64-ucrt-x86_64-zimg` package, because MSYS2's aclocal cannot
+regenerate its autotools build inside a relocated installation, and
+`mingw-w64-ucrt-x86_64-libdovi` for libplacebo's Dolby Vision reshaping.
+`tools/windows-mpv/mpv.patch` compiles mpv's D3D11 helpers with `d3d-hwaccel`
+and settles the DXGI debug GUID with mingw-w64's `dxgidebug.h`.
 
 `verify_mpv_windows_runtime.py` fails on encoder, OCR, speech, disc, GLib or
 Vulkan DLLs, on a missing required library, on a manifest checksum or licence
