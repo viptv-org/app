@@ -31,8 +31,10 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.Button
+import org.viptv.app.components.NoticeText
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.shrinkingPadding
 import org.viptv.app.features.player.PlaybackSkipIcon
 import org.viptv.app.features.player.PlaybackSlider
 import org.viptv.app.features.player.PlaybackTimeline
@@ -298,7 +300,7 @@ private fun ChannelList(session: CastSession, onTvChannel: String?, pick: (Strin
 @Composable
 internal fun CastNoticeToast(text: String, modifier: Modifier = Modifier) {
     Box(modifier.testTag("cast-notice-toast").clip(RoundedCornerShape(14.dp)).background(Palette.surface3)
-        .padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(text, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        .padding(horizontal = 16.dp).shrinkingPadding(most = 14.dp, least = 2.dp)) {
+        NoticeText(text, color = Palette.text, fontWeight = FontWeight.SemiBold)
     }
 }
