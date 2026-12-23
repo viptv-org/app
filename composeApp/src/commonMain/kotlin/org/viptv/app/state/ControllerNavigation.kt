@@ -30,6 +30,7 @@ private fun ApplicationController.restoreDetailEntry(entry: BackEntry) {
             detail = cached ?: DetailSnapshot(item = card, episodes = emptyList()),
             detailShell = cached == null,
             detailFocus = entry.season?.let(::DetailFocus),
+            pickedDetailSeason = pickedSeason(card, entry.season),
             detailFailures = if (cached != null) state.detailFailures else emptyList(),
             playTapTitle = null, detailFailure = null, detailRetryable = true,
             calendarEpisode = null,
@@ -159,9 +160,7 @@ fun ApplicationController.backDetails() {
     generation++
     job?.cancel()
     val state = mutable.value
-    val leaving = state.detail?.item?.let { card ->
-        state.captureBackEntry(Screen.Details, pickedDetailSeason?.takeIf { it.first == cardLookupKey(card) }?.second)
-    }
+    val leaving = state.detail?.let { state.captureBackEntry(Screen.Details) }
     val previous = state.detailHistory.lastOrNull()
     if (previous != null) {
         val navigation = ++navigationGeneration
@@ -169,10 +168,11 @@ fun ApplicationController.backDetails() {
         cancelSourceDetail()
         updateState { it.copy(detail = previous.detail, detailHistory = it.detailHistory.dropLast(1),
             navForward = leaving?.let(it.navForward::plus) ?: it.navForward,
-            detailShell = previous.shell, detailFocus = previous.focus, detailFailures = previous.failures,
+            detailShell = previous.shell, detailFocus = previous.landing, detailFailures = previous.failures,
+            pickedDetailSeason = pickedSeason(previous.detail.item, previous.pickedSeason),
             playTapTitle = null, detailFailure = null,
             busy = false, error = null, detailRetryable = true, pendingAction = null) }
-        if (previous.shell) runPage { readDetail(previous.detail.item, navigation, previous.focus) }
+        if (previous.shell) runPage { readDetail(previous.detail.item, navigation, previous.landing) }
     } else {
         updateState { it.copy(busy = false, pendingAction = null, navForward = leaving?.let(it.navForward::plus) ?: it.navForward) }
         returnTo(mutable.value.detailReturnScreen)
