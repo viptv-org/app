@@ -22,7 +22,7 @@ permissions:
   actions: read
 concurrency:
   group: kmp-platforms-${{ inputs.android_only && github.run_id || github.ref }}
-  cancel-in-progress: ${{ !inputs.android_only }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !inputs.android_only }}
 jobs:
   desktop:
     if: ${{ !inputs.android_only }}
@@ -157,7 +157,7 @@ jobs:
         env:
           VIPTV_DESKTOP_WINDOW_TEST: ${{ runner.os != 'Linux' && '1' || '' }}
           VIPTV_WINDOW_SHOTS: ${{ runner.temp }}/window-shots
-        run: scripts/ci/gradle-retry.sh ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest --tests org.viptv.app.DesktopPlayerShortcutsTest :composeApp:packageDistributionForCurrentOS
+        run: scripts/ci/gradle-retry.sh ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest --tests org.viptv.app.DesktopPlayerShortcutsTest --tests org.viptv.app.DesktopSessionLockTest --tests org.viptv.app.ListEndFooterUiTest --tests org.viptv.app.SourceRowBoundsUiTest :composeApp:packageDistributionForCurrentOS
       - uses: actions/upload-artifact@v7
         if: always()
         with:

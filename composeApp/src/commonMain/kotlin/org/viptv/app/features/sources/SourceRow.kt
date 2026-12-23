@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,6 +71,7 @@ private val RowDetailLine = 16.sp
 private val RowQualityColumn = 70.dp
 private val RowQualityWidths = listOf("1080p", "4K", "—")
 private val RowTagHeight = 20.dp
+private val RowNameLine = 18.sp
 
 @Composable
 private fun rowQualityColumnWidth(): Dp {
@@ -98,6 +100,7 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
     var focused by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val pointer = LocalPointerHover.current
+    val providerHeight = with(LocalDensity.current) { RowNameLine.toDp() }
     val inverted = focused || selected
     val foreground = (if (inverted) Palette.background else Palette.text).let { if (download is SourceRowDownload.Blocked) it.copy(alpha = .5f) else it }
     val interaction = remember { MutableInteractionSource() }
@@ -122,7 +125,7 @@ internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (So
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(source.providerLabel(), Modifier.weight(1f, fill = false), fontSize = RowNameFont, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+                    Text(source.providerLabel(), Modifier.weight(1f, fill = false).height(providerHeight), fontSize = RowNameFont, lineHeight = RowNameLine, fontWeight = FontWeight.SemiBold,
                         color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(if (inverted) Palette.background else foreground.copy(alpha = foreground.alpha * .16f), RoundedCornerShape(if (television) 0.dp else 4.dp)).padding(horizontal = 7.dp, vertical = 2.dp),
                         color = if (inverted) Palette.text else Palette.accent, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)

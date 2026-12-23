@@ -24,6 +24,7 @@ import org.viptv.app.components.ListEndFooter
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -100,8 +101,11 @@ class ListEndFooterUiTest {
             assertTrue(lineWidth <= node.boundsInRoot.width + 0.5f,
                 "'$expected' line $line is cut horizontally (${lineWidth}px in a ${node.boundsInRoot.width}px box)")
         }
-        assertTrue(node.boundsInRoot.height + 0.5f >= layout.getLineBottom(layout.lineCount - 1) - layout.getLineTop(0),
-            "'$expected' is cut vertically")
+        for (line in 0 until layout.lineCount) {
+            assertFalse(layout.isLineEllipsized(line), "'$expected' line $line is ellipsized")
+        }
+        assertTrue(node.boundsInRoot.height + 0.5f >= layout.size.height,
+            "'$expected' is cut vertically (${layout.size.height}px of text in a ${node.boundsInRoot.height}px box)")
     }
 
     private fun frames(scene: ImageComposeScene) = repeat(20) { scene.render((it + 1) * 16_666_667L).close() }
