@@ -119,6 +119,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         }
         return
     }
+    val session = LocalPlayerSession.current
     val commands = remember(playbackKey) { MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16) }
     var playerSizePx by remember { mutableStateOf(IntSize.Zero) }
     var timelineTopPx by remember { mutableStateOf(Float.NaN) }
@@ -180,10 +181,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val stopped = failed || failure != null
     var fill by remember(title?.identity) { mutableStateOf(false) }
     val toggleFill = { fill = !fill; interaction++; visible = true }
-    val upNext = remember(playbackKey) { UpNext(stillWatching) }
+    val ownUpNext = remember(playbackKey) { UpNext(stillWatching) }
+    val upNext = session?.upNext(playbackKey) ?: ownUpNext
     val ended = upNext.ended
     var episodesOpen by remember(playbackKey) { mutableStateOf(false) }
-    val phonePanel by remember(playbackKey) { derivedStateOf {
+    val phonePanel by remember(playbackKey, upNext) { derivedStateOf {
         if (upNext.episode != null) PhonePlaybackPanel.Next else if (episodesOpen) PhonePlaybackPanel.Episodes else null
     } }
     var restorePanel by remember(playbackKey) { mutableStateOf<PhonePlaybackPanel?>(null) }
@@ -259,7 +261,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     }
     val upNextTerms = upNextTerms(next.takeIf { hasNextEpisode }, tvExtras.skips, tvExtras.skipCredits, position.takeIf { progressed }, duration,
         stopped, nextEpisodeAutoplays(autoplayNext, title, isLive), stillWatchingEpisodes)
-    UpNextEffects(upNext, upNextTerms, paused, held = episodesOpen) { latestPlayEpisode?.invoke(it) }
+    if (session == null) UpNextEffects(upNext, upNextTerms, paused, held = episodesOpen) { latestPlayEpisode?.invoke(it) }
+    else LaunchedEffect(upNext, episodesOpen) { session.hold(upNext, episodesOpen) }
     fun playUpNext() {
         if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey))
             upNext.take()?.let { latestPlayEpisode?.invoke(it) }

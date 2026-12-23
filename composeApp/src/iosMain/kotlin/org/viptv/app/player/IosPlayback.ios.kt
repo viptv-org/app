@@ -2,7 +2,16 @@
 
 package org.viptv.app.player
 
+import coil3.PlatformContext
+import kotlinx.coroutines.CoroutineScope
+import org.viptv.app.features.player.PlayerSessionHost
+import org.viptv.app.features.player.SessionPlayer
+import org.viptv.app.features.settings.DevicePlaybackPreferences
+import org.viptv.app.features.settings.DeviceRecord
+import org.viptv.app.features.settings.decodeDevicePlayback
+import org.viptv.app.features.settings.deviceRecordStore
 import platform.AVFAudio.*
+import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItemPlaybackStalledNotification
 import platform.AVFoundation.AVPlayerRateDidChangeNotification
 import platform.AVFoundation.AVPlayerRateDidChangeReasonAppBackgrounded
@@ -13,8 +22,10 @@ import platform.Foundation.NSNotification
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.Foundation.NSThread
+import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
+import platform.UIKit.UIBackgroundTaskInvalid
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
@@ -23,25 +34,48 @@ internal fun onMainThread(block: () -> Unit) {
     if (NSThread.isMainThread) block() else dispatch_async(dispatch_get_main_queue()) { block() }
 }
 
-internal object IosPlayback {
+internal object IosPlayback : PlayerSessionHost {
     private var nowPlaying: IosNowPlayingSession? = null
-    val owner = PlaybackOwner(publish = { nowPlaying?.update(it) }, reactivateAudio = IosPlaybackAudioSession::reactivate)
-    private val events = IosPlaybackEvents(owner)
+    private var busy = false
+    private var backgroundTask = UIBackgroundTaskInvalid
+    override val owner = PlaybackOwner(publish = { nowPlaying?.update(it) }, reactivateAudio = IosPlaybackAudioSession::reactivate)
+    private val events = IosPlaybackEvents(owner).apply { start() }
 
-    fun start(session: IosNowPlayingSession, controls: PlaybackControls) {
-        nowPlaying = session
-        owner.attach(controls)
-        session.start { command, positionMillis, phase -> owner.command(command, positionMillis, phase) }
-        events.start()
+    override fun settings(): DevicePlaybackPreferences =
+        decodeDevicePlayback(deviceRecordStore(PlatformContext.INSTANCE, DeviceRecord.Playback).read())
+
+    override fun player(input: PlaybackInput, scope: CoroutineScope, observe: (PlayerFact) -> Unit): SessionPlayer {
+        IosPlaybackAudioSession.hold(this)
+        return AVSessionPlayer(input, AVPlayer(), scope, observe)
     }
 
-    fun stop(session: IosNowPlayingSession) {
-        if (nowPlaying === session) {
-            events.stop()
-            owner.release()
-            nowPlaying = null
-        }
-        session.release()
+    override fun engage(command: (MediaRemoteCommand, Long?, MediaSeekPhase?) -> Boolean) {
+        nowPlaying = IosNowPlayingSession().also { it.start(command) }
+    }
+
+    override fun disengage() {
+        nowPlaying?.release()
+        nowPlaying = null
+        IosPlaybackAudioSession.release(this)
+    }
+
+    // iOS kills an app that outlives its background time, so an expired task is not renewed until the work has ended.
+    override fun keepRunning(busy: Boolean) {
+        if (this.busy == busy) return
+        this.busy = busy
+        if (busy) backgroundTask = UIApplication.sharedApplication.beginBackgroundTaskWithName("Playback", ::endBackgroundTask)
+        else endBackgroundTask()
+    }
+
+    override suspend fun showArtwork(artwork: MediaSessionArtwork?) {
+        val session = nowPlaying ?: return
+        session.setArtwork(artwork, artwork?.url?.let { loadIosNowPlayingArtwork(PlatformContext.INSTANCE, it) })
+    }
+
+    private fun endBackgroundTask() {
+        val ending = backgroundTask
+        backgroundTask = UIBackgroundTaskInvalid
+        if (ending != UIBackgroundTaskInvalid) UIApplication.sharedApplication.endBackgroundTask(ending)
     }
 }
 
