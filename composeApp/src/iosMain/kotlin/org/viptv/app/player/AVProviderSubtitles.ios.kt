@@ -83,7 +83,7 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
         if (kind == PlaybackTrackKind.Subtitle) clear()
         group?.let { item.selectMediaOption(id?.let { index -> it.options[index] as AVMediaSelectionOption }, it) }
         if (kind == PlaybackTrackKind.Subtitle) {
-            if (id != null) captions.showEmbedded() else captions.hide()
+            if (id != null) captions.selectEmbedded() else captions.hide()
         } else input.subtitleSync.discontinuity()
         refresh()
     }
@@ -129,7 +129,7 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
         generation++
         job?.cancel(); job = null; pending = null
         timeline = null; desired = null
-        captions.hide()
+        captions.clearExternal()
         input.subtitleSync.select(null)
     }
 

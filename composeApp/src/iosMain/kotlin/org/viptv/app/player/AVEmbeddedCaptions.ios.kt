@@ -51,6 +51,16 @@ internal class AVCaptionLayer {
         mode = Mode.Embedded; external = ""; embedded = ""; publish()
     }
 
+    fun selectEmbedded() {
+        if (closed) return
+        mode = Mode.Embedded; external = ""; embedded = ""; publish()
+    }
+
+    fun clearExternal() {
+        if (closed || mode != Mode.External) return
+        mode = Mode.Hidden; external = ""; embedded = ""; publish()
+    }
+
     fun hide() {
         if (closed) return
         mode = Mode.Hidden; external = ""; embedded = ""; publish()
