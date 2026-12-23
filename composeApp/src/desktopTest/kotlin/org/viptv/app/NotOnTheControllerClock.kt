@@ -14,7 +14,6 @@ internal val notOnTheControllerClock = setOf(
     "AndroidPictureInPictureTest",
     "AnimeTabAvailabilityTest",
     "BackArrowsUiTest",
-    "BackToSourceListTest",
     "BackToSourceListUiTest",
     "BackendBannerTvFocusTest",
     "BackendBannerTvPagesTest",
