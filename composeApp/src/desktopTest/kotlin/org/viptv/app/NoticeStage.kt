@@ -4,8 +4,10 @@ package org.viptv.app
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -81,14 +83,14 @@ internal class NoticeLayout(val name: String, val width: Int, val height: Int, v
     }
 }
 
-internal class NoticeStage(val layout: NoticeLayout) : AutoCloseable {
+internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageLoaderRule) : AutoCloseable {
     private val television = layout.kind == NoticeLayout.Kind.Television
     private val network = MutableStateFlow(DownloadNetwork.Unmetered)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     val controller = ApplicationController(scope, NoSession,
         downloads = if (layout.kind != NoticeLayout.Kind.Touch) null else DownloadEngine(NoFiles,
             HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), network, scope, clock = { FakeDownloads.NOW }))
-    private val updater = AppUpdater(FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }, scope) { "https://viptv.example/update.json" }
+    private var updater by mutableStateOf(newUpdater())
     private val updatePrompt = mutableStateOf(false)
     private var frame = 0L
     private val text = mutableFloatStateOf(1f)
@@ -100,6 +102,10 @@ internal class NoticeStage(val layout: NoticeLayout) : AutoCloseable {
             }
         }
     }
+    private fun newUpdater() = AppUpdater(FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }, scope) {
+        "https://viptv.example/update.json"
+    }
+
     val screen get() = controller.state.value.screen
     val name get() = "${layout.name} at text ${text.floatValue} on $screen"
 
@@ -126,7 +132,7 @@ internal class NoticeStage(val layout: NoticeLayout) : AutoCloseable {
         if (downloading) updater.accept()
         updatePrompt.value = true
     }
-    fun updateGone() { updatePrompt.value = false }
+    fun updateGone() { updatePrompt.value = false; updater = newUpdater() }
     fun updated() = updater.announceUpdated("0.1.1301")
     fun cast(up: Boolean) {
         if (up) {
