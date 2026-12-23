@@ -116,6 +116,7 @@ def inspect(runtime, tools=None):
         for name in component.get("license_files", []):
             if not (runtime / name).is_file():
                 problems.append(f"component {component.get('name')} licence text {name} is missing")
+    listed = None
     if tools is not None:
         ffmpeg = Path(tools) / "ffmpeg.exe"
         if not ffmpeg.is_file():
@@ -128,7 +129,8 @@ def inspect(runtime, tools=None):
             print(f"runtime lists {len(listed['decoders'])} decoders, {len(listed['demuxers'])} demuxers, "
                   f"{len(listed['protocols'])} protocols, {len(listed['filters'])} filters, "
                   f"{len(listed['bsfs'])} bitstream filters, hardware {', '.join(sorted(listed['hardware']))}")
-    return {"manifest": manifest, "dlls": shipped, "total": total, "problems": problems}
+    return {"manifest": manifest, "dlls": shipped, "total": total, "problems": problems,
+            "components": {kind: sorted(names) for kind, names in listed.items()} if listed else {}}
 
 
 def main():
@@ -153,6 +155,7 @@ def main():
             "file_count": len(manifest.get("files", {})),
             "unpacked_bytes": result["total"],
             "components": manifest.get("components", []),
+            "ffmpeg_components": result["components"],
             "system_libraries": manifest.get("system_libraries", []),
             "problems": result["problems"],
         }, indent=2) + "\n")

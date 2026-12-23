@@ -12,12 +12,13 @@
  
 --- a/meson.build
 +++ b/meson.build
-@@ -1386,7 +1386,7 @@
-     sources += files('video/filter/vf_gpu.c')
+@@ -1436,7 +1436,8 @@
+ features += {'d3d-hwaccel': d3d_hwaccel.allowed()}
+ if features['d3d-hwaccel']
+     sources += files('video/d3d.c',
+-                     'video/filter/vf_d3d11vpp.c')
++                     'video/filter/vf_d3d11vpp.c',
++                     'video/out/gpu/d3d11_helpers.c')
  endif
  
--if features['d3d11'] or features['egl-angle-win32'] or (features['vulkan'] and win32)
-+if features['d3d11'] or features['egl-angle-win32'] or (features['vulkan'] and win32) or features['d3d-hwaccel']
-     sources += files('video/out/gpu/d3d11_helpers.c')
-     features += {'dxgi-debug-d3d11': cc.has_header_symbol('d3d11sdklayers.h', 'DXGI_DEBUG_D3D11')}
- endif
+ amf = cc.has_header('AMF/core/Factory.h', required:
