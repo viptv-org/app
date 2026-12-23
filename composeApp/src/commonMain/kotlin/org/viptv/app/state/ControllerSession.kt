@@ -441,6 +441,7 @@ fun ApplicationController.disconnect() {
     cancelDiscoveryMediaTypesRefresh()
     quietJob?.cancel(); quietJob = null; freshness.reset()
     cancelDetailPaging()
+    cancelSystemSearch()
     val finishing=saveLeavingProgress()
     val stopping = releasePlaybackSession()
     cast.stop(); cast.attach(org.viptv.app.cast.NoCastSender)
@@ -466,6 +467,7 @@ fun ApplicationController.signOut() = run {
     discardStremioImport()
     libraryImportRefresh?.cancel()
     calendarReread?.cancel(); calendarReread = null
+    cancelSystemSearch()
     saveLeavingProgress()?.join()
     releasePlaybackSession()?.join()
     val remote = connection
@@ -497,6 +499,7 @@ internal fun ApplicationController.expireSession(remote: RemoteConnection?, devi
     if (remote == null || connection !== remote || local !== device) return
     cancelDetailSourcePreview()
     cancelDiscoveryMediaTypesRefresh()
+    cancelSystemSearch()
     stopReconnecting()
     releasePlaybackSession()
     resetLiveRequests()
