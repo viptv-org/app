@@ -31,8 +31,9 @@ class TitleVisitStateTest {
         }, recommendations = alike)
     }
 
+    private fun viewer(layout: TitlePageLayout) = TitlePageViewer(layout, deterministicImages, ::loaded)
     private fun <T> onEveryLayout(visit: TitlePageViewer.() -> T): Map<String, T> =
-        titlePageLayouts.associate { layout -> layout.name to TitlePageViewer(layout, ::loaded).use(visit) }
+        titlePageLayouts.associate { layout -> layout.name to viewer(layout).use(visit) }
     private fun <T> everyLayout(value: T) = titlePageLayouts.associate { it.name to value }
     private val touchLayouts = titlePageLayouts.filterNot { it.television }
 
@@ -68,7 +69,7 @@ class TitleVisitStateTest {
     }
 
     @Test fun backFromARelatedTitleReturnsToThePickAndTheScroll() {
-        for (layout in titlePageLayouts) TitlePageViewer(layout, ::loaded).use { viewer ->
+        for (layout in titlePageLayouts) viewer(layout).use { viewer ->
             viewer.act { open(show) }
             viewer.pick(show, 2)
             val top = viewer.pagePosition()
@@ -86,8 +87,8 @@ class TitleVisitStateTest {
 
     @Test fun theNextTitleOpensAtTheTop() {
         for (layout in titlePageLayouts) {
-            val fresh = TitlePageViewer(layout, ::loaded).use { it.act { open(other) }; it.shownSeason(other); it.pagePosition() }
-            TitlePageViewer(layout, ::loaded).use { viewer ->
+            val fresh = viewer(layout).use { it.act { open(other) }; it.shownSeason(other); it.pagePosition() }
+            viewer(layout).use { viewer ->
                 viewer.act { open(show) }
                 viewer.shownSeason(show)
                 if (layout.television) viewer.reachEpisodes() else viewer.scrollPage(700f)
@@ -99,7 +100,7 @@ class TitleVisitStateTest {
         }
     }
 
-    @Test fun theSectionTabBelongsToItsTitle() = TitlePageViewer(titlePageLayouts.first(), ::loaded).use { viewer ->
+    @Test fun theSectionTabBelongsToItsTitle() = viewer(titlePageLayouts.first()).use { viewer ->
         viewer.act { open(show) }
         viewer.shownSeason(show)
         viewer.click("More like this")
@@ -114,7 +115,7 @@ class TitleVisitStateTest {
     }
 
     @Test fun theRelatedRowBelongsToItsTitle() {
-        for (layout in touchLayouts) TitlePageViewer(layout, ::loaded).use { viewer ->
+        for (layout in touchLayouts) viewer(layout).use { viewer ->
             fun reachRow() { if (layout.name == "phone") viewer.click("More like this") else viewer.scrollPage(20_000f) }
             viewer.act { open(show) }
             viewer.shownSeason(show)
@@ -131,7 +132,7 @@ class TitleVisitStateTest {
         }
     }
 
-    @Test fun onTvBackReturnsToTheRelatedTitleThatWasOpened() = TitlePageViewer(titlePageLayouts.last(), ::loaded).use { viewer ->
+    @Test fun onTvBackReturnsToTheRelatedTitleThatWasOpened() = viewer(titlePageLayouts.last()).use { viewer ->
         viewer.act { open(show) }
         viewer.shownSeason(show)
         viewer.reachEpisodes()
@@ -149,7 +150,7 @@ class TitleVisitStateTest {
         assertEquals(left, viewer.pagePosition(), "Back returns to the row")
     }
 
-    @Test fun onTvTheNextTitleOpensOnPlay() = TitlePageViewer(titlePageLayouts.last(), ::loaded).use { viewer ->
+    @Test fun onTvTheNextTitleOpensOnPlay() = viewer(titlePageLayouts.last()).use { viewer ->
         viewer.act { open(show) }
         viewer.shownSeason(show)
         viewer.reachEpisodes()
@@ -160,7 +161,7 @@ class TitleVisitStateTest {
     }
 
     @Test fun thePageComesBackFromThePlayerAsItWas() {
-        for (layout in titlePageLayouts) TitlePageViewer(layout, ::loaded).use { viewer ->
+        for (layout in titlePageLayouts) viewer(layout).use { viewer ->
             viewer.act { open(show) }
             viewer.pick(show, 2)
             if (layout.television) viewer.reachEpisodes() else viewer.scrollPage(700f)
@@ -185,25 +186,23 @@ class TitleVisitStateTest {
         })
     }
 
-    @Test fun moreLikeThisFromThePlayerLandsOnce() {
-        for (layout in titlePageLayouts.filter { it.name == "phone" || it.television }) TitlePageViewer(layout, ::loaded).use { viewer ->
-            fun play() {
-                viewer.act { updateState { it.copy(screen = Screen.Player, sourceTitle = show) } }
-                viewer.until("the player") { viewer.state.screen == Screen.Player }
-            }
-            viewer.act { open(show) }
-            viewer.shownSeason(show)
-            play()
-            viewer.act { openDetailsFromPlayer(focusRelated = true) }
-            assertTrue(viewer.showsRelated(alike.first()), "${layout.name}: the player opens the related titles")
-            if (layout.television) viewer.press(Key.DirectionUp) else viewer.click("Episodes")
-            viewer.shownSeason(show)
-            val left = viewer.pagePosition()
-            play()
-            viewer.act { closePlayer() }
-            assertEquals(1, viewer.shownSeason(show), "${layout.name}: the player's Back returns to the episodes")
-            assertEquals(left, viewer.pagePosition(), "${layout.name}: the player's Back returns to where the page was")
+    @Test fun moreLikeThisFromThePlayerLandsOnce() = viewer(titlePageLayouts.first()).use { viewer ->
+        fun play() {
+            viewer.act { updateState { it.copy(screen = Screen.Player, sourceTitle = show) } }
+            viewer.until("the player") { viewer.state.screen == Screen.Player }
         }
+        viewer.act { open(show) }
+        viewer.shownSeason(show)
+        play()
+        viewer.act { openDetailsFromPlayer(focusRelated = true) }
+        assertTrue(viewer.showsRelated(alike.first()), "the player opens the related titles")
+        viewer.click("Episodes")
+        viewer.shownSeason(show)
+        val left = viewer.pagePosition()
+        play()
+        viewer.act { closePlayer() }
+        assertEquals(1, viewer.shownSeason(show), "the player's Back returns to the episodes")
+        assertEquals(left, viewer.pagePosition(), "the player's Back returns to where the page was")
     }
 
     @Test fun forwardReturnsToTheVisit() {

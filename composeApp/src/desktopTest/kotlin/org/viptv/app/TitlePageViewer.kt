@@ -60,7 +60,10 @@ internal fun testSeason(title: Card, season: Long, episodes: Long, progress: Map
 }
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class, DelicateCoilApi::class)
-internal class TitlePageViewer(private val layout: TitlePageLayout, private val loaded: (Card) -> DetailSnapshot) : AutoCloseable {
+internal class TitlePageViewer(private val layout: TitlePageLayout, images: DeterministicImageLoaderRule,
+    private val loaded: (Card) -> DetailSnapshot) : AutoCloseable {
+    init { requireUiThread() }
+
     private val clock = StandardTestDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + clock)
     private val fixture = LocalSetupFixture()
