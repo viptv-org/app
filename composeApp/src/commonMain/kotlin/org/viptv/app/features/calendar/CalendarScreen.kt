@@ -107,7 +107,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
         val anchored = restore.anchor(visible.size) { visible[it].id }
         val gutter = pageGutter(television, tablet = false, browser, maxWidth)
         val pageState = listPageState(entries.size, busy, error)
-        var agendaTail by remember(days) { mutableIntStateOf(0) }
+        var agendaTail by rememberSaveable(days) { mutableIntStateOf(0) }
         var pinnedDay by remember(days) { mutableStateOf<String?>(null) }
         val currentLines by rememberUpdatedState(lines)
         header.dragged = { pinnedDay = null }
@@ -144,11 +144,11 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
             }
         }
         var opened by rememberSaveable { mutableStateOf<String?>(null) }
-        if (phone && monthly && todayDay != null && restore.lastKey == null) {
+        if (phone && monthly && restore.lastKey == null) {
             LaunchedEffect(days, rows.isNotEmpty()) {
-                val opening = "${days.first().id}:${rows.isNotEmpty()}"
+                val opening = "${days.firstOrNull()?.id}:${rows.isNotEmpty()}"
                 if (opened == opening) return@LaunchedEffect
-                showDay(todayDay.id, false)
+                todayDay?.let { showDay(it.id, false) }
                 opened = opening
             }
         }

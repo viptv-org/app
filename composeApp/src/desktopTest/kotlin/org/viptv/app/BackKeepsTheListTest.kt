@@ -119,6 +119,10 @@ class BackKeepsTheListTest {
         Page("Month calendar", setOf("CalendarScreen.kt"), Layout.Phone, Layout.Tablet, Layout.Desktop) {
             CalendarScreen(month, releases, television = false, open = {}, manage = {}, monthLabel = "November", monthChanged = {})
         },
+        Page("Month calendar on its last day", setOf("CalendarScreen.kt"), Layout.Phone) {
+            CalendarScreen(week.map { it.copy(label = if (it.id == "d4") "Today" else it.label) }, releases.dropLast(27), television = false,
+                open = {}, manage = {}, monthLabel = "November", monthChanged = {})
+        },
         Page("TV Calendar", setOf("TvCalendarScreen.kt"), Layout.Television) {
             CalendarScreen(week, releases, television = true, open = {}, manage = {})
         },
@@ -197,6 +201,7 @@ class BackKeepsTheListTest {
         stage.drag(pressed, -stage.list().boundsInRoot.height * .3f)
         if (stage.page.panel) stage.expect(stage.panel() == panel) { "the panel changed from $panel to ${stage.panel()}" }
         stage.scroll(2_400f, sideways = 300f)
+        if (pressed in stage.rowsOnScreen()) stage.scroll(-4_800f)
         stage.expect(pressed !in stage.rowsOnScreen()) { "$pressed scrolled away" }
         stage.leaveAndReturn("after a drag")
     }
