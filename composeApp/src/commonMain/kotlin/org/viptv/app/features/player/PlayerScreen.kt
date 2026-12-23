@@ -101,7 +101,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     nextEpisodeLoading: Boolean = false,
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null,
     externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen,
-    screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker) {
+    screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
+    picture: PlayerPicture? = LocalPlayerSession.current?.picture) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         val televisionChannel = liveSurf?.view?.shown ?: liveSurf?.playing ?: liveChannel
@@ -589,6 +590,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         browserFullscreenHost.toggleFromShortcut = { latestBrowserFullscreenShortcut() }
         onDispose { browserFullscreenHost.toggleFromShortcut = null }
     }
+    val systemWindow = picture?.takeIf { it.offered }
     val offersScreens = screenPicker != null && (screenPicker.offered || externalScreen != null)
     DisposableEffect(screenPicker, controlsShown) {
         screenPicker?.controls(controlsShown)
@@ -618,8 +620,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         with(LocalDensity.current) { (playerSizePx.height - timelineTopPx + 12.dp.toPx()).toDp() } else 76.dp
     val chromeHeight = if (chromeTopPx.isFinite() && playerSizePx.height > 0)
         with(LocalDensity.current) { (playerSizePx.height - chromeTopPx).toDp() } else 0.dp
-    val externalScreenInHeader = externalScreen != null && with(LocalDensity.current) {
-        externalScreenLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
+    val elsewhere = pictureElsewhere(externalScreen, picture?.place == PicturePlace.Window, tracks.hasProviderSubtitle)
+    val elsewhereInHeader = elsewhere != null && with(LocalDensity.current) {
+        pictureElsewhereLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -631,10 +634,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 }, commands)
             }
         }
-        if (externalScreen != null && !stopped) {
-            ExternalScreenBackdrop()
-            if (startup == null && !reconnecting && !showEnded && phonePanel == null && !(externalScreenInHeader && controlsShown))
-                ExternalScreenLabel(externalScreen, tracks.hasProviderSubtitle, if (externalScreenInHeader) 0.dp else chromeHeight)
+        if (elsewhere != null && !stopped) {
+            PictureElsewhereBackdrop()
+            if (startup == null && !reconnecting && !showEnded && phonePanel == null && !(elsewhereInHeader && controlsShown))
+                PictureElsewhereLabel(elsewhere, if (elsewhereInHeader) 0.dp else chromeHeight)
         }
         if (!pictureInPictureWindow) {
             PlayerOverlayHost(Modifier.fillMaxSize()
@@ -786,9 +789,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         BackControl(close, desktop = !phone)
                         val namesTitle = !isLive || displayedLiveChannel == null
                         val titleWidth = if (offersScreens) Modifier.weight(1f) else Modifier
-                        if (namesTitle || externalScreenInHeader) Column(titleWidth) {
+                        if (namesTitle || elsewhereInHeader) Column(titleWidth) {
                             if (namesTitle) Text(title?.title ?: "Playback", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            if (externalScreen != null && externalScreenInHeader) ExternalScreenHeaderLine(externalScreen, tracks.hasProviderSubtitle)
+                            if (elsewhere != null && elsewhereInHeader) PictureElsewhereHeaderLine(elsewhere)
                             else if (namesTitle) title?.subtitle?.let { Text(it, fontSize = 12.sp, color = Palette.secondary) }
                         } else if (offersScreens) Spacer(titleWidth)
                         if (offersScreens) {
@@ -847,7 +850,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                 fill = fill, toggleFill = toggleFill,
                                 fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
-                                pictureInPicture = pictureInPicture, togglePictureInPicture = togglePictureInPicture,
+                                pictureInPicture = systemWindow?.on ?: pictureInPicture,
+                                togglePictureInPicture = systemWindow?.let { { interaction++; it.toggle() } } ?: togglePictureInPicture,
+                                pictureInPictureEnabled = systemWindow?.enabled ?: true,
                                 menuOpenChanged = { menuOpen = it },
                                 toggleMute = ::toggleMute,
                                 live = isLive,

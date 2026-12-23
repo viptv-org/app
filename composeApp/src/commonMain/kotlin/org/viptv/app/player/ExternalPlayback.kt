@@ -20,15 +20,12 @@ internal class ExternalPlayback(private val moved: () -> Unit = {}) {
     var screen by mutableStateOf<ExternalScreen?>(null)
         private set
     private var signal: ExternalPlaybackSignal? = null
-    private var follow: (Boolean) -> Unit = {}
     private var ready = false
 
-    fun open(signal: ExternalPlaybackSignal, follow: (Boolean) -> Unit) {
+    fun open(signal: ExternalPlaybackSignal) {
         this.signal?.let(::close)
         this.signal = signal
-        this.follow = follow
         ready = false
-        follow(screen != null)
         signal.start { changed(signal) }
         changed(signal)
     }
@@ -36,14 +33,16 @@ internal class ExternalPlayback(private val moved: () -> Unit = {}) {
     fun sourceReady() {
         if (ready) return
         ready = true
-        signal?.let(::changed)
+        check()
     }
 
-    fun close(signal: ExternalPlaybackSignal) {
-        if (this.signal !== signal) return
+    fun check() { signal?.let(::changed) }
+
+    fun close(signal: ExternalPlaybackSignal): Boolean {
+        if (this.signal !== signal) return false
         this.signal = null
-        follow = {}
         signal.stop()
+        return true
     }
 
     fun leave() {
@@ -60,8 +59,6 @@ internal class ExternalPlayback(private val moved: () -> Unit = {}) {
         if (screen == next) return
         val switches = (screen == null) != (next == null)
         screen = next
-        if (!switches) return
-        follow(next != null)
-        moved()
+        if (switches) moved()
     }
 }
