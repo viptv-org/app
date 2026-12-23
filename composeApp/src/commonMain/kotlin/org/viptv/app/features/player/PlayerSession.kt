@@ -325,7 +325,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
     }
 }
 
-private fun ApplicationState.opensPlayback(): Boolean = playbackFailure == null &&
+private fun ApplicationState.opensPlayback(): Boolean = fallbackNotice != null || liveReconnecting || playbackFailure == null &&
     (startup != null || openingSource != null || playback != null && presentation == null && !paused)
 
 private val countdownOrigin = TimeSource.Monotonic.markNow()

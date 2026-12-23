@@ -11,8 +11,6 @@ import com.sun.jna.Platform
 import java.awt.GraphicsEnvironment
 import kotlinx.coroutines.launch
 
-internal actual val opensPlaybackInBackground = true
-
 @Composable
 internal actual fun PlayerMediaSession(
     state: MediaSessionState?,

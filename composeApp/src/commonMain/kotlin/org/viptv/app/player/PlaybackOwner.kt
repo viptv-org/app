@@ -38,7 +38,6 @@ internal class PlaybackOwner(
     private var controls: PlaybackControls? = null
     private var wanted: Boolean? = null
     private var finished = false
-    private var failureHeld = false
     private var seekRequest = 0
     private val interruption = PlaybackInterruptionHandler(
         play = { setPlaying(true, tellController = true) },
@@ -84,7 +83,6 @@ internal class PlaybackOwner(
     private fun reset() {
         wanted = null
         finished = false
-        failureHeld = false
         seekTarget = null
         seekRequest++
         interruption.forget()
@@ -93,7 +91,6 @@ internal class PlaybackOwner(
     fun observe(playback: OwnedPlayback, fact: PlayerFact) {
         if (this.playback !== playback) return playback.report(fact)
         when {
-            fact == PlayerFact.Failed && backgrounded -> { finished = true; failureHeld = true }
             fact is PlayerFact.Status && fact.name == "Ended" -> { finished = true; wanted = false; playback.report(fact) }
             else -> playback.report(fact)
         }
@@ -116,7 +113,7 @@ internal class PlaybackOwner(
         val playback = playback ?: return
         val target = positionMillis.coerceAtLeast(0)
         if (seekTarget == target && !playback.reopensToSeek) return
-        if (!failureHeld) finished = false
+        finished = false
         val request = ++seekRequest
         seekTarget = target
         playback.player.seekTo(target) {
@@ -149,7 +146,6 @@ internal class PlaybackOwner(
     fun enteringForeground() {
         backgrounded = false
         playback?.player?.showVideo(true)
-        if (failureHeld) { failureHeld = false; playback?.report?.invoke(PlayerFact.Failed) }
         refresh()
     }
 
@@ -171,7 +167,7 @@ internal class PlaybackOwner(
     private fun setPlaying(play: Boolean, tellController: Boolean) {
         val playback = playback ?: return
         val player = playback.player
-        if (failureHeld || finished && !play) return
+        if (finished && !play) return
         if (wanted == play && (player.rate != 0.0) == play) return
         if (play && wanted == false) reactivateAudio()
         wanted = play

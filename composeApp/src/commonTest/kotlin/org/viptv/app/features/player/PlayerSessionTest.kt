@@ -335,6 +335,47 @@ class PlayerSessionTest {
         assertEquals(3, facts.size)
     }
 
+    private fun Playing.twoSources() {
+        device.rows = listOf("dead", "good").map { SourceCandidate(it, "addon:$it", it, quality_height = 1080) }
+    }
+
+    @Test fun aSourceThatNeverStartsGivesWayToTheNextOne() = playing {
+        twoSources()
+        end(); pass(3_200 + SourceSearchMillis)
+        assertEquals(listOf("dead"), device.opened)
+        pass(19_000)
+        assertEquals(1.0, host.player.rate)
+        assertEquals(listOf("dead"), device.opened)
+        pass(3_500)
+        assertEquals(listOf("dead", "good"), device.opened)
+        assertTrue(host.running)
+        nextStarts(episode(2))
+        assertNull(state.playbackFailure)
+        assertEquals("Episode 2", host.shown?.metadata?.title)
+    }
+
+    @Test fun aSourceThatFailsGivesWayToTheNextOne() = playing {
+        twoSources()
+        press(MediaRemoteCommand.NextTrack)
+        pass(SourceSearchMillis)
+        assertEquals(2, host.players.size)
+        host.player.report(PlayerFact.Failed)
+        test.runCurrent()
+        assertTrue(host.running, "iOS must not suspend the app before the next source opens")
+        pass(2_100)
+        assertEquals(listOf("dead", "good"), device.opened)
+        nextStarts(episode(2))
+    }
+
+    @Test fun aFailureWithNothingLeftToTryFreesTheLockScreen() = playing {
+        host.player.report(PlayerFact.Failed)
+        test.runCurrent()
+        assertNotNull(state.playbackFailure)
+        assertTrue(host.player.closed)
+        assertNull(host.shown)
+        assertFalse(host.running)
+    }
+
     @Test fun leavingThePlayerClosesItAndFreesTheLockScreen() = playing {
         controller.closePlayer()
         test.runCurrent()

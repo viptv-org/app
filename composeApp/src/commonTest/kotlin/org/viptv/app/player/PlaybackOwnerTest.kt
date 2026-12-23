@@ -324,18 +324,13 @@ class PlaybackOwnerTest {
         assertEquals(300_000, on.shown?.position?.positionMillis)
     }
 
-    @Test fun aFailureInTheBackgroundIsReportedOnReturn() {
+    @Test fun aFailureInTheBackgroundIsReportedAtOnce() {
         val on = Screen()
         on.leave()
         on.owner.observe(on.playback, PlayerFact.Failed)
-        assertEquals(emptyList(), on.facts)
-        assertNull(on.shown)
-        assertFalse(on.press(MediaRemoteCommand.Play))
-        on.owner.enteringForeground()
         assertEquals(listOf<PlayerFact>(PlayerFact.Failed), on.facts)
-        val front = Screen()
-        front.owner.observe(front.playback, PlayerFact.Failed)
-        assertEquals(listOf<PlayerFact>(PlayerFact.Failed), front.facts)
+        on.owner.enteringForeground()
+        assertEquals(1, on.facts.size)
     }
 
     @Test fun pictureInPictureKeepsTheVideoAttached() {
