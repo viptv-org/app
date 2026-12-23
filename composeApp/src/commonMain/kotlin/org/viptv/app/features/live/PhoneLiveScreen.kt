@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -247,7 +248,7 @@ internal fun PhoneLiveScreen(
                 else -> {
                     val origin = start ?: 0
                     val contentLimit = remember(visible) { liveGridLimit(visible.map { it.programs }) }
-                    PageRestore(listState, restore, claimOnEntry = false, page = page, target = { restore.anchor(visible.size) { visible[it].key() } })
+                    PageRestore(listState, restore, claimOnEntry = false, target = { restore.anchor(visible.size) { visible[it].key() } })
                     PhoneLiveGrid(
                         channels = visible,
                         origin = origin,
@@ -280,7 +281,7 @@ internal fun PhoneLiveScreen(
                                 else horizontalScroll.animateScrollTo(0)
                             }
                         },
-                        modifier = Modifier.phoneGuideHeight(page, viewport, visible.size),
+                        modifier = Modifier.phoneGuideHeight(page, listState, viewport, visible.size),
                     )
                 }
             }
@@ -311,11 +312,14 @@ private fun phoneGuideBlockHeight(): Dp {
 }
 
 @Composable
-private fun Modifier.phoneGuideHeight(page: ScrollState, viewport: Dp, rows: Int): Modifier {
+private fun Modifier.phoneGuideHeight(page: ScrollState, list: LazyListState, viewport: Dp, rows: Int): Modifier {
     val bars = LocalBottomClearance.current
     val ruler = phoneGuideRulerHeight()
     val row = phoneGuideBlockHeight() + with(LocalDensity.current) { PhoneGuideNameLine.toDp() } + PhoneGuideNamePadding * 2 + PhoneGuideGap
-    val rowsBesideHeader = if (keyboardShown()) 1 else 2
+    val scrolledBesideHeader by remember(page, list) {
+        derivedStateOf { (page.maxValue == 0 || page.maxValue == Int.MAX_VALUE) && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) }
+    }
+    val rowsBesideHeader = if (keyboardShown() || scrolledBesideHeader) 1 else 2
     val rulerStays = viewport - bars - ruler >= row
     val scrolledAway by remember(page) { derivedStateOf { page.value > 0 } }
     return with(LocalDensity.current) {
@@ -335,7 +339,7 @@ private fun PhoneLiveGrid(
     playingId: String?,
     selection: PhoneLiveSelection?,
     columnWidth: Dp,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    listState: LazyListState,
     page: ScrollState,
     horizontalScroll: ScrollState,
     restore: PageRestoreState,

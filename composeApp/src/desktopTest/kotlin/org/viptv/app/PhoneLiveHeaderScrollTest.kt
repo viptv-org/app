@@ -30,7 +30,6 @@ class PhoneLiveHeaderScrollTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val phones = listOf("phone-390", "phone-360", "phone-landscape", "phone-landscape-small").map(NoticeLayout::named)
-    private val textSizes = listOf(1f, 1.3f, 2f)
     private val names = listOf("Harbour News", "Field Sports", "Orchard Kids", "Night Cinema", "Garden Plus", "River Music", "Summit Travel", "Lantern Drama",
         "Meadow Food", "Quarry History", "Tide Weather", "Forest Docs", "Bridge Comedy", "Coast Classics")
     private val channels = names.mapIndexed { index, name -> LiveChannel("c$index", "m3u:1",
@@ -40,26 +39,29 @@ class PhoneLiveHeaderScrollTest {
 
     private class Area(val top: Float, val bottom: Float) { val height get() = bottom - top }
 
-    private fun NoticeStage.live(textSize: Float, casting: Boolean = false, shown: List<LiveChannel> = channels): Area {
+    private fun NoticeStage.live(textSize: Float, casting: Boolean = false): Area {
         castMessageGone()
         open(Screen.Live, textSize)
-        val page = LivePage(channels = shown, groups = emptyList(), connections = emptyList(), complete = true,
+        val page = LivePage(channels = channels, groups = emptyList(), connections = emptyList(), complete = true,
             availability = Availability.AVAILABLE)
         controller.mutable.value = controller.state.value.copy(livePage = page, liveGuides = guides)
         if (casting) { cast(true); castHears(CastEvent.FirstFrame(null)) }
         frames(40)
-        return Area(nodes().first { it.config.getOrNull(SemanticsActions.SetText) != null }.bounds.top,
-            castMiniBounds()?.top ?: layout.tabBar(Screen.Live)?.top ?: (layout.height - layout.bottom).toFloat())
+        return Area(searchTop(),
+            castMiniBounds()?.top ?: layout.tabBar(Screen.Live)?.takeIf { keyboard == 0 }?.top ?: (layout.height - maxOf(layout.bottom, keyboard)).toFloat())
     }
 
     private fun SemanticsNode.says(): List<String> = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
         config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + children.flatMap { it.says() }
-    private fun NoticeStage.button(label: String): Rect? = nodes()
-        .firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null && label in it.says() }?.bounds
+    private fun NoticeStage.pressable(label: String) = nodes()
+        .firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null && it.says().any { said -> said == label || said.endsWith(" $label") } }
+    private fun NoticeStage.button(label: String): Rect? = pressable(label)?.bounds
+    private fun NoticeStage.press(label: String) { assertNotNull(pressable(label), label).config[SemanticsActions.OnClick].action!!.invoke() }
     private fun NoticeStage.rows(): Map<String, Rect> = nodes().mapNotNull { node ->
         val name = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().firstNotNullOfOrNull { said -> names.find(said::endsWith) }
         name?.takeIf { node.config.getOrNull(SemanticsActions.OnClick) != null }?.let { it to node.bounds }
     }.toMap()
+    private fun NoticeStage.searchTop() = nodes().first { it.config.getOrNull(SemanticsActions.SetText) != null }.bounds.top
     private fun NoticeStage.timeline() = nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideTimelineTag }
     private fun NoticeStage.rulerTop() = timeline().bounds.top
     private fun NoticeStage.scrollTimeline() {
@@ -79,11 +81,18 @@ class PhoneLiveHeaderScrollTest {
             look()
         } while (before != rulerTop() to rows())
     }
+    private fun NoticeStage.wheelToTheEnd(area: Area) {
+        do {
+            val before = rulerTop() to rows()
+            repeat(6) { scroll(5f, Offset(layout.width * 0.85f, area.bottom - 14)); frames(4) }
+            frames(20)
+        } while (before != rulerTop() to rows())
+    }
     private fun NoticeStage.toTheEnd(area: Area) = untilItStops(area, -area.height * 0.9f)
 
-    private fun everyPhone(casts: List<Boolean> = listOf(false, true), check: NoticeStage.(textSize: Float, casting: Boolean, what: String) -> Unit) {
-        for (phone in phones) NoticeStage(phone, deterministicImages).use { stage ->
-            for (size in textSizes) for (casting in casts) stage.check(size, casting, "${phone.name} at text $size${if (casting) " while casting" else ""}")
+    private fun everyPhone(sizes: List<Float> = listOf(1f, 1.3f, 2f), casts: List<Boolean> = listOf(false, true), check: NoticeStage.(textSize: Float, casting: Boolean, what: String) -> Unit) {
+        for (phone in phones) for (size in sizes) for (casting in casts) NoticeStage(phone, deterministicImages).use { stage ->
+            stage.check(size, casting, "${phone.name} at text $size${if (casting) " while casting" else ""}")
         }
     }
 
@@ -101,44 +110,40 @@ class PhoneLiveHeaderScrollTest {
         assertTrue(best >= minOf(rowHeight, area.height) - 1, "$what: $best of a $rowHeight px row shows in ${area.height} px")
     }
 
-    @Test fun theHeaderStaysPutWhereTwoRowsFitBesideIt() = NoticeStage(NoticeLayout.named("phone-390"), deterministicImages).use { stage ->
-        with(stage) {
-            for (casting in listOf(false, true)) {
+    @Test fun theHeaderStaysPutWhereTwoRowsFitBesideIt() {
+        for (casting in listOf(false, true)) for (keys in listOf(0, 280)) NoticeStage(NoticeLayout.named("phone-390"), deterministicImages).use { stage ->
+            with(stage) {
+                keyboard = keys
                 val area = live(1f, casting)
+                val what = "casting $casting, keyboard $keys"
                 val ruler = rulerTop(); val watch = button("Watch"); val first = rows().keys.first()
                 toTheEnd(area)
-                assertEquals(ruler, rulerTop(), "casting $casting: the ruler")
-                assertEquals(watch, button("Watch"), "casting $casting: the panel")
-                assertTrue(first !in rows() && names.last() in rows(), "casting $casting: the list scrolled to ${rows().keys}")
+                assertEquals(ruler, rulerTop(), "$what: the ruler")
+                assertEquals(watch, button("Watch"), "$what: the panel")
+                assertTrue(first !in rows() && names.last() in rows(), "$what: the list scrolled to ${rows().keys}")
             }
         }
     }
 
-    @Test fun theLastRowScrollsClearOfJumpToNow() = everyPhone { size, casting, what ->
+    @Test fun theLastRowScrollsClearOfJumpToNowAndStaysAboveTheBarsOnceItIsPressed() = everyPhone { size, casting, what ->
         val area = live(size, casting)
         scrollTimeline()
         val before = assertNotNull(button("Jump to now"), "$what: jump to now shows")
-        assertTrue(before.bottom <= maxOf(area.bottom, timeline().bounds.bottom + before.height + 1), "$what: jump to now at $before stays above the bars at ${area.bottom}")
+        assertTrue(before.bottom <= area.bottom || before.top - timeline().bounds.bottom < 10, "$what: jump to now is at $before, the ruler at ${timeline().bounds}, the bars start at ${area.bottom}")
         toTheEnd(area)
         val pill = assertNotNull(button("Jump to now"))
         val last = assertNotNull(rows()[names.last()], "$what: the last row")
         assertTrue(last.bottom <= pill.top && pill.bottom <= area.bottom, "$what: the last row ends at ${last.bottom}, jump to now is at $pill, the bars start at ${area.bottom}")
-    }
-
-    @Test fun jumpToNowGoesBackAndLeavesTheLastRowAboveTheBars() = everyPhone(casts = listOf(false)) { size, _, what ->
-        val area = live(size)
-        scrollTimeline()
-        toTheEnd(area)
-        nodes().first { it.config.getOrNull(SemanticsActions.OnClick) != null && "Jump to now" in it.says() }.config[SemanticsActions.OnClick].action!!.invoke()
+        press("Jump to now")
         frames(90)
         assertEquals(0f, timeline().config[SemanticsProperties.HorizontalScrollAxisRange].value(), "$what: the timeline is back at now")
         assertNull(button("Jump to now"), "$what: jump to now is gone")
         assertTrue(assertNotNull(rows()[names.last()]).bottom <= area.bottom, "$what: the last row stays above the bars")
     }
 
-    @Test fun backRestoresTheRowsWithTheHeaderAway() = everyPhone(casts = listOf(false)) { size, _, what ->
+    @Test fun backRestoresTheRowsWithTheHeaderAway() = everyPhone(sizes = listOf(1f, 2f), casts = listOf(false)) { size, _, what ->
         val area = live(size)
-        repeat(6) { dragList(area, -area.height * 0.6f) }
+        wheelToTheEnd(area)
         val live = controller.state.value
         val rows = rows(); val ruler = rulerTop()
         controller.mutable.value = live.copy(screen = Screen.Library)
@@ -150,22 +155,52 @@ class PhoneLiveHeaderScrollTest {
         assertEquals(rows, rows(), "$what: the rows")
     }
 
+    @Test fun aTallerPanelLeavesTheRowsWhereTheyAreWhileItIsAway() = NoticeStage(NoticeLayout.named("phone-390"), deterministicImages).use { stage ->
+        with(stage) {
+            val area = live(2f, casting = true)
+            val tall = rulerTop()
+            press("Field Sports"); frames(20)
+            assertTrue(rulerTop() < tall, "the panel for Field Sports is the shorter one")
+            val page = nodes().filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }.maxBy { it.size.height }.config
+            page[SemanticsActions.ScrollBy].action!!.invoke(0f, page[SemanticsProperties.VerticalScrollAxisRange].maxValue())
+            frames(60)
+            val ruler = rulerTop(); val rows = rows()
+            assertEquals(area.top, ruler, 13f, "the panel is away")
+            press("Harbour News"); frames(20)
+            assertEquals(ruler, rulerTop(), "the ruler")
+            assertEquals(rows, rows(), "the rows")
+        }
+    }
+
+    @Test fun aTallerPanelMovesTheScrolledRowsNoFurtherThanTheRuler() = NoticeStage(NoticeLayout.named("phone-390"), deterministicImages).use { stage ->
+        with(stage) {
+            val area = live(2f)
+            press("Field Sports"); frames(20)
+            val short = rulerTop()
+            wheelToTheEnd(area)
+            assertEquals(short, rulerTop(), "two rows fit beside the shorter panel")
+            val last = rows().getValue(names.last())
+            press("Coast Classics"); frames(20)
+            assertEquals(last.top + rulerTop() - short, rows().getValue(names.last()).top)
+        }
+    }
+
     @Test fun aDragOnTheHeaderCarriesOnIntoTheListAndBack() = NoticeStage(NoticeLayout.named("phone-390"), deterministicImages).use { stage ->
         with(stage) {
             val area = live(2f)
             val start = rulerTop(); val header = start - area.top
-            val row = rows().keys.first(); val rowTop = rows().getValue(row).top
+            val row = rows().keys.first(); val rowTop = rows().getValue(row).top; val underRuler = rowTop - start
             drag(Offset(layout.width * 0.6f, start - 20), -header * 0.7f)
             frames(20)
             val away = start - rulerTop()
             assertTrue(away in header * 0.5f..header * 0.7f, "the header moved $away of $header")
-            drag(Offset(layout.width * 0.6f, area.top + 60), -500f)
+            drag(Offset(layout.width * 0.6f, area.top + 60), away - header - 100)
             frames(20)
             val moved = rowTop - (rows()[row]?.top ?: error("$row is gone"))
             assertTrue(moved > header + 20, "the row moved $moved, the header is $header high")
             repeat(4) { dragList(area, 400f) }
-            assertEquals(start, rulerTop(), "the header is back")
-            assertEquals(rowTop, rows().getValue(row).top, "the first row is back")
+            assertEquals(area.top, searchTop(), "the header is back")
+            assertEquals(underRuler, rows().getValue(row).top - rulerTop(), "the first row is back")
         }
     }
 

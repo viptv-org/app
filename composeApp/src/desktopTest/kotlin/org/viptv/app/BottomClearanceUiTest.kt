@@ -268,7 +268,8 @@ class BottomClearanceUiTest {
     }
 
     private fun scroller(all: List<SemanticsNode>) = all.filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
-        .maxByOrNull { it.boundsInRoot.height } ?: fail("no vertical scroller")
+        .maxWithOrNull(compareBy({ node -> node.config[SemanticsProperties.VerticalScrollAxisRange].let { it.value() < it.maxValue() } }, { it.boundsInRoot.height }))
+            ?: fail("no vertical scroller")
 
     private fun scrollToEnd(scene: ImageComposeScene): Boolean {
         var before = -1f

@@ -172,8 +172,8 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
         castHears(CastEvent.Lost(otherSender = true))
     }
     fun frames(count: Int) = repeat(count) { scene.render(frame++ * FRAME_NANOS).close() }
-    fun scroll(by: Float) = scene.sendPointerEvent(PointerEventType.Scroll, Offset(layout.width / 2f, layout.height / 2f), scrollDelta = Offset(0f, by),
-        timeMillis = frame * 16)
+    fun scroll(by: Float, at: Offset = Offset(layout.width / 2f, layout.height / 2f)) =
+        scene.sendPointerEvent(PointerEventType.Scroll, at, scrollDelta = Offset(0f, by), timeMillis = frame * 16)
     fun drag(from: Offset, by: Float, letGo: Boolean = false) {
         fun touch(type: PointerEventType, y: Float) = scene.sendPointerEvent(type, Offset(from.x, y), type = PointerType.Touch, timeMillis = frame * 16)
         touch(PointerEventType.Press, from.y)

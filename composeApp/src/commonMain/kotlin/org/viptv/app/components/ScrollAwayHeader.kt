@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -19,10 +20,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 
-/**
- * A page of a header and one list. The body's minimum height is what the header leaves. A body that takes more
- * makes the page scroll: the header goes first, then the list, as one movement.
- */
+// The body's minHeight is the room the header leaves; a taller body makes the page scroll, header first.
 @Composable
 internal fun ScrollAwayHeader(page: ScrollState, list: LazyListState, header: @Composable () -> Unit, body: @Composable () -> Unit) {
     val phoneScroll = pagePhoneScroll()
@@ -46,7 +44,7 @@ internal fun ScrollAwayHeader(page: ScrollState, list: LazyListState, header: @C
             { Column { header() } },
             { CompositionLocalProvider(LocalVerticalPage provides true) { Box(propagateMinConstraints = true) { body() } } },
         ),
-        modifier = Modifier.fillMaxSize().phoneScrollDirection(phoneScroll).nestedScroll(together)
+        modifier = Modifier.fillMaxSize().staysAtItsEnd(page).phoneScrollDirection(phoneScroll).nestedScroll(together)
             .drawWithContent {
                 drawContent()
                 if (fades) topEdgeFade(minOf(ScrollEdgeFadeHeight.toPx(), page.value.toFloat(), (page.maxValue - page.value).toFloat()))
@@ -62,13 +60,19 @@ internal fun ScrollAwayHeader(page: ScrollState, list: LazyListState, header: @C
     }
 }
 
+private fun Modifier.staysAtItsEnd(page: ScrollState): Modifier = layout { measurable, constraints ->
+    val ended = Snapshot.withoutReadObservation { page.value > 0 && page.value == page.maxValue }
+    val placeable = measurable.measure(constraints)
+    if (ended) Snapshot.withoutReadObservation { page.dispatchRawDelta((page.maxValue - page.value).toFloat()) }
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
 internal fun Modifier.bodyHeight(of: (left: Int) -> Int): Modifier = layout { measurable, constraints ->
     val height = of(constraints.minHeight)
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, height) { placeable.place(0, 0) }
 }
 
-/** A message that moves up, and makes the page scroll if it must, only when the bars would cover its end. */
 internal fun Modifier.bodyMessage(bars: Dp, centred: Boolean = false): Modifier = layout { measurable, constraints ->
     val left = constraints.minHeight
     val covered = bars.roundToPx()
