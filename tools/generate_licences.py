@@ -36,7 +36,7 @@ LICENCE_NAMES = {
     "MPL-1.1": "Mozilla Public License 1.1",
     "MPL-2.0": "Mozilla Public License 2.0",
     "LGPL-2.0-only": "GNU Lesser General Public License v2",
-    "LGPL-2.1-only": "GNU Library General Public License v2.1",
+    "LGPL-2.1-only": "GNU Lesser General Public License v2.1",
     "LGPL-2.1-or-later": "GNU Lesser General Public License v2.1 or later",
     "LGPL-3.0-only": "GNU Lesser General Public License v3",
     "LGPL-3.0-or-later": "GNU Lesser General Public License v3 or later",
@@ -175,10 +175,10 @@ NOTICE_FILE = re.compile(r"(?i)^notice([._-].*)?$")
 
 
 def licence_file_names(directory: Path, recursive: bool = False) -> list[Path]:
-    iterator = directory.rglob("*") if recursive else directory.glob("*")
-    files = [path for path in iterator if path.is_file() and LICENCE_FILE.match(path.name)]
+    entries = [path for path in (directory.rglob("*") if recursive else directory.glob("*")) if path.is_file()]
+    files = [path for path in entries if LICENCE_FILE.match(path.name)]
     if not files:
-        files = [path for path in iterator if path.is_file() and NOTICE_FILE.match(path.name)]
+        files = [path for path in entries if NOTICE_FILE.match(path.name)]
     return sorted(files, key=lambda path: (path.name.lower(), str(path)))
 
 

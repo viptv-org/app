@@ -41,6 +41,13 @@ class LicencesTest(unittest.TestCase):
             "licence": licence, "texts": [str(text_path.relative_to(self.root))],
         }]}), encoding="utf-8")
 
+    def test_notice_file_is_used_when_a_package_has_no_licence_file(self):
+        package = self.root / "package"
+        package.mkdir(parents=True)
+        (package / "NOTICE.txt").write_text("Notice text for a package without a licence file.\n", encoding="utf-8")
+        (package / "README.md").write_text("readme\n", encoding="utf-8")
+        self.assertEqual([package / "NOTICE.txt"], generator.licence_file_names(package))
+
     def test_missing_text_names_the_library(self):
         path = self.artifact("no-licence")
         missing, resolved = [], []

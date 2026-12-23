@@ -64,6 +64,15 @@
       ]
     },
     {
+      "id": "maven:androidx.biometric:biometric",
+      "ecosystem": "maven",
+      "name": "androidx.biometric:biometric",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
       "id": "maven:androidx.collection:collection",
       "ecosystem": "maven",
       "name": "androidx.collection:collection",
@@ -586,6 +595,42 @@
       ]
     },
     {
+      "id": "maven:com.google.android.gms:play-services-auth",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-auth",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-auth-api-phone",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-auth-api-phone",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-auth-base",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-auth-base",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-auth-blockstore",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-auth-blockstore",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
       "id": "maven:com.google.android.gms:play-services-base",
       "ecosystem": "maven",
       "name": "com.google.android.gms:play-services-base",
@@ -622,9 +667,27 @@
       ]
     },
     {
+      "id": "maven:com.google.android.gms:play-services-fido",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-fido",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
       "id": "maven:com.google.android.gms:play-services-flags",
       "ecosystem": "maven",
       "name": "com.google.android.gms:play-services-flags",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-identity-credentials",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-identity-credentials",
       "licence": "Android Software Development Kit License",
       "texts": [
         "licenses/extra/texts/android-sdk-license.txt"
@@ -643,6 +706,15 @@
       "id": "maven:com.google.android.gms:play-services-tasks",
       "ecosystem": "maven",
       "name": "com.google.android.gms:play-services-tasks",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.libraries.identity.googleid:googleid",
+      "ecosystem": "maven",
+      "name": "com.google.android.libraries.identity.googleid:googleid",
       "licence": "Android Software Development Kit License",
       "texts": [
         "licenses/extra/texts/android-sdk-license.txt"
@@ -1363,6 +1435,24 @@
       "id": "maven:org.jetbrains.kotlin:kotlin-stdlib",
       "ecosystem": "maven",
       "name": "org.jetbrains.kotlin:kotlin-stdlib",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlin:kotlin-stdlib-jdk7",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlin:kotlin-stdlib-jdk8",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
       "licence": "Apache License 2.0",
       "texts": [
         "licenses/extra/texts/apache-2.0.txt"
