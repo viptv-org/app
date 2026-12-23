@@ -147,7 +147,7 @@ jobs:
         shell: msys2 {0}
         run: python3 tools/build_mpv_windows.py
       - name: Save the Windows mpv runtime
-        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true' && steps.windows-mpv-build.outcome == 'success' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
+        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true' && steps.windows-mpv-build.outcome == 'success' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/perf/1665-windows-decoder-runtime')
         uses: actions/cache/save@v6
         with:
           path: |
