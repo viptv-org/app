@@ -48,7 +48,8 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     manageAddons: () -> Unit = {},
     failures: List<AddonFailure> = emptyList(),
     browserPage: @Composable (@Composable () -> Unit) -> Unit = { page -> page() }) {
-    DetailSourcePreviewEffect(detail, continuing, previewSources, cancelSourcesPreview)
+    DetailSourcePreviewEffect(detail, continuing, previewSources, cancelSourcesPreview,
+        episodesLoading = busy && detail?.episodes.isNullOrEmpty())
     if (television) {
         TvDetailsScreen(detail, busy, error, sources, chooseSource = chooseSource, extras = remember(detail, continuing) { detailExtras(detail, continuing) }, open = open, save = save, saved = saved, loadPage = loadPage, playFromStart = playFromStart, back = back,
             continuing = continuing, shown = paging, playTap = playTap, retry = retry, pageError = pageError, retryPage = retryPage, focus = focus, sourcePreview = sourcePreview, failures = failures)
@@ -226,7 +227,8 @@ private fun DetailUnavailable(error: String?, back: () -> Unit, retry: (() -> Un
 }
 
 @Composable
-private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<Card>, previewSources: ((Card) -> Unit)?, cancelSourcesPreview: (() -> Unit)?) {
+private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<Card>, previewSources: ((Card) -> Unit)?,
+    cancelSourcesPreview: (() -> Unit)?, episodesLoading: Boolean) {
     val previewCard = remember(detail, continuing) { detail?.let { detailResume(it, continuing).heroEpisode(it) ?: it.item } } ?: return
     if (detail?.item?.direct_play == true || previewCard.direct_play) {
         DisposableEffect(previewCard.identity, previewCard.provider_id) {
@@ -235,7 +237,7 @@ private fun DetailSourcePreviewEffect(detail: DetailSnapshot?, continuing: List<
         }
         return
     }
-    DisposableEffect(previewCard.identity, previewCard.provider_id, detail?.episodes?.isNotEmpty()) {
+    DisposableEffect(previewCard.identity, previewCard.provider_id, detail?.episodes?.isNotEmpty(), episodesLoading) {
         previewSources?.invoke(previewCard)
         onDispose {}
     }
