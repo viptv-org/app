@@ -174,8 +174,13 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+def patches():
+    return sorted((ROOT / "tools/windows-mpv").glob("*.patch"))
+
+
 def fingerprint():
     payload = {"sources": SOURCES, "vendored": VENDORED, "packages": PACKAGES,
+               "patches": {path.name: file_sha256(path) for path in patches()},
                "script": file_sha256(Path(__file__)),
                "inputs": {name: file_sha256(ROOT / name) for name in
                           ("native/mpv/LICENSE.GPL", "native/mpv/LICENSE.LGPL", "native/mpv/NOTICE.txt")}}
@@ -592,6 +597,8 @@ def ensure(force=False):
         shutil.rmtree(work, ignore_errors=True)
         tree = extract(archive, work)
         print(f"building {name} {source['version']}", flush=True)
+        for patch in patches() if name == "mpv" else ():
+            run(["patch", "-p1", "-i", native(patch)], cwd=tree, env=ctx["env"])
         BUILDERS[name](ctx, tree)
         collect_licenses(ctx, name, tree)
         print(f"built {name} {source['version']} in {time.monotonic() - started:.1f}s", flush=True)
