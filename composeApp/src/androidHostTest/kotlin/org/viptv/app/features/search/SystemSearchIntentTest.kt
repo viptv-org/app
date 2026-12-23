@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import org.viptv.app.EngineRequests
 import org.viptv.app.assertHolds
 import org.viptv.app.awaitState
@@ -268,6 +269,7 @@ class SystemSearchIntentTest {
 
     @Test fun theOutsideQueryIsCappedAndKeptOutOfLogs() = runBlocking<Unit> {
         val long = "dune " + "x".repeat(300)
+        ShadowLog.clear()
         controller.mutable.value = ApplicationState(screen = Screen.Connect)
         AndroidSystemSearch.open(controller, search(long))
         val waiting = assertNotNull(controller.systemSearchRequest.value)
@@ -280,10 +282,12 @@ class SystemSearchIntentTest {
         fixture.awaitSearches(1)
         assertEquals(SYSTEM_SEARCH_QUERY_LIMIT, queries.single().length)
         assertEquals(SYSTEM_SEARCH_QUERY_LIMIT, controller.state.value.searchTerm.length)
+        assertTrue(ShadowLog.getLogs().none { it.msg?.contains(long.take(24)) == true }, "the query never reaches the log")
     }
 
     @Test fun onlyAnExactSingleTitleIsAnUnambiguousMatch() = runBlocking<Unit> {
         assertEquals("Dune", unambiguousSearchMatch(" dune ", listOf(movie("a", "Dune"), movie("b", "Dune: Part Two")))?.title)
+        assertEquals("Dune: Part Two", unambiguousSearchMatch("Dune Part Two", listOf(movie("b", "Dune: Part Two")))?.title)
         assertNull(unambiguousSearchMatch("Dune", listOf(movie("a", "Dune"), movie("b", "Dune"))))
         assertNull(unambiguousSearchMatch("Dune", listOf(movie("b", "Dune: Part Two"))))
         assertEquals("addon:1", unambiguousSearchMatch("DUNE",

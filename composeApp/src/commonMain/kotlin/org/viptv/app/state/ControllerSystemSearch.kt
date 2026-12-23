@@ -38,7 +38,11 @@ internal fun unambiguousSearchMatch(query: String, results: List<Card>): Card? {
 
 private val searchTitleSpaces = Regex("\\s+")
 
-private fun searchTitleKey(title: String) = title.trim().replace(searchTitleSpaces, " ").lowercase()
+private fun searchTitleKey(title: String) = title.lowercase()
+    .map { if (it.isLetterOrDigit()) it else ' ' }
+    .joinToString("")
+    .trim()
+    .replace(searchTitleSpaces, " ")
 
 private fun ApplicationController.openSystemSearch(query: String) {
     cancelDetailSourcePreview()
