@@ -16,6 +16,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToLong
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 @Structure.FieldOrder("width", "height")
 open class MediaPlayerSize : Structure() {
@@ -226,21 +228,22 @@ private fun interface ArtworkBlock : Callback {
     fun invoke(block: Pointer, size: MediaPlayerSize.ByValue): Pointer?
 }
 
-internal class MacMediaSession {
+internal class MacMediaSession : DesktopMediaSession {
+    override val available: StateFlow<Boolean> = MutableStateFlow(true)
     private val commandPointers = mutableMapOf<DesktopMediaCommand, Pointer>()
     private val commandTargets = mutableMapOf<DesktopMediaCommand, Pointer>()
-    private var callbacks: MacMediaCallbacks? = null
+    private var callbacks: DesktopMediaCallbacks? = null
     private var lastState: MediaSessionState? = null
     private var artworkUrl: String? = null
     private var artworkImage: Pointer? = null
     private var artworkItem: Pointer? = null
     private var released = false
 
-    fun update(state: MediaSessionState?, callbacks: MacMediaCallbacks) {
+    override fun update(state: MediaSessionState?, callbacks: DesktopMediaCallbacks) {
         MacObjectiveC.onMain { updateOnMain(state, callbacks) }
     }
 
-    @Synchronized private fun updateOnMain(state: MediaSessionState?, callbacks: MacMediaCallbacks) {
+    @Synchronized private fun updateOnMain(state: MediaSessionState?, callbacks: DesktopMediaCallbacks) {
         if (released) return
         this.callbacks = callbacks
         lastState = state
@@ -256,7 +259,7 @@ internal class MacMediaSession {
         }.onFailure(::reportFailure)
     }
 
-    fun setArtwork(artwork: MediaSessionArtwork?, bytes: ByteArray?) {
+    override fun setArtwork(artwork: MediaSessionArtwork?, bytes: ByteArray?) {
         MacObjectiveC.onMain { setArtworkOnMain(artwork, bytes) }
     }
 
@@ -269,7 +272,7 @@ internal class MacMediaSession {
         }.onFailure(::reportFailure)
     }
 
-    fun release() {
+    override fun release() {
         MacObjectiveC.onMain { releaseOnMain() }
     }
 
@@ -326,14 +329,7 @@ internal class MacMediaSession {
             seekPhase = seekPhase,
         ) ?: return StatusCommandFailed
         val callbacks = callbacks ?: return StatusNoActionableNowPlayingItem
-        when (intent) {
-            MediaRemoteIntent.Ignore -> Unit
-            MediaRemoteIntent.Play -> callbacks.play()
-            MediaRemoteIntent.Pause -> callbacks.pause()
-            is MediaRemoteIntent.SeekTo -> callbacks.seekTo(intent.positionMillis)
-            MediaRemoteIntent.Next -> callbacks.next()
-            MediaRemoteIntent.Previous -> callbacks.previous()
-        }
+        callbacks.perform(intent)
         return StatusSuccess
     }
 
