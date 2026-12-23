@@ -7,7 +7,7 @@ import platform.UIKit.UIColor
 
 /** iOS entry: remote-first, browser-parity. The Swift shell (app/iosApp)
  *  presents this controller; local-engine parity via cinterop is a follow-up. */
-fun MainViewController() = captionFixtureViewController() ?: run {
+fun MainViewController() = run {
     SourceMemory.useDeviceStorage()
     ComposeUIViewController { App(browser = true) }.apply {
         val background = Palette.background
