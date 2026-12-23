@@ -30,6 +30,7 @@ import org.viptv.app.components.LocalBottomBarFades
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.PhoneBottomBar
 import org.viptv.app.components.bottomBarClearance
+import org.viptv.app.components.bottomBarSlide
 import org.viptv.app.renderUntil
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
@@ -382,7 +383,7 @@ class PhoneLiveGridUiTest {
                 CompositionLocalProvider(LocalBottomClearance provides bottomBarClearance(), LocalBottomBarFades provides true) {
                     LiveScreen(channels = acceptanceChannels, television = false, start = 0, now = 24, watch = {})
                 }
-                Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Live, {}, hidden = false) }
+                Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Live, {}, bottomBarSlide(hidden = false)) }
             }
         }
         try {
