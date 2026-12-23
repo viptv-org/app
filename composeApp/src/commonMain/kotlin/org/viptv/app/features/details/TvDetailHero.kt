@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +46,9 @@ import org.viptv.app.state.saveTarget
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 
+internal const val TV_DETAIL_HERO_TAG = "tv-detail-hero"
+internal const val TV_DETAIL_HERO_ACTIONS_TAG = "tv-detail-hero-actions"
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("UNUSED_PARAMETER")
@@ -66,7 +70,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
     val mutationTarget = saveTarget(card)
     val failure = mutations.failure(mutationTarget)
     org.viptv.app.components.TvRequestedFocus(first, card.identity, requestInitialFocus)
-    Column(Modifier.fillMaxWidth().heightIn(min = 816.dp * scale).clipToBounds().padding(start = 96.dp * scale).onPreviewKeyEvent {
+    Column(Modifier.fillMaxWidth().heightIn(min = 816.dp * scale).testTag(TV_DETAIL_HERO_TAG).clipToBounds().padding(start = 96.dp * scale).onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown && downAction != null) {
             downAction(); true
         } else false
@@ -108,7 +112,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
         }
         Spacer(Modifier.height(32.dp * scale))
         FlowRow(
-            Modifier.padding(end = 96.dp * scale),
+            Modifier.testTag(TV_DETAIL_HERO_ACTIONS_TAG).padding(end = 96.dp * scale),
             horizontalArrangement = Arrangement.spacedBy(20.dp * scale),
             verticalArrangement = Arrangement.spacedBy(16.dp * scale),
             itemVerticalAlignment = Alignment.CenterVertically,
@@ -195,6 +199,7 @@ internal fun TvDetailHero(card: Card, extras: TvDetailExtras, scale: Float, play
             Spacer(Modifier.height(14.dp * scale))
             MutationFailure(mutationTarget, Modifier.width(800.dp * scale), scale = scale * 1.7f, retry = false)
         }
+        Spacer(Modifier.height(32.dp * scale))
     }
 }
 

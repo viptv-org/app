@@ -9,7 +9,10 @@ import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import org.viptv.app.components.ArtFailure
 import org.viptv.app.components.GoneArtwork
 import org.viptv.app.components.retryAfterFailure
@@ -18,13 +21,15 @@ import org.viptv.app.theme.Palette
 import org.viptv.app.theme.Scrim
 import org.viptv.engine.wire.Card
 
+internal const val TV_DETAIL_BACKDROP_TAG = "tv-detail-backdrop"
+
 @Composable
 internal fun TvDetailBackdrop(card: Card?, scale: Float, scrollPixels: () -> Float) {
     Box(Modifier.fillMaxSize().background(Palette.background)) {
-        Box(Modifier.fillMaxWidth().height(1080.dp * scale).graphicsLayer {
-            translationY = -scrollPixels()
-            compositingStrategy = CompositingStrategy.Offscreen
-        }) {
+        Box(Modifier.fillMaxWidth().height(1080.dp * scale)
+            .offset { IntOffset(0, -scrollPixels().roundToInt()) }.testTag(TV_DETAIL_BACKDROP_TAG).graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+            }) {
             val landscape = card?.landscape?.takeIf { it.isNotBlank() }
             val poster = card?.poster?.takeIf { it.isNotBlank() }
             // A card's landscape can be a dead link, so fall back to the poster once the landscape's retries run out.
