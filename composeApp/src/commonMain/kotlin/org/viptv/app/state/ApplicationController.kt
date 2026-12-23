@@ -89,7 +89,6 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var pendingHomeScreenTitle: HomeScreenTitle? = null
     var pendingWebLocation: WebLocation? = null
         internal set
-    internal var pickedDetailSeason: Pair<String, Long>? = null
     internal var continueChecked: ContinueCheck? = null
     internal var continueVisibilityJob: Job? = null
     internal var continueJob: Job? = null

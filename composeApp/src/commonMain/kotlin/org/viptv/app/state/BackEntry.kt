@@ -2,6 +2,7 @@ package org.viptv.app.state
 
 import org.viptv.app.connection.BrowseQuery
 import org.viptv.app.connection.DetailFocus
+import org.viptv.app.connection.cardLookupKey
 import org.viptv.engine.wire.LiveQuery
 import org.viptv.app.features.calendar.CALENDAR_DEFAULT_FILTER
 import org.viptv.app.features.calendar.CALENDAR_DEFAULT_TYPE
@@ -29,12 +30,25 @@ data class BackEntry(
     val detailReturn: Screen? = null,
 )
 
-data class DetailVisit(val detail: DetailSnapshot, val shell: Boolean = false, val focus: DetailFocus? = null, val failures: List<AddonFailure> = emptyList())
+data class DetailVisit(
+    val detail: DetailSnapshot,
+    val shell: Boolean = false,
+    val focus: DetailFocus? = null,
+    val failures: List<AddonFailure> = emptyList(),
+    val pickedSeason: Long? = null,
+) {
+    val landing: DetailFocus? get() = pickedSeason?.let { (focus ?: DetailFocus()).copy(season = it, episode = null) } ?: focus
+}
+
+internal fun pickedSeason(title: Card, season: Long?): Pair<String, Long>? = season?.let { cardLookupKey(title) to it }
+
+internal val ApplicationState.pickedSeason: Long?
+    get() = pickedDetailSeason?.takeIf { it.first == detail?.item?.let(::cardLookupKey) }?.second
 
 internal fun ApplicationState.detailVisits(): List<DetailVisit> =
-    detailHistory + listOfNotNull(detail?.let { DetailVisit(it, detailShell, detailFocus, detailFailures) })
+    detailHistory + listOfNotNull(detail?.let { DetailVisit(it, detailShell, detailFocus, detailFailures, pickedSeason) })
 
-internal fun ApplicationState.captureBackEntry(screen: Screen, season: Long? = null): BackEntry {
+internal fun ApplicationState.captureBackEntry(screen: Screen): BackEntry {
     val title = detail?.item.takeIf { screen == Screen.Details }
     return BackEntry(
         screen = screen,
@@ -50,7 +64,7 @@ internal fun ApplicationState.captureBackEntry(screen: Screen, season: Long? = n
         liveQuery = liveQuery,
         liveFavoritesOnly = liveFavoritesOnly,
         detail = title,
-        season = title?.let { season ?: detailFocus?.season },
+        season = title?.let { pickedSeason ?: detailFocus?.season },
         detailReturn = detailReturnScreen.takeIf { title != null },
     )
 }

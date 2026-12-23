@@ -151,6 +151,7 @@ data class ApplicationState(
     val detailFailures: List<AddonFailure> = emptyList(),
     val detailShell: Boolean = false,
     val detailFocus: DetailFocus? = null,
+    val pickedDetailSeason: Pair<String, Long>? = null,
     val detailSourcePreview: DetailSourcePreview? = null,
     val detailLoadingOffset: Long? = null,
     val detailPageError: String? = null,
