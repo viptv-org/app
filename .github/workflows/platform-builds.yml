@@ -161,7 +161,7 @@ jobs:
       - name: Use the Windows mpv runtime
         if: runner.os == 'Windows'
         shell: bash
-        run: echo "VIPTV_MPV_RUNTIME_DIR=build/mpv-windows/runtime" >> "$GITHUB_ENV"
+        run: echo "VIPTV_MPV_RUNTIME_DIR=$(cygpath -m "$GITHUB_WORKSPACE")/build/mpv-windows/runtime" >> "$GITHUB_ENV"
       - name: Install native tools and Android compile platform
         shell: bash
         run: |
