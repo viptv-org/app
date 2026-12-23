@@ -83,13 +83,12 @@ class MainDecisionJobTest(unittest.TestCase):
                 step = job(name)
                 self.assertIn('needs: decide\n', step)
                 self.assertIn("needs.decide.outputs.run != 'false'", step)
-        for name in ('native-prep', 'desktop-test'):
+        for name in ('native-prep', 'desktop-test', 'ios-simulator'):
             with self.subTest(name):
                 step = job(name)
                 self.assertRegex(step, r'needs: \[decide, [a-z-]+\]')
                 self.assertIn("needs.decide.outputs.run != 'false'", step)
         self.assertIn("if: ${{ always() && needs.decide.outputs.run != 'false' }}", job('checks'))
-        self.assertNotIn('if:', job('ios-simulator').split('runs-on:')[0])
 
     def test_the_kotlin_native_caches_are_saved_on_edge_as_well_as_main(self):
         guard = "(github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')"
