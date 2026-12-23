@@ -286,12 +286,16 @@ class PlayAdoptsDetailPreviewTest {
     private val unranked = listOf(row("a", 720), row("b"))
 
     @Test fun aSettledPreviewThatCouldNotRankIsRankedAgainWithoutASecondSearch() {
+        val rankAgain = CompletableDeferred<Unit>()
         harness(searches = { _, _ -> listOf(Batch(unranked)) }) {
             settledUnranked()
+            val ranked = rank
+            rank = { rows, context -> rankAgain.await(); ranked(rows, context) }
             controller.playTitle(series)
             val now = state
             assertEquals(Screen.Player, now.screen)
             assertTrue(now.findingSources && now.playPending(series), "Play shows its pending state in the same call")
+            rankAgain.complete(Unit)
             assertEquals(listOf("b"), awaitOpened())
             assertEquals(1, searched.size)
         }

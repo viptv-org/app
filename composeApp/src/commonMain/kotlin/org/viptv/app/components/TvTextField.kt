@@ -68,6 +68,7 @@ internal fun TvTextField(
     imeAction: ImeAction = ImeAction.Done,
     submit: (() -> Unit)? = null,
     keepFocus: Boolean = false,
+    systemSearch: Long? = null,
     requester: FocusRequester? = null,
     // Pins Down, e.g. to the first row of the page body under the field.
     down: FocusRequester? = null,
@@ -94,7 +95,7 @@ internal fun TvTextField(
         label?.let {
             Text(it, fontSize = (24 * scale).sp, lineHeight = (30 * scale).sp, fontWeight = FontWeight.SemiBold, color = Palette.body)
         }
-        AppBasicTextField(value, { if (enabled) onValueChange(it) },
+        SearchTextField(value, { if (enabled) onValueChange(it) }, systemSearch,
             Modifier.fillMaxWidth().heightIn(min = (80 * scale).dp).focusRequester(target)
                 .focusProperties { down?.let { this.down = it } }
                 // The D-pad leaves the field: the device IME owns editing keys while it is open, and a closed one must not trap the remote.

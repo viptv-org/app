@@ -24,15 +24,18 @@ class PlaybackOwnerTest {
     }
 
     private class Screen(player: FakePlayer = FakePlayer(), live: Boolean = false, reopensToSeek: Boolean = false,
-        keepsVideo: Boolean = false, actions: Set<MediaSessionAction> = MediaSessionAction.entries.toSet()) {
+        var keepsVideo: Boolean = false, actions: Set<MediaSessionAction> = MediaSessionAction.entries.toSet()) {
         val player = player
         val facts = mutableListOf<PlayerFact>()
         val sought = mutableListOf<Long>()
         val steps = mutableListOf<String>()
+        var saves = 0
+        var touches = 0
+        var silences = 0
         var paused = false
         var reactivated = 0
         var shown: MediaSessionState? = null
-        val owner = PlaybackOwner(publish = { shown = it }, reactivateAudio = { reactivated++ }, keepsVideoInBackground = { keepsVideo })
+        val owner = PlaybackOwner(publish = { shown = it }, reactivateAudio = { reactivated++ }, keepsVideoInBackground = { keepsVideo }, silence = { silences++ })
         val playback = OwnedPlayback(player, live, reopensToSeek) { fact ->
             facts += fact
             if (fact is PlayerFact.Status) paused = fact.name != "Playing"
@@ -41,7 +44,8 @@ class PlaybackOwnerTest {
             position = if (live) null else MediaSessionPosition(0, 1_200_000, 1.0), actions = actions)
 
         init {
-            owner.attach(PlaybackControls({ paused = it }, { sought += it }, { steps += "next" }, { steps += "previous" }))
+            owner.attach(PlaybackControls({ paused = it }, { sought += it }, { steps += "next" }, { steps += "previous" },
+                savePosition = { saves++ }, touched = { touches++ }))
             owner.describe(described)
             owner.open(playback)
             recompose()
@@ -50,6 +54,7 @@ class PlaybackOwnerTest {
 
         fun recompose() = owner.compose(playback, paused)
         fun leave() = owner.enteredBackground()
+        fun system(rate: Double) { player.rate = rate; owner.playerMoved() }
         fun comeBack() { owner.enteringForeground(); recompose() }
         fun press(command: MediaRemoteCommand) =
             owner.command(command, seekPhase = MediaSeekPhase.Begin.takeIf { command == MediaRemoteCommand.SeekForward || command == MediaRemoteCommand.SeekBackward })
@@ -223,6 +228,83 @@ class PlaybackOwnerTest {
         assertEquals(1.0, on.player.rate)
     }
 
+    @Test fun theSystemsPauseAndPlayReachTheScreenAndTheLockScreen() {
+        val on = Screen()
+        on.leave()
+        on.system(rate = 0.0)
+        assertTrue(on.paused)
+        assertFalse(assertNotNull(on.shown).playing)
+        assertEquals(1, on.touches)
+
+        on.system(rate = 1.0)
+        assertFalse(on.paused)
+        assertTrue(assertNotNull(on.shown).playing)
+        assertEquals(listOf<PlayerFact>(PlayerFact.Status("Paused"), PlayerFact.Status("Playing")), on.facts)
+        on.comeBack()
+        assertEquals(1.0, on.player.rate)
+        assertEquals(2, on.touches)
+    }
+
+    @Test fun theSystemsPlayKeepsTheChosenSpeed() {
+        val on = Screen()
+        on.owner.changeSpeed(1.5)
+        on.system(rate = 0.0)
+        on.system(rate = 1.0)
+        assertEquals(1.5, on.player.rate)
+        assertEquals(1.5, on.shown?.position?.playbackRate)
+    }
+
+    @Test fun ourOwnPlayAndPauseAreNotTheSystems() {
+        val on = Screen()
+        on.press(MediaRemoteCommand.Pause)
+        on.owner.playerMoved()
+        on.press(MediaRemoteCommand.Play)
+        on.owner.playerMoved()
+        assertEquals(listOf("pause", "play 1.0"), on.player.calls)
+        assertEquals(0, on.touches)
+    }
+
+    @Test fun aPlayerThatStopsAtTheEndIsNotPaused() {
+        val on = Screen()
+        on.player.positionMillis = 1_199_800
+        on.system(rate = 0.0)
+        assertFalse(on.paused)
+        assertEquals(emptyList(), on.facts)
+        on.owner.observe(on.playback, PlayerFact.Status("Ended"))
+        on.owner.playerMoved()
+        assertEquals(listOf<PlayerFact>(PlayerFact.Status("Ended")), on.facts)
+    }
+
+    @Test fun aSystemPauseDuringACallKeepsThePlayerPaused() {
+        val on = Screen()
+        on.owner.interruptionBegan()
+        on.system(rate = 1.0)
+        on.system(rate = 0.0)
+        on.owner.interruptionEnded(shouldResume = true)
+        assertEquals(0.0, on.player.rate)
+    }
+
+    @Test fun closingTheWindowPausesOrSavesTheChangedPosition() {
+        val on = Screen(keepsVideo = true)
+        on.leave()
+        on.owner.windowClosed()
+        assertTrue(on.paused)
+        assertEquals(0.0, on.player.rate)
+        assertEquals(0, on.saves, "The pause saves the position")
+        on.owner.windowClosed()
+        assertEquals(1, on.saves)
+        on.comeBack()
+        assertEquals(0.0, on.player.rate)
+    }
+
+    @Test fun aPlayerWithoutATitleIsSilenced() {
+        val on = Screen()
+        on.owner.close(on.playback)
+        on.system(rate = 1.0)
+        assertEquals(1, on.silences)
+        assertEquals(0, on.touches)
+    }
+
     @Test fun aSettledSeekAddsTheNextSkipToTheRealPosition() {
         val on = Screen()
         on.press(MediaRemoteCommand.SeekForward)
@@ -263,24 +345,42 @@ class PlaybackOwnerTest {
         assertEquals(listOf("seek 300000", "seek 300000"), on.player.calls)
     }
 
-    @Test fun nextAndPreviousAreOfferedOnlyWhileAScreenCanOpenThem() {
-        val on = Screen()
-        assertTrue(on.press(MediaRemoteCommand.NextTrack))
+    @Test fun nextPreviousAndEverySeekWorkInTheBackground() {
+        val on = Screen(reopensToSeek = true)
         on.leave()
-        assertFalse(on.press(MediaRemoteCommand.NextTrack))
-        assertFalse(on.press(MediaRemoteCommand.PreviousTrack))
-        assertEquals(setOf(MediaSessionAction.Play, MediaSessionAction.Pause, MediaSessionAction.SeekTo), on.shown?.actions)
-        on.comeBack()
+        assertEquals(MediaSessionAction.entries.toSet(), on.shown?.actions)
+        assertTrue(on.press(MediaRemoteCommand.NextTrack))
         assertTrue(on.press(MediaRemoteCommand.PreviousTrack))
+        assertTrue(on.press(MediaRemoteCommand.SeekForward))
         assertEquals(listOf("next", "previous"), on.steps)
+        assertEquals(listOf("seek 70000"), on.player.calls)
     }
 
-    @Test fun aSeekThatReopensTheSourceIsNotOfferedInTheBackground() {
-        val on = Screen(reopensToSeek = true)
-        assertTrue(on.press(MediaRemoteCommand.SeekForward))
+    @Test fun aTitleWithoutAPlayerOnlyOffersOtherTitles() {
+        val on = Screen()
+        on.owner.close(on.playback)
+        on.owner.describe(on.described.copy(metadata = MediaSessionMetadata("Second")))
+        val shown = assertNotNull(on.shown)
+        assertEquals("Second", shown.metadata.title)
+        assertNull(shown.position)
+        assertEquals(setOf(MediaSessionAction.NextTrack, MediaSessionAction.PreviousTrack), shown.actions)
+        assertFalse(on.press(MediaRemoteCommand.Play))
+        assertTrue(on.press(MediaRemoteCommand.NextTrack))
+    }
+
+    @Test fun anEndedEpisodeKeepsItsEntryWhileUpNextIsOpen() {
+        val on = Screen()
         on.leave()
-        assertFalse(on.press(MediaRemoteCommand.SeekForward))
-        assertTrue(on.press(MediaRemoteCommand.Pause))
+        on.player.rate = 0.0
+        on.owner.observe(on.playback, PlayerFact.Status("Ended"))
+        on.owner.describe(on.described, upNext = true)
+        val shown = assertNotNull(on.shown)
+        assertFalse(shown.playing)
+        assertEquals(MediaSessionPosition(1_200_000, 1_200_000, 0.0), shown.position)
+        assertFalse(on.press(MediaRemoteCommand.Play))
+        assertTrue(on.press(MediaRemoteCommand.NextTrack))
+        on.owner.describe(on.described)
+        assertNull(on.shown)
     }
 
     @Test fun anEpisodeEndingInTheBackgroundClearsTheLockScreenAndStaysEndedOnReturn() {
@@ -306,23 +406,32 @@ class PlaybackOwnerTest {
         assertEquals(300_000, on.shown?.position?.positionMillis)
     }
 
-    @Test fun aFailureInTheBackgroundIsReportedOnReturn() {
+    @Test fun aFailureInTheBackgroundIsReportedAtOnce() {
         val on = Screen()
         on.leave()
         on.owner.observe(on.playback, PlayerFact.Failed)
-        assertEquals(emptyList(), on.facts)
-        assertNull(on.shown)
-        assertFalse(on.press(MediaRemoteCommand.Play))
-        on.owner.enteringForeground()
         assertEquals(listOf<PlayerFact>(PlayerFact.Failed), on.facts)
-        val front = Screen()
-        front.owner.observe(front.playback, PlayerFact.Failed)
-        assertEquals(listOf<PlayerFact>(PlayerFact.Failed), front.facts)
+        on.owner.enteringForeground()
+        assertEquals(1, on.facts.size)
     }
 
     @Test fun pictureInPictureKeepsTheVideoAttached() {
         val on = Screen(keepsVideo = true)
         on.leave()
+        assertTrue(on.player.visible)
+    }
+
+    @Test fun aPictureThatMovesToTheTvInTheBackgroundAttachesTheVideoAndComingBackDetachesIt() {
+        val on = Screen()
+        on.leave()
+        assertFalse(on.player.visible)
+        on.keepsVideo = true
+        on.owner.placeVideo()
+        assertTrue(on.player.visible)
+        on.keepsVideo = false
+        on.owner.placeVideo()
+        assertFalse(on.player.visible)
+        on.comeBack()
         assertTrue(on.player.visible)
     }
 

@@ -11,6 +11,7 @@ import org.viptv.engine.wire.MediaIdentity
 
 internal const val FINISHED_PROGRESS_PERCENT = 90L
 internal const val FINISHED_PROGRESS_FRACTION = 0.90
+internal const val REWATCH_PROGRESS_PERCENT = 5L
 
 internal sealed interface PlaybackProgressState {
     data object Unstarted : PlaybackProgressState
@@ -27,14 +28,17 @@ internal sealed interface TitleContinuation {
     data object Finished : TitleContinuation
 }
 
-internal fun reachedFinishedThreshold(positionMillis: Long, durationMillis: Long): Boolean {
+internal fun reachedFinishedThreshold(positionMillis: Long, durationMillis: Long): Boolean =
+    reachedPercent(positionMillis, durationMillis, FINISHED_PROGRESS_PERCENT)
+
+internal fun reachedRewatchThreshold(positionMillis: Long, durationMillis: Long?): Boolean =
+    durationMillis != null && reachedPercent(positionMillis, durationMillis, REWATCH_PROGRESS_PERCENT)
+
+private fun reachedPercent(positionMillis: Long, durationMillis: Long, percent: Long): Boolean {
     if (durationMillis <= 0L || positionMillis <= 0L) return false
     if (positionMillis >= durationMillis) return true
-    return if (durationMillis <= Long.MAX_VALUE / 100L) {
-        positionMillis * 100L >= durationMillis * FINISHED_PROGRESS_PERCENT
-    } else {
-        positionMillis.toDouble() / durationMillis.toDouble() >= FINISHED_PROGRESS_FRACTION
-    }
+    return if (durationMillis <= Long.MAX_VALUE / 100L) positionMillis * 100L >= durationMillis * percent
+    else positionMillis.toDouble() / durationMillis.toDouble() >= percent / 100.0
 }
 
 internal fun playbackProgressState(

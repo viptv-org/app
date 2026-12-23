@@ -3,16 +3,11 @@
 package org.viptv.app.player
 
 import platform.AVFoundation.*
-import platform.AVKit.AVPlayerViewController
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 
-internal class AVOwnedPlayer(private val player: AVPlayer, private val input: PlaybackInput, private val video: AVPlayerViewController) : OwnedPlayer {
-    init {
-        player.audiovisualBackgroundPlaybackPolicy = AVPlayerAudiovisualBackgroundPlaybackPolicyContinuesIfPossible
-        // AVKit would otherwise write its own Now Playing entry over ours.
-        video.updatesNowPlayingInfoCenter = false
-    }
+internal class AVOwnedPlayer(private val player: AVPlayer, private val input: PlaybackInput, private val video: AVPlayerLayer) : OwnedPlayer {
+    init { player.audiovisualBackgroundPlaybackPolicy = AVPlayerAudiovisualBackgroundPlaybackPolicyContinuesIfPossible }
 
     override val rate: Double get() = player.rate.toDouble()
     override val advancing: Boolean get() = player.timeControlStatus == AVPlayerTimeControlStatusPlaying
@@ -20,8 +15,16 @@ internal class AVOwnedPlayer(private val player: AVPlayer, private val input: Pl
     override val durationMillis: Long? get() =
         input.mediaProgress(0L, player.currentItem?.let { millis(CMTimeGetSeconds(it.duration)) }?.takeIf { it > 0 }).durationMillis
 
-    // AVPlayer.play() always starts at normal speed.
-    override fun play(speed: Double) { player.rate = speed.toFloat() }
+    override fun play(speed: Double) {
+        player.defaultRate = speed.toFloat()
+        player.rate = speed.toFloat()
+    }
+
+    // The system resumes at the default rate, for example from the remote of an AirPlay TV.
+    override fun changeSpeed(speed: Double) {
+        player.defaultRate = speed.toFloat()
+        if (player.rate != 0f) player.rate = speed.toFloat()
+    }
 
     override fun pause() = player.pause()
 
@@ -35,7 +38,9 @@ internal class AVOwnedPlayer(private val player: AVPlayer, private val input: Pl
         else { player.seekToTime(time); settled() }
     }
 
-    override fun showVideo(visible: Boolean) { video.player = if (visible) player else null }
+    override fun showVideo(visible: Boolean) { if (visible) video.player = player else release() }
+
+    fun release() { if (video.player == player) video.player = null }
 
     private fun millis(seconds: Double): Long? = seconds.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }
 }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -38,6 +39,7 @@ import org.viptv.app.state.AppNotice
 import org.viptv.app.state.backendOutcome
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
+import org.viptv.app.state.PlaybackSegments
 import org.viptv.app.state.Screen
 import org.viptv.app.state.closePlayer
 import org.viptv.app.state.currentPlayback
@@ -96,6 +98,7 @@ class OfflinePlayingDetailsTest {
         val detailRequests = EngineRequests<Int>()
         val progressWrites = EngineRequests<String>()
         @Volatile var firstDetailGate: CompletableDeferred<Unit>? = null
+        @Volatile var detailRequestSeen: (Int) -> Unit = {}
         @Volatile var detailAnswers: (Int) -> List<Card> = { episodes }
         @Volatile var detailItem: () -> Card = { show }
         @Volatile var detailFail: (Int) -> Boolean = { false }
@@ -115,6 +118,7 @@ class OfflinePlayingDetailsTest {
                 "/api/meta/series/tt1" -> {
                     val index = detailRequests.size + 1
                     detailRequests += index
+                    detailRequestSeen(index)
                     if (index == 1) firstDetailGate?.await()
                     if (detailFail(index)) respond("{}", HttpStatusCode.InternalServerError, json)
                     else {
@@ -132,7 +136,9 @@ class OfflinePlayingDetailsTest {
                 "/api/profiles/12/continue/next" -> respond("""{"status":"Unavailable"}""", HttpStatusCode.OK, json)
                 "/api/profiles/12/playback-events" -> respond("""{"state":"recorded","action":"start","completed":false}""", HttpStatusCode.OK, json)
                 "/api/profiles/12/progress" -> { progressWrites += body; respond("{}", HttpStatusCode.OK, json) }
-                else -> respond("{}", HttpStatusCode.OK, json)
+                else -> if (request.url.encodedPath.startsWith("/api/subtitles/"))
+                    respond("""{"scope":{"connection_id":"c1","account_id":"a1","profile_id":"12","revision":1},"candidates":[],"providers":[],"complete":true}""", HttpStatusCode.OK, json)
+                else respond("{}", HttpStatusCode.OK, json)
             }
         }) { configureTransport() }
         private val files = MemoryFiles()
@@ -159,6 +165,21 @@ class OfflinePlayingDetailsTest {
         }
         suspend fun awaitDownloadSegments() = awaitState(what = "the downloads to finish fetching after going online") {
             engine.records().all { it.segments != null }
+        }
+        suspend fun awaitServerQuiet(allSegments: Boolean = false) {
+            if (allSegments) awaitDownloadSegments()
+            awaitState(what = "the playback's next episode lookup") {
+                app.nextEpisodeJob?.isActive != true && app.state.value.nextEpisodeStatus != null && !app.state.value.nextEpisodeLoading
+            }
+            awaitState(what = "the playback's skip segments") {
+                app.playbackSegmentsJob?.isActive != true && app.state.value.playbackSegments != PlaybackSegments()
+            }
+            awaitState(what = "the playback's subtitle lookup") {
+                app.subtitleDiscovery != null && app.subtitleDiscovery?.isActive != true
+            }
+            awaitState(what = "the downloaded subtitle lists") {
+                app.state.value.preferences == null || engine.records().all { it.subtitlesFetched || it.subtitlesUnanswered }
+            }
         }
         suspend fun close() {
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
@@ -212,6 +233,8 @@ class OfflinePlayingDetailsTest {
         val h = Harness()
         val gate = CompletableDeferred<Unit>()
         h.firstDetailGate = gate
+        val closeRefresh = CompletableDeferred<Unit>()
+        h.detailRequestSeen = { if (it == 2) closeRefresh.complete(Unit) }
         try {
             h.awaitOffline()
             h.app.playDownload(downloadId("12", episodes[0]))
@@ -219,7 +242,7 @@ class OfflinePlayingDetailsTest {
 
             h.network.value = DownloadNetwork.Unmetered
             awaitState(what = "the first Details request") { h.detailRequests.size == 1 }
-            h.awaitDownloadSegments()
+            h.awaitServerQuiet(allSegments = true)
             h.app.backendOutcome(false)
             awaitState(what = "offline again while the answer is in flight") { h.app.state.value.offline }
             h.app.backendOutcome(true)
@@ -228,12 +251,15 @@ class OfflinePlayingDetailsTest {
             h.awaitDetails()
             assertEquals(1, h.detailRequests.size, "Details are requested once while one request is in flight")
 
+            h.awaitServerQuiet()
             h.app.backendOutcome(false)
             awaitState(what = "offline again after Details loaded") { h.app.state.value.offline }
             h.app.backendOutcome(true)
             awaitState(what = "online again after Details loaded") { !h.app.state.value.offline }
-            h.app.closePlayer()
             assertEquals(1, h.detailRequests.size, "loaded Details are never refetched")
+            h.app.closePlayer()
+            withTimeout(WAIT_TIMEOUT) { closeRefresh.await() }
+            assertEquals(2, h.detailRequests.size, "closing the player refreshes the shown Details once")
         } finally { h.close() }
     }
 
@@ -383,6 +409,7 @@ class OfflinePlayingDetailsTest {
             awaitState(what = "the failed Details read") { h.detailRequests.size == 1 }
             awaitState(what = "the failed Details read to finish") { h.app.playingDetailJob?.isActive != true }
             assertNull(h.app.state.value.detail)
+            h.awaitServerQuiet()
             h.app.backendOutcome(false)
             awaitState(what = "offline") { h.app.state.value.offline }
             h.app.backendOutcome(true)

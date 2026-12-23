@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.FieldAutofill
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -217,11 +218,11 @@ internal fun XtreamFormFields(mode: XtreamFormMode, draft: XtreamDraft, busy: Bo
         AppTextField(draft.url, { draft.url = it.take(2048) }, Modifier.fillMaxWidth(), label = "Server URL",
             placeholder = "https://example.com:8080", enabled = !busy, onEscape = onEscape,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-        AppTextField(draft.username, { draft.username = it.take(512) }, Modifier.fillMaxWidth(), label = "Username", enabled = !busy, autocomplete = "username", onEscape = onEscape, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
+        AppTextField(draft.username, { draft.username = it.take(512) }, Modifier.fillMaxWidth(), label = "Username", enabled = !busy, autocomplete = "username", autofill = FieldAutofill.Off, onEscape = onEscape, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
     }
     if (mode != XtreamFormMode.Edit) AppTextField(draft.password, { draft.password = it.take(2048) }, Modifier.fillMaxWidth(),
         label = if (mode == XtreamFormMode.Create) "Password" else "New password", enabled = !busy,
-        autocomplete = "new-password", onEscape = onEscape,
+        autocomplete = "new-password", autofill = FieldAutofill.Off, onEscape = onEscape,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         visualTransformation = PasswordVisualTransformation())
     if (mode != XtreamFormMode.Password) {

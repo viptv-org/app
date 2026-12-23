@@ -40,6 +40,7 @@ internal class PasskeySettingsModel(
     private val scope: CoroutineScope,
     private val confirmations: AccountConfirmations,
     private val announce: (String) -> Unit = {},
+    private val passwordSet: (String) -> Unit = {},
 ) {
     var security by mutableStateOf<PasskeySecurity?>(null); private set
     var loading by mutableStateOf(false); private set
@@ -100,6 +101,7 @@ internal class PasskeySettingsModel(
                 failure is PasskeyAlreadyOnDevice || (failure as? RemoteFailure)?.code == passkeyAlreadyRegisteredCode -> PasskeyCopy.alreadyOnDevice
                 (failure as? RemoteFailure)?.code == passkeyLimitReachedCode -> PasskeyCopy.limit(security?.maxPasskeys ?: 20)
                 (failure as? RemoteFailure)?.passkeyUnsupported == true -> passkeyUnsupportedMessage
+                failure is PasskeyFailed -> failure.shown(PasskeyCopy.addFailed)
                 else -> PasskeyCopy.addFailed
             }
         }) {
@@ -196,6 +198,7 @@ internal class PasskeySettingsModel(
             dialogError = if ((failure as? RemoteFailure)?.passkeyUnsupported == true) passkeyUnsupportedMessage else PasskeyCopy.passwordBackFailed
         }) {
             api.setPasswordLogin(enabled = true, password = password)
+            passwordSet(password)
             update { it.copy(passwordLogin = true) }
             turningOff = false
             tell(PasskeyCopy.passwordOn)

@@ -380,7 +380,7 @@ private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, Str
         modifier = Modifier.fillMaxWidth(),
         storePasswordOnSuccess = true,
     )
-    if (passkey != null) PasskeySignInSection(passkeyWaiting, !busy, passkeyFocus, passkey)
+    if (passkey != null) PasskeySignInSection(passkeyWaiting, !busy, passkeyFocus, onClick = passkey)
 }
 
 @Composable

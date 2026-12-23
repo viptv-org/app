@@ -38,14 +38,19 @@ internal fun rememberPlaybackSessionMetadata(
             frameDelay(LiveProgrammeRefreshMillis)
         }
     }
-    val programme = if (live) liveProgrammeTitle(programs, clock) else null
+    return remember(title, mediaCard, show, live, channel, programs, clock, input?.title) {
+        playbackSessionMetadata(input, title, mediaCard, show, live, channel, programs, clock)
+    }
+}
+
+internal fun playbackSessionMetadata(input: PlaybackInput?, title: Card?, mediaCard: Card?, show: String?, live: Boolean,
+    channel: LiveSurfChannel?, programs: List<LiveProgram>, nowMillis: Long): MediaSessionMetadata? {
     val channelCard = channel?.channel?.card
     val sessionCard = mediaCard ?: title
     val card = if (live) channelCard ?: sessionCard else sessionCard
     val picture = if (live) channelCard ?: title else title ?: sessionCard
-    return remember(card, picture, show, live, channel?.name, programme, input?.title) {
-        mediaSessionMetadata(card, picture, show, if (live) channel?.name else null, input?.title, programme)
-    }
+    val programme = if (live) liveProgrammeTitle(programs, nowMillis) else null
+    return mediaSessionMetadata(card, picture, show, if (live) channel?.name else null, input?.title, programme)
 }
 
-private const val LiveProgrammeRefreshMillis = 15_000L
+internal const val LiveProgrammeRefreshMillis = 15_000L

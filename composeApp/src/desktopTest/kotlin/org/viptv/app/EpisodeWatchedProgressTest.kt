@@ -45,6 +45,7 @@ class EpisodeWatchedProgressTest {
     private class Fixture(val scope: CoroutineScope, withEngine: Boolean = false) {
         val writes = EngineRequests<Write>()
         val rejectNext = AtomicBoolean(false)
+        @Volatile var refuse: HttpStatusCode? = null
         @Volatile var holdEpisode: Long? = null
         val held = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -59,6 +60,7 @@ class EpisodeWatchedProgressTest {
                 val record = Json.decodeFromJsonElement<PlaybackRecord>(body.getValue("record"))
                 writes += Write(record.identity.episode!!.episode, record.position_millis, body.getValue("ended").jsonPrimitive.boolean, record.updated_at_millis)
                 if (record.identity.episode!!.episode == holdEpisode) { held.complete(Unit); release.await() }
+                refuse?.let { return@MockEngine respondError(it) }
                 if (rejectNext.compareAndSet(true, false)) { return@MockEngine respondError(HttpStatusCode.BadRequest) }
                 respond("{\"ok\":true}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
             } else respondError(HttpStatusCode.NotFound)
@@ -138,10 +140,71 @@ class EpisodeWatchedProgressTest {
 
     @Test fun completionAfterAnUnchangedPositionIsStillWritten() = scenario {
         play(16)
-        at(1_430_000)
+        at(STALE)
         controller.saveProgress(false)?.join()
         controller.observePlayback(PlayerFact.Status("Ended"))
         assertEquals(listOf(false, true), settled().map { it.ended })
+    }
+
+    @Test fun reachingTheEndCreditsSavesTheFinishAtOnce() = scenario {
+        play(16, segments = listOf(TvSkipRange(1_200_000, DURATION, TvSkipKind.Credits)))
+        at(1_199_000); at(1_201_000); at(1_202_000)
+        val finish = settled().single()
+        assertTrue(finish.ended, "the episode counts as watched before the credits run out")
+        assertEquals(DURATION, finish.position)
+    }
+
+    @Test fun aPlayerWakingInTheCreditsNeverFinishesTheEpisodeAgain() = scenario {
+        repeat(5) {
+            val input = play(16, segments = listOf(TvSkipRange(1_200_000, DURATION, TvSkipKind.Credits)))
+            now += 80 * 60_000
+            repeat(3) { now += 15_000; controller.observePlaybackFor(input, PlayerFact.Progress(1_250_000, DURATION)); controller.progressJob?.join() }
+            controller.suspendPlayback()
+        }
+        assertEquals(listOf(true), settled().map { it.ended })
+    }
+
+    @Test fun seekingBackOutOfTheCreditsPutsTheEpisodeBackInProgress() = scenario(withEngine = true) {
+        play(16, segments = listOf(TvSkipRange(1_200_000, DURATION, TvSkipKind.Credits)))
+        at(1_201_000)
+        settled()
+        at(600_000)
+        controller.saveProgress(false)?.join()
+        assertEquals(listOf(DURATION to true, 600_000L to false), settled().map { it.position to it.ended })
+        at(1_201_000)
+        assertTrue(settled().last().ended, "reaching the credits again finishes it again")
+    }
+
+    @Test fun aFinishTheServerNeverGotStaysOnThisDeviceUntilItIsSent() = scenario(withEngine = true) {
+        val engine = requireNotNull(engine)
+        refuse = HttpStatusCode.ServiceUnavailable
+        play(16, segments = listOf(TvSkipRange(1_200_000, DURATION, TvSkipKind.Credits)))
+        at(1_201_000)
+        settled()
+        val kept = engine.pendingProgress().single()
+        assertTrue(kept.ended && kept.card.identity == card(16).identity, "an app killed during the credits still knows the finish")
+        at(600_000)
+        controller.saveProgress(false)?.join()
+        assertEquals(listOf(true, false), engine.pendingProgress().map { it.ended }, "seeking back is sent after the kept finish")
+        at(1_201_000)
+        settled()
+        refuse = null
+        controller.syncOfflineProgress()
+        assertTrue(settled().last().ended)
+        assertTrue(engine.pendingProgress().isEmpty())
+    }
+
+    @Test fun homeMovesToTheNextEpisodeThePlayerKnowsWhenThisOneEnds() = scenario {
+        val resuming = card(16).copy(progress = 0.9)
+        play(16, segments = listOf(TvSkipRange(1_200_000, DURATION, TvSkipKind.Credits)))
+        controller.mutable.value = controller.state.value.copy(home = homeWith(resuming), nextEpisode = card(17))
+        at(1_250_000)
+        assertEquals(card(16).identity, controller.state.value.home!!.rows.single().cards.single().identity, "Home waits for the end while the credits run")
+        controller.observePlayback(PlayerFact.Status("Ended"))
+        settled()
+        val shown = controller.state.value.home!!.rows.single().cards.single()
+        assertEquals(card(17).identity, shown.identity)
+        assertFalse(shown.isFinished())
     }
 
     @Test fun onlineCompletionSupersedesAnOlderQueuedSnapshotSoItIsNeverReplayed() = scenario(withEngine = true) {
@@ -272,6 +335,8 @@ class EpisodeWatchedProgressTest {
     private companion object {
         const val DURATION = 1_431_063L
         const val STALE = 833_467L
+        fun homeWith(card: Card) = HomeSnapshot(Scope("viptv:remote", "account", "1", 1), 1, rows = listOf(HomeRow(id = "continue",
+            title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = listOf(card))), complete = true)
         fun card(episode: Long) = FakeDownloads.episode(1, episode, series = "tt28534254").let { it.copy(identity = it.identity.copy(id = "tt28534254:1:$episode", episode = it.identity.episode!!.copy(order = "aired"))) }
     }
 }

@@ -78,7 +78,7 @@ class ContinueWatchingCaughtUpTest {
         }
     }
 
-    @Test fun phoneDesktopAndWebCatchUpCardsAreLabelledAndOpenDetails() = onEdt {
+    @Test fun phoneDesktopAndWebCatchUpCardsAreLabelledAndAskToContinue() = onEdt {
         for ((width, height) in listOf(390 to 900, 1280 to 900)) {
             val opened = mutableListOf<Card>(); val played = mutableListOf<Card>()
             val scene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
@@ -92,8 +92,8 @@ class ContinueWatchingCaughtUpTest {
                 assertTrue(nodes(scene).any { label(it).contains("S1 E12 · Watched") },
                     "${width}dp: the caught-up card is labelled with the episode it finished")
                 tap(scene, finale)
-                assertEquals(listOf(finale), opened, "${width}dp: a caught-up card opens the show's Details")
-                assertTrue(played.isEmpty(), "${width}dp: nothing plays the watched finale: $played")
+                assertEquals(listOf(finale), played, "${width}dp: a caught-up card goes through the same press as every other card")
+                assertTrue(opened.isEmpty(), "${width}dp: the row decides nothing itself: $opened")
             } finally { scene.close() }
             val resumed = mutableListOf<Card>(); val resumedOpen = mutableListOf<Card>()
             val resumeScene = ImageComposeScene(width, height, Density(1f)) { ViptvTheme {
@@ -111,7 +111,7 @@ class ContinueWatchingCaughtUpTest {
         }
     }
 
-    @Test fun tvCatchUpOkOpensDetailsAndAResumeCardStillPlays() = onEdt {
+    @Test fun tvOkOnACaughtUpAndAResumeCardAskToContinue() = onEdt {
         for (card in listOf(finale, resume)) {
             val opened = mutableListOf<Card>(); val played = mutableListOf<Card>()
             val first = FocusRequester()
@@ -130,18 +130,13 @@ class ContinueWatchingCaughtUpTest {
             try {
                 render(); frame = scene.awaitRender(from = frame, what = "the shelf composed") { !scene.hasInvalidations() && nodes(scene).any { it.config.contains(SemanticsActions.OnClick) } }
                 first.requestFocus(); render(); ok(); render()
-                if (card === finale) {
-                    assertEquals(listOf(finale), opened, "D-pad OK on the caught-up card opens the show's Details")
-                    assertTrue(played.isEmpty(), "the watched finale is not fetched again: $played")
-                } else {
-                    assertEquals(listOf(resume), played, "a resume card keeps opening its sources")
-                    assertTrue(opened.isEmpty(), "$opened")
-                }
+                assertEquals(listOf(card), played, "D-pad OK on ${card.caughtUpCaption() ?: card.subtitle}")
+                assertTrue(opened.isEmpty(), "the shelf decides nothing itself: $opened")
             } finally { scene.close() }
         }
     }
 
-    @Test fun tvContinueWatchingPageRoutesACaughtUpCardToDetails() = onEdt {
+    @Test fun tvContinueWatchingPageAsksToContinueACaughtUpCard() = onEdt {
         val opened = mutableListOf<Card>(); val played = mutableListOf<Card>()
         val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(true) {
             ContinueWatchingSegment(ContinueWatchingPage(listOf(finale, resume), loaded = true), television = true,
@@ -153,8 +148,8 @@ class ContinueWatchingCaughtUpTest {
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyDown))
             scene.sendKeyEvent(KeyEvent(Key.DirectionCenter, KeyEventType.KeyUp))
             render()
-            assertEquals(listOf(finale), opened, "the full TV list routes a caught-up card to Details too")
-            assertTrue(played.isEmpty(), "$played")
+            assertEquals(listOf(finale), played, "the full TV list uses the same press")
+            assertTrue(opened.isEmpty(), "$opened")
         } finally { scene.close() }
     }
 

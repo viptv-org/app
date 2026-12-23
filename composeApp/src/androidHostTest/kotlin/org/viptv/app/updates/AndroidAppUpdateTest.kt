@@ -51,8 +51,11 @@ class RecordingPackageInstaller : ShadowPackageInstaller() {
 class AndroidAppUpdateTest {
     private val application = RuntimeEnvironment.getApplication()
     private val apk = Random(64).nextBytes(300_000)
+    private val splitApk = Random(65).nextBytes(200_000)
     private var feedSha = sha(apk)
+    private val splitSha = sha(splitApk)
     private val ranges = EngineRequests<String?>()
+    private val splitRanges = EngineRequests<String?>()
     /** Bytes the next APK response sends before dropping the connection; null sends all. */
     private var cutAfter: Int? = null
     private lateinit var server: HttpServer
@@ -75,6 +78,14 @@ class AndroidAppUpdateTest {
             exchange.sendResponseHeaders(if (start > 0) 206 else 200, (apk.size - start).toLong())
             val cut = cutAfter.also { cutAfter = null }
             exchange.responseBody.use { out -> out.write(apk, start, (cut ?: (apk.size - start))) }
+            exchange.close()
+        }
+        server.createContext("/updates/android/viptv-999999-arm64-v8a.apk") { exchange ->
+            val range = exchange.requestHeaders.getFirst("Range")
+            splitRanges += range
+            val start = range?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
+            exchange.sendResponseHeaders(if (start > 0) 206 else 200, (splitApk.size - start).toLong())
+            exchange.responseBody.use { out -> out.write(splitApk, start, splitApk.size - start) }
             exchange.close()
         }
         server.createContext("/redirect/feed") { exchange ->
@@ -263,6 +274,30 @@ class AndroidAppUpdateTest {
         runBlocking { platform.download(feed) {} }
         assertEquals(listOf(null, "bytes=100000-"), ranges)
         assertTrue(runBlocking { platform.hasVerifiedDownload(feed) })
+    }
+
+    @Test fun aPartialOfOneFileIsNotResumedIntoAnother() {
+        val platform = platform()
+        val universal = feed(platform)
+        cutAfter = 100_000
+        assertFailsWith<Exception> { runBlocking { platform.download(universal) {} } }
+        val split = universal.copy(
+            url = "http://127.0.0.1:${server.address.port}/updates/android/viptv-999999-arm64-v8a.apk",
+            sha256 = splitSha, size = splitApk.size.toLong())
+        runBlocking { platform.download(split) {} }
+        assertEquals(listOf(null), ranges.toList(), "Only the universal download asked for a range")
+        assertEquals(listOf<String?>(null), splitRanges.toList(), "The split download started from byte zero")
+        assertTrue(runBlocking { platform.hasVerifiedDownload(split) })
+        val names = platform.directory.listFiles()!!.map { it.name }.sorted()
+        assertEquals(2, names.size, "The universal's partial file stays beside the split: $names")
+        assertTrue(names.any { it == "viptv-999999-${feedSha.take(12)}.apk.part" }, names.toString())
+        assertTrue(names.any { it == "viptv-999999-${splitSha.take(12)}.apk" }, names.toString())
+        platform.deleteDownloads(keep = split)
+        assertEquals(listOf("viptv-999999-${splitSha.take(12)}.apk"), platform.directory.listFiles()!!.map { it.name })
+    }
+
+    @Test fun thePlatformAdvertisesTheDevicesSupportedAbis() {
+        assertEquals(android.os.Build.SUPPORTED_ABIS.toList(), platform().supportedAbis)
     }
 
     @Test fun staleDownloadsAreDeleted() {

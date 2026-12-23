@@ -42,7 +42,7 @@ internal fun verifyPackagedMacNowPlaying() {
 private fun runSmoke() {
     check(MacObjectiveC.isMainThread()) { "The Now Playing smoke test must run on the main thread" }
     val calls = mutableListOf<String>()
-    val callbacks = MacMediaCallbacks(
+    val callbacks = DesktopMediaCallbacks(
         play = { calls += "play" },
         pause = { calls += "pause" },
         seekTo = { position -> calls += "seek:$position" },

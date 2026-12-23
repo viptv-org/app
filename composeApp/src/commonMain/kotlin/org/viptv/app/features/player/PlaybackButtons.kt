@@ -15,10 +15,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
@@ -45,7 +45,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false,
     fill: Boolean = false, toggleFill: () -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
-    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null,
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null, pictureInPictureEnabled: Boolean = true,
     menuOpenChanged: (Boolean) -> Unit = {},
     toggleMute: (() -> Unit)? = null,
     live: Boolean = false,
@@ -118,7 +118,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
         toggleFullscreen?.let { PlaybackFullscreen(fullscreen, it) }
     }
     val pictureInPictureAction: @Composable () -> Unit = {
-        togglePictureInPicture?.let { PlaybackPictureInPicture(pictureInPicture, it) }
+        togglePictureInPicture?.let { PlaybackPictureInPicture(pictureInPicture, it, pictureInPictureEnabled) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < CompactButtonsBelow) Column {
@@ -161,7 +161,7 @@ internal fun PlaybackFullscreen(fullscreen: Boolean, toggle: () -> Unit) {
 }
 
 @Composable
-internal fun PlaybackPictureInPicture(pictureInPicture: Boolean, toggle: () -> Unit) {
+internal fun PlaybackPictureInPicture(pictureInPicture: Boolean, toggle: () -> Unit, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
     val container = hoverFill(interaction, if (pictureInPicture) Palette.accent.copy(alpha = 0.16f) else Color.Transparent)
     Box(
@@ -170,31 +170,29 @@ internal fun PlaybackPictureInPicture(pictureInPicture: Boolean, toggle: () -> U
             .clip(CircleShape)
             .background(container)
             .pressScale(interaction, Motion.control)
-            .pointerToggleable(pictureInPicture, interaction, null, shape = CircleShape, onValueChange = { toggle() }),
+            .pointerToggleable(pictureInPicture, interaction, null, enabled, shape = CircleShape, onValueChange = { toggle() }),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Lucide.PictureInPicture, if (pictureInPicture) "Exit picture in picture" else "Enter picture in picture",
-            Modifier.size(22.dp), tint = if (pictureInPicture) Palette.accent else Palette.text)
+            Modifier.size(22.dp), tint = when { pictureInPicture -> Palette.accent; enabled -> Palette.text; else -> Palette.text.copy(alpha = 0.38f) })
     }
 }
 
 @Composable
 internal fun PlaybackFitFill(fill: Boolean, toggle: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val container = hoverFill(interaction, if (fill) Palette.accent.copy(alpha = 0.16f) else Color.Transparent)
-    Box(
-        Modifier
-            .heightIn(min = 44.dp)
-            .widthIn(min = 44.dp)
-            .clip(CircleShape)
-            .background(container)
-            .pressScale(interaction, Motion.control)
-            .pointerToggleable(fill, interaction, null, shape = CircleShape, onValueChange = { toggle() })
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .semantics { contentDescription = if (fill) "Fit video" else "Fill video" },
-        contentAlignment = Alignment.Center,
+    TextButton(
+        onClick = toggle,
+        modifier = Modifier.semantics {
+            contentDescription = if (fill) "Fit video" else "Fill video"
+            toggleableState = if (fill) ToggleableState.On else ToggleableState.Off
+        },
+        shape = CircleShape,
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (fill) Palette.accent.copy(alpha = 0.16f) else Color.Transparent,
+            contentColor = if (fill) Palette.accent else Palette.text,
+        ),
+        pressedScale = Motion.control,
     ) {
-        Text(if (fill) "Fill" else "Fit", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            color = if (fill) Palette.accent else Palette.text)
+        Text(if (fill) "Fill" else "Fit", maxLines = 1)
     }
 }

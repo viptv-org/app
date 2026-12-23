@@ -7,11 +7,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.awt.ComposeWindow
 import com.sun.jna.Platform
 import java.awt.GraphicsEnvironment
+import java.awt.Window
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.viptv.app.player.mpv.playerWindow
 
-internal actual val opensPlaybackInBackground = true
+internal val LocalDesktopMediaSessionFactory = staticCompositionLocalOf<(Window?) -> DesktopMediaSession?> { ::desktopMediaSession }
 
 @Composable
 internal actual fun PlayerMediaSession(
@@ -22,16 +27,17 @@ internal actual fun PlayerMediaSession(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
 ) {
-    if (!macMediaSessionAvailable()) return
+    val window = playerWindow()
+    val factory = LocalDesktopMediaSessionFactory.current
+    val session = remember(window, factory) { factory(window) } ?: return
     val latestOnPlay by rememberUpdatedState(onPlay)
     val latestOnPause by rememberUpdatedState(onPause)
     val latestOnSeek by rememberUpdatedState(onSeek)
     val latestOnNext by rememberUpdatedState(onNext)
     val latestOnPrevious by rememberUpdatedState(onPrevious)
     val scope = rememberCoroutineScope()
-    val session = remember { MacMediaSession() }
     val callbacks = remember {
-        MacMediaCallbacks(
+        DesktopMediaCallbacks(
             play = { scope.launch { latestOnPlay() } },
             pause = { scope.launch { latestOnPause() } },
             seekTo = { position -> scope.launch { latestOnSeek(position) } },
@@ -40,15 +46,18 @@ internal actual fun PlayerMediaSession(
         )
     }
     DisposableEffect(session) {
-        onDispose { session.release() }
+        DesktopMediaSessions.opened(session)
+        onDispose { DesktopMediaSessions.release(session) }
     }
     val artwork = state?.metadata?.artwork?.firstOrNull()
-    LaunchedEffect(artwork) {
+    LaunchedEffect(session, artwork) {
+        session.available.first { it }
         val bytes = artwork?.url?.let { fetchMediaSessionArtwork(it) }
         session.setArtwork(artwork, bytes)
     }
     val positionSecond = state?.position?.positionMillis?.div(1000L)
     LaunchedEffect(
+        session,
         state?.metadata,
         state?.playing,
         state?.actions,
@@ -58,6 +67,14 @@ internal actual fun PlayerMediaSession(
     ) {
         session.update(state, callbacks)
     }
+}
+
+private fun desktopMediaSession(window: Window?): DesktopMediaSession? = when {
+    macMediaSessionAvailable() -> MacMediaSession()
+    Platform.isLinux() -> SystemMediaSession { MprisControls(it) }
+    Platform.isWindows() && window is ComposeWindow ->
+        SystemMediaSession(refreshMillis = SmtcTimelineRefreshMillis) { SmtcControls(it, window.windowHandle) }
+    else -> null
 }
 
 internal fun macMediaSessionAvailable(): Boolean =

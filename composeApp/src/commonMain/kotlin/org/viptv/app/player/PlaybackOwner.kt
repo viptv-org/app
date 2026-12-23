@@ -7,6 +7,7 @@ internal interface OwnedPlayer {
     val positionMillis: Long
     val durationMillis: Long?
     fun play(speed: Double)
+    fun changeSpeed(speed: Double) { if (rate != 0.0) play(speed) }
     fun pause()
     fun seekTo(positionMillis: Long, settled: () -> Unit)
     fun showVideo(visible: Boolean)
@@ -24,6 +25,8 @@ internal class PlaybackControls(
     val sought: (Long) -> Unit,
     val next: () -> Unit,
     val previous: () -> Unit,
+    val savePosition: () -> Unit = {},
+    val touched: () -> Unit = {},
 )
 
 // Compose draws no frames in the background, so nothing here may wait for a recomposition.
@@ -31,25 +34,27 @@ internal class PlaybackOwner(
     private val publish: (MediaSessionState?) -> Unit,
     private val reactivateAudio: () -> Unit = {},
     private val keepsVideoInBackground: () -> Boolean = { false },
+    private val silence: () -> Unit = {},
 ) {
     private var playback: OwnedPlayback? = null
     private var described: MediaSessionState? = null
+    private var upNext = false
     private var controls: PlaybackControls? = null
     private var wanted: Boolean? = null
     private var finished = false
-    private var failureHeld = false
-    private var seekTarget: Long? = null
     private var seekRequest = 0
     private val interruption = PlaybackInterruptionHandler(
         play = { setPlaying(true, tellController = true) },
         pause = { setPlaying(false, tellController = true) },
     )
+    var seekTarget: Long? = null
+        private set
     var speed = 1.0
         private set
     var backgrounded = false
         private set
 
-    private val playing: Boolean get() = wanted == true && !finished
+    val playing: Boolean get() = wanted == true && !finished
 
     fun attach(controls: PlaybackControls) { this.controls = controls }
 
@@ -59,17 +64,20 @@ internal class PlaybackOwner(
         describe(null)
     }
 
-    fun describe(state: MediaSessionState?) {
+    fun describe(state: MediaSessionState?, upNext: Boolean = false) {
         described = state
+        this.upNext = upNext
         refresh()
     }
 
     fun open(playback: OwnedPlayback) {
         reset()
         this.playback = playback
-        playback.player.showVideo(!backgrounded || keepsVideoInBackground())
+        placeVideo()
         refresh()
     }
+
+    fun placeVideo() { playback?.player?.showVideo(!backgrounded || keepsVideoInBackground()) }
 
     fun close(playback: OwnedPlayback) {
         if (this.playback !== playback) return
@@ -80,7 +88,6 @@ internal class PlaybackOwner(
     private fun reset() {
         wanted = null
         finished = false
-        failureHeld = false
         seekTarget = null
         seekRequest++
         interruption.forget()
@@ -89,7 +96,6 @@ internal class PlaybackOwner(
     fun observe(playback: OwnedPlayback, fact: PlayerFact) {
         if (this.playback !== playback) return playback.report(fact)
         when {
-            fact == PlayerFact.Failed && backgrounded -> { finished = true; failureHeld = true }
             fact is PlayerFact.Status && fact.name == "Ended" -> { finished = true; wanted = false; playback.report(fact) }
             else -> playback.report(fact)
         }
@@ -104,7 +110,7 @@ internal class PlaybackOwner(
 
     fun changeSpeed(value: Double) {
         speed = value.coerceIn(0.25, 2.0)
-        playback?.player?.let { if (it.rate != 0.0) it.play(speed) }
+        playback?.player?.changeSpeed(speed)
         refresh()
     }
 
@@ -112,7 +118,7 @@ internal class PlaybackOwner(
         val playback = playback ?: return
         val target = positionMillis.coerceAtLeast(0)
         if (seekTarget == target && !playback.reopensToSeek) return
-        if (!failureHeld) finished = false
+        finished = false
         val request = ++seekRequest
         seekTarget = target
         playback.player.seekTo(target) {
@@ -122,7 +128,7 @@ internal class PlaybackOwner(
     }
 
     fun command(command: MediaRemoteCommand, eventPositionMillis: Long? = null, seekPhase: MediaSeekPhase? = null): Boolean {
-        val state = liveState() ?: return false
+        val state = shownState() ?: return false
         val intent = mediaCommandIntent(command, state.playing, state.position?.positionMillis ?: 0L, state.position?.durationMillis,
             eventPositionMillis, state.actions, seekPhase) ?: return false
         when (intent) {
@@ -138,14 +144,13 @@ internal class PlaybackOwner(
 
     fun enteredBackground() {
         backgrounded = true
-        if (!keepsVideoInBackground()) playback?.player?.showVideo(false)
+        placeVideo()
         refresh()
     }
 
     fun enteringForeground() {
         backgrounded = false
-        playback?.player?.showVideo(true)
-        if (failureHeld) { failureHeld = false; playback?.report?.invoke(PlayerFact.Failed) }
+        placeVideo()
         refresh()
     }
 
@@ -162,14 +167,27 @@ internal class PlaybackOwner(
         if (playing && playback?.player?.rate == 0.0) setPlaying(false, tellController = true)
     }
 
-    fun refresh() {
-        if (described == null || finished) publish(null) else liveState()?.let(publish)
+    // The system also plays and pauses: from its picture in picture window and the remote of an AirPlay TV.
+    fun playerMoved() {
+        val player = playback?.player ?: return silence()
+        val moving = player.rate != 0.0
+        if (wanted == null || moving == playing || !moving && player.atEnd) return refresh()
+        interruption.forget()
+        setPlaying(moving, tellController = true)
+        controls?.touched?.invoke()
     }
+
+    fun windowClosed() {
+        interruption.forget()
+        if (playing) setPlaying(false, tellController = true) else controls?.savePosition?.invoke()
+    }
+
+    fun refresh() = publish(shownState())
 
     private fun setPlaying(play: Boolean, tellController: Boolean) {
         val playback = playback ?: return
         val player = playback.player
-        if (failureHeld || finished && !play) return
+        if (finished && !play) return
         if (wanted == play && (player.rate != 0.0) == play) return
         if (play && wanted == false) reactivateAudio()
         wanted = play
@@ -179,10 +197,12 @@ internal class PlaybackOwner(
         refresh()
     }
 
-    private fun liveState(): MediaSessionState? {
+    private fun shownState(): MediaSessionState? {
         val described = described ?: return null
-        val playback = playback ?: return null
-        if (finished) return null
+        val playback = playback ?: return described.copy(position = null, actions = described.actions intersect TitleSteps)
+        if (finished) return if (!upNext) null else described.copy(playing = false,
+            position = described.position?.let { it.copy(positionMillis = it.durationMillis, playbackRate = 0.0) },
+            actions = described.actions intersect TitleSteps)
         val player = playback.player
         val duration = if (playback.live) null else (player.durationMillis ?: described.position?.durationMillis)?.takeIf { it > 0 }
         return described.copy(
@@ -190,13 +210,12 @@ internal class PlaybackOwner(
             position = duration?.let {
                 MediaSessionPosition((seekTarget ?: player.positionMillis).coerceIn(0, it), it, if (player.advancing) player.rate else 0.0)
             },
-            actions = offered(described.actions, playback),
         )
     }
-
-    private fun offered(actions: Set<MediaSessionAction>, playback: OwnedPlayback): Set<MediaSessionAction> {
-        if (!backgrounded) return actions
-        val unavailable = setOf(MediaSessionAction.NextTrack, MediaSessionAction.PreviousTrack)
-        return actions - if (playback.reopensToSeek) unavailable + MediaSessionAction.SeekTo else unavailable
-    }
 }
+
+private val OwnedPlayer.atEnd: Boolean get() = durationMillis?.let { positionMillis >= it - EndMillis } == true
+
+private const val EndMillis = 1_000L
+
+private val TitleSteps = setOf(MediaSessionAction.NextTrack, MediaSessionAction.PreviousTrack)

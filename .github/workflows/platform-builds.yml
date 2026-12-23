@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       android_only:
-        description: Build only the universal Android release
+        description: Build only the Android release
         type: boolean
         default: false
       default_server:
@@ -21,7 +21,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: kmp-platforms-${{ inputs.android_only && github.run_id || github.ref }}
+  group: kmp-platforms-${{ (inputs.android_only || github.ref == 'refs/heads/main') && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !inputs.android_only }}
 jobs:
   desktop:
@@ -31,12 +31,16 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
+    concurrency:
+      group: kmp-desktop-${{ matrix.os }}-${{ github.ref }}
+      cancel-in-progress: false
     env:
       APT_PACKAGES: libdbus-1-dev libmpv2 mpv patchelf
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+          fetch-depth: 0
       - name: Reclaim hosted Linux runner space
         if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
@@ -157,13 +161,15 @@ jobs:
         env:
           VIPTV_DESKTOP_WINDOW_TEST: ${{ runner.os != 'Linux' && '1' || '' }}
           VIPTV_WINDOW_SHOTS: ${{ runner.temp }}/window-shots
-        run: scripts/ci/gradle-retry.sh ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest --tests org.viptv.app.DesktopPlayerShortcutsTest --tests org.viptv.app.DesktopSessionLockTest --tests org.viptv.app.ListEndFooterUiTest --tests org.viptv.app.SourceRowBoundsUiTest :composeApp:packageDistributionForCurrentOS
+        run: scripts/ci/gradle-retry.sh ./gradlew :composeApp:desktopTest --tests org.viptv.app.DesktopFullscreenTest --tests org.viptv.app.DesktopFullscreenWindowBoundsTest --tests org.viptv.app.MacTitleBandWindowTest --tests org.viptv.app.MacViewMenuTest --tests org.viptv.app.DesktopPlayerShortcutsTest --tests org.viptv.app.DesktopSessionLockTest --tests org.viptv.app.ListEndFooterUiTest --tests org.viptv.app.SourceRowBoundsUiTest --tests org.viptv.app.player.WindowsMediaSessionTest :composeApp:packageDistributionForCurrentOS
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: window-shots-${{ matrix.os }}
           path: ${{ runner.temp }}/window-shots
           if-no-files-found: ignore
+      - name: Check the packaged version
+        run: python3 tools/check_packaged_version.py composeApp/build/compose/binaries/main
       - name: Verify bundled native runtime
         run: python3 tools/verify_desktop.py
       - name: Verify Linux desktop installer
@@ -235,10 +241,14 @@ jobs:
   web:
     if: ${{ !inputs.android_only }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: kmp-web-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -251,6 +261,8 @@ jobs:
           packages: 'platform-tools platforms;android-37.0'
       - name: Build Web independently
         run: scripts/ci/gradle-retry.sh ./gradlew -Pkotlin.compiler.execution.strategy=in-process :composeApp:wasmJsBrowserDistribution
+      - name: Check the packaged version
+        run: python3 tools/check_packaged_version.py composeApp/build/dist/wasmJs/productionExecutable
       - uses: actions/upload-artifact@v7
         with:
           name: web
