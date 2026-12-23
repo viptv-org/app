@@ -35,6 +35,13 @@ Without git (a source archive) the build is `0.1.0+unknown` with
 newer build upgrades over them, and none of them can be installed back over a
 newer build without uninstalling.
 
+A job that packages the app needs the full history: `fetch-depth: 0` on its
+`actions/checkout`. In CI, `settings.gradle.kts` refuses to package from a
+shallow clone. `platform-builds.yml` then runs `tools/check_packaged_version.py`,
+which fails the job when the launcher options, the installer's file name, the
+macOS bundle or the web page don't carry the version of the commit;
+`tools/android_signing.py verify` does the same for the release APK.
+
 Settings › About shows the version, the update state, the last check time and
 one action: **Check for updates**, **Download update** when a build is offered,
 **Cancel download** while it downloads (with a progress bar on phones) and
@@ -427,10 +434,18 @@ writes the artifact before `update.json`, each through a rename, and keeps the
 two newest artifacts.
 
 The workspace batch gate publishes `linux-x64` to the dev instance after the
-Android feed (`scripts/agents/publish-desktop-update.sh`). Windows and macOS
-installers come from the platform-builds workflow (`desktop-<os>` artifacts)
-and are published by hand with `--version-code`/`--version-name` from the
-build's commit count.
+Android feed (`scripts/agents/publish-desktop-update.sh`). The workspace's
+`viptv-desktop-installers.timer` publishes `windows-x64` and `macos-arm64`
+(`scripts/agents/publish-desktop-installers.sh`) from the `desktop-<os>`
+artifacts that `platform-builds.yml` builds for each push to `main`. It reads the
+job names `desktop (windows-latest)` and `desktop (macos-15)`, the artifact names,
+`VIPTV.cfg` and the installer's file name, and refuses an installer whose version
+is not its commit's. No job builds an Intel Mac installer, so `macos-x64` has no
+feed.
+
+On `main` each platform has its own queue: a build that started finishes, and a
+newer commit replaces the one still waiting behind it. A Mac build waiting for a
+runner holds back only the next Mac build.
 
 ### Installers
 
@@ -549,8 +564,9 @@ pruning), `DesktopInstallersTest` (archive install, relaunch and rollback,
 `.deb`, MSI and DMG hand-offs against a recording `DesktopSystem`) and
 `DesktopAppUpdatePlatformTest` (feed kind, startup confirmation and notices,
 and a full update through `AppUpdater` against a loopback feed). The tools:
-`tools/tests/test_publish_desktop_update.py` and
-`tools/tests/test_desktop_installers.py`.
+`tools/tests/test_publish_desktop_update.py`,
+`tools/tests/test_desktop_installers.py` and
+`tools/tests/test_check_packaged_version.py`.
 
 ## Other clients
 
