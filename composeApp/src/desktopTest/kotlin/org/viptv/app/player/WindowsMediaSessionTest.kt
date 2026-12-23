@@ -130,8 +130,13 @@ class WindowsMediaSessionTest {
     }
 
     @Test @TestTimeout(120) fun aLiveChannelHasNoTimeline() =
-        withPlayer(mediaState("Channel 1", artist = "The News", live = true, previous = true)) { client, _ ->
-            client.awaitAnswer("show", "the channel") { it == "Channel 1|The News|Playing|Video|Pause,Previous|0|0|0|" }
+        withPlayer(mediaState("Channel 1", artist = "The News", live = true, previous = true)) { client, session ->
+            val channel = "Channel 1|The News|Playing|Video|Pause,Previous|0|0|0|"
+            client.awaitAnswer("show", "the channel") { it == channel }
+            session.update(episode(), callbacks)
+            client.awaitAnswer("show", "the episode") { it.startsWith("Pilot") && ",PlaybackPosition|30|120|120|" in it }
+            session.update(mediaState("Channel 1", artist = "The News", live = true, previous = true), callbacks)
+            client.awaitAnswer("show", "the channel again") { it == channel }
         }
 
     @Test fun aWindowThatDoesNotExistLeavesPlaybackAlone() = runBlocking {

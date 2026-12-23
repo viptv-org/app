@@ -92,6 +92,7 @@ private class SmtcTransport(window: Long) : AutoCloseable {
     private val transport2: ComObject
     private val display: ComObject
     private val timeline: ComObject
+    private var positionHandler: Long? = null
 
     init {
         try {
@@ -107,8 +108,7 @@ private class SmtcTransport(window: Long) : AutoCloseable {
             undo.addLast { display.call(16); display.call(17) }
             val button = LongByReference().also { transport.call(32, SmtcEvents.button.pointer, it) }.value
             undo.addLast { transport.call(33, button) }
-            val position = LongByReference().also { transport2.call(13, SmtcEvents.position.pointer, it) }.value
-            undo.addLast { transport2.call(14, position) }
+            undo.addLast { offerPosition(false) }
         } catch (failure: Throwable) {
             close()
             throw failure
@@ -124,6 +124,7 @@ private class SmtcTransport(window: Long) : AutoCloseable {
         transport2.call(11, media.speed)
         transport.call(7, if (media.playing) StatusPlaying else StatusPaused)
         val seekable = DesktopMediaCommand.ChangePosition in media.commands
+        offerPosition(seekable)
         val duration = media.durationMillis ?: 0L
         timeline.call(7, 0L)
         timeline.call(9, duration * TicksPerMilli)
@@ -131,6 +132,17 @@ private class SmtcTransport(window: Long) : AutoCloseable {
         timeline.call(13, (if (seekable) duration else 0L) * TicksPerMilli)
         timeline.call(15, (if (duration > 0) media.positionMillis(nowMillis) else 0L) * TicksPerMilli)
         transport2.call(12, timeline.pointer)
+    }
+
+    // Windows offers a position control for as long as a handler is registered.
+    private fun offerPosition(offered: Boolean) {
+        val registered = positionHandler
+        if (offered && registered == null) {
+            positionHandler = LongByReference().also { transport2.call(13, SmtcEvents.position.pointer, it) }.value
+        } else if (!offered && registered != null) {
+            positionHandler = null
+            transport2.call(14, registered)
+        }
     }
 
     private fun describe(media: PublishedMedia) {
