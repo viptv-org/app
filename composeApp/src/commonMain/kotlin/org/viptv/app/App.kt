@@ -97,11 +97,14 @@ fun App(
     val controller = providedController ?: remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
     val state by controller.state.collectAsState()
     val deviceLink by controller.deviceLink.collectAsState()
+    val systemSearch by controller.systemSearchRequest.collectAsState()
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
     LaunchedEffect(controller, manageControllerLifecycle, localDatabase) { if (manageControllerLifecycle) controller.restore(localDatabase) }
     // A device sign-in link opens Add a device only once signed in with a profile chosen.
     LaunchedEffect(deviceLink, state.screen, state.starting) { controller.deliverDeviceCode() }
+    LaunchedEffect(systemSearch, state.screen, state.starting, state.selectedProfile, state.profileToOpen, state.profileSetup,
+        state.householdPinTitle) { controller.deliverSystemSearch() }
     DisposableEffect(controller, manageControllerLifecycle) { onDispose { if (manageControllerLifecycle) controller.disconnect() } }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(controller, lifecycle, manageControllerLifecycle) {

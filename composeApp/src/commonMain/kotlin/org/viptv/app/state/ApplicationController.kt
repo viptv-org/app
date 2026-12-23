@@ -39,6 +39,8 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val mutable = MutableStateFlow(ApplicationState(starting = true))
     val state = mutable.asStateFlow()
     internal val deviceLink = MutableStateFlow<DeviceCodeLink?>(null)
+    internal val systemSearchRequest = MutableStateFlow<SystemSearchRequest?>(null)
+    internal var playFromSearchJob: Job? = null
     internal var connection: RemoteConnection? = null
         set(value) {
             field = value
