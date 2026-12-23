@@ -35,11 +35,7 @@ private fun ApplicationController.restoreDetailEntry(entry: BackEntry) {
             calendarEpisode = null,
         )
     }
-    if (cached == null) runPage {
-        readDetail(card, navigation)
-        if (navigationGeneration == navigation && mutable.value.screen == Screen.Details && entry.season != null)
-            updateState { it.copy(detailFocus = DetailFocus(entry.season)) }
-    }
+    if (cached == null) runPage { readDetail(card, navigation, entry.season) }
     rememberNavigation()
 }
 

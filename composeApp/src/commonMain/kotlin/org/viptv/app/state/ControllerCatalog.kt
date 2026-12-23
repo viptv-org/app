@@ -262,7 +262,7 @@ fun ApplicationController.open(card: Card) {
     runPage { readDetail(card, navigation) }
 }
 
-internal suspend fun ApplicationController.readDetail(card: Card, navigation: Long) {
+internal suspend fun ApplicationController.readDetail(card: Card, navigation: Long, season: Long? = null) {
     val profile = requireNotNull(mutable.value.selectedProfile)
     val device = local
     val remote = connection
@@ -284,7 +284,7 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
     }
     val pendingSeason = mutable.value.pendingDetailSeason
     updateState { it.copy(detail = read.detail.withCardPresentation(card).withOpenedProgress(card),
-        detailFocus = pendingSeason?.let { season -> DetailFocus(season) } ?: read.focus
+        detailFocus = pendingSeason?.let { season -> DetailFocus(season) } ?: season?.let(::DetailFocus) ?: read.focus
             ?: card.identity.episode?.let { coordinates -> DetailFocus(coordinates.season, coordinates.episode) },
         pendingDetailSeason = null, detailShell = false, detailFailures = read.detail.failures) }
     rememberNavigation()
