@@ -97,7 +97,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     moreLikeThis: (() -> Unit)? = null,
     setPaused: ((Boolean) -> Unit)? = null,
     nextEpisodeLoading: Boolean = false,
-    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null) {
+    sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null,
+    externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
         val televisionChannel = liveSurf?.view?.shown ?: liveSurf?.playing ?: liveChannel
@@ -124,6 +125,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var playerSizePx by remember { mutableStateOf(IntSize.Zero) }
     var timelineTopPx by remember { mutableStateOf(Float.NaN) }
     var chromeTopPx by remember { mutableStateOf(Float.NaN) }
+    var headerBottomPx by remember { mutableStateOf(Float.NaN) }
     var position by remember(playbackKey) { mutableStateOf(input?.let { it.positionMillis + it.timelineOffsetMillis } ?: preview?.positionMillis ?: 0) }
     var duration by remember(playbackKey) { mutableStateOf(input?.durationMillis ?: preview?.durationMillis) }
     var buffered by remember(playbackKey) { mutableStateOf(emptyList<BufferedRange>()) }
@@ -608,6 +610,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         with(LocalDensity.current) { (playerSizePx.height - timelineTopPx + 12.dp.toPx()).toDp() } else 76.dp
     val chromeHeight = if (chromeTopPx.isFinite() && playerSizePx.height > 0)
         with(LocalDensity.current) { (playerSizePx.height - chromeTopPx).toDp() } else 0.dp
+    val externalScreenInHeader = externalScreen != null && with(LocalDensity.current) {
+        externalScreenLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -618,6 +622,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     if (input === rendering) { applyFact(fact); observe(fact) }
                 }, commands)
             }
+        }
+        if (externalScreen != null && !stopped) {
+            ExternalScreenBackdrop()
+            if (startup == null && !reconnecting && !showEnded && phonePanel == null && !(externalScreenInHeader && controlsShown))
+                ExternalScreenLabel(externalScreen, tracks.hasProviderSubtitle, if (externalScreenInHeader) 0.dp else chromeHeight)
         }
         if (!pictureInPictureWindow) {
             PlayerOverlayHost(Modifier.fillMaxSize()
@@ -763,12 +772,15 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                             pointerTracker.topBounds = it.boundsInRoot()
                             pointerOverControls = pointerTracker.overControls()
                         }
-                        .padding(24.dp), verticalAlignment = Alignment.CenterVertically,
+                        .padding(24.dp)
+                        .onGloballyPositioned { headerBottomPx = it.positionInRoot().y + it.size.height }, verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BackControl(close, desktop = !phone)
-                        if (!isLive || displayedLiveChannel == null) Column {
-                            Text(title?.title ?: "Playback", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            title?.subtitle?.let { Text(it, fontSize = 12.sp, color = Palette.secondary) }
+                        val namesTitle = !isLive || displayedLiveChannel == null
+                        if (namesTitle || externalScreenInHeader) Column {
+                            if (namesTitle) Text(title?.title ?: "Playback", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            if (externalScreen != null && externalScreenInHeader) ExternalScreenHeaderLine(externalScreen, tracks.hasProviderSubtitle)
+                            else if (namesTitle) title?.subtitle?.let { Text(it, fontSize = 12.sp, color = Palette.secondary) }
                         }
                     }
                     if (phone) org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player, Modifier.align(Alignment.TopEnd)
@@ -838,7 +850,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     { background -> send(PlayerCommand.SubtitleBackground(background)) }, controlInsets, bottomInset = panelBottomInset, openSettings,
                     pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = ::retrySubtitle,
                     pendingAudio = pendingAudio, audioError = audioError, retryAudio = ::retryAudio, subtitleSync = rendering?.subtitleSync,
-                    offsets = rendering?.offsets, openSync = { kind -> showTracks = false; visible = false; sync = kind })
+                    offsets = rendering?.offsets, openSync = { kind -> showTracks = false; visible = false; sync = kind },
+                    onExternalScreen = externalScreen != null)
                 val syncing = sync
                 if (syncing != null && rendering != null && !stopped)
                     PlaybackSyncOverlay(syncing, rendering.offsets, { sync = null },

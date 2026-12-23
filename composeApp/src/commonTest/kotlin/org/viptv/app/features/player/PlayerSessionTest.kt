@@ -37,7 +37,9 @@ private const val SourceSearchMillis = 400L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerSessionTest {
-    private class Player(val input: PlaybackInput, private val observe: (PlayerFact) -> Unit) : SessionPlayer {
+    private class Player(val input: PlaybackInput, private val external: ExternalPlayback, private val observe: (PlayerFact) -> Unit) : SessionPlayer {
+        val signal = FakeExternalSignal()
+        var onExternalScreen = false
         var started = false
         var closed = false
         override var rate = 0.0
@@ -52,10 +54,10 @@ class PlayerSessionTest {
             settled()
         }
         override fun showVideo(visible: Boolean) = Unit
-        override fun start() { started = true }
-        override fun close() { closed = true }
+        override fun start() { started = true; external.open(signal) { onExternalScreen = it } }
+        override fun close() { closed = true; external.close(signal) }
         fun report(fact: PlayerFact) = observe(fact)
-        fun present() = report(PlayerFact.Presentation(PresentationProof.NativeRendererPresented))
+        fun present() { external.sourceReady(); report(PlayerFact.Presentation(PresentationProof.NativeRendererPresented)) }
         fun progress(positionMillis: Long) {
             this.positionMillis = positionMillis
             report(PlayerFact.Progress(positionMillis, durationMillis))
@@ -76,10 +78,12 @@ class PlayerSessionTest {
         var device = DevicePlaybackPreferences()
         private var handler: ((MediaRemoteCommand, Long?, MediaSeekPhase?) -> Boolean)? = null
         override val owner = PlaybackOwner(publish = { shown = it })
+        private val external = ExternalPlayback()
+        override val externalScreen get() = external.screen
         override fun settings() = device
-        override fun player(input: PlaybackInput, scope: CoroutineScope, observe: (PlayerFact) -> Unit) = Player(input, observe).also { players += it }
+        override fun player(input: PlaybackInput, scope: CoroutineScope, observe: (PlayerFact) -> Unit) = Player(input, external, observe).also { players += it }
         override fun engage(command: (MediaRemoteCommand, Long?, MediaSeekPhase?) -> Boolean) { engaged = true; handler = command }
-        override fun disengage() { engaged = false; handler = null }
+        override fun disengage() { engaged = false; handler = null; external.leave() }
         override fun keepRunning(busy: Boolean) { running = busy }
         override suspend fun showArtwork(artwork: MediaSessionArtwork?) { this.artwork += artwork?.url }
         fun press(command: MediaRemoteCommand) = assertNotNull(handler)(command, null,
@@ -236,6 +240,37 @@ class PlayerSessionTest {
         nextStarts(episode(3))
         assertEquals("Episode 3", host.shown?.metadata?.title)
         assertTrue(host.engaged)
+    }
+
+    private fun Playing.staysOnTheTv(change: () -> Unit) {
+        val television = ExternalScreen("Living Room")
+        change()
+        assertEquals(television, session.externalScreen, "The picture stays on the TV while the next source opens")
+        pass(SourceSearchMillis)
+        assertTrue(host.player.onExternalScreen, "The next source starts with the TV's captions")
+        assertEquals(television, session.externalScreen)
+        host.player.signal.change(true)
+        host.player.present()
+        test.runCurrent()
+        assertEquals(television, session.externalScreen)
+        assertTrue(host.player.onExternalScreen)
+    }
+
+    @Test fun nextPreviousAndAutoplayStayOnTheTv() = playing(episode(2)) {
+        host.player.signal.change(true)
+        staysOnTheTv { press(MediaRemoteCommand.NextTrack) }
+        staysOnTheTv { press(MediaRemoteCommand.PreviousTrack) }
+        staysOnTheTv { end(); pass(3_200) }
+        assertEquals(episode(3), state.sourceTitle)
+        assertEquals(1, host.players.count { it.signal.observed })
+    }
+
+    @Test fun leavingThePlayerForgetsTheTv() = playing {
+        host.player.signal.change(true)
+        controller.closePlayer()
+        test.runCurrent()
+        assertNull(session.externalScreen)
+        assertFalse(host.player.signal.observed)
     }
 
     @Test fun theNewTitleShowsWhileItsSourceStillOpens() = playing {

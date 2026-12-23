@@ -38,7 +38,11 @@ internal object IosPlayback : PlayerSessionHost {
     private var nowPlaying: IosNowPlayingSession? = null
     private var busy = false
     private var backgroundTask = UIBackgroundTaskInvalid
-    override val owner = PlaybackOwner(publish = { nowPlaying?.update(it) }, reactivateAudio = IosPlaybackAudioSession::reactivate)
+    private val external: ExternalPlayback = ExternalPlayback { owner.placeVideo() }
+    private val players = AVPlayerSupply { externalScreen != null }
+    override val owner = PlaybackOwner(publish = { nowPlaying?.update(it) }, reactivateAudio = IosPlaybackAudioSession::reactivate,
+        keepsVideoInBackground = { externalScreen != null })
+    override val externalScreen: ExternalScreen? get() = external.screen
     private val events = IosPlaybackEvents(owner).apply { start() }
 
     override fun settings(): DevicePlaybackPreferences =
@@ -46,7 +50,8 @@ internal object IosPlayback : PlayerSessionHost {
 
     override fun player(input: PlaybackInput, scope: CoroutineScope, observe: (PlayerFact) -> Unit): SessionPlayer {
         IosPlaybackAudioSession.hold(this)
-        return AVSessionPlayer(input, AVPlayer(), scope, observe)
+        val player = players.next()
+        return AVSessionPlayer(input, player, external, AVExternalPlaybackSignal(player), scope, observe)
     }
 
     override fun engage(command: (MediaRemoteCommand, Long?, MediaSeekPhase?) -> Boolean) {
@@ -56,6 +61,8 @@ internal object IosPlayback : PlayerSessionHost {
     override fun disengage() {
         nowPlaying?.release()
         nowPlaying = null
+        external.leave()
+        players.release()
         IosPlaybackAudioSession.release(this)
     }
 

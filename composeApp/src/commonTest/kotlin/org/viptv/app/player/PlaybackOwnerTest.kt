@@ -24,7 +24,7 @@ class PlaybackOwnerTest {
     }
 
     private class Screen(player: FakePlayer = FakePlayer(), live: Boolean = false, reopensToSeek: Boolean = false,
-        keepsVideo: Boolean = false, actions: Set<MediaSessionAction> = MediaSessionAction.entries.toSet()) {
+        var keepsVideo: Boolean = false, actions: Set<MediaSessionAction> = MediaSessionAction.entries.toSet()) {
         val player = player
         val facts = mutableListOf<PlayerFact>()
         val sought = mutableListOf<Long>()
@@ -336,6 +336,20 @@ class PlaybackOwnerTest {
     @Test fun pictureInPictureKeepsTheVideoAttached() {
         val on = Screen(keepsVideo = true)
         on.leave()
+        assertTrue(on.player.visible)
+    }
+
+    @Test fun aPictureThatMovesToTheTvInTheBackgroundAttachesTheVideoAndComingBackDetachesIt() {
+        val on = Screen()
+        on.leave()
+        assertFalse(on.player.visible)
+        on.keepsVideo = true
+        on.owner.placeVideo()
+        assertTrue(on.player.visible)
+        on.keepsVideo = false
+        on.owner.placeVideo()
+        assertFalse(on.player.visible)
+        on.comeBack()
         assertTrue(on.player.visible)
     }
 

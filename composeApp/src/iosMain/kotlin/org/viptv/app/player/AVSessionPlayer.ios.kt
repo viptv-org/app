@@ -17,9 +17,9 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSURL
 
 internal class AVSessionPlayer private constructor(private val input: PlaybackInput, private val player: AVPlayer, private val owned: AVOwnedPlayer,
-    parent: CoroutineScope, private val observe: (PlayerFact) -> Unit) : SessionPlayer, OwnedPlayer by owned {
-    constructor(input: PlaybackInput, player: AVPlayer, parent: CoroutineScope, observe: (PlayerFact) -> Unit) :
-        this(input, player, AVOwnedPlayer(player, input), parent, observe)
+    private val external: ExternalPlayback, private val signal: ExternalPlaybackSignal, parent: CoroutineScope, private val observe: (PlayerFact) -> Unit) : SessionPlayer, OwnedPlayer by owned {
+    constructor(input: PlaybackInput, player: AVPlayer, external: ExternalPlayback, signal: ExternalPlaybackSignal, parent: CoroutineScope,
+        observe: (PlayerFact) -> Unit) : this(input, player, AVOwnedPlayer(player, input), external, signal, parent, observe)
 
     val captions = AVCaptionLayer()
     private val scope = CoroutineScope(parent.coroutineContext + Job(parent.coroutineContext[Job]))
@@ -51,6 +51,7 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
         val url = NSURL.URLWithString(input.uri)
         if (url == null) report(PlayerFact.Failed)
         if (closed) return
+        external.open(signal, embeddedCaptions::follow)
         val item = url?.let { AVPlayerItem(uRL = it) }
         item?.let { embeddedCaptions.attach(it) }
         player.replaceCurrentItemWithPlayerItem(item)
@@ -65,6 +66,7 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
 
     private fun tick(item: AVPlayerItem, time: CValue<CMTime>) {
         if (closed || item.status != AVPlayerItemStatusReadyToPlay) return
+        external.sourceReady()
         if (!initialTracksRefreshed) {
             initialTracksRefreshed = true
             subtitles.refresh()
@@ -91,6 +93,7 @@ internal class AVSessionPlayer private constructor(private val input: PlaybackIn
         if (closed) return
         closed = true
         scope.cancel()
+        external.close(signal)
         embeddedCaptions.close()
         subtitles.close()
         captions.close()

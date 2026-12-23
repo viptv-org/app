@@ -8,11 +8,15 @@ import androidx.compose.runtime.setValue
 import kotlinx.cinterop.CValue
 import platform.AVFoundation.*
 import platform.CoreMedia.CMTime
+import platform.CoreMedia.CMTimeGetSeconds
 import platform.Foundation.NSAttributedString
 import platform.darwin.NSObject
 import platform.darwin.dispatch_get_main_queue
+import kotlin.math.abs
 
 internal fun embeddedCaptionText(cues: List<String>): String = cues.filter { it.isNotEmpty() }.joinToString("\n")
+
+private const val LongestCueSeconds = 10.0
 
 internal class AVCaptionLayer {
     private enum class Mode { Initial, Embedded, External, Hidden }
@@ -22,11 +26,14 @@ internal class AVCaptionLayer {
     private var mode = Mode.Initial
     private var external = ""
     private var embedded = ""
+    private var embeddedSeconds: Double? = null
     private var closed = false
+    var onExternalScreen = false
+        private set
 
     private fun publish() {
         text = when {
-            closed -> ""
+            closed || onExternalScreen -> ""
             mode == Mode.External -> external
             mode == Mode.Embedded -> embedded
             else -> ""
@@ -35,7 +42,7 @@ internal class AVCaptionLayer {
 
     fun reset() {
         if (closed) return
-        mode = Mode.Initial; external = ""; embedded = ""; publish()
+        mode = Mode.Initial; external = ""; embedded = ""; embeddedSeconds = null; publish()
     }
 
     fun showExternal() {
@@ -68,9 +75,23 @@ internal class AVCaptionLayer {
         external = value; publish()
     }
 
-    fun deliverEmbedded(cues: List<String>) {
+    fun leavePhone() {
+        if (closed) return
+        onExternalScreen = true; publish()
+    }
+
+    // Nothing promises that cues still arrive while the TV plays, so an old one may have ended there.
+    fun returnToPhone(seconds: Double?) {
+        if (closed) return
+        val delivered = embeddedSeconds
+        if (seconds != null && delivered != null && abs(seconds - delivered) > LongestCueSeconds) embedded = ""
+        onExternalScreen = false; publish()
+    }
+
+    fun deliverEmbedded(cues: List<String>, seconds: Double? = null) {
         if (closed || mode == Mode.External || mode == Mode.Hidden) return
         mode = Mode.Embedded
+        embeddedSeconds = seconds
         embedded = embeddedCaptionText(cues); publish()
     }
 
@@ -93,8 +114,22 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
         if (closed) return
         detach()
         captions.reset()
+        connect(item)
+    }
+
+    fun follow(onExternalScreen: Boolean) {
+        if (closed || onExternalScreen == captions.onExternalScreen) return
+        val current = item
+        detach()
+        if (onExternalScreen) captions.leavePhone()
+        else captions.returnToPhone(current?.let { CMTimeGetSeconds(it.currentTime()) }?.takeIf { it.isFinite() })
+        current?.let(::connect)
+    }
+
+    // AVPlayerItem reads suppressesPlayerRendering when an output is added, so a change needs another output.
+    private fun connect(item: AVPlayerItem) {
         val legible = AVPlayerItemLegibleOutput()
-        legible.suppressesPlayerRendering = true
+        legible.suppressesPlayerRendering = !captions.onExternalScreen
         legible.setDelegate(this, dispatch_get_main_queue())
         item.addOutput(legible)
         output = legible
@@ -119,7 +154,8 @@ internal class AVEmbeddedCaptions(private val captions: AVCaptionLayer) : NSObje
 
     override fun legibleOutput(output: AVPlayerItemLegibleOutput, didOutputAttributedStrings: List<*>, nativeSampleBuffers: List<*>, forItemTime: CValue<CMTime>) {
         if (closed || output != this.output) return
-        captions.deliverEmbedded(didOutputAttributedStrings.mapNotNull { (it as? NSAttributedString)?.string })
+        captions.deliverEmbedded(didOutputAttributedStrings.mapNotNull { (it as? NSAttributedString)?.string },
+            CMTimeGetSeconds(forItemTime).takeIf { it.isFinite() })
     }
 
     override fun outputSequenceWasFlushed(output: AVPlayerItemOutput) {
