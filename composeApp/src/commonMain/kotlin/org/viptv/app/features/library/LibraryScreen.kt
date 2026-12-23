@@ -23,7 +23,6 @@ import com.composables.icons.lucide.*
 import org.viptv.app.features.continuewatching.ContinueWatchingRemoval
 import org.viptv.app.features.continuewatching.ContinueWatchingState
 import org.viptv.app.features.continuewatching.REMOVE_CONTINUE_LABEL
-import org.viptv.app.features.continuewatching.continueWatchingActivation
 import org.viptv.app.features.home.MediaCard
 import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.ListRemoval
@@ -179,7 +178,7 @@ internal fun LibraryScreen(cards: List<Card>, available: Boolean, television: Bo
                                 open = { restore.mark(key, index); open(it) },
                                 modifier = Modifier.pageAnchor(restore, key, index, target = anchored == index).listItemEntrance(index, entrance.animate))
                         } else {
-                            val activate = continueWatchingActivation(section?.play ?: {}, open)
+                            val activate = section?.play ?: {}
                             itemsIndexed(continueCards, key = { _, card -> cardLookupKey(card) }, contentType = { _, _ -> CONTINUE_CARD_TYPE }) { index, card ->
                                 val key = cardLookupKey(card)
                                 MediaCard(card, continueCardWidth, portrait = false,

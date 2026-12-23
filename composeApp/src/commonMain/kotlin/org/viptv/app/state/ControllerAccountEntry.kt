@@ -26,6 +26,7 @@ private fun ApplicationController.accountEntry(origin: String, username: String,
         try {
             val kit = if (code == null) remote.registerAccount(username, requireNotNull(name), password)
                 else remote.recoverAccount(username, code, password)
+            if (!browser) passwordSaver.accepted(TypedPassword(username.trim(), password), formOpen = true)
             if (connection === remote && generation == owner) mutable.value = ApplicationState(
                 screen = Screen.RecoveryCodes, recoveryKit = kit, busy = true,
                 profileSetup = name?.let { ProfileSetup(ProfileSetupPurpose.FirstProfile, it.trim()) })

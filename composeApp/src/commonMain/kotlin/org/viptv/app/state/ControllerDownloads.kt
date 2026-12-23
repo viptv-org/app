@@ -272,9 +272,9 @@ internal suspend fun ApplicationController.downloadSubtitleContent(input: Playba
     return remote.subtitleContent(subtitleId).encodeToByteArray().also { content -> storeDownloadSubtitle(input, card, subtitleId, content) }
 }
 
-internal fun ApplicationController.downloadedNextEpisode(profile: String, card: Card): Card? =
+internal fun ApplicationController.downloadedNextEpisode(profile: String, card: Card, follows: (Card, Card) -> Boolean = ::validNextEpisode): Card? =
     downloadEngine?.records().orEmpty()
-        .filter { it.state == DownloadState.Completed && it.profileId == profile && validNextEpisode(card, it.card) }
+        .filter { it.state == DownloadState.Completed && it.profileId == profile && follows(card, it.card) }
         .map { it.card }
         .minWithOrNull(compareBy<Card>({ it.identity.episode?.seasonNumber() ?: 1L }, { it.identity.episode?.episode ?: 0L }))
 
@@ -465,6 +465,12 @@ internal fun ApplicationController.deleteSeriesDownloads(items: List<DownloadIte
     }
 }
 
+internal fun ApplicationController.unsentFinishes(profile: String?): List<OfflineProgress> =
+    downloadEngine?.pendingProgress().orEmpty().filter { it.ended && it.profileId == profile }.sortedBy { it.atMillis }
+
+internal fun ApplicationController.withUnsentFinishes(state: ApplicationState): ApplicationState =
+    unsentFinishes(state.selectedProfile).fold(state) { shown, finish -> shown.withReflectedProgress(finish.card, null, finished = true) }
+
 internal suspend fun ApplicationController.syncOfflineProgress() {
     val engine = downloadEngine ?: return
     if (serverOffline()) return
@@ -514,7 +520,7 @@ private fun ApplicationController.downloadEpisodes(series: Card, release: Source
     }
 }
 
-private suspend fun ApplicationController.seriesEpisodes(series: Card): List<Card> {
+internal suspend fun ApplicationController.seriesEpisodes(series: Card): List<Card> {
     val remote = connection
     val device = local
     val profile = requireNotNull(mutable.value.selectedProfile)
@@ -536,7 +542,7 @@ private fun ApplicationController.seriesTitleFor(card: Card): String? {
     return mutable.value.detail?.item?.takeIf { item -> card.parent_identity?.let { sameLookupIdentity(item.identity, it) } == true }?.title
 }
 
-private fun ApplicationController.seriesCardFor(card: Card): Card {
+internal fun ApplicationController.seriesCardFor(card: Card): Card {
     val parent = requireNotNull(card.parent_identity)
     mutable.value.detail?.item?.takeIf { sameLookupIdentity(it.identity, parent) }?.let { return it }
     val title = downloadEngine?.record(downloadId(mutable.value.selectedProfile.orEmpty(), card))?.seriesTitle ?: card.title

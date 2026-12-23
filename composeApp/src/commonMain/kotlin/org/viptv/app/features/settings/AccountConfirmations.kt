@@ -134,7 +134,7 @@ internal fun StepUpDialog(totpEnabled: Boolean, passkeyOnly: Boolean, passkey: (
                     else -> stepUpPasskeyFailed
                 }
             }
-            catch (_: PasskeyFailed) { failure = stepUpPasskeyFailed }
+            catch (thrown: PasskeyFailed) { failure = thrown.shown(stepUpPasskeyFailed) }
             catch (_: Exception) { failure = stepUpFailed }
             finally { checking = false; waitingForPasskey = false }
         }
@@ -154,7 +154,8 @@ internal fun StepUpDialog(totpEnabled: Boolean, passkeyOnly: Boolean, passkey: (
             if (!passkeyOnly && needsCode) AuthenticationCodeField(code, { next ->
                 code = next; codeError = null; failure = null
                 if (next.length == authenticationCodeLength && password.isNotEmpty()) submit()
-            }, Modifier.fillMaxWidth(), enabled = !checking, error = codeError, onEscape = cancel)
+            }, Modifier.fillMaxWidth(), enabled = !checking, error = codeError, onEscape = cancel,
+                fill = { code = it; codeError = null; failure = null })
             failure?.let { Text(it, color = Palette.danger) }
             if (!passkeyOnly && passkey != null) TextButton(::confirmWithPasskey, enabled = !checking) { passkeyLabel("Use a passkey instead") }
         } },
