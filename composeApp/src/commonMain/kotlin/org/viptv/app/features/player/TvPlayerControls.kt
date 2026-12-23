@@ -82,7 +82,7 @@ private fun TvPlayerPill(label: String, icon: androidx.compose.ui.graphics.vecto
     var focused by remember { mutableStateOf(false) }
     TvGlassAction(Modifier.heightIn(min = 56.dp * scale).widthIn(min = minWidth, max = 560.dp * scale).focusProperties { left = sides.first; right = sides.second }
         .onFocusChanged { focused = it.isFocused }, scale, requester = requester, down = down, activate = activate,
-        cornerRadius = 28.dp * scale, contentPadding = PaddingValues(horizontal = 22.dp * scale), background = Color.White.copy(alpha = .16f)) {
+        cornerRadius = 28.dp * scale, background = Color.White.copy(alpha = .16f)) {
         if (pending) PendingActionSpinner(Modifier.size(24.dp * scale), size = 24.dp * scale, strokeWidth = 3.dp * scale, color = it)
         else Icon(icon, null, Modifier.size(24.dp * scale), it)
         Spacer(Modifier.width(10.dp * scale))

@@ -23,6 +23,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RotateCcw
 import org.viptv.app.components.Button
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.rememberArriveFade
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
@@ -124,7 +125,7 @@ internal fun tvEndStyle(scale: Float) = PlaybackEndStyle(
     actionLine = (37.7f * scale).sp,
     actionIcon = 26.dp * scale,
     actionIconGap = 12.dp * scale,
-    actionPadding = 28.dp * scale,
+    actionPadding = TvActionPadding * scale,
     actionShadow = 50.dp * scale,
     actionLift = 18.dp * scale,
     maxWidth = 1400.dp * scale,
