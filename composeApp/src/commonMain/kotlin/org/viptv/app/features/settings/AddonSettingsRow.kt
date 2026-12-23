@@ -24,6 +24,7 @@ import org.viptv.app.components.LocalPendingMutation
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.connection.AddonTrackingStatus
@@ -75,22 +76,9 @@ internal fun AddonSettingsRow(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val bodyModifier = Modifier
-                    .weight(1f)
-                    .then(if (rowFocusRequester != null) Modifier.focusRequester(rowFocusRequester) else Modifier)
-                    .then(
-                        if (bodyClick != null) {
-                            Modifier.pointerClickable(
-                                enabled = !busy,
-                                role = Role.Button,
-                                shape = RoundedCornerShape(10.dp),
-                                onClick = bodyClick,
-                            )
-                        } else Modifier
-                    )
+            val body: @Composable (Modifier) -> Unit = { modifier ->
                 Row(
-                    bodyModifier,
+                    modifier,
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -111,7 +99,22 @@ internal fun AddonSettingsRow(
                         )
                     }
                 }
+            }
+            val bodyModifier = Modifier
+                .then(if (rowFocusRequester != null) Modifier.focusRequester(rowFocusRequester) else Modifier)
+                .then(
+                    if (bodyClick != null) {
+                        Modifier.pointerClickable(
+                            enabled = !busy,
+                            role = Role.Button,
+                            shape = RoundedCornerShape(10.dp),
+                            onClick = bodyClick,
+                        )
+                    } else Modifier
+                )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (reorder != null) {
+                    body(Modifier.weight(1f).then(bodyModifier))
                     IconButton(onClick = { reorder.up?.invoke() }, enabled = reorder.up != null) {
                         Icon(Lucide.ChevronUp, "Move ${addon.name} up", Modifier.size(22.dp))
                     }
@@ -120,14 +123,26 @@ internal fun AddonSettingsRow(
                     }
                     return@Row
                 }
-                if (!compact) actions()
-                if (profileChangesAvailable) Switch(
-                    enabled,
-                    toggle,
-                    colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Palette.background),
-                    enabled = !busy && !pending && addon.enabled && addon.capabilities.isNotEmpty(),
-                    modifier = (if (focusRequester == null) Modifier else focusRequester.requestFocusWhenPlaced())
-                        .semantics { contentDescription = "Enable ${addon.name} for this profile" },
+                val enableSwitch: @Composable () -> Unit = {
+                    if (profileChangesAvailable) Switch(
+                        enabled,
+                        toggle,
+                        colors = SwitchDefaults.colors(checkedTrackColor = Palette.accent, checkedThumbColor = Palette.background),
+                        enabled = !busy && !pending && addon.enabled && addon.capabilities.isNotEmpty(),
+                        modifier = (if (focusRequester == null) Modifier else focusRequester.requestFocusWhenPlaced())
+                            .semantics { contentDescription = "Enable ${addon.name} for this profile" },
+                    )
+                }
+                if (compact) {
+                    body(Modifier.weight(1f).then(bodyModifier))
+                    enableSwitch()
+                } else TitleActionRow(
+                    title = { body(Modifier.fillMaxWidth().then(bodyModifier)) },
+                    modifier = Modifier.weight(1f),
+                    actions = {
+                        actions()
+                        enableSwitch()
+                    },
                 )
             }
             if (compact && hasActions && reorder == null) {

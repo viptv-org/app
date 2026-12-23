@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.TitleActionRow
 import org.viptv.app.components.Checkbox
 import org.viptv.app.theme.Palette
 
@@ -42,12 +43,15 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
                 }
                 if (schema.provider_choices.isNotEmpty()) {
                     val recommended = schema.recommendedProviders()
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Providers · ${selected.size} of ${schema.maximum_providers}", Modifier.weight(1f))
-                        if (recommended.isNotEmpty()) TextButton({ selected = recommended }, enabled = !busy && selected != recommended) {
-                            Text("Use recommended")
-                        }
-                    }
+                    TitleActionRow(
+                        title = { Text("Providers · ${selected.size} of ${schema.maximum_providers}") },
+                        modifier = Modifier.fillMaxWidth(),
+                        actions = {
+                            if (recommended.isNotEmpty()) TextButton({ selected = recommended }, enabled = !busy && selected != recommended) {
+                                Text("Use recommended")
+                            }
+                        },
+                    )
                     Text(when {
                         selected.isEmpty() && recommended.isNotEmpty() -> "No providers selected. Saving uses the recommended set."
                         recommended.isNotEmpty() -> "Recommended providers are selected by default. Pick up to ${schema.maximum_providers}; Anime marks anime-only providers."

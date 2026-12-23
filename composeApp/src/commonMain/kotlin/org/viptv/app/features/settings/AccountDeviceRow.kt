@@ -21,6 +21,7 @@ import com.composables.icons.lucide.Ellipsis
 import com.composables.icons.lucide.Lucide
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.OutlinedButton
+import org.viptv.app.components.TitleActionRow
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.theme.Palette
 
@@ -35,30 +36,44 @@ internal fun DeviceIconTile(device: AccountDevice, size: Dp = 40.dp, tint: Color
 internal fun AccountDeviceRow(device: AccountDevice, now: Long, clock24: Boolean, compact: Boolean, focus: FocusRequester,
     rename: (() -> Unit)?, signOut: (() -> Unit)?, more: () -> Unit) {
     val activity = device.activityLine(now, clock24)
-    Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 72.dp else 0.dp)
-        .padding(start = 16.dp, end = if (compact) 4.dp else 16.dp, top = if (compact) 12.dp else 14.dp, bottom = if (compact) 12.dp else 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        DeviceIconTile(device)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(device.displayName(), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-            Text(device.platformLine(), color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (compact) FlowRow {
-                activity.forEachIndexed { index, part ->
-                    Text(if (index < activity.lastIndex) "$part · " else part, color = Palette.tertiary, fontSize = 13.sp,
-                        lineHeight = 18.sp, fontWeight = FontWeight.Medium, softWrap = false)
-                }
-            } else Text(activity.joinToString(" · "), color = Palette.tertiary, fontSize = 13.sp, lineHeight = 18.sp,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val body: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            DeviceIconTile(device)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(device.displayName(), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Text(device.platformLine(), color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (compact) FlowRow {
+                    activity.forEachIndexed { index, part ->
+                        Text(if (index < activity.lastIndex) "$part · " else part, color = Palette.tertiary, fontSize = 13.sp,
+                            lineHeight = 18.sp, fontWeight = FontWeight.Medium, softWrap = false)
+                    }
+                } else Text(activity.joinToString(" · "), color = Palette.tertiary, fontSize = 13.sp, lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        if (compact) {
+    }
+    if (compact) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp)
+            .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            body(Modifier.weight(1f))
             if (rename != null || signOut != null)
                 AccessibleIconButton(Lucide.Ellipsis, "More", more, Modifier.focusRequester(focus))
-        } else {
-            rename?.let { DeviceInlineAction("Rename", Modifier.focusRequester(focus), click = it) }
-            signOut?.let { DeviceInlineAction("Sign out", if (rename == null) Modifier.focusRequester(focus) else Modifier, danger = true, click = it) }
         }
+    } else {
+        TitleActionRow(
+            title = { body(Modifier.fillMaxWidth()) },
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            spacing = 14.dp,
+            verticalAlignment = Alignment.CenterVertically,
+            actions = {
+                rename?.let { DeviceInlineAction("Rename", Modifier.focusRequester(focus), click = it) }
+                signOut?.let { DeviceInlineAction("Sign out", if (rename == null) Modifier.focusRequester(focus) else Modifier, danger = true, click = it) }
+            },
+        )
     }
 }
 
