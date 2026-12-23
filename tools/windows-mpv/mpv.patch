@@ -10,3 +10,14 @@
  DEFINE_GUID(DXGI_DEBUG_D3D11, 0x4b99317b, 0xac39, 0x4aa6, 0xbb, 0xb, 0xba, 0xa0, 0x47, 0x84, 0x79, 0x8f);
  #endif
  
+--- a/meson.build
++++ b/meson.build
+@@ -1386,7 +1386,7 @@
+     sources += files('video/filter/vf_gpu.c')
+ endif
+ 
+-if features['d3d11'] or features['egl-angle-win32'] or (features['vulkan'] and win32)
++if features['d3d11'] or features['egl-angle-win32'] or (features['vulkan'] and win32) or features['d3d-hwaccel']
+     sources += files('video/out/gpu/d3d11_helpers.c')
+     features += {'dxgi-debug-d3d11': cc.has_header_symbol('d3d11sdklayers.h', 'DXGI_DEBUG_D3D11')}
+ endif
