@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -87,6 +88,8 @@ private class OutOfSpace : Exception()
 private class TransferFailed(val status: Int) : Exception("The download server answered $status.")
 private class NetworkLost : Exception()
 
+private class RunningTransfer(val id: String, val job: Job, var startsOver: Boolean = false)
+
 internal class DownloadRequest(val profileId: String, val card: Card, val seriesTitle: String?, val smart: Boolean = false,
     val source: SourceCandidate? = null, val release: SourceCandidate? = null)
 
@@ -104,6 +107,7 @@ internal class DownloadEngine(
     val validated: StateFlow<Boolean> = MutableStateFlow(true),
     private val subtitlePauses: List<Long> = listOf(5_000L, 15_000L, 30_000L),
     private var hosted: Boolean = true,
+    private val mobileWaitMillis: Long = 5_000L,
 ) : Downloads {
     private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val lock = SynchronizedObject()
@@ -117,7 +121,7 @@ internal class DownloadEngine(
     private val demandFlow = MutableStateFlow(DownloadDemand())
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val saves = Channel<Unit>(Channel.CONFLATED)
-    private var running: Pair<String, Job>? = null
+    private var running: RunningTransfer? = null
     private var resolverValue: DownloadResolver? = null
     private var subtitleFetcherValue: DownloadSubtitleFetcher? = null
     private val fetchingSubtitles = mutableSetOf<String>()
@@ -166,6 +170,13 @@ internal class DownloadEngine(
                 requeueWaiting(); announce(); wake.trySend(Unit); fetchPendingSubtitles(); fetchPendingSegments()
             }
         }
+        scope.launch {
+            network.collectLatest {
+                leaveMobileData(startOver = false)
+                delay(mobileWaitMillis)
+                leaveMobileData(startOver = true)
+            }
+        }
         scope.launch { while (true) { saves.receive(); save(); delay(saveDelayMillis) } }
         scope.launch { while (true) { sweep(); delay(sweepMillis) } }
         scope.launch { work() }
@@ -173,7 +184,7 @@ internal class DownloadEngine(
     }
 
     fun host(available: Boolean) {
-        val stopped = synchronized(lock) { hosted = available; running?.second?.takeIf { !available } }
+        val stopped = synchronized(lock) { hosted = available; running?.job?.takeIf { !available } }
         stopped?.cancel()
         if (!available) { park(); save() }
         wake.trySend(Unit)
@@ -218,6 +229,7 @@ internal class DownloadEngine(
 
     override fun updateSettings(settings: DownloadSettings) {
         mutate { it.copy(settings = settings.record(), pendingNext = if (settings.keepNextEpisodes <= 0) emptyList() else it.pendingNext) }
+        leaveMobileData(startOver = true)
         requeueWaiting()
         sweep()
         wake.trySend(Unit)
@@ -419,7 +431,7 @@ internal class DownloadEngine(
         var claimed = false
         change(next.id) { current ->
             claimed = hosted && current == next
-            if (claimed) start.also { running = next.id to job } else current
+            if (claimed) start.also { running = RunningTransfer(next.id, job) } else current
         }
         return claimed
     }
@@ -433,7 +445,7 @@ internal class DownloadEngine(
     private fun announce() = synchronized(publishing) { demandFlow.value = demanded() }
 
     private fun demanded(): DownloadDemand {
-        val (records, active) = synchronized(lock) { book.records to running?.first }
+        val (records, active) = synchronized(lock) { book.records to running?.id }
         val settings = settingsFlow.value
         fun demand(phase: DownloadPhase, wanted: List<DownloadRecord>, dueAt: Long? = null) = DownloadDemand(phase,
             wanted.any { record -> !(records.firstOrNull { it.id == record.replaces } ?: record).smart }, settings.wifiOnly, dueAt)
@@ -468,6 +480,19 @@ internal class DownloadEngine(
     private fun suits(settings: DownloadSettings, kind: DownloadNetwork): Boolean = when (kind) {
         DownloadNetwork.None, DownloadNetwork.Metered -> !settings.wifiOnly
         DownloadNetwork.Unmetered -> true
+    }
+
+    private fun onMobileData(): Boolean = network.value == DownloadNetwork.Metered && settingsFlow.value.wifiOnly
+
+    private fun leaveMobileData(startOver: Boolean) {
+        val id = synchronized(lock) { running?.id } ?: return
+        interrupt(id) {
+            if (it.state in RUNNING && onMobileData() && (startOver || running?.startsOver != true)) it.copy(state = DownloadState.WaitingForNetwork) else it
+        }
+    }
+
+    private suspend fun awaitNoMobileData() {
+        if (onMobileData()) combine(network, settingsFlow) { _, _ -> onMobileData() }.first { !it }
     }
 
     private fun pick(): DownloadRecord? {
@@ -604,6 +629,8 @@ internal class DownloadEngine(
                 }
                 status !in 200..299 -> throw TransferFailed(status)
             }
+            val resumable = status == 206 || response.headers[HttpHeaders.AcceptRanges].equals("bytes", ignoreCase = true)
+            synchronized(lock) { running?.takeIf { it.id == record.id }?.startsOver = !resumable }
             val resumed = status == 206 && record.bytesDone > 0
             val total = if (status == 206) response.headers[HttpHeaders.ContentRange]?.substringAfter('/')?.toLongOrNull()
                 else response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
@@ -616,6 +643,7 @@ internal class DownloadEngine(
                 var checked = done
                 var reported = done
                 while (true) {
+                    awaitNoMobileData()
                     val read = channel.readAvailable(buffer, 0, buffer.size)
                     if (read < 0) break
                     if (read == 0) continue
@@ -829,8 +857,8 @@ internal class DownloadEngine(
     }
 
     private fun requeueWaiting() {
-        val allowed = allowed(settingsFlow.value)
         mutate { current ->
+            val allowed = allowed(current.settings.settings())
             current.copy(records = current.records.map {
                 if (it.state == DownloadState.WaitingForSpace || it.state == DownloadState.WaitingForNetwork && allowed) it.copy(state = DownloadState.Queued) else it
             })
@@ -842,7 +870,7 @@ internal class DownloadEngine(
         var stopped: Job? = null
         mutate(erased = { stopped?.cancel(); gone.forEach(::eraseFiles) }) { current ->
             gone = current.records.filter { it.id in ids || it.replaces in ids }
-            stopped = running?.takeIf { (id) -> gone.any { it.id == id } }?.second
+            stopped = running?.takeIf { active -> gone.any { it.id == active.id } }?.job
             current.copy(records = current.records - gone.toSet(), evicted = current.evicted + evicted)
         }
         return gone.isNotEmpty()
@@ -858,7 +886,7 @@ internal class DownloadEngine(
     private fun interrupt(id: String, erased: () -> Unit = {}, transform: (DownloadRecord) -> DownloadRecord): DownloadRecord? {
         var stopped: Job? = null
         return change(id, erased = { stopped?.cancel(); erased() }) { record ->
-            transform(record).also { stopped = running?.takeIf { (active) -> active == id }?.second }
+            transform(record).also { stopped = running?.takeIf { it.id == id }?.job }
         }
     }
 
