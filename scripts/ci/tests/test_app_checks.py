@@ -83,11 +83,14 @@ class MainDecisionJobTest(unittest.TestCase):
                 step = job(name)
                 self.assertIn('needs: decide\n', step)
                 self.assertIn("needs.decide.outputs.run != 'false'", step)
-        for name in ('native-prep', 'desktop-test', 'ios-simulator'):
+        dependencies = {'native-prep': 'linux-mpv-runtime', 'desktop-test': 'native-prep',
+                        'ios-simulator': 'desktop-test'}
+        for name, dependency in dependencies.items():
             with self.subTest(name):
                 step = job(name)
-                self.assertRegex(step, r'needs: \[decide, [a-z-]+\]')
+                self.assertRegex(step, rf'needs: \[decide, {dependency}\]')
                 self.assertIn("needs.decide.outputs.run != 'false'", step)
+                self.assertIn(f"needs.{dependency}.result == 'success'", step)
         self.assertIn("if: ${{ always() && needs.decide.outputs.run != 'false' }}", job('checks'))
 
     def test_the_kotlin_native_caches_are_saved_on_edge_as_well_as_main(self):
@@ -96,6 +99,36 @@ class MainDecisionJobTest(unittest.TestCase):
                       job('compile-ios'))
         simulator = (ROOT / '.github/workflows/ios-simulator.yml').read_text()
         self.assertIn(f"if: {guard} && steps.konan.outputs.cache-hit != 'true'", simulator)
+
+
+class DependencyGuardTest(unittest.TestCase):
+    EXEMPT = {'checks', 'flake-issues'}
+    STATUS = re.compile(r'\b(?:always|success|failure|cancelled)\(\)|!\s*cancelled\(\)')
+
+    def names(self):
+        workflow = (ROOT / '.github/workflows/app-checks.yml').read_text()
+        return re.findall(r'^  ([A-Za-z0-9_-]+):\s*$', workflow.split('\njobs:\n', 1)[1], re.M)
+
+    def needs(self, step):
+        match = re.search(r'^    needs: (.+)$', step, re.M)
+        if match is None:
+            return []
+        value = match.group(1).strip()
+        return [name.strip() for name in value[1:-1].split(',')] if value.startswith('[') else [value]
+
+    def test_a_status_condition_repeats_every_dependency_that_can_fail(self):
+        for name in self.names():
+            if name in self.EXEMPT:
+                continue
+            step = job(name)
+            condition = re.search(r'^    if: (.+)$', step, re.M)
+            if condition is None or self.STATUS.search(condition.group(1)) is None:
+                continue
+            for dependency in self.needs(step):
+                if dependency == 'decide':
+                    continue
+                with self.subTest(job=name, dependency=dependency):
+                    self.assertIn(f"needs.{dependency}.result == 'success'", condition.group(1))
 
 
 class AndroidHostTestJobTest(unittest.TestCase):

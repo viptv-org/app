@@ -199,7 +199,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("if: ${{ !cancelled() && needs.plan.outputs.run != 'false' }}", self.job('ios-simulator.yml', 'ios-simulator'))
         wait = self.job('app-checks.yml', 'ios-simulator')
         self.assertRegex(wait, r"- name: Wait for the simulator run.*\n        if: steps\.pull-request\.outputs\.run != 'false'\n")
-        self.assertIn("if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}", wait)
+        self.assertIn("needs.decide.outputs.run != 'false'", wait)
+        self.assertIn("needs.desktop-test.result == 'success'", wait)
 
     def test_an_edge_push_and_a_manual_run_never_ask_whether_the_run_is_needed(self):
         condition = re.search(r'^    if: (.+)$', self.job('ios-simulator.yml', 'plan'), re.M).group(1)
