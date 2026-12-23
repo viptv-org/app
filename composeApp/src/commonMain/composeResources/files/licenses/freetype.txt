@@ -1,7 +1,6 @@
 FreeType
 Licence: FreeType License (FTL), one of FreeType's two licences
 Source: https://gitlab.freedesktop.org/freetype/freetype
-Built into libass.so by libass-android 0.5.1 with https://github.com/peerless2012/libass-cmake
 
 FREETYPE LICENSES
 -----------------

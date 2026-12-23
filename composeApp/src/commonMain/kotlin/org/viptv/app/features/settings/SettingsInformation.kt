@@ -2,28 +2,33 @@ package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import org.viptv.app.components.pageBottomClearance
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import org.viptv.app.connection.openAccountAuthorization
-import org.viptv.app.resources.Res
-import org.viptv.app.theme.Palette
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ScrollText
+import org.viptv.app.components.BackControl
 import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.pageBottomClearance
+import org.viptv.app.connection.openAccountAuthorization
+import org.viptv.app.theme.Palette
 import org.viptv.app.updates.*
 import org.viptv.app.version.BuildVersion
 
 internal const val FILLER_CREDIT = "Filler data: AnimeFillerList."
+internal const val licenceSection = "Open-source licences"
 
 @Composable
-internal fun SettingsInformation(section: String, local: Boolean, address: String?, compact: Boolean = false) {
-    var license by remember { mutableStateOf<String?>(null) }
+internal fun SettingsInformation(section: String, local: Boolean, address: String?, compact: Boolean = false,
+    openSection: (String) -> Unit = {}) {
     org.viptv.app.components.TvFocusScroll(horizontal = false, contentPadding = settingsPanePadding(compact)) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (!compact) SettingsPaneTitle(if (section == "About") "About VIPTV" else section)
         when (section) {
@@ -40,24 +45,49 @@ internal fun SettingsInformation(section: String, local: Boolean, address: Strin
                 SelectionContainer { Text(BuildVersion.displayLine(version), color = Palette.secondary) }
                 LocalAppUpdater.current?.let { updater -> AppUpdateSettings(updater) }
                 Text("Native clients can use local providers or connect to a server. Browsers use a server account.", color = Palette.secondary)
-                Text("Application and font notices", style = MaterialTheme.typography.titleMedium)
-                OutlinedButton({ license = "application" }) { Text("Application license") }
-                TextButton({ license = "onest" }) { Text("Onest font license") }
-                TextButton({ license = "bricolage-grotesque" }) { Text("Bricolage Grotesque font license") }
-                TextButton({ license = "live-photography" }) { Text("Live sport photography") }
-                Text("Third-party notices", style = MaterialTheme.typography.titleMedium)
-                Text(THIRD_PARTY_INTRO, color = Palette.secondary)
-                thirdPartyNotices.forEach { notice ->
-                    Column {
-                        TextButton({ license = notice.path }) { Text("${notice.name} — ${notice.licence}") }
-                        Text(notice.source, Modifier.padding(horizontal = 12.dp), color = Palette.tertiary, style = MaterialTheme.typography.bodySmall)
-                    }
+                Surface(shape = RoundedCornerShape(if (compact) 14.dp else 12.dp), color = Palette.surface) {
+                    SettingsItem(licenceSection, Lucide.ScrollText) { openSection(licenceSection) }
                 }
                 Text(FILLER_CREDIT, color = Palette.tertiary)
             }
         }
     } }
-    license?.let { key -> LicenseNotice(key) { license = null } }
+}
+
+@Composable
+internal fun LicenceListPage(compact: Boolean, back: () -> Unit) {
+    var open by remember { mutableStateOf<LicenceWork?>(null) }
+    val works = remember { licenceWorks(licenceBuild()) }
+    val notices = rememberLicenceNotices(works)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance()) {
+        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (!compact) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BackControl(back, desktop = true)
+                SettingsPaneTitle(licenceSection)
+            }
+            Surface(shape = RoundedCornerShape(if (compact) 14.dp else 12.dp), color = Palette.surface) {
+                Column {
+                    works.forEachIndexed { index, work ->
+                        if (index > 0) HorizontalDivider(color = Palette.raised, thickness = 1.dp)
+                        SettingsItem(work.row, Lucide.ScrollText, subtitle = work.sources.joinToString("\n")) { open = work }
+                    }
+                }
+            }
+        }
+    }
+    open?.let { work -> LicenceNoticeDialog(work, notices.of(work)) { open = null } }
+}
+
+@Composable
+private fun LicenceNoticeDialog(work: LicenceWork, notice: LicenceNotice, dismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = dismiss, title = { Text(work.name) },
+        text = { Box(Modifier.heightIn(max = 500.dp)) {
+            when (notice) {
+                LicenceNotice.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                LicenceNotice.Unreadable -> Text(LICENCE_UNREADABLE, color = Palette.danger)
+                is LicenceNotice.Loaded -> SelectionContainer { Text(notice.text, Modifier.verticalScroll(rememberScrollState())) }
+            }
+        } }, confirmButton = { TextButton(dismiss) { Text("Close") } })
 }
 
 @Composable
@@ -95,19 +125,4 @@ internal fun ServerWebAction(label: String, address: String) {
         OutlinedButton({ try { openAccountAuthorization(address); failed = false } catch (_: Exception) { failed = true } }) { Text(label) }
         if (failed) Text("Open this address in a browser on your phone or computer.", color = Palette.secondary)
     }
-}
-
-@Composable
-private fun LicenseNotice(key: String, dismiss: () -> Unit) {
-    var text by remember(key) { mutableStateOf<String?>(null) }
-    var failed by remember(key) { mutableStateOf(false) }
-    LaunchedEffect(key) { try { text = Res.readBytes("files/licenses/$key.txt").decodeToString() }
-        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-        catch (_: Exception) { failed = true } }
-    AlertDialog(onDismissRequest = dismiss, title = { Text("License notice") },
-        text = { Box(Modifier.heightIn(max = 500.dp)) {
-            if (text != null) SelectionContainer { Text(requireNotNull(text), Modifier.verticalScroll(rememberScrollState())) }
-            else if (failed) Text("The packaged notice could not be opened.", color = Palette.danger)
-            else LinearProgressIndicator(Modifier.fillMaxWidth())
-        } }, confirmButton = { TextButton(dismiss) { Text("Close") } })
 }

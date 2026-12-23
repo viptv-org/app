@@ -1,7 +1,6 @@
 Expat
 Licence: MIT License
 Source: https://github.com/libexpat/libexpat
-Built into libass.so by libass-android 0.5.1 with https://github.com/peerless2012/libass-cmake
 
 Copyright (c) 1998-2000 Thai Open Source Software Center Ltd and Clark Cooper
 Copyright (c) 2001-2025 Expat maintainers
