@@ -228,21 +228,22 @@ class ChangePasswordTest {
             bodies += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
             respond(changedFixture, HttpStatusCode.OK, json)
         }) { configureTransport() }, browserMode = true)
-        var changed = 0
-        val scene = page(remote, onChanged = { changed++ })
+        val changed = mutableListOf<String>()
+        val scene = page(remote, onChanged = { changed += it })
         val probe = Probe(scene)
         try {
             probe.type(CURRENT, "current-password-1")
             probe.type(NEW, "next-password-12")
             probe.type(CONFIRM, "next-password-12")
             probe.click("Change password")
-            probe.await("the page to close") { changed == 1 }
+            probe.await("the page to close") { changed.isNotEmpty() }
             assertEquals("current-password-1", bodies.single()["current_password"]?.jsonPrimitive?.content)
+            assertEquals(listOf("next-password-12"), changed)
             assertEquals("next-password-12", bodies.single()["new_password"]?.jsonPrimitive?.content)
         } finally { scene.close(); remote.close() }
     }
 
-    private fun page(remote: RemoteConnection, onChanged: () -> Unit = {}, onBack: () -> Unit = {}) =
+    private fun page(remote: RemoteConnection, onChanged: (String) -> Unit = {}, onBack: () -> Unit = {}) =
         ImageComposeScene(822, 1720, Density(1f)) {
             ViptvTheme { Surface(Modifier.fillMaxSize(), color = Palette.background) {
                 ChangePasswordScreen(remote, onBack, onChanged)
