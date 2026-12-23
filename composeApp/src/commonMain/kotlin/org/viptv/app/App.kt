@@ -289,6 +289,8 @@ fun App(
                             offerAutofill = { controller.offerPasskeyAutofill(passkeyOrigin, authenticator) },
                             stopAutofill = { controller.stopPasskeyAutofill(authenticator) })
                     },
+                    nativePasskey = passkeyAuthenticator.takeIf { !browser && !television && it.available }?.let { authenticator ->
+                        NativePasskeySignIn(state.busy && state.passkeySignIn) { controller.connectWithPasskey(it, authenticator) } },
                     code = state.signInCode?.let { code -> org.viptv.app.features.entry.SignInCodeChallenge(code.username, state.busy,
                         code.error, code.attempt, controller::verifySignInCode, controller::cancelSignInCode) })
                 Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television,

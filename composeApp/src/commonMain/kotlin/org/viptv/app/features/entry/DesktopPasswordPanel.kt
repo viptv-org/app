@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -32,6 +33,8 @@ internal fun DesktopPasswordPanel(
     forgot: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
     initialUsername: String = "",
     allSignInOptions: (() -> Unit)? = null,
+    passkey: NativePasskeySignIn? = null,
+    passkeyOnly: Boolean = false,
 ) {
     var server by remember { mutableStateOf(initialOrigin) }
     var username by remember { mutableStateOf(initialUsername) }
@@ -39,6 +42,16 @@ internal fun DesktopPasswordPanel(
     var showPassword by remember { mutableStateOf(false) }
     var changeServer by remember { mutableStateOf(initialOrigin.isBlank()) }
     var serverError by remember { mutableStateOf<String?>(null) }
+    var sent by remember { mutableStateOf(false) }
+    val passkeyFocus = remember { FocusRequester() }
+    val waiting = passkey?.waiting == true
+    val withServer = { act: (String) -> Unit ->
+        val selected = remoteOriginOrNull(server)
+        if (selected == null) { serverError = SERVER_ADDRESS_ERROR; changeServer = true } else act(selected)
+    }
+    // The system saves the password from this field, so it stays filled until the server has answered.
+    LaunchedEffect(busy) { if (!busy && sent) { sent = false; password = "" } }
+    LaunchedEffect(passkeyOnly) { if (passkeyOnly && passkey != null) runCatching { passkeyFocus.requestFocus() } }
     SignInPanel(440.dp, verticalPadding = 24.dp) {
         BackControl(back, label = "All sign-in options", desktop = true)
         Spacer(Modifier.height(8.dp))
@@ -59,15 +72,15 @@ internal fun DesktopPasswordPanel(
         error?.let { Text(it, Modifier.padding(top = 9.dp), color = Palette.danger, fontSize = 12.sp) }
         if (allSignInOptions != null) PasskeyOnlyAllOptionsButton(enabled = !busy, compact = false, onClick = allSignInOptions)
         Spacer(Modifier.height(12.dp))
-        Button(onClick = {
-            val selected = remoteOriginOrNull(server)
-            if (selected == null) { serverError = SERVER_ADDRESS_ERROR; changeServer = true }
-            else { connect(selected, username, password); password = "" }
-        },
+        Button(onClick = { withServer { selected -> sent = true; connect(selected, username, password) } },
             enabled = !busy && username.isNotBlank() && password.isNotBlank() && server.isNotBlank(),
             modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
-            Text(if (busy) "Signing in…" else "Sign in", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(if (busy && !waiting) "Signing in…" else "Sign in", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        if (passkey != null) {
+            Spacer(Modifier.height(10.dp))
+            PasskeySignInSection(waiting, enabled = !busy && server.isNotBlank(), passkeyFocus, 44.dp, 10.dp) { withServer(passkey.signIn) }
         }
         Spacer(Modifier.height(8.dp))
         if (server.isBlank()) {
@@ -77,10 +90,7 @@ internal fun DesktopPasswordPanel(
             }
         } else Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
             Text("Forgot password?", Modifier
-                .pointerClickable(shape = RoundedCornerShape(8.dp), onClick = {
-                    val selected = remoteOriginOrNull(server)
-                    if (selected == null) { serverError = SERVER_ADDRESS_ERROR; changeServer = true } else forgot(selected)
-                }).padding(horizontal = 10.dp, vertical = 6.dp), color = Palette.text, fontSize = 13.sp)
+                .pointerClickable(shape = RoundedCornerShape(8.dp), onClick = { withServer(forgot) }).padding(horizontal = 10.dp, vertical = 6.dp), color = Palette.text, fontSize = 13.sp)
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
             Text(if (changeServer) "Hide server address" else "Use another server",

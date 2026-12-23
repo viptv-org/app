@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -26,13 +27,23 @@ internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
     connect: (String, String, String) -> Unit, serverChanged: (String) -> Unit = {},
     forgot: (String) -> Unit = { address -> if (address.isNotBlank()) runCatching { openAccountAuthorization(address) } },
     initialUsername: String = "",
-    allSignInOptions: (() -> Unit)? = null) {
+    allSignInOptions: (() -> Unit)? = null, passkey: NativePasskeySignIn? = null, passkeyOnly: Boolean = false) {
     var server by remember { mutableStateOf(origin) }
     var email by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
     var editServer by remember { mutableStateOf(origin.isBlank()) }
     var serverError by remember { mutableStateOf<String?>(null) }
+    var sent by remember { mutableStateOf(false) }
+    val passkeyFocus = remember { FocusRequester() }
+    val waiting = passkey?.waiting == true
+    val withServer = { act: (String) -> Unit ->
+        val selected = remoteOriginOrNull(server)
+        if (selected == null) { serverError = SERVER_ADDRESS_ERROR; editServer = true } else act(selected)
+    }
+    // The system saves the password from this field, so it stays filled until the server has answered.
+    LaunchedEffect(busy) { if (!busy && sent) { sent = false; password = "" } }
+    LaunchedEffect(passkeyOnly) { if (passkeyOnly && passkey != null) runCatching { passkeyFocus.requestFocus() } }
     Spacer(Modifier.height(16.dp))
     Text("Sign in with a password", color = Palette.text, fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(18.dp))
@@ -51,23 +62,20 @@ internal fun MobilePasswordPanel(origin: String, busy: Boolean, error: String?,
     error?.let { Text(it, Modifier.padding(top = 12.dp), color = Palette.danger, fontSize = 13.sp) }
     if (allSignInOptions != null) PasskeyOnlyAllOptionsButton(enabled = !busy, compact = true, onClick = allSignInOptions)
     Spacer(Modifier.height(16.dp))
-    Button(onClick = {
-        val selected = remoteOriginOrNull(server)
-        if (selected == null) { serverError = SERVER_ADDRESS_ERROR; editServer = true }
-        else { connect(selected, email, password); password = "" }
-    },
+    Button(onClick = { withServer { selected -> sent = true; connect(selected, email, password) } },
         enabled = !busy && server.isNotBlank() && email.isNotBlank() && password.isNotEmpty(),
         modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background)) {
-        Text(if (busy) "Signing in…" else "Sign in", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(if (busy && !waiting) "Signing in…" else "Sign in", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    }
+    if (passkey != null) {
+        Spacer(Modifier.height(12.dp))
+        PasskeySignInSection(waiting, enabled = !busy && server.isNotBlank(), passkeyFocus, 48.dp, 12.dp) { withServer(passkey.signIn) }
     }
     if (server.isBlank()) {
         Text("Forgot password?", Modifier.padding(top = 8.dp), color = Palette.text.copy(alpha = 0.4f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Text("Enter your server address first.", Modifier.padding(top = 2.dp), color = Palette.secondary, fontSize = 12.sp)
-    } else TextButton(onClick = {
-        val selected = remoteOriginOrNull(server)
-        if (selected == null) { serverError = SERVER_ADDRESS_ERROR; editServer = true } else forgot(selected)
-    }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    } else TextButton(onClick = { withServer(forgot) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Text("Forgot password?", color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
     TextButton(onClick = { editServer = !editServer; serverError = null }, modifier = Modifier.fillMaxWidth()) {
