@@ -25,6 +25,7 @@ import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.readsInFull
+import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.rememberVizioSetupEngine
 import org.viptv.app.theme.Palette
@@ -40,8 +41,9 @@ internal fun TvDevicePickerPanel(
     onAdd: () -> Unit,
     onRefreshDevice: (VizioTv) -> Unit,
     onClose: () -> Unit,
+    setupEngine: VizioSetupEngine? = null,
 ) {
-    val engine = rememberVizioSetupEngine()
+    val engine = setupEngine ?: rememberVizioSetupEngine()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var offline by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -53,7 +55,7 @@ internal fun TvDevicePickerPanel(
             val unreachable = mutableSetOf<String>()
             for (device in devices) {
                 val found = try {
-                    engine.probe(device.origin)
+                    engine.refresh(device)
                 } catch (_: Exception) {
                     null
                 }

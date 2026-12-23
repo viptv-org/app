@@ -38,6 +38,7 @@ class WatchOnTvSetupUiTest {
             onResult(VizioTv("Living Room", "https://192.168.1.20:7345"))
         }
         override suspend fun probe(origin: String): VizioTv? = null
+        override suspend fun refresh(tv: VizioTv): VizioTv? = null
         override suspend fun beginPair(tv: VizioTv): VizioPairStart = VizioPairStart.Ready(VizioPairingChallenge(1, 42L))
         override suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult =
             VizioPairResult.Paired
@@ -218,6 +219,7 @@ class WatchOnTvSetupUiTest {
     ) = object : VizioSetupEngine {
         override suspend fun search(limit: Int, onResult: (VizioTv) -> Unit) = search(limit, onResult)
         override suspend fun probe(origin: String): VizioTv? = null
+        override suspend fun refresh(tv: VizioTv): VizioTv? = null
         override suspend fun beginPair(tv: VizioTv): VizioPairStart = beginPair(tv)
         override suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult = finishPair(tv, challenge, pin)
         override suspend fun cancelPair(tv: VizioTv) = Unit

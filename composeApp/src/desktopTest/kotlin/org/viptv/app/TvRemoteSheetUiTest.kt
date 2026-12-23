@@ -58,10 +58,14 @@ class TvRemoteSheetUiTest {
 
     private class FakeSetup(
         private val probed: VizioTv? = null,
+        private val refreshFn: (VizioTv) -> VizioTv? = { null },
         private val relocated: suspend () -> VizioTv? = { null },
     ) : VizioSetupEngine {
+        val refreshed = RecordedList<VizioTv>()
+        val probedOrigins = RecordedList<String>()
         override suspend fun search(limit: Int, onResult: (VizioTv) -> Unit) = Unit
-        override suspend fun probe(origin: String) = probed
+        override suspend fun probe(origin: String): VizioTv? { probedOrigins += origin; return probed }
+        override suspend fun refresh(tv: VizioTv): VizioTv? { refreshed += tv; return refreshFn(tv) }
         override suspend fun beginPair(tv: VizioTv): VizioPairStart = VizioPairStart.Failed(VizioPairProblem.Unreachable)
         override suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult = VizioPairResult.Paired
         override suspend fun cancelPair(tv: VizioTv) = Unit
@@ -127,6 +131,74 @@ class TvRemoteSheetUiTest {
         try {
             probe.await("the offline card") { probe.has("Can't reach Living Room") }
             assertTrue(renamed.isEmpty(), "Only the TV that holds the pin may change the entry: $renamed")
+        } finally { scene.close() }
+    }
+
+    @Test fun refreshKeepsTheEntryWhenAnotherVizioHasItsAddress() {
+        val updated = mutableListOf<VizioTv>()
+        val setup = FakeSetup(probed = VizioTv("Guest Room", tv.origin, "V4K65X"), refreshFn = { null })
+        var devices by mutableStateOf(listOf(tv, bedroom))
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}, devices = devices,
+                setupEngine = setup,
+                onUpdateDevice = { found ->
+                    updated += found
+                    devices = devices.map { if (it.origin == found.origin) found else it }
+                }) { FakeEngine(error(VizioFailureKind.TRANSPORT)) }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the offline card") { probe.has("Can't reach Living Room") }
+            probe.click("Living Room")
+            probe.await("the device picker") { probe.has("Paired devices") && probe.has("Bedroom") }
+            probe.click("Refresh")
+            probe.await("the offline row") { probe.has("Offline") }
+            assertTrue(probe.has("Living Room"), probe.texts().toString())
+            assertFalse(probe.has("Guest Room"), probe.texts().toString())
+            assertTrue(updated.isEmpty(), "Another TV must not change the entry: $updated")
+            assertEquals(listOf(tv, bedroom), devices)
+            assertEquals(listOf(tv, bedroom), setup.refreshed.toList())
+            assertTrue(setup.probedOrigins.isEmpty(), "Refresh must not probe without the pin")
+        } finally { scene.close() }
+    }
+
+    @Test fun refreshUpdatesTheEntryFromTheTvThatHoldsThePin() {
+        val refreshed = tv.copy(name = "Living Room 65", model = "V4K65X")
+        val setup = FakeSetup(refreshFn = { if (it.origin == tv.origin) refreshed else null })
+        var devices by mutableStateOf(listOf(tv))
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}, devices = devices,
+                setupEngine = setup,
+                onUpdateDevice = { found -> devices = devices.map { if (it.origin == found.origin) found else it } }) {
+                FakeEngine(error(VizioFailureKind.TRANSPORT))
+            }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the offline card") { probe.has("Can't reach Living Room") }
+            probe.click("Living Room")
+            probe.await("the device picker") { probe.has("Paired devices") }
+            probe.click("Refresh")
+            probe.await("the refreshed row") { probe.has("Living Room 65") && probe.has("V4K65X") }
+            assertEquals(listOf(tv), setup.refreshed.toList())
+            assertEquals(listOf(refreshed), devices)
+        } finally { scene.close() }
+    }
+
+    @Test fun theOnlineRemoteRefreshesTheNameOnlyThroughThePinnedCheck() {
+        val refreshed = tv.copy(name = "Living Room 65", model = "V4K65X")
+        val updates = mutableListOf<VizioTv>()
+        val setup = FakeSetup(refreshFn = { if (it.origin == tv.origin) refreshed else null })
+        val scene = scene(390, 844) { scope ->
+            TvRemoteOverlay(tv, "https://example.invalid/tv/?platform=vizio", false, {}, scope, {}, setupEngine = setup,
+                onUpdateDevice = { updates += it }) { FakeEngine() }
+        }
+        val probe = Probe(scene)
+        try {
+            probe.await("the pinned name refresh") { updates.isNotEmpty() }
+            assertEquals(listOf(refreshed), updates)
+            assertEquals(listOf(tv), setup.refreshed.toList())
+            assertTrue(setup.probedOrigins.isEmpty(), "The online name refresh must not probe without the pin")
         } finally { scene.close() }
     }
 

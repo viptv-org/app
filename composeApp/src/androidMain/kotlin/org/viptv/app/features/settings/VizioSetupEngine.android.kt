@@ -24,6 +24,7 @@ import org.viptv.app.smartcast.SmartCastClient
 import org.viptv.app.smartcast.SmartCastDiscovery
 import org.viptv.app.smartcast.SmartCastTokenStore
 import org.viptv.app.smartcast.SsdpDiscovery
+import org.viptv.app.smartcast.refreshSmartCastTv
 import org.viptv.app.smartcast.relocateSmartCastTv
 import org.viptv.app.smartcast.smartCastDeviceId
 import org.viptv.app.smartcast.smartCastDeviceName
@@ -52,6 +53,15 @@ internal class AndroidVizioSetupEngine(
     override suspend fun probe(origin: String): VizioTv? {
         if (localSubnet() != null && localNetworkDenied()) throw VizioNoAccess()
         return discovery.probe(origin)
+    }
+
+    override suspend fun refresh(tv: VizioTv): VizioTv? {
+        if (localSubnet() != null && localNetworkDenied()) throw VizioNoAccess()
+        return refreshSmartCastTv(
+            tv, tokens,
+            connect = { tvOrigin, credentials -> SmartCastClient.create(tvOrigin, deviceId, smartCastDeviceName, credentials) },
+            deviceName = native::deviceinfoName,
+        )
     }
 
     override suspend fun beginPair(tv: VizioTv): VizioPairStart = withContext(Dispatchers.IO) {
