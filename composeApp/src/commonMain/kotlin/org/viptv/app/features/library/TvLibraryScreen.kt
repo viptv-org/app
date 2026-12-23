@@ -41,7 +41,6 @@ import org.viptv.app.state.Screen
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.features.continuewatching.ContinueWatchingRemoval
 import org.viptv.app.features.continuewatching.ContinueWatchingState
-import org.viptv.app.features.continuewatching.continueWatchingActivation
 import org.viptv.app.features.home.TvCatalogCard
 import org.viptv.app.features.home.TvHomeSkeletonCard
 import org.viptv.app.components.AutomaticPage
@@ -214,7 +213,7 @@ private fun TvLibraryBody(cards: List<Card>, available: Boolean, open: (Card) ->
                                     if (index % LIBRARY_COLUMNS == LIBRARY_COLUMNS - 1) { if (rtl) left = FocusRequester.Cancel else right = FocusRequester.Cancel }
                                 }, { lastFocused = it }, { restore.mark(key, index); open(it) })
                         } else {
-                            val activate = continueWatchingActivation(section?.play ?: {}, open)
+                            val activate = section?.play ?: {}
                             itemsIndexed(continueCards, key = { _, card -> cardLookupKey(card) }, contentType = { _, _ -> "wide" }) { index, card ->
                                 TvCatalogCard(card, scale, false, Modifier.tvGridItem(index)
                                     .pageAnchor(restore, cardLookupKey(card), index, target = anchored == index)

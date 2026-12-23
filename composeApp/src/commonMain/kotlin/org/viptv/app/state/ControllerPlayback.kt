@@ -302,7 +302,10 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()
         lastProgress=fact
         // ON_STOP pauses the renderer after the controller suspends: flush this last sample even if the 15s timer just ran.
-        if (finalBackgroundSample && !completionSeen) saveProgress(false, final = true)
+        val creditsReached = leavingInEndCredits()
+        val enteredCredits = creditsReached && creditsSaved !== mutable.value.playback
+        creditsSaved = mutable.value.playback.takeIf { creditsReached }
+        if ((finalBackgroundSample || enteredCredits) && !completionSeen) saveProgress(false, final = true)
         else if (fact.positionMillis>0 && progressSavedAt.elapsedNow()>=PROGRESS_SAVE_INTERVAL) saveProgress(false)
         maintainNextEpisodePreparation(fact.positionMillis, fact.durationMillis)
     }

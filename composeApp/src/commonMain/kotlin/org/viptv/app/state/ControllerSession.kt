@@ -527,8 +527,8 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
         discoveryMediaTypes = summaryTypes, homeGenres = summaryGenres,
         profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
-    mutable.value = if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
-        detailReturnScreen = keep.detailReturnScreen, sourceTitle = keep.sourceTitle, playerReturn = keep.playerReturn) else accepted
+    mutable.value = withUnsentFinishes(if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
+        detailReturnScreen = keep.detailReturnScreen, sourceTitle = keep.sourceTitle, playerReturn = keep.playerReturn) else accepted)
     if (switchesProfile && summaryTypes == null) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
     adoptSnapshot(value)

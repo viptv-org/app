@@ -158,6 +158,13 @@ class PlaybackBackPathMatrixTest {
         withPicker + Screen.ContinueWatching
     }
 
+    @Test fun aFinishedContinueWatchingCard() = matrix("finished Continue Watching card", Start(Screen.Home)) { kind ->
+        continueTitle(episode(1).copy(badges = listOf("Watched")))
+        if (kind == Kind.Download) startsByItselfFromThePicker("finished card") else { pick(rows.first()); playing() }
+        assertEquals(episode(2).identity, state.value.sourceTitle?.identity, "the episode after the finished one plays")
+        withPicker + Screen.Home
+    }
+
     @Test fun detailsPlay() = matrix("Details Play", Start(Screen.Home, withDetails = true)) { kind ->
         playTitle(episode(1))
         if (kind == Kind.Download) startsByItselfFromThePicker("Details Play") else { pick(rows.first()); playing() }

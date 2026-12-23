@@ -160,7 +160,7 @@ private suspend fun ApplicationController.applyV4LibraryDelta(owner: QuietOwner,
             }
             snapshot.copy(rows = updatedRows)
         }
-        state.copy(home = home)
+        withUnsentFinishes(state.copy(home = home))
     }
     val revLong = mutable.value.home?.revision ?: 0L
     updateLibrary(
@@ -264,8 +264,8 @@ private fun ApplicationController.publishHome(fresh: HomeSnapshot?) {
     updateState { state ->
         val merged = mergeHome(state.home, fresh) ?: return@updateState state
         val ids = merged.rows.mapTo(mutableSetOf()) { it.id }
-        state.copy(home = merged, homeRowBusy = state.homeRowBusy intersect ids,
-            homeRowErrors = state.homeRowErrors.filterKeys { it in ids })
+        withUnsentFinishes(state.copy(home = merged, homeRowBusy = state.homeRowBusy intersect ids,
+            homeRowErrors = state.homeRowErrors.filterKeys { it in ids }))
     }
 }
 
