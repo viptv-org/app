@@ -60,6 +60,16 @@ class IosPlaybackEventsTest {
         assertEquals(emptyList(), facts)
     }
 
+    @Test fun theSystemResumesAtTheChosenSpeed() {
+        owner.changeSpeed(1.5)
+        assertEquals(1.5f, player.rate)
+        player.pause()
+        owner.changeSpeed(1.25)
+        assertEquals(0f, player.rate)
+        player.play()
+        assertEquals(1.25f, player.rate)
+    }
+
     @Test fun stoppedEventsNoLongerReachThePlayer() {
         events.stop()
         post(UIApplicationDidEnterBackgroundNotification)

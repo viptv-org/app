@@ -208,6 +208,19 @@ class PlayerSessionTest {
         assertEquals(2, host.players.size, "The countdown plays one episode")
     }
 
+    @Test fun theChosenSpeedLastsThroughEpisodesUntilThePlayerCloses() = playing {
+        host.owner.changeSpeed(1.5)
+        assertTrue(press(MediaRemoteCommand.NextTrack))
+        pass(SourceSearchMillis)
+        assertEquals(episode(2), state.sourceTitle)
+        assertEquals(1.5, host.player.rate)
+        assertEquals(1.5, session.speed)
+        assertEquals(1.5, host.shown?.position?.playbackRate)
+        controller.closePlayer()
+        test.runCurrent()
+        assertEquals(1.0, session.speed)
+    }
+
     @Test fun afterTheChosenNumberOfEpisodesNothingPlaysUntilTheViewerPressesNext() = playing {
         host.device = DevicePlaybackPreferences(stillWatchingEpisodes = 2)
         for (number in 2L..3L) { end(); pass(3_200); nextStarts(episode(number)) }
