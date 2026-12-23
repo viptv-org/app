@@ -17,7 +17,6 @@ internal val notOnTheControllerClock = setOf(
     "BackToSourceListUiTest",
     "BackendBannerTvFocusTest",
     "BackendBannerTvPagesTest",
-    "BestMatchStartDeadlineTest",
     "BestMatchesAppUiTest",
     "BrowseBackRestoreRenderTest",
     "BrowserDetailsBackdropTest",
