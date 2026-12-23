@@ -33,7 +33,6 @@ internal val notOnTheControllerClock = setOf(
     "CastSourceSwitchUiTest",
     "CaughtUpNextEpisodeTest",
     "ChangePasswordTest",
-    "ClosingProgressTest",
     "ContinueWatchingUiTest",
     "DeleteAccountTest",
     "DesktopBackInputsTest",
