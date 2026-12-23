@@ -3,8 +3,6 @@ package org.viptv.app
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventHandler
 import kotlinx.coroutines.*
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestDispatcher
 import org.viptv.app.components.OpenPanel
 import org.viptv.app.components.openPanel
 import org.viptv.app.connection.BrowseQuery
@@ -23,10 +21,8 @@ import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
 
 class BrowserBackHistoryTest {
-    // On Dispatchers.Unconfined a read that answers on an IO thread runs the controller there, beside the test.
-    private class Web(private val local: LocalConnection? = null, private val clock: TestDispatcher = StandardTestDispatcher()) : AutoCloseable {
-        val scope = CoroutineScope(SupervisorJob() + clock)
-        val controller = ApplicationController(scope, object : RemoteSessionStore {
+    private class Web(private val local: LocalConnection? = null, val clock: ControllerClock = ControllerClock()) : AutoCloseable {
+        val controller = ApplicationController(clock.scope, object : RemoteSessionStore {
             override suspend fun read(): SavedRemoteSession? = null
             override suspend fun save(session: SavedRemoteSession) = Unit
             override suspend fun clear() = Unit
@@ -37,17 +33,17 @@ class BrowserBackHistoryTest {
         val back = GlobalBack(controller)
         val tab = FakeBrowserTab()
         val panels = NavigationEventDispatcher()
-        val history = BrowserBackHistory(tab, panels, scope, { back.canGoBack(controller.state.value) }, { back.canGoForward(controller.state.value) },
+        val history = BrowserBackHistory(tab, panels, clock.scope, { back.canGoBack(controller.state.value) }, { back.canGoForward(controller.state.value) },
             back::back, back::forward) { controller.state.value.webPath(controller.pendingWebLocation) }
         init { tab.popstate = history::moved; history.start(); settle() }
         val screen get() = controller.state.value.screen
         val title get() = controller.state.value.detail?.item?.identity
-        fun app(action: ApplicationController.() -> Unit) { controller.action(); changed() }
+        fun app(action: ApplicationController.() -> Unit) { clock.act { controller.action() }; changed() }
         fun pressBack() { tab.pressBack(); changed() }
         fun pressForward() { tab.pressForward(); changed() }
         fun jump(delta: Int) { tab.jump(delta); changed() }
-        private fun changed() { clock.scheduler.runCurrent(); history.changed(); settle() }
-        private fun settle() { tab.settle(); clock.scheduler.runCurrent() }
+        private fun changed() { clock.act { history.changed() }; settle() }
+        private fun settle() = clock.act { tab.settle() }
         inner class Panel : NavigationEventHandler<OpenPanel>(OpenPanel(), isBackEnabled = true) {
             var backs = 0
             init { panels.addHandler(this); changed() }
@@ -58,7 +54,7 @@ class BrowserBackHistoryTest {
             init { panels.addHandler(this); changed() }
             override fun onBackCompleted() = remove()
         }
-        override fun close() { scope.cancel() }
+        override fun close() = clock.close()
     }
 
     private class Titles(fixture: LocalSetupFixture, private val read: suspend (Card) -> DetailSnapshot) : LocalConnection by fixture.local {
@@ -127,8 +123,7 @@ class BrowserBackHistoryTest {
     }
 
     @Test fun aJumpClosesPanelsOneByOneAndThenGoesBackThePages() {
-        val clock = StandardTestDispatcher()
-        Web(clock = clock).use { web ->
+        Web().use { web ->
             web.app { navigate(Screen.Movies) }
             web.app { navigate(Screen.Series) }
             web.app { navigate(Screen.Calendar) }
@@ -136,10 +131,10 @@ class BrowserBackHistoryTest {
             val upper = web.Panel()
             web.jump(-3)
             assertEquals(1 to 0, upper.backs to lower.backs, "the lower panel waits until the upper one has left")
-            upper.leave(); clock.scheduler.runCurrent()
+            upper.leave(); web.clock.settle()
             assertEquals(1 to 1, upper.backs to lower.backs)
             assertEquals(Screen.Calendar, web.screen, "no page moves while a panel is open")
-            lower.leave(); clock.scheduler.runCurrent(); web.tab.settle()
+            lower.leave(); web.clock.settle(); web.tab.settle()
             assertEquals(Screen.Series, web.screen, "the third step is the page's")
             assertEquals("/series", web.tab.address)
             web.pressForward(); assertEquals(Screen.Calendar, web.screen)
@@ -160,29 +155,27 @@ class BrowserBackHistoryTest {
     }
 
     @Test fun aSecondBackWaitsForThePanelThatIsLeaving() {
-        val clock = StandardTestDispatcher()
-        Web(clock = clock).use { web ->
+        Web().use { web ->
             web.app { navigate(Screen.Movies) }
             val panel = web.Panel()
             web.pressBack()
             web.pressBack()
             assertEquals(1, panel.backs, "a panel that is leaving does not swallow the next Back")
             assertEquals(Screen.Movies, web.screen)
-            panel.leave(); clock.scheduler.runCurrent(); web.tab.settle()
+            panel.leave(); web.clock.settle(); web.tab.settle()
             assertEquals(Screen.Home, web.screen)
             assertFalse(web.tab.left)
         }
     }
 
     @Test fun aPanelThatStaysTakesEveryStepOfTheJump() {
-        val clock = StandardTestDispatcher()
-        Web(clock = clock).use { web ->
+        Web().use { web ->
             web.app { navigate(Screen.Movies) }
             web.app { navigate(Screen.Series) }
             val panel = web.Panel()
             web.jump(-2)
             assertEquals(1, panel.backs)
-            clock.scheduler.advanceUntilIdle()
+            web.clock.finish()
             assertEquals(2, panel.backs)
             assertEquals(Screen.Series, web.screen)
         }
@@ -221,13 +214,12 @@ class BrowserBackHistoryTest {
     }
 
     @Test fun forwardThroughAnUnloadedTitleDrawsItWithTheSeasonItLeft() {
-        val clock = StandardTestDispatcher()
         val fixture = LocalSetupFixture()
         val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
         val snapshot = DetailSnapshot(show, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0)))
         var read: suspend () -> DetailSnapshot = { awaitCancellation() }
         val device = Titles(fixture) { read() }
-        val web = Web(device, clock)
+        val web = Web(device, fixture.clock)
         val drawn = mutableListOf<Long?>()
         val collector = CoroutineScope(Dispatchers.Unconfined).launch {
             web.controller.state.collect { state ->
@@ -236,15 +228,14 @@ class BrowserBackHistoryTest {
         }
         try {
             web.app { navigate(Screen.Movies) }
-            clock.scheduler.advanceUntilIdle(); web.tab.settle()
+            web.clock.finish(); web.tab.settle()
             web.app { open(show) }
             web.app { detailSeasonPicked(show, 2) }
             web.pressBack()
             drawn.clear()
             read = { snapshot }
             web.pressForward()
-            clock.scheduler.runCurrent()
-            clock.scheduler.advanceUntilIdle()
+            web.clock.finish()
             assertEquals(Screen.Details, web.screen)
             assertEquals(listOf(2L), drawn.distinct(), "every state that draws the restored title keeps the season it left")
         } finally {
@@ -255,13 +246,12 @@ class BrowserBackHistoryTest {
     }
 
     @Test fun aRetryAfterAFailedForwardReadKeepsTheSeasonItLeft() {
-        val clock = StandardTestDispatcher()
         val fixture = LocalSetupFixture()
         val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
         val snapshot = DetailSnapshot(show, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0)))
         var read: suspend () -> DetailSnapshot = { awaitCancellation() }
         val device = Titles(fixture) { read() }
-        val web = Web(device, clock)
+        val web = Web(device, fixture.clock)
         val drawn = mutableListOf<Long?>()
         val collector = CoroutineScope(Dispatchers.Unconfined).launch {
             web.controller.state.collect { state ->
@@ -270,18 +260,18 @@ class BrowserBackHistoryTest {
         }
         try {
             web.app { navigate(Screen.Movies) }
-            clock.scheduler.advanceUntilIdle(); web.tab.settle()
+            web.clock.finish(); web.tab.settle()
             web.app { open(show) }
             web.app { detailSeasonPicked(show, 2) }
             web.pressBack()
             drawn.clear()
             read = { throw IllegalStateException("the detail read failed") }
             web.pressForward()
-            clock.scheduler.advanceUntilIdle()
+            web.clock.finish()
             assertNotNull(web.controller.state.value.error, "the restore read failed")
             read = { snapshot }
             web.controller.retryDetails()
-            clock.scheduler.advanceUntilIdle()
+            web.clock.finish()
             assertNull(web.controller.state.value.error)
             assertEquals(Screen.Details, web.screen)
             assertEquals(listOf(2L), drawn.distinct(), "the retried read keeps the season the title was left on")
@@ -297,7 +287,7 @@ class BrowserBackHistoryTest {
         val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
         val snapshot = DetailSnapshot(show, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0)))
         val device = Titles(fixture) { snapshot }
-        val web = Web(device)
+        val web = Web(device, fixture.clock)
         try {
             web.app { navigate(Screen.Movies) }
             web.app { open(show) }
@@ -328,7 +318,7 @@ class BrowserBackHistoryTest {
         val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
         val related = Card(MediaIdentity("tt2", "movie", emptyList()), provider_id = "addon:1", title = "Related", badges = emptyList())
         val device = Titles(fixture) { DetailSnapshot(if (it.identity.id == related.identity.id) related else show, episodes = emptyList()) }
-        val web = Web(device)
+        val web = Web(device, fixture.clock)
         try {
             web.app { navigate(Screen.Movies) }
             web.app { open(show) }
@@ -363,7 +353,7 @@ class BrowserBackHistoryTest {
         val related = Card(MediaIdentity("tt2", "movie", emptyList()), provider_id = "addon:1", title = "Related", badges = emptyList())
         val under = show.copy(identity = show.identity.copy(id = "tt3"), title = "Under")
         var slow: CompletableDeferred<Unit>? = null
-        val web = Web(Titles(fixture) { slow?.await(); DetailSnapshot(it, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0))) })
+        val web = Web(Titles(fixture) { slow?.await(); DetailSnapshot(it, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0))) }, fixture.clock)
         try {
             web.app { navigate(Screen.Movies) }
             web.app { open(under) }

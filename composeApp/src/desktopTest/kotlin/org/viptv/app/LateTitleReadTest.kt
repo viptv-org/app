@@ -1,7 +1,6 @@
 package org.viptv.app
 
 import kotlinx.coroutines.*
-import kotlinx.coroutines.test.StandardTestDispatcher
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
@@ -42,19 +41,18 @@ class LateTitleReadTest {
     }
 
     private inner class Viewer(start: Screen = Screen.Home) : AutoCloseable {
-        private val clock = StandardTestDispatcher()
-        private val scope = CoroutineScope(SupervisorJob() + clock)
         private val fixture = LocalSetupFixture()
+        private val clock = fixture.clock
         val titles = Titles(fixture)
-        val controller = ApplicationController(scope, fixture.store).also {
+        val controller = fixture.controller().also {
             it.local = titles
             it.mutable.value = ApplicationState(screen = start, selectedProfile = "1", localMode = true)
         }
         val state get() = controller.state.value
 
-        fun act(action: ApplicationController.() -> Unit) { controller.action(); clock.scheduler.runCurrent() }
-        fun answer(card: Card) { titles.answer(card.identity.id); clock.scheduler.runCurrent() }
-        fun answerAll() { while (titles.pending) { titles.answer(); clock.scheduler.runCurrent() } }
+        fun act(action: ApplicationController.() -> Unit) = clock.act { controller.action() }
+        fun answer(card: Card) = clock.act { titles.answer(card.identity.id) }
+        fun answerAll() { while (titles.pending) clock.act { titles.answer() } }
         fun load(action: ApplicationController.() -> Unit) { act(action); answerAll() }
 
         fun assertLoaded(card: Card, how: String) {
@@ -67,7 +65,7 @@ class LateTitleReadTest {
             assertNull(state.pendingAction, "$how: no card keeps spinning")
         }
 
-        override fun close() { scope.cancel(); fixture.close(controller) }
+        override fun close() { answerAll(); fixture.close(controller) }
     }
 
     @Test fun aLateAnswerNeverReplacesTheTitleTheViewerMovedTo() {

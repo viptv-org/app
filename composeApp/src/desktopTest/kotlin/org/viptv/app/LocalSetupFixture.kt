@@ -1,8 +1,8 @@
 package org.viptv.app
 
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.*
+import org.viptv.app.downloads.Downloads
 import org.viptv.app.state.*
 import org.viptv.engine.wire.Availability
 import org.viptv.engine.wire.LivePage
@@ -12,6 +12,9 @@ import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 
 internal class LocalSetupFixture {
+    val clock = ControllerClock()
+    private val threads = if (testClass() in notOnTheControllerClock) CoroutineScope(SupervisorJob() + Dispatchers.Default) else null
+    val scope = threads ?: clock.scope
     val directory = Files.createTempDirectory("viptv-local-entry-")
     val path = directory.resolve("local.sqlite").toString()
     val secrets = object : SecretStore {
@@ -23,26 +26,30 @@ internal class LocalSetupFixture {
     val native = NativeLocalConnection(path, secrets)
     var liveReads = 0
     @Volatile var closed = false
-    val local = object : LocalConnection by native {
+    val local = object : LocalConnection by clock.waitingFor(native) {
         override suspend fun liveChannels(profile: String, query: LiveQuery): LivePage {
             liveReads++
             return LivePage(channels = emptyList(), groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE)
         }
         override fun close() { if (!closed) { closed = true; native.close() } }
     }
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val store = object : RemoteSessionStore {
         override suspend fun read(): SavedRemoteSession? = null
         override suspend fun save(session: SavedRemoteSession) = Unit
         override suspend fun clear() = Unit
     }
-    fun controller(scope: CoroutineScope = this.scope, factory: (String) -> LocalConnection = { local }) =
-        ApplicationController(scope, store, localFactory = factory)
-    suspend fun idle(controller: ApplicationController) = withTimeout(WAIT_TIMEOUT) { controller.state.first { !it.busy } }
+    fun controller(scope: CoroutineScope = this.scope, downloads: Downloads? = null, factory: (String) -> LocalConnection = { local }) =
+        ApplicationController(scope, store, localFactory = factory, downloads = downloads).also {
+            if (scope === clock.scope) it.capability = { clock.away { deviceCapability() } }
+        }
     fun close(controller: ApplicationController) {
         controller.disconnect()
-        runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }
+        clock.close()
+        runBlocking { threads?.coroutineContext?.job?.cancelAndJoin() }
         local.close()
         directory.toFile().deleteRecursively()
+    }
+    private fun testClass(): String? = StackWalker.getInstance().walk { frames ->
+        frames.map { it.className.substringAfterLast('.').substringBefore('$').removeSuffix("Kt") }.filter { it.endsWith("Test") }.findFirst().orElse(null)
     }
 }

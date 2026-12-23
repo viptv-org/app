@@ -13,7 +13,6 @@ import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.*
 import org.viptv.engine.wire.*
-import java.util.concurrent.Executors
 import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -71,15 +70,16 @@ class PlaybackBackPathMatrixTest {
         state = DownloadState.Completed, bytesDone = 10, bytesTotal = 10, url = "https://cdn.example/${card.identity.id}",
         source = SourceCandidate("saved-${card.identity.id}", "addon:saved", "Saved 1080p", quality_height = 1080), addedAtMillis = 1)
 
-    @Volatile private var pickerShown = false
+    private var pickerShown = false
+    private lateinit var clock: ControllerClock
 
     private fun afterBestMatch(origin: Screen) = if (pickerShown) withPicker + origin else listOf(Screen.Details, origin)
 
     private class Start(val origin: Screen, val selection: String = "ask", val withDetails: Boolean = false)
 
-    private fun flow(kind: Kind, start: Start, ui: CoroutineDispatcher? = null, block: suspend (ApplicationController) -> Unit) = runBlocking<Unit> {
+    private fun flow(kind: Kind, start: Start, block: (ApplicationController) -> Unit) {
         val fixture = LocalSetupFixture()
-        val uiScope = ui?.let { CoroutineScope(SupervisorJob() + it) }
+        clock = fixture.clock
         val device = Device(fixture, rows, details)
         val files = MemoryFiles()
         val records = if (kind == Kind.Download) (1L..5L).map { downloaded(episode(it)) } else emptyList()
@@ -87,7 +87,7 @@ class PlaybackBackPathMatrixTest {
         files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records)))
         val client = HttpClient(MockEngine { respond("{}") })
         val engine = DownloadEngine(files, client, MutableStateFlow(DownloadNetwork.Unmetered), fixture.scope, clock = { FakeDownloads.NOW }, saveDelayMillis = 10)
-        val controller = ApplicationController(uiScope ?: fixture.scope, fixture.store, localFactory = { device }, downloads = engine)
+        val controller = fixture.controller(downloads = engine) { device }
         controller.local = device
         controller.bestMatchGraceMillis = if (kind == Kind.Download) 300 else 60_000
         controller.mutable.value = ApplicationState(screen = if (start.withDetails) Screen.Details else start.origin, selectedProfile = "owner", localMode = true,
@@ -95,26 +95,26 @@ class PlaybackBackPathMatrixTest {
             navBack = if (start.withDetails && start.origin != Screen.Home) listOf(BackEntry(start.origin)) else emptyList(),
             preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = start.selection)))
         pickerShown = false
-        val picker = launch(Dispatchers.Unconfined) { controller.state.collect { if (it.screen == Screen.Sources) pickerShown = true } }
-        try { block(controller) } finally { picker.cancel(); uiScope?.coroutineContext?.get(Job)?.cancelAndJoin(); fixture.close(controller); client.close() }
+        val picker = CoroutineScope(Dispatchers.Unconfined).launch { controller.state.collect { if (it.screen == Screen.Sources) pickerShown = true } }
+        try { block(controller) } finally { picker.cancel(); fixture.close(controller); client.close() }
     }
 
-    private suspend fun ApplicationController.playing(): ApplicationState {
-        while (true) { val job = job ?: break; job.join(); if (this.job === job) break }
-        awaitState { state.value.playback != null && state.value.screen == Screen.Player }
+    private fun ApplicationController.playing(): ApplicationState {
+        clock.until(what = "a finished job") { job?.isCompleted != false }
+        clock.until { state.value.playback != null && state.value.screen == Screen.Player }
         return state.value
     }
 
-    private suspend fun ApplicationController.pick(source: SourceCandidate) {
-        awaitState { state.value.sources.any { it.id == source.id } }
+    private fun ApplicationController.pick(source: SourceCandidate) {
+        clock.until { state.value.sources.any { it.id == source.id } }
         playSource(source)
     }
 
-    private suspend fun ApplicationController.startsByItselfFromThePicker(why: String): ApplicationState {
-        awaitState { state.value.screen == Screen.Sources }
+    private fun ApplicationController.startsByItselfFromThePicker(why: String): ApplicationState {
+        clock.until { state.value.screen == Screen.Sources }
         assertEquals(Screen.Sources, state.value.screen, "$why: the source selection shows first")
         assertNull(state.value.playback, "$why: the downloaded copy waits for the grace")
-        awaitState { state.value.playback != null && state.value.screen == Screen.Player }
+        clock.until { state.value.playback != null && state.value.screen == Screen.Player }
         val playing = state.value
         assertTrue(playing.playback!!.uri.startsWith("file://"), "$why: the downloaded copy plays")
         return playing
@@ -123,7 +123,7 @@ class PlaybackBackPathMatrixTest {
     private fun ApplicationController.walk(platform: Platform, path: List<Screen>, why: String) {
         for ((step, expected) in path.withIndex()) {
             val before = state.value.screen
-            platform.back(this)
+            clock.act { platform.back(this) }
             val now = state.value
             assertEquals(expected, now.screen, "$why, ${platform.name}: Back ${step + 1} from $before")
             if (expected == Screen.Details) {
@@ -134,10 +134,10 @@ class PlaybackBackPathMatrixTest {
         assertBackNeverStalls(this, why)
     }
 
-    private suspend fun ApplicationController.detailsLoaded() =
-        awaitState { state.value.let { now -> now.sourceTitle?.let { now.detail?.ownsCard(it) } == true } }
+    private fun ApplicationController.detailsLoaded() =
+        clock.until { state.value.let { now -> now.sourceTitle?.let { now.detail?.ownsCard(it) } == true } }
 
-    private fun matrix(name: String, start: Start, kinds: List<Kind> = Kind.entries, play: suspend ApplicationController.(Kind) -> List<Screen>) {
+    private fun matrix(name: String, start: Start, kinds: List<Kind> = Kind.entries, play: ApplicationController.(Kind) -> List<Screen>) {
         for (kind in kinds) for (platform in platforms) flow(kind, start) { c ->
             val path = c.play(kind)
             c.detailsLoaded()
@@ -193,7 +193,7 @@ class PlaybackBackPathMatrixTest {
     @Test fun detailsPlayWhileThePreviewStillSearches() {
         for (selection in listOf("ask", "best")) matrix("Details Play during the preview, $selection",
             Start(Screen.Search, selection = selection, withDetails = true), kinds = listOf(Kind.Stream)) {
-            previewDetailSources(episode(1))
+            clock.act { previewDetailSources(episode(1)) }
             assertEquals(false, state.value.detailSourcePreview?.settled)
             playTitle(episode(1))
             if (selection == "ask") pick(rows.first())
@@ -223,26 +223,23 @@ class PlaybackBackPathMatrixTest {
     }
 
     @Test fun backDuringTheNextEpisodeHandoffMovesOneLevel() {
-        val ui = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-        try {
-            for (dispatches in 0..6) for (platform in platforms) flow(Kind.Download, Start(Screen.Home, selection = "best", withDetails = true), ui) { c ->
-                val why = "Back after $dispatches dispatches of the next episode's handoff, ${platform.name}"
-                withContext(ui) { c.playTitle(episode(1)) }
-                c.startsByItselfFromThePicker(why)
-                c.detailsLoaded()
-                withContext(ui) {
-                    val first = c.state.value.playback
-                    c.playEpisode(episode(2))
-                    if (dispatches == 0) assertSame(first, c.state.value.playback, "$why: Back lands before the next episode opens")
-                    repeat(dispatches) { yield() }
-                    platform.back(c)
-                }
-                assertEquals(Screen.Details, c.state.value.screen, "$why: Back 1 leaves the player")
-                assertHolds(400.milliseconds, "$why: the handoff never reopens the player") { c.state.value.screen == Screen.Details }
-                withContext(ui) { platform.back(c) }
-                assertEquals(Screen.Home, c.state.value.screen, "$why: Back 2 returns to the origin")
+        for (dispatches in 0..6) for (platform in platforms) flow(Kind.Download, Start(Screen.Home, selection = "best", withDetails = true)) { c ->
+            val why = "Back after $dispatches dispatches of the next episode's handoff, ${platform.name}"
+            clock.act { c.playTitle(episode(1)) }
+            c.startsByItselfFromThePicker(why)
+            c.detailsLoaded()
+            clock.act {
+                val first = c.state.value.playback
+                c.playEpisode(episode(2))
+                if (dispatches == 0) assertSame(first, c.state.value.playback, "$why: Back lands before the next episode opens")
+                repeat(dispatches) { yield() }
+                platform.back(c)
             }
-        } finally { ui.close() }
+            assertEquals(Screen.Details, c.state.value.screen, "$why: Back 1 leaves the player")
+            clock.holds(400.milliseconds, "$why: the handoff never reopens the player") { c.state.value.screen == Screen.Details }
+            clock.act { platform.back(c) }
+            assertEquals(Screen.Home, c.state.value.screen, "$why: Back 2 returns to the origin")
+        }
     }
 
     @Test fun backClosesThePickerOverThePlayerFirst() {
@@ -251,9 +248,9 @@ class PlaybackBackPathMatrixTest {
             c.playTitle(episode(1))
             val playing = if (kind == Kind.Download) c.startsByItselfFromThePicker(why) else { c.pick(rows.first()); c.playing() }
             c.detailsLoaded()
-            c.chooseAnotherSource()
+            clock.act { c.chooseAnotherSource() }
             assertTrue(c.state.value.playerSources, "$why: the picker opens over the player")
-            platform.back(c)
+            clock.act { platform.back(c) }
             val closed = c.state.value
             assertFalse(closed.playerSources, "$why: Back closes only the picker")
             assertEquals(Screen.Player, closed.screen, "$why: Back stays on the player")
@@ -269,28 +266,28 @@ class PlaybackBackPathMatrixTest {
     }
 
     @Test fun castReturn() = matrix("cast return", Start(Screen.Home), kinds = listOf(Kind.Stream)) {
-        ApplicationCastHost(this).playHere(CastTarget(episode(1), source = rows.last()), positionMillis = 0L)
+        clock.act { ApplicationCastHost(this).playHere(CastTarget(episode(1), source = rows.last()), positionMillis = 0L) }
         playing()
         listOf(Screen.Details, Screen.Home)
     }
 
     @Test fun backFromThePickerDuringTheGraceStartsNothing() = flow(Kind.Download, Start(Screen.Home)) { c ->
-        c.playTitle(episode(1))
+        clock.act { c.playTitle(episode(1)) }
         assertEquals(Screen.Sources, c.state.value.screen)
-        c.navigateBack()
+        clock.act { c.navigateBack() }
         assertNotEquals(Screen.Sources, c.state.value.screen)
-        delay(600)
+        clock.pass(600.milliseconds)
         assertNull(c.state.value.playback, "Back during the grace cancels the start")
     }
 
     @Test fun thePickerAfterTheDownloadListsTheDownloadedCopy() = flow(Kind.Download, Start(Screen.Home)) { c ->
         c.playTitle(episode(1))
         c.startsByItselfFromThePicker("Continue Watching")
-        c.navigateBack()
+        clock.act { c.navigateBack() }
         assertEquals(Screen.Sources, c.state.value.screen)
-        awaitState { c.state.value.downloadedSources.isNotEmpty() }
+        clock.until { c.state.value.downloadedSources.isNotEmpty() }
         assertEquals(downloadId("owner", episode(1)), c.state.value.downloadedSources.values.single())
-        delay(600)
+        clock.pass(600.milliseconds)
         assertEquals(Screen.Sources, c.state.value.screen, "returning to the picker never starts the copy again")
     }
 
@@ -298,7 +295,7 @@ class PlaybackBackPathMatrixTest {
         repeat(6) {
             val before = c.state.value
             if (!before.canNavigateBack()) return
-            c.navigateBack()
+            clock.act { c.navigateBack() }
             val after = c.state.value
             assertTrue(after.screen != before.screen || after.detail != before.detail || after.navBack != before.navBack,
                 "$why: Back did nothing on ${before.screen}")
