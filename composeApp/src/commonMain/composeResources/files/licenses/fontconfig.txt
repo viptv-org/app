@@ -1,7 +1,6 @@
 Fontconfig
 Licence: MIT-style licence
 Source: https://gitlab.freedesktop.org/fontconfig/fontconfig
-Built into libass.so by libass-android 0.5.1 with https://github.com/peerless2012/libass-cmake
 
 fontconfig/COPYING
 

@@ -18,28 +18,21 @@ import androidx.compose.ui.unit.sp
 import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusColumn
-import org.viptv.app.resources.Res
 import org.viptv.app.theme.Palette
 import org.viptv.app.updates.*
 import org.viptv.app.version.BuildVersion
 
-private enum class TvAboutPanel { Build, Connection, Diagnostics, Privacy, Licences, ThirdParty }
-
-private data class AboutLicence(val file: String, val title: String)
-private data class AboutNotice(val title: String, val firstLine: String)
-
-private val aboutLicences = listOf(
-    AboutLicence("application.txt", "VIPTV application — GNU General Public License v2"),
-    AboutLicence("onest.txt", "Onest font — SIL Open Font License 1.1"),
-    AboutLicence("bricolage-grotesque.txt", "Bricolage Grotesque font — SIL Open Font License 1.1"),
-    AboutLicence("live-photography.txt", "Live sport photography — CC0"),
-)
+private enum class TvAboutPanel { Build, Connection, Diagnostics, Privacy, Licences }
 
 @Composable
 internal fun TvAboutSettings(local: Boolean, address: String?, profileName: String?, addonCount: Int, enabledCount: Int,
     error: String?, notice: String?, scale: Float, initial: FocusRequester, sidebar: FocusRequester,
     openDashboard: (() -> Unit)? = null) {
     var panel by remember { mutableStateOf<TvAboutPanel?>(null) }
+    val licences = remember { FocusRequester() }
+    var restoreLicences by remember { mutableStateOf(false) }
+    val works = remember { licenceWorks(licenceBuild()) }
+    val notices = rememberLicenceNotices(works)
     val updater = LocalAppUpdater.current
     val updates = updater?.state?.collectAsState()?.value
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {
@@ -55,8 +48,7 @@ internal fun TvAboutSettings(local: Boolean, address: String?, profileName: Stri
         TvSettingsRow("Send diagnostics", scale = scale, left = sidebar) {
             panel = TvAboutPanel.Diagnostics }
         TvSettingsRow("Privacy", scale = scale, left = sidebar) { panel = TvAboutPanel.Privacy }
-        TvSettingsRow("Open-source licences", scale = scale, left = sidebar) { panel = TvAboutPanel.Licences }
-        TvSettingsRow("Third-party notices", scale = scale, left = sidebar) { panel = TvAboutPanel.ThirdParty }
+        TvSettingsRow("Open-source licences", scale = scale, requester = licences, left = sidebar) { panel = TvAboutPanel.Licences }
         Column(Modifier.padding(top = 16.dp * scale), verticalArrangement = Arrangement.spacedBy(10.dp * scale)) {
             Text(FILLER_CREDIT, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (32 * scale).sp)
             Text("This product uses the TMDB API but is not endorsed or certified by TMDB.", color = Palette.tertiary,
@@ -65,14 +57,25 @@ internal fun TvAboutSettings(local: Boolean, address: String?, profileName: Stri
     }
     panel?.let { open ->
         TvAboutPanelContent(open, local, address, profileName, addonCount, enabledCount, error, notice, scale,
-            openDashboard) { panel = null }
+            works, notices, openDashboard) {
+            restoreLicences = open == TvAboutPanel.Licences
+            panel = null
+        }
+    }
+    LaunchedEffect(panel, restoreLicences) {
+        if (panel != null || !restoreLicences) return@LaunchedEffect
+        restoreLicences = false
+        repeat(30) {
+            if (runCatching { licences.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            withFrameNanos { }
+        }
     }
 }
 
 @Composable
 private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: String?, profileName: String?,
     addonCount: Int, enabledCount: Int, error: String?, notice: String?, scale: Float,
-    openDashboard: (() -> Unit)?, dismiss: () -> Unit) {
+    works: List<LicenceWork>, notices: LicenceNotices, openDashboard: (() -> Unit)?, dismiss: () -> Unit) {
     when (panel) {
         TvAboutPanel.Build -> AboutDialogFrame("Build", scale, dismiss) {
             val updates = LocalAppUpdater.current?.state?.collectAsState()?.value
@@ -121,43 +124,7 @@ private fun TvAboutPanelContent(panel: TvAboutPanel, local: Boolean, address: St
             AboutParagraph("This build has no analytics, advertising or crash reporting. Nothing about how you watch leaves the app except the requests your add-ons and signed-in server need.",
                 scale, Palette.secondary)
         }
-        TvAboutPanel.ThirdParty -> ThirdPartyPanel(scale, dismiss)
-        TvAboutPanel.Licences -> {
-            var notices by remember { mutableStateOf<List<AboutNotice>?>(null) }
-            LaunchedEffect(Unit) {
-                notices = aboutLicences.mapNotNull { licence ->
-                    try {
-                        AboutNotice(licence.title, Res.readBytes("files/licenses/${licence.file}").decodeToString()
-                            .lineSequence().first { it.isNotBlank() }.trim())
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (_: Exception) { null }
-                }
-            }
-            AboutDialogFrame("Open-source licences", scale, dismiss) {
-                val entries = notices
-                when {
-                    entries == null -> AboutParagraph("Reading the bundled notices…", scale, Palette.secondary)
-                    entries.isEmpty() -> AboutParagraph("No licence files are bundled with this build.", scale, Palette.secondary)
-                    else -> entries.forEach { notice ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-                            AboutParagraph(notice.title, scale)
-                            AboutParagraph(notice.firstLine, scale, Palette.secondary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThirdPartyPanel(scale: Float, dismiss: () -> Unit) = AboutDialogFrame("Third-party notices", scale, dismiss, width = 1040.dp) {
-    AboutParagraph(THIRD_PARTY_INTRO, scale, Palette.secondary)
-    thirdPartyNotices.forEach { notice ->
-        Column {
-            Text("${notice.name} — ${notice.licence}", color = Palette.body, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
-            Text(notice.source, color = Palette.tertiary, fontSize = (20 * scale).sp, lineHeight = (28 * scale).sp)
-        }
+        TvAboutPanel.Licences -> TvLicencePanel(works, notices, scale, dismiss)
     }
 }
 

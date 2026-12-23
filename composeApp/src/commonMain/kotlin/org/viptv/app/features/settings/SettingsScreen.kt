@@ -137,7 +137,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                 else -> show(SettingsPage())
             }
         }
-        val sidebarSection = when (section) { null -> SettingsRow.Addons.key; "Password", passkeysSection, newRecoveryCodeSection -> SettingsRow.Account.key; else -> section }
+        val sidebarSection = when (section) { null -> SettingsRow.Addons.key; "Password", passkeysSection, newRecoveryCodeSection -> SettingsRow.Account.key; licenceSection -> SettingsRow.About.key; else -> section }
         val backLabel = if (returnToPlayer != null && section == root) "Back to player" else null
         val paneStyle = if (!compact && !webAccount) layout.paneStyle() else null
         CompositionLocalProvider(LocalSettingsPaneStyle provides paneStyle) {
@@ -207,7 +207,10 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                     section == displaySection -> SettingsDetailContent(compact, back, title = displaySection) { DisplaySettingsPage(compact) }
                     section == "Watch on TV" && watchOnTvSettings != null -> SettingsDetailContent(compact, back, title = "Watch on TV") { watchOnTvSettings.invoke(compact, back) }
                     section in listOf("Help", "About") -> SettingsDetailContent(compact, back, title = if (section == "About") "About VIPTV" else "Help") {
-                        SettingsInformation(requireNotNull(section), local, serverAddress, compact)
+                        SettingsInformation(requireNotNull(section), local, serverAddress, compact, openSection = { open(it) })
+                    }
+                    section == licenceSection -> SettingsDetailContent(compact, { open("About") }, title = licenceSection) {
+                        LicenceListPage(compact) { open("About") }
                     }
                 }
             }
