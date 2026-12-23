@@ -1,8 +1,12 @@
 package org.viptv.app
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandler
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.viptv.app.connection.LocalConnection
+import org.viptv.app.connection.configureTransport
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -68,6 +72,11 @@ internal class ControllerClock : AutoCloseable {
         if (caller == null || caller.context[ContinuationInterceptor] !== dispatcher) call(method, device, passed)
         else answered { answer -> call(method, device, passed.dropLast(1) + answer) }.startCoroutineUninterceptedOrReturn(caller.erased())
     } as LocalConnection
+
+    fun server(reply: MockRequestHandler) = HttpClient(MockEngine) {
+        engine { dispatcher = this@ControllerClock.dispatcher; addHandler(reply) }
+        configureTransport()
+    }
 
     suspend fun <T> away(read: suspend () -> T): T {
         readsAway.incrementAndGet()
