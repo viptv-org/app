@@ -27,7 +27,7 @@ DOWNLOADS = BUILD_ROOT / "downloads"
 
 SOURCES = [
     {"name": "zlib", "version": "1.3.1", "filename": "zlib-1.3.1.tar.gz",
-     "url": "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
+     "url": "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
      "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"},
     {"name": "libiconv", "version": "1.18", "filename": "libiconv-1.18.tar.gz",
      "url": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz",
@@ -140,7 +140,7 @@ MPV_OPTIONS = [
     "-Dvulkan=disabled", "-Dshaderc=disabled", "-Dspirv-cross=disabled", "-Dvdpau=disabled", "-Dvaapi=disabled",
     "-Dcaca=disabled", "-Dsixel=disabled", "-Dxv=disabled", "-Dx11=disabled", "-Dx11-clipboard=disabled",
     "-Dwayland=disabled", "-Ddrm=disabled", "-Dgbm=disabled", "-Degl=disabled", "-Dgl=enabled", "-Dplain-gl=enabled",
-    "-Dgl-win32=enabled", "-Dgl-dxinterop=enabled", "-Dgl-dxinterop-d3d9=disabled",
+    "-Dgl-win32=auto", "-Dgl-dxinterop=auto", "-Dgl-dxinterop-d3d9=disabled",
     "-Dgl-cocoa=disabled", "-Dgl-x11=disabled",
     "-Degl-x11=disabled", "-Degl-wayland=disabled", "-Degl-drm=disabled", "-Degl-android=disabled",
     "-Degl-angle=disabled", "-Degl-angle-lib=disabled", "-Degl-angle-win32=disabled",
@@ -220,7 +220,7 @@ def tool_env(prefix):
     env["LDFLAGS"] = f"-L{native(prefix / 'lib')}"
     env["CFLAGS"] = "-O2"
     env["CXXFLAGS"] = "-O2"
-    env["PATH"] = native(prefix / "bin") + os.pathsep + env.get("PATH", "")
+    env["PATH"] = os.pathsep.join([native(prefix / "bin"), native(prefix / "lib"), env.get("PATH", "")])
     return env
 
 
@@ -306,8 +306,13 @@ def build_libxml2(ctx, source):
          "--without-zlib", "--without-http", "--without-catalog", "--without-debug"], cwd=build, env=ctx["env"])
     run(["make", f"-j{ctx['jobs']}", "libxml2.la"], cwd=build, env=ctx["env"])
     run(["make", "install-libLTLIBRARIES", "install-data"], cwd=build, env=ctx["env"])
-    (ctx["prefix"] / "lib/pkgconfig").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(build / "libxml-2.0.pc", ctx["prefix"] / "lib/pkgconfig/libxml-2.0.pc")
+    pkgconfig = ctx["prefix"] / "lib/pkgconfig"
+    pkgconfig.mkdir(parents=True, exist_ok=True)
+    target = pkgconfig / "libxml-2.0.pc"
+    shutil.copy2(build / "libxml-2.0.pc", target)
+    target.write_text("\n".join(
+        "Cflags: -I${includedir} -I${includedir}/libxml2" if line.startswith("Cflags:") else line
+        for line in target.read_text().splitlines()) + "\n")
 
 
 def build_libass(ctx, source):
@@ -334,9 +339,10 @@ def build_dav1d(ctx, source):
 
 def build_uchardet(ctx, source):
     build = ctx["work"] / "uchardet-build"
-    run(["cmake", "-S", str(source), "-B", str(build), f"-DCMAKE_INSTALL_PREFIX={ctx['prefix']}",
+    run(["cmake", "-G", "Ninja", "-S", str(source), "-B", str(build), f"-DCMAKE_INSTALL_PREFIX={ctx['prefix']}",
          "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
-         "-DBUILD_BINARY=OFF", "-DBUILD_SHARED_LIBS=ON"], env=ctx["env"])
+         "-DCMAKE_C_COMPILER=gcc", "-DCMAKE_CXX_COMPILER=g++",
+         "-DBUILD_BINARY=OFF", "-DBUILD_SHARED_LIBS=ON", "-DBUILD_STATIC=OFF"], env=ctx["env"])
     run(["cmake", "--build", str(build), "--parallel", ctx["jobs"]], env=ctx["env"])
     run(["cmake", "--install", str(build)], env=ctx["env"])
 
@@ -428,12 +434,11 @@ def installed_dlls(prefix):
 
 
 def stage(prefix, output):
-    binary = prefix / "bin"
-    library = binary / "libmpv-2.dll"
-    assert library.is_file(), "the mpv build did not install libmpv-2.dll"
+    available = installed_dlls(prefix)
+    library = available.get("libmpv-2.dll")
+    assert library is not None, "the mpv build did not install libmpv-2.dll"
     objdump = shutil.which("objdump")
     assert objdump, "objdump from binutils is required to walk the DLL closure"
-    available = installed_dlls(prefix)
     system = system_libraries()
     files, external, pending = {}, set(), [library]
     while pending:

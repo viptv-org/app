@@ -122,6 +122,10 @@ jobs:
             mingw-w64-ucrt-x86_64-ffmpeg
             autoconf automake libtool make patch
           cache: ${{ github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main' }}
+      - name: Locate MSYS2 UCRT64 tools
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: echo "VIPTV_MPV_PREFIX=$(cygpath -m /ucrt64)" >> "$GITHUB_ENV"
       - name: Compute the Windows mpv runtime key
         if: runner.os == 'Windows'
         id: windows-mpv-key
@@ -229,7 +233,7 @@ jobs:
         shell: bash
         run: |
           python tools/check_windows_playback.py --app composeApp/build/compose/binaries/main/app \
-            --ffmpeg "C:/msys64/ucrt64/bin/ffmpeg.exe" --json-out "$RUNNER_TEMP/windows-playback.json"
+            --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --json-out "$RUNNER_TEMP/windows-playback.json"
       - name: Time the first Windows play before and after
         if: runner.os == 'Windows'
         shell: bash
