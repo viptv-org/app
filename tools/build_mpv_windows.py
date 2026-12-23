@@ -331,23 +331,26 @@ def build_libass(ctx, source):
 
 
 def autotools_regenerate(ctx, source):
-    # MSYS2's automake can carry the install drive in its datadir; aclocal splits that at the colon and
-    # fails on the missing file, so a second pass names the macro directories explicitly.
+    # MSYS2's automake datadir can carry the install drive, which aclocal splits at the colon.
     try:
         run(["sh", "autogen.sh"], cwd=source, env=ctx["env"])
         return
     except subprocess.CalledProcessError:
         print("autogen.sh failed; regenerating with explicit macro directories", flush=True)
-    for command in (["aclocal", "--print-ac-dir"], ["perl", "-V:datadir"],
-                    ["sh", "-c", "ls /usr/share/aclocal | head -20"]):
-        result = subprocess.run(command, capture_output=True, text=True)
-        print(f"{' '.join(command)}: {result.stdout.strip() or result.stderr.strip()}", flush=True)
-    automake = sorted((path for path in Path("/usr/share").glob("aclocal-*") if path.is_dir()), reverse=True)
-    run(["libtoolize", "--copy", "--force"], cwd=source, env=ctx["env"])
-    run(["aclocal", "--force", "-I", "m4", "--system-acdir=/usr/share/aclocal", *(
-        [f"--automake-acdir={native(automake[0])}"] if automake else [])], cwd=source, env=ctx["env"])
-    run(["autoconf", "--force"], cwd=source, env=ctx["env"])
-    run(["automake", "--add-missing", "--copy", "--force-missing"], cwd=source, env=ctx["env"])
+    diagnostics = subprocess.run(
+        ["sh", "-c", "aclocal --print-ac-dir; perl -V:datadir; ls -la /usr/share/aclocal | head -30; "
+                     "ls -d /usr/share/aclocal-*"],
+        capture_output=True, text=True, cwd=source, env=ctx["env"])
+    print(diagnostics.stdout + diagnostics.stderr, flush=True)
+    script = (
+        "set -e\n"
+        "libtoolize --copy --force\n"
+        "aclocal --force -I m4 --system-acdir=/usr/share/aclocal "
+        "--automake-acdir=\"$(ls -d /usr/share/aclocal-* | sort | tail -1)\"\n"
+        "autoconf --force\n"
+        "automake --add-missing --copy --force-missing\n"
+    )
+    run(["sh", "-c", script], cwd=source, env=ctx["env"])
 
 
 def build_zimg(ctx, source):
