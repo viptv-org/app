@@ -1,7 +1,6 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -44,34 +43,17 @@ private val androidWorks = listOf(
     work("libunibreak", "zlib License", listOf("https://github.com/adah1972/libunibreak"), "licenses/libunibreak.txt"),
 )
 
-internal expect fun licenceRuntimeVersions(): Map<String, String>
+internal expect fun generatedLicenceWorks(): List<LicenceWork>
 
-private class DesktopLibrary(val key: String, val label: String, val licence: String, val source: String, val texts: List<String>, val pinned: String)
-
-private val desktopLibraries = listOf(
-    DesktopLibrary("dav1d", "dav1d", "BSD 2-Clause License", "https://code.videolan.org/videolan/dav1d", listOf("licenses/desktop/dav1d.txt"), "1.5.1"),
-    DesktopLibrary("ffmpeg", "FFmpeg", "GNU General Public License v2", "https://ffmpeg.org", listOf("licenses/desktop/ffmpeg.txt"), "8.0.4"),
-    DesktopLibrary("harfbuzz", "HarfBuzz", "Old MIT License", "https://github.com/harfbuzz/harfbuzz", listOf("licenses/harfbuzz.txt"), "12.3.2"),
-    DesktopLibrary("libass", "libass", "ISC License", "https://github.com/libass/libass", listOf("licenses/libass.txt"), "0.17.5"),
-    DesktopLibrary("libplacebo", "libplacebo", "GNU Lesser General Public License v2.1", "https://github.com/haasn/libplacebo", listOf("licenses/desktop/libplacebo.txt"), "7.351.0"),
-    DesktopLibrary("libunibreak", "libunibreak", "zlib License", "https://github.com/adah1972/libunibreak", listOf("licenses/libunibreak.txt"), "6.1"),
-    DesktopLibrary("libxml2", "libxml2", "MIT License", "https://gitlab.gnome.org/GNOME/libxml2", listOf("licenses/desktop/libxml2.txt"), "2.14.6"),
-    DesktopLibrary("mpv", "mpv", "GNU General Public License v2", "https://github.com/mpv-player/mpv",
-        listOf("licenses/mpv/LICENSE.GPL", "licenses/mpv/LICENSE.LGPL", "licenses/mpv/NOTICE.txt"), "0.41.0"),
-    DesktopLibrary("zimg", "zimg", "WTFPL", "https://github.com/sekrit-twc/zimg", listOf("licenses/desktop/zimg.txt"), "3.0.6"),
-)
-
-private fun desktopWorks(): List<LicenceWork> {
-    val versions = licenceRuntimeVersions()
-    return desktopLibraries.map { library ->
-        LicenceWork("${library.label} ${versions[library.key] ?: library.pinned}", library.licence, listOf(library.source), library.texts)
-    }
+private fun handWorks(build: LicenceBuild): List<LicenceWork> = when (build) {
+    LicenceBuild.Android -> androidWorks
+    LicenceBuild.Desktop, LicenceBuild.Ios, LicenceBuild.Web -> emptyList()
 }
 
-internal fun licenceWorks(build: LicenceBuild): List<LicenceWork> = commonWorks + when (build) {
-    LicenceBuild.Android -> androidWorks
-    LicenceBuild.Desktop -> desktopWorks()
-    LicenceBuild.Ios, LicenceBuild.Web -> emptyList()
+internal fun licenceWorks(build: LicenceBuild): List<LicenceWork> {
+    val generated = if (build == licenceBuild()) generatedLicenceWorks() else emptyList()
+    val native = handWorks(build) + generated
+    return commonWorks + native.sortedBy { it.name.lowercase() }
 }
 
 internal sealed interface LicenceNotice {
@@ -89,10 +71,12 @@ internal class LicenceNotices {
     fun of(work: LicenceWork): LicenceNotice = loaded[work.name] ?: LicenceNotice.Loading
 
     suspend fun load(works: List<LicenceWork>) {
-        for (work in works) {
-            if (loaded[work.name] is LicenceNotice.Loaded) continue
-            loaded[work.name] = read(work)
-        }
+        for (work in works) load(work)
+    }
+
+    suspend fun load(work: LicenceWork) {
+        if (loaded[work.name] is LicenceNotice.Loaded) return
+        loaded[work.name] = read(work)
     }
 
     private suspend fun read(work: LicenceWork): LicenceNotice {
@@ -111,8 +95,4 @@ internal class LicenceNotices {
 }
 
 @Composable
-internal fun rememberLicenceNotices(works: List<LicenceWork>): LicenceNotices {
-    val notices = remember(works) { LicenceNotices() }
-    LaunchedEffect(works) { notices.load(works) }
-    return notices
-}
+internal fun rememberLicenceNotices(): LicenceNotices = remember { LicenceNotices() }

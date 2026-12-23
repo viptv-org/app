@@ -78,7 +78,7 @@ class MainDecisionJobTest(unittest.TestCase):
 
     def test_every_check_job_runs_only_when_the_decision_says_so(self):
         for name in ('compile-android', 'compile-wasm', 'compile-ios', 'compile-android-app', 'linux-mpv-runtime',
-                     'android-host-test', 'baseline-profile'):
+                     'android-host-test', 'licences', 'baseline-profile'):
             with self.subTest(name):
                 step = job(name)
                 self.assertIn('needs: decide\n', step)

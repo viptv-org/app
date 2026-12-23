@@ -32,7 +32,7 @@ internal fun TvAboutSettings(local: Boolean, address: String?, profileName: Stri
     val licences = remember { FocusRequester() }
     var restoreLicences by remember { mutableStateOf(false) }
     val works = remember { licenceWorks(licenceBuild()) }
-    val notices = rememberLicenceNotices(works)
+    val notices = rememberLicenceNotices()
     val updater = LocalAppUpdater.current
     val updates = updater?.state?.collectAsState()?.value
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp * scale)) {

@@ -7,7 +7,7 @@ def expected(event, ref='refs/heads/edge'):
         'decide': 'success' if event == 'push' and ref == 'refs/heads/main' else 'skipped',
         'compile-android': 'skipped' if event == 'pull_request' else 'success',
         'submodule-guard': 'success' if event == 'pull_request' else 'skipped',
-        **dict.fromkeys(('compile-wasm', 'compile-ios', 'compile-android-app', 'android-host-test', 'ios-simulator', 'linux-mpv-runtime', 'native-prep', 'desktop-test', 'baseline-profile'), 'success'),
+        **dict.fromkeys(('compile-wasm', 'compile-ios', 'compile-android-app', 'android-host-test', 'ios-simulator', 'linux-mpv-runtime', 'native-prep', 'licences', 'desktop-test', 'baseline-profile'), 'success'),
     }
 
 
