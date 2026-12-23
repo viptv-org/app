@@ -58,7 +58,7 @@ internal fun TvNextEpisode(current: Card?, next: Card, scale: Float, play: () ->
                     Spacer(Modifier.width(14.dp * scale))
                     Text(if (countdown.running) "Next episode in ${countdown.secondsLeft}" else "Play next episode", color = it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold)
                 }
-                if (!ended) TvGlassAction(Modifier.width(340.dp * scale).heightIn(min = 72.dp * scale), scale, activate = keepWatching) {
+                if (!ended) TvGlassAction(Modifier.widthIn(min = 340.dp * scale).heightIn(min = 72.dp * scale), scale, activate = keepWatching) {
                     Text("Keep watching credits", color = it, fontSize = (26 * scale).sp, lineHeight = (37.7f * scale).sp, fontWeight = FontWeight.Bold)
                 } else TvGlassAction(Modifier.heightIn(min = 72.dp * scale), scale, activate = backToDetails,
                     contentPadding = PaddingValues(horizontal = 28.dp * scale)) {
