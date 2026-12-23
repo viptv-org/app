@@ -24,8 +24,12 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             $controls = $playback.Controls
             $timeline = $session.GetTimelineProperties()
             $offered = 'Play', 'Pause', 'Stop', 'Next', 'Previous', 'FastForward', 'Rewind', 'PlaybackPosition' | Where-Object { $controls."Is${_}Enabled" }
-            $picture = 0
-            if ($null -ne $media.Thumbnail) { $picture = (Await ($media.Thumbnail.OpenReadAsync()) $streamType).Size }
+            $picture = ''
+            if ($null -ne $media.Thumbnail) {
+                $copy = [IO.MemoryStream]::new()
+                [IO.WindowsRuntimeStreamExtensions]::AsStreamForRead((Await ($media.Thumbnail.OpenReadAsync()) $streamType)).CopyTo($copy)
+                $picture = [Convert]::ToBase64String($copy.ToArray())
+            }
             $answer = $media.Title, $media.Subtitle, $playback.PlaybackStatus, $playback.PlaybackType, ($offered -join ','),
                 [long]$timeline.Position.TotalSeconds, [long]$timeline.EndTime.TotalSeconds, [long]$timeline.MaxSeekTime.TotalSeconds, $picture -join '|'
         }

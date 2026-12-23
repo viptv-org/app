@@ -1,6 +1,8 @@
 package org.viptv.app.player
 
 import androidx.compose.ui.awt.ComposeWindow
+import com.sun.jna.Library
+import com.sun.jna.Native
 import com.sun.jna.Platform
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -10,9 +12,18 @@ import org.viptv.app.guardrails.TestTimeout
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.Base64
 import javax.swing.SwingUtilities
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
+
+private interface Keyboard : Library {
+    fun keybd_event(key: Byte, scan: Byte, flags: Int, extra: Long)
+
+    companion object {
+        val api: Keyboard by lazy { Native.load("user32", Keyboard::class.java) }
+    }
+}
 
 class WindowsMediaSessionTest {
     private class SystemClient(script: Path) : AutoCloseable {
@@ -63,10 +74,9 @@ class WindowsMediaSessionTest {
                 awaitState(20.seconds, "the media service") { session.available.value }
                 session.setArtwork(episode.metadata.artwork.single(), pngImage(20, 30))
 
-                val picture = requireNotNull(mediaArtworkPng(pngImage(20, 30))).size
+                val picture = Base64.getEncoder().encodeToString(mediaArtworkPng(pngImage(20, 30)))
                 client.awaitAnswer("show", "the episode with its artwork") {
-                    it == "Pilot – “één”|Example Show · S1 E1|Playing|Video|Pause,Next,FastForward,Rewind,PlaybackPosition|30|120|120|$picture" ||
-                        it == "Pilot – “één”|Example Show · S1 E1|Playing|Video|Play,Pause,Next,FastForward,Rewind,PlaybackPosition|30|120|120|$picture"
+                    it == "Pilot – “één”|Example Show · S1 E1|Playing|Video|Pause,Next,FastForward,Rewind,PlaybackPosition|30|120|120|$picture"
                 }
 
                 suspend fun press(command: String, expected: String) {
@@ -74,19 +84,29 @@ class WindowsMediaSessionTest {
                     assertEquals("True", client.ask(command))
                     awaitState(what = "$command to reach the player") { calls.snapshot() == listOf(expected) }
                 }
+                suspend fun pressKey(key: Int, expected: String) {
+                    calls.clear()
+                    Keyboard.api.keybd_event(key.toByte(), 0, 0, 0)
+                    Keyboard.api.keybd_event(key.toByte(), 0, 2, 0)
+                    awaitState(what = "key $key to reach the player") { calls.snapshot() == listOf(expected) }
+                }
                 press("TryPauseAsync", "pause")
                 press("TrySkipNextAsync", "next")
                 press("TryFastForwardAsync", "seek 40000")
                 press("TryRewindAsync", "seek 20000")
                 press("TryChangePlaybackPositionAsync 610000000", "seek 61000")
 
+                pressKey(0xB3, "pause")
+                pressKey(0xB0, "next")
+
                 session.update(mediaState("Pilot – “één”", "Example Show", "S1 E1", next = true, paused = true, artwork = artwork), callbacks)
                 client.awaitAnswer("show", "the paused episode") { "|Paused|" in it }
                 press("TryPlayAsync", "play")
+                pressKey(0xB3, "play")
 
                 session.update(mediaState("Channel 1", live = true, previous = true), callbacks)
                 client.awaitAnswer("show", "the channel without seeking or artwork") {
-                    it.startsWith("Channel 1||Playing|Video|") && it.endsWith("|0|0|0|0") && "FastForward" !in it && "Next" !in it && "Previous" in it
+                    it.startsWith("Channel 1||Playing|Video|") && it.endsWith("|0|0|0|") && "FastForward" !in it && "Next" !in it && "Previous" in it
                 }
 
                 session.release()

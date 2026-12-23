@@ -42,14 +42,14 @@ class LinuxMediaSessionTest {
         """.trimIndent())
         private val daemon = ProcessBuilder("dbus-daemon", "--config-file=$config", "--nofork", "--nopidfile", "--print-address=1")
             .redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        val address: String = daemon.inputReader().readLine()
+        val address: String = daemon.inputReader(Charsets.UTF_8).readLine()
         private var monitor: Process? = null
         val traffic = RecordedList<String>()
 
         fun send(vararg arguments: String): String {
             val process = ProcessBuilder("dbus-send", "--bus=$address", "--print-reply=literal", "--reply-timeout=5000", *arguments)
                 .redirectErrorStream(true).start()
-            val output = process.inputReader().readText()
+            val output = process.inputReader(Charsets.UTF_8).readText()
             check(process.waitFor(10, TimeUnit.SECONDS)) { "dbus-send did not finish" }
             return output.trim()
         }
@@ -68,7 +68,7 @@ class LinuxMediaSessionTest {
         suspend fun watch() {
             val started = ProcessBuilder("dbus-monitor", "--address", address).redirectErrorStream(true).start()
             monitor = started
-            thread(isDaemon = true) { started.inputReader().forEachLine { traffic += it } }
+            thread(isDaemon = true) { started.inputReader(Charsets.UTF_8).forEachLine { traffic += it } }
             awaitState(what = "the bus monitor") {
                 names()
                 traffic.any { "member=ListNames" in it }
