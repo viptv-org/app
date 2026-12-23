@@ -211,19 +211,19 @@ fun SourcesScreen(title: Card?, sources: List<SourceCandidate>, busy: Boolean, e
                         }
                     }
                 }
-                items(rows, key = { it.source.id }) { row ->
+                items(rows, key = { it.key }) { row ->
                     val source = row.source
                     val download = row.download
                     val taken = forDownload && (download is SourceRowDownload.Saved || download is SourceRowDownload.Saving)
-                    SourceRow(source, television, choose, enabled = !busy && !taken && download !is SourceRowDownload.Blocked, selected = source.id == selectedSource,
+                    SourceRow(source, television, choose, enabled = !busy && !taken && download !is SourceRowDownload.Blocked, selected = source.matchesSourceKey(selectedSource),
                         header = row.header, bestMatch = row.bestMatch, didntStart = row.didntStart, headerMeasured = { headerHeight.pixels = it },
-                        focusChanged = { has -> if (has) focusedSource = source.id else if (focusedSource == source.id) focusedSource = null },
+                        focusChanged = { has -> if (has) focusedSource = row.key else if (focusedSource == row.key) focusedSource = null },
                         details = { shown ->
-                            detailsRow = rowFocus[shown.id].takeIf { focusedSource == shown.id }
+                            detailsRow = rowFocus[row.key].takeIf { focusedSource == row.key }
                             details = shown
-                        }, requester = rowFocus.getOrPut(source.id) { FocusRequester() },
+                        }, requester = rowFocus.getOrPut(row.key) { FocusRequester() },
                         menu = if (forDownload) null else source.rowMenu(producers, configureSource) { provider = null; hiddenAddons = hiddenAddons + source.provider_id },
-                        download = download, playing = source.id == playingSource)
+                        download = download, playing = source.matchesSourceKey(playingSource))
                 }
             }
         }

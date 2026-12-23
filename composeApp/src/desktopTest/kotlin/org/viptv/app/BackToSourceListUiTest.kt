@@ -23,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.viptv.app.cast.CastTarget
 import org.viptv.app.connection.*
+import org.viptv.app.features.player.PlayerSourcePicker
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.*
@@ -39,9 +40,10 @@ class BackToSourceListUiTest {
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private val movie = Card(MediaIdentity("movie", "movie", emptyList()), provider_id = "addon:7", title = "Movie", badges = emptyList())
-    private val plain = SourceCandidate("plain", "addon:plain", "Plain", quality_height = 720)
-    private val best = SourceCandidate("best", "addon:best", "Best", quality_height = 2160)
-    private val cast = SourceCandidate("cast", "addon:cast", "Cast 1080p", detail = "Source cast · Movie.2026.1080p.WEB-DL", quality_height = 1080)
+    private val plain = SourceCandidate("plain", "addon:plain", "Plain", detail = "Plain release", quality_height = 720, source_fingerprint = "fp-plain")
+    private val best = SourceCandidate("best", "addon:best", "Best", detail = "Best release", quality_height = 2160)
+    private val cast = SourceCandidate("cast", "addon:cast", "Source cast", detail = "Source cast · Cast release", quality_height = 1080, source_fingerprint = "fp-cast")
+    private val castAgain = cast.copy(detail = "Source cast · Cast release refreshed")
     private val kept = (1..18).map { number ->
         val id = "r" + number.toString().padStart(2, '0')
         SourceCandidate(id, "addon:$id", "Source $id", detail = "Source $id · Release $id", quality_height = 720)
@@ -53,8 +55,10 @@ class BackToSourceListUiTest {
         var calls = 0
         @Volatile var onSources: suspend ((SourcesOutcome) -> Unit) -> SourcesOutcome = { publish -> SourcesOutcome(emptyList()).also(publish) }
         override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
-            calls++
-            return onSources(publish)
+            val call = ++calls
+            fun fresh(outcome: SourcesOutcome): SourcesOutcome =
+                outcome.copy(candidates = outcome.candidates.map { it.copy(id = "${it.label.replace(' ', '_')}#$call") })
+            return fresh(onSources { outcome -> publish(fresh(outcome)) })
         }
         override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources {
             val ranked = sources.sortedByDescending { it.quality_height }
@@ -83,16 +87,16 @@ class BackToSourceListUiTest {
             device.onSources = { publish -> SourcesOutcome(listOf(plain, best)).also(publish) }
             controller.chooseSource(movie)
             awaitState(what = "the source list") {
-                controller.state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() && sources.any { it.id == plain.id } }
+                controller.state.value.run { screen == Screen.Sources && !findingSources && sourceListComplete() && sources.any { it.label == plain.label } }
             }
-            controller.playSource(controller.state.value.sources.first { it.id == plain.id })
+            controller.playSource(controller.state.value.sources.first { it.label == plain.label })
             awaitState(what = "playback from the picker") {
                 controller.state.value.run { screen == Screen.Player && playback != null && playerReturn == Screen.Sources }
             }
             settleJob()
             ApplicationCastHost(controller).playHere(CastTarget(movie, source = cast), positionMillis = 0L)
             awaitState(what = "the cast source playing here") {
-                controller.state.value.run { screen == Screen.Player && playback != null && playingSource?.id == cast.id }
+                controller.state.value.run { screen == Screen.Player && playback != null && playingSource?.label == cast.label }
             }
             settleJob()
             device.onSources = { publish ->
@@ -102,14 +106,14 @@ class BackToSourceListUiTest {
             }
             controller.chooseAnotherSource()
             awaitState(what = "the partial picker rows") {
-                controller.state.value.run { playerSources && findingSources && sources.any { it.id == kept.last().id } }
+                controller.state.value.run { playerSources && findingSources && sources.any { it.label == kept.last().label } }
             }
             controller.closePlayerSources()
             device.onSources = { publish ->
                 startGate.await()
-                publish(SourcesOutcome(listOf(x1, x2)))
+                publish(SourcesOutcome(listOf(x1, x2, castAgain) + kept))
                 doneGate.await()
-                SourcesOutcome(listOf(x1, x2) + kept).also(publish)
+                SourcesOutcome(listOf(x1, x2, castAgain) + kept).also(publish)
             }
             controller.closePlayer()
             awaitState(what = "the arrival page") {
@@ -132,9 +136,9 @@ class BackToSourceListUiTest {
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
                         SourcesScreen(state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error, {}, {},
                             detail = state.detail, television = television, tablet = false, loadingMore = state.findingSources,
-                            selectedSource = state.playingSource?.id, torrentOnlyProviders = state.torrentOnlySources,
+                            selectedSource = state.playingSource?.sourceListKey(), torrentOnlyProviders = state.torrentOnlySources,
                             openingStage = state.openingStage, groups = state.sourceGroups, producers = state.sourceProducers,
-                            failed = state.failedSources(), opening = state.openingSource != null, playingSource = state.playingSource?.id)
+                            failed = state.failedSources(), opening = state.openingSource != null)
                     }
                 }
             }
@@ -166,12 +170,19 @@ class BackToSourceListUiTest {
         }
         fun nodes(merged: Boolean = true): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(merged) }
         fun text(node: SemanticsNode): String = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
-        fun row(id: String): SemanticsNode? = nodes().firstOrNull { it.config.contains(SemanticsActions.OnClick) && text(it).contains("Source $id") }
+        fun rows(label: String): List<SemanticsNode> = nodes().filter { it.config.contains(SemanticsActions.OnClick) && text(it).contains(label) }
+        fun row(id: String): SemanticsNode? = rows("Source $id").firstOrNull()
         fun focusedOrNull(): SemanticsNode? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
         fun focused(): SemanticsNode = focusedOrNull() ?: fail("a row has focus")
         fun focus(id: String) {
             val row = assertNotNull(row(id), "row $id is composed")
             assertTrue(row.config[SemanticsActions.RequestFocus].action!!.invoke())
+        }
+        fun pressDown() {
+            scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.DirectionDown,
+                androidx.compose.ui.input.key.KeyEventType.KeyDown))
+            scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.DirectionDown,
+                androidx.compose.ui.input.key.KeyEventType.KeyUp))
         }
         suspend fun scrollDown(until: () -> Boolean) {
             repeat(40) {
@@ -194,71 +205,139 @@ class BackToSourceListUiTest {
         }
     }
 
-    @Test fun phoneScrollKeepsItsRowInPlaceWhileTheArrivalRowsFillIn() = followedByArrival { arrival ->
+    private fun uniqueLabels(arrival: Arrival, why: String) {
+        val labels = arrival.controller.state.value.sources.map { it.label }
+        assertEquals(labels.size, labels.toSet().size, "$why: $labels")
+    }
+
+    @Test fun phoneScrollKeepsItsRowInPlaceWhileTheArrivalRowsChangeItsGrant() = followedByArrival { arrival ->
         arrival.scene(390, 844, television = false).use { scene ->
             scene.settle()
-            val ids = kept.map { it.id }
-            fun shown(id: String) = scene.row(id)
-            val top = assertNotNull(shown(ids.first())).boundsInRoot.top
-            scene.scrollDown { shown(ids.first()).let { it == null || it.boundsInRoot.top < top - 300 } }
+            val labels = kept.map { it.label }
+            fun shown(label: String) = scene.rows(label).firstOrNull()
+            val top = assertNotNull(shown(labels.first())).boundsInRoot.top
+            scene.scrollDown { shown(labels.first()).let { it == null || it.boundsInRoot.top < top - 300 } }
             scene.settle()
-            val anchor = ids.first { id -> shown(id)?.let { it.boundsInRoot.top >= top - 1 } == true }
+            val anchor = labels.first { label -> shown(label)?.let { it.boundsInRoot.top >= top - 1 } == true }
+            val oldId = arrival.controller.state.value.sources.first { it.label == anchor }.id
             val before = assertNotNull(shown(anchor)).boundsInRoot.bottom
 
             arrival.startGate.complete(Unit)
-            scene.settleUntil("the first arrival rows") { arrival.controller.state.value.sources.any { it.id == x1.id } }
+            scene.settleUntil("the first arrival rows") {
+                arrival.controller.state.value.sources.firstOrNull { it.label == anchor }?.id != oldId
+            }
             scene.settle()
+            uniqueLabels(arrival, "during the arrival search")
             val during = assertNotNull(shown(anchor)).boundsInRoot.bottom
-            near(before, during, "the scrolled row keeps its place while new rows arrive above")
+            near(before, during, "the scrolled row keeps its place when its grant changes")
 
             arrival.doneGate.complete(Unit)
             scene.settleUntil("the finished search") { arrival.controller.state.value.run { !findingSources && sourceListComplete() } }
             scene.settle()
+            uniqueLabels(arrival, "after the search")
             val after = assertNotNull(shown(anchor)).boundsInRoot.bottom
             near(before, after, "the scrolled row ($anchor) keeps its place when the search finishes (during=$during before=$before after=$after)")
+            assertEquals(1, scene.rows(anchor).size, "the scrolled row is listed once")
         }
     }
 
-    @Test fun desktopKeyboardFocusStaysOnItsRowWhileTheArrivalRowsFillIn() = followedByArrival { arrival ->
+    @Test fun desktopKeyboardFocusStaysOnItsRowWhenItsGrantChanges() = followedByArrival { arrival ->
         arrival.scene(1280, 800, television = false).use { scene ->
             scene.settle()
             scene.focus("r05")
             scene.settle(4)
             assertTrue(scene.text(scene.focused()).contains("Source r05"))
+            val oldId = arrival.controller.state.value.sources.first { it.label == "Source r05" }.id
             val before = assertNotNull(scene.row("r05")).boundsInRoot.bottom
 
             arrival.startGate.complete(Unit)
-            scene.settleUntil("the first arrival rows") { arrival.controller.state.value.sources.any { it.id == x1.id } }
+            scene.settleUntil("the first arrival rows") {
+                arrival.controller.state.value.sources.firstOrNull { it.label == "Source r05" }?.id != oldId
+            }
             scene.settle()
+            uniqueLabels(arrival, "during the arrival search")
             assertTrue(scene.text(scene.focused()).contains("Source r05"), "keyboard focus stays on the same source")
-            near(before, assertNotNull(scene.row("r05")).boundsInRoot.bottom, "the focused row keeps its place while new rows arrive above")
+            near(before, assertNotNull(scene.row("r05")).boundsInRoot.bottom, "the focused row keeps its place when its grant changes")
 
             arrival.doneGate.complete(Unit)
             scene.settleUntil("the finished search") { arrival.controller.state.value.run { !findingSources && sourceListComplete() } }
             scene.settle()
+            uniqueLabels(arrival, "after the search")
             assertTrue(scene.text(scene.focused()).contains("Source r05"), "keyboard focus stays on the same source after the search")
             near(before, assertNotNull(scene.row("r05")).boundsInRoot.bottom, "the focused row keeps its place after the search")
+            assertEquals(1, scene.rows("Source r05").size, "the focused row is listed once")
         }
     }
 
-    @Test fun tvFocusStaysOnTheKeptRowWhileTheArrivalRowsFillIn() = followedByArrival { arrival ->
+    @Test fun tvFocusStaysOnTheKeptRowWhenItsGrantChanges() = followedByArrival { arrival ->
         arrival.scene(1920, 1080, television = true).use { scene ->
-            scene.settleUntil("the kept cast row focused") {
-                scene.row("cast") != null && scene.focusedOrNull()?.let { scene.text(it).contains("Source cast") } == true
-            }
-            val before = assertNotNull(scene.row("cast")).boundsInRoot.bottom
+            scene.settle(40)
+            scene.settleUntil("the kept list focused") { scene.row("r06") != null && scene.focusedOrNull() != null }
+            scene.pressDown()
+            scene.focus("r06")
+            scene.settle(40)
+            assertTrue(scene.text(scene.focused()).contains("Source r06"))
+            val oldId = arrival.controller.state.value.sources.first { it.label == "Source r06" }.id
+            val before = assertNotNull(scene.row("r06")).boundsInRoot.bottom
 
             arrival.startGate.complete(Unit)
-            scene.settleUntil("the first arrival rows") { arrival.controller.state.value.sources.any { it.id == x1.id } }
+            scene.settleUntil("the first arrival rows") {
+                arrival.controller.state.value.sources.firstOrNull { it.label == "Source r06" }?.id != oldId
+            }
             scene.settle()
-            assertTrue(scene.text(scene.focused()).contains("Source cast"), "TV focus stays on the kept row")
-            near(before, assertNotNull(scene.row("cast")).boundsInRoot.bottom, "the focused row keeps its place while new rows arrive above")
+            uniqueLabels(arrival, "during the arrival search")
+            assertTrue(scene.text(scene.focused()).contains("Source r06"), "TV focus stays on the kept row")
+            near(before, assertNotNull(scene.row("r06")).boundsInRoot.bottom, "the focused row keeps its place when its grant changes")
 
             arrival.doneGate.complete(Unit)
             scene.settleUntil("the finished search") { arrival.controller.state.value.run { !findingSources && sourceListComplete() } }
             scene.settle()
-            assertTrue(scene.text(scene.focused()).contains("Source cast"), "TV focus stays on the kept row after the search")
-            near(before, assertNotNull(scene.row("cast")).boundsInRoot.bottom, "the focused row keeps its place after the search")
+            uniqueLabels(arrival, "after the search")
+            assertTrue(scene.text(scene.focused()).contains("Source r06"), "TV focus stays on the kept row after the search")
+            near(before, assertNotNull(scene.row("r06")).boundsInRoot.bottom, "the focused row keeps its place after the search")
+            assertEquals(1, scene.rows("Source r06").size, "the focused row is listed once")
         }
+    }
+
+    @Test fun theInPlayerPickerMarksTheFreshGrantOfThePlayingRow() = runBlocking<Unit> {
+        val fixture = LocalSetupFixture()
+        val device = Device(fixture)
+        val controller = fixture.controller { device }
+        controller.local = device
+        controller.mutable.value = ApplicationState(screen = Screen.Details, selectedProfile = "owner", localMode = true,
+            detail = DetailSnapshot(movie, episodes = emptyList()), detailReturnScreen = Screen.Home,
+            preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "ask")))
+        try {
+            ApplicationCastHost(controller).playHere(CastTarget(movie, source = cast), positionMillis = 0L)
+            awaitState(what = "the cast source playing here") {
+                controller.state.value.run { screen == Screen.Player && playback != null && playingSource?.id == cast.id }
+            }
+            while (true) {
+                val job = controller.job ?: break
+                job.join()
+                if (controller.job === job) break
+            }
+            device.onSources = { publish -> SourcesOutcome(listOf(plain, best, castAgain)).also(publish) }
+            controller.chooseAnotherSource()
+            awaitState(what = "the in-player search") {
+                controller.state.value.run { playerSources && !findingSources && sourceListComplete() && sources.any { it.label == plain.label } }
+            }
+            val scene = ImageComposeScene(390, 844, Density(1f)) {
+                ViptvTheme(television = false) {
+                    val state by controller.state.collectAsState()
+                    Box(Modifier.fillMaxSize().background(Palette.background)) {
+                        PlayerSourcePicker(state, television = false, tablet = false, browser = false, choose = {}, close = {}, retry = {})
+                    }
+                }
+            }
+            try {
+                repeat(40) { scene.render(it * FRAME_NANOS).close(); delay(1) }
+                val nodes = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(true) }
+                val playingRows = nodes.filter { it.config.contains(SemanticsActions.OnClick) && it.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { text -> text.text }.contains("Source cast") }
+                assertEquals(1, playingRows.size, "the playing release is listed once in the picker")
+                assertTrue(playingRows.single().config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }.contains("Playing"),
+                    "the fresh row carries the Playing mark")
+            } finally { scene.close() }
+        } finally { fixture.close(controller) }
     }
 }

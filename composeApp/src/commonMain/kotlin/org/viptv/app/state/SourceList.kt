@@ -45,12 +45,35 @@ internal fun ApplicationState.sourceListComplete(): Boolean =
 internal fun ApplicationState.playerSourceRows(rows: List<SourceCandidate>): List<SourceCandidate> {
     if (!playerSources) return rows
     val playing = playingSource ?: return rows
-    return if (rows.any { it.id == playing.id }) rows else listOf(playing) + rows
+    return if (rows.any { it.playsSameRelease(playing) }) rows else listOf(playing) + rows
 }
 
-internal fun mergeSourceRows(kept: List<SourceCandidate>, rows: List<SourceCandidate>): List<SourceCandidate> {
+internal fun mergeSourceRows(kept: List<SourceCandidate>, rows: List<SourceCandidate>, final: Boolean = false,
+    protected: SourceCandidate? = null): List<SourceCandidate> {
     if (kept.isEmpty()) return rows
-    val seen = rows.mapTo(HashSet()) { it.id }
-    val missing = kept.filter { seen.add(it.id) }
-    return if (missing.isEmpty()) rows else missing + rows
+    val unmatched = kept.filter { old -> rows.none { it.playsSameRelease(old) } }
+    val stay = if (final) unmatched.filter { old -> protected?.let { old.playsSameRelease(it) } == true } else unmatched
+    return if (stay.isEmpty()) rows else stay + rows
+}
+
+internal fun ApplicationState.replacingSourceIds(rows: List<SourceCandidate>): ApplicationState {
+    val replacements = sources.mapNotNull { old ->
+        rows.matchingSource(old)?.takeIf { it.id != old.id }?.let { old.id to it }
+    }.toMap()
+    if (replacements.isEmpty()) return this
+    fun id(value: String): String = replacements[value]?.id ?: value
+    fun source(value: SourceCandidate): SourceCandidate = replacements[value.id] ?: value
+    fun ids(values: List<String>): List<String> = values.map(::id).distinct()
+    val session = bestMatch?.let { current ->
+        current.copy(ranked = current.ranked.map(::source).distinctBy { it.id }, failed = ids(current.failed), tried = ids(current.tried),
+            demoted = ids(current.demoted), playingId = current.playingId?.let(::id))
+    }
+    return copy(
+        failedOpens = ids(failedOpens),
+        openFailure = openFailure?.let { failure -> replacements[failure.sourceId]?.let { failure.copy(sourceId = it.id) } ?: failure },
+        pendingAction = pendingAction?.let(::id),
+        downloadedSources = downloadedSources.mapKeys { (key, _) -> id(key) },
+        downloadableSources = downloadableSources.mapKeys { (key, _) -> id(key) },
+        bestMatch = session,
+    )
 }
