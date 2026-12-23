@@ -100,7 +100,6 @@ internal val notOnTheControllerClock = setOf(
     "NoticeToastTvFocusTest",
     "OfflineArtworkTest",
     "OfflinePageStateTest",
-    "OfflinePlayingDetailsTest",
     "OfflineProfilePickerTest",
     "OfflineStartupTest",
     "PageRequestOwnershipTest",

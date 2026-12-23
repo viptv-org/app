@@ -55,6 +55,7 @@ whole classes and `scripts/ci/tests` through `scripts/agents/heavy.sh` and
   frame count; fixed counts are only for animations, which need the frame clock.
 - Run a test's `ApplicationController` on a `ControllerClock`, which `LocalSetupFixture`
   hands out: `act` runs a step and all it starts, `until`, `holds` and `pass` move its time.
+  A fake server for it comes from `clock.server { request -> … }`.
   `ControllerClockScanTest` rejects a thread pool. Moving a class off one takes its name off
   `NotOnTheControllerClock.kt`; never add a name.
 - Desktop and host tests share `WAIT_TIMEOUT`, `awaitState` and `EngineRequests` from
