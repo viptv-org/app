@@ -96,7 +96,7 @@ class OpenSourceLicencesTest {
 
 
     private fun report(platform: String): JsonObject =
-        Json.parseToJsonElement(File("build/generated/licences/$platform/report.json").readText()).jsonObject
+        Json.parseToJsonElement(File("build/licences/$platform/report.json").readText()).jsonObject
 
     private fun reportRows(platform: String): List<LicenceWork> = report(platform).getValue("rows").jsonArray.map { element ->
         val row = element.jsonObject
@@ -109,7 +109,7 @@ class OpenSourceLicencesTest {
         val parts = ArrayList<String>(work.texts.size)
         for (path in work.texts) {
             parts += if (path.startsWith("licenses/generated/")) {
-                File("build/generated/licences/$platform/resources/files/$path").readText()
+                File("build/licences/$platform/resources/files/$path").readText()
             } else {
                 Res.readBytes("files/$path").decodeToString()
             }
