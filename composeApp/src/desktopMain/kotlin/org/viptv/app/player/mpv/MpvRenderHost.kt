@@ -23,7 +23,10 @@ internal fun MpvWindow(window: Window, content: @Composable () -> Unit) {
 @Composable
 internal fun mpvHost(): MpvRenderHost = requireNotNull(LocalMpvHost.current) { "mpv requires an owned desktop window" }
 
-internal class MpvRenderHost(private val window: Window) {
+@Composable
+internal fun playerWindow(): Window? = LocalMpvHost.current?.window
+
+internal class MpvRenderHost(internal val window: Window) {
     private val renderers = CopyOnWriteArrayList<MpvRenderer>()
     private val cleanup = ConcurrentLinkedQueue<() -> Unit>()
     private var layer: SkiaLayer? = null
