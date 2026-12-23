@@ -120,7 +120,7 @@ jobs:
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-msitools
             mingw-w64-ucrt-x86_64-ffmpeg
-            autoconf automake libtool make patch gettext-devel
+            autoconf automake libtool make patch
           cache: ${{ github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main' }}
       - name: Locate MSYS2 UCRT64 tools
         if: runner.os == 'Windows'

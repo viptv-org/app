@@ -50,9 +50,6 @@ SOURCES = [
     {"name": "libass", "version": "0.17.5", "filename": "libass-0.17.5.tar.xz",
      "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
      "sha256": "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc"},
-    {"name": "zimg", "version": "3.0.6", "filename": "zimg-3.0.6.tar.gz",
-     "url": "https://github.com/sekrit-twc/zimg/archive/refs/tags/release-3.0.6.tar.gz",
-     "sha256": "be89390f13a5c9b2388ce0f44a5e89364a20c1c57ce46d382b1fcc3967057577"},
     {"name": "dav1d", "version": "1.5.5", "filename": "dav1d-1.5.5.tar.xz",
      "url": "https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz",
      "sha256": "ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e"},
@@ -90,6 +87,16 @@ COMPONENTS = {
     "ffmpeg": {"label": "FFmpeg", "licence": "GPL-2.0-or-later", "source": "https://ffmpeg.org/"},
     "mpv": {"label": "mpv", "licence": "GPL-2.0-or-later", "source": "https://github.com/mpv-player/mpv"},
 }
+
+PACKAGES = {
+    "zimg": {"version": "3.0.6", "package_version": "3.0.6-3",
+             "filename": "mingw-w64-ucrt-x86_64-zimg-3.0.6-3-any.pkg.tar.zst",
+             "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zimg-3.0.6-3-any.pkg.tar.zst",
+             "sha256": "add647f0b898696b7369098a0779e6df4499de20080b6888ada565ac987cef26"},
+}
+
+ORDER = ["zlib", "libiconv", "freetype", "fribidi", "harfbuzz", "libunibreak", "libxml2", "libass", "zimg",
+         "dav1d", "uchardet", "nv-codec-headers", "libplacebo", "ffmpeg", "mpv"]
 
 LICENSE_GLOBS = {
     "ffmpeg": ("COPYING.GPLv2",),
@@ -168,7 +175,7 @@ def file_sha256(path):
 
 
 def fingerprint():
-    payload = {"sources": SOURCES, "vendored": VENDORED,
+    payload = {"sources": SOURCES, "vendored": VENDORED, "packages": PACKAGES,
                "script": file_sha256(Path(__file__)),
                "inputs": {name: file_sha256(ROOT / name) for name in
                           ("native/mpv/LICENSE.GPL", "native/mpv/LICENSE.LGPL", "native/mpv/NOTICE.txt")}}
@@ -330,35 +337,31 @@ def build_libass(ctx, source):
     ])
 
 
-def autotools_regenerate(ctx, source):
-    # MSYS2's automake datadir can carry the install drive, which aclocal splits at the colon.
-    try:
-        run(["sh", "autogen.sh"], cwd=source, env=ctx["env"])
-        return
-    except subprocess.CalledProcessError:
-        print("autogen.sh failed; regenerating with explicit macro directories", flush=True)
-    diagnostics = subprocess.run(
-        ["sh", "-c", "aclocal --print-ac-dir; perl -V:datadir; ls -la /usr/share/aclocal | head -30; "
-                     "ls -d /usr/share/aclocal-*"],
-        capture_output=True, text=True, cwd=source, env=ctx["env"])
-    print(diagnostics.stdout + diagnostics.stderr, flush=True)
-    script = (
-        "set -e\n"
-        "libtoolize --copy --force\n"
-        "aclocal --force -I m4 --system-acdir=/usr/share/aclocal "
-        "--automake-acdir=\"$(ls -d /usr/share/aclocal-* | sort | tail -1)\"\n"
-        "autoconf --force\n"
-        "automake --add-missing --copy --force-missing\n"
-    )
-    run(["sh", "-c", script], cwd=source, env=ctx["env"])
-
-
-def build_zimg(ctx, source):
-    if not (source / "configure").is_file():
-        autotools_regenerate(ctx, source)
-    configure_build(ctx, source, [
-        "--enable-shared", "--disable-static", "--disable-testapp", "--disable-example", "--disable-unit-test",
-    ])
+def install_package(ctx, name):
+    entry = PACKAGES[name]
+    archive = download({"name": name, "url": entry["url"], "filename": entry["filename"],
+                        "sha256": entry["sha256"]}, DOWNLOADS)
+    unpacked = ctx["work"] / (name + "-package")
+    shutil.rmtree(unpacked, ignore_errors=True)
+    unpacked.mkdir(parents=True)
+    run(["sh", "-c", f"zstd -dc '{native(archive)}' | tar xf - -C '{native(unpacked)}'"])
+    root = unpacked / "ucrt64"
+    for directory in ("bin", "lib", "include", "lib/pkgconfig", "licenses"):
+        (ctx["prefix"] / directory).mkdir(parents=True, exist_ok=True)
+    for path in sorted((root / "bin").glob("*.dll")):
+        shutil.copy2(path, ctx["prefix"] / "bin" / path.name)
+    for path in sorted((root / "lib").iterdir()):
+        if path.is_file() and path.name.endswith((".a", ".dll.a")):
+            shutil.copy2(path, ctx["prefix"] / "lib" / path.name)
+    for path in sorted((root / "include").iterdir()):
+        if path.is_file():
+            shutil.copy2(path, ctx["prefix"] / "include" / path.name)
+    for path in sorted((root / "lib/pkgconfig").glob("*.pc")):
+        text = re.sub(r"(?m)^prefix=.*$", "prefix=" + native(ctx["prefix"]), path.read_text())
+        (ctx["prefix"] / "lib/pkgconfig" / path.name).write_text(text)
+    for path in sorted((root / "share/doc" / name).glob("*")):
+        if path.is_file() and path.name.lower().startswith(("copying", "licen")):
+            shutil.copy2(path, ctx["prefix"] / "licenses" / f"{name}-{path.name}")
 
 
 def build_dav1d(ctx, source):
@@ -433,7 +436,6 @@ BUILDERS = {
     "libunibreak": build_libunibreak,
     "libxml2": build_libxml2,
     "libass": build_libass,
-    "zimg": build_zimg,
     "dav1d": build_dav1d,
     "uchardet": build_uchardet,
     "nv-codec-headers": build_nv_codec_headers,
@@ -464,7 +466,20 @@ def installed_dlls(prefix):
     return available
 
 
+def source_versions():
+    sources = {source["name"]: source for source in SOURCES}
+    versions = []
+    for name in ORDER:
+        if name in PACKAGES:
+            entry = PACKAGES[name]
+            versions.append(f"{name} {entry['version']} (MSYS2 mingw-w64-ucrt-x86_64-{name} {entry['package_version']})")
+        else:
+            versions.append(f"{name} {sources[name]['version']}")
+    return versions
+
+
 def stage(prefix, output):
+    sources_by_name = {source["name"]: source for source in SOURCES}
     available = installed_dlls(prefix)
     library = available.get("libmpv-2.dll")
     assert library is not None, "the mpv build did not install libmpv-2.dll"
@@ -496,19 +511,20 @@ def stage(prefix, output):
         shutil.copy2(ROOT / "native/mpv" / name, stage_dir / name)
     components = []
     licenses = prefix / "licenses"
-    for source in SOURCES:
-        if source["name"] not in COMPONENTS:
+    for name in ORDER:
+        if name not in COMPONENTS:
             continue
-        entry = COMPONENTS[source["name"]]
+        entry = COMPONENTS[name]
+        version = PACKAGES[name]["version"] if name in PACKAGES else sources_by_name[name]["version"]
         copied = []
-        for path in sorted(licenses.glob(f"{source['name']}-*")):
+        for path in sorted(licenses.glob(f"{name}-*")):
             target = stage_dir / path.name
             shutil.copy2(path, target)
             copied.append(target.name)
         if not copied:
-            raise SystemExit(f"{source['name']} shipped without a licence text")
+            raise SystemExit(f"{name} shipped without a licence text")
         components.append({
-            "name": source["name"], "label": entry["label"], "version": source["version"],
+            "name": name, "label": entry["label"], "version": version,
             "licence": entry["licence"], "source": entry["source"], "license_files": copied,
         })
     manifest = {
@@ -518,7 +534,7 @@ def stage(prefix, output):
         "origin": "pinned source build for Windows x64; MSVC and Direct3D runtime from the host, "
                   "SChannel for TLS, MSYS2 UCRT64 runtime DLLs beside the library",
         "upstream": "https://github.com/mpv-player/mpv",
-        "source_versions": [f"{source['name']} {source['version']}" for source in SOURCES],
+        "source_versions": source_versions(),
         "components": components,
         "system_libraries": sorted(external, key=str.lower),
     }
@@ -545,16 +561,23 @@ def ensure(force=False):
     PREFIX.mkdir(parents=True, exist_ok=True)
     ctx = {"prefix": PREFIX, "work": BUILD_ROOT / "work",
            "env": tool_env(PREFIX), "jobs": str(min(8, os.cpu_count() or 1))}
-    for source in SOURCES:
+    sources = {source["name"]: source for source in SOURCES}
+    for name in ORDER:
+        started = time.monotonic()
+        if name in PACKAGES:
+            print(f"installing {name} {PACKAGES[name]['package_version']}", flush=True)
+            install_package(ctx, name)
+            print(f"installed {name} in {time.monotonic() - started:.1f}s", flush=True)
+            continue
+        source = sources[name]
         archive = download(source, DOWNLOADS)
-        work = ctx["work"] / (source["name"] + "-source")
+        work = ctx["work"] / (name + "-source")
         shutil.rmtree(work, ignore_errors=True)
         tree = extract(archive, work)
-        started = time.monotonic()
-        print(f"building {source['name']} {source['version']}", flush=True)
-        BUILDERS[source["name"]](ctx, tree)
-        collect_licenses(ctx, source["name"], tree)
-        print(f"built {source['name']} {source['version']} in {time.monotonic() - started:.1f}s", flush=True)
+        print(f"building {name} {source['version']}", flush=True)
+        BUILDERS[name](ctx, tree)
+        collect_licenses(ctx, name, tree)
+        print(f"built {name} {source['version']} in {time.monotonic() - started:.1f}s", flush=True)
         shutil.rmtree(work, ignore_errors=True)
     shutil.rmtree(ctx["work"], ignore_errors=True)
     marker.write_text(key + "\n")
