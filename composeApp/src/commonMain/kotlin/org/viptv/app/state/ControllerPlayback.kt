@@ -423,8 +423,7 @@ fun ApplicationController.openDetailsFromPlayer(focusRelated: Boolean = false) {
                 Card(parent, provider_id = card.provider_id, title = card.title, poster = card.poster,
                     landscape = card.landscape, metadata_origin = card.metadata_origin, badges = emptyList())
             } ?: card
-            open(target)
-            if (focus != null) updateState { it.copy(detailFocus = focus) }
+            open(target, focus)
         }
         else -> updateState { it.copy(screen = Screen.Details, detailFocus = focus) }
     }
