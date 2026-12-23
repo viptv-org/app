@@ -139,7 +139,7 @@ class KeyTest(unittest.TestCase):
         self.assertEqual(0, status)
         key = output.getvalue().strip()
         self.assertEqual(runtimes.cache_key('Linux', ROOT), key)
-        self.assertTrue(key.startswith('robolectric-runtimes-v2-Linux-4.17-26.28.35.36.37'))
+        self.assertTrue(key.startswith('robolectric-runtimes-v2-Linux-4.17-26.28.33.34.35.36.37'))
 
 
 class PruneTest(unittest.TestCase):
