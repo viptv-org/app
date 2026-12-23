@@ -21,7 +21,7 @@ def manifest_with(dlls, component=True):
 SHIPPED = ["libmpv-2.dll", "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll", "avfilter-12.dll", "swscale-10.dll",
            "swresample-7.dll", "libass-9.dll", "libplacebo-387.dll", "libzimg-2.dll", "libdav1d-7.dll",
            "libharfbuzz-0.dll", "libfreetype-6.dll", "libfribidi-0.dll", "libunibreak-7.dll", "libuchardet.dll",
-           "libiconv-2.dll", "libxml2-16.dll"]
+           "libiconv-2.dll", "libxml2-16.dll", "libdovi.dll"]
 
 
 class WindowsMpvRuntimeTest(unittest.TestCase):
