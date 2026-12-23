@@ -79,11 +79,32 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
         val firstResultGroup = groups.indexOfFirst { it.cards.isNotEmpty() }
         val showResults: () -> Unit = { submit(); keyboard?.hide(); resultsRequested = true }
         LaunchedEffect(focusResults, resultsRequested, hasResults) {
+            if (focusResults && !hasResults) {
+                repeat(SEARCH_FOCUS_RETRY_FRAMES) {
+                    withFrameNanos { }
+                    if (field.requestPlacedFocus()) {
+                        withFrameNanos { }
+                        keyboard?.hide()
+                        return@LaunchedEffect
+                    }
+                }
+                return@LaunchedEffect
+            }
             if (!focusResults && !resultsRequested) return@LaunchedEffect
             if (!hasResults) { resultsRequested = false; return@LaunchedEffect }
             repeat(SEARCH_FOCUS_RETRY_FRAMES) {
                 withFrameNanos { }
                 if (firstResultFocus.requestPlacedFocus()) { resultsRequested = false; return@LaunchedEffect }
+            }
+        }
+        LaunchedEffect(focusResults, term.isBlank()) {
+            if (focusResults || term.isNotBlank()) return@LaunchedEffect
+            repeat(SEARCH_FOCUS_RETRY_FRAMES) {
+                withFrameNanos { }
+                if (field.requestPlacedFocus()) {
+                    inputShown = false
+                    return@LaunchedEffect
+                }
             }
         }
         // Focus alone opens the device IME again, so a field that regains focus from a shelf keeps input closed until Select asks for it.

@@ -82,11 +82,29 @@ class SystemSearchIntentTest {
         assertEquals(Screen.Search, opened.screen)
         assertEquals("Dune", opened.searchTerm)
         assertTrue(opened.busy, "the query and the loading state are published for the same frame")
+        assertTrue(opened.searchFocusResults)
         assertTrue(opened.results.isEmpty())
         assertNull(controller.systemSearchRequest.value, "the intent is consumed before the search runs")
 
         awaitState(what = "the results") { controller.state.value.results.map { it.title } == listOf("Dune") }
         assertEquals(listOf("Dune"), queries.toList())
+    }
+
+
+    @Test fun anEmptyActionSearchOpensTheFieldAsTheSearchTabDoes() = runBlocking<Unit> {
+        controller.mutable.value = signedIn(screen = Screen.Library)
+
+        AndroidSystemSearch.open(controller, search(""))
+
+        val opened = controller.state.value
+        assertEquals(Screen.Search, opened.screen)
+        assertEquals("", opened.searchTerm)
+        assertFalse(opened.searchFocusResults)
+        assertFalse(opened.busy)
+        assertTrue(opened.results.isEmpty())
+        assertTrue(queries.isEmpty())
+        controller.navigateBack()
+        assertEquals(Screen.Library, controller.state.value.screen)
     }
 
     @Test fun aColdAndWarmIntentSearchOnceAndRotationOrRecentsReplaysNothing() = runBlocking<Unit> {

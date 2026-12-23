@@ -35,7 +35,7 @@ internal fun SearchField(term: String, query: (String) -> Unit, modifier: Modifi
     placeholder: String = SEARCH_PLACEHOLDER, label: String = "Search", autoFocus: Boolean = true,
     onSubmit: (() -> Unit)? = null) {
     val focus = remember { FocusRequester() }
-    if (autoFocus) LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+    LaunchedEffect(autoFocus) { if (autoFocus) { withFrameNanos { }; runCatching { focus.requestFocus() } } }
     AppBasicTextField(term, query, modifier = modifier.fillMaxWidth().height(44.dp).then(if (autoFocus) Modifier.focusRequester(focus) else Modifier), label = label,
         textStyle = LocalTextStyle.current.merge(TextStyle(color = Palette.text, fontSize = 16.sp)), cursorBrush = SolidColor(Palette.accent),
         keyboardOptions = if (onSubmit != null) KeyboardOptions(imeAction = ImeAction.Search) else KeyboardOptions.Default,

@@ -1,17 +1,19 @@
 package org.viptv.app.state
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.viptv.engine.wire.Card
 
 internal const val SYSTEM_SEARCH_QUERY_LIMIT = 128
 
-class SystemSearchRequest internal constructor(val query: String, val play: Boolean) {
+class SystemSearchRequest internal constructor(val query: String, val play: Boolean, val fromLaunch: Boolean) {
     override fun toString() = "SystemSearchRequest(play=$play, query=<redacted>)"
 }
 
 fun ApplicationController.offerSystemSearch(query: String, play: Boolean) {
+    val fromLaunch = mutable.value.starting
     cancelSystemSearch()
-    systemSearchRequest.value = SystemSearchRequest(query.trim().take(SYSTEM_SEARCH_QUERY_LIMIT), play)
+    systemSearchRequest.value = SystemSearchRequest(query.trim().take(SYSTEM_SEARCH_QUERY_LIMIT), play, fromLaunch)
     deliverSystemSearch()
 }
 
@@ -21,13 +23,20 @@ fun ApplicationController.deliverSystemSearch() {
     if (current.starting || current.selectedProfile == null || current.profileToOpen != null ||
         current.profileSetup != null || current.householdPinTitle != null || current.screen in beforeProfile) return
     systemSearchRequest.value = null
-    if (request.play) playSystemSearch(request.query) else openSystemSearch(request.query)
+    if (request.fromLaunch) {
+        navigationRestoreJob?.cancel()
+        navigationRestoreJob = null
+        updateState { it.copy(navBack = emptyList(), navForward = emptyList(), detailHistory = emptyList()) }
+    }
+    if (request.play) playSystemSearch(request.query, request.fromLaunch) else openSystemSearch(request.query, request.fromLaunch)
 }
 
 internal fun ApplicationController.cancelSystemSearch() {
     systemSearchRequest.value = null
     playFromSearchJob?.cancel()
     playFromSearchJob = null
+    resumeFromSearchJob?.cancel()
+    resumeFromSearchJob = null
 }
 
 internal fun unambiguousSearchMatch(query: String, results: List<Card>): Card? {
@@ -44,27 +53,38 @@ private fun searchTitleKey(title: String) = title.lowercase()
     .trim()
     .replace(searchTitleSpaces, " ")
 
-private fun ApplicationController.openSystemSearch(query: String) {
+private fun ApplicationController.openSystemSearch(query: String, fromLaunch: Boolean) {
     cancelDetailSourcePreview()
     cancelSourceDetail()
     lastSearchedTerm = null
+    val focusResults = query.isNotEmpty()
     updateState { state ->
         state.copy(detail = null, detailFocus = null, detailHistory = emptyList(), sourceTitle = null,
-            searchTerm = query, searchFilters = emptySet(), pendingDetailSeason = null, searchFocusResults = false,
-            results = emptyList(), searchRows = emptyList()).withoutSourceList()
+            searchTerm = query, searchFilters = emptySet(), pendingDetailSeason = null, searchFocusResults = focusResults,
+            results = emptyList(), searchRows = emptyList(),
+            navBack = if (fromLaunch) emptyList() else state.navBack,
+            navForward = if (fromLaunch) emptyList() else state.navForward).withoutSourceList()
     }
-    navigate(Screen.Search)
-    if (query.isEmpty()) run(quiet = true) {}
-    else search(query, retry = true)
+    navigate(Screen.Search, record = !fromLaunch)
+    if (query.isEmpty()) run(quiet = true) {} else search(query, retry = true)
 }
 
-private fun ApplicationController.playSystemSearch(query: String) {
+private fun ApplicationController.playSystemSearch(query: String, fromLaunch: Boolean) {
     if (query.isEmpty()) {
-        val first = mutable.value.continuingCards().firstOrNull()
-        if (first != null) playTitle(first) else navigate(Screen.Home, record = false)
+        val current = mutable.value
+        if (current.home != null) {
+            resumeFirstContinueOrHome()
+            return
+        }
+        if (current.offlineSession || current.offline || offlineStart) {
+            navigate(Screen.Home, record = false)
+            return
+        }
+        if (fromLaunch && current.screen != Screen.Home) navigate(Screen.Home, record = false)
+        waitForHomeToResume()
         return
     }
-    openSystemSearch(query)
+    openSystemSearch(query, fromLaunch)
     val search = job
     val operation = generation
     val profile = mutable.value.selectedProfile
@@ -78,4 +98,32 @@ private fun ApplicationController.playSystemSearch(query: String) {
         val match = unambiguousSearchMatch(query, current.results) ?: return@launch
         playTitle(match)
     }
+}
+
+private fun ApplicationController.waitForHomeToResume() {
+    val profile = mutable.value.selectedProfile ?: return
+    val remote = connection
+    val device = local
+    resumeFromSearchJob?.cancel()
+    resumeFromSearchJob = scope.launch {
+        val settled = mutable.first { state ->
+            connection !== remote || local !== device || state.selectedProfile != profile ||
+                state.offlineSession || state.offline || offlineStart ||
+                state.screen != Screen.Home || state.home != null ||
+                (state.error != null && !state.busy)
+        }
+        if (connection !== remote || local !== device || settled.selectedProfile != profile) return@launch
+        val offline = settled.offlineSession || settled.offline || offlineStart
+        if (settled.screen != Screen.Home && !offline) return@launch
+        if (offline) {
+            navigate(Screen.Home, record = false)
+            return@launch
+        }
+        if (settled.home != null) resumeFirstContinueOrHome() else navigate(Screen.Home, record = false)
+    }
+}
+
+private fun ApplicationController.resumeFirstContinueOrHome() {
+    val first = mutable.value.continuingCards().firstOrNull()
+    if (first != null) playTitle(first) else navigate(Screen.Home, record = false)
 }
