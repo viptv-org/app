@@ -19,10 +19,10 @@ fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Bool
 
 internal fun ApplicationController.playSource(source: SourceCandidate, forceGateway: Boolean, choice: SourceChoice) {
     val current = mutable.value.sources.firstOrNull { it.id == source.id } ?: return
-    if (mutable.value.screen == Screen.Player && rejectOfflinePlayerAction()) return
     if (mutable.value.sourcesForDownload && mutable.value.screen == Screen.Sources) { pickDownloadSource(current); return }
     cancelDownloadGrace()
     if (!forceGateway && !mutable.value.sourcesForCast && playLocalCopy(current)) return
+    if (mutable.value.screen == Screen.Player && rejectOfflinePlayerAction()) return
     if (!beginPendingSource(source)) return
     cancelSeekReopen()
     cancelLiveRecovery()
@@ -227,7 +227,6 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
 }
 
 fun ApplicationController.retrySource(source: SourceCandidate) {
-    if (rejectOfflinePlayerAction()) return
     if (!completionSeen) saveProgress(false)
     playSource(source)
 }

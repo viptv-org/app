@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
 import org.viptv.app.theme.LocalFitToScreen
+import org.viptv.app.state.AppNotice
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
@@ -58,7 +59,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     liveReconnecting: Boolean = false,
     replay: (() -> Unit)? = null, backToDetails: (() -> Unit)? = null, moreLikeThis: (() -> Unit)? = null,
     nextEpisodeLoading: Boolean = false, nextEpisodePlayable: Boolean = true,
-    playerNotice: org.viptv.app.state.AppNotice? = null,
+    playerNotice: AppNotice? = null,
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {},
     surface: @Composable (PlaybackInput, Boolean, Boolean, Modifier, (PlayerFact) -> Unit, Flow<PlayerCommand>) -> Unit =
         { input, paused, fill, modifier, observe, commands -> PlayerSurface(input, paused, fill, modifier, observe, commands) }) {
@@ -301,7 +302,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }
         }) { guide { window = it } }
         if (sourcesOpen) sourcePicker()
-        playerNotice?.let { PlayerNoticePill(it.text, television = true, scale) }
+        playerNotice?.let { PlayerNoticePill(it.text, television = true, phone = false, topInset = 0.dp, scale = scale) }
     }
     }
 }

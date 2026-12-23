@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
+import org.viptv.app.state.AppNotice
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
@@ -99,7 +100,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     moreLikeThis: (() -> Unit)? = null,
     setPaused: ((Boolean) -> Unit)? = null,
     nextEpisodeLoading: Boolean = false, nextEpisodePlayable: Boolean = true,
-    playerNotice: org.viptv.app.state.AppNotice? = null, dismissPlayerNotice: () -> Unit = {},
+    playerNotice: AppNotice? = null, dismissPlayerNotice: () -> Unit = {},
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null,
     externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
@@ -938,7 +939,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
-                playerNotice?.let { PlayerNoticePill(it.text, television = false) }
+                playerNotice?.let { notice ->
+                    val topInset = with(LocalDensity.current) { controlInsets.getTop(this).toDp() }
+                    PlayerNoticePill(notice.text, television = false, phone = phone, topInset = topInset)
+                }
             }
         }
     }

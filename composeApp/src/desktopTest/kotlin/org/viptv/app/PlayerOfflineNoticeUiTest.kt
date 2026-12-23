@@ -10,12 +10,14 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respondError
@@ -44,6 +46,8 @@ import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
+import org.viptv.app.features.player.PlayerNoticePill
+import org.viptv.app.features.player.PlayerNoticeTag
 import org.viptv.app.features.player.PlayerScreen
 import org.viptv.app.features.player.TvPlaybackExtras
 import org.viptv.app.player.PictureInPictureWindow
@@ -182,6 +186,11 @@ class PlayerOfflineNoticeUiTest {
         private fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         fun hasText(value: String) = nodes().any { text(it) == value }
         fun texts() = nodes().map(::text)
+        private fun label(node: SemanticsNode) = text(node).ifEmpty { node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty() }
+        private fun placed() = nodes().filter { it.layoutInfo.isPlaced }
+        fun bounds(tag: String): Rect? = placed().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }?.boundsInRoot
+        fun textBounds(value: String): Rect? = placed().firstOrNull { text(it) == value }?.boundsInRoot
+        fun playControls(): List<Rect> = placed().filter { label(it) == "Play" || label(it) == "Pause" }.map { it.boundsInRoot }
         fun click(value: String) {
             try {
                 time = maxOf(time, scene.clickWhenReady(what = "a clickable '$value'", from = time / FRAME_NANOS) {
@@ -209,6 +218,8 @@ class PlayerOfflineNoticeUiTest {
     private data class Layout(val name: String, val width: Int, val height: Int, val phone: Boolean, val television: Boolean)
     private data class Panel(val layout: Layout, val label: String, val keepLabel: String)
     private val layouts = listOf(Layout("phone", 390, 844, true, false), Layout("tablet", 1280, 800, true, false),
+        Layout("tv", 1920, 1080, false, true))
+    private val pillLayouts = listOf(Layout("phone-portrait", 390, 844, true, false), Layout("phone-landscape", 844, 390, true, false),
         Layout("tv", 1920, 1080, false, true))
 
     @Test fun theNextPressOfflineAnswersInThePlayerOnPhoneTabletAndTv() {
@@ -309,18 +320,81 @@ class PlayerOfflineNoticeUiTest {
         } finally { shell.close() }
     }
 
+    @Test fun thePlayerNoticePillFitsAtEveryTextSizeWithoutCoveringTheTransport() {
+        for (layout in pillLayouts) for (fontScale in listOf(1f, 1.3f, 2f)) {
+            Player(layout.width, layout.height, layout.phone, layout.television, fontScale = fontScale).use { player ->
+                player.click("Next episode")
+                player.frames(10)
+                val name = "${layout.name} at text $fontScale"
+                val pill = assertNotNull(player.bounds(PlayerNoticeTag), "$name: no pill: ${player.texts()}")
+                val label = assertNotNull(player.textBounds(OFFLINE_ACTION_REASON), "$name: no notice text: ${player.texts()}")
+                assertTrue(pill.left >= -0.5f && pill.top >= -0.5f && pill.right <= layout.width + 0.5f && pill.bottom <= layout.height + 0.5f,
+                    "$name: the pill leaves the player: $pill")
+                assertTrue(label.left >= pill.left - 0.5f && label.right <= pill.right + 0.5f && label.top >= pill.top - 0.5f && label.bottom <= pill.bottom + 0.5f,
+                    "$name: the text is cut: text $label pill $pill")
+                val minHeight = if (layout.television) 64f else 40f
+                assertTrue(pill.height >= minHeight - 0.5f, "$name: the pill is shorter than its minimum height: ${pill.height}")
+                assertTrue(pill.height >= label.height, "$name: the text is cut: text ${label.height} pill ${pill.height}")
+                val maxTextWidth = if (layout.television) 1036f else 326f
+                assertTrue(label.width < maxTextWidth, "$name: the notice wraps or ellipsizes: text width ${label.width}")
+                for (control in player.playControls()) assertFalse(pill.overlaps(control),
+                    "$name: the pill covers a transport control: pill $pill control $control")
+            }
+        }
+    }
+
     @Test fun capturesThePlayerNoticeBeforeAndAfter() {
         val dir = System.getenv("VIPTV_PLAYER_OFFLINE_CAPTURE_DIR")?.let(::File) ?: return
         dir.mkdirs()
-        for (layout in listOf(layouts[0], layouts[2])) for (fontScale in listOf(1f, 1.3f)) {
+        for (layout in pillLayouts) for (fontScale in listOf(1f, 1.3f, 2f)) {
             Player(layout.width, layout.height, layout.phone, layout.television, fontScale = fontScale).use { player ->
-                val name = "${layout.name}-text-${if (fontScale == 1f) "1.0" else "1.3"}"
+                val name = "${layout.name}-text-${if (fontScale == 1f) "1.0" else fontScale.toString()}"
                 player.frames(30)
                 player.save(File(dir, "before-$name.png"))
                 player.click("Next episode")
                 player.frames(30)
                 player.save(File(dir, "after-$name.png"))
             }
+        }
+    }
+
+    private data class NoticeDraw(val pill: Rect, val label: Rect, val lines: Int, val truncated: Boolean, val detail: String = "")
+
+    private fun noticeDraw(layout: Layout, text: String, fontScale: Float): NoticeDraw {
+        val scene = ImageComposeScene(layout.width, layout.height, Density(1f, fontScale)) {
+            ViptvTheme(television = layout.television) {
+                Box(Modifier.fillMaxSize().background(Palette.background)) {
+                    PlayerNoticePill(text, television = layout.television, phone = layout.phone, topInset = 0.dp, scale = 1f)
+                }
+            }
+        }
+        try {
+            repeat(4) { scene.render(it * FRAME_NANOS).close() }
+            val nodes = scene.semanticsOwners.flatMap { flatten(it.rootSemanticsNode) }.filter { it.layoutInfo.isPlaced }
+            val pill = assertNotNull(nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == PlayerNoticeTag }, "no pill for $text").boundsInRoot
+            val node = assertNotNull(nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { span -> span.text == text } == true }, "no text for $text")
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            val result = layouts.first()
+            val truncated = result.didOverflowHeight || (if (result.lineCount > 1) result.isLineEllipsized(1) else result.isLineEllipsized(0))
+            return NoticeDraw(pill, node.boundsInRoot, result.lineCount, truncated,
+                "size=${result.size} overflowW=${result.didOverflowWidth} overflowH=${result.didOverflowHeight} constraints=${result.layoutInput.constraints}")
+        } finally { scene.close() }
+    }
+
+    @Test fun aLongerPlayerNoticeWrapsToTwoLinesAndEllipsizesAfterThat() {
+        val long = "This is a much longer player notice that has to wrap onto more lines than the pill can show here, so it keeps going and going. ".repeat(3)
+        for (layout in pillLayouts) for (fontScale in listOf(1f, 2f)) {
+            val short = noticeDraw(layout, OFFLINE_ACTION_REASON, fontScale)
+            val wrapped = noticeDraw(layout, long, fontScale)
+            val name = "${layout.name} at text $fontScale"
+            assertTrue(short.lines == 1 && !short.truncated, "$name: the connection notice stays on one line, saw ${short.lines} lines, truncated ${short.truncated}, pill ${short.pill}, label ${short.label}, ${short.detail}")
+            assertTrue(wrapped.lines == 2 && wrapped.truncated, "$name: the long notice wraps to two lines and ellipsizes, saw ${wrapped.lines} lines, truncated ${wrapped.truncated}, ${wrapped.detail}")
+            assertTrue(wrapped.pill.height >= wrapped.label.height, "$name: the wrapped text is cut: text ${wrapped.label.height} pill ${wrapped.pill.height}")
+            assertTrue(wrapped.label.left >= wrapped.pill.left - 0.5f && wrapped.label.right <= wrapped.pill.right + 0.5f &&
+                wrapped.label.top >= wrapped.pill.top - 0.5f && wrapped.label.bottom <= wrapped.pill.bottom + 0.5f,
+                "$name: the wrapped text leaves the pill: text ${wrapped.label} pill ${wrapped.pill}")
+            assertTrue(wrapped.pill.height > short.pill.height, "$name: the wrapped pill grew: ${wrapped.pill} vs ${short.pill}")
         }
     }
 

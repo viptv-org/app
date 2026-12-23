@@ -2,8 +2,11 @@ package org.viptv.app
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,11 +15,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.Profile
 import org.viptv.app.connection.ProfilePreferences
+import org.viptv.app.connection.RankedSources
+import org.viptv.app.connection.RankingContext
+import org.viptv.app.connection.RemoteConnection
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.connection.SourcesOutcome
+import org.viptv.app.connection.configureTransport
+import org.viptv.app.connection.interimSourceGroups
 import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
@@ -26,6 +36,7 @@ import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
+import org.viptv.app.features.player.PlaybackFailure
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
@@ -41,6 +52,7 @@ import org.viptv.app.state.nextEpisodePlayable
 import org.viptv.app.state.updateState
 import org.viptv.app.state.playEpisode
 import org.viptv.app.state.playNextSource
+import org.viptv.app.state.playSource
 import org.viptv.app.state.retryPlayerSources
 import org.viptv.app.state.retrySource
 import org.viptv.app.state.retryStandIn
@@ -52,6 +64,8 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -95,7 +109,8 @@ class PlayerOfflineActionTest {
         override fun writeBook(text: String) { book = text }
     }
 
-    private inner class Shell(downloaded: List<Card> = listOf(first), initialNetwork: DownloadNetwork = DownloadNetwork.None) : AutoCloseable {
+    private inner class Shell(downloaded: List<Card> = listOf(first), initialNetwork: DownloadNetwork = DownloadNetwork.None,
+        localRow: SourceCandidate? = null) : AutoCloseable {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val network = MutableStateFlow(initialNetwork)
         private val files = MemoryFiles()
@@ -106,7 +121,8 @@ class PlayerOfflineActionTest {
         init {
             val records = downloaded.map { card ->
                 DownloadRecord(id = downloadId("p1", card), profileId = "p1", card = card, seriesTitle = show.title,
-                    state = DownloadState.Completed, bytesDone = 10, bytesTotal = 10, url = "https://cdn.test/1", addedAtMillis = FakeDownloads.NOW)
+                    state = DownloadState.Completed, bytesDone = 10, bytesTotal = 10, url = "https://cdn.test/1", addedAtMillis = FakeDownloads.NOW,
+                    source = localRow)
             }
             records.forEach { files.write(it.fileName, ByteArray(10)) }
             files.writeBook(Json.encodeToString(DownloadBook.serializer(), DownloadBook(records)))
@@ -120,7 +136,8 @@ class PlayerOfflineActionTest {
                 screen = Screen.Player, selectedProfile = "p1", profiles = listOf(Profile("p1", "Me", null)),
                 sourceTitle = first, nextEpisode = second, nextEpisodeStatus = ContinuationStatus.NEXT,
                 detail = DetailSnapshot(show, episodes = listOf(first, second, third)),
-                playback = input, playingSource = rows.first(), sources = rows,
+                playback = input, playingSource = rows.first(), sources = rows + listOfNotNull(localRow),
+                downloadedSources = localRow?.let { mapOf(it.id to downloadId("p1", first)) }.orEmpty(),
                 preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")),
                 bestMatch = BestMatchSession(ranked = rows, tried = listOf("best"), playingId = "best", expanded = true),
                 offline = true, offlineCause = OfflineCause.NoNetwork)
@@ -233,6 +250,177 @@ class PlayerOfflineActionTest {
                 offline = false, backendUnreachableSince = null)
             shell.network.value = DownloadNetwork.Unmetered
             assertTrue(shell.controller.nextEpisodePlayable(second), "online the next episode plays")
+        }
+    }
+
+    private inner class Device(fixture: LocalSetupFixture, private val rows: List<SourceCandidate>) : LocalConnection by fixture.local {
+        val opened = RecordedList<String>()
+        override suspend fun detail(profile: String, card: Card, offset: Int) = DetailSnapshot(show, episodes = listOf(first, second, third))
+        override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
+            publish(SourcesOutcome(rows))
+            return SourcesOutcome(rows)
+        }
+        override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources =
+            RankedSources(sources, interimSourceGroups(sources), bestMatchFullyMatches = true)
+        override suspend fun openSource(id: String): PlaybackInput {
+            opened += id
+            return PlaybackInput("open-$id", "https://media.example/$id.mp4", profileId = "p1")
+        }
+        override suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?) = Unit
+    }
+
+    private inner class Server {
+        @Volatile var up = true
+        val health = AtomicInteger()
+        private val client = HttpClient(MockEngine { request ->
+            if (!up) throw IOException("connection refused")
+            val json = headersOf(HttpHeaders.ContentType, "application/json")
+            if (request.url.encodedPath == "/api/health") { health.incrementAndGet(); respond("ok", HttpStatusCode.OK, json) }
+            else respond("{}", HttpStatusCode.OK, json)
+        }) { configureTransport() }
+        val connection = RemoteConnection("https://watch.example", Store(), client, browserMode = false)
+        fun close() { connection.close(); client.close() }
+    }
+
+    @Test fun aFailedPlaybackRetriesForRealWhenTheServerAnswersAgain() = runBlocking<Unit> {
+        val fixture = LocalSetupFixture()
+        val device = Device(fixture, rows)
+        val server = Server()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val controller = ApplicationController(scope, Store(), localFactory = { device }, downloads = null)
+        controller.local = device
+        controller.connection = server.connection
+        try {
+            val input = PlaybackInput("stream", "https://media.example/first.mp4", profileId = "p1")
+            controller.completionSeen = true
+            controller.mutable.value = ApplicationState(
+                screen = Screen.Player, selectedProfile = "p1", profiles = listOf(Profile("p1", "Me", null)),
+                sourceTitle = first, nextEpisode = second, nextEpisodeStatus = ContinuationStatus.NEXT,
+                detail = DetailSnapshot(show, episodes = listOf(first, second)),
+                playback = input, playbackFailure = PlaybackFailure.Failed,
+                playingSource = rows.first(), sources = rows,
+                preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
+            controller.backendOutcome(false)
+            assertNotNull(controller.state.value.backendUnreachableSince)
+            controller.retrySource(rows.last())
+            awaitState(what = "the source opens on one Retry press") { controller.state.value.playback?.id == "open-other" }
+            assertEquals(listOf("other"), device.opened.snapshot())
+            assertNull(controller.state.value.playerNotice)
+            assertNull(controller.state.value.playbackFailure)
+        } finally {
+            controller.job?.cancel()
+            scope.cancel()
+            server.close()
+            fixture.local.close()
+            fixture.directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun aRefusedPressWhilePlayingProbesOnceAndLetsTheNextPressPlay() = runBlocking<Unit> {
+        val fixture = LocalSetupFixture()
+        val device = Device(fixture, rows)
+        val server = Server()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val controller = ApplicationController(scope, Store(), localFactory = { device }, downloads = null)
+        controller.local = device
+        controller.connection = server.connection
+        try {
+            val input = PlaybackInput("stream", "https://media.example/first.mp4", profileId = "p1")
+            controller.mutable.value = ApplicationState(
+                screen = Screen.Player, selectedProfile = "p1", profiles = listOf(Profile("p1", "Me", null)),
+                sourceTitle = first, nextEpisode = second, nextEpisodeStatus = ContinuationStatus.NEXT,
+                detail = DetailSnapshot(show, episodes = listOf(first, second)),
+                playback = input, playingSource = rows.first(), sources = rows,
+                bestMatch = BestMatchSession(ranked = rows, tried = listOf("best"), playingId = "best", expanded = true),
+                preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
+            controller.backendOutcome(false)
+            assertNotNull(controller.state.value.backendUnreachableSince)
+            controller.playNextSource()
+            val refused = controller.state.value
+            assertEquals(OFFLINE_ACTION_REASON, refused.playerNotice?.text)
+            assertSame(input, refused.playback)
+            assertTrue(device.opened.snapshot().isEmpty())
+            awaitState(what = "the health probe clears the outage") {
+                controller.state.value.backendUnreachableSince == null && !controller.state.value.offlineRetrying
+            }
+            assertEquals(1, server.health.get(), "the refused press asks the server once")
+            controller.playNextSource()
+            awaitState(what = "the second press plays") { controller.state.value.playback?.id == "open-other" }
+            assertEquals(listOf("other"), device.opened.snapshot())
+        } finally {
+            controller.job?.cancel()
+            scope.cancel()
+            server.close()
+            fixture.local.close()
+            fixture.directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun theDeviceWithoutNetworkRefusesEvenWhenNothingIsProtected() {
+        Shell(initialNetwork = DownloadNetwork.None).use { shell ->
+            shell.controller.mutable.value = shell.controller.state.value.copy(playback = null, playbackFailure = PlaybackFailure.Failed)
+            shell.controller.retrySource(rows.last())
+            assertEquals(OFFLINE_ACTION_REASON, shell.controller.state.value.playerNotice?.text)
+            assertNull(shell.controller.state.value.playback)
+        }
+    }
+
+    @Test fun aRefusedPressWithADownloadEngineProbesOnceAndTheNextPressPlays() = runBlocking<Unit> {
+        val fixture = LocalSetupFixture()
+        val device = Device(fixture, rows)
+        val server = Server()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val network = MutableStateFlow(DownloadNetwork.Unmetered)
+        val files = MemoryFiles()
+        val client = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) })
+        val engine = DownloadEngine(files, client, network, scope, clock = { FakeDownloads.NOW }, retryDelays = listOf(10), saveDelayMillis = 10)
+        val controller = ApplicationController(scope, Store(), localFactory = { device }, downloads = engine)
+        controller.local = device
+        controller.connection = server.connection
+        try {
+            val input = PlaybackInput("stream", "https://media.example/first.mp4", profileId = "p1")
+            controller.mutable.value = ApplicationState(
+                screen = Screen.Player, selectedProfile = "p1", profiles = listOf(Profile("p1", "Me", null)),
+                sourceTitle = first, nextEpisode = second, nextEpisodeStatus = ContinuationStatus.NEXT,
+                detail = DetailSnapshot(show, episodes = listOf(first, second)),
+                playback = input, playingSource = rows.first(), sources = rows,
+                bestMatch = BestMatchSession(ranked = rows, tried = listOf("best"), playingId = "best", expanded = true),
+                preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best")))
+            controller.backendOutcome(false)
+            assertNotNull(controller.state.value.backendUnreachableSince)
+            controller.playNextSource()
+            assertEquals(OFFLINE_ACTION_REASON, controller.state.value.playerNotice?.text)
+            assertSame(input, controller.state.value.playback)
+            assertTrue(device.opened.snapshot().isEmpty())
+            awaitState(what = "the health probe clears the outage") {
+                controller.state.value.backendUnreachableSince == null && !controller.state.value.offlineRetrying
+            }
+            assertTrue(server.health.get() >= 1, "the refused press asks the server")
+            controller.playNextSource()
+            awaitState(what = "the second press plays") { controller.state.value.playback?.id == "open-other" }
+            assertEquals(listOf("other"), device.opened.snapshot())
+        } finally {
+            controller.job?.cancel()
+            scope.cancel()
+            server.close()
+            client.close()
+            fixture.local.close()
+            fixture.directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun aDownloadedCopyStillPlaysThroughRetrySourceAndPlaySourceOffline() = runBlocking<Unit> {
+        val local = SourceCandidate("dl", "download", "Downloaded")
+        for (retry in listOf(true, false)) Shell(localRow = local).use { shell ->
+            val row = shell.controller.state.value.sources.first { it.id == "dl" }
+            if (retry) shell.controller.retrySource(row) else shell.controller.playSource(row)
+            awaitState(what = "the downloaded copy plays") {
+                val state = shell.controller.state.value
+                state.sourceTitle == first && state.playback != null && state.playback !== shell.input &&
+                    state.playback.uri.startsWith("file://")
+            }
+            assertNull(shell.controller.state.value.playerNotice)
+            assertNull(shell.controller.state.value.notice)
         }
     }
 }
