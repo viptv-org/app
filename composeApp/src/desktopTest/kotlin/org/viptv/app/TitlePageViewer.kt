@@ -145,6 +145,8 @@ internal class TitlePageViewer(private val layout: TitlePageLayout, images: Dete
         until("season $season of ${title.title}") { seasons(title) == setOf(season) }
     }
     fun showsRelated(card: Card): Boolean { steady("a still page") { shownTexts() }; return shownTexts().any { card.title in it } }
+    fun showsNow(card: Card): Boolean = shownTexts().any { card.title in it }
+    fun firstFrames(count: Int = 2, shows: () -> Boolean): List<Boolean> = (1..count).map { step(); shows() }
 
     private fun lists(vertical: Boolean): List<SemanticsNode> {
         val axis = if (vertical) SemanticsProperties.VerticalScrollAxisRange else SemanticsProperties.HorizontalScrollAxisRange
