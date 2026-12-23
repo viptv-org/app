@@ -1,4 +1,4 @@
-dav1d 1.5.1
+dav1d
 Licence: BSD 2-Clause License
 Source: https://code.videolan.org/videolan/dav1d
 

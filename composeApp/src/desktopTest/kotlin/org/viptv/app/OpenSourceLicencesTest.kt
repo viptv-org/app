@@ -44,7 +44,9 @@ import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.LocalAppUpdater
 import java.io.File
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -100,11 +102,21 @@ class OpenSourceLicencesTest {
             "LIBPLACEBO" to "libplacebo", "LIBUNIBREAK" to "libunibreak", "LIBXML2" to "libxml2", "MPV" to "mpv", "ZIMG" to "zimg")
         val built = Regex("""for name in ([A-Z0-9 ]+); do""")
             .find(File("../tools/linux-mpv/build.sh").readText())!!.groupValues[1].trim().split(" ")
-        val desktop = built.map { "${labels.getValue(it)} ${pins.getValue("${it}_VERSION")}" }
-            .sortedBy { it.substringBefore(" ").lowercase() }
         assertEquals(labels.keys.sorted(), built.sorted(), "every library the desktop runtime builds has a licence row")
         val manifest = File("build/processedResources/desktop/main/mpv-runtime").walkTopDown().first { it.name == "manifest.json" }
-        val files = Json.parseToJsonElement(manifest.readText()).jsonObject.getValue("files").jsonObject.keys
+        val manifestJson = Json.parseToJsonElement(manifest.readText()).jsonObject
+        val files = manifestJson.getValue("files").jsonObject.keys
+        val manifestLine = Regex("""(?i)^\s*(mpv|ffmpeg|libass|harfbuzz|zimg|libplacebo|dav1d|libunibreak|libxml2)\b(?:\s+version:)?\s+v?(\S+)""")
+        val versions = buildMap {
+            for (line in manifestJson.getValue("source_versions").jsonArray.map { it.jsonPrimitive.content }) {
+                val match = manifestLine.find(line) ?: continue
+                putIfAbsent(match.groupValues[1].lowercase(), match.groupValues[2].trimEnd('.', ',', ')'))
+            }
+        }
+        val desktop = built.map { project ->
+            val label = labels.getValue(project)
+            "${label} ${versions[label.lowercase()] ?: pins.getValue("${project}_VERSION")}"
+        }.sortedBy { it.substringBefore(" ").lowercase() }
         val libraries = mapOf("mpv" to "libmpv", "FFmpeg" to "libavcodec", "dav1d" to "libdav1d", "HarfBuzz" to "libharfbuzz",
             "libass" to "libass", "libplacebo" to "libplacebo", "libunibreak" to "libunibreak", "libxml2" to "libxml2", "zimg" to "libzimg")
         for ((name, library) in libraries) {
@@ -130,7 +142,6 @@ class OpenSourceLicencesTest {
                 assertTrue(work.texts.isNotEmpty(), work.name)
             }
         }
-        assertEquals("mpv ${pins["MPV_VERSION"]}", licenceWorks(LicenceBuild.Desktop).first { it.name.startsWith("mpv") }.name)
         assertTrue(licenceWorks(LicenceBuild.Desktop).none { it.name == "libass-android" }, "desktop bundles no Android subtitle library")
         assertTrue(licenceWorks(LicenceBuild.Web).none { it.name.startsWith("mpv") }, "web bundles no native library")
 
@@ -149,7 +160,7 @@ class OpenSourceLicencesTest {
             "licenses/media3-ffmpeg/MEDIA3-LICENSE" to File("../native/media3-ffmpeg/LICENSE"),
             "licenses/media3-ffmpeg/NOTICE.txt" to File("../native/media3-ffmpeg/src/main/assets/licenses/ffmpeg/NOTICE.txt"),
         ))
-        assertTextMatches(licenceWorks(LicenceBuild.Desktop), "mpv ${pins["MPV_VERSION"]}", listOf(
+        assertTextMatches(licenceWorks(LicenceBuild.Desktop), "mpv", listOf(
             "licenses/mpv/LICENSE.GPL" to File("../native/mpv/LICENSE.GPL"),
             "licenses/mpv/LICENSE.LGPL" to File("../native/mpv/LICENSE.LGPL"),
             "licenses/mpv/NOTICE.txt" to File("../native/mpv/NOTICE.txt"),
@@ -157,7 +168,7 @@ class OpenSourceLicencesTest {
     }
 
     private suspend fun assertTextMatches(works: List<LicenceWork>, name: String, pairs: List<Pair<String, File>>) {
-        val work = works.first { it.name == name }
+        val work = works.first { it.name == name || it.name.startsWith("$name ") }
         assertEquals(pairs.map { it.first }, work.texts, "$name texts")
         for ((path, file) in pairs) {
             assertTrue(file.isFile, "${file.path} is missing")
@@ -269,9 +280,10 @@ class OpenSourceLicencesTest {
             }
             assertTrue(scene.shows("Open-source licences"))
             scene.capture("phone-390-list")
-            scene.click("mpv 0.41.0 — GNU General Public License v2")
+            val mpv = works.first { it.name.startsWith("mpv ") }
+            scene.click(mpv.row)
             assertTrue(scene.showsSoon("GNU GENERAL PUBLIC LICENSE"), "the dialog shows the text")
-            assertTrue(scene.shows("mpv 0.41.0"))
+            assertTrue(scene.shows(mpv.name))
             assertTrue(scene.shows("Close"))
             scene.capture("phone-390-text")
             scene.click("Close")
@@ -305,9 +317,10 @@ class OpenSourceLicencesTest {
                 }
                 scene.capture("$name-list")
                 if (name == "desktop-1280") {
-                    scene.click("dav1d 1.5.1 — BSD 2-Clause License")
+                    val dav1d = works.first { it.name.startsWith("dav1d ") }
+                    scene.click(dav1d.row)
                     assertTrue(scene.showsSoon("Redistribution and use in source and binary forms"), "the dialog shows the text")
-                    assertTrue(scene.shows("dav1d 1.5.1") && scene.shows("Close"))
+                    assertTrue(scene.shows(dav1d.name) && scene.shows("Close"))
                     scene.capture("desktop-1280-notice")
                     scene.click("Close")
                     assertFalse(scene.shows("All rights reserved."), "Close dismisses the text")

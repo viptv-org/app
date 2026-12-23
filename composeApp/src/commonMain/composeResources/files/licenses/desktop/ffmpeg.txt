@@ -1,4 +1,4 @@
-FFmpeg 8.0.4
+FFmpeg
 Licence: GNU General Public License v2
 Source: https://ffmpeg.org
 
