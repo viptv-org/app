@@ -224,11 +224,17 @@ def tool_env(prefix):
     return env
 
 
+def configure_script(source, build):
+    # A drive letter in $0 reaches autoconf's PATH-separated aux-file search, which splits it at the colon.
+    relative = os.path.relpath(source / "configure", build)
+    return native(relative)
+
+
 def configure_build(ctx, source, options):
     build = ctx["work"] / (source.name + "-build")
     build.mkdir(parents=True, exist_ok=True)
-    run(["sh", source / "configure", f"--prefix={ctx['prefix']}", f"--libdir={ctx['prefix'] / 'lib'}", *options],
-        cwd=build, env=ctx["env"])
+    run(["sh", configure_script(source, build), f"--prefix={ctx['prefix']}",
+         f"--libdir={ctx['prefix'] / 'lib'}", *options], cwd=build, env=ctx["env"])
     run(["make", f"-j{ctx['jobs']}"], cwd=build, env=ctx["env"])
     run(["make", "install"], cwd=build, env=ctx["env"])
 
@@ -243,11 +249,13 @@ def meson_build(ctx, source, options):
 def collect_licenses(ctx, name, source):
     licenses = ctx["prefix"] / "licenses"
     licenses.mkdir(parents=True, exist_ok=True)
-    patterns = LICENSE_GLOBS.get(name, ("LICENSE*", "LICENCE*", "COPYING*", "COPYRIGHT*"))
-    for pattern in patterns:
-        for path in sorted(source.glob(pattern)):
-            if path.is_file() and path.stat().st_size <= 600_000:
-                shutil.copy2(path, licenses / f"{name}-{path.name}")
+    wanted = tuple(pattern.lower() for pattern in LICENSE_GLOBS.get(name, ("licen*", "copying*", "copyright*")))
+    for path in sorted(source.iterdir()):
+        if not path.is_file() or path.stat().st_size > 600_000:
+            continue
+        lowered = path.name.lower()
+        if any(lowered.startswith(prefix.rstrip("*")) for prefix in wanted):
+            shutil.copy2(path, licenses / f"{name}-{path.name}")
 
 
 def build_zlib(ctx, source):
@@ -301,7 +309,7 @@ def build_libunibreak(ctx, source):
 def build_libxml2(ctx, source):
     build = ctx["work"] / (source.name + "-build")
     build.mkdir(parents=True, exist_ok=True)
-    run(["sh", source / "configure", f"--prefix={ctx['prefix']}", f"--libdir={ctx['prefix'] / 'lib'}",
+    run(["sh", configure_script(source, build), f"--prefix={ctx['prefix']}", f"--libdir={ctx['prefix'] / 'lib'}",
          "--enable-shared", "--disable-static", "--without-python", "--without-lzma", "--without-iconv",
          "--without-zlib", "--without-http", "--without-catalog", "--without-debug"], cwd=build, env=ctx["env"])
     run(["make", f"-j{ctx['jobs']}", "libxml2.la"], cwd=build, env=ctx["env"])
@@ -381,7 +389,7 @@ def build_libplacebo(ctx, source):
 def build_ffmpeg(ctx, source):
     build = ctx["work"] / "ffmpeg-build"
     build.mkdir(parents=True, exist_ok=True)
-    run(["sh", source / "configure", f"--prefix={ctx['prefix']}",
+    run(["sh", configure_script(source, build), f"--prefix={ctx['prefix']}",
          f"--extra-cflags=-I{native(ctx['prefix'] / 'include')}",
          f"--extra-ldflags=-L{native(ctx['prefix'] / 'lib')}",
          *FFMPEG_OPTIONS], cwd=build, env=ctx["env"])
