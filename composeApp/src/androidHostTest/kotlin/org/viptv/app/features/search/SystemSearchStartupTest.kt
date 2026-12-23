@@ -26,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.viptv.app.EngineRequests
+import org.viptv.app.RecordedList
 import org.viptv.app.assertHolds
 import org.viptv.app.awaitState
 import org.viptv.app.connection.Profile
@@ -53,7 +54,6 @@ import org.viptv.engine.wire.HomeSnapshot
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.Scope
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -211,7 +211,7 @@ class SystemSearchStartupTest {
         val requests = EngineRequests<String>()
         val bootstrapStarted = CompletableDeferred<Unit>()
         val answerBootstrap = Channel<Unit>(Channel.UNLIMITED)
-        private val connections = CopyOnWriteArrayList<RemoteConnection>()
+        private val connections = RecordedList<RemoteConnection>()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         private val client = HttpClient(MockEngine { request ->
