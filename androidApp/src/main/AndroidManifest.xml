@@ -45,6 +45,11 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${viptvLinkHost}" android:path="/device" />
             </intent-filter>
+            <!-- A card on the TV home screen. Android 13 drops even an explicit intent that matches no filter. -->
+            <intent-filter>
+                <action android:name="org.viptv.app.watchnext.OPEN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <!-- Shared torrent runtime (native transport v2): app-private worker process, never exported. -->
         <service android:name="org.viptv.experiment.TorrentRuntimeService" android:process=":torrent_runtime" android:exported="false" android:stopWithTask="true" />
@@ -53,6 +58,10 @@
         </service>
         <service android:name="org.viptv.app.downloads.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <receiver android:name="org.viptv.app.cast.CastIntentReceiver" android:exported="false" />
+        <!-- Exported: the TV provider sends it when a card is removed from the home screen. -->
+        <receiver android:name="org.viptv.app.watchnext.WatchNextDismissedReceiver" android:exported="true">
+            <intent-filter><action android:name="android.media.tv.action.WATCH_NEXT_PROGRAM_BROWSABLE_DISABLED" /></intent-filter>
+        </receiver>
         <!-- app#139: Android replaced the app with a newer build; reopen it so the viewer lands back in VIPTV. -->
         <receiver android:name="org.viptv.app.updates.UpdateRelaunchReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>

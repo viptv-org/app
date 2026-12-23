@@ -82,6 +82,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var rememberedNavigation: SavedNavigation? = null
     internal var rememberedNavigationProfile: String? = null
     internal var pendingReopen: ReopenRoute? = null
+    internal var pendingHomeScreenTitle: HomeScreenTitle? = null
     var pendingWebLocation: WebLocation? = null
         internal set
     internal var pickedDetailSeason: Pair<String, Long>? = null
