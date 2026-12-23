@@ -1,24 +1,33 @@
 package org.viptv.app.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 
 val LocalUserInput = staticCompositionLocalOf<() -> Unit> { {} }
 
@@ -42,32 +51,64 @@ fun UserInputRoot(report: () -> Unit, content: @Composable () -> Unit) {
     }
 }
 
-// A popup or dialog is its own window: the root never sees its events, so every one goes through these.
+// A popup or dialog is its own window: the root never sees its input or Back, so every one goes through these.
 @Composable
 internal fun InputPopup(onDismissRequest: () -> Unit, properties: PopupProperties = PopupProperties(focusable = true),
-    alignment: Alignment = Alignment.TopStart, content: @Composable () -> Unit) {
-    val report = LocalUserInput.current
-    val focusVisibility = LocalKeyboardFocusVisible.current
-    Popup(alignment = alignment, onDismissRequest = onDismissRequest, properties = properties) {
-        Box(Modifier.reportsInput(report).observeKeyboardFocusVisibility(focusVisibility), propagateMinConstraints = true) { content() }
+    alignment: Alignment = Alignment.TopStart, offset: IntOffset = IntOffset.Zero, content: @Composable () -> Unit) {
+    TakesBack(properties.focusable) {
+        Popup(alignment = alignment, offset = offset, onDismissRequest = onDismissRequest, properties = properties) {
+            PopupContent(onDismissRequest, properties.focusable, content)
+        }
     }
 }
 
 @Composable
 internal fun InputPopup(popupPositionProvider: PopupPositionProvider, onDismissRequest: () -> Unit,
     properties: PopupProperties = PopupProperties(focusable = true), content: @Composable () -> Unit) {
-    val report = LocalUserInput.current
+    TakesBack(properties.focusable) {
+        Popup(popupPositionProvider = popupPositionProvider, onDismissRequest = onDismissRequest, properties = properties) {
+            PopupContent(onDismissRequest, properties.focusable, content)
+        }
+    }
+}
+
+// Off Android, Compose gives Back to every popup on screen: a label, or a menu that is already closing, would swallow it.
+@Composable
+private fun TakesBack(takesBack: Boolean, window: @Composable () -> Unit) {
+    val nowhere = rememberNavigationEventDispatcherOwner(parent = null)
+    CompositionLocalProvider(*(if (takesBack) emptyArray<ProvidedValue<*>>() else arrayOf<ProvidedValue<*>>(LocalNavigationEventDispatcherOwner provides nowhere)), content = window)
+}
+
+@Composable
+private fun PopupContent(dismiss: () -> Unit, focusable: Boolean, content: @Composable () -> Unit) {
+    PopupTouches(dismiss.takeIf { focusable })
+    WindowContent(Modifier.closesOnBack(focusable, close = dismiss), content)
+}
+
+@Composable
+internal fun InputMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier,
+    shape: Shape = MenuDefaults.shape, containerColor: Color = MenuDefaults.containerColor, content: @Composable ColumnScope.() -> Unit) {
     val focusVisibility = LocalKeyboardFocusVisible.current
-    Popup(popupPositionProvider = popupPositionProvider, onDismissRequest = onDismissRequest, properties = properties) {
-        Box(Modifier.reportsInput(report).observeKeyboardFocusVisibility(focusVisibility), propagateMinConstraints = true) { content() }
+    TakesBack(expanded) {
+        DropdownMenu(expanded, onDismissRequest,
+            modifier.closesOnBack(expanded, close = onDismissRequest).reportsUserInput().observeKeyboardFocusVisibility(focusVisibility),
+            shape = shape, containerColor = containerColor) {
+            PopupTouches(onDismissRequest)
+            content()
+        }
     }
 }
 
 @Composable
-internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), content: @Composable () -> Unit) {
-    val report = LocalUserInput.current
-    val focusVisibility = LocalKeyboardFocusVisible.current
+internal fun InputDialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), isPage: Boolean = false,
+    content: @Composable () -> Unit) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        Box(Modifier.reportsInput(report).observeKeyboardFocusVisibility(focusVisibility), propagateMinConstraints = true) { content() }
+        WindowContent(Modifier.closesOnBack(properties.dismissOnBackPress, isPage, onDismissRequest), content)
     }
+}
+
+@Composable
+private fun WindowContent(modifier: Modifier, content: @Composable () -> Unit) {
+    Box(modifier.reportsInput(LocalUserInput.current).observeKeyboardFocusVisibility(LocalKeyboardFocusVisible.current),
+        propagateMinConstraints = true) { content() }
 }

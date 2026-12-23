@@ -22,7 +22,6 @@ import org.junit.After
 import org.junit.Test
 import org.viptv.app.RecordedList
 import org.viptv.app.awaitState
-import org.viptv.app.connection.LocalFailure
 import org.viptv.app.connection.PreferencesSnapshot
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RemoteConnection
@@ -34,19 +33,24 @@ import org.viptv.app.downloads.DownloadBook
 import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
 import org.viptv.app.downloads.DownloadNetwork
+import org.viptv.app.downloads.DownloadProbe
 import org.viptv.app.downloads.DownloadRecord
+import org.viptv.app.downloads.DownloadRequest
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadSink
 import org.viptv.app.downloads.DownloadState
+import org.viptv.app.downloads.DownloadSubtitle
 import org.viptv.app.downloads.DownloadTrack
 import org.viptv.app.downloads.DownloadUnavailable
 import org.viptv.app.downloads.MatroskaFile
+import org.viptv.app.downloads.ProbedTracks
 import org.viptv.app.downloads.downloadId
 import org.viptv.app.downloads.missingSubtitles
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -71,6 +75,8 @@ class DownloadSourceCheckTest {
         unchecked = true, tracks = listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("subtitle", "chi", null, true)))
     private val lookups = RecordedList<DownloadRecord?>()
     @Volatile private var unfinishedLookups = 0
+    @Volatile private var anotherFails = false
+    @Volatile private var content = HttpStatusCode.OK
     @Volatile private var engine: DownloadEngine? = null
 
     private val client = HttpClient(MockEngine { request ->
@@ -86,9 +92,12 @@ class DownloadSourceCheckTest {
             path.startsWith("/api/subtitles") -> {
                 lookups += engine?.record(record.id)
                 val listed = subtitles.takeIf { lookups.size > unfinishedLookups }
-                respond("""{"scope":{"connection_id":"c","account_id":"1","profile_id":"12","revision":1},"providers":[],"candidates":${listed ?: "[]"},"complete":${listed != null}}""",
+                val states = listOfNotNull(if (listed == null) "Failed" else "Ready", "Failed".takeIf { anotherFails })
+                val providers = states.mapIndexed { index, state -> """{"provider_id":"addon:$index","state":"$state"}""" }
+                respond("""{"scope":{"connection_id":"c","account_id":"1","profile_id":"12","revision":1},"providers":$providers,"candidates":${listed ?: "[]"},"complete":true}""",
                     HttpStatusCode.OK, json)
             }
+            path.startsWith("/api/subtitle-content") -> respond("{}", content, json)
             path == "/api/playback" -> {
                 val id = Json.parseToJsonElement(body).jsonObject.getValue("stream_id").jsonPrimitive.content
                 admitted += id
@@ -98,7 +107,8 @@ class DownloadSourceCheckTest {
                 val language = languages.getValue(path.removePrefix("/"))
                 val file = if (language == UNREADABLE) ByteArray(90_000)
                     else MatroskaFile.of(DownloadTrack("audio", "jpn", null, true), DownloadTrack("subtitle", language, null, true), media = 90_000)
-                val (from, to) = request.headers[HttpHeaders.Range]!!.removePrefix("bytes=").split('-').map { it.toInt() }
+                val range = request.headers[HttpHeaders.Range] ?: return@MockEngine respond(file)
+                val (from, to) = range.removePrefix("bytes=").split('-').map { it.toInt() }
                 respond(file.copyOfRange(minOf(from, file.size), minOf(to + 1, file.size)), HttpStatusCode.PartialContent)
             }
             else -> respond("{}", HttpStatusCode.OK, json)
@@ -171,10 +181,42 @@ class DownloadSourceCheckTest {
         turns.scheduler.runCurrent()
     }
 
-    @Test fun anUnfinishedSubtitleLookupIsNotAnAnswer() = runBlocking<Unit> {
-        assertTrue(RemoteDownloadSubtitles(app).fetch(record).isEmpty())
+    @Test fun anAddOnThatFailedHasNotAnswered() = runBlocking<Unit> {
+        assertEquals(0 to true, fetchSubtitles())
         subtitles = null
-        assertFailsWith<LocalFailure> { RemoteDownloadSubtitles(app).fetch(record) }
+        assertEquals(0 to false, fetchSubtitles())
+    }
+
+    @Test fun anAddOnThatFailedNextToOneThatAnswered() = runBlocking<Unit> {
+        anotherFails = true
+        assertEquals(0 to false, fetchSubtitles())
+        subtitles = ENGLISH_ADD_ON.replace("eng", "fre")
+        assertEquals(0 to false, fetchSubtitles())
+        subtitles = ENGLISH_ADD_ON
+        assertEquals(1 to true, fetchSubtitles())
+        assertEquals("a", resolve("a" to "chi", "b" to "eng").source.id)
+    }
+
+    @Test fun aSubtitleFileThatCannotBeLoadedIsNotAnAnswer() = runBlocking<Unit> {
+        subtitles = ENGLISH_ADD_ON
+        content = HttpStatusCode.BadGateway
+        assertEquals(0 to false, fetchSubtitles())
+    }
+
+    @Test fun aSavedSubtitleIsNotLoadedAgain() = runBlocking<Unit> {
+        subtitles = ENGLISH_ADD_ON
+        val kept = record.copy(subtitles = listOf(DownloadSubtitle("earlier", "os", "eng", "English", "kept.sub")))
+        assertEquals(0 to true, fetchSubtitles(kept))
+    }
+
+    @Test fun afterTheWaitAnAddOnWithoutAnAnswerCountsAsEmpty() = runBlocking<Unit> {
+        subtitles = null
+        assertEquals("a", resolve("a" to "chi", "b" to "eng").source.id)
+        assertEquals("b", resolve("a" to "chi", "b" to "eng", record = record.copy(subtitlesUnanswered = true)).source.id)
+        signedIn(savedDownload(saved = saved.copy(subtitlesUnanswered = true, unchecked = false)), english).let { controller ->
+            val replacement = record.copy(id = "${record.id}#1", replaces = record.id, revision = 1)
+            assertEquals("b", RemoteDownloadResolver(controller).resolve(replacement, DownloadSettings()).source.id)
+        }
     }
 
     @Test fun aFullAnswerAfterAnUnfinishedLookupStoresTheSubtitles() = runBlocking<Unit> {
@@ -185,6 +227,22 @@ class DownloadSourceCheckTest {
         assertEquals(listOf("eng"), done.subtitles.map { it.language })
         assertNull(message(done))
         assertEquals(0, done.replacements)
+    }
+
+    @Test fun aDownloadThatPassesItsCheckIsNotTheSeriesSource() = runBlocking<Unit> {
+        languages = mapOf("a" to "eng")
+        val probe = object : DownloadProbe {
+            override suspend fun tracks(path: String) = ProbedTracks(
+                listOf(DownloadTrack("audio", "jpn", null, true), DownloadTrack("subtitle", "eng", null, true)), subtitlesListed = true)
+            override fun durationMillis(path: String) = 1_440_000L
+        }
+        val engine = DownloadEngine(WritableFiles(), client, MutableStateFlow(DownloadNetwork.Unmetered), scope, probe = probe)
+        val controller = signedIn(engine, english)
+        val second = episode.copy(MediaIdentity("tt1:1:2", "series", emptyList(), episode = EpisodeCoordinates("aired", 1, 2)))
+        engine.enqueue(listOf(episode, second).map { DownloadRequest("12", it, "Show") })
+        awaitState(what = "both files accepted") { engine.records().let { all -> all.size == 2 && all.all { it.state == DownloadState.Completed && !it.unchecked } } }
+        assertEquals(listOf("a", "a"), engine.records().map { it.source?.id })
+        assertNull(controller.seriesMemoryOf("12", episode))
     }
 
     @Test fun onlyAFullAnswerShowsTheMessageAndStartsAReplacement() = runBlocking<Unit> {
@@ -217,6 +275,8 @@ class DownloadSourceCheckTest {
     private suspend fun resolve(vararg listed: Pair<String, String?>, record: DownloadRecord = this.record) =
         RemoteDownloadResolver(app).also { languages = linkedMapOf(*listed) }.resolve(record, DownloadSettings())
 
+    private suspend fun fetchSubtitles(record: DownloadRecord = this.record) = RemoteDownloadSubtitles(app).fetch(record).let { it.files.size to it.complete }
+
     private fun source(id: String) = SourceCandidate(id, "addon", "Show $id", quality_height = 1080, delivery = "direct",
         source_fingerprint = "fp-$id", binge_group = "group-$id")
 
@@ -235,8 +295,8 @@ class DownloadSourceCheckTest {
 
     private fun message(record: DownloadRecord) = missingSubtitles(record.item(DownloadSettings()), english.preferences)
 
-    private fun savedDownload(owner: CoroutineScope = scope) = DownloadEngine(SavedFiles(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(saved)))),
-        client, MutableStateFlow(DownloadNetwork.Unmetered), owner).also { engine = it }
+    private fun savedDownload(owner: CoroutineScope = scope, saved: DownloadRecord = this.saved) = DownloadEngine(SavedFiles(Json.encodeToString(DownloadBook.serializer(), DownloadBook(listOf(saved)))),
+        client, MutableStateFlow(DownloadNetwork.Unmetered), owner, subtitlePauses = listOf(10)).also { engine = it }
 
     private fun signedIn(engine: DownloadEngine, preferences: PreferencesSnapshot?, owner: CoroutineScope = scope) =
         ApplicationController(owner, store, downloads = engine).also {
@@ -247,6 +307,17 @@ class DownloadSourceCheckTest {
     private class SavedFiles(private val book: String) : DownloadFiles by NoFiles {
         override fun write(name: String, bytes: ByteArray) = Unit
         override fun readBook() = book
+    }
+
+    private class WritableFiles : DownloadFiles by NoFiles {
+        private val sizes = ConcurrentHashMap<String, Long>()
+        override fun size(name: String) = sizes[name] ?: 0L
+        override fun open(name: String, append: Boolean) = object : DownloadSink {
+            override fun write(buffer: ByteArray, length: Int) { sizes.merge(name, length.toLong(), Long::plus) }
+            override fun close() = Unit
+        }
+        override fun write(name: String, bytes: ByteArray) { sizes[name] = bytes.size.toLong() }
+        override fun delete(name: String) { sizes.remove(name) }
     }
 
     private object NoFiles : DownloadFiles {

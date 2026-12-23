@@ -61,7 +61,7 @@ class SourcePickerDownloadedCopyTest {
             assertTrue(pinned >= 0 && pinned < best, "${layout.name}: Downloaded is pinned above Best matches: $shown")
             assertTrue(shown.indexOf("MediaFusion") in pinned until best, "${layout.name}: the downloaded copy is the pinned row: $shown")
             assertTrue(DOWNLOADED_BADGE in shown, "${layout.name}: the pinned row carries the Downloaded badge: $shown")
-            assertTrue("On this device · 2.0 GB" in shown, "${layout.name}: the pinned row reads On this device: $shown")
+            assertTrue("On this device · 2 GB" in shown, "${layout.name}: the pinned row reads On this device: $shown")
             if (layout.television) {
                 val focused = nodes(scene).filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.flatMap { strings(it) }
                 assertTrue("MediaFusion" in focused, "${layout.name}: focus starts on the downloaded copy that is about to play: $focused")

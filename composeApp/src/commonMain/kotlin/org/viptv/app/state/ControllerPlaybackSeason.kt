@@ -33,9 +33,8 @@ fun ApplicationController.loadPlaybackSeason() {
     val operation = playbackSeasonGeneration
     val item = detail.item
     fun current() = playbackSeasonGeneration == operation && mutable.value.screen == Screen.Player &&
-        mutable.value.playback === input && mutable.value.selectedProfile == profile &&
-        mutable.value.sourceTitle?.let(::cardLookupKey) == key.title &&
-        mutable.value.detail?.item?.let(::cardLookupKey) == cardLookupKey(item) && connection === remote && local === device
+        mutable.value.playback === input && !mutable.value.viewerMovedOn(profile, card) &&
+        sameTitle(mutable.value.detail?.item, item) && connection === remote && local === device
     playbackSeasonJob = scope.launch {
         val read = try {
             withTimeoutOrNull(12_000) {
@@ -43,7 +42,7 @@ fun ApplicationController.loadPlaybackSeason() {
             }
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) { null } ?: return@launch
-        if (!current() || cardLookupKey(read.item) != cardLookupKey(item)) return@launch
+        if (!current() || !sameTitle(read.item, item)) return@launch
         val season = card.identity.episode?.season
         updateState { next -> next.copy(playbackSeason = read.episodes.filter {
             it.identity.episode?.season == season && sameEpisodeScope(card, it)

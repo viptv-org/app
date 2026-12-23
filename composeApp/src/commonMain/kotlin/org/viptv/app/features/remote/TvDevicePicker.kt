@@ -22,8 +22,10 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.ClampedText
 import org.viptv.app.components.IconButton
 import org.viptv.app.components.OutlinedButton
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.readsInFull
+import org.viptv.app.features.settings.VizioSetupEngine
 import org.viptv.app.features.settings.VizioTv
 import org.viptv.app.features.settings.rememberVizioSetupEngine
 import org.viptv.app.theme.Palette
@@ -39,8 +41,9 @@ internal fun TvDevicePickerPanel(
     onAdd: () -> Unit,
     onRefreshDevice: (VizioTv) -> Unit,
     onClose: () -> Unit,
+    setupEngine: VizioSetupEngine? = null,
 ) {
-    val engine = rememberVizioSetupEngine()
+    val engine = setupEngine ?: rememberVizioSetupEngine()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var offline by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -52,7 +55,7 @@ internal fun TvDevicePickerPanel(
             val unreachable = mutableSetOf<String>()
             for (device in devices) {
                 val found = try {
-                    engine.probe(device.origin)
+                    engine.refresh(device)
                 } catch (_: Exception) {
                     null
                 }
@@ -64,7 +67,7 @@ internal fun TvDevicePickerPanel(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(RemoteScrim).pointerClickable { onClose() }) {
+    Box(Modifier.fillMaxSize().background(RemoteScrim).closesOnBack(close = onClose).pointerClickable { onClose() }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
                 IconButton({ onClose() }, Modifier.size(44.dp)) {
@@ -132,7 +135,7 @@ private fun DeviceRow(device: VizioTv, selected: Boolean, offline: Boolean, sele
 
 @Composable
 internal fun TvDeviceDetailsPanel(tv: VizioTv, onPairAgain: () -> Unit, onForget: () -> Unit, onClose: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(RemoteScrim).pointerClickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().background(RemoteScrim).closesOnBack(close = onClose).pointerClickable { onClose() }, contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.fillMaxWidth().clip(PickerSheetShape).background(Palette.background).navigationBarsPadding()
             .pointerClickable {}.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

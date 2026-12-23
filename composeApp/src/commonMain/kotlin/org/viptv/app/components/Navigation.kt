@@ -59,7 +59,7 @@ fun TopNavigation(selected: Screen, television: Boolean, navigate: (Screen) -> U
         Spacer(Modifier.weight(1f))
         if (collapsed) Box {
             IconButton(onClick = { overflow = true }) { Icon(Lucide.Menu, "Navigation", Modifier.size(20.dp)) }
-            DropdownMenu(overflow, { overflow = false }) {
+            InputMenu(overflow, { overflow = false }) {
                 destinations.filter { it !in visible }.forEach { destination ->
                     DropdownMenuItem(text = { Text(destination.label) }, leadingIcon = { Icon(destination.icon, null, Modifier.size(20.dp)) },
                         onClick = { navigate(destination.screen); overflow = false })

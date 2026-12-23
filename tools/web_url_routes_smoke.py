@@ -204,6 +204,7 @@ def main():
         check(not errors, f"no page errors {errors}")
         browser.close()
         server.shutdown()
+        server.check_errors(check)
 
     print(f"{len(failures)} failure(s)")
     sys.exit(1 if failures else 0)

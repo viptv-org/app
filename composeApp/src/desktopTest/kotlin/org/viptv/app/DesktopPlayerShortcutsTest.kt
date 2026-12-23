@@ -223,14 +223,8 @@ class DesktopPlayerShortcutsTest {
         }
 
         fun doubleClick(at: Offset) {
-            scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Mouse, timeMillis = timeNanos / 1_000_000L)
-            stepFrames(1)
-            scene.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Mouse, timeMillis = timeNanos / 1_000_000L)
-            // First tap up -> second tap down must clear ViewConfiguration.doubleTapMinTimeMillis.
-            stepFrames(6)
-            scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Mouse, timeMillis = timeNanos / 1_000_000L)
-            stepFrames(1)
-            scene.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Mouse, timeMillis = timeNanos / 1_000_000L)
+            scene.doubleClick(at, timeNanos / 1_000_000L)
+            timeNanos += DOUBLE_CLICK_MILLIS * 1_000_000L
             stepFrames(6)
         }
 

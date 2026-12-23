@@ -7,6 +7,7 @@ import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.downloadedSourceItems
 import org.viptv.app.state.failedSources
+import org.viptv.app.state.sourceListKey
 import org.viptv.engine.wire.SourceCandidate
 
 @Composable
@@ -16,10 +17,10 @@ internal fun PlayerSourcePicker(state: ApplicationState, television: Boolean, ta
     val downloaded = remember(state.downloadedSources, state.downloads) { state.downloadedSourceItems() }
     val drawer = @Composable {
         SourcesScreen(state.sourceTitle, state.sources, busy = false, state.error, choose, close, state.detail, television, tablet,
-            loadingMore = state.findingSources, selectedSource = state.playingSource?.id, torrentOnlyProviders = state.torrentOnlySources,
+            loadingMore = state.findingSources, selectedSource = state.playingSource?.sourceListKey(), torrentOnlyProviders = state.torrentOnlySources,
             groups = state.sourceGroups, errorCode = state.errorCode, openGateways = openGateways, producers = state.sourceProducers,
             failed = state.failedSources(), retry = retry, manageAddons = manageAddons, configureSource = configureSource,
-            openFailure = state.openFailure, playingSource = state.playingSource?.id, downloadedSources = downloaded)
+            openFailure = state.openFailure, playingSource = state.playingSource?.sourceListKey(), downloadedSources = downloaded)
     }
-    if (browser && !television) BrowserSourceDrawer(close, drawer) else drawer()
+    if (browser && !television) BrowserSourceDrawer(close, isPage = false, drawer) else drawer()
 }

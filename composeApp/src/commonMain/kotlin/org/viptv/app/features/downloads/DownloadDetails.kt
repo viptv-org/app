@@ -14,11 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -31,9 +26,8 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.AboveKeyboard
-import org.viptv.app.components.SheetHandle
+import org.viptv.app.components.PhoneSheet
 import org.viptv.app.components.dismissScrim
-import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadState
@@ -91,25 +85,23 @@ internal fun DownloadDetailsSheet(item: DownloadItem, actions: DownloadActions, 
 
 @Composable
 internal fun DownloadSheetFrame(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    AboveKeyboard {
-        val sheet = maxWidth < 640.dp
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .62f))
-            .dismissScrim(remember { MutableInteractionSource() }, dismiss))
-        val panel = if (sheet) Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * .9f)
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-        else Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight - 48.dp)
-            .clip(RoundedCornerShape(18.dp))
-        Column(panel.background(Palette.surface).then(if (sheet) Modifier.pageBottomClearance() else Modifier).semantics { paneTitle = title }
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) { dismiss(); true } else false
-            }) {
-            if (sheet) SheetHandle(true, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = if (sheet) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                AccessibleIconButton(Lucide.X, "Close", dismiss, iconSize = 18.dp, wash = null)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth < 640.dp) {
+            PhoneSheet(visible = true, title = title, dismiss = dismiss, touch = true, scrollContent = false) { content() }
+        } else {
+            AboveKeyboard(dismiss = dismiss) {
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .62f))
+                    .dismissScrim(remember { MutableInteractionSource() }, dismiss))
+                Column(Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight - 48.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Palette.surface).semantics { paneTitle = title }
+                    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        AccessibleIconButton(Lucide.X, "Close", dismiss, iconSize = 18.dp, wash = null)
+                    }
+                    content()
+                }
             }
-            content()
         }
     }
 }

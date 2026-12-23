@@ -12,8 +12,10 @@ import org.viptv.app.player.runtimeMillis
 import org.viptv.app.player.signsOnlySubtitle
 import org.viptv.app.player.usualRuntimeMillis
 import org.viptv.app.state.FALLBACK_REASON_NOT_READY
+import org.viptv.engine.wire.RowState
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.engine.wire.SubtitleCandidate
+import org.viptv.engine.wire.SubtitleSnapshot
 
 internal const val DOWNLOAD_FREE_RESERVE_BYTES = 2L shl 30
 
@@ -136,6 +138,9 @@ internal fun downloadedSourceIds(records: List<DownloadRecord>, rows: List<Sourc
     records.filter { it.state != DownloadState.Failed }.mapNotNull { record ->
         record.source?.let { sameRelease(it, rows) }?.let { it.id to record.id }
     }.toMap()
+
+internal val SubtitleSnapshot.answered: Boolean
+    get() = complete && providers.none { it.state == RowState.FAILED || it.state == RowState.PENDING }
 
 internal fun downloadSubtitleChoice(candidates: List<SubtitleCandidate>, preferences: ProfilePreferences, source: SourceCandidate?): List<SubtitleCandidate> {
     val wanted = languageCode(preferences.preferred_subtitle_language) ?: languageCode(preferences.preferred_audio_language) ?: "en"

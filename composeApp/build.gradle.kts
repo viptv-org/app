@@ -30,6 +30,7 @@ kotlin {
             implementation("dev.chrisbanes.haze:haze-blur:2.0.1")
             implementation(compose.components.resources)
             implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+            implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             implementation("org.jetbrains.kotlinx:atomicfu:0.28.0")
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
@@ -73,8 +74,6 @@ kotlin {
             resources.srcDir(layout.buildDirectory.dir("mpvResources"))
             dependencies {
                 implementation(compose.desktop.currentOs); implementation("net.java.dev.jna:jna:5.17.0")
-                // Escape as Back (app#45): the window's Back input, after focused content and dialogs.
-                implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
             }
         }
         val desktopTest by getting {
@@ -102,8 +101,6 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-browser:0.5.0")
             implementation("io.ktor:ktor-client-core:3.4.0")
             implementation("io.ktor:ktor-client-js:3.4.0")
-            // Escape as Back (app#45): the page's Back input, after focused content and dialogs.
-            implementation("org.jetbrains.androidx.navigationevent:navigationevent-compose:1.1.0")
         }
         getByName("androidHostTest").dependencies {
             implementation(kotlin("test-junit"))
@@ -137,6 +134,7 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     useJUnitPlatform()
     val guardrailReports = layout.buildDirectory.dir("reports/test-guardrails")
     systemProperty("viptv.testTimeoutSeconds", providers.gradleProperty("viptv.testTimeoutSeconds").orElse("60").get())
+    environment("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null") // Skiko's system theme query waits out the desktop portal's D-Bus timeout on the first frame.
     systemProperty("viptv.testLeakCheck", providers.gradleProperty("viptv.testLeakCheck").orElse("true").get())
     systemProperty("viptv.testGuardrailReports", "build/reports/test-guardrails")
     systemProperty("viptv.precompressWebScript", rootProject.file("tools/precompress-web.mjs").absolutePath)
@@ -229,6 +227,8 @@ val buildDesktopMpv by tasks.registering(Exec::class) {
     commandLine("python3", "tools/build_mpv.py")
     inputs.files(
         rootProject.file("tools/build_mpv.py"),
+        rootProject.file("tools/build_mpv_macos.py"),
+        rootProject.file("tools/macos-deployment-target.txt"),
         rootProject.file("tools/macos_signing.py"),
         rootProject.file("tools/desktop_native_cache.py"),
         rootProject.fileTree("native/mpv"),
@@ -251,6 +251,7 @@ val buildDesktopEngine by tasks.registering(Exec::class) {
     inputs.files(
         rootProject.fileTree("native/core") { exclude(".git", "target/**", "**/__pycache__/**", "generated/**") },
         rootProject.file("tools/build_engine.py"),
+        rootProject.file("tools/macos-deployment-target.txt"),
         rootProject.file("tools/macos_signing.py"),
         rootProject.file("tools/desktop_native_cache.py"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -271,6 +272,7 @@ val buildDesktopTorrent by tasks.registering(Exec::class) {
     inputs.files(
         rootProject.file("TORRENT_RUNTIME_REF"),
         rootProject.file("tools/build_desktop_torrent.py"),
+        rootProject.file("tools/macos-deployment-target.txt"),
         rootProject.file("tools/playback_gateway.py"),
         rootProject.file("tools/source_archive.py"),
         rootProject.file("tools/desktop_native_cache.py"),
@@ -343,7 +345,7 @@ compose.desktop {
                 bundleID = "org.viptv.app"
                 appCategory = "public.app-category.entertainment"
                 dockName = "VIPTV"
-                minimumSystemVersion = "13.0"
+                minimumSystemVersion = rootProject.file("tools/macos-deployment-target.txt").readText().trim()
                 iconFile.set(project.file("src/desktopMain/resources/viptv-app-icon.icns"))
                 infoPlist {
                     extraKeysRawXml = """

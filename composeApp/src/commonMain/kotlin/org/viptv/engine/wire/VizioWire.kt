@@ -21,6 +21,7 @@ enum class VizioFailureKind {
     @SerialName("invalidParameter") INVALIDPARAMETER,
     @SerialName("endpointNotFound") ENDPOINTNOTFOUND,
     @SerialName("busy") BUSY,
+    @SerialName("tooManyPairedDevices") TOOMANYPAIREDDEVICES,
     @SerialName("transport") TRANSPORT,
     @SerialName("invalidResponse") INVALIDRESPONSE,
     @SerialName("httpStatus") HTTPSTATUS,

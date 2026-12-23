@@ -2,12 +2,13 @@
 from pathlib import Path
 import argparse,hashlib,json,os,platform,plistlib,subprocess,tempfile,time,zipfile
 
+MACOS_MIN_VERSION = (Path(__file__).resolve().parents[1] / 'tools/macos-deployment-target.txt').read_text().strip()
 MACOS_PLIST = {
     'CFBundleName': 'VIPTV',
     'CFBundleDisplayName': 'VIPTV',
     'CFBundleIdentifier': 'org.viptv.app',
     'LSApplicationCategoryType': 'public.app-category.entertainment',
-    'LSMinimumSystemVersion': '13.0',
+    'LSMinimumSystemVersion': MACOS_MIN_VERSION,
     'NSLocalNetworkUsageDescription': 'VIPTV searches your local network only to find your TV.',
 }
 MACOS_LAUNCHER_OPTIONS = (
@@ -84,7 +85,7 @@ def main():
      mpv_env={**os.environ,'VIPTV_MPV_SMOKE_TEST':str(mpv_result)}
      if system=='Linux':mpv_env['VIPTV_MPV_SMOKE_MEDIA']=str(root/'tools/linux-mpv/fixtures/h264-aac.mp4')
      mpv_process=subprocess.run([str(launcher)],env=mpv_env,capture_output=True,text=True,timeout=60)
-     assert mpv_process.returncode==0 and mpv_result.is_file() and mpv_result.read_text()=='verified-mpv-runtime','Packaged mpv load/render/shutdown failed'
+     if mpv_process.returncode or not mpv_result.is_file() or mpv_result.read_text()!='verified-mpv-runtime':print(mpv_process.stdout);print(mpv_process.stderr);raise SystemExit('Packaged mpv load/render/shutdown failed')
      receipt['mpv_runtime_lifecycle_passed']=True
      receipt['linux_x86_64_floor_and_baseline_passed']=system=='Linux'
      if system=='Darwin':

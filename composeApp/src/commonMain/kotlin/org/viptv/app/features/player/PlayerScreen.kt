@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
 import org.viptv.app.state.StartupProgress
+import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.Card
 import coil3.compose.AsyncImage
@@ -60,6 +61,7 @@ import org.viptv.app.components.hiddenPointerIcon
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.Motion
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.frameDelay
@@ -93,20 +95,28 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     replay: (() -> Unit)? = null,
     backToDetails: (() -> Unit)? = null,
     moreLikeThis: (() -> Unit)? = null,
+    setPaused: ((Boolean) -> Unit)? = null,
     nextEpisodeLoading: Boolean = false,
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
     if (television) {
-        TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
-            previewFrame = previewFrame, initialFacts = listOfNotNull(preview), externalFacts = externalFacts, playbackKey = playbackKey,
-            trackChosen = trackChosen, canvasColor = canvasColor, openSettings = openSettings, autoplayNext = autoplayNext, reduceMotion = reduceMotion,
-            fallback = fallback, stopFallback = stopFallback, audioNotice = shownAudioNotice, nextSource = nextSource,
-            slateProvider = slateProvider, configureSource = configureSource,
-            failure = failure, failedSource = failedSource, tryAgain = tryAgain, startup = startup,
-            stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
-            guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting,
-            replay = replay, backToDetails = backToDetails, moreLikeThis = moreLikeThis, nextEpisodeLoading = nextEpisodeLoading,
-            sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker)
+        val televisionChannel = liveSurf?.view?.shown ?: liveSurf?.playing ?: liveChannel
+        val televisionLive = input?.live == true || liveReconnecting || televisionChannel != null ||
+            title?.let { it.isLiveCard() || isLiveChannelTitle(it) } == true
+        val sessionMetadata = rememberPlaybackSessionMetadata(input, title, mediaCard, show, televisionLive, televisionChannel,
+            televisionChannel?.let { liveGuides[it.id]?.programs }.orEmpty(), liveNowMillis)
+        CompositionLocalProvider(LocalPlaybackSessionMetadata provides sessionMetadata) {
+            TvPlayerScreen(input, paused, toggle, observe, close, title, tvExtras, chooseSources, playEpisode, retry, backChanged,
+                previewFrame = previewFrame, initialFacts = listOfNotNull(preview), externalFacts = externalFacts, playbackKey = playbackKey,
+                trackChosen = trackChosen, canvasColor = canvasColor, openSettings = openSettings, autoplayNext = autoplayNext, reduceMotion = reduceMotion,
+                fallback = fallback, stopFallback = stopFallback, audioNotice = shownAudioNotice, nextSource = nextSource,
+                slateProvider = slateProvider, configureSource = configureSource,
+                failure = failure, failedSource = failedSource, tryAgain = tryAgain, startup = startup,
+                stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
+                guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting,
+                replay = replay, backToDetails = backToDetails, moreLikeThis = moreLikeThis, nextEpisodeLoading = nextEpisodeLoading,
+                sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker)
+        }
         return
     }
     val commands = remember(playbackKey) { MutableSharedFlow<PlayerCommand>(extraBufferCapacity = 16) }
@@ -417,17 +427,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             liveSurf.hideBanner()
         }
     }
-    val sessionCard = mediaCard ?: title
-    val liveCard = displayedLiveChannel?.channel?.card
-    val sessionMetadata = remember(sessionCard, title, show, isLive, liveCard, displayedLiveChannel?.name, input?.title) {
-        mediaSessionMetadata(
-            card = if (isLive) liveCard ?: sessionCard else sessionCard,
-            artwork = if (isLive) liveCard ?: title else title ?: sessionCard,
-            show = show,
-            liveChannel = if (isLive) displayedLiveChannel?.name else null,
-            fallbackTitle = input?.title,
-        )
-    }
+    val sessionMetadata = rememberPlaybackSessionMetadata(input, title, mediaCard, show, isLive, displayedLiveChannel,
+        displayedLivePrograms, liveClockMillis)
     val sessionNext = if (isLive) nextChannel != null else hasNextEpisode
     val sessionPrevious = if (isLive) previousChannel != null else previousEpisode != null
     val mediaState = mediaSessionState(MediaSessionSnapshot(
@@ -443,10 +444,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         next = sessionNext,
         previous = sessionPrevious,
     ))
+    val pause = setPaused ?: { wanted -> if (wanted != paused) toggle() }
     PlayerMediaSession(
         state = mediaState,
-        onPlay = { if (paused && !stopped) toggle() },
-        onPause = { if (!paused) toggle() },
+        onPlay = { if (!stopped) pause(false) },
+        onPause = { pause(true) },
         onSeek = { millis -> seekTo(millis, reveal = false) },
         onNext = { if (isLive) nextChannel?.invoke() else playNext() },
         onPrevious = { if (isLive) previousChannel?.invoke() else previousEpisode?.let { playEpisode?.invoke(it) } },
@@ -513,10 +515,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         surfHandled ?: when (val action = desktopPlayerShortcut(event, controlsFocused)) {
             null -> false
             DesktopPlayerAction.BackOrExitFullscreen -> {
-                if (menuOpen) false
+                if (menuOpen || sourcesOpen) false
                 else {
                     when {
-                        sourcesOpen -> closeSources()
                         sync != null -> sync = null
                         showTracks -> { showTracks = false; visible = true }
                         phonePanel != null -> dismissPanel()
@@ -627,9 +628,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (rendering != null && !stopped) {
             rendering.initialVolume = volume
-            PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
-                if (input === rendering) { applyFact(fact); observe(fact) }
-            }, commands)
+            CompositionLocalProvider(LocalPlaybackSessionMetadata provides sessionMetadata) {
+                PlayerSurface(rendering, paused || input == null, fill, Modifier.fillMaxSize(), { fact ->
+                    if (input === rendering) { applyFact(fact); observe(fact) }
+                }, commands)
+            }
         }
         if (!pictureInPictureWindow) {
             PlayerOverlayHost(Modifier.fillMaxSize()
@@ -678,10 +681,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         }
                     }
                 } else Modifier)
+                .closesOnBack(sourcesOpen, close = closeSources)
                 .onPreviewKeyEvent { event ->
-                if (sourcesOpen) {
-                    if (event.key != Key.Escape) false else { if (event.type == KeyEventType.KeyUp) closeSources(); true }
-                } else if (desktopShortcuts) {
+                if (sourcesOpen) false
+                else if (desktopShortcuts) {
                     if (handleDesktopShortcut(event)) true
                     else if (event.type != KeyEventType.KeyDown) false
                     else if (sync == null && !visible && !locked && !menuOpen && !showTracks && phonePanel == null && !showEnded && !stopped &&

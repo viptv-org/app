@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +28,7 @@ import org.viptv.app.components.SegmentedControl
 import org.viptv.app.components.SelectOption
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.pointerSelectable
@@ -148,12 +148,7 @@ internal fun LiveOrganizeScreen(
         Modifier
             .fillMaxSize()
             .background(Palette.background)
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && (event.key == Key.Escape || event.key == Key.Back)) {
-                    onClose()
-                    true
-                } else false
-            },
+            .closesOnBack(close = onClose),
     ) {
         val phone = maxWidth < 640.dp
         val gutter = if (phone) 16.dp else 40.dp

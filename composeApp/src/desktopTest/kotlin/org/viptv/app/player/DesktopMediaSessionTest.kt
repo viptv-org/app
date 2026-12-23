@@ -71,17 +71,17 @@ class DesktopMediaSessionTest {
 
     @Test fun playAndPauseCommandsDispatchTheirOwnIntent() {
         val actions = setOf(MediaSessionAction.Play, MediaSessionAction.Pause)
-        assertEquals(DesktopMediaIntent.Play,
+        assertEquals(MediaRemoteIntent.Play,
             mediaCommandIntent(DesktopMediaCommand.Play, playing = true, positionMillis = 0, durationMillis = null, eventPositionMillis = null, actions = actions))
-        assertEquals(DesktopMediaIntent.Pause,
+        assertEquals(MediaRemoteIntent.Pause,
             mediaCommandIntent(DesktopMediaCommand.Pause, playing = true, positionMillis = 0, durationMillis = null, eventPositionMillis = null, actions = actions))
     }
 
     @Test fun togglePlayPauseFollowsTheCurrentPlaybackState() {
         val actions = setOf(MediaSessionAction.Play, MediaSessionAction.Pause)
-        assertEquals(DesktopMediaIntent.Pause,
+        assertEquals(MediaRemoteIntent.Pause,
             mediaCommandIntent(DesktopMediaCommand.TogglePlayPause, playing = true, positionMillis = 0, durationMillis = null, eventPositionMillis = null, actions = actions))
-        assertEquals(DesktopMediaIntent.Play,
+        assertEquals(MediaRemoteIntent.Play,
             mediaCommandIntent(DesktopMediaCommand.TogglePlayPause, playing = false, positionMillis = 0, durationMillis = null, eventPositionMillis = null, actions = actions))
     }
 
@@ -90,32 +90,32 @@ class DesktopMediaSessionTest {
         assertNull(mediaCommandIntent(DesktopMediaCommand.NextTrack, playing = true, positionMillis = 0, durationMillis = 1_000, eventPositionMillis = null, actions = movie))
         assertNull(mediaCommandIntent(DesktopMediaCommand.PreviousTrack, playing = true, positionMillis = 0, durationMillis = 1_000, eventPositionMillis = null, actions = movie))
         val series = movie + setOf(MediaSessionAction.NextTrack, MediaSessionAction.PreviousTrack)
-        assertEquals(DesktopMediaIntent.Next,
+        assertEquals(MediaRemoteIntent.Next,
             mediaCommandIntent(DesktopMediaCommand.NextTrack, playing = true, positionMillis = 0, durationMillis = 1_000, eventPositionMillis = null, actions = series))
-        assertEquals(DesktopMediaIntent.Previous,
+        assertEquals(MediaRemoteIntent.Previous,
             mediaCommandIntent(DesktopMediaCommand.PreviousTrack, playing = true, positionMillis = 0, durationMillis = 1_000, eventPositionMillis = null, actions = series))
     }
 
     @Test fun aScrubberSeekConvertsSecondsToMillisAndClampsToTheDuration() {
         val actions = setOf(MediaSessionAction.Play, MediaSessionAction.Pause, MediaSessionAction.SeekTo)
-        assertEquals(DesktopMediaIntent.SeekTo(45_000),
+        assertEquals(MediaRemoteIntent.SeekTo(45_000),
             mediaCommandIntent(DesktopMediaCommand.ChangePosition, playing = true, positionMillis = 0, durationMillis = 120_000, eventPositionMillis = 45_000, actions = actions))
-        assertEquals(DesktopMediaIntent.SeekTo(120_000),
+        assertEquals(MediaRemoteIntent.SeekTo(120_000),
             mediaCommandIntent(DesktopMediaCommand.ChangePosition, playing = true, positionMillis = 0, durationMillis = 120_000, eventPositionMillis = 180_000, actions = actions))
-        assertEquals(DesktopMediaIntent.SeekTo(0),
+        assertEquals(MediaRemoteIntent.SeekTo(0),
             mediaCommandIntent(DesktopMediaCommand.ChangePosition, playing = true, positionMillis = 0, durationMillis = 120_000, eventPositionMillis = -5_000, actions = actions))
         assertNull(mediaCommandIntent(DesktopMediaCommand.ChangePosition, playing = true, positionMillis = 0, durationMillis = 120_000, eventPositionMillis = null, actions = actions))
     }
 
     @Test fun seekForwardAndBackwardStepTenSecondsWithinTheMedia() {
         val actions = setOf(MediaSessionAction.Play, MediaSessionAction.Pause, MediaSessionAction.SeekTo)
-        assertEquals(DesktopMediaIntent.SeekTo(40_000),
+        assertEquals(MediaRemoteIntent.SeekTo(40_000),
             mediaCommandIntent(DesktopMediaCommand.SeekForward, playing = true, positionMillis = 30_000, durationMillis = 120_000, eventPositionMillis = null, actions = actions, seekPhase = MediaSeekPhase.Begin))
-        assertEquals(DesktopMediaIntent.SeekTo(20_000),
+        assertEquals(MediaRemoteIntent.SeekTo(20_000),
             mediaCommandIntent(DesktopMediaCommand.SeekBackward, playing = true, positionMillis = 30_000, durationMillis = 120_000, eventPositionMillis = null, actions = actions, seekPhase = MediaSeekPhase.Begin))
-        assertEquals(DesktopMediaIntent.SeekTo(0),
+        assertEquals(MediaRemoteIntent.SeekTo(0),
             mediaCommandIntent(DesktopMediaCommand.SeekBackward, playing = true, positionMillis = 2_000, durationMillis = 120_000, eventPositionMillis = null, actions = actions, seekPhase = MediaSeekPhase.Begin))
-        assertEquals(DesktopMediaIntent.SeekTo(120_000),
+        assertEquals(MediaRemoteIntent.SeekTo(120_000),
             mediaCommandIntent(DesktopMediaCommand.SeekForward, playing = true, positionMillis = 115_000, durationMillis = 120_000, eventPositionMillis = null, actions = actions, seekPhase = MediaSeekPhase.Begin))
         assertEquals(DesktopMediaSeekStepMillis, 10_000L)
     }
@@ -126,9 +126,9 @@ class DesktopMediaSessionTest {
             mediaCommandIntent(command, playing = true, positionMillis = 30_000, durationMillis = 120_000,
                 eventPositionMillis = null, actions = actions, seekPhase = MediaSeekPhase.of(type))
         }
-        assertEquals(listOf(DesktopMediaIntent.SeekTo(40_000), DesktopMediaIntent.Ignore, null, null),
+        assertEquals(listOf(MediaRemoteIntent.SeekTo(40_000), MediaRemoteIntent.Ignore, null, null),
             hold(DesktopMediaCommand.SeekForward))
-        assertEquals(listOf(DesktopMediaIntent.SeekTo(20_000), DesktopMediaIntent.Ignore, null, null),
+        assertEquals(listOf(MediaRemoteIntent.SeekTo(20_000), MediaRemoteIntent.Ignore, null, null),
             hold(DesktopMediaCommand.SeekBackward))
     }
 
@@ -141,7 +141,7 @@ class DesktopMediaSessionTest {
 
     @Test fun aSeekableStreamWithUnknownDurationStillAcceptsAScrubbedPosition() {
         val actions = setOf(MediaSessionAction.Play, MediaSessionAction.Pause, MediaSessionAction.SeekTo)
-        assertEquals(DesktopMediaIntent.SeekTo(45_000),
+        assertEquals(MediaRemoteIntent.SeekTo(45_000),
             mediaCommandIntent(DesktopMediaCommand.ChangePosition, playing = true, positionMillis = 0, durationMillis = null, eventPositionMillis = 45_000, actions = actions))
     }
 

@@ -120,7 +120,7 @@ private fun LivePhonePanel(channel: LiveChannel, program: LiveProgram?, now: Int
         Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(listOfNotNull(channel.number, channel.name).joinToString(" · "), Modifier.weight(1f, fill = false),
-                    fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 LiveChannelMetaBadges(channel)
             }
             val title = program?.title ?: channel.card.subtitle?.takeIf { it.isNotBlank() }

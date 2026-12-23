@@ -77,7 +77,7 @@ class ProviderTextBoundaryTest {
         "health", "quality_label", "epg_source", "source", "sort", "show", "type", "status", "genre", "rated", "added",
         "values", "audio_languages", "subtitle_languages", "release_type", "dynamic_range", "audio_flags", "delivery",
         "video_codec", "dv_base_layer", "binge_group", "source_fingerprint", "container", "audio_codecs", "source_id",
-        "delivery_format", "language", "date", "released", "item_id", "media_type", "video_id", "sources", "state",
+        "delivery_format", "language", "original_language", "date", "released", "item_id", "media_type", "video_id", "sources", "state",
     )
 
     @Test fun everyProviderStringIsEitherDecodedOrNeverShown() {
@@ -105,7 +105,7 @@ class ProviderTextBoundaryTest {
         "RemoteConnection.kt" to 2, "AccountTotp.kt" to 1, "RemoteSearch.kt" to 1, "RemoteRevisions.kt" to 1, "TitleResolution.kt" to 1,
         "RemoteDevicePairing.kt" to 2, "NativeTorrents.kt" to 6, "NativeLocalConnection.kt" to 3, "NativeLocalSources.kt" to 5,
         "NativeLocalDetails.kt" to 1, "NativeLocalBrowse.kt" to 1, "NativeMergedSources.kt" to 1, "NativeSourceIntegrations.kt" to 1,
-        "NativeHomeEnrichment.kt" to 1,
+        "NativeHomeEnrichment.kt" to 1, "SourceIntegrationErrors.native.kt" to 1,
     )
 
     @Test fun everyResponseThatCarriesCatalogTextPassesTheBoundary() {

@@ -38,6 +38,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
+import org.viptv.app.format.sizeLabel
 import org.viptv.app.theme.Palette
 
 @Composable
@@ -89,7 +90,7 @@ internal fun DownloadsScreen(actions: DownloadActions, offline: Boolean, browse:
                     is MovieDownload -> item(key = group.key) { DownloadRow(group.item, actions, settings, now, showDetails, offline = offline, missing = missingSubtitlesLine(group.item, preferences)) }
                     is SeriesDownloads -> {
                         item(key = group.key) {
-                            SeriesHeader(group) { group.items.forEach { actions.downloads.delete(it.id) } }
+                            SeriesHeader(group) { actions.deleteSeries(group.items) }
                         }
                         group.seasons.forEach { (season, episodes) ->
                             item(key = "${group.key}:season:$season") {

@@ -182,6 +182,18 @@ class PlaybackBackPathMatrixTest {
         else { playing(); afterBestMatch(Screen.Library) }
     }
 
+    @Test fun detailsPlayWhileThePreviewStillSearches() {
+        for (selection in listOf("ask", "best")) matrix("Details Play during the preview, $selection",
+            Start(Screen.Search, selection = selection, withDetails = true), kinds = listOf(Kind.Stream)) {
+            previewDetailSources(episode(1))
+            assertEquals(false, state.value.detailSourcePreview?.settled)
+            playTitle(episode(1))
+            if (selection == "ask") pick(rows.first())
+            playing()
+            if (selection == "ask") withPicker + Screen.Search else afterBestMatch(Screen.Search)
+        }
+    }
+
     @Test fun rememberedSource() = matrix("remembered source", Start(Screen.Home)) { kind ->
         sourceMemory.remember("owner", episode(1), rows.first())
         playTitle(episode(1))

@@ -37,6 +37,8 @@ internal actual fun PlatformNativePlayerSurface(input: PlaybackInput, paused: Bo
         var starts by remember(lifecycle) { mutableIntStateOf(0) }
         val session = remember(model, input) { model.acquire(context, input) { latestObserve(it) } }
         SideEffect { session.observe = { latestObserve(it) } }
+        val sessionMetadata = LocalPlaybackSessionMetadata.current
+        SideEffect { session.sessionMetadata(sessionMetadata) }
         val clearance = LocalSubtitleClearance.current
         var surfaceTop by remember { mutableFloatStateOf(0f) }
         AndroidView(factory = { viewContext -> PlayerView(viewContext).apply {

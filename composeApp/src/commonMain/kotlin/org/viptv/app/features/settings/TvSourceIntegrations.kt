@@ -16,12 +16,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.*
 import kotlinx.serialization.json.JsonObject
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvTileLabel
+import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.readsInFull
 import org.viptv.app.connection.SourceIntegrationSchema
 import org.viptv.app.connection.SourceIntegrationSnapshot
@@ -31,13 +32,14 @@ import org.viptv.app.theme.Palette
 
 @Composable
 internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boolean, error: String?,
-    retry: () -> Unit, configure: (String, JsonObject) -> Unit, remove: (String) -> Unit,
+    retry: () -> Unit, configure: (String, JsonObject, () -> Unit) -> Unit, remove: (String) -> Unit,
     scale: Float, first: FocusRequester, sidebar: FocusRequester, profileName: String?, canManage: Boolean,
     connections: List<XtreamConnection>?, defaultLive: Long?, notice: String?, xtreamCanManage: Boolean, manageNote: String?,
     createXtream: (String, String, String, String, XtreamScopes) -> Unit,
     updateXtream: (Long, String, XtreamScopes) -> Unit, replacePassword: (Long, String) -> Unit,
     sync: (Long) -> Unit, check: (Long) -> Unit, setDefault: (Long) -> Unit, removeXtream: (Long) -> Unit,
-    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null) {
+    xtreamRequest: () -> Unit = {}, onOpenLiveOrganize: (() -> Unit)? = null,
+    configurePending: (String) -> Boolean = { false }, configureError: (String) -> String? = { null }) {
     val serverMode = connections != null
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -81,12 +83,16 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
                         Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)
                         Spacer(Modifier.width(20.dp * scale))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp * scale)) {
-                                Text(connection.name, Modifier.weight(1f).readsInFull(focused), color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (defaultLive == connection.id) Text("Default live", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp)
-                                if (connection.filterAdult) Text("XXX filtered", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp)
-                            }
+                            TvTileLabelRow(
+                                labels = listOfNotNull(
+                                    TvTileLabel(connection.name, color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.readsInFull(focused)),
+                                    if (defaultLive == connection.id) TvTileLabel("Default live", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp) else null,
+                                    if (connection.filterAdult) TvTileLabel("XXX filtered", color = tint.copy(alpha = .7f), fontSize = (18 * scale).sp) else null,
+                                ),
+                                scale = scale,
+                                gap = 10.dp * scale,
+                            )
                             Text(xtreamStatusLabel(connection) + " · " + xtreamScopeSummary(connection.scopes),
                                 Modifier.readsInFull(focused), color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             xtreamCountsLabel(connection.refresh.counts)?.let {
@@ -124,10 +130,16 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     }
     }
     editingSource?.let { schema ->
-        Popup(onDismissRequest = { if (!busy) editingSource = null }, properties = PopupProperties(focusable = true)) {
+        val saving = configurePending(schema.plugin_id)
+        val failure = configureError(schema.plugin_id)
+        var attempted by remember(schema.plugin_id) { mutableStateOf(false) }
+        InputPopup(onDismissRequest = { if (!saving) editingSource = null }) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
-                TvSourceIntegrationPage(schema, busy, error, { editingSource = null }, { configuration ->
-                    configure(schema.plugin_id, configuration); editingSource = null
+                TvSourceIntegrationPage(schema, saving, if (attempted) failure else null, { if (!saving) editingSource = null }, { configuration ->
+                    attempted = true
+                    configure(schema.plugin_id, configuration) {
+                        if (editingSource?.plugin_id == schema.plugin_id) editingSource = null
+                    }
                 }, scale, profileName, null)
             }
         }

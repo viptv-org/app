@@ -10,7 +10,11 @@ import org.viptv.app.downloads.DownloadTrack
 import org.viptv.app.downloads.missingSubtitles
 import org.viptv.app.player.languageName
 import org.viptv.app.features.sources.providerLabel
+import org.viptv.app.format.gigabytes
+import org.viptv.app.format.megabytes
+import org.viptv.app.format.sizeLabel
 import org.viptv.app.features.sources.qualityLabel
+import org.viptv.app.features.player.providerSubtitleLine
 import org.viptv.app.features.details.episodeKey
 import org.viptv.engine.wire.Card
 
@@ -61,19 +65,6 @@ internal val DownloadItem.watched: Boolean get() = watchedAtMillis != null
 internal fun downloadKey(card: Card): String = episodeKey(card)
 
 private const val GIB = 1L shl 30
-
-internal fun gigabytes(bytes: Long): String {
-    val gib = bytes.coerceAtLeast(0).toDouble() / GIB
-    if (gib >= 100) return kotlin.math.round(gib).toLong().toString()
-    val tenths = kotlin.math.round(gib * 10).toLong()
-    return if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
-}
-
-private const val MIB = 1L shl 20
-
-internal fun sizeLabel(bytes: Long): String = if (bytes < GIB) "${megabytes(bytes)} MB" else "${gigabytes(bytes)} GB"
-
-private fun megabytes(bytes: Long): Long = kotlin.math.round(bytes.coerceAtLeast(0).toDouble() / MIB).toLong()
 
 private fun sizeAmount(bytes: Long, total: Long): String = when {
     bytes >= GIB && total >= GIB -> gigabytes(bytes)
@@ -137,7 +128,10 @@ internal fun downloadFacts(item: DownloadItem): List<DownloadFact> = listOfNotNu
     item.format?.takeIf(String::isNotBlank)?.let { DownloadFact("Format", it.uppercase()) },
 )
 
-internal fun trackName(track: DownloadTrack): String {
+internal fun trackName(track: DownloadTrack): String = if (track.embedded) embeddedTrackName(track)
+    else providerSubtitleLine(track.language, track.label).ifEmpty { "Unknown language" }
+
+private fun embeddedTrackName(track: DownloadTrack): String {
     val language = languageName(track.language)
     val label = track.label?.trim()?.takeIf { it.isNotEmpty() && !it.equals(language, ignoreCase = true) }
     return listOfNotNull(language, label).joinToString(" · ").ifEmpty { "Unknown language" }
@@ -221,7 +215,7 @@ internal fun groupSummary(group: SeriesDownloads): String {
     return "$count ${if (count == 1) "download" else "downloads"} · ${sizeLabel(group.bytes)}"
 }
 
-internal val storageLimitChoices: List<Pair<Long?, String>> = listOf(10L, 25L, 50L, 100L).map { (it shl 30) to "$it GB" } + (null to "No limit")
+internal val storageLimitChoices: List<Pair<Long?, String>> = listOf(10L, 25L, 50L, 100L).map { (it shl 30) to sizeLabel(it shl 30) } + (null to "No limit")
 
 internal fun storageLimitChoices(storage: DownloadStorage): List<Pair<Long?, String>> {
     val capacity = storage.usedBytes + storage.freeBytes - (2L shl 30)

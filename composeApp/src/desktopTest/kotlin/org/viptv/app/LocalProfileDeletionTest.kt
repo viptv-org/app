@@ -24,6 +24,8 @@ class LocalProfileDeletionTest {
             HttpClient(MockEngine { error("Profile operations must not request a provider") }) { configureTransport() })
         val controller = ApplicationController(this)
         controller.local = local
+        val memory = savedSeriesMemory("default", "other")
+        controller.seriesMemory = SeriesMemoryBook(memory)
         try {
             local.engine.createProfile("other", "Other", null, null)
             assertTrue(local.liveFavorites("default").isEmpty())
@@ -42,6 +44,7 @@ class LocalProfileDeletionTest {
             controller.deleteProfile("9999"); controller.job!!.join()
             assertEquals("default", controller.state.value.selectedProfile); assertEquals(listOf(card), controller.state.value.results)
             assertNotNull(controller.state.value.mutations.failure(profileMutationTarget(PROFILE_DELETE)))
+            assertTrue(memory.remembers("default"))
             controller.deleteProfile("1234"); controller.job!!.join()
             val state = controller.state.value
             assertNull(state.selectedProfile); assertEquals(Screen.Profiles, state.screen)
@@ -49,7 +52,34 @@ class LocalProfileDeletionTest {
             assertNull(state.preferences); assertNull(state.detail); assertNull(state.sourceTitle)
             assertEquals(listOf("other"), state.profiles.map { it.id })
             assertFails { local.liveFavorites("default") }
+            assertFalse(memory.remembers("default"))
+            assertTrue(memory.remembers("other"))
             assertEquals("ja", local.profilePreferences("other").preferences.preferred_audio_language)
+        } finally { controller.job?.cancelAndJoin(); controller.libraryHydration?.cancelAndJoin(); local.close(); directory.toFile().deleteRecursively() }
+    }
+
+    @Test fun deletingTheProfileFromItsOwnPageForgetsOnlyItsSeries() = runBlocking<Unit> {
+        val directory = Files.createTempDirectory("viptv-profile-page-delete-")
+        val secrets = object : SecretStore {
+            val values = ConcurrentHashMap<String, String>()
+            override fun get(key: String) = values[key]
+            override fun put(key: String, value: String) { values[key] = value }
+            override fun remove(key: String) { values.remove(key) }
+        }
+        val local = NativeLocalConnection(directory.resolve("local.sqlite").toString(), secrets,
+            HttpClient(MockEngine { error("Profile operations must not request a provider") }) { configureTransport() })
+        val controller = ApplicationController(this)
+        controller.local = local
+        val memory = savedSeriesMemory("default", "other")
+        controller.seriesMemory = SeriesMemoryBook(memory)
+        try {
+            local.engine.createProfile("other", "Other", null, null)
+            controller.mutable.value = ApplicationState(screen = Screen.Settings, localMode = true, selectedProfile = "default",
+                profiles = listOf(Profile("default", "Default", null, true), Profile("other", "Other", null, false)))
+            controller.deleteSelectedProfile(""); controller.job!!.join()
+            assertEquals(listOf("other"), controller.state.value.profiles.map { it.id })
+            assertFalse(memory.remembers("default"))
+            assertTrue(memory.remembers("other"))
         } finally { controller.job?.cancelAndJoin(); controller.libraryHydration?.cancelAndJoin(); local.close(); directory.toFile().deleteRecursively() }
     }
 }

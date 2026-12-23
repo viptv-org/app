@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,9 +42,11 @@ internal class TvRemoteController(
     private val scope: CoroutineScope,
     private val receiverUrl: String,
     private val launcherIds: List<String> = remoteLauncherIds,
+    private val relocate: (suspend () -> Boolean)? = null,
 ) {
     var online by mutableStateOf(false); private set
-    var checking by mutableStateOf(false); private set
+    var checking by mutableStateOf(true); private set
+    var looking by mutableStateOf(false); private set
     var launching by mutableStateOf(false); private set
     var launchError by mutableStateOf<String?>(null); private set
     var appNotice by mutableStateOf<String?>(null); private set
@@ -58,9 +61,11 @@ internal class TvRemoteController(
     private val commands = Mutex()
     private var engine: VizioRemoteEngine? = null
     private var epoch = 0
+    private var lookJob: Job? = null
 
     fun open() {
         releaseSession()
+        stopLooking()
         epoch++
         pendingKeys = 0
         online = false
@@ -78,6 +83,7 @@ internal class TvRemoteController(
 
     fun close() {
         epoch++
+        stopLooking()
         pendingKeys = 0
         online = false
         checking = false
@@ -247,8 +253,8 @@ internal class TvRemoteController(
         }
     }
 
-    private fun reachable() {
-        if (checking) return
+    private fun reachable(search: Boolean = true) {
+        if (checking || looking) return
         checking = true
         val ticket = epoch
         scope.launch {
@@ -262,9 +268,34 @@ internal class TvRemoteController(
                 else -> {
                     checking = false
                     online = false
+                    if (search && output.error?.kind == VizioFailureKind.TRANSPORT) look()
                 }
             }
         }
+    }
+
+    private fun look() {
+        val relocate = relocate ?: return
+        looking = true
+        val ticket = epoch
+        lookJob = scope.launch {
+            val found = try {
+                relocate()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (ticket != epoch) return@launch
+            looking = false
+            if (found) reachable(search = false)
+        }
+    }
+
+    private fun stopLooking() {
+        lookJob?.cancel()
+        lookJob = null
+        looking = false
     }
 
     private fun handleFailure(failure: VizioFailure?) {

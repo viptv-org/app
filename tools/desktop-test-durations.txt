@@ -315,6 +315,8 @@
 3.232 org.viptv.app.PageRestoreUiTest
 0.002 org.viptv.app.PairingQrPayloadTest
 0.053 org.viptv.app.PairingScanScreenTest
+0.851 org.viptv.app.PanelBackScanTest
+57.374 org.viptv.app.PanelBackTest
 0.141 org.viptv.app.ParentControlsTest
 1.527 org.viptv.app.ParentControlsUiTest
 0.093 org.viptv.app.ParentRequiredStateTest
@@ -512,6 +514,7 @@
 0.002 org.viptv.app.SubtitleTimelineTest
 0.238 org.viptv.app.SubtitleTimingPickerUiTest
 0.003 org.viptv.app.SubtitleTrackGroupsTest
+0.196 org.viptv.app.SystemThemeStartupTest
 60.000 org.viptv.app.TapTargetTest
 24.742 org.viptv.app.TextOverArtworkContrastTest
 1.216 org.viptv.app.ThirdPartyNoticesTest

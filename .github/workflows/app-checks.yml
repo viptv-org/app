@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: app-checks-${{ github.event.pull_request.number || github.ref }}
+  group: app-checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   LC_ALL: C
@@ -112,25 +112,30 @@ jobs:
     name: wait for the iOS simulator run
     needs: desktop-test
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 15
     permissions:
       actions: write
-      checks: read
       contents: read
     env:
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ github.head_ref || github.ref_name }}
+      EVENT: ${{ github.event_name }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check what the pull request changes
+        id: pull-request
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/ci/ios-run-needed.py --head "$HEAD_SHA" --out "$GITHUB_OUTPUT"
       - name: Start the simulator workflow for a manual run
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.run_attempt == 1
         run: gh workflow run ios-simulator.yml --ref "$BRANCH"
-      - name: Wait for the simulator run, re-queueing it when GitHub has no macOS runner
-        run: >-
-          python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --workflow ios-simulator.yml
-          --event "$GITHUB_EVENT_NAME" --branch "$BRANCH" --sha "${{ github.event.pull_request.head.sha || github.sha }}"
+      - name: Check for the simulator job or its result
+        if: steps.pull-request.outputs.run != 'false'
+        run: python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --check-result --event "$EVENT" --sha "$HEAD_SHA"
   compile-android-app:
     name: compile Android app debug
     runs-on: ubuntu-latest
@@ -302,6 +307,10 @@ jobs:
         run: python3 -m unittest discover -s tools/tests -p 'test_publish_desktop_update.py'
       - name: Check the desktop installer verification tool
         run: python3 -m unittest discover -s tools/tests -p 'test_desktop_installers.py'
+      - name: Check macOS minimum version tooling
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_macos_min_version.py'
+      - name: Check the macOS runtime component tooling
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_macos_runtime_components.py'
       - name: Prepare exact native cache identity
         id: selection
         run: python3 scripts/ci/desktop-regression.py prepare-natives --output "$RUNNER_TEMP/natives"

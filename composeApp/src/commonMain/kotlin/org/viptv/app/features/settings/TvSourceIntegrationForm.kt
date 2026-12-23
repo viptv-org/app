@@ -21,8 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.CircleCheck
 import com.composables.icons.lucide.Info
@@ -35,7 +33,10 @@ import com.composables.icons.lucide.SlidersHorizontal
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Tv
 import kotlinx.serialization.json.JsonObject
+import org.viptv.app.components.InputPopup
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvTileLabel
+import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.tvPagePadding
@@ -70,11 +71,18 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
         Row(Modifier.fillMaxWidth()) {
             org.viptv.app.components.TvFocusScroll(horizontal = false) { Column(Modifier.width(820.dp * scale).verticalScroll(rememberScrollState())) {
                 schema.credential_fields.forEach { field ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                        Text(field.label, fontSize = (24 * scale).sp, color = Palette.text, fontWeight = FontWeight.SemiBold)
-                        if (schema.keepsSaved(field)) Text(KEEP_SAVED_HINT, color = Palette.tertiary, fontSize = (20 * scale).sp)
-                        else if (field.required) Text("Required", color = Palette.tertiary, fontSize = (20 * scale).sp)
-                    }
+                    TvTileLabelRow(
+                        labels = listOfNotNull(
+                            TvTileLabel(field.label, color = Palette.text, fontSize = (24 * scale).sp, fontWeight = FontWeight.SemiBold),
+                            when {
+                                schema.keepsSaved(field) -> TvTileLabel(KEEP_SAVED_HINT, color = Palette.tertiary, fontSize = (20 * scale).sp)
+                                field.required -> TvTileLabel("Required", color = Palette.tertiary, fontSize = (20 * scale).sp)
+                                else -> null
+                            },
+                        ),
+                        scale = scale,
+                        gap = 16.dp * scale,
+                    )
                     Spacer(Modifier.height(10.dp * scale))
                     val requester = if (field.id == schema.credential_fields.firstOrNull()?.id) fieldFocus else remember { FocusRequester() }
                     val raw = values[field.id].orEmpty()
@@ -147,12 +155,12 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                     }, color = Palette.tertiary, fontSize = (22 * scale).sp, lineHeight = (30 * scale).sp)
                     Spacer(Modifier.height(24.dp * scale))
                     schema.provider_choices.chunked(3).forEach { chunk ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
                             chunk.forEach { provider ->
                                 val chosen = provider.id in selected
                                 val info = provider.providerInfo()
                                 var focused by remember { mutableStateOf(false) }
-                                Row(Modifier.weight(1f).heightIn(min = 76.dp * scale)
+                                Row(Modifier.weight(1f).heightIn(min = 76.dp * scale).fillMaxHeight()
                                     .onFocusChanged { focused = it.isFocused }
                                     .tvFocusOutline(focused && !busy, 10.dp * scale, scale, width = 3.dp)
                                     .clip(RoundedCornerShape(10.dp * scale))
@@ -169,11 +177,16 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                                     }
                                     Column(Modifier.weight(1f)) {
                                         Text(provider.label, Modifier.readsInFull(focused), fontSize = (21 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
-                                            Text(info.category.label, fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp,
-                                                color = if (info.category == SourceProviderCategory.Anime) Palette.tertiary else Palette.secondary)
-                                            if (info.recommended) Text("Recommended", fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp, color = Palette.accent)
-                                        }
+                                        TvTileLabelRow(
+                                            labels = listOfNotNull(
+                                                TvTileLabel(info.category.label,
+                                                    color = if (info.category == SourceProviderCategory.Anime) Palette.tertiary else Palette.secondary,
+                                                    fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp),
+                                                if (info.recommended) TvTileLabel("Recommended", color = Palette.accent,
+                                                    fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp) else null,
+                                            ),
+                                            scale = scale,
+                                        )
                                     }
                                 }
                             }
@@ -189,7 +202,7 @@ internal fun TvSourceIntegrationPage(schema: SourceIntegrationSchema, busy: Bool
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     TvAction(Modifier.heightIn(min = 72.dp * scale).width(280.dp * scale), scale, primary = true, enabled = !busy, keepFocus = true, activate = {
-                        save(schema.configuration(values, selected, hideAdult))
+                        if (!busy) save(schema.configuration(values, selected, hideAdult))
                     }) { tint ->
                         if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp * scale), color = tint, strokeWidth = 3.dp * scale)
                         else Text("Save", color = tint, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
@@ -368,7 +381,7 @@ internal fun TvSourceRemoveConfirmation(schema: SourceIntegrationSchema, profile
         fields.size == 1 -> fields.first()
         else -> fields.dropLast(1).joinToString(", ") + " and " + fields.last()
     }
-    Popup(onDismissRequest = dismiss, properties = PopupProperties(focusable = true)) {
+    InputPopup(onDismissRequest = dismiss) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .78f)), contentAlignment = Alignment.Center) {
             Column(Modifier.width(860.dp * scale).clip(RoundedCornerShape(24.dp * scale)).background(Palette.raised)
                 .padding(48.dp * scale), verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {

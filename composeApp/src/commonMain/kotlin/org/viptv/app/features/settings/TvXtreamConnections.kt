@@ -26,6 +26,8 @@ import com.composables.icons.lucide.*
 import org.viptv.app.components.LocalTvColumnFocus
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvTileLabel
+import org.viptv.app.components.TvTileLabelRow
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.TvTextField
 import org.viptv.app.components.TvFocusScroll
@@ -150,12 +152,19 @@ private fun TvXtreamRow(connection: XtreamConnection, defaultLive: Boolean, scal
         Icon(Lucide.Server, null, Modifier.size(30.dp * scale), tint)
         Spacer(Modifier.width(20.dp * scale))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-            Text(connection.name, Modifier.readsInFull(focused), color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
-                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TvTileLabelRow(
+                labels = listOfNotNull(
+                    TvTileLabel(connection.name, color = tint, fontSize = (26 * scale).sp, lineHeight = (32 * scale).sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.readsInFull(focused)),
+                    if (defaultLive) TvTileLabel("Default live", color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp,
+                        fontWeight = FontWeight.SemiBold) else null,
+                ),
+                scale = scale,
+                gap = 10.dp * scale,
+            )
             Text(xtreamStatusLine(connection) + " · " + xtreamScopeSummary(connection.scopes), Modifier.readsInFull(focused), color = tint.copy(alpha = 0.75f),
                 fontSize = (20 * scale).sp, lineHeight = (26 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (defaultLive) Text("Default live", color = tint.copy(alpha = 0.75f), fontSize = (20 * scale).sp, fontWeight = FontWeight.SemiBold)
         Icon(Lucide.ChevronRight, null, Modifier.size(24.dp * scale), tint)
     }
 }

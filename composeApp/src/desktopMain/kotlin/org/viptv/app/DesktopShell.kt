@@ -8,9 +8,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.features.player.DesktopPlayerKeyHost
 import org.viptv.app.features.player.LocalDesktopPlayerKeyHost
@@ -93,11 +90,6 @@ internal fun DesktopShell(
                         dismiss = { offlineDismissed = true },
                         modifier = Modifier.align(Alignment.TopStart).padding(start = 72.dp))
                     if (remoteOpen && remoteTv != null) {
-                        NavigationBackHandler(
-                            rememberNavigationEventState(NavigationEventInfo.None),
-                            isBackEnabled = true,
-                            onBackCompleted = { remoteOpen = false },
-                        )
                         Box(
                             Modifier.fillMaxSize()
                                 .background(RemoteScrim)
@@ -137,6 +129,7 @@ internal fun DesktopShell(
                                         controller.showSettingsPage(SettingsPage("Watch on TV"))
                                     },
                                     onUpdateDevice = watchOnTvState::update,
+                                    onMoveDevice = { from, to -> watchOnTvState.move(from.origin, to) },
                                     engineFactory = remoteEngineFactory?.let { factory -> { factory(remoteTv.origin) } },
                                 )
                             }

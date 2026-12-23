@@ -59,7 +59,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 import com.composables.icons.lucide.Check
@@ -304,7 +303,7 @@ private fun SelectSheet(visible: Boolean, title: String, dismiss: () -> Unit, co
         leave = leave)
     if (!motion.presented) return
     DrawerPopup(dismiss) {
-        AboveKeyboard(dismiss = dismiss) {
+        AboveKeyboard {
             val height = maxHeight * .8f
             val inset = drawerBottomInset()
             val touch = !LocalPointerHover.current
@@ -343,11 +342,6 @@ private fun SelectPanelSheet(title: String, dismiss: () -> Unit, content: @Compo
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .6f))
                 .dismissScrim(remember { MutableInteractionSource() }, dismiss))
             Column(Modifier.align(Alignment.CenterEnd).width(760.dp * scale).fillMaxHeight()
-                // Back and Escape close only the panel; the chip row behind it stays as it was.
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && (event.key == Key.Back || event.key == Key.Escape)) { dismiss(); true }
-                    else false
-                }
                 .background(Color(0xFF161618)).semantics { paneTitle = title }.padding(start = 56.dp * scale, end = 56.dp * scale,
                     top = 72.dp * scale, bottom = 56.dp * scale)) {
                 Text(title, Modifier.semantics { heading() }, fontSize = (44 * scale).sp, lineHeight = (53 * scale).sp,
@@ -412,7 +406,6 @@ private fun SelectPanel(options: List<SelectOption>, selected: List<String>, mul
             Key.DirectionDown -> { move(1); true }
             Key.DirectionUp -> { move(-1); true }
             Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> { if (active in rows.indices) pick(rows[active]); true }
-            Key.Escape, Key.Back -> { close(); true }
             else -> false
         }
     }.then(if (searchFirst) Modifier else focus.requestFocusWhenPlaced().focusable())) {
@@ -540,7 +533,6 @@ private fun TextPanel(title: String, value: String, number: Boolean, metrics: Se
     }
     Column(metrics.width.onPreviewKeyEvent { event ->
         when {
-            event.key in listOf(Key.Escape, Key.Back) && event.type == KeyEventType.KeyDown -> { close(); true }
             event.key != Key.Enter && event.key != Key.NumPadEnter -> false
             event.type == KeyEventType.KeyDown -> { apply(draft.trim()); true }
             else -> true

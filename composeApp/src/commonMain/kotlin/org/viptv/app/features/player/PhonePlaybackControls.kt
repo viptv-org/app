@@ -1,6 +1,5 @@
 package org.viptv.app.features.player
 
-import org.viptv.app.components.reportsUserInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -20,6 +19,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
 import org.viptv.app.resources.ic_play_zip
 import org.viptv.app.theme.Palette
+import org.viptv.app.components.InputMenu
 import org.viptv.app.components.Motion
 import org.viptv.app.components.PlayerTextScaleCap
 import org.viptv.app.components.TextButton
@@ -108,7 +108,7 @@ internal fun PhonePlaybackToolbar(speed: Double, setSpeed: (Double) -> Unit, loc
             TextButton(onClick = { speeds = true }, pressedScale = Motion.control) {
                 Icon(Lucide.Gauge, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(playbackSpeed(speed))
             }
-            DropdownMenu(speeds, onDismissRequest = { speeds = false }, modifier = Modifier.reportsUserInput()) {
+            InputMenu(speeds, onDismissRequest = { speeds = false }) {
                 listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0).forEach { value ->
                     DropdownMenuItem(text = { Text(playbackSpeed(value)) }, onClick = { setSpeed(value); speeds = false })
                 }

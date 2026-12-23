@@ -1,7 +1,7 @@
 package org.viptv.app
 
 import androidx.compose.runtime.*
-import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.browser.document
@@ -14,9 +14,10 @@ import org.viptv.app.state.TitleLink
 import org.viptv.app.state.WebLocation
 import org.viptv.app.state.WebRoutes
 import org.viptv.app.state.openWebLocation
-import org.viptv.app.state.webPath
 import org.viptv.app.state.webTitle
 import org.viptv.app.components.LocalOpenTitleInNewTab
+import org.viptv.app.components.OpenPage
+import org.viptv.app.components.back
 import org.viptv.engine.wire.Card
 import org.w3c.dom.PopStateEvent
 import org.w3c.dom.events.Event
@@ -38,10 +39,10 @@ internal fun BrowserApp() {
     val pictureInPicture = rememberBrowserPictureInPicture()
     val fullscreenHost = remember { BrowserPlayerFullscreenHost() }
     // Escape that the focused content and any open dialog or menu let pass.
-    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = back.canGoBack(state),
+    NavigationBackHandler(rememberNavigationEventState(OpenPage), isBackEnabled = back.canGoBack(state),
         onBackCompleted = { if (!fullscreen.consumeRecentExternalExit()) back.back() })
     BrowserHistory(controller, back)
-    BodyEscape(back, fullscreen)
+    BodyEscape(fullscreen)
     val inPlayer = state.screen == Screen.Player
     BrowserPlayerFullscreenEffects(
         inPlayer = inPlayer,
@@ -64,39 +65,41 @@ internal fun BrowserApp() {
 
 @Composable
 private fun BrowserHistory(controller: ApplicationController, back: GlobalBack) {
-    val history = remember(controller, back) {
-        BrowserBackHistory(WindowSessionHistory(), { back.canGoBack(controller.state.value) }, { back.canGoForward(controller.state.value) },
-            back::back, back::forward) { controller.state.value.webPath(controller.pendingWebLocation) }
-    }
+    val history = rememberBrowserBackHistory(remember { WindowSessionHistory() }, controller, back)
     DisposableEffect(history) {
         val listener: (Event) -> Unit = { event -> history.moved(WindowSessionHistory.index((event as PopStateEvent).state)) }
         window.addEventListener("popstate", listener)
-        history.start()
         onDispose { window.removeEventListener("popstate", listener) }
-    }
-    val state by controller.state.collectAsState()
-    LaunchedEffect(history) {
-        snapshotFlow { Triple(back.canGoBack(state), back.canGoForward(state), state.webPath(controller.pendingWebLocation)) }
-            .collect { history.changed() }
     }
 }
 
 // Before a click or Tab moves DOM focus into Compose, keys reach the page: Escape there takes the same Back.
 @Composable
-private fun BodyEscape(back: GlobalBack, fullscreen: BrowserFullscreenController) {
-    DisposableEffect(back, fullscreen) {
-        val listener: (Event) -> Unit = { event ->
+private fun BodyEscape(fullscreen: BrowserFullscreenController) {
+    val dispatcher = LocalNavigationEventDispatcherOwner.current!!.navigationEventDispatcher
+    DisposableEffect(dispatcher, fullscreen) {
+        var pressedOnPage = false
+        val pressed: (Event) -> Unit = { event ->
+            if (event is KeyboardEvent && event.key == "Escape") pressedOnPage = document.activeElement == document.body
+        }
+        val released: (Event) -> Unit = { event ->
             if (event is KeyboardEvent && event.key == "Escape") {
+                val ownPress = pressedOnPage
+                pressedOnPage = false
                 if (fullscreen.consumeExitEscapeKeyUp()) {
                     event.preventDefault()
-                } else if (!event.defaultPrevented && document.activeElement == document.body) {
+                } else if (ownPress && !event.defaultPrevented && document.activeElement == document.body) {
                     event.preventDefault()
-                    back.back()
+                    dispatcher.back()
                 }
             }
         }
-        window.addEventListener("keyup", listener)
-        onDispose { window.removeEventListener("keyup", listener) }
+        window.addEventListener("keydown", pressed)
+        window.addEventListener("keyup", released)
+        onDispose {
+            window.removeEventListener("keydown", pressed)
+            window.removeEventListener("keyup", released)
+        }
     }
 }
 

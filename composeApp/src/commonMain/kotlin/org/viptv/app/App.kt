@@ -145,7 +145,7 @@ fun App(
                 controller::downloadNext, controller::downloadSeries, controller::chooseDownloadSource, controller::changeDownloadSource,
                 controller::playDownload,
                 openPage = { controller.navigate(Screen.Downloads) }, notice = { controller.showNotice(it) },
-                detailsOpened = controller::downloadOpened)
+                detailsOpened = controller::downloadOpened, deleteSeriesDownloads = controller::deleteSeriesDownloads)
         }
     }
     val downloadIndex = downloadActions?.let { org.viptv.app.features.downloads.rememberDownloadIndex(it) } ?: emptyMap()
@@ -490,7 +490,7 @@ fun App(
                         state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error,
                         controller::playSource, controller::backSources, sourceDetail, television = false, tablet = tablet,
                         loadingMore = state.findingSources,
-                        selectedSource = expandedCast?.target?.source?.id ?: state.playingSource?.id,
+                        selectedSource = expandedCast?.target?.source?.sourceListKey() ?: state.playingSource?.sourceListKey(),
                         torrentOnlyProviders = state.torrentOnlySources, openingStage = state.openingStage,
                         groups = state.sourceGroups, drawerVisible = castSources,
                         onClosed = { castSourceDrawerOpen = false }, scrolled = controller::markSourcesScrolled,
@@ -502,7 +502,7 @@ fun App(
                         downloadedSources = emptyMap(),
                     )
                 }
-                if (browser) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer) else drawer()
+                if (browser) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer = drawer) else drawer()
             }
             castState.notice?.takeIf { castUi != null }?.let { text ->
                 org.viptv.app.cast.CastNoticeToast(text, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 24.dp))
@@ -535,6 +535,7 @@ fun App(
                         controller.showSettingsPage(SettingsPage("Watch on TV"))
                     },
                     onUpdateDevice = watchOnTvState::update,
+                    onMoveDevice = { from, to -> watchOnTvState.move(from.origin, to) },
                 )
             }
             if (state.findingSources && state.screen != Screen.Sources && state.screen != Screen.Player && state.playback == null && state.sourceTitle?.direct_play != true) {
@@ -623,11 +624,11 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
                 controller.playSource(source)
             }
             val downloaded = remember(state.downloadedSources, state.downloads) { state.downloadedSourceItems() }
-            val drawer = @Composable { SourcesScreen(state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error, choose, controller::backSources, state.detail, television, tablet, loadingMore = state.findingSources, selectedSource = state.playingSource?.id, torrentOnlyProviders = state.torrentOnlySources, openingStage = state.openingStage, groups = state.sourceGroups, drawerVisible = showingSources, onClosed = { sourceDrawerOpen = false }, scrolled = controller::markSourcesScrolled, errorCode = state.errorCode, openGateways = controller::openGatewaysSettings, producers = state.sourceProducers, banner = state.sourcesBanner(), failed = state.failedSources(), opening = state.openingSource != null, retry = controller::retrySources, manageAddons = controller::openAddonsSettings, configureSource = controller::configureSource,
+            val drawer = @Composable { SourcesScreen(state.sourceTitle, state.sources, state.busy && !state.findingSources, state.error, choose, controller::backSources, state.detail, television, tablet, loadingMore = state.findingSources, selectedSource = state.playingSource?.sourceListKey(), torrentOnlyProviders = state.torrentOnlySources, openingStage = state.openingStage, groups = state.sourceGroups, drawerVisible = showingSources, onClosed = { sourceDrawerOpen = false }, scrolled = controller::markSourcesScrolled, errorCode = state.errorCode, openGateways = controller::openGatewaysSettings, producers = state.sourceProducers, banner = state.sourcesBanner(), failed = state.failedSources(), opening = state.openingSource != null, retry = controller::retrySources, manageAddons = controller::openAddonsSettings, configureSource = controller::configureSource,
                 forDownload = state.sourcesForDownload, blockedSources = state.downloadableSources, downloadedSources = downloaded,
                 openFailure = state.openFailure) }
             // Over the Details dialog the drawer needs a window layer of its own.
-            if (browser && detailsUnderDrawer) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer) else drawer()
+            if (browser && detailsUnderDrawer) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer = drawer) else drawer()
         }
         val release = org.viptv.app.features.downloads.LocalDownloadActions.current
         if (!showingSources) release?.releasePrompt?.let { org.viptv.app.features.downloads.ReleaseFollowUpSheet(it, release) }

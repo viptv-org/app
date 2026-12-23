@@ -61,8 +61,8 @@ class AboutUpdateLinesTest {
         Page("desktop", 1280, desktop = true),
     )
 
-    private fun checkPages(layout: Page, check: (Scene, AppUpdater) -> Unit) {
-        val platform = FakeUpdatePlatform(feedJson(1300))
+    private fun checkPages(layout: Page, configure: (FakeUpdatePlatform) -> Unit = {}, check: (Scene, AppUpdater) -> Unit) {
+        val platform = FakeUpdatePlatform(feedJson(1300)).also(configure)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val updater = AppUpdater(platform, scope) { "https://viptv.example/updates/android/update.json" }
         try {
@@ -85,8 +85,8 @@ class AboutUpdateLinesTest {
         }
     }
 
-    private fun checkTv(check: (Scene, AppUpdater) -> Unit) {
-        val platform = FakeUpdatePlatform(feedJson(1300))
+    private fun checkTv(configure: (FakeUpdatePlatform) -> Unit = {}, check: (Scene, AppUpdater) -> Unit) {
+        val platform = FakeUpdatePlatform(feedJson(1300)).also(configure)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val updater = AppUpdater(platform, scope) { "https://viptv.example/updates/android/update.json" }
         try {
@@ -118,7 +118,19 @@ class AboutUpdateLinesTest {
             assertEquals(1, scene.count("Checked just now"), "the last check shows once a check has run")
             assertEquals(0, scene.count("Not checked yet"))
         }
-        pages.forEach { checkPages(it, check) }
-        checkTv(check)
+        pages.forEach { checkPages(it, check = check) }
+        checkTv(check = check)
+    }
+
+    @Test fun everyLayoutShowsTheLastCheckOnceAfterARestartWithinTheHour() {
+        val fiveMinutesAgo: (FakeUpdatePlatform) -> Unit = { it.lastCheckMillis = it.now - 5 * 60_000 }
+        val check: (Scene, AppUpdater) -> Unit = { scene, _ ->
+            scene.render()
+            assertEquals(0, scene.count("Not checked yet"), "the stale status line is gone")
+            assertEquals(1, scene.count("Checked 5 min ago"), "the last check is drawn once")
+            assertTrue(scene.shows("Check for updates"))
+        }
+        pages.forEach { checkPages(it, configure = fiveMinutesAgo, check = check) }
+        checkTv(configure = fiveMinutesAgo, check = check)
     }
 }

@@ -1,5 +1,6 @@
 package org.viptv.app.player
 
+import org.viptv.app.components.DomListeners
 import org.viptv.app.connection.subtitleMode
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -32,6 +33,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     var captionScale by remember { mutableStateOf(input.preferences.subtitle_font_scale.toFloat().takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f) }
     var captionBackground by remember(video) { mutableStateOf(input.preferences.subtitle_background_color) }
     val tracks = remember(video) { mutableMapOf<Int, HTMLTrackElement>() }
+    val trackListeners = remember(video) { DomListeners() }
     val blobs = remember(video) { mutableListOf<String>() }
     var selected by remember(video) { mutableStateOf<String?>(null) }
     var subtitleTouched by remember { mutableStateOf(false) }
@@ -79,20 +81,20 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             reportBuffered()
             latestObserve(PlayerFact.Presentation(PresentationProof.BrowserCompositorPresented))
         } }
-        video.onloadedmetadata = {
+        val listeners = DomListeners()
+        listeners.on(video, "loadedmetadata") {
             if (!input.live) video.currentTime = input.positionMillis / 1000.0
             latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }))
             reportBuffered()
-            null
         }
-        video.onprogress = { reportBuffered(); null }
-        video.onplay = { latestObserve(PlayerFact.Status("Playing")); null }
-        video.onpause = { latestObserve(PlayerFact.Status("Paused")); null }
-        video.onwaiting = { latestObserve(PlayerFact.Status("Buffering")); null }
-        video.oncanplay = { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")); null }
-        video.ontimeupdate = { latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() })); null }
-        video.onerror = { _, _, _, _, _ -> latestObserve(PlayerFact.Failed); null }
-        video.onended = { latestObserve(PlayerFact.Status("Ended")); null }
+        listeners.on(video, "progress") { reportBuffered() }
+        listeners.on(video, "play") { latestObserve(PlayerFact.Status("Playing")) }
+        listeners.on(video, "pause") { latestObserve(PlayerFact.Status("Paused")) }
+        listeners.on(video, "waiting") { latestObserve(PlayerFact.Status("Buffering")) }
+        listeners.on(video, "canplay") { latestObserve(PlayerFact.Status(if (video.paused) "Paused" else "Playing")) }
+        listeners.on(video, "timeupdate") { latestObserve(input.mediaProgress((video.currentTime * 1000).toLong(), video.duration.takeIf { it.isFinite() }?.let { (it * 1000).toLong() })) }
+        listeners.on(video, "error") { latestObserve(PlayerFact.Failed) }
+        listeners.on(video, "ended") { latestObserve(PlayerFact.Status("Ended")) }
         val playlist = input.isHlsPlaylist()
         // Chrome reports native HLS as "maybe", but that path fails on gateway playlists and jumps to a live edge: use MSE first.
         if (playlist && Hls.isSupported()) {
@@ -121,10 +123,8 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         } else { video.src = input.uri }
         latestObserve(PlayerFact.Tracks(PlaybackTracks(audio = audioTracks, subtitles = input.providerTracks(null))))
         fun releaseVideo() {
-            tracks.values.forEach { track ->
-                track.onload = null; track.onerror = null
-                track.track.mode = TextTrackMode.DISABLED
-            }
+            trackListeners.clear()
+            tracks.values.forEach { it.track.mode = TextTrackMode.DISABLED }
             blobs.forEach(::revokeSubtitleBlob)
             blobs.clear(); tracks.clear()
             removeHlsErrors?.invoke(); removeHlsErrors = null
@@ -137,9 +137,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         onDispose {
             disposed = true
             lifetime.active = false; lifetime.playRequest++
-            video.onloadedmetadata = null; video.ontimeupdate = null; video.onerror = null; video.onended = null
-            video.onprogress = null
-            video.onplay = null; video.onpause = null; video.onwaiting = null; video.oncanplay = null
+            listeners.clear()
             BrowserPictureInPictureVideo.detach(video, ::releaseVideo)
         }
     }
@@ -158,7 +156,7 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         val id = candidate?.let { input.providerTrackId(it.id) }
         val chosen = subtitleTouched
         try {
-            selected = selectBrowserSubtitle(input, video, id, tracks, blobs, { providerCueLine(captionScale) }, suppressEmbedded = { hlsController?.subtitleDisplay = false }) { cause ->
+            selected = selectBrowserSubtitle(input, video, id, tracks, trackListeners, blobs, { providerCueLine(captionScale) }, suppressEmbedded = { hlsController?.subtitleDisplay = false }) { cause ->
                 input.controlFailed(PlaybackControl.Track, cause, if (chosen) latestObserve else null)
             }
             publishTracks()

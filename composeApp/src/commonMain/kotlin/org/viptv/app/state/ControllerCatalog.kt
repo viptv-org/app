@@ -386,12 +386,11 @@ private fun ApplicationController.resolveSourceTarget(card: Card, navigation: Lo
     val profile = mutable.value.selectedProfile ?: return
     val remote = connection
     val device = local
-    val selection = cardLookupKey(card)
     val entryScreen = mutable.value.screen
-    fun current() = navigationGeneration == navigation && mutable.value.selectedProfile == profile &&
+    fun current() = navigationGeneration == navigation &&
         connection === remote && local === device &&
         (mutable.value.screen in listOf(Screen.Sources, Screen.Details, Screen.Player) || mutable.value.screen == entryScreen) &&
-        mutable.value.sourceTitle?.let(::cardLookupKey) == selection
+        !mutable.value.viewerMovedOn(profile, card)
     sourceDetailJob = scope.launch {
         job?.let { retired -> retired.cancel(); retired.join() }
         val detail = try { device?.detail(profile, card) ?: requireNotNull(remote).detail(card) }
@@ -443,7 +442,7 @@ fun ApplicationController.retrySources() {
     }
     val card = state.sourceTitle ?: return
     sourcesScrolled = false
-    updateState { it.copy(findingSources = true, openFailure = null, failedOpens = emptyList()) }
+    updateState { it.copy(findingSources = true, openFailure = null) }
     run { discoverSources(card) }
 }
 
@@ -467,12 +466,11 @@ private fun ApplicationController.loadSourceDetail(card: Card, navigation: Long,
     val profile = mutable.value.selectedProfile ?: return
     val remote = connection
     val device = local
-    val selection = cardLookupKey(card)
     val entryScreen = mutable.value.screen
-    fun current() = navigationGeneration == navigation && mutable.value.selectedProfile == profile &&
+    fun current() = navigationGeneration == navigation &&
         connection === remote && local === device &&
         (mutable.value.screen in listOf(Screen.Sources, Screen.Details, Screen.Player) || mutable.value.screen == entryScreen) &&
-        mutable.value.sourceTitle?.let(::cardLookupKey) == selection
+        !mutable.value.viewerMovedOn(profile, card)
     sourceDetailJob = scope.launch {
         val detail = try {
             withTimeoutOrNull(12_000) { device?.detail(profile, card) ?: requireNotNull(remote).detail(card) }
@@ -554,6 +552,7 @@ internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boole
     if (!forCast) releaseRemotePlayback()
     val preview = if (startPlayback) null else adoptDetailSourcePreview(effective)
     val returnTo = if (forCast) mutable.value.screen.castReturn(mutable.value)
+        else if (mutable.value.screen == Screen.Downloads) Screen.Downloads
         else if (mutable.value.detail != null) Screen.Details else mutable.value.screen
     openSources(effective, returnTo = returnTo, startPlayback = startPlayback, seed = preview, manualSelection = !startPlayback,
         forDownload = forDownload, forCast = forCast)
@@ -599,7 +598,8 @@ private fun ApplicationController.openSources(card: Card, returnTo: Screen, play
     }
 }
 
-internal suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null) {
+internal suspend fun ApplicationController.discoverSources(card: Card, reuse: RememberedSource? = null, seed: SourceStartSeed? = null,
+    listing: (() -> Boolean)? = null) {
     val directPlay = card.direct_play && !mutable.value.sourcesForDownload && !mutable.value.sourcesForCast
     val startPlayback = sourcesStartPlayback || directPlay
     if (!sourcesManualSelection && !mutable.value.sourcesForDownload && !mutable.value.sourcesForCast && !serverOffline())
@@ -607,13 +607,16 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
     var pickerHidden = reuse != null || startPlayback || automaticBestMatch(card, sourcesManualSelection)
     val memoryRevision = sourceMemory.revision
     val operation = generation
+    val kept = mutable.value.let { state -> if (state.sourceTitle?.let { sameTitle(it, card) } == true) state.sources else emptyList() }
+    val protectedSource = mutable.value.let { state -> state.playingSource?.takeIf { state.sourceTitle?.let { sameTitle(it, card) } == true } }
+    fun listed() = listing?.invoke() ?: (generation == operation)
     try {
         if (mutable.value.preferences == null) loadPreferences()
         val activeReuse = if (directPlay) null else reuse.takeIf { mutable.value.preferences.rememberedSourceReuseEnabled() }
         val profile = requireNotNull(mutable.value.selectedProfile)
         val device = local
         val remote = connection
-        val context = rankingContext(seriesMemoryOf(profile, card), sourceMemory.affinity(profile), capability).copy(
+        val context = rankingContext(profile, card,
             reuse = if (activeReuse != null) sourceMemory.context(profile, card) else SourceReuseContext())
         val preferences = mutable.value.preferences?.preferences
         pickerHidden = activeReuse != null || startPlayback || (!sourcesManualSelection && preferences?.source_selection == "best")
@@ -623,7 +626,8 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
             var started = false
             var latest: RankedSources? = null
             val activeSeed = seed.takeIf { activeReuse == null && !directPlay }
-            val clock = activeSeed?.clock ?: BestMatchClock()
+            val preview = activeSeed?.session?.takeIf { activeSeed.preview.settled || it.ranksWith(context) }
+            val clock = preview?.clock?.copy() ?: BestMatchClock()
             var phase: String? = null
             lateinit var ranking: ProgressiveSourceRanking
 
@@ -660,54 +664,71 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
                 startBestMatch(ranked, target, context.takeIf { activeReuse != null }, startOver = takeStartOver())
             }
 
+            fun show(ranked: RankedSources) {
+                if (!listed()) return
+                updateState { state ->
+                    val merged = mergeSourceRows(kept, ranked.rows)
+                    val rows = state.playerSourceRows(withPickerDownload(merged, state.pickerDownload))
+                    val next = state.replacingSourceIds(rows)
+                    val session = if (generation != operation) next.bestMatch else next.bestMatch?.takeIf { started }?.let { current ->
+                        current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
+                    }
+                    next.withSourceList(card, rows = rows, groups = ranked.groups).copy(bestMatch = session)
+                }
+                if (!ranking.failed) consider(ranked)
+            }
             ranking = ProgressiveSourceRanking(this,
                 rank = { rows -> (device?.rankSources(profile, rows, context) ?: requireNotNull(remote).rankSources(profile, rows, context)).copy(discoveryPhase = phase) },
-                show = { ranked ->
-                    if (generation != operation) return@ProgressiveSourceRanking
-                    updateState { state ->
-                        val session = state.bestMatch?.takeIf { started }?.let { current ->
-                            current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
-                        }
-                        state.withSourceList(card, rows = withPickerDownload(ranked.rows, state.pickerDownload), groups = ranked.groups).copy(bestMatch = session)
-                    }
-                    if (!ranking.failed) consider(ranked)
-                })
+                show = ::show)
             clock.arm(BestMatchClock.Timers(this, bestMatchGraceMillis, bestMatchCapMillis) { if (!ranking.failed) latest?.let(::consider) })
-            activeSeed?.let { consider(it.ranked) }
             val preferredWait = if (activeReuse != null && !preferredDiscovery) launch {
                 delay(PREFERRED_SOURCE_WAIT_MILLIS)
                 preferredWaitElapsed = true
                 if (!ranking.failed) latest?.let(::consider)
             } else null
-            val seeded = activeSeed?.preview?.rows.orEmpty()
+            fun listProducers(producers: List<SourceProducerOutcome>) {
+                if (listed()) updateState { it.withSourceList(card, producers = producers) }
+            }
+            val found = if (discoveryComplete) preview?.search?.value
+                else preview?.follow { search -> listProducers(search.producers); search.ranked?.let(::show) }
+            val foundRanking = found?.ranked?.takeUnless { found.unranked }
+            if (found != null) discoveryComplete = true
+            val seeded = activeSeed?.session?.search?.value?.ranked?.rows.orEmpty()
             fun withSeed(rows: List<SourceCandidate>): List<SourceCandidate> =
                 if (seeded.isEmpty()) rows else rows + seeded.filter { seed -> rows.none { it.id == seed.id } }
             val observed: (SourcesOutcome) -> Unit = { outcome ->
                 phase = outcome.discoveryPhase ?: phase
-                if (generation == operation) updateState { it.withSourceList(card, producers = producersLabelled(outcome.producers)) }
+                listProducers(producersLabelled(outcome.producers))
                 ranking.arrived(withSeed(outcome.candidates))
             }
-            val outcome = if (discoveryComplete) activeSeed!!.preview.let { SourcesOutcome(it.rows, it.torrentOnly, it.producers) } else try {
+            val outcome = found?.let { SourcesOutcome(it.ranked?.rows.orEmpty(), it.torrentOnly, it.producers) } ?: try {
                 device?.discoverSources(profile, card, context, observed) ?: requireNotNull(remote).sources(card, context.reuse, context.device, publish = observed)
             } catch (deadline: TimeoutCancellationException) {
                 clock.cancel(); preferredWait?.cancel(); ranking.finish(); throw deadline
             }
             phase = outcome.discoveryPhase ?: phase
-            if (!discoveryComplete) ranking.arrived(withSeed(outcome.candidates))
+            if (foundRanking == null) ranking.arrived(withSeed(outcome.candidates))
             val finished = ranking.finish()
-            val finalRanking = (if (finished?.rows?.isEmpty() == true && activeSeed != null) activeSeed.ranked else finished)?.copy(discoveryPhase = phase)
+            val finalRanking = (foundRanking ?: finished)?.copy(discoveryPhase = phase)
             clock.cancel()
             preferredWait?.cancel()
             discoveryComplete = true
-            if (generation == operation) updateState { it.withSourceList(card, complete = true) }
+            if (listed()) updateState { state ->
+                if (finalRanking == null || ranking.failed) state.withSourceList(card, complete = true)
+                else {
+                    val merged = mergeSourceRows(kept, finalRanking.rows, final = true, protected = protectedSource)
+                    val rows = state.playerSourceRows(withPickerDownload(merged, state.pickerDownload))
+                    state.replacingSourceIds(rows).withSourceList(card, rows = rows, groups = finalRanking.groups, complete = true)
+                }
+            }
             finalRanking?.let(::consider)
-            if (generation != operation) return@coroutineScope
+            if (!listed()) return@coroutineScope
             updateState { it.withSourceList(card, producers = producersLabelled(outcome.producers), torrentOnly = outcome.torrentOnlyProviders) }
-            if ((pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null) && !started)
+            if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null) && !started)
                 updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         }
     } catch (_: TimeoutCancellationException) {
-        if (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null)
+        if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
             updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw LocalFailure(if (mutable.value.sources.isNotEmpty())
             "Some providers did not finish within a minute. Available sources are ready to play."
@@ -715,7 +736,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null)
+        if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
             updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw error
     } finally { if (generation == operation) updateState { it.copy(findingSources = false) } }

@@ -212,6 +212,24 @@ class OfflineStartupTest {
         assertTrue(requests.none { it.contains("login") })
     }
 
+    @Test fun theNetworkReturningRetriesAStalledStartupAtOnce() = runBlocking<Unit> {
+        server = Server.Down
+        network.value = DownloadNetwork.None
+        val app = ApplicationController(scope, store, startupRetryDelays = emptyList(),
+            remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },
+            reconnectDelays = listOf(600_000L),
+            downloads = DownloadEngine(MemoryFiles(), client, network, scope, validated = validated))
+        app.restore()
+        app.job?.join()
+        assertTrue(startupUnreachable(app.state.value, browser = false))
+        requests.clear()
+        server = Server.Up
+        network.value = DownloadNetwork.Unmetered
+        val restored = withTimeout(WAIT_TIMEOUT) { app.state.first { it.screen == Screen.Home } }
+        assertEquals("12", restored.selectedProfile)
+        assertTrue("/api/auth/device/refresh" in requests)
+    }
+
     @Test fun anExpiredSessionWithoutDownloadsIsNotRetriedOnItsOwn() = runBlocking<Unit> {
         server = Server.Expired
         val app = ApplicationController(scope, store, remoteFactory = { origin, storage -> RemoteConnection(origin, storage, client, browserMode = false) },

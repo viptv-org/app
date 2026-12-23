@@ -28,8 +28,13 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     val player = remember(input.id) { AVPlayer().apply { volume = input.initialVolume.coerceIn(0f, 1f) } }
     val lifetime = remember(player) { AVPlayerLifetime() }
     var captionScale by remember { mutableStateOf(input.preferences.subtitle_font_scale.toFloat().takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f) }
-    val latestObserve by rememberUpdatedState(observe)
+    val screenObserve by rememberUpdatedState(observe)
     val controller = remember { AVPlayerViewController() }
+    val owner = IosPlayback.owner
+    val playback = remember(player) {
+        OwnedPlayback(AVOwnedPlayer(player, input, controller), input.live, reopensToSeek = input.remoteSeek != null) { screenObserve(it) }
+    }
+    val latestObserve = remember(playback) { { fact: PlayerFact -> onMainThread { owner.observe(playback, fact) } } }
     val scope = rememberCoroutineScope()
     val captions = remember(player) { AVCaptionLayer() }
     val subtitles = remember(player) { AVProviderSubtitles(player, input, scope, captions) { latestObserve(it) } }
@@ -55,6 +60,17 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
 
     LaunchedEffect(subtitles, input.providerSubtitles) {
         input.providerSubtitles.collect { subtitles.sourcesChanged() }
+    }
+
+    DisposableEffect(Unit) {
+        val holder = Any()
+        IosPlaybackAudioSession.hold(holder)
+        onDispose { IosPlaybackAudioSession.release(holder) }
+    }
+
+    DisposableEffect(playback) {
+        owner.open(playback)
+        onDispose { owner.close(playback) }
     }
 
     DisposableEffect(player) {
@@ -120,30 +136,17 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
         commands.collect { command ->
             try {
                 when (command) {
-                    is PlayerCommand.Seek -> {
-                        input.subtitleSync.discontinuity()
-                        if (input.remoteSeek != null) input.remoteSeek.invoke(command.positionMillis)
-                        else player.seekToTime(CMTimeMakeWithSeconds(command.positionMillis.coerceAtLeast(0) / 1000.0, 600))
-                    }
+                    is PlayerCommand.Seek -> owner.seekTo(command.positionMillis)
                     is PlayerCommand.Volume -> player.volume = command.value.coerceIn(0f, 1f)
                     is PlayerCommand.SubtitleSize -> captionScale = command.value.takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f
                     is PlayerCommand.SubtitleBackground -> captionBackground = command.color
                     is PlayerCommand.SelectTrack -> subtitles.select(command.kind, command.id)
-                    is PlayerCommand.Speed -> player.rate = command.value.coerceIn(0.25, 2.0).toFloat()
+                    is PlayerCommand.Speed -> owner.changeSpeed(command.value)
                 }
-                latestObserve(PlayerFact.Properties(player.volume, player.rate.toDouble(), captionScale))
+                latestObserve(PlayerFact.Properties(player.volume, owner.speed, captionScale))
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) { input.controlFailed(command.control, error.controlCause(), command.failureObserver(latestObserve)) }
         }
     }
-    LaunchedEffect(paused, player) {
-        val request = ++lifetime.playRequest
-        if (paused) {
-            player.pause()
-            latestObserve(PlayerFact.Status("Paused"))
-        } else {
-            player.play()
-            if (lifetime.active && lifetime.playRequest == request) latestObserve(PlayerFact.Status("Playing"))
-        }
-    }
+    LaunchedEffect(paused, playback) { owner.compose(playback, paused) }
 }
