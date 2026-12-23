@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface as PlainSurface
 import org.viptv.app.components.Surface
@@ -19,14 +20,19 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -35,6 +41,7 @@ import kotlinx.coroutines.launch
 import org.viptv.app.components.AccessibleIconButton
 import org.viptv.app.components.pageBottomClearance
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.rememberTextFit
 import org.viptv.app.downloads.DownloadItem
 import org.viptv.app.downloads.DownloadSettings
 import org.viptv.app.downloads.DownloadState
@@ -140,14 +147,31 @@ private fun DownloadsNotice(icon: androidx.compose.ui.graphics.vector.ImageVecto
     }
 }
 
+private val PillLabel = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+private val PillInset = 16.dp
+
+@Composable
+internal fun pillButtonWidth(label: String, labelStyle: TextStyle = PillLabel): Dp {
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current.merge(labelStyle)
+    return with(LocalDensity.current) { measurer.measure(label, style, softWrap = false, maxLines = 1).size.width.toDp() } + PillInset * 2
+}
+
+@Composable
+internal fun pillLabelFor(labels: List<String>, rowWidth: Dp, gap: Dp): TextStyle {
+    val fit = rememberTextFit(PillLabel, maxLines = 1)
+    val room = with(LocalDensity.current) { (rowWidth - PillInset * 2 * labels.size - gap * (labels.size - 1)).roundToPx().coerceAtLeast(0) }
+    return remember(fit, labels, room) { fit.styleFor(listOf(labels.joinToString("")), Constraints(maxWidth = room)) }
+}
+
 @Composable
 internal fun PillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false,
-    enabled: Boolean = true, disabledReason: String? = null) {
+    enabled: Boolean = true, disabledReason: String? = null, labelStyle: TextStyle = PillLabel) {
     Box(modifier.alpha(if (enabled) 1f else .4f).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).background(Palette.raised)
         .then(if (!enabled && disabledReason != null) Modifier.semantics { stateDescription = disabledReason } else Modifier)
         .pointerClickable(enabled = enabled, role = Role.Button, shape = RoundedCornerShape(18.dp), onClick = onClick)
-        .padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (danger) Palette.danger else Palette.text, maxLines = 1)
+        .padding(horizontal = PillInset), contentAlignment = Alignment.Center) {
+        Text(label, style = LocalTextStyle.current.merge(labelStyle), color = if (danger) Palette.danger else Palette.text, maxLines = 1)
     }
 }
 
