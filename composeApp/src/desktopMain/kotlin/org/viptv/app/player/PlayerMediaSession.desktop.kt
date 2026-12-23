@@ -16,8 +16,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.viptv.app.player.mpv.playerWindow
 
-internal actual val opensPlaybackInBackground = true
-
 internal val LocalDesktopMediaSessionFactory = staticCompositionLocalOf<(Window?) -> DesktopMediaSession?> { ::desktopMediaSession }
 
 @Composable

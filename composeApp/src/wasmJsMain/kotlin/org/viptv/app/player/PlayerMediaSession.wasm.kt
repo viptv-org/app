@@ -80,8 +80,6 @@ private external fun clearMediaSessionMetadata()
 }""")
 private external fun clearMediaSession()
 
-internal actual val opensPlaybackInBackground = true
-
 @Composable
 internal actual fun PlayerMediaSession(state: MediaSessionState?, onPlay: () -> Unit, onPause: () -> Unit, onSeek: (Long) -> Unit, onNext: () -> Unit, onPrevious: () -> Unit) {
     if (!remember { mediaSessionAvailable() }) return
