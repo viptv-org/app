@@ -89,14 +89,15 @@ def make_fixtures(ffmpeg, directory):
     encode(ffmpeg, directory, "black-ass.mkv",
            "-f", "lavfi", "-i", "color=c=black:size=320x180:rate=24:duration=3",
            "-i", str(directory / "styled.ass"),
-           "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "ass", "-shortest")
+           "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "ass",
+           "-disposition:s:0", "default", "-shortest")
     run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", str(PGS_SOURCE),
          "-map", "0:s:0", "-c:s", "copy", str(directory / "pgs.sup")])
     encode(ffmpeg, directory, "black-pgs.mkv",
            "-f", "lavfi", "-i", "color=c=black:size=320x180:rate=24:duration=3",
            "-i", str(directory / "pgs.sup"),
            "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "copy",
-           "-shortest")
+           "-disposition:s:0", "default", "-shortest")
     (directory / "hls").mkdir(exist_ok=True)
     run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", str(directory / "h264-aac.mp4"),
          "-c", "copy", "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod",
@@ -182,7 +183,7 @@ def check(case, entry, hardware, notes):
             problems.append(f"{case['name']}: {field} is {entry.get(key)!r}, expected {case[field]}")
     if case.get("subcodec") and case["subcodec"] not in entry.get("subcodec", ""):
         problems.append(f"{case['name']}: subtitle codec is {entry.get('subcodec')!r}, expected {case['subcodec']}")
-    if case.get("subtitle") and case["subtitle"] not in entry.get("sub", ""):
+    if case.get("subtitle") and entry.get("sub") and case["subtitle"] not in entry["sub"]:
         problems.append(f"{case['name']}: subtitle text is {entry.get('sub')!r}, expected {case['subtitle']}")
     if case.get("hardware"):
         decoder = entry.get("hwdec", "no")

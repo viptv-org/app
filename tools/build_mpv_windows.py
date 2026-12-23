@@ -132,7 +132,7 @@ FFMPEG_OPTIONS = [
     "--enable-zlib", "--enable-iconv", "--enable-libdav1d", "--enable-libzimg", "--enable-libxml2",
     "--enable-schannel", "--enable-d3d11va", "--enable-dxva2", "--enable-d3d12va",
     "--enable-ffnvcodec", "--enable-nvdec", "--enable-cuvid",
-    "--enable-gpl",
+    "--enable-gpl", "--extra-libs=-liconv",
     "--disable-libass", "--disable-alsa", "--disable-libdrm", "--disable-sdl2", "--disable-xlib",
     "--disable-vaapi", "--disable-vdpau", "--disable-vulkan",
 ]
@@ -550,6 +550,22 @@ def stage(prefix, output):
     return manifest
 
 
+TOOLCHAIN_RUNTIME = ("libwinpthread-1.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll")
+
+
+def copy_toolchain_runtime(prefix):
+    gcc = shutil.which("gcc")
+    if not gcc:
+        return
+    binary = Path(gcc).resolve().parent
+    target = prefix / "bin"
+    target.mkdir(parents=True, exist_ok=True)
+    for name in TOOLCHAIN_RUNTIME:
+        source = binary / name
+        if source.is_file() and not (target / name).is_file():
+            shutil.copy2(source, target / name)
+
+
 def ensure(force=False):
     key = fingerprint()
     marker = BUILD_ROOT / "fingerprint"
@@ -561,6 +577,7 @@ def ensure(force=False):
     PREFIX.mkdir(parents=True, exist_ok=True)
     ctx = {"prefix": PREFIX, "work": BUILD_ROOT / "work",
            "env": tool_env(PREFIX), "jobs": str(min(8, os.cpu_count() or 1))}
+    copy_toolchain_runtime(PREFIX)
     sources = {source["name"]: source for source in SOURCES}
     for name in ORDER:
         started = time.monotonic()

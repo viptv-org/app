@@ -65,7 +65,8 @@ def main():
         report["update_seconds"] = round(first_play(args.app, update), 2)
         after = cached_runtimes(update)
         report["update_runtimes"] = after
-        report["update_reused_previous_cache"] = previous is not None and list(after) == [previous]
+        report["update_extracted_runtime"] = sorted(set(after) - ({previous} if previous else set()))
+        report["update_reused_previous_cache"] = previous is not None and not report["update_extracted_runtime"]
     cold_after = work / "cold-after"
     report["first_play_seconds"] = round(first_play(args.app, cold_after), 2)
     report["runtimes"] = cached_runtimes(cold_after)
@@ -74,6 +75,8 @@ def main():
           f"({report.get('update_runtimes', {})})")
     if report.get("update_reused_previous_cache"):
         print("FAIL: the update reused the previously extracted runtime instead of extracting the new one")
+    if report.get("update_extracted_runtime"):
+        print(f"update extracted a new runtime cache: {report['update_extracted_runtime']}")
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(report, indent=2) + "\n")
