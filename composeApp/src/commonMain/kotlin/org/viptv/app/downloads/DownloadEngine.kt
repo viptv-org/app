@@ -857,8 +857,8 @@ internal class DownloadEngine(
     }
 
     private fun requeueWaiting() {
-        val allowed = allowed(settingsFlow.value)
         mutate { current ->
+            val allowed = allowed(current.settings.settings())
             current.copy(records = current.records.map {
                 if (it.state == DownloadState.WaitingForSpace || it.state == DownloadState.WaitingForNetwork && allowed) it.copy(state = DownloadState.Queued) else it
             })

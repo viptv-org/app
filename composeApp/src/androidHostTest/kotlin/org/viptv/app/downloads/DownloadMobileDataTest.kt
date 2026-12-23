@@ -10,15 +10,18 @@ import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.viptv.app.EngineRequests
 import org.viptv.app.assertHolds
 import org.viptv.app.awaitState
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
@@ -58,18 +61,41 @@ class DownloadMobileDataTest {
         completes()
     }
 
-    private fun download(resumable: Boolean, waitMillis: Long, wifiOnly: Boolean = true, check: suspend Run.() -> Unit) = runBlocking {
-        val run = Run(resumable, waitMillis, wifiOnly)
+    @Test fun turningWifiOnlyOnWhileTheQueueReadsTheNetworkKeepsTheDownloadWaiting() = download(resumable = true, waitMillis = NEVER, wifiOnly = false, on = DownloadNetwork.Unmetered) {
+        watch()
+        whileQueueReadsNetwork { wifiOnly(true) }
+        network.value = DownloadNetwork.Metered
+        waitsForWifi()
+        assertEquals(setOf(DownloadState.Downloading, DownloadState.WaitingForNetwork), seen.snapshot().toSet())
+    }
+
+    private fun download(resumable: Boolean, waitMillis: Long, wifiOnly: Boolean = true,
+        on: DownloadNetwork = if (wifiOnly) DownloadNetwork.Unmetered else DownloadNetwork.Metered, check: suspend Run.() -> Unit) = runBlocking {
+        val run = Run(resumable, waitMillis, wifiOnly, on)
         try { run.reachHalf(); run.check() } finally { run.close() }
     }
 
-    private class Run(private val resumable: Boolean, waitMillis: Long, wifiOnly: Boolean) {
+    private class Run(private val resumable: Boolean, waitMillis: Long, wifiOnly: Boolean, on: DownloadNetwork) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val files = MemoryFiles()
         private val payload = ByteArray(300_000) { (it % 251).toByte() }
         private val first = ByteChannel(autoFlush = true)
-        val network = MutableStateFlow(if (wifiOnly) DownloadNetwork.Unmetered else DownloadNetwork.Metered)
+        val network = MutableStateFlow(on)
         val requests = EngineRequests<String>()
+        val seen = EngineRequests<DownloadState>()
+        private val meanwhile = AtomicReference<(() -> Unit)?>(null)
+
+        @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+        private val readNetwork = object : StateFlow<DownloadNetwork> by network {
+            override val value: DownloadNetwork get() {
+                val read = network.value
+                if (read == DownloadNetwork.Metered && Throwable().stackTrace.any { it.methodName == "requeueWaiting" }) meanwhile.getAndSet(null)?.let { action ->
+                    val other = Thread(action).apply { start() }
+                    while (other.isAlive && other.state != Thread.State.BLOCKED) Thread.onSpinWait()
+                }
+                return read
+            }
+        }
 
         private val client = HttpClient(MockEngine { request ->
             val range = request.headers[HttpHeaders.Range]
@@ -83,7 +109,7 @@ class DownloadMobileDataTest {
             })
         })
 
-        private val engine = DownloadEngine(files, client, network, scope, saveDelayMillis = 10, mobileWaitMillis = waitMillis).also {
+        private val engine = DownloadEngine(files, client, readNetwork, scope, saveDelayMillis = 10, mobileWaitMillis = waitMillis).also {
             it.updateSettings(it.settings.value.copy(wifiOnly = wifiOnly))
             it.resolver = DownloadQueueFixture.resolver
         }
@@ -99,6 +125,10 @@ class DownloadMobileDataTest {
         }
 
         fun wifiOnly(on: Boolean) = engine.updateSettings(engine.settings.value.copy(wifiOnly = on))
+
+        fun whileQueueReadsNetwork(action: () -> Unit) = meanwhile.set(action)
+
+        fun watch() { scope.launch(Dispatchers.Unconfined) { engine.items.collect { items -> items.forEach { seen += it.state } } } }
 
         fun sendRest() = send(first, HALF, payload.size)
 
