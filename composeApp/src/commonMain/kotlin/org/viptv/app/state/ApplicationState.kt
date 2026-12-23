@@ -91,6 +91,7 @@ data class ApplicationState(
     val continueUndo: ContinueUndo? = null,
     val myListUndo: MyListUndo? = null,
     val notice: AppNotice? = null,
+    val playerNotice: AppNotice? = null,
     val continueNext: NextEpisodes = NextEpisodes.Empty,
     val results: List<Card> = emptyList(),
     val searchRows: List<SearchResultRow> = emptyList(),

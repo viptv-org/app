@@ -32,6 +32,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null) {
     val session = LocalPlayerSession.current
     val playing = state.playingTitle()
+    val nextPlayable = controller.nextEpisodePlayable(playing.next)
     if (session == null) {
         LaunchedEffect(state.playback, state.selectedProfile, state.sourceTitle?.identity, state.sourceTitle?.provider_id, state.sourceTitle?.parent_identity) {
             controller.loadNextEpisode()
@@ -66,7 +67,7 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
             liveChannel = activeLiveChannel,
             controlsVisibleChanged = { nonTvControlsVisible = it },
             close = if (guideable && !guideOpen && !state.liveReconnecting && state.playbackFailure == null && state.startup == null && current.input != null) ({ guideOpen = true }) else controller::closePlayer, guide = guide,
-            openGuide = if (guideable) ({ guideOpen = true }) else null)
+            openGuide = if (guideable) ({ guideOpen = true }) else null, nextPlayable = nextPlayable)
     }
 }
 
@@ -78,7 +79,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
     liveChannel: org.viptv.app.features.live.LiveSurfChannel?,
     controlsVisibleChanged: (Boolean) -> Unit,
     close: () -> Unit, guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)?, openGuide: (() -> Unit)?,
-    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null) {
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null, nextPlayable: Boolean = true) {
     val detail = state.detail
     val fallbackNotice = state.fallbackNotice
     val isLive = current.input?.live == true || state.liveReconnecting || liveChannel != null || liveSurf?.playing != null ||
@@ -120,6 +121,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         backToDetails = { controller.openDetailsFromPlayer(focusRelated = false) },
         moreLikeThis = if (hasRelated) ({ controller.openDetailsFromPlayer(focusRelated = true) }) else null,
         nextEpisodeLoading = state.nextEpisodeLoading,
+        nextEpisodePlayable = nextPlayable, playerNotice = state.playerNotice, dismissPlayerNotice = controller::dismissPlayerNotice,
         sourcesOpen = state.playerSources, closeSources = controller::closePlayerSources,
         sourcePicker = { PlayerSourcePicker(state, television, tablet = phone, browser = browser,
             choose = controller::pickPlayerSource, close = controller::closePlayerSources, retry = controller::retryPlayerSources,

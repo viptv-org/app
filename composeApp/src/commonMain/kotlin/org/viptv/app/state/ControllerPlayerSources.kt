@@ -13,6 +13,7 @@ fun ApplicationController.chooseAnotherSource() {
     if (state.screen != Screen.Player) return
     val title = state.sourceTitle ?: return
     if (title.direct_play && state.playback?.live != true && playerChannel(state) == null) return
+    if (!state.findingSources && !state.sourceListComplete() && rejectOfflinePlayerAction()) return
     updateState { it.copy(playerSources = true, error = null, errorCode = null) }
     if (state.findingSources || state.sourceListComplete()) return
     loadPlayerSources(title)
@@ -21,6 +22,7 @@ fun ApplicationController.chooseAnotherSource() {
 fun ApplicationController.retryPlayerSources() {
     val title = mutable.value.sourceTitle ?: return
     if (!mutable.value.playerSources) return
+    if (rejectOfflinePlayerAction()) return
     updateState { it.copy(error = null, errorCode = null) }
     loadPlayerSources(title)
 }
@@ -40,6 +42,7 @@ fun ApplicationController.pickPlayerSource(source: SourceCandidate) {
     if ((source.id == playing?.id || playing?.let { source.playsSameRelease(it) } == true) && state.playback != null && state.playbackFailure == null) return
     val current = state.sources.firstOrNull { it.id == source.id } ?: return
     if (playLocalCopy(current)) return
+    if (rejectOfflinePlayerAction()) return
     if (!beginPendingSource(current)) return
     val live = state.playback?.live == true || playerChannel(state) != null
     val position = if (live) null else lastProgress?.positionMillis ?: refusedPlayback()?.chosenPositionMillis

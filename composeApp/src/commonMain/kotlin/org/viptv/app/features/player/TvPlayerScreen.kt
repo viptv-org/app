@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
 import org.viptv.app.theme.LocalFitToScreen
+import org.viptv.app.state.AppNotice
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
@@ -57,7 +58,8 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)? = null, openGuide: (() -> Unit)? = null,
     liveReconnecting: Boolean = false,
     replay: (() -> Unit)? = null, backToDetails: (() -> Unit)? = null, moreLikeThis: (() -> Unit)? = null,
-    nextEpisodeLoading: Boolean = false,
+    nextEpisodeLoading: Boolean = false, nextEpisodePlayable: Boolean = true,
+    playerNotice: AppNotice? = null,
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {},
     surface: @Composable (PlaybackInput, Boolean, Boolean, Modifier, (PlayerFact) -> Unit, Flow<PlayerCommand>) -> Unit =
         { input, paused, fill, modifier, observe, commands -> PlayerSurface(input, paused, fill, modifier, observe, commands) }) {
@@ -130,7 +132,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val audioRequester = remember { FocusRequester() }
     LaunchedEffect(audioPromptActive) { if (audioPromptActive) { withFrameNanos { }; audioRequester.requestFocus() } }
     UpNextEffects(state.upNext, upNextTerms(extras.nextEpisode.takeIf { hasNextEpisode && !isLive }, extras.skips, extras.skipCredits,
-        state.position.takeIf { state.progressed }, state.duration, stopped, nextEpisodeAutoplays(autoplayNext, title, isLive), stillWatchingEpisodes),
+        state.position.takeIf { state.progressed }, state.duration, stopped, nextEpisodeAutoplays(autoplayNext, title, isLive) && nextEpisodePlayable, stillWatchingEpisodes),
         paused, shown = !stopped && !reconnecting && !opening && !(state.buffering && !state.hasPresented)) { playEpisode?.invoke(it) }
     LaunchedEffect(showEnded) {
         if (showEnded) { state.showTracks = false; state.showEpisodes = false; state.scrub = null; state.sync = null; state.visible = false }
@@ -247,7 +249,11 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             state.buffering && !state.hasPresented -> TvPlayerBuffer(title, extras, scale)
             !isLive && state.showNext && hasNextEpisode -> {
                 val next = requireNotNull(extras.nextEpisode)
-                val play = { state.upNext.take()?.let { playEpisode?.invoke(it) }; Unit }
+                val play = {
+                    state.upNext.countdown.cancel()
+                    if (nextEpisodePlayable) state.upNext.take()?.let { playEpisode?.invoke(it) } else playEpisode?.invoke(next)
+                    Unit
+                }
                 if (state.upNext.asking) TvStillWatching(show, next, scale, play, close)
                 else TvNextEpisode(title, next, scale, play, state::keepWatching, extras.creditsLabel, state.upNext.countdown, state.ended, reduceMotion,
                     backToDetails = { state.upNext.close(); latestBackToDetails() })
@@ -296,6 +302,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             else clipPath(Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(14.dp.toPx() * scale))) }, ClipOp.Difference) { drawRect(Palette.background) }
         }) { guide { window = it } }
         if (sourcesOpen) sourcePicker()
+        playerNotice?.let { PlayerNoticePill(it.text, television = true, phone = false, topInset = 0.dp, scale = scale) }
     }
     }
 }

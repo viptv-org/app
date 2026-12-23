@@ -22,6 +22,7 @@ internal fun ApplicationController.playSource(source: SourceCandidate, forceGate
     if (mutable.value.sourcesForDownload && mutable.value.screen == Screen.Sources) { pickDownloadSource(current); return }
     cancelDownloadGrace()
     if (!forceGateway && !mutable.value.sourcesForCast && playLocalCopy(current)) return
+    if (mutable.value.screen == Screen.Player && rejectOfflinePlayerAction()) return
     if (!beginPendingSource(source)) return
     cancelSeekReopen()
     cancelLiveRecovery()
@@ -156,7 +157,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         }
     }
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
-    updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, playerNotice = null, pendingAction = null) }
     loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
@@ -205,7 +206,7 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
     completionSeen = false
     progressSavedAt = freshness.time.markNow()
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
-    updateState { next -> next.copy(playback = input, playingSource = source, paused = false, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    updateState { next -> next.copy(playback = input, playingSource = source, paused = false, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, playerNotice = null, pendingAction = null) }
     loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
@@ -400,7 +401,7 @@ fun ApplicationController.closePlayer() {
     updateState { next ->
         next.copy(
             playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, playerSources = false,
-            error = null, playbackFailure = null, openFailure = null, playbackEnded = false, busy = false,
+            error = null, playbackFailure = null, openFailure = null, playbackEnded = false, busy = false, playerNotice = null,
             findingSources = false, openingSource = null, openingStage = null, playTapTitle = null,
             detailFailure = null, detail = if (next.detailShell && returnTo != Screen.Details) null else next.detail,
             detailShell = if (returnTo != Screen.Details) false else next.detailShell,
