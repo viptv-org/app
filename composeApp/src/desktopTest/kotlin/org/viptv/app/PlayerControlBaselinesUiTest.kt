@@ -26,6 +26,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
+import org.viptv.app.components.TvActionPadding
 import org.viptv.app.features.player.PLAYER_SETTINGS_LINK
 import org.viptv.app.features.player.PlaybackEndDetailsLabel
 import org.viptv.app.features.player.PlaybackEndMoreLikeThisLabel
@@ -283,8 +284,10 @@ class PlayerControlBaselinesUiTest {
     private fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
     private fun nodes(scene: ImageComposeScene) = scene.semanticsOwners.flatMap { flatten(it.unmergedRootSemanticsNode) }
 
-    private class DrawnLabel(val bounds: Rect, val action: Rect, val layout: TextLayoutResult) {
+    private class DrawnLabel(val bounds: Rect, val action: Rect, val layout: TextLayoutResult, val clickable: Boolean, val ownAction: Boolean) {
         val baseline: Float get() = bounds.top + layout.firstBaseline
+        val leftGap: Float get() = if (ownAction) (bounds.width - layout.size.width) / 2f else bounds.left - action.left
+        val rightGap: Float get() = if (ownAction) (bounds.width - layout.size.width) / 2f else action.right - bounds.right
     }
 
     private fun drawnLabel(scene: ImageComposeScene, label: String): DrawnLabel {
@@ -293,8 +296,8 @@ class PlayerControlBaselinesUiTest {
         }, "No text \"$label\"")
         val results = mutableListOf<TextLayoutResult>()
         assertNotNull(node.config.getOrNull(SemanticsActions.GetTextLayoutResult), "\"$label\" has no text layout").action!!.invoke(results)
-        val action = generateSequence(node.parent) { it.parent }.firstOrNull { it.config.contains(SemanticsActions.OnClick) }?.boundsInRoot
-        return DrawnLabel(node.boundsInRoot, action ?: node.boundsInRoot, results.single())
+        val owner = generateSequence(node) { it.parent }.firstOrNull { it.config.contains(SemanticsActions.OnClick) }
+        return DrawnLabel(node.boundsInRoot, owner?.boundsInRoot ?: node.boundsInRoot, results.single(), owner != null, owner === node)
     }
 
     private fun TextLayoutResult.ellipsized() = (0 until lineCount).any { isLineEllipsized(it) } || multiParagraph.didExceedMaxLines
@@ -312,6 +315,11 @@ class PlayerControlBaselinesUiTest {
         assertTrue(drawn.action.holds(drawn.bounds), "$at: '$label' at ${drawn.bounds} spills out of its action ${drawn.action}")
         assertTrue(drawn.action.left >= inset - .5f && drawn.action.right <= TvWidth - inset + .5f,
             "$at: '$label' action ${drawn.action} leaves the TV safe area")
+        if (drawn.clickable) {
+            val padding = TvActionPadding.value
+            assertTrue(drawn.leftGap >= padding - .5f, "$at: '$label' is ${drawn.leftGap} from its button's left edge, under the $padding padding")
+            assertTrue(drawn.rightGap >= padding - .5f, "$at: '$label' is ${drawn.rightGap} from its button's right edge, under the $padding padding")
+        }
         return drawn
     }
 

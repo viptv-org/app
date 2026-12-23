@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import org.viptv.app.components.Button
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvActionPadding
 import org.viptv.app.player.slateNoticeDetail
 import org.viptv.app.theme.Palette
 
@@ -79,11 +80,11 @@ internal fun BoxScope.TvSlateNotice(provider: String?, scale: Float, configure: 
         Row(Modifier.padding(top = 12.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale),
             verticalAlignment = Alignment.CenterVertically) {
             if (configure != null) TvAction(Modifier.heightIn(min = 64.dp * scale), scale, requester = configureRequester,
-                activate = configure, contentPadding = PaddingValues(horizontal = 24.dp * scale)) { ink ->
+                activate = configure, contentPadding = PaddingValues(horizontal = TvActionPadding * scale)) { ink ->
                 Text("Configure source", color = ink, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             if (choose != null) TvAction(Modifier.heightIn(min = 64.dp * scale), scale, primary = true, requester = chooseRequester,
-                activate = choose, contentPadding = PaddingValues(horizontal = 24.dp * scale)) { ink ->
+                activate = choose, contentPadding = PaddingValues(horizontal = TvActionPadding * scale)) { ink ->
                 Text("Choose another source", color = ink, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
