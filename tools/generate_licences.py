@@ -17,6 +17,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import playback_gateway
+
 ROOT = Path(__file__).resolve().parents[1]
 CORE = ROOT / "native/core"
 EXTRA_INDEX = ROOT / "licenses/extra/index.json"
@@ -858,17 +860,6 @@ def npm_rows(platform: str, artifact_paths: list[str], extras: ExtraStore, store
 
 # --- Go ---------------------------------------------------------------------
 
-def playback_gateway_repository() -> Path:
-    env = os.environ
-    if env.get("VIPTV_PLAYBACK_GATEWAY"):
-        return Path(env["VIPTV_PLAYBACK_GATEWAY"])
-    for parent in ROOT.parents:
-        candidate = parent / "playback-gateway"
-        if (candidate / ".git").exists():
-            return candidate
-    raise SystemExit("playback-gateway clone not found; set VIPTV_PLAYBACK_GATEWAY")
-
-
 def go_environment() -> dict:
     env = os.environ.copy()
     try:
@@ -933,7 +924,7 @@ def go_module_source_url(path: str) -> str:
 def go_rows(platform: str, artifact_paths: list[str], extras: ExtraStore, store: TextStore,
             missing: list[str], resolved: list[dict]) -> list[dict]:
     revision = (ROOT / "TORRENT_RUNTIME_REF").read_text().strip()
-    repository = playback_gateway_repository()
+    repository = playback_gateway.repository()
     if subprocess.run(["git", "-C", str(repository), "cat-file", "-e", revision + "^{commit}"],
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
         subprocess.run(["git", "-C", str(repository), "fetch", "--quiet", "origin", revision], check=True)

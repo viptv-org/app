@@ -1,8 +1,9 @@
 """Build the pinned shared torrent runtime (playback-gateway/torrent-runtime) for Android.
 
 The revision is TORRENT_RUNTIME_REF. Sources come from a playback-gateway clone:
-VIPTV_PLAYBACK_GATEWAY, or the workspace's `playback-gateway` next to (or above) this
-repository. Needs Go >= 1.25 (GO, or a toolchain `go` can fetch) and the Android NDK.
+VIPTV_PLAYBACK_GATEWAY, or `playback-gateway` next to (or above) this repository or
+the main clone it is a worktree of. Needs Go >= 1.25 (GO, or a toolchain `go` can fetch)
+and the Android NDK.
 --abis builds only the listed ABIs; androidApp passes -Pviptv.abis through here and the
 default is every shipped ABI.
 Output: androidApp/build/generated/torrentRuntime/jniLibs/<abi>/*.so
