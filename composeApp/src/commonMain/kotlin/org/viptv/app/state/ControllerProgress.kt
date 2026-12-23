@@ -140,7 +140,8 @@ private fun ApplicationController.queueUntilSent(write: ProgressWrite) {
     val engine = downloadEngine ?: return
     val profile = write.input.profileId ?: return
     if (!write.completed && engine.pendingProgress(profile, write.card.identity).isEmpty()) return
-    engine.queueProgress(OfflineProgress(profile, write.card, write.positionMillis, write.durationMillis, ended = write.completed, atMillis = write.atMillis))
+    engine.queueProgress(OfflineProgress(profile, write.card, write.positionMillis, write.durationMillis, ended = write.completed, atMillis = write.atMillis,
+        report = write.input.finishReport))
 }
 
 private suspend fun ApplicationController.settleProgress(write: ProgressWrite) {
@@ -151,20 +152,22 @@ private suspend fun ApplicationController.settleProgress(write: ProgressWrite) {
     } else clearPendingProgress(write.sequence)
 }
 
-private suspend fun ApplicationController.writeProgress(write: ProgressWrite): Exception? {
+private suspend fun ApplicationController.writeProgress(write: ProgressWrite, needed: () -> Boolean = { true }): Exception? {
     if (connection !== write.remote || local !== write.store) return null
     return try {
         withTimeout(5_000) { progressGate.withLock {
-            val store = write.store
-            if (write.completed && finishWritten === write.input) Unit
-            else if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis)
-            else {
-                val remote = requireNotNull(write.remote)
-                if (!write.completed) sendProgressQueuedBefore(write, remote)
-                remote.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis, ended = write.completed, eventAtMillis = write.atMillis)
+            if (!needed()) return@withLock
+            write.input.finishReport.send(write.completed) {
+                val store = write.store
+                if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis)
+                else {
+                    val remote = requireNotNull(write.remote)
+                    if (!write.completed) sendProgressQueuedBefore(write, remote)
+                    remote.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis, ended = write.completed, eventAtMillis = write.atMillis)
+                }
             }
             progressWritten = sentProgress(write.input, write.card, write.positionMillis)
-            finishWritten = write.input.takeIf { write.completed }
+            clearPendingProgress(write.sequence)
             write.input.profileId?.let { profile -> downloadEngine?.supersedeProgress(profile, write.card.identity, write.atMillis, write.completed) }
         } }
         null
@@ -301,6 +304,8 @@ internal suspend fun ApplicationController.correctProgress(remote: RemoteConnect
     val corrected = remote.correctProgress(profile, display, correction)
     if (!corrected.watched) {
         val card = display.entry.card
+        progressWritten = null
+        finishReport?.takeIf { it.covers(profile, card) }?.forget()
         pendingProgress?.takeIf { it.input.profileId == profile && sameTitle(it.card, card) }?.let { clearPendingProgress(it.sequence) }
         downloadEngine?.markUnfinished(profile, card, (corrected.position * 1_000).toLong())
     }
@@ -320,7 +325,7 @@ private fun ApplicationController.retryProgress() {
             delay(progressRetryDelays[attempts])
             val write = pendingProgress ?: return@launch
             if (write.sequence != sequence) { sequence = write.sequence; attempts = 0 } else attempts++
-            val failure = writeProgress(latestPosition(write))
+            val failure = writeProgress(latestPosition(write)) { pendingProgress === write }
             if (failure != null && failure.transientFailure() && attempts < progressRetryDelays.size) continue
             clearPendingProgress(write.sequence)
             val next = pendingProgress ?: return@launch
