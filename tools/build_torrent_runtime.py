@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 
 import playback_gateway
+from go_module_licences import copy_linked_module_licences
 
 # Every shipped Android ABI.
 ANDROID_ABIS = ["armeabi-v7a", "arm64-v8a", "x86_64"]
@@ -109,18 +110,9 @@ with tempfile.TemporaryDirectory(prefix="viptv-torrent-runtime-") as scratch:
             shutil.copy2(checkout / name, notices / name)
         for name in ["go.mod", "go.sum"]:
             shutil.copy2(runtime / name, notices / name)
-        raw = subprocess.check_output([env["GO"], "list", "-m", "-json", "all"], cwd=runtime, env=dict(env, GOFLAGS="-mod=mod"), text=True)
-        decoder = json.JSONDecoder()
-        while raw.strip():
-            module, end = decoder.raw_decode(raw.lstrip())
-            raw = raw.lstrip()[end:]
-            if module.get("Main") or not module.get("Dir"):
-                continue
-            for path in Path(module["Dir"]).rglob("*"):
-                if path.is_file() and path.name.lower().startswith(("license", "copying", "notice")):
-                    target = notices / "licenses" / module["Path"] / path.relative_to(module["Dir"])
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(path, target)
+        arch_names = {"armeabi-v7a": "arm", "arm64-v8a": "arm64", "x86_64": "amd64"}
+        commands = [("torrent-native", "android", arch_names[abi]) for abi in abis]
+        copy_linked_module_licences(dict(env, GOFLAGS="-mod=mod"), runtime, commands, notices / "licenses")
         stamp.write_text(json.dumps({"revision": revision, "layout": LAYOUT, "abis": abis, "files": {
             str(p.relative_to(output)): p.stat().st_size for p in sorted(output.rglob("*.so"))}}, indent=2) + "\n")
     finally:

@@ -13,6 +13,7 @@ import tempfile
 
 import desktop_native_cache
 import playback_gateway
+from go_module_licences import copy_linked_module_licences
 from source_archive import extract_source_archive
 
 root = Path(__file__).resolve().parents[1]
@@ -88,15 +89,9 @@ with tempfile.TemporaryDirectory(prefix="viptv-desktop-torrent-") as temporary:
         shutil.copy2(source.parent / name, notices / name)
     for name in ("go.mod", "go.sum"):
         shutil.copy2(source / name, notices / name)
-    raw = subprocess.check_output([go, "list", "-m", "-json", "all"], cwd=source, env=env, text=True)
-    decoder = json.JSONDecoder()
-    while raw.strip():
-        module, end = decoder.raw_decode(raw.lstrip()); raw = raw.lstrip()[end:]
-        if module.get("Main") or not module.get("Dir"): continue
-        for path in Path(module["Dir"]).rglob("*"):
-            if path.is_file() and path.name.lower().startswith(("license", "copying", "notice")):
-                target = notices / "dependencies" / module["Path"] / path.relative_to(module["Dir"])
-                target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(path, target)
+    goos = {"Linux": "linux", "Darwin": "darwin", "Windows": "windows"}[system]
+    goarch = "arm64" if arch == "aarch64" else "amd64"
+    copy_linked_module_licences(env, source, [("torrent-worker", goos, goarch)], notices / "dependencies")
 if cache_key is not None:
     desktop_native_cache.store("desktop-torrent", cache_key, output)
 print("Desktop torrent worker", revision, "qualification-only" if args.source else "pinned", sha)

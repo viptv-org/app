@@ -78,6 +78,70 @@ def fingerprint(runtime):
     )
 
 
+def record_windows_components(prefix, files, stage):
+    root = prefix.parent
+    pacman = None
+    for candidate in (root / "usr/bin/pacman.exe", root / "usr/bin/pacman", shutil.which("pacman")):
+        if candidate and Path(candidate).is_file():
+            pacman = str(candidate)
+            break
+    if not pacman:
+        raise SystemExit("MSYS2 pacman is required to record Windows runtime licence metadata")
+    prefix_posix = "/" + prefix.name
+    packages = {}
+    for file in files.values():
+        owner = None
+        for path in (prefix_posix + "/bin/" + file.name, str(file)):
+            result = subprocess.run([pacman, "-Qqo", path], capture_output=True, text=True)
+            if result.returncode == 0 and result.stdout.strip():
+                owner = result.stdout.strip().splitlines()[0]
+                break
+        if owner:
+            packages.setdefault(owner, set()).add(file.name)
+    components = []
+    for package in sorted(packages):
+        info_result = subprocess.run([pacman, "-Qi", package], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if info_result.returncode != 0:
+            continue
+        fields = {}
+        for line in info_result.stdout.splitlines():
+            if ":" in line and not line.startswith(" "):
+                key, value = line.split(":", 1)
+                fields[key.strip()] = value.strip()
+        list_result = subprocess.run([pacman, "-Ql", package], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        copied = []
+        if list_result.returncode == 0:
+            for line in list_result.stdout.splitlines():
+                if " " not in line:
+                    continue
+                path = line.split(" ", 1)[1].strip()
+                base = path.rsplit("/", 1)[-1]
+                lowered = base.lower()
+                in_license_dir = "/licenses/" in path.lower() or "/license/" in path.lower()
+                if not (in_license_dir or lowered.startswith(("license", "licence", "copying", "notice"))):
+                    continue
+                source = root / path.lstrip("/")
+                if not source.is_file() or source.stat().st_size > 600_000:
+                    continue
+                safe_base = "".join(char if char.isalnum() or char in "._-" else "_" for char in base)
+                target_name = f"package-{package}-{len(copied)}-{safe_base}"
+                shutil.copy2(source, stage / target_name)
+                copied.append(target_name)
+        licence = ", ".join(part.strip() for part in fields.get("Licenses", "").split(None) if part.strip()) or fields.get("Licenses", "")
+        label = package
+        if label.startswith("mingw-w64-ucrt-x86_64-"):
+            label = label[len("mingw-w64-ucrt-x86_64-"):]
+        components.append({
+            "name": package,
+            "label": label,
+            "version": fields.get("Version", ""),
+            "licence": fields.get("Licenses", "").strip(),
+            "source": fields.get("URL", "").strip(),
+            "license_files": copied,
+        })
+    return components
+
+
 def build():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', type=Path, default=os.getenv('VIPTV_MPV_RUNTIME_DIR'))
@@ -176,6 +240,12 @@ def build():
                         'origin': f'pinned mpv and dependency sources built for macOS {build_mpv_macos.floor()}; rewritten loader paths and ad-hoc signatures',
                         'source_versions': [f"{source['name']} {source['version']}" for source in build_mpv_macos.SOURCES],
                         'upstream': 'https://github.com/mpv-player/mpv'}
+            manifest['components'] = [{
+                'name': source['name'], 'label': source.get('label', source['name']),
+                'version': source['version'], 'licence': source.get('licence', ''),
+                'source': source.get('source', '').strip(),
+                'license_files': sorted(path.name for path in (prefix / 'licenses').glob(f"{source['name']}-*")),
+            } for source in build_mpv_macos.SOURCES]
         elif system == 'Windows':
             prefix = Path(os.getenv('VIPTV_MPV_PREFIX', 'C:/msys64/ucrt64'))
             binary = prefix / 'bin'
@@ -199,6 +269,7 @@ def build():
                         'origin': 'MSYS2 UCRT64 mpv with private DLL dependency closure',
                         'source_versions': subprocess.check_output([str(binary / 'mpv.exe'), '--version'], text=True).splitlines(),
                         'upstream': 'https://github.com/mpv-player/mpv'}
+            manifest['components'] = record_windows_components(prefix, files, stage)
         else:
             raise SystemExit('Unsupported desktop platform')
         if not args.runtime:

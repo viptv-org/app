@@ -1,3 +1,5 @@
+import viptv.CheckLicencesTask
+import viptv.GenerateLicencesTask
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -323,7 +325,13 @@ if (desktopHostOs.startsWith("linux")) {
         }
     }
 }
-compose.resources { publicResClass = true; packageOfResClass = "org.viptv.app.resources" }
+compose.resources {
+    publicResClass = true; packageOfResClass = "org.viptv.app.resources"
+    customDirectory("androidMain", layout.buildDirectory.dir("generated/licences/android/resources"))
+    customDirectory("desktopMain", layout.buildDirectory.dir("generated/licences/desktop/resources"))
+    customDirectory("iosMain", layout.buildDirectory.dir("generated/licences/ios/resources"))
+    customDirectory("wasmJsMain", layout.buildDirectory.dir("generated/licences/web/resources"))
+}
 compose.desktop {
     application {
         mainClass = "org.viptv.app.MainKt"
@@ -416,4 +424,111 @@ val iosSimulatorXcframework by tasks.registering(Exec::class) {
         "-framework", framework.get().asFile.absolutePath,
         "-output", output.absolutePath,
     )
+}
+
+
+val licenceGeneratorScript = rootProject.file("tools/generate_licences.py")
+val licenceExtraStore = rootProject.file("licenses/extra")
+val licenceCargoInputs = files(
+    rootProject.file("native/core/Cargo.lock"),
+    rootProject.file("native/core/Cargo.toml"),
+    rootProject.fileTree("native/core") { include("crates/*/Cargo.toml") },
+    rootProject.file("tools/build_engine.py"),
+    rootProject.file("tools/android-toolchains.json"),
+)
+val licenceGoInputs = files(
+    rootProject.file("TORRENT_RUNTIME_REF"),
+    rootProject.file("tools/playback_gateway.py"),
+    rootProject.file("tools/go_module_licences.py"),
+)
+
+fun licenceMavenArtifacts(configuration: String) =
+    configurations.named(configuration).map { it.incoming.artifactView { lenient(true) }.files }
+
+val generateAndroidLicences = tasks.register<GenerateLicencesTask>("generateAndroidLicences") {
+    platform.set("android")
+    script.set(licenceGeneratorScript)
+    mavenArtifacts.from(licenceMavenArtifacts("androidRuntimeClasspath"))
+    extraInputs.from(licenceCargoInputs, licenceGoInputs, licenceExtraStore)
+    outputDir.set(layout.buildDirectory.dir("generated/licences/android"))
+}
+
+val licenceHostPrefix = when {
+    System.getProperty("os.name").orEmpty().startsWith("Windows") -> "win32"
+    System.getProperty("os.name").orEmpty().startsWith("Mac") -> "darwin"
+    else -> "linux"
+}
+val licenceHostArch = System.getProperty("os.arch").orEmpty().lowercase().let { if (it == "aarch64" || it == "arm64") "aarch64" else "x86-64" }
+fun licenseRuntimeFiles(directory: File) = fileTree(directory) {
+    include("*LICENSE*", "*LICENCE*", "*COPYING*", "*COPYRIGHT*", "*NOTICE*", "*.txt", "*.TXT", "*.md", "*.MD", "manifest.json")
+}
+
+val licenceRuntimeDir = layout.buildDirectory.dir("mpvResources/mpv-runtime/$licenceHostPrefix-$licenceHostArch").get().asFile
+
+val licenceRuntimeInputs = licenseRuntimeFiles(licenceRuntimeDir)
+val licenceConfiguredRuntime = providers.environmentVariable("VIPTV_MPV_RUNTIME_DIR").orNull
+val licencePrebuilt = providers.environmentVariable("VIPTV_NATIVE_PREBUILT").isPresent
+val generateDesktopLicences = tasks.register<GenerateLicencesTask>("generateDesktopLicences") {
+    platform.set("desktop")
+    script.set(licenceGeneratorScript)
+    if (licenceConfiguredRuntime == null && !licencePrebuilt) dependsOn(buildDesktopMpv)
+    mavenArtifacts.from(licenceMavenArtifacts("desktopRuntimeClasspath"))
+    extraInputs.from(licenceCargoInputs, licenceGoInputs, licenceExtraStore, licenceRuntimeInputs)
+    if (licenceConfiguredRuntime != null) extraInputs.from(licenseRuntimeFiles(file(licenceConfiguredRuntime)))
+    if (licencePrebuilt) extraInputs.from(licenseRuntimeFiles(layout.buildDirectory.dir("processedResources/desktop/main/mpv-runtime/$licenceHostPrefix-$licenceHostArch").get().asFile))
+    outputDir.set(layout.buildDirectory.dir("generated/licences/desktop"))
+}
+
+val generateIosLicences = tasks.register<GenerateLicencesTask>("generateIosLicences") {
+    platform.set("ios")
+    script.set(licenceGeneratorScript)
+    mavenArtifacts.from(licenceMavenArtifacts("iosSimulatorArm64CompileKlibraries"))
+    extraInputs.from(licenceExtraStore)
+    outputDir.set(layout.buildDirectory.dir("generated/licences/ios"))
+}
+
+val generateWebLicences = tasks.register<GenerateLicencesTask>("generateWebLicences") {
+    platform.set("web")
+    script.set(licenceGeneratorScript)
+    dependsOn(":kotlinWasmNpmInstall")
+    mavenArtifacts.from(licenceMavenArtifacts("wasmJsRuntimeClasspath"))
+    extraInputs.from(
+        licenceExtraStore,
+        rootProject.file("kotlin-js-store/wasm/yarn.lock"),
+        rootProject.fileTree("composeApp/src/wasmJsMain/kotlin"),
+        rootProject.fileTree(rootProject.layout.buildDirectory.dir("wasm/node_modules")) {
+            include("**/package.json", "**/LICENSE*", "**/LICENCE*", "**/COPYING*", "**/NOTICE*")
+        },
+    )
+    outputDir.set(layout.buildDirectory.dir("generated/licences/web"))
+}
+
+val checkLicences = tasks.register<CheckLicencesTask>("checkLicences") {
+    script.set(licenceGeneratorScript)
+    reportsDir.set(layout.buildDirectory.dir("generated/licences"))
+    marker.set(layout.buildDirectory.file("generated/licence-check.txt"))
+    dependsOn(generateAndroidLicences, generateDesktopLicences, generateIosLicences, generateWebLicences)
+}
+
+kotlin.sourceSets.named("androidMain").configure { kotlin.srcDir(layout.buildDirectory.dir("generated/licences/android/kotlin")) }
+kotlin.sourceSets.named("desktopMain").configure { kotlin.srcDir(layout.buildDirectory.dir("generated/licences/desktop/kotlin")) }
+kotlin.sourceSets.named("iosMain").configure { kotlin.srcDir(layout.buildDirectory.dir("generated/licences/ios/kotlin")) }
+kotlin.sourceSets.named("wasmJsMain").configure { kotlin.srcDir(layout.buildDirectory.dir("generated/licences/web/kotlin")) }
+
+tasks.configureEach {
+    when {
+        name != "generateAndroidLicences" && (name.startsWith("compileAndroid") || name == "mergeAndroidMainAssets" ||
+            (name.contains("AndroidMain") && (name.startsWith("copy") || name.startsWith("convert") || name.startsWith("prepareComposeResources") ||
+                name.startsWith("generate") || name.contains("ComposeResourcesToAndroidAssets")))) -> dependsOn(generateAndroidLicences)
+        name != "generateDesktopLicences" && (name == "compileKotlinDesktop" || name == "compileTestKotlinDesktop" ||
+            name.startsWith("desktopProcessResources") || name.startsWith("desktopTestProcessResources") || name.startsWith("desktopJar") ||
+            (name.contains("DesktopMain") && (name.startsWith("copy") || name.startsWith("convert") || name.startsWith("prepareComposeResources") ||
+                name.startsWith("generateResourceAccessors") || name.startsWith("generateActualResourceCollectors")))) -> dependsOn(generateDesktopLicences)
+        name != "generateIosLicences" && ((name.startsWith("compileKotlinIos") || name.startsWith("compileTestKotlinIos")) ||
+            (name.contains("IosMain") && (name.startsWith("copy") || name.startsWith("convert") || name.startsWith("prepareComposeResources") ||
+                name.startsWith("generateResourceAccessors") || name.startsWith("generateActualResourceCollectors")))) -> dependsOn(generateIosLicences)
+        name != "generateWebLicences" && ((name.startsWith("compile") && name.contains("Wasm")) ||
+            (name.contains("WasmJsMain") && (name.startsWith("copy") || name.startsWith("convert") || name.startsWith("prepareComposeResources") ||
+                name.startsWith("generateResourceAccessors") || name.startsWith("generateActualResourceCollectors")))) -> dependsOn(generateWebLicences)
+    }
 }
