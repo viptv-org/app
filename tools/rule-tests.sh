@@ -23,9 +23,9 @@ status=0
 common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
 heavy=$(dirname "$(dirname "$common")")/scripts/agents/heavy.sh
 if [[ -x $heavy ]]; then
-  "$heavy" bash tools/dev-build.sh test --max-workers=1 -Dorg.gradle.daemon.idletimeout=900000 "${filters[@]}" || status=$?
+  "$heavy" bash tools/dev-build.sh test --max-workers=1 -Dorg.gradle.daemon.idletimeout=900000 "${filters[@]}" --rerun || status=$?
 else
-  bash tools/dev-build.sh test --max-workers=1 -Dorg.gradle.daemon.idletimeout=900000 "${filters[@]}" || status=$?
+  bash tools/dev-build.sh test --max-workers=1 -Dorg.gradle.daemon.idletimeout=900000 "${filters[@]}" --rerun || status=$?
 fi
 python3 -m unittest discover -s scripts/ci/tests || status=1
 printf 'rule-tests: %d filters in %ds\n' "$(( ${#filters[@]} / 2 ))" "$(( SECONDS - started ))"
