@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,9 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
         return
     }
     val restore = rememberPageRestore("search")
+    var openedResult by rememberSaveable { mutableStateOf(false) }
+    val backFromResult = remember { openedResult }
+    LaunchedEffect(Unit) { openedResult = false }
     val visible = results.distinctBy(::searchCardKey).filter { it.matchesSearchFilter(filters) }
     val answeredGroups = searchResultGroups(searchRows, filters, addons)
     val answered = answeredGroups.any { it.cards.isNotEmpty() }
@@ -89,7 +93,7 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
         if (!phone) Text(if (desktop && term.isNotBlank()) "Results for “$term”" else "Search",
             Modifier.padding(horizontal = gutter),
             style = if (desktop) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
-        if (!desktop) Box(Modifier.fillMaxWidth().padding(horizontal = gutter)) { SearchField(term, query, systemSearch = systemSearch, onSubmit = submit) }
+        if (!desktop) Box(Modifier.fillMaxWidth().padding(horizontal = gutter)) { SearchField(term, query, autoFocus = !backFromResult, systemSearch = systemSearch, onSubmit = submit) }
         if (term.isNotBlank()) LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = gutter),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(searchFilterOptions) { tab ->
@@ -127,7 +131,7 @@ fun SearchScreen(term: String, results: List<Card>, addons: List<IntegrationConn
                 if (searchFailed(searchRows)) SearchFailureLine(copy, retry, Modifier.fillMaxWidth().padding(horizontal = gutter))
                 else Text(copy, Modifier.padding(horizontal = gutter), color = Palette.secondary)
             }
-            else -> SearchResults(visible, groups, answered, footer, restore, entrance, phone, tablet, browser, gutter, bottomMargin.list, term, searchRows, retry, open)
+            else -> SearchResults(visible, groups, answered, footer, restore, entrance, phone, tablet, browser, gutter, bottomMargin.list, term, searchRows, retry) { openedResult = true; open(it) }
         }
     }
 }

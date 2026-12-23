@@ -169,10 +169,12 @@ class BackKeepsTheListTest {
     private fun comesBack(stage: Stage) {
         stage.tap(stage.middleRow())
         stage.leaveAndReturn("after a tap")
+        stage.expect(!stage.typing()) { "Back after a tap put the cursor in a text field" }
         stage.scroll(stage.list().boundsInRoot.height * 1.4f, sideways = 300f)
         val chosen = stage.middleRow()
         stage.tap(chosen)
         stage.leaveAndReturn("after a scroll and a tap")
+        stage.expect(!stage.typing()) { "Back after a scroll and a tap put the cursor in a text field" }
         stage.scroll(stage.untilHalfOff(chosen))
         stage.leaveAndReturn("with half of $chosen on screen")
         stage.scroll(-6_000f, sideways = -900f)
@@ -272,6 +274,8 @@ class BackKeepsTheListTest {
         private fun row(title: String) = rows().filter { title(it) == title }.maxBy { it.boundsInRoot.width * it.boundsInRoot.height }
 
         fun focused(): String? = composed().filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.firstNotNullOfOrNull(::title)
+
+        fun typing() = composed().any { it.config.contains(SemanticsActions.SetText) && it.config.getOrNull(SemanticsProperties.Focused) == true }
 
         fun focus(title: String) {
             key(Key.Tab, null)
