@@ -77,7 +77,7 @@ internal class UpNext(private val stillWatching: StillWatching? = null) {
         return next
     }
 
-    suspend fun count(clock: suspend () -> Long = { withFrameMillis { it } }, play: (Card) -> Unit) =
+    suspend fun count(clock: suspend () -> Long, play: (Card) -> Unit) =
         countdown.run(clock) { take()?.let { stillWatching?.autoAdvanced(it); play(it) } }
 
     private fun hide() { episode = null; asking = false; countdown.cancel() }
@@ -94,5 +94,5 @@ internal fun UpNextEffects(upNext: UpNext, terms: UpNextTerms, paused: Boolean, 
     val latestPlay by rememberUpdatedState(play)
     LaunchedEffect(upNext, terms, upNext.due(terms), held, upNext.episode) { upNext.terms = terms; upNext.held = held; upNext.offer() }
     LaunchedEffect(upNext, paused) { upNext.paused(paused) }
-    LaunchedEffect(upNext.countdown, shown) { if (shown) upNext.count { latestPlay(it) } }
+    LaunchedEffect(upNext.countdown, shown) { if (shown) upNext.count({ withFrameMillis { it } }) { latestPlay(it) } }
 }

@@ -40,7 +40,7 @@ internal class NextEpisodeCountdown(private val totalMillis: Long = NextEpisodeC
 
     fun cancel() { stopped = true; running = false }
 
-    suspend fun run(clock: suspend () -> Long = { withFrameMillis { it } }, expire: () -> Unit) {
+    suspend fun run(clock: suspend () -> Long, expire: () -> Unit) {
         if (stopped) return
         running = true
         val start = clock()
