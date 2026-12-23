@@ -1,0 +1,227 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
+
+package org.viptv.app
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respondError
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonObject
+import org.viptv.app.cast.CastDevice
+import org.viptv.app.cast.CastEvent
+import org.viptv.app.cast.CastLink
+import org.viptv.app.cast.CastLoad
+import org.viptv.app.cast.CastSender
+import org.viptv.app.cast.CastTarget
+import org.viptv.app.components.BottomBarHeight
+import org.viptv.app.components.LocalSystemBarInsets
+import org.viptv.app.components.NOTICE_UNDO_LABEL
+import org.viptv.app.components.phoneDestinations
+import org.viptv.app.connection.RemoteSessionStore
+import org.viptv.app.connection.SavedRemoteSession
+import org.viptv.app.crash.CrashReport
+import org.viptv.app.downloads.DownloadEngine
+import org.viptv.app.downloads.DownloadFiles
+import org.viptv.app.downloads.DownloadNetwork
+import org.viptv.app.downloads.DownloadSink
+import org.viptv.app.preview.PreviewData
+import org.viptv.app.state.*
+import org.viptv.app.updates.AppUpdater
+import org.viptv.app.updates.AppWithUpdates
+import java.io.File
+import kotlin.test.assertTrue
+
+internal class NoticeLayout(val name: String, val width: Int, val height: Int, val kind: Kind, val textSizes: List<Float>,
+    val left: Int = 0, val top: Int = 0, val bottom: Int = 0) {
+    enum class Kind { Touch, Desktop, Web, Television }
+
+    val bars = WindowInsets(left, top, 0, bottom)
+    fun tabBar(screen: Screen): Rect? = Rect(left.toFloat(), height - bottom - BottomBarHeight.value, width.toFloat(), height.toFloat())
+        .takeIf { bottomBarShown(screen, width - left < 640, kind == Kind.Web, kind == Kind.Desktop) }
+
+    companion object {
+        private val touchText = listOf(1f, 1.3f, 2f)
+        val all = listOf(
+            NoticeLayout("phone-390", 390, 844, Kind.Touch, touchText, top = 40, bottom = 24),
+            NoticeLayout("phone-360", 360, 640, Kind.Touch, touchText, top = 24, bottom = 48),
+            NoticeLayout("phone-landscape", 852, 393, Kind.Touch, touchText, left = 40, top = 24, bottom = 24),
+            NoticeLayout("phone-landscape-small", 640, 360, Kind.Touch, touchText, top = 24, bottom = 24),
+            NoticeLayout("tablet-portrait", 800, 1280, Kind.Touch, touchText),
+            NoticeLayout("tablet-landscape", 1280, 800, Kind.Touch, touchText),
+            NoticeLayout("desktop-1280", 1280, 800, Kind.Desktop, listOf(1f)),
+            NoticeLayout("desktop-smallest", 420, 360, Kind.Desktop, listOf(1f)),
+            NoticeLayout("web-1280", 1280, 800, Kind.Web, listOf(1f)),
+            NoticeLayout("web-390", 390, 844, Kind.Web, listOf(1f)),
+            NoticeLayout("tv", 1920, 1080, Kind.Television, listOf(1f, 1.15f, 1.3f)))
+
+        fun named(name: String) = all.first { it.name == name }
+    }
+}
+
+internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageLoaderRule) : AutoCloseable {
+    init { requireUiThread() }
+
+    private val television = layout.kind == NoticeLayout.Kind.Television
+    private val network = MutableStateFlow(DownloadNetwork.Unmetered)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    val controller = ApplicationController(scope, NoSession,
+        downloads = if (layout.kind != NoticeLayout.Kind.Touch) null else DownloadEngine(NoFiles,
+            HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), network, scope, clock = { FakeDownloads.NOW }))
+    private var updater by mutableStateOf(newUpdater())
+    private val updatePrompt = mutableStateOf(false)
+    private var frame = 0L
+    private val text = mutableFloatStateOf(1f)
+    private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        CompositionLocalProvider(LocalDensity provides Density(1f, text.floatValue), LocalSystemBarInsets provides layout.bars) {
+            AppWithUpdates(updater, television, promptAllowed = updatePrompt.value) {
+                App(television = television, browser = layout.kind == NoticeLayout.Kind.Web, desktopChrome = layout.kind == NoticeLayout.Kind.Desktop,
+                    providedController = controller, manageControllerLifecycle = false)
+            }
+        }
+    }
+    private fun newUpdater() = AppUpdater(FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }, scope) {
+        "https://viptv.example/update.json"
+    }
+
+    val screen get() = controller.state.value.screen
+    val name get() = "${layout.name} at text ${text.floatValue} on $screen"
+
+    fun open(screen: Screen, textSize: Float) {
+        text.floatValue = textSize
+        updatePrompt.value = false
+        controller.mutable.value = ApplicationState(screen = screen, selectedProfile = PreviewData.profile.id, profiles = PreviewData.profiles,
+            home = PreviewData.home, detail = PreviewData.detail)
+        frames(2)
+    }
+    fun banner(up: Boolean) {
+        network.value = if (up) DownloadNetwork.None else DownloadNetwork.Unmetered
+        controller.mutable.value = controller.state.value.copy(offline = up && layout.kind == NoticeLayout.Kind.Touch,
+            offlineCause = if (layout.kind == NoticeLayout.Kind.Touch) OfflineCause.NoNetwork else OfflineCause.ServerUnreachable,
+            backendUnreachableSince = if (up) FakeDownloads.NOW else null)
+    }
+    fun notice(shown: AppNotice?) { controller.mutable.value = controller.state.value.copy(notice = shown) }
+    fun crash(up: Boolean) { controller.mutable.value = controller.state.value.copy(pendingCrashReport = if (up) CrashReport() else null) }
+    fun findingSource(up: Boolean) {
+        controller.mutable.value = controller.state.value.copy(findingSources = up, sourceTitle = if (up) PreviewData.home.rows.first().cards.first() else null)
+    }
+    fun update(downloading: Boolean) {
+        updater.foreground(playing = false)
+        if (downloading) updater.accept()
+        updatePrompt.value = true
+    }
+    fun updateGone() { updatePrompt.value = false; updater = newUpdater() }
+    fun updated() = updater.announceUpdated("0.1.1301")
+    fun cast(up: Boolean) {
+        if (up) {
+            val page = controller.state.value
+            controller.cast.attach(LivingRoomTv)
+            controller.cast.cast(CastTarget(PreviewData.home.rows.first().cards.first()))
+            controller.cast.collapse()
+            controller.mutable.value = page
+        } else controller.cast.stop()
+    }
+    fun castMessageGone() { controller.cast.dismissNotice(); cast(false) }
+    fun castTakenOver() {
+        cast(true)
+        assertTrue(LivingRoomTv.events.tryEmit(CastEvent.Lost(otherSender = true)))
+    }
+    fun frames(count: Int) = repeat(count) { scene.render(frame++ * FRAME_NANOS).close() }
+    fun scroll(by: Float) = scene.sendPointerEvent(PointerEventType.Scroll, Offset(layout.width / 2f, layout.height / 2f), scrollDelta = Offset(0f, by),
+        timeMillis = frame * 16)
+
+    private fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced }
+    private val SemanticsNode.bounds get() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
+    fun tagged(vararg tags: String): Rect? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) in tags }?.bounds
+    fun bannerBounds() = tagged("offline-banner")
+    fun noticeBounds() = tagged("notice-toast")
+    fun castToastBounds() = tagged("cast-notice-toast")
+    fun castMiniBounds() = nodes().firstOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open the cast controller" }?.bounds
+    fun railControls(): List<Rect> {
+        if (layout.kind != NoticeLayout.Kind.Touch || layout.tabBar(screen) != null || screen == Screen.Details) return emptyList()
+        val labels = phoneDestinations.map { it.label } + "Settings"
+        return nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null && it.bounds.right < 200 }
+            .filter { node -> (listOf(node) + node.children).any { child -> child.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it in labels } ||
+                child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in labels } } }.map { it.bounds }
+    }
+
+    fun messageIn(tag: String): TextLayoutResult? {
+        val toast = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag } ?: return null
+        fun find(node: SemanticsNode): SemanticsNode? =
+            if (node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text != NOTICE_UNDO_LABEL }) node
+            else node.children.firstNotNullOfOrNull(::find)
+        val results = mutableListOf<TextLayoutResult>()
+        find(toast)?.config?.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+        return results.firstOrNull()
+    }
+
+    fun count(text: String) = nodes().count { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
+
+    fun capture(file: File) = scene.render(frame++ * FRAME_NANOS).use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }
+
+    override fun close() { scene.close(); scope.cancel() }
+
+    private object NoSession : RemoteSessionStore {
+        override suspend fun read(): SavedRemoteSession? = null
+        override suspend fun save(session: SavedRemoteSession) = Unit
+        override suspend fun clear() = Unit
+    }
+
+    private object LivingRoomTv : CastSender {
+        override val link = MutableStateFlow<CastLink>(CastLink.Connected(CastDevice("Living Room TV")))
+        override val events = MutableSharedFlow<CastEvent>(extraBufferCapacity = 1)
+        override fun choose() = Unit
+        override suspend fun load(load: CastLoad) = Unit
+        override fun send(message: JsonObject) = Unit
+        override fun play() = Unit
+        override fun pause() = Unit
+        override fun seek(positionMillis: Long) = Unit
+        override fun volume(level: Float) = Unit
+        override fun mute(muted: Boolean) = Unit
+        override fun tracks(active: List<Long>) = Unit
+        override fun unload() = Unit
+        override fun end() = Unit
+        override fun leave() = Unit
+        override fun reconnect() = Unit
+    }
+
+    private object NoFiles : DownloadFiles {
+        override fun size(name: String) = 0L
+        override fun open(name: String, append: Boolean) = object : DownloadSink {
+            override fun write(bytes: ByteArray, count: Int) = Unit
+            override fun close() = Unit
+        }
+        override fun write(name: String, bytes: ByteArray) = Unit
+        override fun read(name: String): ByteArray? = null
+        override fun delete(name: String) = Unit
+        override fun path(name: String) = "/memory/$name"
+        override fun freeBytes() = 0L
+        override fun readBook(): String? = null
+        override fun writeBook(text: String) = Unit
+    }
+}
