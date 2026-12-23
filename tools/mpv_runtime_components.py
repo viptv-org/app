@@ -34,9 +34,9 @@ REQUIRED = {
 }
 
 PLATFORM_REQUIRED = {
-    "Windows": {"decoders": ("libdav1d",), "hardware": ("d3d11va", "dxva2", "cuda")},
+    "Windows": {"decoders": ("libdav1d", "libzvbi_teletextdec"), "hardware": ("d3d11va", "dxva2", "cuda")},
     "Darwin": {"decoders": ("libaribb24",), "hardware": ("videotoolbox",)},
-    "Linux": {"decoders": ("libdav1d",), "hardware": ()},
+    "Linux": {"decoders": ("libdav1d", "libzvbi_teletextdec"), "hardware": ()},
 }
 
 FLAGS = {

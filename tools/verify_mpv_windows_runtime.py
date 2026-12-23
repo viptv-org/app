@@ -21,10 +21,10 @@ FORBIDDEN = (
     "caca", "sixel", "cdio", "dvdread", "dvdnav", "dvdcss", "bluray", "rsvg", "cairo", "pango", "glib",
     "gio", "gexiv2", "gtk", "shaderc", "spirv-cross", "vulkan-1", "curl", "gnutls", "libssl", "libcrypto",
     "lua", "mujs", "openal", "libva", "libvpl", "archive", "jxl", "webp", "tiff", "jpeg", "fontconfig",
-    "graphite2", "fftw", "harfbuzz-subset", "rubberband", "samplerate", "zvbi", "aribb24", "cdda",
+    "graphite2", "fftw", "harfbuzz-subset", "rubberband", "samplerate", "aribb24", "cdda",
     "libass-9-x", "libmodplug", "gme", "openjp2", "srt", "ssh", "psl", "nghttp", "ngtcp", "idn2",
     "unistring", "tasn1", "hogweed", "nettle", "p11-kit", "gmp", "brotli", "hwy", "thai", "datrie",
-    "pixman", "gdk_pixbuf", "intl", "protobuf", "abseil", "nspr", "nss",
+    "pixman", "gdk_pixbuf", "protobuf", "abseil", "nspr", "nss",
 )
 
 REQUIRED_DLLS = (
@@ -47,6 +47,13 @@ REQUIRED_DLLS = (
     ("uchardet", r"^libuchardet\.dll$"),
     ("libiconv", r"^libiconv-\d+\.dll$"),
     ("libxml2", r"^libxml2-\d+\.dll$"),
+    ("libzvbi", r"^libzvbi-\d+\.dll$"),
+    ("libpng", r"^libpng\d*-\d+\.dll$"),
+    ("libintl", r"^libintl-\d+\.dll$"),
+    ("zlib", r"^zlib\d+\.dll$"),
+    ("libwinpthread", r"^libwinpthread-\d+\.dll$"),
+    ("libgcc", r"^libgcc_s_seh-\d+\.dll$"),
+    ("libstdc++", r"^libstdc\+\+-\d+\.dll$"),
 )
 
 
@@ -79,6 +86,10 @@ def manifest_problems(manifest, sizes=None):
             problems.append(f"runtime is {total / (1 << 20):.1f} MiB, over the {SIZE_BUDGET / (1 << 20):.0f} MiB budget")
     if len(shipped) > DLL_BUDGET:
         problems.append(f"runtime ships {len(shipped)} DLLs, over the {DLL_BUDGET} budget")
+    owned = {name for component in manifest.get("components", []) for name in component.get("files", [])}
+    for name in shipped:
+        if name not in owned:
+            problems.append(f"{name} belongs to no component")
     return problems
 
 
@@ -130,7 +141,7 @@ def inspect(runtime, tools=None):
             print(f"runtime lists {len(listed['decoders'])} decoders, {len(listed['demuxers'])} demuxers, "
                   f"{len(listed['protocols'])} protocols, {len(listed['filters'])} filters, "
                   f"{len(listed['bsfs'])} bitstream filters, hardware {', '.join(sorted(listed['hardware']))}")
-    return {"manifest": manifest, "dlls": shipped, "total": total, "problems": problems,
+    return {"manifest": manifest, "dlls": shipped, "sizes": sizes, "total": total, "problems": problems,
             "components": {kind: sorted(names) for kind, names in listed.items()} if listed else {}}
 
 
@@ -143,7 +154,7 @@ def main():
     result = inspect(args.runtime, args.tools)
     manifest = result["manifest"]
     for name in result["dlls"]:
-        print(f"  {manifest['files'][name]:>10} B  {name}")
+        print(f"  {result['sizes'].get(name, 0):>10} B  {name}")
     for component in manifest.get("components", []):
         print(f"  {component.get('label')} {component.get('version')} ({component.get('licence')})")
     for problem in result["problems"]:

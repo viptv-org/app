@@ -238,7 +238,7 @@ jobs:
             --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --mpv build/mpv-windows/tools/mpv.exe \
             --runtime build/mpv-windows/runtime --json-out "$RUNNER_TEMP/windows-playback.json"
       - name: Time the first Windows play before and after
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.windows-mpv-runtime.outputs.cache-hit != 'true'
         shell: bash
         continue-on-error: true
         env:

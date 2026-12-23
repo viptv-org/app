@@ -45,6 +45,17 @@ internal fun smokeMedia(value: String?): List<String> = value.orEmpty().split(';
 internal fun smokeReport(fields: List<Pair<String, String>>): String =
     fields.joinToString("\t") { (name, value) -> "$name=" + value.replace(Regex("[\\t\\n\\r]+"), " ") }
 
+internal data class SmokePlayback(val media: String, val frames: Int, val picture: Boolean, val error: String)
+
+internal fun smokeFailures(results: List<SmokePlayback>): List<String> = results.mapNotNull { result ->
+    when {
+        result.error.isNotEmpty() -> "${result.media}: ${result.error}"
+        result.frames < 1 -> "${result.media}: produced no frames"
+        !result.picture -> "${result.media}: produced no picture frame (frames=${result.frames})"
+        else -> null
+    }
+}
+
 private class FixturePlayback {
     var frames = 0
     var picture = false
@@ -128,9 +139,11 @@ internal fun verifyPackagedMpv() = runBlocking {
     }
     val report = System.getenv("VIPTV_MPV_SMOKE_REPORT")?.takeIf { it.isNotBlank() }?.let(Path::of)
     report?.let { Files.writeString(it, "") }
+    val results = mutableListOf<SmokePlayback>()
     for (media in smokeMedia(System.getenv("VIPTV_MPV_SMOKE_MEDIA"))) {
         val started = System.nanoTime()
         val playback = playFixture(media)
+        results += SmokePlayback(media, playback.frames, playback.picture, playback.error)
         val line = smokeReport(listOf(
             "media" to media, "width" to playback.width.toString(), "height" to playback.height.toString(),
             "frames" to playback.frames.toString(), "picture" to playback.picture.toString(),
@@ -141,5 +154,7 @@ internal fun verifyPackagedMpv() = runBlocking {
         ))
         report?.let { Files.writeString(it, line + "\n", StandardOpenOption.APPEND) }
     }
+    val failures = smokeFailures(results)
+    check(failures.isEmpty()) { "mpv smoke failed: " + failures.joinToString("; ") }
     Files.writeString(Path.of(requireNotNull(System.getenv("VIPTV_MPV_SMOKE_TEST"))), "verified-mpv-runtime")
 }

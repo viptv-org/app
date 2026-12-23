@@ -1,5 +1,7 @@
 package org.viptv.app
 
+import org.viptv.app.player.mpv.SmokePlayback
+import org.viptv.app.player.mpv.smokeFailures
 import org.viptv.app.player.mpv.smokeMedia
 import org.viptv.app.player.mpv.smokeReport
 import kotlin.test.Test
@@ -26,5 +28,25 @@ class MpvSmokeReportTest {
         val line = smokeReport(listOf("media" to "a.mp4", "sub" to "line one\nline two\r\t"))
         assertEquals("media=a.mp4\tsub=line one line two ", line)
         assertEquals(1, line.count { it == '\t' })
+    }
+
+    @Test
+    fun reportsPlaybackErrorsAndMissingPictures() {
+        assertEquals(listOf("a.mp4: load failed"), smokeFailures(listOf(SmokePlayback("a.mp4", 0, false, "load failed"))))
+        assertEquals(listOf("a.mp4: produced no frames"), smokeFailures(listOf(SmokePlayback("a.mp4", 0, true, ""))))
+        assertEquals(listOf("a.mp4: produced no picture frame (frames=3)"),
+            smokeFailures(listOf(SmokePlayback("a.mp4", 3, false, ""))))
+        assertEquals(emptyList(), smokeFailures(listOf(SmokePlayback("a.mp4", 1, true, ""))))
+    }
+
+    @Test
+    fun reportsEveryFailingFixture() {
+        assertEquals(
+            listOf("a.mp4: produced no frames", "b.mp4: error -17"),
+            smokeFailures(listOf(
+                SmokePlayback("a.mp4", 0, false, ""),
+                SmokePlayback("ok.mp4", 2, true, ""),
+                SmokePlayback("b.mp4", 0, false, "error -17"),
+            )))
     }
 }

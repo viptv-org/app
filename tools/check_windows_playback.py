@@ -18,8 +18,9 @@ import tempfile
 import threading
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
-PGS_SOURCE = ROOT / "tools/playback-fixtures/hevc-eac3-pgs.mkv"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import make_playback_fixtures
 
 STYLED_ASS = """[Script Info]
 ScriptType: v4.00+
@@ -41,7 +42,7 @@ CASES = (
     {"name": "av1-aac", "media": "av1.mkv", "vcodec": "av1", "acodec": "aac", "hardware": True},
     {"name": "eac3", "media": "eac3.mkv", "vcodec": "h264", "acodec": "eac3"},
     {"name": "styled-ass", "media": "black-ass.mkv", "vcodec": "h264", "subcodec": "ass", "subtitle": "VIPTV ASS"},
-    {"name": "hevc-eac3-pgs", "media": "pgs.mkv", "vcodec": "h264", "subcodec": "hdmv_pgs_subtitle"},
+    {"name": "pgs-subtitle", "media": "pgs.mkv", "vcodec": "h264", "subcodec": "hdmv_pgs_subtitle"},
     {"name": "hls-over-http", "serve": "hls/index.m3u8", "vcodec": "h264", "acodec": "aac"},
     {"name": "dash-over-http", "serve": "dash/index.mpd", "vcodec": "h264", "acodec": "aac"},
 )
@@ -92,11 +93,10 @@ def make_fixtures(ffmpeg, directory):
            "-i", "styled.ass",
            "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "copy",
            "-disposition:s:0", "default", "-t", "3")
-    run([ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", str(PGS_SOURCE),
-         "-map", "0:s:0", "-c:s", "copy", "pgs.sup"], cwd=directory)
+    (directory / "captions.sup").write_bytes(make_playback_fixtures.pgs(320, 180))
     encode(ffmpeg, directory, "pgs.mkv",
-           "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=3",
-           "-i", "pgs.sup",
+           "-f", "lavfi", "-i", "color=c=black:size=320x180:rate=24:duration=3",
+           "-f", "sup", "-i", "captions.sup",
            "-map", "0:v", "-map", "1:s", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:s", "copy",
            "-disposition:s:0", "default", "-t", "3")
     (directory / "hls").mkdir(exist_ok=True)
@@ -227,7 +227,7 @@ def parse(report):
     return entries
 
 
-def check(case, entry, hardware, notes):
+def check(case, entry, notes):
     problems = []
     if entry is None:
         return [f"{case['name']}: no playback report"]
@@ -242,7 +242,7 @@ def check(case, entry, hardware, notes):
             problems.append(f"{case['name']}: {field} is {entry.get(key)!r}, expected {case[field]}")
     if case.get("subcodec") and case["subcodec"] not in entry.get("subcodec", ""):
         problems.append(f"{case['name']}: subtitle codec is {entry.get('subcodec')!r}, expected {case['subcodec']}")
-    if case.get("subtitle") and entry.get("sub") and case["subtitle"] not in entry["sub"]:
+    if case.get("subtitle") and case["subtitle"] not in entry.get("sub", ""):
         problems.append(f"{case['name']}: subtitle text is {entry.get('sub')!r}, expected {case['subtitle']}")
     if case.get("hardware"):
         decoder = entry.get("hwdec", "no")
@@ -287,7 +287,7 @@ def main():
         entries = parse(report)
         problems, notes, rows = [], [], []
         for url, case in expected.items():
-            case_problems = check(case, entries.get(url), hardware, notes)
+            case_problems = check(case, entries.get(url), notes)
             problems += case_problems
             entry = entries.get(url, {})
             rows.append({"case": case["name"], "host": case.get("serve") and "http" or "disk",

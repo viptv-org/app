@@ -26,9 +26,6 @@ RUNTIME = BUILD_ROOT / "runtime"
 DOWNLOADS = BUILD_ROOT / "downloads"
 
 SOURCES = [
-    {"name": "zlib", "version": "1.3.1", "filename": "zlib-1.3.1.tar.gz",
-     "url": "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
-     "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"},
     {"name": "libiconv", "version": "1.18", "filename": "libiconv-1.18.tar.gz",
      "url": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz",
      "sha256": "3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8"},
@@ -81,6 +78,16 @@ COMPONENTS = {
     "libass": {"label": "libass", "licence": "ISC", "source": "https://github.com/libass/libass"},
     "zimg": {"label": "zimg", "licence": "WTFPL", "source": "https://github.com/sekrit-twc/zimg"},
     "libdovi": {"label": "libdovi", "licence": "MIT", "source": "https://github.com/quietvoid/dovi_tool"},
+    "libpng": {"label": "libpng", "licence": "libpng-2.0", "source": "https://libpng.sourceforge.io/"},
+    "gettext-runtime": {"label": "GNU gettext runtime", "licence": "LGPL-2.1-or-later",
+                        "source": "https://www.gnu.org/software/gettext/"},
+    "zvbi": {"label": "zvbi", "licence": "GPL-2.0-or-later AND BSD-2-Clause AND LGPL-2.1-or-later AND MIT",
+             "source": "https://github.com/zapping-vbi/zvbi"},
+    "libwinpthread": {"label": "mingw-w64 winpthreads", "licence": "MIT", "source": "https://github.com/mingw-w64/mingw-w64"},
+    "libgcc": {"label": "GCC runtime library", "licence": "GPL-3.0-or-later WITH GCC-exception-3.1",
+               "source": "https://gcc.gnu.org/"},
+    "libstdc++": {"label": "GNU C++ standard library", "licence": "GPL-3.0-or-later WITH GCC-exception-3.1",
+                  "source": "https://gcc.gnu.org/"},
     "dav1d": {"label": "dav1d", "licence": "BSD-2-Clause", "source": "https://code.videolan.org/videolan/dav1d"},
     "uchardet": {"label": "uchardet", "licence": "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later",
                  "source": "https://www.freedesktop.org/wiki/Software/uchardet/"},
@@ -89,19 +96,56 @@ COMPONENTS = {
     "mpv": {"label": "mpv", "licence": "GPL-2.0-or-later", "source": "https://github.com/mpv-player/mpv"},
 }
 
+def msys_package(name, version, package_version, sha256, files, archive=None):
+    archive = archive or name
+    return {"version": version, "package_version": package_version,
+            "filename": f"mingw-w64-ucrt-x86_64-{archive}-{package_version}-any.pkg.tar.zst",
+            "url": f"https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-{archive}-{package_version}-any.pkg.tar.zst",
+            "sha256": sha256, "files": files}
+
+
 PACKAGES = {
-    "zimg": {"version": "3.0.6", "package_version": "3.0.6-3",
-             "filename": "mingw-w64-ucrt-x86_64-zimg-3.0.6-3-any.pkg.tar.zst",
-             "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-zimg-3.0.6-3-any.pkg.tar.zst",
-             "sha256": "add647f0b898696b7369098a0779e6df4499de20080b6888ada565ac987cef26"},
-    "libdovi": {"version": "3.4.0", "package_version": "3.4.0-1",
-                "filename": "mingw-w64-ucrt-x86_64-libdovi-3.4.0-1-any.pkg.tar.zst",
-                "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-libdovi-3.4.0-1-any.pkg.tar.zst",
-                "sha256": "fd683eb03572f56db2cbdf0ffc2131bb93a21a0edbbda44862e3ef7eb98ebf00"},
+    "zlib": msys_package("zlib", "1.3.1", "1.3.1-1",
+        "b0288e983af4d3f949976f4f226249eb20119f7b1bfd3d1beee943b2baca28fb",
+        ["bin/zlib1.dll", "include/zlib.h", "include/zconf.h", "lib/libz.dll.a", "lib/pkgconfig/zlib.pc",
+         "share/licenses/zlib/LICENSE"]),
+    "libwinpthread": msys_package("libwinpthread", "14.0.0.r777.g38da246f8-2", "14.0.0.r777.g38da246f8-2",
+        "521ff237e112e56378d0a29457e88dabdccc1d8d1718d26cd813ab22e25ea875",
+        ["bin/libwinpthread-1.dll", "share/licenses/libwinpthread/COPYING"]),
+    "libgcc": msys_package("libgcc", "16.2.0-7", "16.2.0-7",
+        "bc0ae31c582e0847964b4c8c4b55bb2404a9b7ddce7ebf0b176b6693b76e0c62",
+        ["bin/libgcc_s_seh-1.dll", "share/licenses/libgcc/COPYING3", "share/licenses/libgcc/COPYING.RUNTIME"]),
+    "libstdc++": msys_package("libstdc++", "16.2.0-7", "16.2.0-7",
+        "4dd4b216b0e92ffa160127dd50620372609e98cb219ff1c5dcb9b3fbfe153253",
+        ["bin/libstdc++-6.dll", "share/licenses/libstdc++/COPYING3",
+         "share/licenses/libstdc++/COPYING.RUNTIME"], archive="libstdc%2B%2B"),
+    "zimg": msys_package("zimg", "3.0.6", "3.0.6-3",
+        "add647f0b898696b7369098a0779e6df4499de20080b6888ada565ac987cef26",
+        ["bin/libzimg-2.dll", "include/zimg.h", "include/zimg++.hpp", "lib/libzimg.dll.a",
+         "lib/pkgconfig/zimg.pc", "share/doc/zimg/COPYING"]),
+    "libdovi": msys_package("libdovi", "3.4.0", "3.4.0-1",
+        "fd683eb03572f56db2cbdf0ffc2131bb93a21a0edbbda44862e3ef7eb98ebf00",
+        ["bin/libdovi.dll", "include/libdovi/rpu_parser.h", "lib/libdovi.dll.a", "lib/pkgconfig/dovi.pc",
+         "share/licenses/libdovi/LICENSE"]),
+    "libpng": msys_package("libpng", "1.6.59-2", "1.6.59-2",
+        "6cc296f5029220e1a226c4bc50294212b20ab8fcabeb00b5a002667f4a882edc",
+        ["bin/libpng16-16.dll", "include/png.h", "include/pngconf.h", "include/pnglibconf.h",
+         "include/libpng16/png.h", "include/libpng16/pngconf.h", "include/libpng16/pnglibconf.h",
+         "lib/libpng.dll.a", "lib/libpng16.dll.a", "lib/pkgconfig/libpng.pc", "lib/pkgconfig/libpng16.pc",
+         "share/licenses/libpng/LICENSE"]),
+    "gettext-runtime": msys_package("gettext-runtime", "1.0", "1.0-1",
+        "ba693dda4ac375af76ce481ff3a6e7481286546cc7dc6d56c7021dae34084157",
+        ["bin/libintl-8.dll", "include/libintl.h", "lib/libintl.dll.a",
+         "share/licenses/gettext-runtime/COPYING", "share/licenses/gettext-runtime/intl/COPYING.LIB"]),
+    "zvbi": msys_package("zvbi", "0.2.46", "0.2.46-1",
+        "310c6ca10acdb65f0ac974216a0476b29ae97e2ed138128ca17bea1263263f7e",
+        ["bin/libzvbi-0.dll", "include/libzvbi.h", "lib/libzvbi.dll.a", "lib/pkgconfig/zvbi-0.2.pc",
+         "share/licenses/zvbi/COPYING.md"]),
 }
 
-ORDER = ["zlib", "libiconv", "freetype", "fribidi", "harfbuzz", "libunibreak", "libxml2", "libass", "zimg",
-         "libdovi", "dav1d", "uchardet", "nv-codec-headers", "libplacebo", "ffmpeg", "mpv"]
+ORDER = ["zlib", "libwinpthread", "libgcc", "libstdc++", "libiconv", "freetype", "fribidi", "harfbuzz",
+         "libunibreak", "libxml2", "libass", "zimg", "libdovi", "libpng", "gettext-runtime", "zvbi", "dav1d",
+         "uchardet", "nv-codec-headers", "libplacebo", "ffmpeg", "mpv"]
 
 LICENSE_GLOBS = {
     "ffmpeg": ("COPYING.GPLv2",),
@@ -135,6 +179,7 @@ FFMPEG_OPTIONS = [
     "--disable-encoders", "--disable-muxers", "--disable-devices", "--disable-avdevice",
     "--disable-autodetect",
     "--enable-zlib", "--enable-iconv", "--enable-libdav1d", "--enable-libzimg", "--enable-libxml2",
+    "--enable-libzvbi",
     "--enable-schannel", "--enable-d3d11va", "--enable-dxva2", "--enable-d3d12va",
     "--enable-ffnvcodec", "--enable-nvdec", "--enable-cuvid",
     "--enable-gpl", "--extra-libs=-liconv",
@@ -273,24 +318,9 @@ def collect_licenses(ctx, name, source):
         lowered = path.name.lower()
         if any(lowered.startswith(prefix.rstrip("*")) for prefix in wanted):
             shutil.copy2(path, licenses / f"{name}-{path.name}")
-
-
-def build_zlib(ctx, source):
-    run(["make", "-f", "win32/Makefile.gcc", "libz.a", f"-j{ctx['jobs']}"], cwd=source, env=ctx["env"])
-    include = ctx["prefix"] / "include"
-    library = ctx["prefix"] / "lib"
-    include.mkdir(parents=True, exist_ok=True)
-    library.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source / "zlib.h", include / "zlib.h")
-    shutil.copy2(source / "zconf.h", include / "zconf.h")
-    shutil.copy2(source / "libz.a", library / "libz.a")
-    (ctx["prefix"] / "lib/pkgconfig").mkdir(parents=True, exist_ok=True)
-    (ctx["prefix"] / "lib/pkgconfig/zlib.pc").write_text(
-        "prefix=${pcfiledir}/../..\n"
-        "libdir=${prefix}/lib\nincludedir=${prefix}/include\n\n"
-        "Name: zlib\nDescription: zlib compression library\nVersion: 1.3.1\n"
-        "Libs: -L${libdir} -lz\nCflags: -I${includedir}\n"
-    )
+    return sorted(f"{name}-{path.name}" for path in source.iterdir()
+                  if path.is_file() and path.stat().st_size <= 600_000
+                  and any(path.name.lower().startswith(prefix.rstrip("*")) for prefix in wanted))
 
 
 def build_libiconv(ctx, source):
@@ -356,23 +386,23 @@ def install_package(ctx, name):
     unpacked.mkdir(parents=True)
     run(["sh", "-c", f"zstd -dc '{native(archive)}' | tar xf - -C '{native(unpacked)}'"])
     root = unpacked / "ucrt64"
-    for directory in ("bin", "lib", "include", "lib/pkgconfig", "licenses"):
-        (ctx["prefix"] / directory).mkdir(parents=True, exist_ok=True)
-    for path in sorted((root / "bin").glob("*.dll")):
-        shutil.copy2(path, ctx["prefix"] / "bin" / path.name)
-    for path in sorted((root / "lib").iterdir()):
-        if path.is_file() and path.name.endswith((".a", ".dll.a")):
-            shutil.copy2(path, ctx["prefix"] / "lib" / path.name)
-    for path in sorted((root / "include").iterdir()):
-        if path.is_file():
-            shutil.copy2(path, ctx["prefix"] / "include" / path.name)
-    for path in sorted((root / "lib/pkgconfig").glob("*.pc")):
-        text = re.sub(r"(?m)^prefix=.*$", "prefix=" + native(ctx["prefix"]), path.read_text())
-        (ctx["prefix"] / "lib/pkgconfig" / path.name).write_text(text)
-    for directory in ("share/doc", "share/licenses"):
-        for path in sorted((root / directory / name).glob("*")):
-            if path.is_file() and path.name.lower().startswith(("copying", "licen")):
-                shutil.copy2(path, ctx["prefix"] / "licenses" / f"{name}-{path.name}")
+    installed = []
+    for relative in entry["files"]:
+        source = root / relative
+        if not source.is_file():
+            raise SystemExit(f"{name} {entry['package_version']} has no {relative}")
+        if relative.startswith("share/licenses/"):
+            target = ctx["prefix"] / "licenses" / f"{name}-{source.name}"
+        else:
+            target = ctx["prefix"] / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+        if relative.startswith("lib/pkgconfig/"):
+            text = re.sub(r"(?m)^prefix=.*$", "prefix=" + native(ctx["prefix"]), target.read_text())
+            target.write_text(text)
+        if target.parent in (ctx["prefix"] / "bin", ctx["prefix"] / "licenses"):
+            installed.append(target.name)
+    return sorted(installed)
 
 
 def build_dav1d(ctx, source):
@@ -439,7 +469,6 @@ def build_mpv(ctx, source):
 
 
 BUILDERS = {
-    "zlib": build_zlib,
     "libiconv": build_libiconv,
     "freetype": build_freetype,
     "fribidi": build_fribidi,
@@ -491,6 +520,7 @@ def source_versions():
 
 def stage(prefix, output):
     sources_by_name = {source["name"]: source for source in SOURCES}
+    ownership = json.loads((BUILD_ROOT / "ownership.json").read_text())
     available = installed_dlls(prefix)
     library = available.get("libmpv-2.dll")
     assert library is not None, "the mpv build did not install libmpv-2.dll"
@@ -538,6 +568,7 @@ def stage(prefix, output):
         components.append({
             "name": name, "label": entry["label"], "version": version,
             "licence": entry["licence"], "source": entry["source"], "license_files": copied,
+            "files": sorted(ownership.get(name, [])),
         })
     manifest = {
         "library": library.name,
@@ -562,22 +593,6 @@ def stage(prefix, output):
     return manifest
 
 
-TOOLCHAIN_RUNTIME = ("libwinpthread-1.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll")
-
-
-def copy_toolchain_runtime(prefix):
-    gcc = shutil.which("gcc")
-    if not gcc:
-        return
-    binary = Path(gcc).resolve().parent
-    target = prefix / "bin"
-    target.mkdir(parents=True, exist_ok=True)
-    for name in TOOLCHAIN_RUNTIME:
-        source = binary / name
-        if source.is_file() and not (target / name).is_file():
-            shutil.copy2(source, target / name)
-
-
 def ensure(force=False):
     key = fingerprint()
     marker = BUILD_ROOT / "fingerprint"
@@ -589,13 +604,14 @@ def ensure(force=False):
     PREFIX.mkdir(parents=True, exist_ok=True)
     ctx = {"prefix": PREFIX, "work": BUILD_ROOT / "work",
            "env": tool_env(PREFIX), "jobs": str(min(8, os.cpu_count() or 1))}
-    copy_toolchain_runtime(PREFIX)
+    (PREFIX / "bin").mkdir(parents=True, exist_ok=True)
     sources = {source["name"]: source for source in SOURCES}
+    ownership = {}
     for name in ORDER:
         started = time.monotonic()
         if name in PACKAGES:
             print(f"installing {name} {PACKAGES[name]['package_version']}", flush=True)
-            install_package(ctx, name)
+            ownership[name] = install_package(ctx, name)
             print(f"installed {name} in {time.monotonic() - started:.1f}s", flush=True)
             continue
         source = sources[name]
@@ -606,10 +622,14 @@ def ensure(force=False):
         print(f"building {name} {source['version']}", flush=True)
         for patch in patches() if name == "mpv" else ():
             run(["patch", "-p1", "-i", native(patch)], cwd=tree, env=ctx["env"])
+        before = {path.name for path in (PREFIX / "bin").glob("*.dll")}
         BUILDERS[name](ctx, tree)
-        collect_licenses(ctx, name, tree)
+        licenses = collect_licenses(ctx, name, tree)
+        owned = sorted({path.name for path in (PREFIX / "bin").glob("*.dll")} - before) + licenses
+        ownership[name] = sorted(owned)
         print(f"built {name} {source['version']} in {time.monotonic() - started:.1f}s", flush=True)
         shutil.rmtree(work, ignore_errors=True)
+    (BUILD_ROOT / "ownership.json").write_text(json.dumps(ownership, indent=2) + "\n")
     shutil.rmtree(ctx["work"], ignore_errors=True)
     marker.write_text(key + "\n")
     return PREFIX

@@ -9,19 +9,21 @@ checker = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(checker)
 
 
-def manifest_with(dlls, component=True):
+def manifest_with(dlls, component=True, owned=None):
     files = {name: "0" * 64 for name in dlls}
     manifest = {"library": "libmpv-2.dll", "abi_major": 2, "platform": "win32-x86-64", "files": files}
     if component:
         manifest["components"] = [{"name": "mpv", "label": "mpv", "version": "0.42.0", "licence": "GPL-2.0-or-later",
-                                   "source": "https://github.com/mpv-player/mpv", "license_files": []}]
+                                   "source": "https://github.com/mpv-player/mpv", "license_files": [],
+                                   "files": list(dlls if owned is None else owned)}]
     return manifest
 
 
 SHIPPED = ["libmpv-2.dll", "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll", "avfilter-12.dll", "swscale-10.dll",
-           "swresample-7.dll", "libass-9.dll", "libplacebo-387.dll", "libzimg-2.dll", "libdav1d-7.dll",
-           "libharfbuzz-0.dll", "libfreetype-6.dll", "libfribidi-0.dll", "libunibreak-7.dll", "libuchardet.dll",
-           "libiconv-2.dll", "libxml2-16.dll", "libdovi.dll"]
+           "swresample-7.dll", "libass-9.dll", "libplacebo-387.dll", "libzimg-2.dll", "libdav1d.dll",
+           "libharfbuzz-0.dll", "libfreetype-6.dll", "libfribidi-0.dll", "libunibreak-6.dll", "libuchardet.dll",
+           "libiconv-2.dll", "libxml2-16.dll", "libdovi.dll", "libzvbi-0.dll", "libpng16-16.dll",
+           "libintl-8.dll", "zlib1.dll", "libwinpthread-1.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll"]
 
 
 class WindowsMpvRuntimeTest(unittest.TestCase):
@@ -45,7 +47,7 @@ class WindowsMpvRuntimeTest(unittest.TestCase):
         self.assertTrue(any("MiB" in problem for problem in problems), problems)
 
     def test_rejects_a_missing_decoder_library(self):
-        problems = checker.manifest_problems(manifest_with([name for name in SHIPPED if name != "libdav1d-7.dll"]))
+        problems = checker.manifest_problems(manifest_with([name for name in SHIPPED if name != "libdav1d.dll"]))
         self.assertTrue(any("libdav1d" in problem for problem in problems), problems)
 
     def test_reports_checksum_and_licence_problems(self):
@@ -60,9 +62,13 @@ class WindowsMpvRuntimeTest(unittest.TestCase):
             self.assertTrue(any("checksum mismatch" in problem for problem in problems), problems)
             self.assertTrue(any("licence text mpv-LICENSE is missing" in problem for problem in problems), problems)
 
+    def test_rejects_a_dll_with_no_component(self):
+        problems = checker.manifest_problems(manifest_with(SHIPPED + ["libstray-1.dll"], owned=SHIPPED))
+        self.assertTrue(any("libstray-1.dll belongs to no component" in problem for problem in problems), problems)
+
     def test_requires_component_licence_metadata(self):
         problems = checker.manifest_problems(manifest_with(SHIPPED, component=False))
-        self.assertEqual([], problems)
+        self.assertTrue(any("belongs to no component" in problem for problem in problems), problems)
         with tempfile.TemporaryDirectory() as directory:
             runtime = Path(directory)
             manifest = manifest_with(SHIPPED, component=False)
