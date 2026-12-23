@@ -300,4 +300,18 @@ class LinuxMediaSessionTest {
         assertContains(bus.send("--dest=$Name", MprisObject, "$Properties.Set", "string:$Player", "string:Rate", "variant:double:2"), "PropertyReadOnly")
         assertEquals(emptyList(), calls.snapshot())
     }
+
+    @Test fun messagesCarryTheirArgumentsUnchangedAndNeverHandOverAFile() {
+        val api = LibDBus.api
+        val message = requireNotNull(api.dbus_message_new_method_call("org.example.Service", "/", "org.example.Service", "Call"))
+        try {
+            assertEquals(emptyList(), api.basicArguments(message))
+            api.appendArguments(message, listOf(DBusValue.Text("“één”"), DBusValue.UInt32(4_000_000_000), DBusValue.Int64(-5),
+                DBusValue.ObjectPath("/a"), DBusValue.Flag(true), DBusValue.Text("a\u0000b\uD800")))
+            assertEquals(listOf("“één”", 4_000_000_000, -5L, "/a", null, "ab?"), api.basicArguments(message))
+            assertEquals(-1, api.unixFdArgument(message))
+        } finally {
+            api.dbus_message_unref(message)
+        }
+    }
 }

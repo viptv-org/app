@@ -8,6 +8,13 @@ function Await($operation, $type) {
     if (-not $task.Wait(10000)) { throw 'timed out' }
     $task.Result
 }
+$asStream = [IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1 } | Select-Object -First 1
+function ReadStream($stream) {
+    $copy = [IO.MemoryStream]::new()
+    $asStream.Invoke($null, @($stream)).CopyTo($copy)
+    [Convert]::ToBase64String($copy.ToArray())
+}
 $managerType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]
 $propertiesType = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType=WindowsRuntime]
 $streamType = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime]
@@ -26,9 +33,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             $offered = 'Play', 'Pause', 'Stop', 'Next', 'Previous', 'FastForward', 'Rewind', 'PlaybackPosition' | Where-Object { $controls."Is${_}Enabled" }
             $picture = ''
             if ($null -ne $media.Thumbnail) {
-                $copy = [IO.MemoryStream]::new()
-                [IO.WindowsRuntimeStreamExtensions]::AsStreamForRead((Await ($media.Thumbnail.OpenReadAsync()) $streamType)).CopyTo($copy)
-                $picture = [Convert]::ToBase64String($copy.ToArray())
+                $picture = ReadStream (Await ($media.Thumbnail.OpenReadAsync()) $streamType)
             }
             $answer = $media.Title, $media.Subtitle, $playback.PlaybackStatus, $playback.PlaybackType, ($offered -join ','),
                 [long]$timeline.Position.TotalSeconds, [long]$timeline.EndTime.TotalSeconds, [long]$timeline.MaxSeekTime.TotalSeconds, $picture -join '|'
