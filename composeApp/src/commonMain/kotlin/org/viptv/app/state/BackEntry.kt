@@ -11,6 +11,7 @@ import org.viptv.engine.wire.AddonFailure
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.LibraryQuery
+import kotlin.random.Random
 
 data class BackEntry(
     val screen: Screen,
@@ -27,6 +28,7 @@ data class BackEntry(
     val liveFavoritesOnly: Boolean = false,
     val detail: Card? = null,
     val season: Long? = null,
+    val visit: Long? = null,
     val detailReturn: Screen? = null,
 )
 
@@ -36,8 +38,10 @@ data class DetailVisit(
     val focus: DetailFocus? = null,
     val failures: List<AddonFailure> = emptyList(),
     val pickedSeason: Long? = null,
+    val visit: Long = 0,
 ) {
-    val landing: DetailFocus? get() = pickedSeason?.let { (focus ?: DetailFocus()).copy(season = it, episode = null) } ?: focus
+    val landing: DetailFocus? get() = pickedSeason?.let { (focus ?: DetailFocus()).copy(season = it, episode = null, related = false) }
+        ?: focus?.takeUnless { it.related }
 }
 
 internal fun pickedSeason(title: Card, season: Long?): Pair<String, Long>? = season?.let { cardLookupKey(title) to it }
@@ -46,7 +50,15 @@ internal val ApplicationState.pickedSeason: Long?
     get() = pickedDetailSeason?.takeIf { it.first == detail?.item?.let(::cardLookupKey) }?.second
 
 internal fun ApplicationState.detailVisits(): List<DetailVisit> =
-    detailHistory + listOfNotNull(detail?.let { DetailVisit(it, detailShell, detailFocus, detailFailures, pickedSeason) })
+    detailHistory + listOfNotNull(detail?.let { DetailVisit(it, detailShell, detailFocus, detailFailures, pickedSeason, titleVisit) })
+
+internal fun newTitleVisit(): Long = Random.nextLong()
+
+internal fun ApplicationState.inNewTitleVisit(): ApplicationState =
+    copy(titleVisit = newTitleVisit(), pickedDetailSeason = null, detailFocus = null)
+
+internal fun ApplicationState.reachableTitleVisits(): Set<Long> =
+    (detailHistory.map { it.visit } + (navBack + navForward).mapNotNull { it.visit } + titleVisit).toSet()
 
 internal fun ApplicationState.captureBackEntry(screen: Screen): BackEntry {
     val title = detail?.item.takeIf { screen == Screen.Details }
@@ -65,6 +77,7 @@ internal fun ApplicationState.captureBackEntry(screen: Screen): BackEntry {
         liveFavoritesOnly = liveFavoritesOnly,
         detail = title,
         season = title?.let { pickedSeason ?: detailFocus?.season },
+        visit = titleVisit.takeIf { title != null },
         detailReturn = detailReturnScreen.takeIf { title != null },
     )
 }

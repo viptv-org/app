@@ -23,6 +23,10 @@ fun ApplicationController.previewDetailSources(card: Card) {
         return
     }
     val profile = mutable.value.selectedProfile ?: return
+    if (card.identity.episode != null && card.isFinished() && mutable.value.episodeListPending()) {
+        cancelDetailSourcePreview()
+        return
+    }
     val target = resolveSourcePreviewTarget(card) ?: return
     if (target.direct_play) {
         cancelDetailSourcePreview()

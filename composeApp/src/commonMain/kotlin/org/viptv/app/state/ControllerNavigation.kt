@@ -31,6 +31,7 @@ private fun ApplicationController.restoreDetailEntry(entry: BackEntry) {
             detailShell = cached == null,
             detailFocus = entry.season?.let(::DetailFocus),
             pickedDetailSeason = pickedSeason(card, entry.season),
+            titleVisit = entry.visit ?: newTitleVisit(),
             detailFailures = if (cached != null) state.detailFailures else emptyList(),
             playTapTitle = null, detailFailure = null, detailRetryable = true,
             calendarEpisode = null,
@@ -169,7 +170,7 @@ fun ApplicationController.backDetails() {
         updateState { it.copy(detail = previous.detail, detailHistory = it.detailHistory.dropLast(1),
             navForward = leaving?.let(it.navForward::plus) ?: it.navForward,
             detailShell = previous.shell, detailFocus = previous.landing, detailFailures = previous.failures,
-            pickedDetailSeason = pickedSeason(previous.detail.item, previous.pickedSeason),
+            pickedDetailSeason = pickedSeason(previous.detail.item, previous.pickedSeason), titleVisit = previous.visit,
             playTapTitle = null, detailFailure = null,
             busy = false, error = null, detailRetryable = true, pendingAction = null) }
         if (previous.shell) runPage { readDetail(previous.detail.item, navigation, previous.landing) }
