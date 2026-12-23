@@ -507,7 +507,8 @@ def stage(prefix, output):
                 external.add(system.get(key, dependency))
             else:
                 raise SystemExit(f"unresolved dependency {dependency} of {current.name}")
-    stage_dir = output / "stage"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    stage_dir = output.parent / (".runtime-stage-" + str(os.getpid()))
     shutil.rmtree(stage_dir, ignore_errors=True)
     stage_dir.mkdir(parents=True)
     for path in sorted(files.values(), key=lambda item: item.name.lower()):
