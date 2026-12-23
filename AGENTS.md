@@ -25,11 +25,10 @@ loop. Use the full ABI set for releases. See `docs/DEVELOPMENT_BUILDS.md` for
 cache diagnostics and the full-suite command.
 
 Before a push that touches app code or tests, run `bash tools/rule-tests.sh`. It
-finds every desktop test that reads the repository's sources and runs the class
-or only its rule methods, then `scripts/ci/tests`, through
-`scripts/agents/heavy.sh` and `tools/dev-build.sh`; it prints how long it took
-and exits non-zero on failure. `RuleTestsCommandScanTest` fails when a class
-reads the sources and the command would not run it.
+finds every desktop test class that reads the repository's sources, runs those
+whole classes and `scripts/ci/tests` through `scripts/agents/heavy.sh` and
+`tools/dev-build.sh`, prints how long it took and exits non-zero on failure.
+`RuleTestsCommandScanTest` fails when a source-reading class is missing from it.
 
 ## Checks
 
