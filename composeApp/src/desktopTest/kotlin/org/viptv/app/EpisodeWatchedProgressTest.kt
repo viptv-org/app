@@ -185,7 +185,7 @@ class EpisodeWatchedProgressTest {
         assertTrue(kept.ended && kept.card.identity == card(16).identity, "an app killed during the credits still knows the finish")
         at(600_000)
         controller.saveProgress(false)?.join()
-        assertFalse(engine.pendingProgress().single().ended, "seeking back replaces the kept finish")
+        assertEquals(listOf(true, false), engine.pendingProgress().map { it.ended }, "seeking back is sent after the kept finish")
         at(1_201_000)
         settled()
         refuse = null
