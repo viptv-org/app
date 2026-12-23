@@ -1,6 +1,10 @@
 package org.viptv.app
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.window.ComposeUIViewController
+import org.viptv.app.features.player.LocalPlayerSessions
+import org.viptv.app.features.player.PlayerSession
+import org.viptv.app.player.IosPlayback
 import org.viptv.app.state.SourceMemory
 import org.viptv.app.theme.Palette
 import platform.UIKit.UIColor
@@ -9,7 +13,9 @@ import platform.UIKit.UIColor
  *  presents this controller; local-engine parity via cinterop is a follow-up. */
 fun MainViewController() = run {
     SourceMemory.useDeviceStorage()
-    ComposeUIViewController { App(browser = true) }.apply {
+    ComposeUIViewController {
+        CompositionLocalProvider(LocalPlayerSessions provides { controller, scope -> PlayerSession(controller, IosPlayback, scope) }) { App(browser = true) }
+    }.apply {
         val background = Palette.background
         view.backgroundColor = UIColor(
             red = background.red.toDouble(),

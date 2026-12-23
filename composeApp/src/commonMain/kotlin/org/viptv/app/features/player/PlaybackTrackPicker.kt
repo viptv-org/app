@@ -55,7 +55,7 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
     setBackground: (String?) -> Unit, insets: WindowInsets, bottomInset: Dp = 76.dp, openSettings: (() -> Unit)? = null,
     pendingSubtitle: SubtitleSelection? = null, subtitleError: SubtitleSelection? = null, retrySubtitle: () -> Unit = {},
     pendingAudio: Int? = null, audioError: Int? = null, retryAudio: () -> Unit = {}, subtitleSync: SubtitleSyncSession? = null,
-    offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}) {
+    offsets: PlaybackOffsets? = null, openSync: (SyncKind) -> Unit = {}, onExternalScreen: Boolean = false) {
     val timing = subtitleSync?.ui?.collectAsState()?.value
     val support = offsets?.supported?.collectAsState()?.value
     val values = offsets?.state?.collectAsState()?.value
@@ -63,9 +63,11 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
         { PlaybackTrackRow(syncTitle(SyncKind.Audio), offsetLabel(values.audioUs), false, action = true) { openSync(SyncKind.Audio) } }
     } else null
     val subtitlesOn = tracks.subtitles.any { it.selected } || pendingSubtitle is SubtitleSelection.Track
+    val providerUnavailable = onExternalScreen && tracks.hasProviderSubtitle
     val subtitleSyncRow: (@Composable () -> Unit)? = if ((support?.subtitles == true || timing?.providerSelected == true) && values != null) {
-        { PlaybackTrackRow(syncTitle(SyncKind.Subtitle), if (subtitlesOn) offsetLabel(values.subtitleUs) else SUBTITLES_OFF, false,
-            action = true, enabled = subtitlesOn) { openSync(SyncKind.Subtitle) } }
+        { PlaybackTrackRow(syncTitle(SyncKind.Subtitle), if (providerUnavailable) ExternalScreenSubtitleRow
+            else if (subtitlesOn) offsetLabel(values.subtitleUs) else SUBTITLES_OFF, false,
+            action = true, enabled = subtitlesOn && !providerUnavailable) { openSync(SyncKind.Subtitle) } }
     } else null
     var showTiming by remember(subtitleSync) { mutableStateOf(false) }
     val reveal = rememberArriveFade()
@@ -96,8 +98,9 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                 } else if (phone) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         AudioColumn(tracks.audio, select, scrollable = false, pendingAudio = pendingAudio, audioError = audioError, retryAudio = retryAudio, footer = audioSync)
-                        SubtitlesColumn(tracks.subtitles, select, scrollable = false, pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = retrySubtitle, footer = subtitleSyncRow)
+                        SubtitlesColumn(tracks.subtitles, select, scrollable = false, pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = retrySubtitle, footer = subtitleSyncRow, onExternalScreen = onExternalScreen)
                         SubtitleSettings(draft, apply, setSize, setBackground, row = false) { dialog = it }
+                        if (onExternalScreen) CaptionLookNote()
                     }
                 } else Column(Modifier.weight(1f, fill = false).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     var audioWidth by remember { mutableStateOf<Float?>(null) }
@@ -114,12 +117,13 @@ internal fun PlaybackTrackPicker(tracks: PlaybackTracks, select: (PlayerCommand.
                             (if (tracks.audio.size <= 1 && audioSync == null) Modifier else Modifier.weight(1f))
                                 .onGloballyPositioned { audioWidth = it.size.width.toFloat() },
                             pendingAudio = pendingAudio, audioError = audioError, retryAudio = retryAudio, footer = audioSync)
-                        SubtitlesColumn(tracks.subtitles, select, Modifier.weight(1.4f), pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = retrySubtitle, footer = subtitleSyncRow)
+                        SubtitlesColumn(tracks.subtitles, select, Modifier.weight(1.4f), pendingSubtitle = pendingSubtitle, subtitleError = subtitleError, retrySubtitle = retrySubtitle, footer = subtitleSyncRow, onExternalScreen = onExternalScreen)
                     }
                     HorizontalDivider(color = Palette.raised)
                     SubtitleSettings(draft, apply, setSize, setBackground, row = true) { dialog = it }
+                    if (onExternalScreen) CaptionLookNote()
                 }
-                if (!showTiming && timing?.providerSelected == true) PlaybackTrackRow(subtitleTimingLabel(timing), null, false) { showTiming = true }
+                if (!showTiming && timing?.providerSelected == true && !onExternalScreen) PlaybackTrackRow(subtitleTimingLabel(timing), null, false) { showTiming = true }
                 if (openSettings != null && !showTiming) PlaybackSettingsLink(openSettings)
             }
         }
@@ -183,7 +187,7 @@ private fun audioRow(track: PlaybackTrack, select: (PlayerCommand.SelectTrack) -
 @Composable
 private fun SubtitlesColumn(tracks: List<PlaybackTrack>, select: (PlayerCommand.SelectTrack) -> Unit, modifier: Modifier = Modifier,
     scrollable: Boolean = true, pendingSubtitle: SubtitleSelection? = null, subtitleError: SubtitleSelection? = null,
-    retrySubtitle: () -> Unit = {}, footer: (@Composable () -> Unit)? = null) {
+    retrySubtitle: () -> Unit = {}, footer: (@Composable () -> Unit)? = null, onExternalScreen: Boolean = false) {
     val groups = remember(tracks) { groupSubtitleTracks(tracks) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SectionLabel("Subtitles")
@@ -192,11 +196,11 @@ private fun SubtitlesColumn(tracks: List<PlaybackTrack>, select: (PlayerCommand.
         } else if (scrollable) {
             LazyColumn(Modifier.weight(1f, fill = false), topEdgeFade = false) {
                 item(key = "off") { offRow(tracks, select, pendingSubtitle, subtitleError, retrySubtitle) }
-                items(groups, key = { it.ids.joinToString() }) { group -> groupRow(group, select, pendingSubtitle, subtitleError, retrySubtitle) }
+                items(groups, key = { it.ids.joinToString() }) { group -> groupRow(group, select, pendingSubtitle, subtitleError, retrySubtitle, onExternalScreen) }
             }
         } else Column {
             offRow(tracks, select, pendingSubtitle, subtitleError, retrySubtitle)
-            groups.forEach { group -> groupRow(group, select, pendingSubtitle, subtitleError, retrySubtitle) }
+            groups.forEach { group -> groupRow(group, select, pendingSubtitle, subtitleError, retrySubtitle, onExternalScreen) }
         }
         footer?.invoke()
     }
@@ -217,16 +221,20 @@ private fun offRow(tracks: List<PlaybackTrack>, select: (PlayerCommand.SelectTra
 
 @Composable
 private fun groupRow(group: SubtitleGroup, select: (PlayerCommand.SelectTrack) -> Unit,
-    pendingSubtitle: SubtitleSelection?, subtitleError: SubtitleSelection?, retrySubtitle: () -> Unit) {
+    pendingSubtitle: SubtitleSelection?, subtitleError: SubtitleSelection?, retrySubtitle: () -> Unit, onExternalScreen: Boolean) {
+    val unavailable = onExternalScreen && group.fromProvider
     val pending = (pendingSubtitle as? SubtitleSelection.Track)?.let { it.id in group.ids } == true
-    val failedId = (subtitleError as? SubtitleSelection.Track)?.takeIf { it.id in group.ids }?.id
-    PlaybackTrackRow(group.primary, group.source, (group.selected && pendingSubtitle == null) || pending,
-        pending = pending,
+    val failedId = (subtitleError as? SubtitleSelection.Track)?.takeIf { it.id in group.ids && !unavailable }?.id
+    PlaybackTrackRow(group.primary, if (unavailable) ExternalScreenSubtitleRow else group.source, (group.selected && pendingSubtitle == null) || pending,
+        pending = pending, enabled = !unavailable,
         error = if (failedId != null) subtitleTrackErrorCopy else null,
         retry = if (failedId != null) retrySubtitle else null) {
         select(PlayerCommand.SelectTrack(PlaybackTrackKind.Subtitle, group.ids.first()))
     }
 }
+
+@Composable
+private fun CaptionLookNote() = Text(ExternalScreenCaptionLook, fontSize = 12.sp, lineHeight = 16.sp, color = Palette.secondary)
 
 @Composable
 private fun SubtitleSettings(preferences: ProfilePreferences, update: (ProfilePreferences) -> Unit,

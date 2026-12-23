@@ -63,6 +63,8 @@ import org.viptv.app.features.remote.RemoteHeaderButton
 import org.viptv.app.features.remote.TvRemoteOverlay
 import org.viptv.app.features.sources.SourcesScreen
 import org.viptv.app.features.player.PlayerScreen
+import org.viptv.app.features.player.LocalPlayerSession
+import org.viptv.app.features.player.LocalPlayerSessions
 import org.viptv.app.features.player.PlayerRoute
 import org.viptv.app.features.history.HistoryScreen
 import org.viptv.app.features.browse.BrowseScreen
@@ -95,6 +97,9 @@ fun App(
     org.viptv.app.images.ConfigureImageLoading(imageDiagnostics)
     val scope = rememberCoroutineScope()
     val controller = providedController ?: remember { ApplicationController(scope, remoteFactory = offMainRemoteFactory) }
+    val playerSessions = LocalPlayerSessions.current
+    val playerSession = remember(controller) { playerSessions?.invoke(controller, scope) }
+    DisposableEffect(playerSession) { onDispose { playerSession?.close() } }
     val state by controller.state.collectAsState()
     val deviceLink by controller.deviceLink.collectAsState()
     val systemSearch by controller.systemSearchRequest.collectAsState()
@@ -205,6 +210,7 @@ fun App(
         org.viptv.app.features.details.LocalDetailSeasonPicked provides controller::detailSeasonPicked,
         org.viptv.app.features.downloads.LocalDownloadActions provides downloadActions,
         org.viptv.app.features.downloads.LocalDownloadIndex provides downloadIndex,
+        LocalPlayerSession provides playerSession,
         LocalDownloadsShown provides (downloadActions != null)) {
     org.viptv.app.components.UserInputRoot(controller::viewerInput) {
     ViptvTheme(television, pointer = browser || desktopChrome, activationKeys = surface.bindsActivationKeys) {
