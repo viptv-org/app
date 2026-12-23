@@ -15,6 +15,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Watch on TV: mDNS discovery of _viziocast._tcp needs the multicast lock. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
@@ -52,6 +53,7 @@
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
         <service android:name="org.viptv.app.downloads.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name="org.viptv.app.downloads.DownloadJobService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name="org.viptv.app.cast.CastIntentReceiver" android:exported="false" />
         <!-- app#139: Android replaced the app with a newer build; reopen it so the viewer lands back in VIPTV. -->
         <receiver android:name="org.viptv.app.updates.UpdateRelaunchReceiver" android:exported="false">

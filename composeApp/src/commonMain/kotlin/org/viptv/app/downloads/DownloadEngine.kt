@@ -97,15 +97,18 @@ internal class DownloadEngine(
     private val probe: DownloadProbe? = null,
     val validated: StateFlow<Boolean> = MutableStateFlow(true),
     private val subtitlePauses: List<Long> = listOf(5_000L, 15_000L, 30_000L),
+    private var hosted: Boolean = true,
 ) : Downloads {
     private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val lock = SynchronizedObject()
     private val publishing = SynchronizedObject()
+    private val saving = SynchronizedObject()
     private var book = load()
     private val itemFlow = MutableStateFlow(emptyList<DownloadItem>())
     private val storageFlow = MutableStateFlow(DownloadStorage(0, 0))
     private val settingsFlow = MutableStateFlow(book.settings.settings())
     private val evictionFlow = MutableStateFlow(book.evicted)
+    private val demandFlow = MutableStateFlow(DownloadDemand())
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val saves = Channel<Unit>(Channel.CONFLATED)
     private var running: Pair<String, Job>? = null
@@ -127,10 +130,11 @@ internal class DownloadEngine(
     override val storage: StateFlow<DownloadStorage> = storageFlow.asStateFlow()
     override val settings: StateFlow<DownloadSettings> = settingsFlow.asStateFlow()
     override val evictionNotice: StateFlow<Int> = evictionFlow.asStateFlow()
+    val demand: StateFlow<DownloadDemand> = demandFlow.asStateFlow()
 
     var resolver: DownloadResolver?
         get() = resolverValue
-        set(value) { resolverValue = value; requeueWaiting(); wake.trySend(Unit) }
+        set(value) { resolverValue = value; requeueWaiting(); announce(); wake.trySend(Unit) }
 
     var subtitleFetcher: DownloadSubtitleFetcher?
         get() = subtitleFetcherValue
@@ -153,13 +157,20 @@ internal class DownloadEngine(
             combine(network, validated, answered) { kind, _, _ -> kind to online }.collect { now ->
                 if (now == connectivity) return@collect
                 connectivity = now
-                requeueWaiting(); wake.trySend(Unit); fetchPendingSubtitles(); fetchPendingSegments()
+                requeueWaiting(); announce(); wake.trySend(Unit); fetchPendingSubtitles(); fetchPendingSegments()
             }
         }
         scope.launch { while (true) { saves.receive(); save(); delay(saveDelayMillis) } }
         scope.launch { while (true) { sweep(); delay(sweepMillis) } }
         scope.launch { work() }
         all().filter { it.state == DownloadState.Completed && !it.probed }.forEach { probeTracks(it) }
+    }
+
+    fun host(available: Boolean) {
+        val stopped = synchronized(lock) { hosted = available; running?.second?.takeIf { !available } }
+        stopped?.cancel()
+        if (!available) { park(); save() }
+        wake.trySend(Unit)
     }
 
     fun probeIfMissing(id: String) {
@@ -356,16 +367,53 @@ internal class DownloadEngine(
     private suspend fun work() {
         while (true) {
             val next = pick()
+            announce()
             if (next == null) {
-                val retryAt = all().filter { it.state == DownloadState.Queued }.mapNotNull { it.retryAtMillis }.minOrNull()
+                val retryAt = all().filter { it.state == DownloadState.Queued && resolvable(it) }.mapNotNull { it.retryAtMillis }.minOrNull()
                 if (retryAt == null) wake.receive()
                 else withTimeoutOrNull((retryAt - clock()).coerceAtLeast(1)) { wake.receive() }
                 continue
             }
-            val job = scope.launch { run(next) }
-            synchronized(lock) { running = next.id to job }
+            val job = scope.launch(start = CoroutineStart.LAZY) { run(next) }
+            if (!synchronized(lock) { hosted.also { if (it) running = next.id to job } }) {
+                job.cancel()
+                wake.receive()
+                continue
+            }
+            job.start()
             job.join()
             synchronized(lock) { if (running?.first == next.id) running = null }
+        }
+    }
+
+    private fun announce() = synchronized(publishing) { demandFlow.value = demanded() }
+
+    private fun demanded(): DownloadDemand {
+        val (records, active) = synchronized(lock) { book.records to running?.first }
+        val settings = settingsFlow.value
+        fun demand(phase: DownloadPhase, wanted: List<DownloadRecord>, dueAt: Long? = null) = DownloadDemand(phase,
+            wanted.any { record -> !(records.firstOrNull { it.id == record.replaces } ?: record).smart }, settings.wifiOnly, dueAt)
+        val pending = records.filter { it.state in PENDING || it.id == active }
+        if (pending.isEmpty()) return DownloadDemand(wifiOnly = settings.wifiOnly)
+        if (!allowed(settings)) return demand(DownloadPhase.WaitingForNetwork, pending)
+        val possible = pending.filter { it.id == active || resolvable(it) }
+        val now = clock()
+        val ready = possible.filter { it.id == active || it.due(now) }
+        if (ready.isNotEmpty()) return demand(DownloadPhase.Ready, ready)
+        val dueAt = possible.mapNotNull { it.retryAtMillis }.minOrNull() ?: return DownloadDemand(wifiOnly = settings.wifiOnly)
+        return demand(DownloadPhase.Later, possible, dueAt)
+    }
+
+    private fun DownloadRecord.due(now: Long): Boolean = (retryAtMillis ?: 0) <= now
+
+    private fun resolvable(record: DownloadRecord): Boolean = record.url != null || resolverValue?.accepts(record.profileId) == true
+
+    private fun park() {
+        val state = if (allowed(settingsFlow.value)) DownloadState.Queued else DownloadState.WaitingForNetwork
+        mutate { current ->
+            current.copy(records = current.records.map {
+                if (it.state == DownloadState.Resolving || it.state == DownloadState.Downloading) it.copy(state = state) else it
+            })
         }
     }
 
@@ -375,15 +423,15 @@ internal class DownloadEngine(
     }
 
     private fun pick(): DownloadRecord? {
-        val waiting = setOf(DownloadState.Queued, DownloadState.WaitingForNetwork, DownloadState.Resolving, DownloadState.Downloading)
-        val pending = all().filter { it.state in waiting }.sortedBy { it.addedAtMillis }
+        if (!synchronized(lock) { hosted }) park()
+        val pending = all().filter { it.state in PENDING }.sortedBy { it.addedAtMillis }
         if (pending.isEmpty()) return null
         if (!allowed(settingsFlow.value)) {
             pending.forEach { record -> change(record.id) { it.copy(state = DownloadState.WaitingForNetwork) } }
             return null
         }
         val now = clock()
-        return pending.firstOrNull { (it.retryAtMillis ?: 0) <= now && (it.url != null || resolverValue?.accepts(it.profileId) == true) }
+        return pending.firstOrNull { it.due(now) && resolvable(it) }
     }
 
     private suspend fun run(start: DownloadRecord) {
@@ -418,6 +466,7 @@ internal class DownloadEngine(
                 if (resolverValue?.accepts(record.profileId) != true) { change(record.id) { it.copy(state = DownloadState.Queued) }; return }
             }
             catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
                 record = record(record.id) ?: return
                 if (!allowed(settingsFlow.value)) {
                     change(record.id) { it.copy(state = DownloadState.WaitingForNetwork) }
@@ -786,9 +835,10 @@ internal class DownloadEngine(
         itemFlow.value = current.records.filter { it.replaces == null }.map { it.item(settings, replacing = it.id in replaced) }
         storageFlow.value = DownloadStorage(current.records.sumOf { it.storedBytes }, files.freeBytes())
         evictionFlow.value = current.evicted
+        announce()
     }
 
-    private fun save() {
+    private fun save() = synchronized(saving) {
         val current = synchronized(lock) { book }
         runCatching { files.writeBook(codec.encodeToString(DownloadBook.serializer(), current)) }
     }
@@ -810,6 +860,7 @@ internal class DownloadEngine(
         const val SMART_SECOND_RETRY_MILLIS = 3L * 60L * 60_000L
         const val SMART_LATER_RETRY_MILLIS = 6L * 60L * 60_000L
         const val SMART_SOURCE_WAIT_MILLIS = 3L * 24L * 60L * 60_000L
+        val PENDING = setOf(DownloadState.Queued, DownloadState.WaitingForNetwork, DownloadState.Resolving, DownloadState.Downloading)
         val REPLACING = setOf(DownloadState.Queued, DownloadState.Resolving, DownloadState.Downloading)
     }
 }
