@@ -45,7 +45,6 @@ internal val notOnTheControllerClock = setOf(
     "DesktopShellHoverTest",
     "DesktopShortWindowHomeTest",
     "DesktopVizioWiringUiTest",
-    "DetailNavigationTest",
     "DetailReadPublicationTest",
     "DetailSourcePreviewTest",
     "DetailsHeroUnifiedTest",
