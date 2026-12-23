@@ -108,9 +108,7 @@ class BackToSourceListUiTest {
             awaitState(what = "the partial picker rows") {
                 controller.state.value.run { playerSources && findingSources && sources.any { it.label == kept.last().label } }
             }
-            val picker = controller.playerSourcesJob
             controller.closePlayerSources()
-            picker?.join()
             device.onSources = { publish ->
                 startGate.await()
                 publish(SourcesOutcome(listOf(x1, x2, castAgain) + kept))

@@ -728,7 +728,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
                 updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         }
     } catch (_: TimeoutCancellationException) {
-        if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
+        if (listed() && !mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
             updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw LocalFailure(if (mutable.value.sources.isNotEmpty())
             "Some providers did not finish within a minute. Available sources are ready to play."
@@ -736,10 +736,10 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
+        if (listed() && !mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
             updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw error
-    } finally { if (generation == operation) updateState { it.copy(findingSources = false) } }
+    } finally { if (listed()) updateState { it.copy(findingSources = false) } }
 }
 
 internal fun ApplicationController.markSourcesScrolled() { sourcesScrolled = true }
