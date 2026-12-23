@@ -34,6 +34,7 @@ import org.viptv.app.components.LocalBottomBarFades
 import org.viptv.app.components.PhoneBottomBar
 import org.viptv.app.components.PhoneHeader
 import org.viptv.app.components.ScrollEdgeFadeHeight
+import org.viptv.app.components.bottomBarSlide
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
@@ -78,7 +79,7 @@ class ScrollEdgeFadeUiTest {
     @Test fun contentUnderTheBottomBarFadesIntoTheBackground() {
         val scene = phone(barsFade = true, bottomBar = true) {
             page(Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Home, {}, hidden = false) }
+            Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Home, {}, bottomBarSlide(hidden = false)) }
         }
         try {
             frames(scene)
@@ -93,7 +94,7 @@ class ScrollEdgeFadeUiTest {
     @Test fun theBarCarriesItsOwnFadeEvenAtTheEndOfTheList() {
         val scene = phone(barsFade = true, bottomBar = true) {
             page(Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Home, {}, hidden = false) }
+            Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Home, {}, bottomBarSlide(hidden = false)) }
         }
         try {
             frames(scene)

@@ -12,6 +12,7 @@ import org.viptv.app.components.Brand
 import org.viptv.app.components.CredentialFields
 import org.viptv.app.components.CredentialForm
 import org.viptv.app.components.CredentialRules
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
 import org.viptv.app.connection.USERNAME_TAKEN
 import org.viptv.app.theme.Palette
@@ -32,6 +33,7 @@ internal fun BrowserAccountForm(recovering: Boolean, busy: Boolean, error: Strin
 @Composable
 internal fun AccountForm(recovering: Boolean, busy: Boolean, error: String?,
     register: (String, String, String) -> Unit, recover: (String, String, String) -> Unit = { _, _, _ -> }, initialUsername: String = "") {
+    SecureWindow()
     var username by remember(recovering) { mutableStateOf(if (recovering) initialUsername else "") }
     var name by remember(recovering) { mutableStateOf("") }
     var code by remember(recovering) { mutableStateOf("") }

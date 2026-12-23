@@ -48,6 +48,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.Button
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.LandOnItem
 import org.viptv.app.components.Motion
 import org.viptv.app.components.motionSpec
 import org.viptv.app.components.rememberEnterLeaveMotion
@@ -80,12 +81,11 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
         LandOnResume(seasonChoice, list, landing?.let { episode ->
             (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 1 + (if (hasInfo) 1 else 0) +
                 (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) + 1 + episode }, selected)
-        LaunchedEffect(detail?.item?.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
-            if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
-                val relatedIndex = list.layoutInfo.totalItemsCount - 1
-                if (relatedIndex >= 0) list.scrollToItem(relatedIndex)
-            }
-        }
+        val relatedIndex = if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true && heroItem != null && !busy && error == null) {
+            1 + (if (hasInfo) 1 else 0) + (if (failures.isNotEmpty()) 1 else 0) +
+                (if (selected != null) 1 + selected.episodes.size else 0) + (if (pageError != null) 1 else 0)
+        } else null
+        LandOnItem(list, relatedIndex)
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = 30.dp), topEdgeFade = false) {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
             if (heroItem == null && busy) {

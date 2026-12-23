@@ -365,3 +365,5 @@ private suspend fun ApplicationController.reloadDetailQuietly(owner: QuietOwner)
 internal fun ApplicationState.continuingCards(): List<Card> =
     home?.rows?.find { it.id == org.viptv.app.features.home.CONTINUE_ROW }?.cards.orEmpty() +
         continueWatching?.takeIf { it.profile == selectedProfile }?.cards.orEmpty()
+
+internal fun ApplicationState.titleContinuing(): List<Card> = listOfNotNull(calendarEpisode) + continuingCards()

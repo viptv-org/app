@@ -2,7 +2,6 @@ package org.viptv.app
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -259,12 +258,8 @@ fun App(
             val density = LocalDensity.current
             SideEffect { with(density) { phoneScroll.thresholdsPx(PhoneBarHide.toPx(), PhoneBarReveal.toPx()) } }
             LaunchedEffect(state.screen, phoneScroll) { phoneScroll.reset() }
-            val navClearance = if (bottomBar && !keyboard) bottomBarClearance() else 0.dp
-            val castMiniDrop = animateDpAsState(
-                if (phoneScroll.barHidden) navClearance else 0.dp,
-                animationSpec = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
-                label = "cast mini drop",
-            )
+            val barHeight = if (bottomBar) bottomBarClearance() else 0.dp
+            val barSlide = bottomBarSlide(hidden = phoneScroll.barHidden || keyboard)
             val windowShort = maxHeight < org.viptv.app.components.TabletMinSide
             val castMiniOverlay = castMini != null && !browser && !tablet
             val castMiniDocked = castMini != null && tablet
@@ -273,7 +268,7 @@ fun App(
             val castMiniReserve = if (castMiniOverlay && castMini != null) org.viptv.app.cast.castMiniHeight(castMini, maxWidth) else 0.dp
             val castMiniBase = Modifier.background(Palette.raised).padding(bottom = bottomInset)
             val bottomClearance = if (castMiniDocked) 0.dp
-                else navClearance + bottomInset + castMiniReserve
+                else (if (barShown) barHeight else 0.dp) + bottomInset + castMiniReserve
             val animeAvailable = state.animeAvailable
             val showsGenreChip = touch && contentScreen == Screen.Home
             LaunchedEffect(showsGenreChip, state.selectedProfile, state.home?.scope, state.home?.revision) { if (showsGenreChip) controller.loadHomeGenres() }
@@ -489,13 +484,13 @@ fun App(
                     }
                     if (browser && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom))
                   } }
-                  if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = navClearance)
-                      .offset { androidx.compose.ui.unit.IntOffset(0, castMiniDrop.value.roundToPx()) }) {
+                  if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = barHeight)
+                      .offset { androidx.compose.ui.unit.IntOffset(0, slidBy(barSlide.value, barHeight.toPx())) }) {
                       org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom).then(castMiniBase))
                   }
                   if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
                       .docks(noticeSpace, DockEdge.Bottom, fade = barFade)) {
-                      PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden || keyboard, fade = barFade)
+                      PhoneBottomBar(navigationScreen, controller::navigate, barSlide, fade = barFade)
                   }
                   if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top))
                   notice?.let { shown ->
@@ -626,8 +621,7 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
             controller::playTitle, television, tablet, browser, save = controller::toggleFavorite, saved = state.isSaved(state.detail?.item), open = controller::open, loadPage = controller::detailPage, playFromStart = controller::playTitleFromStart,
             chooseSource = controller::chooseSource,
             // A Calendar row's episode comes first: Details opened from it land on its season.
-            continuing = listOfNotNull(state.calendarEpisode) + state.home?.rows?.find { it.id == org.viptv.app.features.home.CONTINUE_ROW }?.cards.orEmpty() +
-                state.continueWatching?.takeIf { it.profile == state.selectedProfile }?.cards.orEmpty(),
+            continuing = state.titleContinuing(),
             paging = state.screen == Screen.Details,
             // Back from a play tap's selector lands episodes on what is being continued; its failed read is the tap's own.
             playTap = state.playTapTitle != null,

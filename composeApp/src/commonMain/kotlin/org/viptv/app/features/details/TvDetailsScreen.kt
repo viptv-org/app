@@ -23,6 +23,7 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.requestPlacedFocus
+import org.viptv.app.components.LandOnItem
 import org.viptv.app.features.settings.TvNoticeDialog
 import org.viptv.app.state.DetailSourcePreview
 
@@ -85,6 +86,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
             TvDetailRow.Episodes -> 1
             TvDetailRow.Recommendations -> if (detail.episodes.isEmpty()) 1 else 2
         }
+        LandOnItem(scroll, if (focus?.related == true && extras.recommendations.isNotEmpty()) index(TvDetailRow.Recommendations) else null)
         fun focusRow(row: TvDetailRow) {
             activeRow = row
             sectionScroll.focus(index(row))
