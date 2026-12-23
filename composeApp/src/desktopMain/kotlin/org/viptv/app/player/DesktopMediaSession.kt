@@ -1,23 +1,51 @@
 package org.viptv.app.player
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 
 internal typealias DesktopMediaCommand = MediaRemoteCommand
 internal const val DesktopMediaSeekStepMillis = MediaSeekStepMillis
 private const val MaxMediaSessionArtworkBytes = 8 * 1024 * 1024
 
-internal class MacMediaCallbacks(
+internal class DesktopMediaCallbacks(
     val play: () -> Unit,
     val pause: () -> Unit,
     val seekTo: (Long) -> Unit,
     val next: () -> Unit,
     val previous: () -> Unit,
-)
+) {
+    fun perform(intent: MediaRemoteIntent) = when (intent) {
+        MediaRemoteIntent.Ignore -> Unit
+        MediaRemoteIntent.Play -> play()
+        MediaRemoteIntent.Pause -> pause()
+        is MediaRemoteIntent.SeekTo -> seekTo(intent.positionMillis)
+        MediaRemoteIntent.Next -> next()
+        MediaRemoteIntent.Previous -> previous()
+    }
+}
+
+internal interface DesktopMediaSession {
+    val available: StateFlow<Boolean>
+    fun update(state: MediaSessionState?, callbacks: DesktopMediaCallbacks)
+    fun setArtwork(artwork: MediaSessionArtwork?, bytes: ByteArray?)
+    fun release()
+}
+
+internal object DesktopMediaSessions {
+    private val open = ConcurrentHashMap.newKeySet<DesktopMediaSession>()
+
+    fun opened(session: DesktopMediaSession) { open.add(session) }
+
+    fun release(session: DesktopMediaSession) { if (open.remove(session)) session.release() }
+
+    fun releaseAll() = open.toList().forEach(::release)
+}
 
 internal data class DesktopNowPlayingArtwork(val url: String, val width: Double, val height: Double)
 
