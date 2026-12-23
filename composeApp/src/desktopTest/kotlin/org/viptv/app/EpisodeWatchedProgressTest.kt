@@ -6,6 +6,7 @@ import io.ktor.http.*
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.*
 import org.viptv.app.connection.*
 import org.viptv.app.downloads.*
@@ -42,7 +43,7 @@ class EpisodeWatchedProgressTest {
 
     private class Write(val episode: Long, val position: Long, val ended: Boolean, val atMillis: Long)
 
-    private class Fixture(val scope: CoroutineScope, withEngine: Boolean = false) {
+    private class Fixture(val scope: CoroutineScope, withEngine: Boolean = false, scheduler: TestCoroutineScheduler? = null) {
         val writes = EngineRequests<Write>()
         val rejectNext = AtomicBoolean(false)
         @Volatile var refuse: HttpStatusCode? = null
@@ -54,17 +55,23 @@ class EpisodeWatchedProgressTest {
         val controller = ApplicationController(scope, Store(), downloads = engine)
         var now = FakeDownloads.NOW
 
-        val client = HttpClient(MockEngine { request ->
-            if (request.method == HttpMethod.Put && request.url.encodedPath.endsWith("/progress")) {
-                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
-                val record = Json.decodeFromJsonElement<PlaybackRecord>(body.getValue("record"))
-                writes += Write(record.identity.episode!!.episode, record.position_millis, body.getValue("ended").jsonPrimitive.boolean, record.updated_at_millis)
-                if (record.identity.episode!!.episode == holdEpisode) { held.complete(Unit); release.await() }
-                refuse?.let { return@MockEngine respondError(it) }
-                if (rejectNext.compareAndSet(true, false)) { return@MockEngine respondError(HttpStatusCode.BadRequest) }
-                respond("{\"ok\":true}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
-            } else respondError(HttpStatusCode.NotFound)
-        }) { configureTransport() }
+        val client = HttpClient(MockEngine) {
+            engine {
+                if (scheduler != null) dispatcher = StandardTestDispatcher(scheduler)
+                addHandler { request ->
+                    if (request.method == HttpMethod.Put && request.url.encodedPath.endsWith("/progress")) {
+                        val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                        val record = Json.decodeFromJsonElement<PlaybackRecord>(body.getValue("record"))
+                        writes += Write(record.identity.episode!!.episode, record.position_millis, body.getValue("ended").jsonPrimitive.boolean, record.updated_at_millis)
+                        if (record.identity.episode!!.episode == holdEpisode) { held.complete(Unit); release.await() }
+                        refuse?.let { return@addHandler respondError(it) }
+                        if (rejectNext.compareAndSet(true, false)) { return@addHandler respondError(HttpStatusCode.BadRequest) }
+                        respond("{\"ok\":true}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                    } else respondError(HttpStatusCode.NotFound)
+                }
+            }
+            configureTransport()
+        }
 
         init {
             controller.connection = RemoteConnection("https://watch.example", Store(), client, browserMode = true)
@@ -90,6 +97,14 @@ class EpisodeWatchedProgressTest {
         val owner = SupervisorJob()
         try { Fixture(CoroutineScope(owner + Dispatchers.Default), withEngine).block() } finally { owner.cancel() }
     }
+
+    private fun onOneThread(block: suspend Fixture.(TestCoroutineScheduler) -> Unit) = runTest {
+        val owner = SupervisorJob()
+        try { Fixture(CoroutineScope(owner + StandardTestDispatcher(testScheduler)), withEngine = true, testScheduler).block(testScheduler) }
+        finally { owner.cancel() }
+    }
+
+    private fun Fixture.sent() = writes.snapshot().map { it.position to it.ended }
 
     @Test fun pausedPlayerRepeatingAStalePositionWritesItOnceWithItsOriginalTime() = scenario {
         val input = play(16)
@@ -173,6 +188,70 @@ class EpisodeWatchedProgressTest {
         assertEquals(listOf(DURATION to true, 600_000L to false), settled().map { it.position to it.ended })
         at(1_201_000)
         assertTrue(settled().last().ended, "reaching the credits again finishes it again")
+    }
+
+    @Test fun aFinishTheQueueSentFirstIsNotSentAgainByThePlayer() = onOneThread { clock ->
+        play(16)
+        at(800_000)
+        clock.runCurrent()
+        scope.launch { controller.syncOfflineProgress() }
+        controller.observePlayback(PlayerFact.Status("Ended"))
+        clock.runCurrent()
+        assertEquals(listOf(DURATION to true), sent())
+        controller.closePlayer()
+        clock.advanceTimeBy(RETRIES)
+        assertEquals(listOf(DURATION to true), sent())
+        assertTrue(engine!!.pendingProgress().isEmpty())
+    }
+
+    @Test fun aFinishTheQueueSentAfterAnOutageIsNotSentAgainByItsRetryOrTheEnd() = onOneThread { clock ->
+        refuse = HttpStatusCode.ServiceUnavailable
+        play(16, segments = listOf(TvSkipRange(1_200_000, DURATION, TvSkipKind.Credits)))
+        at(1_201_000)
+        clock.runCurrent()
+        assertEquals(listOf(DURATION to true), sent().distinct())
+        refuse = null
+        writes.clear()
+        scope.launch { controller.syncOfflineProgress() }
+        clock.advanceTimeBy(RETRIES)
+        assertEquals(listOf(DURATION to true), sent())
+        at(1_430_000)
+        controller.observePlayback(PlayerFact.Status("Ended"))
+        controller.closePlayer()
+        clock.advanceTimeBy(RETRIES)
+        assertEquals(listOf(DURATION to true), sent())
+    }
+
+    @Test fun aFinishWaitingToBeResentNeverFollowsTheSeekBack() = onOneThread { clock ->
+        refuse = HttpStatusCode.ServiceUnavailable
+        play(16, segments = listOf(TvSkipRange(1_200_000, DURATION, TvSkipKind.Credits)))
+        at(1_201_000)
+        clock.runCurrent()
+        refuse = null
+        writes.clear()
+        holdEpisode = 16
+        at(600_000)
+        controller.saveProgress(false)
+        clock.advanceTimeBy(3_000)
+        assertTrue(held.isCompleted, "the retry waits behind the write the server is answering")
+        release.complete(Unit)
+        clock.advanceTimeBy(RETRIES)
+        assertEquals(listOf(DURATION to true, 600_000L to false), sent())
+    }
+
+    @Test fun aRewatchSendsItsOwnFinish() = onOneThread { clock ->
+        fun end() { at(1_430_000); controller.observePlayback(PlayerFact.Status("Ended")); clock.runCurrent() }
+        play(16)
+        end()
+        controller.replayPlayback()
+        at(600_000)
+        controller.saveProgress(false)
+        end()
+        controller.closePlayer()
+        play(16)
+        controller.completionSeen = false
+        end()
+        assertEquals(listOf(DURATION to true, 600_000L to false, DURATION to true, DURATION to true), sent())
     }
 
     @Test fun aFinishTheServerNeverGotStaysOnThisDeviceUntilItIsSent() = scenario(withEngine = true) {
@@ -335,6 +414,7 @@ class EpisodeWatchedProgressTest {
     private companion object {
         const val DURATION = 1_431_063L
         const val STALE = 833_467L
+        const val RETRIES = 120_000L
         fun homeWith(card: Card) = HomeSnapshot(Scope("viptv:remote", "account", "1", 1), 1, rows = listOf(HomeRow(id = "continue",
             title = "Continue Watching", provider_id = "library", state = RowState.READY, cards = listOf(card))), complete = true)
         fun card(episode: Long) = FakeDownloads.episode(1, episode, series = "tt28534254").let { it.copy(identity = it.identity.copy(id = "tt28534254:1:$episode", episode = it.identity.episode!!.copy(order = "aired"))) }
