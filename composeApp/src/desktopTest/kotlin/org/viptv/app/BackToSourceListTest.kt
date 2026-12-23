@@ -182,7 +182,7 @@ class BackToSourceListTest {
         val callsBefore = device.calls
         controller.closePlayer()
         awaitState(what = "the arrival search after the closed picker") {
-            controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == best.label } }
+            controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == best.label && it.id != oldBest } }
         }
         val during = controller.state.value
         assertEquals(setOf(release(cast), release(plain), release(best)), during.sources.map(::release).toSet(), "kept rows stay while new rows arrive")
@@ -209,6 +209,7 @@ class BackToSourceListTest {
 
         val gate = CompletableDeferred<Unit>()
         val oldDead = kept.first { it.label == dead.label }.id
+        val oldPlain = kept.first { it.label == plain.label }.id
         device.onSources = { _, publish ->
             publish(SourcesOutcome(listOf(plain, castAgain)))
             gate.await()
@@ -216,7 +217,7 @@ class BackToSourceListTest {
         }
         controller.closePlayer()
         awaitState(what = "the arrival search replacing rows") {
-            controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == castAgain.label } }
+            controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == plain.label && it.id != oldPlain } }
         }
         val during = controller.state.value
         assertEquals(setOf(release(cast), release(plain), release(best), release(dead)), during.sources.map(::release).toSet(), "unmatched kept rows stay while the search runs")
@@ -262,7 +263,8 @@ class BackToSourceListTest {
     @Test fun tryAgainReplacesRowsAndDropsDeadRows() = flow { controller, device ->
         device.onSources = { _, publish -> SourcesOutcome(rows).also(publish) }
         controller.playFromPicker(plain)
-        controller.keptAfterClosedPicker(device, rows + dead)
+        val kept = controller.keptAfterClosedPicker(device, rows + dead)
+        val oldPlain = kept.first { it.label == plain.label }.id
 
         device.onSources = { _, publish -> throw LocalFailure("Couldn’t load sources.") }
         controller.closePlayer()
@@ -280,7 +282,7 @@ class BackToSourceListTest {
         val callsBefore = device.calls
         controller.retrySources()
         awaitState(what = "Try again replacing rows") {
-            controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == plain.label } }
+            controller.state.value.run { screen == Screen.Sources && findingSources && sources.any { it.label == plain.label && it.id != oldPlain } }
         }
         val during = controller.state.value
         assertTrue(during.sources.any { it.sameReleaseAs(cast) }, "the played row stays while Try again runs")
