@@ -22,6 +22,7 @@ import org.viptv.app.preview.UiPreview
 import org.viptv.app.connection.AndroidSecrets
 import org.viptv.app.player.AndroidPictureInPicture
 import org.viptv.app.connection.AndroidAccountAuthorization
+import org.viptv.app.connection.AndroidCredentials
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -62,6 +63,7 @@ open class MainActivity : ComponentActivity() {
         applicationModel = model
         model.start(filesDir.resolve("local.sqlite").absolutePath, applicationContext)
         AndroidPictureInPicture.attach(this, model.controller, tv)
+        if (!tv) AndroidCredentials.attach(this)
         // ON_START runs after onStart's resumePlayback, ON_STOP after onPause's suspendPlayback; App.kt skips this hook.
         lifecycle.addObserver(model.controller.foregroundObserver(onReturn = model::foregroundReturned))
         model.updater?.let { updater -> lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { updater.checkHourlyWhileOpen() } } }
@@ -138,6 +140,7 @@ open class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         AndroidPictureInPicture.detach()
+        AndroidCredentials.detach(this)
         super.onDestroy()
     }
     override fun onResume() {

@@ -13,13 +13,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -47,6 +44,11 @@ internal class AuthCodeInput {
         if (next != value) submitted = false
         value = next
         if (next.length == authenticationCodeLength && !busy && !submitted) { submitted = true; submit(next) }
+    }
+
+    fun fill(input: String) {
+        value = sanitizeAuthCode(input) ?: return
+        submitted = true
     }
 
     fun submit(busy: Boolean, submit: (String) -> Unit) {
@@ -84,11 +86,10 @@ internal fun AuthCodeField(
     LaunchedEffect(autofocus) { if (autofocus) runCatching { requester.requestFocus() } }
     AppBasicTextField(input.value, { input.change(it, busy, submit) },
         modifier.fillMaxWidth().height(height).focusRequester(requester)
-            .semantics { contentType = ContentType.SmsOtpCode }
             .background(Color.White.copy(alpha = .06f), shape)
             .border(if (focused || invalid) 2.dp else 1.dp, outline, shape),
         label = "Authentication code", enabled = !busy, interactionSource = interaction,
-        autocomplete = "one-time-code", onEscape = onEscape,
+        autocomplete = "one-time-code", autofill = remember(input) { FieldAutofill.Code(input::fill) }, onEscape = onEscape,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done, autoCorrectEnabled = false),
         keyboardActions = KeyboardActions(onDone = { input.submit(busy, submit) }),
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = Palette.text, fontSize = fontSize,
