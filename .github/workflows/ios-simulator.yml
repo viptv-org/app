@@ -94,7 +94,7 @@ jobs:
           python3 tools/ios_plist.py write --out "$RUNNER_TEMP/release/Info.plist"
           python3 tools/ios_plist.py check "$RUNNER_TEMP/release/Info.plist" --self-test
       - name: Save Kotlin/Native and its compiled dependency caches
-        if: github.ref == 'refs/heads/main' && steps.konan.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.konan.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.konan

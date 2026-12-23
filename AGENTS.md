@@ -57,6 +57,10 @@ cache diagnostics and the full-suite command.
   `edge` and `main` and on pushes to `edge`; it clones `playback-gateway` for the
   desktop torrent resource and uploads failed `desktopTest` reports. Every `edge`
   commit gets its own run, side by side with the others; a new PR push cancels that PR's older run.
+  On a push to `main`, `scripts/ci/main-checks-needed.py` skips the checks when the exact commit
+  already has successful `app checks` and iOS simulator runs on `edge`; a commit without them
+  runs the full checks, as does a failed lookup. The Kotlin/Native caches are saved on both
+  `edge` and `main`, so pull requests keep restoring them from their base branch.
 - `.github/workflows/ios-simulator.yml` runs on macOS: `bash tools/build_ios_app.sh --qa` builds the unsigned simulator app, asserts its `Info.plist` with `tools/ios_plist.py`, `:composeApp:iosSimulatorArm64Test` runs the simulator tests, and `scripts/ci/ios-simulator-screenshot.sh` installs the app and captures the home screen, the launch frames and the first frame on a phone and on an iPad.
   Nothing holds a Linux runner while it waits. On a PR the simulator job is a check of its own next to
   `app checks`: the PR is green once both passed, and the `ios-simulator` job in `app checks` fails unless that check is there.
