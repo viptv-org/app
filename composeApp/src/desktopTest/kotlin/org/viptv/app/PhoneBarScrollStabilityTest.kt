@@ -30,6 +30,7 @@ import org.viptv.app.components.LocalPhoneScroll
 import org.viptv.app.components.PhoneBottomBar
 import org.viptv.app.components.PhoneScroll
 import org.viptv.app.components.bottomBarClearance
+import org.viptv.app.components.bottomBarSlide
 import org.viptv.app.features.library.LibraryScreen
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
@@ -127,7 +128,7 @@ class PhoneBarScrollStabilityTest {
                 LocalBottomBarFades provides true, LocalBottomClearance provides bottomBarClearance()) {
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) { content() }
-                    Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Library, {}, hidden = scroll.barHidden) }
+                    Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Library, {}, bottomBarSlide(hidden = scroll.barHidden)) }
                 }
             }
         } }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
@@ -45,6 +46,7 @@ import org.viptv.app.cast.CastSender
 import org.viptv.app.cast.CastTarget
 import org.viptv.app.components.BottomBarHeight
 import org.viptv.app.components.DockElement
+import org.viptv.app.components.LocalKeyboardInsets
 import org.viptv.app.components.LocalSystemBarInsets
 import org.viptv.app.components.NOTICE_UNDO_LABEL
 import org.viptv.app.components.NoticeLayer
@@ -56,6 +58,7 @@ import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
 import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.downloads.DownloadSink
+import org.viptv.app.features.settings.LocalSystemReducedMotion
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.*
 import org.viptv.app.updates.AppUpdater
@@ -105,8 +108,11 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     private val updatePrompt = mutableStateOf(false)
     private var frame = 0L
     private val text = mutableFloatStateOf(1f)
+    var keyboard by mutableIntStateOf(0)
+    var reducedMotion by mutableStateOf<Boolean?>(null)
     private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
-        CompositionLocalProvider(LocalDensity provides Density(1f, text.floatValue), LocalSystemBarInsets provides layout.bars) {
+        CompositionLocalProvider(LocalDensity provides Density(1f, text.floatValue), LocalSystemBarInsets provides layout.bars,
+            LocalKeyboardInsets provides WindowInsets(bottom = keyboard), LocalSystemReducedMotion provides reducedMotion) {
             AppWithUpdates(updater, television, promptAllowed = updatePrompt.value) {
                 App(television = television, browser = layout.kind == NoticeLayout.Kind.Web, desktopChrome = layout.kind == NoticeLayout.Kind.Desktop,
                     providedController = controller, manageControllerLifecycle = false)
@@ -183,6 +189,8 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     fun noticeBounds() = tagged("notice-toast")
     fun castToastBounds() = tagged("cast-notice-toast")
     fun castMiniBounds() = nodes().firstOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open the cast controller" }?.bounds
+    fun tabTop() = nodes().first { it.config.getOrNull(SemanticsActions.OnClick) != null && (listOf(it) + it.children).any { node ->
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { label -> label.text == "Home" } } }.bounds.top
     fun railControls(): List<Rect> {
         if (layout.kind != NoticeLayout.Kind.Touch || layout.tabBar(screen) != null || screen == Screen.Details) return emptyList()
         val labels = phoneDestinations.map { it.label } + "Settings"

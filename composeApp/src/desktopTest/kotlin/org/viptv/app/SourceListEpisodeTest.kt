@@ -1,5 +1,7 @@
 package org.viptv.app
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -93,6 +95,10 @@ class SourceListEpisodeTest {
         }
     }
 
+    private object NoOwner : LifecycleOwner {
+        override val lifecycle: Lifecycle get() = error("The observer never reads its owner")
+    }
+
     private inner class Run(val controller: ApplicationController, val device: Device, val clock: ControllerClock) {
         val state get() = controller.state.value
         val e10 get() = card(10)
@@ -135,13 +141,13 @@ class SourceListEpisodeTest {
             if (screen == Screen.Details) mountDetails()
         }
 
-        fun e10Plays(settled: Boolean = true) {
+        fun e10Plays(settled: Boolean = true, watched: Long = 95_000) {
             if (settled) previewSettles()
             controller.chooseSource(e10)
             listSettles(10)
             play(rows(10).last())
             clock.until(what = "the next episode") { number(state.nextEpisode) == 11L && !state.nextEpisodeLoading }
-            watchTo(95_000)
+            watchTo(watched)
         }
     }
 
@@ -277,20 +283,28 @@ class SourceListEpisodeTest {
         },
     )
 
-    @Test fun progressStaysOnTheEpisodeWhoseSourcePlays() = verify(
-        every("E10's last report while E11 starts", copies = listOf(Copies.E11, Copies.Both), due = listOf(10, 11)) {
-            e10Plays()
+    private fun whileE11Starts(name: String, watched: Long, last: Run.(PlaybackInput) -> Unit) =
+        every("$name at ${watched / 1_000} % of E10, while E11 starts", copies = listOf(Copies.E11, Copies.Both), due = listOf(10, 11)) {
+            e10Plays(watched = watched)
             val ending = requireNotNull(state.playback)
             val gate = CompletableDeferred<Unit>().also { device.saving = it }
             controller.playEpisode(e11)
             assertSame(ending, state.playback, "E10's player is still up")
-            controller.observePlaybackFor(ending, PlayerFact.Progress(96_000, 100_000))
-            controller.saveProgress(completed = false)
+            last(ending)
             gate.complete(Unit)
             playing()
             controller.chooseAnotherSource()
-        },
-    )
+        }
+
+    @Test fun progressStaysOnTheEpisodeWhoseSourcePlays() = verify(*listOf(40_000L, 95_000L).flatMap { watched ->
+        listOf(
+            whileE11Starts("the player's last report", watched) { ending ->
+                controller.observePlaybackFor(ending, PlayerFact.Progress(watched + 1_000, 100_000))
+                controller.saveProgress(completed = false)
+            },
+            whileE11Starts("leaving the app", watched) { controller.foregroundObserver().onStateChanged(NoOwner, Lifecycle.Event.ON_STOP) },
+        )
+    }.toTypedArray())
 
     @Test fun anotherSourceSearchesAfterADownloadPlaysOfflineThenOnline() {
         val fixture = LocalSetupFixture()
