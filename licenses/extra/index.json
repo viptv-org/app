@@ -1,0 +1,1952 @@
+{
+  "entries": [
+    {
+      "id": "go:github.com/go-llsqlite/adapter",
+      "ecosystem": "go",
+      "name": "github.com/go-llsqlite/adapter",
+      "licence": "Mozilla Public License 2.0",
+      "texts": [
+        "licenses/extra/texts/mpl-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.annotation:annotation",
+      "ecosystem": "maven",
+      "name": "androidx.annotation:annotation",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.appcompat:appcompat",
+      "ecosystem": "maven",
+      "name": "androidx.appcompat:appcompat",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.appcompat:appcompat-resources",
+      "ecosystem": "maven",
+      "name": "androidx.appcompat:appcompat-resources",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.arch.core:core",
+      "ecosystem": "maven",
+      "name": "androidx.arch.core:core",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.arch.core:core-runtime",
+      "ecosystem": "maven",
+      "name": "androidx.arch.core:core-runtime",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.autofill:autofill",
+      "ecosystem": "maven",
+      "name": "androidx.autofill:autofill",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.biometric:biometric",
+      "ecosystem": "maven",
+      "name": "androidx.biometric:biometric",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.collection:collection",
+      "ecosystem": "maven",
+      "name": "androidx.collection:collection",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.compose.runtime:runtime",
+      "ecosystem": "maven",
+      "name": "androidx.compose.runtime:runtime",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.compose.runtime:runtime-annotation",
+      "ecosystem": "maven",
+      "name": "androidx.compose.runtime:runtime-annotation",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.compose.runtime:runtime-retain",
+      "ecosystem": "maven",
+      "name": "androidx.compose.runtime:runtime-retain",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.compose.runtime:runtime-saveable",
+      "ecosystem": "maven",
+      "name": "androidx.compose.runtime:runtime-saveable",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.concurrent:concurrent-futures",
+      "ecosystem": "maven",
+      "name": "androidx.concurrent:concurrent-futures",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.cursoradapter:cursoradapter",
+      "ecosystem": "maven",
+      "name": "androidx.cursoradapter:cursoradapter",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.customview:customview",
+      "ecosystem": "maven",
+      "name": "androidx.customview:customview",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.customview:customview-poolingcontainer",
+      "ecosystem": "maven",
+      "name": "androidx.customview:customview-poolingcontainer",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.documentfile:documentfile",
+      "ecosystem": "maven",
+      "name": "androidx.documentfile:documentfile",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.drawerlayout:drawerlayout",
+      "ecosystem": "maven",
+      "name": "androidx.drawerlayout:drawerlayout",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.emoji2:emoji2",
+      "ecosystem": "maven",
+      "name": "androidx.emoji2:emoji2",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.emoji2:emoji2-views-helper",
+      "ecosystem": "maven",
+      "name": "androidx.emoji2:emoji2-views-helper",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.fragment:fragment",
+      "ecosystem": "maven",
+      "name": "androidx.fragment:fragment",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.graphics:graphics-shapes",
+      "ecosystem": "maven",
+      "name": "androidx.graphics:graphics-shapes",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.interpolator:interpolator",
+      "ecosystem": "maven",
+      "name": "androidx.interpolator:interpolator",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.legacy:legacy-support-core-utils",
+      "ecosystem": "maven",
+      "name": "androidx.legacy:legacy-support-core-utils",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.lifecycle:lifecycle",
+      "ecosystem": "maven",
+      "name": "androidx.lifecycle:lifecycle",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.lifecycle:lifecycle-runtime",
+      "ecosystem": "maven",
+      "name": "androidx.lifecycle:lifecycle-runtime",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.lifecycle:lifecycle-runtime-compose",
+      "ecosystem": "maven",
+      "name": "androidx.lifecycle:lifecycle-runtime-compose",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.lifecycle:lifecycle-viewmodel",
+      "ecosystem": "maven",
+      "name": "androidx.lifecycle:lifecycle-viewmodel",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.lifecycle:lifecycle-viewmodel-compose",
+      "ecosystem": "maven",
+      "name": "androidx.lifecycle:lifecycle-viewmodel-compose",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.lifecycle:lifecycle-viewmodel-savedstate",
+      "ecosystem": "maven",
+      "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.loader:loader",
+      "ecosystem": "maven",
+      "name": "androidx.loader:loader",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.localbroadcastmanager:localbroadcastmanager",
+      "ecosystem": "maven",
+      "name": "androidx.localbroadcastmanager:localbroadcastmanager",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-container",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-container",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-database",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-database",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-datasource",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-datasource",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-decoder",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-decoder",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-effect",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-effect",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-exoplayer",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-exoplayer",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-exoplayer-dash",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-exoplayer-dash",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-exoplayer-hls",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-exoplayer-hls",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-extractor",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-extractor",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-muxer",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-muxer",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-session",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-session",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media3:media3-ui",
+      "ecosystem": "maven",
+      "name": "androidx.media3:media3-ui",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.media:media",
+      "ecosystem": "maven",
+      "name": "androidx.media:media",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.navigationevent:navigationevent",
+      "ecosystem": "maven",
+      "name": "androidx.navigationevent:navigationevent",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.navigationevent:navigationevent-compose",
+      "ecosystem": "maven",
+      "name": "androidx.navigationevent:navigationevent-compose",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.palette:palette",
+      "ecosystem": "maven",
+      "name": "androidx.palette:palette",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.print:print",
+      "ecosystem": "maven",
+      "name": "androidx.print:print",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.recyclerview:recyclerview",
+      "ecosystem": "maven",
+      "name": "androidx.recyclerview:recyclerview",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.resourceinspection:resourceinspection-annotation",
+      "ecosystem": "maven",
+      "name": "androidx.resourceinspection:resourceinspection-annotation",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.savedstate:savedstate",
+      "ecosystem": "maven",
+      "name": "androidx.savedstate:savedstate",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.savedstate:savedstate-compose",
+      "ecosystem": "maven",
+      "name": "androidx.savedstate:savedstate-compose",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.vectordrawable:vectordrawable",
+      "ecosystem": "maven",
+      "name": "androidx.vectordrawable:vectordrawable",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.vectordrawable:vectordrawable-animated",
+      "ecosystem": "maven",
+      "name": "androidx.vectordrawable:vectordrawable-animated",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.versionedparcelable:versionedparcelable",
+      "ecosystem": "maven",
+      "name": "androidx.versionedparcelable:versionedparcelable",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:androidx.viewpager:viewpager",
+      "ecosystem": "maven",
+      "name": "androidx.viewpager:viewpager",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.composables:composeunstyled-build-modifier",
+      "ecosystem": "maven",
+      "name": "com.composables:composeunstyled-build-modifier",
+      "licence": "MIT License",
+      "texts": [
+        "licenses/extra/texts/composable-horizons-mit.txt"
+      ]
+    },
+    {
+      "id": "maven:com.composables:composeunstyled-toggle-switch",
+      "ecosystem": "maven",
+      "name": "com.composables:composeunstyled-toggle-switch",
+      "licence": "MIT License",
+      "texts": [
+        "licenses/extra/texts/composable-horizons-mit.txt"
+      ]
+    },
+    {
+      "id": "maven:com.composables:icons-lucide-cmp",
+      "ecosystem": "maven",
+      "name": "com.composables:icons-lucide-cmp",
+      "licence": "MIT License",
+      "texts": [
+        "licenses/extra/texts/composable-icons-mit.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.accompanist:accompanist-drawablepainter",
+      "ecosystem": "maven",
+      "name": "com.google.accompanist:accompanist-drawablepainter",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.datatransport:transport-api",
+      "ecosystem": "maven",
+      "name": "com.google.android.datatransport:transport-api",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.datatransport:transport-backend-cct",
+      "ecosystem": "maven",
+      "name": "com.google.android.datatransport:transport-backend-cct",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.datatransport:transport-runtime",
+      "ecosystem": "maven",
+      "name": "com.google.android.datatransport:transport-runtime",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-auth",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-auth",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-auth-api-phone",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-auth-api-phone",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-auth-base",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-auth-base",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-auth-blockstore",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-auth-blockstore",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-base",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-base",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-basement",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-basement",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-cast",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-cast",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-cast-framework",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-cast-framework",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-fido",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-fido",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-flags",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-flags",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-identity-credentials",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-identity-credentials",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-mlkit-barcode-scanning",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-mlkit-barcode-scanning",
+      "licence": "ML Kit Terms of Service",
+      "texts": [
+        "licenses/extra/texts/ml-kit-terms.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.gms:play-services-tasks",
+      "ecosystem": "maven",
+      "name": "com.google.android.gms:play-services-tasks",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.libraries.identity.googleid:googleid",
+      "ecosystem": "maven",
+      "name": "com.google.android.libraries.identity.googleid:googleid",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.android.odml:image",
+      "ecosystem": "maven",
+      "name": "com.google.android.odml:image",
+      "licence": "Android Software Development Kit License",
+      "texts": [
+        "licenses/extra/texts/android-sdk-license.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.auto.value:auto-value-annotations",
+      "ecosystem": "maven",
+      "name": "com.google.auto.value:auto-value-annotations",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.code.findbugs:jsr305",
+      "ecosystem": "maven",
+      "name": "com.google.code.findbugs:jsr305",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.dagger:dagger",
+      "ecosystem": "maven",
+      "name": "com.google.dagger:dagger",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.errorprone:error_prone_annotations",
+      "ecosystem": "maven",
+      "name": "com.google.errorprone:error_prone_annotations",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.firebase:firebase-annotations",
+      "ecosystem": "maven",
+      "name": "com.google.firebase:firebase-annotations",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.firebase:firebase-components",
+      "ecosystem": "maven",
+      "name": "com.google.firebase:firebase-components",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.firebase:firebase-encoders",
+      "ecosystem": "maven",
+      "name": "com.google.firebase:firebase-encoders",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.firebase:firebase-encoders-json",
+      "ecosystem": "maven",
+      "name": "com.google.firebase:firebase-encoders-json",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.firebase:firebase-encoders-proto",
+      "ecosystem": "maven",
+      "name": "com.google.firebase:firebase-encoders-proto",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.guava:failureaccess",
+      "ecosystem": "maven",
+      "name": "com.google.guava:failureaccess",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.guava:guava",
+      "ecosystem": "maven",
+      "name": "com.google.guava:guava",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.guava:listenablefuture",
+      "ecosystem": "maven",
+      "name": "com.google.guava:listenablefuture",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.j2objc:j2objc-annotations",
+      "ecosystem": "maven",
+      "name": "com.google.j2objc:j2objc-annotations",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.mlkit:barcode-scanning",
+      "ecosystem": "maven",
+      "name": "com.google.mlkit:barcode-scanning",
+      "licence": "ML Kit Terms of Service",
+      "texts": [
+        "licenses/extra/texts/ml-kit-terms.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.mlkit:common",
+      "ecosystem": "maven",
+      "name": "com.google.mlkit:common",
+      "licence": "ML Kit Terms of Service",
+      "texts": [
+        "licenses/extra/texts/ml-kit-terms.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.mlkit:vision",
+      "ecosystem": "maven",
+      "name": "com.google.mlkit:vision",
+      "licence": "ML Kit Terms of Service",
+      "texts": [
+        "licenses/extra/texts/ml-kit-terms.txt"
+      ]
+    },
+    {
+      "id": "maven:com.google.mlkit:vision-interfaces",
+      "ecosystem": "maven",
+      "name": "com.google.mlkit:vision-interfaces",
+      "licence": "ML Kit Terms of Service",
+      "texts": [
+        "licenses/extra/texts/ml-kit-terms.txt"
+      ]
+    },
+    {
+      "id": "maven:com.squareup.okhttp3:okhttp",
+      "ecosystem": "maven",
+      "name": "com.squareup.okhttp3:okhttp",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:com.squareup.okio:okio",
+      "ecosystem": "maven",
+      "name": "com.squareup.okio:okio",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:dev.chrisbanes.haze:haze",
+      "ecosystem": "maven",
+      "name": "dev.chrisbanes.haze:haze",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:dev.chrisbanes.haze:haze-blur",
+      "ecosystem": "maven",
+      "name": "dev.chrisbanes.haze:haze-blur",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:dev.chrisbanes.haze:haze-utils",
+      "ecosystem": "maven",
+      "name": "dev.chrisbanes.haze:haze-utils",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.coil-kt.coil3:coil",
+      "ecosystem": "maven",
+      "name": "io.coil-kt.coil3:coil",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.coil-kt.coil3:coil-compose",
+      "ecosystem": "maven",
+      "name": "io.coil-kt.coil3:coil-compose",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.coil-kt.coil3:coil-compose-core",
+      "ecosystem": "maven",
+      "name": "io.coil-kt.coil3:coil-compose-core",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.coil-kt.coil3:coil-core",
+      "ecosystem": "maven",
+      "name": "io.coil-kt.coil3:coil-core",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.coil-kt.coil3:coil-network-core",
+      "ecosystem": "maven",
+      "name": "io.coil-kt.coil3:coil-network-core",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.coil-kt.coil3:coil-network-ktor3",
+      "ecosystem": "maven",
+      "name": "io.coil-kt.coil3:coil-network-ktor3",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.github.alexzhirkevich:qrose",
+      "ecosystem": "maven",
+      "name": "io.github.alexzhirkevich:qrose",
+      "licence": "MIT License",
+      "texts": [
+        "licenses/extra/texts/qrose-mit.txt"
+      ]
+    },
+    {
+      "id": "maven:io.github.alexzhirkevich:qrose-core",
+      "ecosystem": "maven",
+      "name": "io.github.alexzhirkevich:qrose-core",
+      "licence": "MIT License",
+      "texts": [
+        "licenses/extra/texts/qrose-mit.txt"
+      ]
+    },
+    {
+      "id": "maven:io.github.alexzhirkevich:qrose-encoder-core",
+      "ecosystem": "maven",
+      "name": "io.github.alexzhirkevich:qrose-encoder-core",
+      "licence": "MIT License",
+      "texts": [
+        "licenses/extra/texts/qrose-mit.txt"
+      ]
+    },
+    {
+      "id": "maven:io.github.alexzhirkevich:qrose-encoder-matrix",
+      "ecosystem": "maven",
+      "name": "io.github.alexzhirkevich:qrose-encoder-matrix",
+      "licence": "MIT License",
+      "texts": [
+        "licenses/extra/texts/qrose-mit.txt"
+      ]
+    },
+    {
+      "id": "maven:io.github.peerless2012:ass-kt",
+      "ecosystem": "maven",
+      "name": "io.github.peerless2012:ass-kt",
+      "licence": "MIT License",
+      "texts": [
+        "licenses/extra/texts/libass-android-mit.txt"
+      ]
+    },
+    {
+      "id": "maven:io.github.peerless2012:ass-media",
+      "ecosystem": "maven",
+      "name": "io.github.peerless2012:ass-media",
+      "licence": "MIT License",
+      "texts": [
+        "licenses/extra/texts/libass-android-mit.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-client",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-client",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-client-core",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-client-core",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-client-darwin",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-client-darwin",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-client-okhttp",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-client-okhttp",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-events",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-events",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-http",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-http",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-http-cio",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-http-cio",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-io",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-io",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-network",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-network",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-network-tls",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-network-tls",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-serialization",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-serialization",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-sse",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-sse",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-utils",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-utils",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-websocket-serialization",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-websocket-serialization",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:io.ktor:ktor-websockets",
+      "ecosystem": "maven",
+      "name": "io.ktor:ktor-websockets",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:javax.inject:javax.inject",
+      "ecosystem": "maven",
+      "name": "javax.inject:javax.inject",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.androidx.lifecycle:lifecycle",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.androidx.lifecycle:lifecycle",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.androidx.lifecycle:lifecycle-runtime",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.androidx.lifecycle:lifecycle-runtime",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.androidx.lifecycle:lifecycle-viewmodel",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.androidx.navigationevent:navigationevent-compose",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.androidx.navigationevent:navigationevent-compose",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.androidx.savedstate:savedstate",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.androidx.savedstate:savedstate",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.androidx.savedstate:savedstate-compose",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.androidx.savedstate:savedstate-compose",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.animation:animation",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.animation:animation",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.animation:animation-core",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.animation:animation-core",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.annotation-internal:annotation",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.annotation-internal:annotation",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.collection-internal:collection",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.collection-internal:collection",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.components:components-resources",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.components:components-resources",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.foundation:foundation",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.foundation:foundation",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.foundation:foundation-layout",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.foundation:foundation-layout",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.material3:material3",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.material3:material3",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.material:material-ripple",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.material:material-ripple",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.runtime:runtime",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.runtime:runtime",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.runtime:runtime-saveable",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.runtime:runtime-saveable",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.ui:ui",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.ui:ui",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.ui:ui-backhandler",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.ui:ui-backhandler",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.ui:ui-geometry",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.ui:ui-geometry",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.ui:ui-graphics",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.ui:ui-graphics",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.ui:ui-skiko",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.ui:ui-skiko",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.ui:ui-text",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.ui:ui-text",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.ui:ui-uikit",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.ui:ui-uikit",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.ui:ui-unit",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.ui:ui-unit",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.compose.ui:ui-util",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.compose.ui:ui-util",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlin:kotlin-stdlib",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlin:kotlin-stdlib",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlin:kotlin-stdlib-jdk7",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlin:kotlin-stdlib-jdk8",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:atomicfu",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:atomicfu",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-browser",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-browser",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-coroutines",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-coroutines",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-coroutines-core",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-coroutines-guava",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-coroutines-guava",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-coroutines-slf4j",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-datetime",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-datetime",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-io-bytestring",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-io-bytestring",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-io-core",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-io-core",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-io-okio",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-io-okio",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-serialization-core",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-serialization-core",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.kotlinx:kotlinx-serialization-json",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.kotlinx:kotlinx-serialization-json",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.runtime:jbr-api",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.runtime:jbr-api",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.skiko:skiko",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.skiko:skiko",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.skiko:skiko-awt",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.skiko:skiko-awt",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains.skiko:skiko-awt-runtime-all",
+      "ecosystem": "maven",
+      "name": "org.jetbrains.skiko:skiko-awt-runtime-all",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jetbrains:annotations",
+      "ecosystem": "maven",
+      "name": "org.jetbrains:annotations",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "maven:org.jspecify:jspecify",
+      "ecosystem": "maven",
+      "name": "org.jspecify:jspecify",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "runtime-win32:fftw",
+      "ecosystem": "runtime-win32",
+      "name": "fftw",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:gmp",
+      "ecosystem": "runtime-win32",
+      "name": "gmp",
+      "licence": "GNU Lesser General Public License v3 or later or GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/lgpl-3.0.txt",
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:gnutls",
+      "ecosystem": "runtime-win32",
+      "name": "gnutls",
+      "licence": "GNU General Public License v3 or later or GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-3.0.txt",
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:lame",
+      "ecosystem": "runtime-win32",
+      "name": "lame",
+      "licence": "GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libcaca",
+      "ecosystem": "runtime-win32",
+      "name": "libcaca",
+      "licence": "GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libcdio",
+      "ecosystem": "runtime-win32",
+      "name": "libcdio",
+      "licence": "GNU General Public License v3 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-3.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libcdio-paranoia",
+      "ecosystem": "runtime-win32",
+      "name": "libcdio-paranoia",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libidn2",
+      "ecosystem": "runtime-win32",
+      "name": "libidn2",
+      "licence": "GNU General Public License v2 or later or GNU Lesser General Public License v3 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt",
+        "licenses/extra/texts/lgpl-3.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libssh",
+      "ecosystem": "runtime-win32",
+      "name": "libssh",
+      "licence": "GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libtheora",
+      "ecosystem": "runtime-win32",
+      "name": "libtheora",
+      "licence": "BSD 3-Clause License",
+      "texts": [
+        "licenses/extra/texts/bsd-3-clause.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libvorbis",
+      "ecosystem": "runtime-win32",
+      "name": "libvorbis",
+      "licence": "BSD 3-Clause License",
+      "texts": [
+        "licenses/extra/texts/bsd-3-clause.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libvpx",
+      "ecosystem": "runtime-win32",
+      "name": "libvpx",
+      "licence": "BSD 3-Clause License",
+      "texts": [
+        "licenses/extra/texts/bsd-3-clause.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libx264",
+      "ecosystem": "runtime-win32",
+      "name": "libx264",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:nettle",
+      "ecosystem": "runtime-win32",
+      "name": "nettle",
+      "licence": "GNU General Public License v2 or later or GNU Lesser General Public License v3 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt",
+        "licenses/extra/texts/lgpl-3.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:openal",
+      "ecosystem": "runtime-win32",
+      "name": "openal",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:opencore-amr",
+      "ecosystem": "runtime-win32",
+      "name": "opencore-amr",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:p11-kit",
+      "ecosystem": "runtime-win32",
+      "name": "p11-kit",
+      "licence": "BSD 3-Clause License",
+      "texts": [
+        "licenses/extra/texts/bsd-3-clause.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:rtmpdump",
+      "ecosystem": "runtime-win32",
+      "name": "rtmpdump",
+      "licence": "GNU General Public License v2 or later or GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt",
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:x265",
+      "ecosystem": "runtime-win32",
+      "name": "x265",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:xvidcore",
+      "ecosystem": "runtime-win32",
+      "name": "xvidcore",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "rust:alloc-stdlib",
+      "ecosystem": "rust",
+      "name": "alloc-stdlib",
+      "licence": "BSD 3-Clause License",
+      "texts": [
+        "licenses/extra/texts/alloc-stdlib-bsd-3-clause.txt"
+      ]
+    },
+    {
+      "id": "rust:crux_http",
+      "ecosystem": "rust",
+      "name": "crux_http",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "rust:facet",
+      "ecosystem": "rust",
+      "name": "facet",
+      "licence": "MIT License or Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/facet-mit.txt",
+        "licenses/extra/texts/facet-apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "rust:facet-core",
+      "ecosystem": "rust",
+      "name": "facet-core",
+      "licence": "MIT License or Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/facet-mit.txt",
+        "licenses/extra/texts/facet-apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "rust:facet-generate-attrs",
+      "ecosystem": "rust",
+      "name": "facet-generate-attrs",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "rust:selectors",
+      "ecosystem": "rust",
+      "name": "selectors",
+      "licence": "Mozilla Public License 2.0",
+      "texts": [
+        "licenses/extra/texts/mpl-2.0.txt"
+      ]
+    },
+    {
+      "id": "rust:uniffi",
+      "ecosystem": "rust",
+      "name": "uniffi",
+      "licence": "Mozilla Public License 2.0",
+      "texts": [
+        "licenses/extra/texts/mpl-2.0.txt"
+      ]
+    },
+    {
+      "id": "rust:uniffi_core",
+      "ecosystem": "rust",
+      "name": "uniffi_core",
+      "licence": "Mozilla Public License 2.0",
+      "texts": [
+        "licenses/extra/texts/mpl-2.0.txt"
+      ]
+    },
+    {
+      "id": "rust:uniffi_pipeline",
+      "ecosystem": "rust",
+      "name": "uniffi_pipeline",
+      "licence": "Mozilla Public License 2.0",
+      "texts": [
+        "licenses/extra/texts/mpl-2.0.txt"
+      ]
+    }
+  ]
+}

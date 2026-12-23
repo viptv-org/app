@@ -1,6 +1,8 @@
 package org.viptv.app.features.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -9,11 +11,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ScrollText
 import org.viptv.app.components.BackControl
+import org.viptv.app.components.FocusLazyColumn
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TextButton
@@ -58,22 +63,28 @@ internal fun SettingsInformation(section: String, local: Boolean, address: Strin
 internal fun LicenceListPage(compact: Boolean, back: () -> Unit) {
     var open by remember { mutableStateOf<LicenceWork?>(null) }
     val works = remember { licenceWorks(licenceBuild()) }
-    val notices = rememberLicenceNotices(works)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(settingsPanePadding(compact)).pageBottomClearance()) {
-        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (!compact) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val notices = rememberLicenceNotices()
+    LaunchedEffect(open) { open?.let { notices.load(it) } }
+    val radius = if (compact) 14.dp else 12.dp
+    FocusLazyColumn(Modifier.fillMaxSize(), state = rememberPageListState(), contentPadding = settingsPanePadding(compact)) {
+        if (!compact) item(key = "licence-header") {
+            Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(bottom = 20.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BackControl(back, desktop = true)
                 SettingsPaneTitle(licenceSection)
             }
-            Surface(shape = RoundedCornerShape(if (compact) 14.dp else 12.dp), color = Palette.surface) {
-                Column {
-                    works.forEachIndexed { index, work ->
-                        if (index > 0) HorizontalDivider(color = Palette.raised, thickness = 1.dp)
-                        SettingsItem(work.row, Lucide.ScrollText, subtitle = work.sources.joinToString("\n")) { open = work }
-                    }
-                }
+        }
+        itemsIndexed(works, key = { _, work -> work.name }) { index, work ->
+            val first = index == 0
+            val last = index == works.lastIndex
+            val shape = RoundedCornerShape(topStart = if (first) radius else 0.dp, topEnd = if (first) radius else 0.dp,
+                bottomStart = if (last) radius else 0.dp, bottomEnd = if (last) radius else 0.dp)
+            Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().clip(shape).background(Palette.surface)) {
+                if (!first) HorizontalDivider(color = Palette.raised, thickness = 1.dp)
+                SettingsItem(work.row, Lucide.ScrollText, subtitle = work.sources.joinToString("\n")) { open = work }
             }
         }
+        item(key = "licence-bottom") { Spacer(Modifier.height(20.dp)) }
     }
     open?.let { work -> LicenceNoticeDialog(work, notices.of(work)) { open = null } }
 }
