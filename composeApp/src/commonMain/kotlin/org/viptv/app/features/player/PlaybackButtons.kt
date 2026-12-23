@@ -15,10 +15,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.*
 import org.jetbrains.compose.resources.painterResource
 import org.viptv.app.resources.Res
@@ -180,21 +180,19 @@ internal fun PlaybackPictureInPicture(pictureInPicture: Boolean, toggle: () -> U
 
 @Composable
 internal fun PlaybackFitFill(fill: Boolean, toggle: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val container = hoverFill(interaction, if (fill) Palette.accent.copy(alpha = 0.16f) else Color.Transparent)
-    Box(
-        Modifier
-            .heightIn(min = 44.dp)
-            .widthIn(min = 44.dp)
-            .clip(CircleShape)
-            .background(container)
-            .pressScale(interaction, Motion.control)
-            .pointerToggleable(fill, interaction, null, shape = CircleShape, onValueChange = { toggle() })
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .semantics { contentDescription = if (fill) "Fit video" else "Fill video" },
-        contentAlignment = Alignment.Center,
+    TextButton(
+        onClick = toggle,
+        modifier = Modifier.semantics {
+            contentDescription = if (fill) "Fit video" else "Fill video"
+            toggleableState = if (fill) ToggleableState.On else ToggleableState.Off
+        },
+        shape = CircleShape,
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (fill) Palette.accent.copy(alpha = 0.16f) else Color.Transparent,
+            contentColor = if (fill) Palette.accent else Palette.text,
+        ),
+        pressedScale = Motion.control,
     ) {
-        Text(if (fill) "Fill" else "Fit", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            color = if (fill) Palette.accent else Palette.text)
+        Text(if (fill) "Fill" else "Fit", maxLines = 1)
     }
 }
