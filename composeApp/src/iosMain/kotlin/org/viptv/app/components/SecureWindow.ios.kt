@@ -142,7 +142,7 @@ internal class SecureWindowGuard(
             return
         }
         val existing = cover
-        if (coveredWindow === target && existing != null) {
+        if (coveredWindow == target && existing != null) {
             if (existing.superview == null) target.addSubview(existing)
             existing.setFrame(target.bounds)
             existing.showReadable(coverMode == CoverMode.Readable)
