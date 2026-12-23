@@ -22,12 +22,9 @@ PACKAGING_INPUT = ROOT / "composeApp/build/mpvResources/mpv-runtime/darwin-aarch
 STATUS = "VIPTV {pos=${time-pos}} {hw=${hwdec-current}} {sub=[${sub-text}]} {codec=${current-tracks/sub/codec}} {gamma=${video-params/gamma}}"
 LINE = re.compile(r"VIPTV \{pos=(?P<pos>\S+)\} \{hw=(?P<hw>\S*)\} \{sub=\[(?P<sub>.*?)\]\} \{codec=(?P<codec>\S*)\} \{gamma=(?P<gamma>\S*)\}")
 
-RUNTIME_LIBRARIES = (
-    "libmpv", "libass", "libavcodec", "libavformat", "libavfilter", "libavutil", "libswresample", "libswscale",
-    "libplacebo", "libzimg", "libdav1d", "libxml2", "libuchardet", "libunibreak", "libaribb24", "libfreetype",
-    "libfribidi", "libharfbuzz", "libpng16", "libssl", "libcrypto",
-)
 LOADED = re.compile(r"dyld\[\d+\]: (?:<[^>]+> )?(/\S+\.dylib)")
+# The mpv CLI links the engine objects directly; only the packaged app loads libmpv.2.dylib.
+CLI_UNLINKED = {"libmpv.2.dylib"}
 
 TONE_MAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
 
@@ -116,15 +113,8 @@ def runtime_env(runtime, trust=None, print_libraries=False):
     return env
 
 
-def loaded_runtime_libraries(output):
-    found = {}
-    for match in LOADED.finditer(output):
-        path = match.group(1)
-        name = Path(path).name
-        for library in RUNTIME_LIBRARIES:
-            if name.startswith(library + ".") or name == library + ".dylib":
-                found.setdefault(library, []).append(path)
-    return found
+def loaded_libraries(output):
+    return [match.group(1) for match in LOADED.finditer(output)]
 
 
 def run_case(mpv, runtime, case, base, trust):
@@ -132,7 +122,7 @@ def run_case(mpv, runtime, case, base, trust):
            else str((EXTRA if case.get("extra_dir") else FIXTURES) / case["path"]))
     extra = [option.format(fixtures=FIXTURES, tone_map=TONE_MAP) for option in case.get("extra", [])]
     result = play(mpv, url, runtime_env(runtime, trust=trust, print_libraries=True), case["length"], extra)
-    return {"case": case, **result, "loaded": loaded_runtime_libraries(result["output"])}
+    return {"case": case, **result, "loaded": loaded_libraries(result["output"])}
 
 
 def parse_time(value):
@@ -174,10 +164,13 @@ def main():
     if not args.mpv.is_file():
         raise SystemExit(f"mpv not found: {args.mpv}")
     work = Path(tempfile.mkdtemp(prefix="viptv-playback-"))
-    runtime = None
+    runtime, bundled, expected = None, [], []
     if args.app:
         runtime, manifest = macos_packaged_runtime.extract(args.app, work, packaging_input=args.packaging_input)
-        print(f"extracted the packaged runtime from the app jar: {len(manifest['files'])} files equal to the packaging input")
+        bundled = sorted(path.name for path in runtime.glob("*.dylib"))
+        expected = [name for name in bundled if name not in CLI_UNLINKED]
+        print(f"extracted the packaged runtime from the app jar: {len(manifest['files'])} files equal to the packaging input, "
+              f"{len(bundled)} dylibs")
     key, trust = certificate(work)
     server, port = serve(args.fixtures, key, trust)
     failures = []
@@ -185,23 +178,23 @@ def main():
         for case in CASES:
             result = run_case(args.mpv, runtime, case, port, trust)
             problems = check(result)
+            loaded = {Path(path).resolve(): path for path in result["loaded"]}
             if runtime is not None:
-                outside = {name: paths for name, paths in result["loaded"].items()
-                           if any(not Path(path).resolve().is_relative_to(runtime.resolve()) for path in paths)}
-                missing = [name for name in ("libmpv", "libass", "libavcodec", "libavformat", "libavfilter", "libavutil",
-                                             "libplacebo", "libssl", "libcrypto") if name not in result["loaded"]]
-                if outside:
-                    problems.append(f"libraries loaded outside the packaged runtime: {outside}")
+                resolved = runtime.resolve()
+                expected = [name for name in bundled if name not in CLI_UNLINKED]
+                missing = [name for name in expected if (resolved / name) not in loaded]
                 if missing:
-                    problems.append(f"libraries not observed in DYLD_PRINT_LIBRARIES: {missing}")
+                    problems.append(f"runtime libraries not loaded from the packaged copy: {missing}")
             failures += [(case["name"], problem) for problem in problems]
+            count = sum(1 for path in loaded if runtime is not None and Path(path).is_relative_to(runtime.resolve()))
             print(f"{case['name']}: position={result['position']:.2f}s hwdec={result['hwdec']} "
                   f"subtitle={result['subtitle'][:40]!r} codec={result['codec']} gamma={result['gamma']} "
-                  f"{len(result['loaded'])} runtime libs {'ok' if not problems else 'FAIL'}")
+                  f"{count} packaged libs {'ok' if not problems else 'FAIL'}")
             for problem in problems:
                 print(f"  {problem}")
         if runtime is not None:
-            print(f"mpv loaded {len(result['loaded'])} runtime libraries from the packaged copy")
+            print(f"mpv loaded {len(expected)} packaged runtime libraries from the extracted copy "
+                  f"({', '.join(sorted(CLI_UNLINKED))} is loaded by the packaged app smoke)")
     finally:
         server.shutdown()
         shutil.rmtree(work, ignore_errors=True)
