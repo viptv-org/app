@@ -369,7 +369,8 @@ class FinishedContinueCardTest {
         for (surface in Surface.entries) Shell(surface, downloaded = listOf(first)).use { app ->
             app.goOffline()
             app.press()
-            app.showsDetailsOfTheFinishedEpisode("offline", offlineMessage(app.controller.offlineCause()))
+            app.showsDetailsOfTheFinishedEpisode("offline", null)
+            assertTrue(app.labels().any { OFFLINE_PAGE_NO_NETWORK in it }, "$surface: the page says why: ${app.labels()}")
             app.save("offline-details")
             app.comeBack()
             app.controller.retryDetails()
