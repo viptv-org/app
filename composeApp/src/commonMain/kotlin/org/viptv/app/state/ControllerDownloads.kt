@@ -200,7 +200,7 @@ internal fun ApplicationController.playDownload(id: String, startOver: Boolean) 
     offlineLanding = false
     val keptDetail = before.detail?.takeIf { !before.detailShell && it.ownsCard(record.card) }
     updateState { it.copy(sourceTitle = record.card, detail = keptDetail, playingSource = source, screen = Screen.Player, presentation = null,
-        error = null, playbackFailure = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin()) }
+        error = null, playbackFailure = null, playerNotice = null, pendingAction = null, navForward = emptyList(), detailReturnScreen = before.flowOrigin()) }
     openSource(source, forceGateway = false, positionMillis = if (startOver) 0L else null, localCopy = id)
 }
 
