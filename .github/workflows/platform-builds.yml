@@ -160,6 +160,7 @@ jobs:
         run: python3 tools/verify_mpv_windows_runtime.py --runtime build/mpv-windows/runtime --tools build/mpv-windows/tools --json-out "${{ runner.temp }}/windows-mpv-runtime.json"
       - name: Use the Windows mpv runtime
         if: runner.os == 'Windows'
+        shell: bash
         run: echo "VIPTV_MPV_RUNTIME_DIR=build/mpv-windows/runtime" >> "$GITHUB_ENV"
       - name: Install native tools and Android compile platform
         shell: bash
