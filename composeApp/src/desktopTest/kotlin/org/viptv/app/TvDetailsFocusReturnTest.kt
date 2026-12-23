@@ -456,19 +456,18 @@ class TvDetailsFocusReturnTest {
         }
     }
 
-    @Test fun leavingFromAnotherRowReturnsToTheHero() {
+    @Test fun leavingFromAnotherRowReturnsToThatRow() {
         TvApp(detail.copy(recommendations = listOf(related))).use { app ->
             app.frames()
             app.openDetails()
             app.focusEpisode(1)
             app.press(Key.DirectionDown)
             app.assertFocus("Better Call Saul", "the viewer moved to More Like This")
-            // Only an episode or the hero opens the selector today; any other row still returns to the hero.
             app.controller.mutable.value = app.state.copy(screen = Screen.Sources, sourceReturnScreen = Screen.Details,
                 sourceTitle = episode(1), findingSources = false)
             app.selectorTakesFocus()
             app.controller.backSources()
-            app.assertFocus("Play", "Back to Details left from More Like This")
+            app.assertFocus("Better Call Saul", "Back to Details left from More Like This")
         }
     }
 

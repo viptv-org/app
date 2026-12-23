@@ -848,7 +848,7 @@ internal fun ApplicationController.beginDetails() {
             else (previous.navBack + previous.captureBackEntry(previous.screen)).takeLast(32)
         previous.copy(detailReturnScreen = origin, detailHistory = history,
             navBack = navBack, navForward = emptyList(), playTapTitle = null, detailFailure = null, detailRetryable = true, pendingAction = null,
-            screen = Screen.Details, detail = null, detailShell = false, detailFocus = null, pickedDetailSeason = null, calendarEpisode = null)
+            screen = Screen.Details, detail = null, detailShell = false, calendarEpisode = null).inNewTitleVisit()
     }
 }
 

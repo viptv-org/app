@@ -45,6 +45,8 @@ import org.viptv.app.features.home.CardActions
 import org.viptv.app.features.home.LocalCardActions
 import org.viptv.app.features.search.SearchScreen
 import org.viptv.app.features.details.DetailsScreen
+import org.viptv.app.features.details.ForgetTitlePagesExcept
+import org.viptv.app.features.details.TitlePage
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.settings.HouseholdPinDialog
 import org.viptv.app.features.settings.TvHouseholdPinDialog
@@ -105,6 +107,7 @@ fun App(
     val systemSearch by controller.systemSearchRequest.collectAsState()
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
+    routes.ForgetTitlePagesExcept(state.reachableTitleVisits())
     LaunchedEffect(controller, manageControllerLifecycle, localDatabase) { if (manageControllerLifecycle) controller.restore(localDatabase) }
     // A device sign-in link opens Add a device only once signed in with a profile chosen.
     LaunchedEffect(deviceLink, state.screen, state.starting) { controller.deliverDeviceCode() }
@@ -409,7 +412,7 @@ fun App(
                                     browser = browser, tablet = tablet, systemSearch = state.systemSearch)
                             }
                             // The details page stays composed under the sources sheet, so nothing reloads or flashes behind it.
-                            Screen.Details, Screen.Sources -> routes.SaveableStateProvider("detail:${state.selectedProfile}") {
+                            Screen.Details, Screen.Sources -> routes.TitlePage(state.titleVisit) {
                                 DetailsAndSources(current, state, controller, television, tablet, browser = false)
                             }
                             Screen.Calendar -> routes.SaveableStateProvider("${state.selectedProfile}:calendar") {
@@ -472,7 +475,8 @@ fun App(
                                 label = "page area",
                             ) { current -> pageArea(current) }
                             if ((browser && expandedCast == null && (contentScreen == Screen.Details || contentScreen == Screen.Sources)) || overlaySourcesOverBackdrop)
-                                DetailsAndSources(contentScreen, state, controller, television, tablet, browser = browser)
+                                DetailsAndSources(contentScreen, state, controller, television, tablet, browser = browser,
+                                    browserPage = { page -> routes.TitlePage(state.titleVisit, page) })
                         }
                         }
                         if (tablet && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast,
@@ -601,7 +605,8 @@ private fun detailBackdrop(detailReturnScreen: Screen): Screen =
     if (detailReturnScreen in DETAIL_BACKDROP_PAGES) detailReturnScreen else Screen.Home
 
 @Composable
-private fun DetailsAndSources(current: Screen, state: ApplicationState, controller: ApplicationController, television: Boolean, tablet: Boolean, browser: Boolean) {
+private fun DetailsAndSources(current: Screen, state: ApplicationState, controller: ApplicationController, television: Boolean, tablet: Boolean, browser: Boolean,
+    browserPage: @Composable (@Composable () -> Unit) -> Unit = { page -> page() }) {
     Box(Modifier.fillMaxSize()) {
         val showingSources = !state.sourcesForCast && (current == Screen.Sources || state.screen == Screen.Sources)
         // The drawer stays composed one exit after Back, so Details never fades or reloads behind it.
@@ -632,7 +637,8 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
             previewSources = controller::previewDetailSources,
             cancelSourcesPreview = controller::releaseDetailSourcePreview,
             manageAddons = controller::openAddonsSettings,
-            failures = state.detailFailures)
+            failures = state.detailFailures,
+            browserPage = browserPage)
         if (drawerShown) {
             val downloads = org.viptv.app.features.downloads.LocalDownloadActions.current
             val forDownload = state.sourcesForDownload

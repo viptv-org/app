@@ -22,14 +22,14 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.features.settings.TvNoticeDialog
 import org.viptv.app.state.DetailSourcePreview
 
 internal enum class TvDetailRow { Hero, Episodes, Recommendations }
 
-private class TvDetailVisit(val firstEntry: Boolean, seen: Boolean) {
-    var shown = firstEntry
-    var seen = seen
+private class TvDetailEntry(val first: Boolean) {
+    var placed = first
 }
 
 internal data class TvDetailExtras(
@@ -67,10 +67,9 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         val relatedFocus = remember { FocusRequester() }
         val shelfFocus = remember(card?.identity) { ShelfFocusHandle() }
         var notice by remember { mutableStateOf<String?>(null) }
-        var leftFrom by rememberSaveable(card?.provider_id, card?.identity,
-            key = card?.let { "tv-detail-left-from:${it.provider_id}:${it.identity.kind}:${it.identity.id}" }) { mutableStateOf<TvDetailRow?>(null) }
-        val visit = remember(card?.identity) { TvDetailVisit(firstEntry = shown && !playTap, seen = leftFrom != null || shown && !playTap) }
-        var activeRow by remember(card?.identity) { mutableStateOf(if (shown && !playTap) TvDetailRow.Hero else leftFrom ?: TvDetailRow.Hero) }
+        var seen by rememberSaveable(card?.provider_id, card?.identity) { mutableStateOf(false) }
+        var activeRow by rememberSaveable(card?.provider_id, card?.identity) { mutableStateOf(TvDetailRow.Hero) }
+        val entry = remember(card?.identity) { TvDetailEntry(first = shown && !playTap && !seen) }
         var episodeMode by remember(card?.identity) { mutableStateOf(activeRow == TvDetailRow.Episodes) }
         val sectionScroll = org.viptv.app.components.rememberTvSectionScroll(scroll)
         val density = LocalDensity.current
@@ -114,22 +113,26 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
         fun focusRecommendations() {
             if (extras.recommendations.isEmpty()) { returnHero(); return }
             activeRow = TvDetailRow.Recommendations; episodeMode = false
-            sectionScroll.focus(index(TvDetailRow.Recommendations), force = true) {
-                if (activeRow == TvDetailRow.Recommendations) relatedFocus.requestFocus()
+            sectionScroll.focus(index(TvDetailRow.Recommendations), force = true)
+            scope.launch {
+                repeat(TV_FOCUS_RETRY_FRAMES) {
+                    withFrameNanos { }
+                    if (activeRow != TvDetailRow.Recommendations || relatedFocus.requestPlacedFocus()) return@launch
+                }
+                if (activeRow == TvDetailRow.Recommendations) returnHero()
             }
         }
         LaunchedEffect(card?.identity, shown, focus?.related) {
-            if (!shown) { if (visit.seen) leftFrom = activeRow; visit.shown = false; return@LaunchedEffect }
-            leftFrom = null
+            if (!shown) { entry.placed = false; return@LaunchedEffect }
+            val firstLook = !seen
+            seen = true
             if (focus?.related == true && extras.recommendations.isNotEmpty()) {
-                visit.shown = true; visit.seen = true
+                entry.placed = true
                 focusRecommendations()
                 return@LaunchedEffect
             }
-            if (visit.shown) return@LaunchedEffect
-            visit.shown = true
-            val firstLook = !visit.seen
-            visit.seen = true
+            if (entry.placed) return@LaunchedEffect
+            entry.placed = true
             when {
                 firstLook -> when {
                     resume != null -> focusEpisodes(ShelfLanding.Resume)
@@ -137,6 +140,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                     else -> returnHero()
                 }
                 activeRow == TvDetailRow.Episodes -> focusEpisodes(ShelfLanding.Return)
+                activeRow == TvDetailRow.Recommendations -> focusRecommendations()
                 else -> returnHero()
             }
         }
@@ -154,7 +158,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                             save = { save(detail.item) }, saved = saved,
                             trailer = { notice = "No trailer is available for this title." },
                             restart = playFromStart?.let { start -> { start(extras.resume ?: detail.item) } }, first = playFocus,
-                            down = null, requestInitialFocus = requestInitialFocus && visit.firstEntry && activeRow == TvDetailRow.Hero,
+                            down = null, requestInitialFocus = requestInitialFocus && entry.first && activeRow == TvDetailRow.Hero,
                             downAction = if (detail.episodes.isEmpty()) null else ({ focusEpisodes() }),
                             hold = if (directPlay) null else ({ chooseSource(extras.resume ?: detail.item) }),
                             chooseSource = if (directPlay) null else ({ chooseSource(extras.resume ?: detail.item) }),

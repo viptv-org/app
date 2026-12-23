@@ -152,6 +152,7 @@ data class ApplicationState(
     val detailShell: Boolean = false,
     val detailFocus: DetailFocus? = null,
     val pickedDetailSeason: Pair<String, Long>? = null,
+    val titleVisit: Long = 0,
     val detailSourcePreview: DetailSourcePreview? = null,
     val detailLoadingOffset: Long? = null,
     val detailPageError: String? = null,
