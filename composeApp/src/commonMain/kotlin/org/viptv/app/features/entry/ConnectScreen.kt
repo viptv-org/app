@@ -23,10 +23,10 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
     register: ((String, String, String) -> Unit)? = null, recover: ((String, String, String) -> Unit)? = null, retry: (() -> Unit)? = null,
     errorCode: String? = null, passkeys: PasskeySignInActions? = null,
     registerNative: ((String, String, String, String) -> Unit)? = null, registrationEnabled: Boolean = true,
-    code: SignInCodeChallenge? = null) {
+    code: SignInCodeChallenge? = null, nativePasskey: NativePasskeySignIn? = null) {
     SecureWindow()
     val webPasskeys = passkeys.takeIf { browser && !television && !phone && !desktop }
-    val shownError = signInErrorFor(error, errorCode, television, webPasskeys != null)
+    val shownError = signInErrorFor(error, errorCode, television, webPasskeys != null || nativePasskey != null)
     if (television) {
         TvSignIn(origin, busy, shownError, local, connect, backChanged, remotePairing = pairing, startPairing = startPairing,
             cancelPairing = cancelPairing, retry = retry, registerNative = registerNative, registrationEnabled = registrationEnabled,
@@ -35,12 +35,12 @@ fun ConnectScreen(browser: Boolean, origin: String, busy: Boolean, error: String
     }
     if (phone) {
         MobileSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry,
-            registerNative = registerNative, errorCode = errorCode, code = code)
+            registerNative = registerNative, errorCode = errorCode, code = code, passkey = nativePasskey)
         return
     }
     if (desktop || !browser && !phone) {
         DesktopSignIn(origin, busy, shownError, local, connect, pairing, startPairing, cancelPairing, backChanged, retry,
-            registerNative = registerNative, errorCode = errorCode, code = code)
+            registerNative = registerNative, errorCode = errorCode, code = code, passkey = nativePasskey)
         return
     }
     var accountMode by remember { mutableStateOf<String?>(null) }

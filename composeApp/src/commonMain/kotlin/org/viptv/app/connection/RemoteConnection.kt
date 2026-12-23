@@ -179,10 +179,9 @@ open class RemoteConnection(
     }
 
     internal suspend fun signInWithPasskey(authenticator: PasskeyAuthenticator, conditional: Boolean = false) {
-        check(browser) { "Sign in with a passkey in a browser" }
         ensureOpen()
         val start = try {
-            requestJson("/api/auth/passkeys/login/start", HttpMethod.Post, buildJsonObject {}).jsonObject
+            requestJson("/api/auth/passkeys/login/start", HttpMethod.Post, buildJsonObject { putPasskeySession() }).jsonObject
         } catch (failure: RemoteFailure) {
             if (failure.passkeyUnsupported) throw RemoteFailure(failure.status, passkeyUnsupportedMessage, failure.code, failure.body)
             throw failure
@@ -192,6 +191,7 @@ open class RemoteConnection(
             requestJson("/api/auth/passkeys/login/finish", HttpMethod.Post, buildJsonObject {
                 put("challenge_id", start.getValue("challenge_id"))
                 put("credential", credential)
+                putPasskeySession()
                 putDeviceIdentity(clientDeviceId())
             }).jsonObject
         } catch (failure: RemoteFailure) {
@@ -202,8 +202,11 @@ open class RemoteConnection(
             }
             throw RemoteFailure(failure.status, message, failure.code, failure.body)
         }
+        if (!browser) authSession { installDeviceTokens(result, replaceOwnership = true) }
         csrf = result["csrf_token"]?.jsonPrimitive?.contentOrNull ?: csrf
     }
+
+    private fun JsonObjectBuilder.putPasskeySession() { if (!browser) put("session_kind", "device") }
 
     suspend fun loginWithPasskey(authenticator: PasskeyAuthenticator, conditional: Boolean = false): Bootstrap {
         signInWithPasskey(authenticator, conditional)

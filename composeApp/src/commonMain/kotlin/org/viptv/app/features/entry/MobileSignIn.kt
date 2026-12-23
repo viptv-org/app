@@ -31,14 +31,16 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
     registerNative: ((String, String, String, String) -> Unit)? = null,
     code: SignInCodeChallenge? = null,
     errorCode: String? = null,
+    passkey: NativePasskeySignIn? = null,
 ) {
-    val shownError = signInErrorFor(error, errorCode, television = false, passkeys = false)
+    val shownError = signInErrorFor(error, errorCode, television = false, passkeys = passkey != null)
     val passkeyOnly = isPasskeyOnlyRefusal(shownError, errorCode, television = false)
     var step by remember { mutableStateOf(SignInStep.Choice) }
     var server by remember(origin) { mutableStateOf(origin) }
     var username by remember { mutableStateOf("") }
     SideEffect { code?.let { username = it.username } }
-    var accountEntryServer by remember { mutableStateOf(false) }
+    var serverFor by remember { mutableStateOf<SignInMethod?>(null) }
+    val passkeyFromChoice = { if (server.isBlank()) serverFor = SignInMethod.Passkey else passkey?.signIn?.invoke(server) }
     val back = { if (code != null) code.cancel() else step = SignInStep.Choice }
     DisposableEffect(step, code != null) {
         backChanged(if (step == SignInStep.Choice && code == null) null else back)
@@ -63,20 +65,21 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
                 }
                 Spacer(Modifier.height(18.dp))
                 MobileSignInChoice(SignInMethod.Browser, "Continue in browser", "Approve this sign-in through your server") { step = SignInStep.Browser }
+                if (passkey != null) MobileSignInChoice(SignInMethod.Passkey, passkey.label, waiting = passkey.waiting) { passkeyFromChoice() }
                 MobileSignInChoice(SignInMethod.Password, "Use a password") { step = SignInStep.Password }
                 MobileSignInChoice(SignInMethod.Device, "Use another device", "Scan a code and approve this sign-in") { step = SignInStep.Device }
                 MobileSignInChoice(SignInMethod.Account, "Create account", OPEN_WEB_SIGN_IN.takeIf { registerNative == null }) {
-                    if (server.isBlank()) accountEntryServer = true
+                    if (server.isBlank()) serverFor = SignInMethod.Account
                     else if (registerNative != null) step = SignInStep.Account
                     else runCatching { openRegister(server) }
                 }
-                if (local != null) MobileSignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", local)
+                if (local != null) MobileSignInChoice(SignInMethod.Local, "Use without an account", "Everything stays on this device", activate = local)
             }
             SignInStep.Password -> if (code != null) {
                 Spacer(Modifier.height(16.dp))
                 SignInCodeStep(code.withRecovery { runCatching { openRegister(server) } }, SignInCodeMetrics.Phone)
             } else MobilePasswordPanel(server, busy, shownError, connect, serverChanged = { server = it }, initialUsername = username,
-                allSignInOptions = back.takeIf { passkeyOnly })
+                allSignInOptions = back.takeIf { passkeyOnly && passkey == null }, passkey = passkey, passkeyOnly = passkeyOnly)
             SignInStep.Account -> {
                 Spacer(Modifier.height(12.dp))
                 Text(CREATE_ACCOUNT_HEADING, color = Palette.text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
@@ -92,9 +95,17 @@ internal fun MobileSignIn(origin: String, busy: Boolean, error: String?, local: 
         }
         Spacer(Modifier.height(24.dp))
     } }
-    if (accountEntryServer) ServerAddressDialog(server,
-        onConfirm = { server = it; accountEntryServer = false; if (registerNative != null) step = SignInStep.Account else runCatching { openRegister(it) } },
-        onDismiss = { accountEntryServer = false })
+    serverFor?.let { method -> ServerAddressDialog(server,
+        onConfirm = {
+            server = it
+            serverFor = null
+            when {
+                method == SignInMethod.Passkey -> passkey?.signIn?.invoke(it)
+                registerNative != null -> step = SignInStep.Account
+                else -> runCatching { openRegister(it) }
+            }
+        },
+        onDismiss = { serverFor = null }) }
 }
 
 @Composable
@@ -105,11 +116,11 @@ internal fun SignInBackBar(back: () -> Unit) {
 }
 
 @Composable
-private fun MobileSignInChoice(method: SignInMethod, title: String, subtitle: String? = null, activate: () -> Unit) {
+private fun MobileSignInChoice(method: SignInMethod, title: String, subtitle: String? = null, waiting: Boolean = false, activate: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 58.dp)
-        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF191919)).pointerClickable(onClick = activate, shape = RoundedCornerShape(12.dp))
+        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF191919)).pointerClickable(enabled = !waiting, onClick = activate, shape = RoundedCornerShape(12.dp))
         .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        SignInMethodIcon(method, Modifier.size(20.dp))
+        SignInMethodIcon(method, Modifier.size(20.dp), waiting)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = Palette.text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)

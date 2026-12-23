@@ -55,6 +55,7 @@ data class ApplicationState(
     val devicesRetryable: Boolean = true,
     val accountIdentity: AccountIdentity? = null,
     val signInCode: SignInCodeState? = null,
+    val passkeySignIn: Boolean = false,
     val serverRegistrationEnabled: Boolean? = null,
     val newRecoveryCode: NewRecoveryCode? = null,
     val manageAccount: Boolean = false,
