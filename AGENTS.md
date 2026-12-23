@@ -53,6 +53,10 @@ whole classes and `scripts/ci/tests` through `scripts/agents/heavy.sh` and
 - Wait for asynchronous controller work with `scene.renderUntil { … }`
   (`composeApp/src/desktopTest/kotlin/org/viptv/app/RenderUntil.kt`), never a fixed
   frame count; fixed counts are only for animations, which need the frame clock.
+- Run a test's `ApplicationController` on a `ControllerClock`, which `LocalSetupFixture`
+  hands out: `act` runs a step and all it starts, `until`, `holds` and `pass` move its time.
+  `ControllerClockScanTest` rejects a thread pool. Moving a class off one takes its name off
+  `NotOnTheControllerClock.kt`; never add a name.
 - Desktop and host tests share `WAIT_TIMEOUT`, `awaitState` and `EngineRequests` from
   `composeApp/src/commonTest`. Wait for the loaded result, never the pending state a
   controller `run` sets at once: leaving the screen cancels that job. Assert a timing
