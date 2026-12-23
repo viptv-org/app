@@ -27,7 +27,6 @@ fun ProfileEditScreen(
     television: Boolean = false, backChanged: ((() -> Unit)?) -> Unit = {}, pinAvailable: Boolean = true,
     editingCurrent: Boolean = true, openSettings: ((String) -> Unit)? = null, maturity: String? = null, language: String? = null,
 ) {
-    SecureWindow()
     if (television) {
         TvProfileEditScreen(profile, count, busy, error, back, rename, setPin, setAvatar, delete, backChanged = backChanged, pinAvailable = pinAvailable, editingCurrent = editingCurrent, openSettings = openSettings, maturity = maturity, language = language)
         return
@@ -36,6 +35,7 @@ fun ProfileEditScreen(
         MobileProfileEdit(profile, count, busy, error, back, rename, setPin, setAvatar, delete, pinAvailable = pinAvailable, editingCurrent = editingCurrent, openSettings = openSettings)
         return
     }
+    SecureWindow(secure = pinAvailable || profile.requiresLocalPin(pinAvailable))
     var guidance by remember(profile?.id) { mutableStateOf<Boolean?>(null) }
     var name by remember(profile?.id) { mutableStateOf(profile?.name.orEmpty()) }
     var oldPin by remember(profile?.id) { mutableStateOf("") }

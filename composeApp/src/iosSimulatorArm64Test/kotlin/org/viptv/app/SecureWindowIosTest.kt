@@ -4,6 +4,8 @@ package org.viptv.app
 
 import org.viptv.app.components.SecureCoverView
 import org.viptv.app.components.SecureWindowGuard
+import org.viptv.app.components.secureCoverMessage
+import org.viptv.app.components.secureCoverTitle
 import platform.CoreGraphics.CGRectEqualToRect
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSNotificationCenter
@@ -40,6 +42,27 @@ class SecureWindowIosTest {
         }
     }
 
+    private fun assertPlainCover(cover: SecureCoverView) {
+        assertTrue(cover.titleLabel.hidden)
+        assertTrue(cover.messageLabel.hidden)
+        assertFalse(cover.isAccessibilityElement)
+        assertNull(cover.accessibilityLabel)
+        assertTrue(cover.accessibilityViewIsModal)
+    }
+
+    private fun assertReadableCover(cover: SecureCoverView) {
+        assertFalse(cover.titleLabel.hidden)
+        assertFalse(cover.messageLabel.hidden)
+        assertEquals(secureCoverTitle, cover.titleLabel.text)
+        assertEquals(secureCoverMessage, cover.messageLabel.text)
+        assertTrue(cover.isAccessibilityElement)
+        assertTrue(cover.accessibilityLabel?.contains(secureCoverTitle) == true)
+        assertTrue(cover.accessibilityLabel?.contains(secureCoverMessage) == true)
+        assertTrue(cover.accessibilityViewIsModal)
+        assertTrue(cover.titleLabel.adjustsFontForContentSizeCategory)
+        assertTrue(cover.messageLabel.adjustsFontForContentSizeCategory)
+    }
+
     @Test fun noHolderNeverAddsACover() {
         val h = Harness()
         h.resign()
@@ -60,6 +83,7 @@ class SecureWindowIosTest {
         assertTrue(CGRectEqualToRect(cover.frame, h.host.bounds))
         assertEquals(UIViewAutoresizingFlexibleWidth or UIViewAutoresizingFlexibleHeight, cover.autoresizingMask)
         assertNotNull(cover.backgroundColor)
+        assertPlainCover(cover)
         h.activate()
         assertTrue(h.covers().isEmpty())
         h.guard.leave()
@@ -103,15 +127,80 @@ class SecureWindowIosTest {
         h.guard.leave()
     }
 
-    @Test fun recordingOrMirroringCoversTheActiveWindowUntilItEnds() {
+    @Test fun recordingOrMirroringDoesNotCoverAPinOrPasswordScreen() {
         val h = Harness()
         h.guard.hold()
+        h.capture(true)
+        assertTrue(h.covers().isEmpty())
+        h.capture(false)
+        h.guard.leave()
+    }
+
+    @Test fun recordingOrMirroringCoversAReadableSecretWithTheExplanation() {
+        val h = Harness()
+        h.guard.hold(readable = true)
         assertTrue(h.covers().isEmpty())
         h.capture(true)
-        assertEquals(1, h.covers().size)
-        h.activate()
-        assertEquals(1, h.covers().size)
+        assertReadableCover(h.covers().single())
         h.capture(false)
+        assertTrue(h.covers().isEmpty())
+        h.guard.leave(readable = true)
+    }
+
+    @Test fun leavingAReadableSecretWhileCapturedRemovesTheCover() {
+        val h = Harness()
+        h.guard.hold(readable = true)
+        h.capture(true)
+        assertEquals(1, h.covers().size)
+        h.guard.leave(readable = true)
+        assertTrue(h.covers().isEmpty())
+    }
+
+    @Test fun anInactiveSceneShowsThePlainCoverForBothKindsOfHolder() {
+        val plain = Harness()
+        plain.guard.hold()
+        plain.resign()
+        assertPlainCover(plain.covers().single())
+        plain.activate()
+        assertTrue(plain.covers().isEmpty())
+        plain.guard.leave()
+
+        val readable = Harness()
+        readable.guard.hold(readable = true)
+        readable.resign()
+        assertPlainCover(readable.covers().single())
+        readable.activate()
+        assertTrue(readable.covers().isEmpty())
+        readable.guard.leave(readable = true)
+    }
+
+    @Test fun returningToActiveWhileCapturedRestoresTheExplanation() {
+        val h = Harness()
+        h.guard.hold(readable = true)
+        h.capture(true)
+        assertReadableCover(h.covers().single())
+        h.resign()
+        assertPlainCover(h.covers().single())
+        h.activate()
+        assertReadableCover(h.covers().single())
+        h.capture(false)
+        assertTrue(h.covers().isEmpty())
+        h.guard.leave(readable = true)
+    }
+
+    @Test fun theCoverStaysAboveASiblingAddedAfterIt() {
+        val h = Harness()
+        h.guard.hold()
+        h.resign()
+        val cover = h.covers().single()
+        assertTrue(cover.layer.zPosition > 0.0)
+        val sibling = UIView(frame = CGRectMake(0.0, 0.0, 100.0, 100.0))
+        h.host.addSubview(sibling)
+        assertTrue(h.host.subviews.last() === sibling)
+        assertTrue(cover.layer.zPosition > sibling.layer.zPosition)
+        h.center.postNotificationName(UIApplicationWillResignActiveNotification, null)
+        assertTrue(h.host.subviews.last() === cover, "every update brings the cover back to the front")
+        h.activate()
         assertTrue(h.covers().isEmpty())
         h.guard.leave()
     }

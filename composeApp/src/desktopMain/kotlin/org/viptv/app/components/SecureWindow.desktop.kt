@@ -29,7 +29,7 @@ internal object SecureWindowRecorder {
 }
 
 @Composable
-internal actual fun SecureWindow(secure: Boolean, dialog: Boolean) {
+internal actual fun SecureWindow(secure: Boolean, dialog: Boolean, readable: Boolean) {
     val key = if (dialog) SecureWindowRecorder.dialog else SecureWindowRecorder.activity
     DisposableEffect(key, secure) {
         if (secure) SecureWindowRecorder.entered(key)

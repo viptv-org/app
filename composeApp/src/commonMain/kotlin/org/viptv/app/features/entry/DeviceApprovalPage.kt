@@ -406,7 +406,7 @@ internal fun DeviceCheckTile() {
 
 @Composable
 private fun DeviceRecoveryCode(kit: org.viptv.app.connection.RecoveryKit?, busy: Boolean, proceed: () -> Unit) {
-    SecureWindow()
+    SecureWindow(readable = true)
     var saved by remember(kit) { mutableStateOf(false) }
     var copied by remember(kit) { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current

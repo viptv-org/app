@@ -49,8 +49,8 @@ private class Entry(val key: String, val content: @Composable () -> Unit)
 @Composable
 internal fun StremioImportScreen(session: StremioImportSession?, profileName: String?, compact: Boolean = false,
     back: (() -> Unit)? = null, manageAddons: (() -> Unit)? = null) {
-    SecureWindow()
     val state = session?.state?.collectAsState()?.value
+    SecureWindow(secure = state != null && !state.restricted && state.stage == StremioImportStage.Connect && !state.connected)
     var email by remember(session) { mutableStateOf("") }
     var password by remember(session) { mutableStateOf("") }
     var reveal by remember(session) { mutableStateOf(false) }
