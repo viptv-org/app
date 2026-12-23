@@ -60,16 +60,24 @@ LICENCE_NAMES = {
     "BlueOak-1.0.0": "Blue Oak Model License 1.0.0",
     "CC-BY-4.0": "Creative Commons Attribution 4.0",
     "CDLA-Permissive-2.0": "Community Data License Agreement – Permissive 2.0",
+    "GPL": "GNU General Public License v2 or later",
+    "LGPL": "GNU Lesser General Public License v2.1 or later",
+    "Apache": "Apache License 2.0",
 }
 
 
 def display_licence(raw: str | None) -> str:
     if not raw:
         return ""
-    value = " ".join(raw.split()).strip().strip("()")
+    value = " ".join(raw.replace("spdx:", "").split()).strip().strip("()")
     if not value:
         return ""
     folded = value.lower()
+    if " " in value and not re.search(r"\s+(OR|AND|WITH)\s+", value) and "/" not in value:
+        tokens = value.split()
+        if len(tokens) > 1 and all(token in LICENCE_NAMES for token in tokens):
+            mapped = list(dict.fromkeys(LICENCE_NAMES[token] for token in tokens))
+            return " or ".join(mapped) if len(mapped) > 1 else mapped[0]
     if re.search(r"\s+(OR|AND)\s+", value):
         for split, join in ((r"\s+OR\s+", " or "), (r"\s+AND\s+", " and ")):
             if re.search(split, value):
@@ -238,6 +246,12 @@ class ExtraStore:
                 if entry.get("licence") and display_licence(entry["licence"]).lower() == display_licence(licence).lower():
                     self.used.add(entry["id"])
                     return entry
+        return None
+
+    def lookup_name(self, ecosystem: str, name: str):
+        for entry in self.by_name.get((ecosystem, name), []):
+            self.used.add(entry["id"])
+            return entry
         return None
 
     def texts(self, entry: dict) -> list[bytes]:
@@ -1017,6 +1031,10 @@ RUNTIME_LABELS = {
 }
 
 
+def host_os_prefix() -> str:
+    return {"Linux": "linux", "Darwin": "darwin", "Windows": "win32"}[host_platform.system()]
+
+
 def host_runtime_dir() -> Path:
     system = host_platform.system()
     prefix = {"Linux": "linux", "Darwin": "darwin", "Windows": "win32"}[system]
@@ -1103,9 +1121,10 @@ def desktop_runtime_rows(platform: str, extras: ExtraStore, store: TextStore,
             })
             continue
         if not texts:
-            entry = extras.lookup("runtime", label, licence or None)
+            runtime_ecosystem = "runtime-" + host_os_prefix()
+            entry = extras.lookup_name(runtime_ecosystem, label)
             if entry is not None:
-                licence = licence or display_licence(entry.get("licence"))
+                licence = display_licence(entry.get("licence")) or licence
                 texts = extras.texts(entry)
             else:
                 missing.append(f"desktop runtime component {label} {version}" + (f" ({licence})" if licence else ""))
@@ -1180,6 +1199,7 @@ def write_output(platform: str, out: Path, rows: list[dict], store: TextStore, e
         target.write_bytes(data)
     report = {
         "platform": platform,
+        "host": host_os_prefix(),
         "rows": rows,
         "usedExtra": sorted(extras.used),
         "resolved": sorted(resolved, key=lambda item: (item["ecosystem"], item["name"], item["version"])),
@@ -1247,7 +1267,13 @@ def check_reports(directory: Path, marker: Path, validate: bool = True):
                     raise SystemExit("web: Rust or Go rows in the web licence list")
             if platform == "ios" and ecosystems != {"kotlin"}:
                 raise SystemExit("ios: only Kotlin/Java rows belong to the iOS list")
-    unused = sorted(set(extras.entries) - used)
+    hosts = {report.get("host") for report in reports.values() if report.get("host")}
+    unused = []
+    for entry_id in sorted(set(extras.entries) - used):
+        platforms = extras.entries[entry_id].get("platforms")
+        if platforms and not (set(platforms) & hosts):
+            continue
+        unused.append(entry_id)
     if unused:
         details = []
         for entry_id in unused:

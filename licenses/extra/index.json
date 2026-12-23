@@ -1531,6 +1531,251 @@
       ]
     },
     {
+      "id": "runtime-win32:fftw",
+      "ecosystem": "runtime-win32",
+      "name": "fftw",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:gmp",
+      "ecosystem": "runtime-win32",
+      "name": "gmp",
+      "licence": "GNU Lesser General Public License v3 or later or GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/lgpl-3.0.txt",
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:gnutls",
+      "ecosystem": "runtime-win32",
+      "name": "gnutls",
+      "licence": "GNU General Public License v3 or later or GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-3.0.txt",
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:lame",
+      "ecosystem": "runtime-win32",
+      "name": "lame",
+      "licence": "GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libcaca",
+      "ecosystem": "runtime-win32",
+      "name": "libcaca",
+      "licence": "GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libcdio",
+      "ecosystem": "runtime-win32",
+      "name": "libcdio",
+      "licence": "GNU General Public License v3 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-3.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libcdio-paranoia",
+      "ecosystem": "runtime-win32",
+      "name": "libcdio-paranoia",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libidn2",
+      "ecosystem": "runtime-win32",
+      "name": "libidn2",
+      "licence": "GNU General Public License v2 or later or GNU Lesser General Public License v3 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt",
+        "licenses/extra/texts/lgpl-3.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libssh",
+      "ecosystem": "runtime-win32",
+      "name": "libssh",
+      "licence": "GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libtheora",
+      "ecosystem": "runtime-win32",
+      "name": "libtheora",
+      "licence": "BSD 3-Clause License",
+      "texts": [
+        "licenses/extra/texts/bsd-3-clause.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libvorbis",
+      "ecosystem": "runtime-win32",
+      "name": "libvorbis",
+      "licence": "BSD 3-Clause License",
+      "texts": [
+        "licenses/extra/texts/bsd-3-clause.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libvpx",
+      "ecosystem": "runtime-win32",
+      "name": "libvpx",
+      "licence": "BSD 3-Clause License",
+      "texts": [
+        "licenses/extra/texts/bsd-3-clause.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:libx264",
+      "ecosystem": "runtime-win32",
+      "name": "libx264",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:nettle",
+      "ecosystem": "runtime-win32",
+      "name": "nettle",
+      "licence": "GNU General Public License v2 or later or GNU Lesser General Public License v3 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt",
+        "licenses/extra/texts/lgpl-3.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:openal",
+      "ecosystem": "runtime-win32",
+      "name": "openal",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:opencore-amr",
+      "ecosystem": "runtime-win32",
+      "name": "opencore-amr",
+      "licence": "Apache License 2.0",
+      "texts": [
+        "licenses/extra/texts/apache-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:p11-kit",
+      "ecosystem": "runtime-win32",
+      "name": "p11-kit",
+      "licence": "BSD 3-Clause License",
+      "texts": [
+        "licenses/extra/texts/bsd-3-clause.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:rtmpdump",
+      "ecosystem": "runtime-win32",
+      "name": "rtmpdump",
+      "licence": "GNU General Public License v2 or later or GNU Lesser General Public License v2.1 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt",
+        "licenses/extra/texts/lgpl-2.1.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:x265",
+      "ecosystem": "runtime-win32",
+      "name": "x265",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
+      "id": "runtime-win32:xvidcore",
+      "ecosystem": "runtime-win32",
+      "name": "xvidcore",
+      "licence": "GNU General Public License v2 or later",
+      "texts": [
+        "licenses/extra/texts/gpl-2.0.txt"
+      ],
+      "platforms": [
+        "win32"
+      ]
+    },
+    {
       "id": "rust:alloc-stdlib",
       "ecosystem": "rust",
       "name": "alloc-stdlib",
