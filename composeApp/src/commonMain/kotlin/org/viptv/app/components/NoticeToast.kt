@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -19,6 +20,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.state.AppNotice
@@ -28,6 +30,7 @@ import org.viptv.app.theme.Palette
 internal const val NOTICE_MILLIS = 5_000L
 internal const val NOTICE_WITH_UNDO_MILLIS = 8_000L
 internal const val NOTICE_UNDO_LABEL = "Undo"
+internal val NoticeGap = 4.dp
 
 internal fun noticeMillis(notice: AppNotice): Long =
     if (notice.action != null) NOTICE_WITH_UNDO_MILLIS else NOTICE_MILLIS
@@ -41,25 +44,27 @@ internal class TvNoticeFocus {
 @Composable
 internal fun NoticeToast(notice: AppNotice, television: Boolean, phone: Boolean, aboveNav: Boolean,
     undo: () -> Unit, dismiss: () -> Unit, focus: TvNoticeFocus? = null,
-    durationMillis: Long = noticeMillis(notice)) {
+    durationMillis: Long = noticeMillis(notice), banner: BannerEdge = remember { BannerEdge() }) {
     LaunchedEffect(notice.serial) {
         frameDelay(durationMillis)
         dismiss()
     }
-    if (television) TvNotice(notice, undo, dismiss, focus) else NoticeCard(notice, phone, aboveNav, undo)
+    if (television) TvNotice(notice, undo, dismiss, focus, banner) else NoticeCard(notice, phone, aboveNav, undo, banner)
 }
 
 @Composable
-private fun NoticeCard(notice: AppNotice, phone: Boolean, aboveNav: Boolean, undo: () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        .padding(bottom = (if (phone && aboveNav) 116.dp else 24.dp) + LocalBottomInset.current),
-        contentAlignment = Alignment.BottomCenter) {
-        Surface(Modifier.widthIn(max = if (phone) 358.dp else 560.dp).fillMaxWidth().testTag("notice-toast"),
+private fun NoticeCard(notice: AppNotice, phone: Boolean, aboveNav: Boolean, undo: () -> Unit, banner: BannerEdge) {
+    val inset = LocalBottomInset.current
+    val margin = (if (phone && aboveNav) 116.dp else 24.dp) + inset
+    val floor = (if (aboveNav) bottomBarClearance() else 0.dp) + inset
+    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Surface(Modifier.noticePlace(banner, NoticeGap, floor) { page, height -> page - margin.roundToPx() - height }
+            .widthIn(max = if (phone) 358.dp else 560.dp).fillMaxWidth().testTag("notice-toast"),
             RoundedCornerShape(20.dp), color = Palette.surface3, contentColor = Palette.text, shadowElevation = 20.dp) {
-            Row(Modifier.padding(start = 18.dp, end = if (notice.action != null) 8.dp else 18.dp, top = 14.dp, bottom = 14.dp)
+            Row(Modifier.padding(start = 18.dp, end = if (notice.action != null) 8.dp else 18.dp).yieldingPadding(most = 14.dp, least = 2.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(notice.text, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2)
+                Text(notice.text, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (notice.action == NoticeAction.Undo) NoticeUndo(undo)
             }
         }
@@ -75,18 +80,19 @@ private fun NoticeUndo(undo: () -> Unit) {
 }
 
 @Composable
-private fun TvNotice(notice: AppNotice, undo: () -> Unit, dismiss: () -> Unit, focus: TvNoticeFocus?) {
+private fun TvNotice(notice: AppNotice, undo: () -> Unit, dismiss: () -> Unit, focus: TvNoticeFocus?, banner: BannerEdge) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
-        // The TV top navigation owns the band above 96, so the notice sits under it where the banner does.
-        Row(Modifier.align(Alignment.TopCenter).padding(top = 96.dp * scale).widthIn(max = 980.dp * scale).testTag("notice-toast")
+        // The TV top navigation owns the band above 96.
+        Row(Modifier.noticePlace(banner, 20.dp * scale, 0.dp) { _, _ -> (96.dp * scale).roundToPx() }
+            .widthIn(max = 980.dp * scale).testTag("notice-toast")
             .clip(RoundedCornerShape(20.dp * scale)).background(Palette.surface3)
             .padding(start = 34.dp * scale, end = if (notice.action != null) 12.dp * scale else 34.dp * scale,
                 top = 20.dp * scale, bottom = 20.dp * scale)
             .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             Text(notice.text, Modifier.weight(1f), fontSize = (24 * scale).sp, lineHeight = (32 * scale).sp,
-                color = Palette.text, maxLines = 2)
+                color = Palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (notice.action == NoticeAction.Undo) TvAction(Modifier.heightIn(min = 64.dp * scale)
                 .onFocusChanged { focus?.focused?.value = it.isFocused },
                 scale, requester = focus?.requester,

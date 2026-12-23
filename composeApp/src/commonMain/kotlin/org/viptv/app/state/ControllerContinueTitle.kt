@@ -37,8 +37,7 @@ fun ApplicationController.continueTitle(card: Card) {
             return@launch
         }
         open(card)
-        if (serverOffline()) showNotice(offlineMessage(offlineCause()))
-        else if (answer?.status != ContinuationStatus.CAUGHTUP && answer?.status != ContinuationStatus.UPCOMING) showNotice(NEXT_EPISODE_NOT_FOUND)
+        if (!serverOffline() && answer?.status != ContinuationStatus.CAUGHTUP && answer?.status != ContinuationStatus.UPCOMING) showNotice(NEXT_EPISODE_NOT_FOUND)
     }
 }
 
