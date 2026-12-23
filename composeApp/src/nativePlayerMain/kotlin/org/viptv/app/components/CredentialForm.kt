@@ -47,7 +47,7 @@ internal actual fun CredentialForm(
                 OutlinedTextField(
                     value = field.value,
                     onValueChange = { onChange(index, it) },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus[index]),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus[index]).fieldAutofill(fieldAutofill(field.autocomplete)),
                     enabled = !busy,
                     singleLine = true,
                     label = { Text(field.label) },

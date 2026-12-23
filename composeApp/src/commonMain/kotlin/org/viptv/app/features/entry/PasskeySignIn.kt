@@ -11,6 +11,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.FingerprintPattern
@@ -28,6 +29,10 @@ internal const val allSignInOptionsLabel = "All sign-in options"
 internal const val useYourPhoneLabel = "Use your phone"
 
 class PasskeySignInActions(val signIn: () -> Unit, val offerAutofill: () -> Unit = {}, val stopAutofill: () -> Unit = {})
+
+class NativePasskeySignIn(val waiting: Boolean, val signIn: (String) -> Unit) {
+    internal val label: String get() = if (waiting) passkeyWaitingLabel else passkeySignInLabel
+}
 
 internal fun signInErrorFor(error: String?, code: String?, television: Boolean, passkeys: Boolean): String? =
     if (error == null || code != passkeyOnlyCode) error
@@ -55,7 +60,8 @@ internal fun PasskeyOnlyAllOptionsButton(enabled: Boolean, compact: Boolean, onC
 }
 
 @Composable
-internal fun PasskeySignInSection(waiting: Boolean, enabled: Boolean, focus: FocusRequester, onClick: () -> Unit) {
+internal fun PasskeySignInSection(waiting: Boolean, enabled: Boolean, focus: FocusRequester, height: Dp = 50.dp, radius: Dp = 12.dp,
+    onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         HorizontalDivider(Modifier.weight(1f), color = Palette.text.copy(alpha = .12f))
         Text("or", color = Palette.tertiary, fontSize = 13.sp)
@@ -65,10 +71,10 @@ internal fun PasskeySignInSection(waiting: Boolean, enabled: Boolean, focus: Foc
     OutlinedButton(
         onClick = { if (!waiting) onClick() },
         enabled = enabled || waiting,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(radius),
         border = BorderStroke(if (focused) 2.dp else 1.dp, Palette.text.copy(alpha = if (focused) .9f else .18f)),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.text),
-        modifier = Modifier.fillMaxWidth().height(50.dp).focusRequester(focus).onFocusChanged { focused = it.isFocused },
+        modifier = Modifier.fillMaxWidth().height(height).focusRequester(focus).onFocusChanged { focused = it.isFocused },
     ) {
         if (waiting) CircularProgressIndicator(Modifier.size(16.dp), color = Palette.text, strokeWidth = 2.dp)
         else Icon(Lucide.FingerprintPattern, null, Modifier.size(18.dp))

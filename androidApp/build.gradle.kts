@@ -54,9 +54,12 @@ android {
             "viptv.updateFeed must be an https URL (plain http only on 127.0.0.1 or localhost)" }
         buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
         buildConfigField("boolean", "APP_UPDATES", "true")
-        manifestPlaceholders["viptvLinkHost"] = serverUri?.host?.lowercase() ?: "viptv-links.invalid"
+        val serverHost = serverUri?.host?.lowercase()
+        manifestPlaceholders["viptvLinkHost"] = serverHost ?: "viptv-links.invalid"
+        resValue("string", "asset_statements",
+            serverHost?.let { "[{\\\"include\\\": \\\"https://$it/.well-known/assetlinks.json\\\"}]" } ?: "[]")
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures { compose = true; buildConfig = true; resValues = true }
     signingConfigs {
         create("release") {
             providers.environmentVariable("ANDROID_RELEASE_KEYSTORE_PATH").orNull?.let { storeFile = file(it) }

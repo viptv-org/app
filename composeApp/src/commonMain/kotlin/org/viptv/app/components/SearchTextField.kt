@@ -62,7 +62,7 @@ internal fun SearchTextField(
         val edited = next.text != text.field.text
         text = text.typed(next)
         if (edited) onValueChange(next.text)
-    }, modifier, enabled, textStyle = textStyle, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+    }, modifier.fieldAutofill(fieldAutofill(autocomplete)), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
         singleLine = true, visualTransformation = visualTransformation, interactionSource = interactionSource,
         cursorBrush = cursorBrush, decorationBox = decorationBox)
 }

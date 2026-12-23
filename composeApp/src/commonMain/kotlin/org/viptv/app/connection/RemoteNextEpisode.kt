@@ -35,3 +35,7 @@ internal suspend fun RemoteConnection.nextEpisode(profile: String, card: Card): 
     return Json { ignoreUnknownKeys = true }.decodeFromJsonElement(call(
         "/api/profiles/${profile.encodeURLPathPart()}/continue/next", HttpMethod.Post, body))
 }
+
+internal suspend fun RemoteConnection.nextEpisode(profile: String, card: Card, unsupported: suspend () -> NextEpisodeResult): NextEpisodeResult =
+    try { nextEpisode(profile, card) }
+    catch (error: RemoteFailure) { if (error.status == 404) unsupported() else throw error }
