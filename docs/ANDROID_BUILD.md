@@ -17,8 +17,26 @@ pin; the torrent runtime build fails if the two differ.
 
 APKs package `armeabi-v7a`, `arm64-v8a` and `x86_64`. Without extra properties,
 every build compiles the Rust engine and the torrent runtime for all three and
-packages all three. Release and distribution builds keep this default. The APK
-compresses native libraries. Android extracts the device ABI at install time.
+packages one universal APK holding all three. Release and distribution builds
+keep this default. The APK compresses native libraries. Android extracts the
+device ABI at install time.
+
+## Per-ABI APKs
+
+`-Pviptv.abiSplits=true` (or the `VIPTV_ANDROID_ABI_SPLITS=true` environment
+variable) packages splits beside the universal APK:
+`androidApp/build/outputs/apk/<variant>/androidApp-<abi>-<variant>.apk` holds
+one shipped ABI and `androidApp-universal-<variant>.apk` stays the universal
+APK. All of them carry the commit's one `versionCode` (no ABI offset), so a
+split and the universal APK install over each other. The universal APK is the
+same file as a build without the property. The release workflow builds and
+verifies every APK; `tools/publish_android_update.py` lists the splits under
+`apks` in `update.json` (docs/APP_UPDATES.md).
+
+Warm `:androidApp:assembleQa` on the dev VPS with the outputs directory removed,
+same worktree and caches, measured 2026-12-23: universal alone 9 s, universal
+plus the three splits 30 s (+21 s). A first build in a worktree ran 4 min 07 s
+without the property and 4 min 31 s with it.
 
 ## Fast emulator loop: one ABI
 
@@ -53,8 +71,9 @@ the engine task only compiles ABIs it has not built before.
 
 `checkDebugApkAbis` assembles the debug APK and checks that it packages exactly
 the selected ABIs (`tools/check_apk_abis.py`), each with `libviptv_core.so` and
-`libffmpegJNI.so`. CI runs the same script on the release APK with all three
-ABIs.
+`libffmpegJNI.so`. CI runs the same script on the universal release APK with
+all three ABIs and on each split release APK with its own ABI; the Android
+update publisher runs the same check before it copies an APK into the feed.
 
 ```sh
 ./gradlew --max-workers=1 :androidApp:checkDebugApkAbis -Pviptv.abis=x86_64  # only lib/x86_64/
@@ -134,9 +153,10 @@ prime shared caches. Owner-invoked branch dispatches may save branch-local
 caches; other branch callers only read them.
 
 Release builds retain all three ABIs, R8 optimization, resource shrinking,
-the baseline profile and existing signing configuration. Host tests, native
-integrity and APK ABI/profile checks gate the uploaded APK. Existing CI debug
-signing keys are runner-local, so these APKs do not establish update-signature
+the baseline profile and existing signing configuration, and package the
+per-ABI splits as well as the universal APK. Host tests, native integrity and
+APK ABI/profile checks gate every uploaded APK. Existing CI debug signing keys
+are runner-local, so these APKs do not establish update-signature
 compatibility with installations signed on another runner.
 
 Gradle persists dependency and task-output caches. The server-origin matrix

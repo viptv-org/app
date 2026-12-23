@@ -17,6 +17,8 @@ val selectedAbis: List<String> = providers.gradleProperty("viptv.abis").orNull?.
     }
     shippedAbis.filter { it in requested }
 } ?: shippedAbis
+val abiSplits = providers.gradleProperty("viptv.abiSplits").orNull == "true" ||
+    providers.environmentVariable("VIPTV_ANDROID_ABI_SPLITS").orNull == "true"
 // Every build gets its own version from git (docs/APP_UPDATES.md): versionCode is a base plus the
 // commit count, so a later commit on main always has a higher one, and the same commit always
 // builds the same version. Without git (a source archive) the build is 0.1.0+unknown.
@@ -94,6 +96,16 @@ android {
         }
     }
     packaging.jniLibs.useLegacyPackaging = true
+    if (abiSplits) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include(*selectedAbis.toTypedArray())
+                isUniversalApk = true
+            }
+        }
+    }
     sourceSets["qa"].apply {
         kotlin.srcDir("src/debug/kotlin")
         res.srcDir("src/debug/res")
@@ -206,6 +218,6 @@ val checkDebugApkAbis by tasks.registering(Exec::class) {
     description = "Checks that the debug APK packages exactly the ABIs selected by viptv.abis."
     dependsOn("assembleDebug")
     workingDir(rootProject.projectDir)
-    val apk = layout.buildDirectory.file("outputs/apk/debug/androidApp-debug.apk")
+    val apk = layout.buildDirectory.file("outputs/apk/debug/androidApp-debug" + (if (abiSplits) "-universal" else "") + ".apk")
     commandLine("python3", "tools/check_apk_abis.py", apk.get().asFile.path, selectedAbis.joinToString(","))
 }

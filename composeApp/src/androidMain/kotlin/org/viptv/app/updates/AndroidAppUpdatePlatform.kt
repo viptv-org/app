@@ -33,6 +33,7 @@ class AndroidAppUpdatePlatform(context: Context) : AppUpdatePlatform {
     override val installedVersionCode: Long
         get() = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode.toLong()
     override val installedVersionName: String get() = packageInfo.versionName.orEmpty()
+    override val supportedAbis: List<String> get() = Build.SUPPORTED_ABIS.toList()
 
     override fun nowMillis() = System.currentTimeMillis()
     override var lastCheckMillis: Long?
