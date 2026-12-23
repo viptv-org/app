@@ -1,7 +1,6 @@
 libunibreak
 Licence: zlib License
 Source: https://github.com/adah1972/libunibreak
-Built into libass.so by libass-android 0.5.1 with https://github.com/peerless2012/libass-cmake
 
 Copyright (C) Wu Yongwei <wuyongwei at gmail dot com>
 Copyright (C) Tom Hacohen <tom at stosb dot com>
