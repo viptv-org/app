@@ -140,14 +140,14 @@ private class SmtcTransport(window: Long) : AutoCloseable {
             video.put(7, media.info.title)
             video.put(9, smtcSubtitle(media.info))
         }
-        media.artwork?.let(::mediaArtworkPng)?.let { png ->
-            WindowsRuntime.randomAccessStream(png).use { stream ->
-                WindowsRuntime.factory("Windows.Storage.Streams.RandomAccessStreamReference", StreamReferenceId).use { factory ->
-                    factory.get(8, stream.pointer).use { display.call(11, it.pointer) }
-                }
-            }
-        }
+        media.artwork?.let(::mediaArtworkPng)?.let { runCatching { showPicture(it) }.onFailure(::reportMediaFailure) }
         display.call(17)
+    }
+
+    private fun showPicture(png: ByteArray) = WindowsRuntime.randomAccessStream(png).use { stream ->
+        WindowsRuntime.factory("Windows.Storage.Streams.RandomAccessStreamReference", StreamReferenceId).use { factory ->
+            factory.get(8, stream.pointer).use { display.call(11, it.pointer) }
+        }
     }
 
     override fun close() {
