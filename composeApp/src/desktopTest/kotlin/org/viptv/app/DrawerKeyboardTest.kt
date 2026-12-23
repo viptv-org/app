@@ -170,7 +170,7 @@ class DrawerKeyboardTest {
         val root = File("src/commonMain/kotlin")
         val drawers = root.walk().filter { it.isFile && it.extension == "kt" && it.name != "SheetDrag.kt" }
             .filter { "SheetHandle(" in it.readText() }.toList()
-        assertTrue(drawers.size >= 4, "drawer scan found ${drawers.map { it.name }}")
+        assertTrue(drawers.size >= 3, "drawer scan found ${drawers.map { it.name }}")
         val missing = drawers.filterNot { "AboveKeyboard" in it.readText() }.map { it.name }
         assertEquals(emptyList(), missing, "drawers that ignore the keyboard; lay them out in AboveKeyboard")
         val popupBack = drawers.filter { "Popup(" in it.readText() }

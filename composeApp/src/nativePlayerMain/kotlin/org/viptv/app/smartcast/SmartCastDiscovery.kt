@@ -81,13 +81,17 @@ class SmartCastDiscovery(
         fun defaultProbe(native: SmartCastNative): suspend (String) -> VizioTv? {
             val probe by lazy { SmartCastProbe() }
             return { origin ->
-                val body = probe.deviceInfo(origin)
-                val details = body?.let(::smartCastDeviceInfo)
-                val name = if (details == null || details.audio) null else native.deviceinfoName(body)
-                name?.let { VizioTv(it, SmartCastTransport.canonicalOrigin(origin), details?.model, details?.chipset) }
+                probe.deviceInfo(origin)?.let { body -> smartCastTvFromDeviceInfo(origin, body, native::deviceinfoName) }
             }
         }
     }
+}
+
+internal fun smartCastTvFromDeviceInfo(origin: String, body: String, deviceName: (String) -> String?): VizioTv? {
+    val details = smartCastDeviceInfo(body)
+    if (details.audio) return null
+    val name = deviceName(body) ?: return null
+    return VizioTv(name, SmartCastTransport.canonicalOrigin(origin), details.model, details.chipset)
 }
 
 internal data class SmartCastDeviceInfo(val model: String?, val chipset: String?, val audio: Boolean)

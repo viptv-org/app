@@ -59,6 +59,7 @@ import org.viptv.app.components.PendingActionSpinner
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.features.downloads.DownloadControlState
 import org.viptv.app.features.downloads.DownloadGlyph
+import org.viptv.app.format.sizeLabel
 import org.viptv.app.theme.Palette
 import org.viptv.engine.wire.SourceCandidate
 
@@ -87,7 +88,7 @@ internal sealed interface SourceRowDownload {
     data class Blocked(val reason: String) : SourceRowDownload
 }
 
-internal fun savedLine(bytes: Long?): String = listOfNotNull("On this device", bytes?.takeIf { it > 0 }?.let(::sizeFromBytes)).joinToString(" · ")
+internal fun savedLine(bytes: Long?): String = listOfNotNull("On this device", bytes?.takeIf { it > 0 }?.let { sizeLabel(it) }).joinToString(" · ")
 
 @Composable
 internal fun SourceRow(source: SourceCandidate, television: Boolean, choose: (SourceCandidate) -> Unit, enabled: Boolean = true, selected: Boolean = false,

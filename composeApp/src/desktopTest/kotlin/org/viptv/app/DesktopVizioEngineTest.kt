@@ -394,6 +394,47 @@ class DesktopVizioEngineTest {
         assertTrue(requests.isEmpty())
     }
 
+    @Test fun refreshReadsThePairedTvNameAndModelOverThePinnedConnection() = runBlocking<Unit> {
+        val store = pairedStore()
+        val pinned = mutableListOf<Boolean>()
+        val requests = RecordedList<VizioRequest>()
+        val deviceInfo = """{"STATUS":{"RESULT":"SUCCESS","DETAIL":"Success"},"ITEMS":[{"NAME":"VIZIO Device Info","CNAME":"deviceinfo","TYPE":"T_VIZIO_DEVICE_INFO_V1","VALUE":{"MODEL_NAME":"V4K65X-0804","CAST_NAME":"Living Room 65"}}]}"""
+        val engine = coreEngine(store, pinned) { request ->
+            requests += request
+            if (request.url.endsWith("/state/device/deviceinfo")) SmartCastHttpResponse(200, deviceInfo) else status("SUCCESS")
+        }
+
+        assertEquals(VizioTv("Living Room 65", origin, "V4K65X-0804"), engine.refresh(tv))
+        assertEquals(listOf(true), pinned, "The refresh is held to the stored pin")
+        assertEquals(listOf("$origin/state/device/power_mode", "$origin/state/device/deviceinfo"), requests.map { it.url })
+        assertEquals("paired-token", requests.first().headers["AUTH"])
+    }
+
+    @Test fun refreshOfAnotherVizioAtTheAddressIsOffline() = runBlocking<Unit> {
+        val store = pairedStore()
+        val pinned = mutableListOf<Boolean>()
+        val requests = RecordedList<String>()
+        val engine = coreEngine(store, pinned) { request ->
+            requests += request.url
+            throw IOException("another certificate")
+        }
+
+        assertNull(engine.refresh(tv))
+        assertEquals(listOf(true), pinned)
+        assertEquals(listOf("$origin/state/device/power_mode"), requests.toList(), "Only the pinned proof is tried")
+    }
+
+    @Test fun refreshWithoutAStoredPinAsksTheTvNothing() = runBlocking<Unit> {
+        val store = DesktopSmartCastTokenStore { MemorySecrets() }.also { it.saveToken(origin, "paired-token") }
+        val pinned = mutableListOf<Boolean>()
+        val requests = RecordedList<VizioRequest>()
+        val engine = coreEngine(store, pinned) { requests += it; status("SUCCESS") }
+
+        assertNull(engine.refresh(tv))
+        assertTrue(pinned.isEmpty(), "No pinned connection without a stored pin")
+        assertTrue(requests.isEmpty(), "No request reaches the address")
+    }
+
     @Test fun aTvForgottenWhileItMovesLeavesNoCredentials() = runBlocking<Unit> {
         val store = pairedStore()
         val engine = coreEngine(store, discovered = mapOf(newOrigin to "Living Room")) { status("SUCCESS") }

@@ -80,8 +80,9 @@ internal fun ApplicationController.detailSourceSeed(card: Card): SourceStartSeed
     val profile = mutable.value.selectedProfile ?: return null
     if (session.key != detailSourcePreviewKey(card, profile)) return null
     val preview = mutable.value.detailSourcePreview ?: return null
-    if (preview.settled && (preview.rows.isEmpty() || session.search.value.ranked?.rows != preview.rows)) return null
-    return SourceStartSeed(preview, session)
+    val search = session.search.value
+    if (preview.settled && (preview.rows.isEmpty() || search.ranked?.rows != preview.rows)) return null
+    return SourceStartSeed(if (search.unranked) preview.copy(settled = false) else preview, session)
 }
 
 private fun ApplicationController.resolveSourcePreviewTarget(card: Card): Card? {
@@ -131,8 +132,8 @@ private suspend fun ApplicationController.discoverDetailSources(session: DetailS
     } catch (_: Exception) {
         false
     }
-    publish(settled = true, failed = !finished && session.search.value.ranked?.rows.isNullOrEmpty())
     session.end(if (finished) PreviewEnd.Finished else PreviewEnd.Failed)
+    publish(settled = true, failed = !finished && session.search.value.ranked?.rows.isNullOrEmpty())
 }
 
 private fun ApplicationController.publishDetailSourcePreview(session: DetailSourcePreviewSession, preview: DetailSourcePreview) {

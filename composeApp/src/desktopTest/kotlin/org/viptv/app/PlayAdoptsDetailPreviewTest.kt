@@ -24,8 +24,9 @@ class PlayAdoptsDetailPreviewTest {
         val fixture = LocalSetupFixture()
         val searched = EngineRequests<String>()
         val opened = EngineRequests<String>()
+        val rankings = EngineRequests<RankingContext>()
         @Volatile var openedAt: TimeSource.Monotonic.ValueTimeMark? = null
-        @Volatile var rank: (List<SourceCandidate>, RankingContext) -> RankedSources = { rows, _ -> byQuality(rows) }
+        @Volatile var rank: suspend (List<SourceCandidate>, RankingContext) -> RankedSources = { rows, _ -> byQuality(rows) }
         val device = object : LocalConnection by fixture.local {
             override suspend fun bootstrap(profile: String?) =
                 Bootstrap(listOf(Profile("default", "Default", null), Profile("second", "Second", null)), profile, null, library = emptyList())
@@ -44,7 +45,10 @@ class PlayAdoptsDetailPreviewTest {
                 }
                 return SourcesOutcome(rows)
             }
-            override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources = rank(sources, context)
+            override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext): RankedSources {
+                rankings += context
+                return rank(sources, context)
+            }
             override suspend fun openSource(id: String): PlaybackInput {
                 openedAt = TimeSource.Monotonic.markNow()
                 opened += id
@@ -65,6 +69,16 @@ class PlayAdoptsDetailPreviewTest {
         suspend fun previewRows() = awaitState(what = "the preview's first rows") { state.detailSourcePreview?.rows?.isNotEmpty() == true }
         suspend fun previewSettled() = awaitState(what = "the preview to settle") { state.detailSourcePreview?.settled == true }
         suspend fun awaitOpened(): List<String> { awaitState(what = "a source to open") { opened.isNotEmpty() }; return opened.toList() }
+        fun failRankings(times: Int) {
+            val ranked = rank
+            rank = { rows, context -> if (rankings.size <= times) throw LocalFailure("Ranking did not answer.") else ranked(rows, context) }
+        }
+        suspend fun settledUnranked(card: Card = series, failures: Int = 1) {
+            failRankings(failures)
+            controller.previewDetailSources(card)
+            previewSettled()
+            assertEquals(listOf("a", "b"), state.detailSourcePreview?.rows?.map { it.id }, "The preview keeps the rows it could not rank")
+        }
     }
 
     private fun harness(selection: String = "best", searches: (call: Int, card: Card) -> List<Batch>, block: suspend Harness.() -> Unit) = runBlocking<Unit> {
@@ -266,6 +280,119 @@ class PlayAdoptsDetailPreviewTest {
             controller.playTitle(series)
             assertEquals(listOf("a"), awaitOpened())
             assertEquals(1, searched.size)
+        }
+    }
+
+    private val unranked = listOf(row("a", 720), row("b"))
+
+    @Test fun aSettledPreviewThatCouldNotRankIsRankedAgainWithoutASecondSearch() {
+        harness(searches = { _, _ -> listOf(Batch(unranked)) }) {
+            settledUnranked()
+            controller.playTitle(series)
+            val now = state
+            assertEquals(Screen.Player, now.screen)
+            assertTrue(now.findingSources && now.playPending(series), "Play shows its pending state in the same call")
+            assertEquals(listOf("b"), awaitOpened())
+            assertEquals(1, searched.size)
+        }
+    }
+
+    @Test fun aSecondFailedRankingListsTheRowsAndLeavesPlayAnotherTry() {
+        harness(searches = { _, _ -> listOf(Batch(unranked)) }) {
+            settledUnranked(failures = 2)
+            controller.playTitle(series)
+            awaitState(what = "the picker to finish") { state.screen == Screen.Sources && !state.findingSources }
+            assertEquals(2, rankings.size, "Play ranks the rows once more")
+            assertEquals(listOf("a", "b"), state.sources.map { it.id })
+            assertTrue(state.sourceListComplete())
+            assertNull(state.pendingAction)
+            assertTrue(opened.isEmpty())
+            controller.navigateBack()
+            assertEquals(Screen.Details, state.screen)
+            controller.playTitle(series)
+            assertEquals(listOf("b"), awaitOpened())
+            assertEquals(1, searched.size)
+        }
+    }
+
+    @Test fun alwaysAskRanksTheRowsASettledPreviewCouldNot() {
+        val answer = CompletableDeferred<Unit>()
+        harness("ask", { _, _ -> listOf(Batch(unranked)) }) {
+            rank = { rows, _ -> answer.await(); byQuality(rows) }
+            settledUnranked()
+            controller.playTitle(series)
+            assertEquals(Screen.Sources, state.screen)
+            assertEquals(listOf("a", "b"), state.sources.map { it.id }, "The picker opens with the preview's rows in the same call")
+            assertTrue(state.findingSources)
+            answer.complete(Unit)
+            awaitState(what = "the picker to finish") { !state.findingSources }
+            assertEquals(listOf("b", "a"), state.sources.map { it.id })
+            assertEquals("b", state.sourceGroups.bestMatchId)
+            assertTrue(state.sourceListComplete())
+            assertTrue(opened.isEmpty())
+            assertEquals(1, searched.size)
+        }
+    }
+
+    @Test fun rankingASettledPreviewAgainUsesWhatPlayKnowsNow() {
+        harness(searches = { _, _ -> listOf(Batch(unranked)) }) {
+            rank = { rows, context -> rows.sortedByDescending { it.provider_id == context.providerAffinity }.let { RankedSources(it, interimSourceGroups(it)) } }
+            settledUnranked()
+            controller.sourceMemory.rememberAffinity("default", "addon:b")
+            controller.playTitle(series)
+            assertEquals(listOf("b"), awaitOpened())
+            assertEquals("addon:b", rankings.toList().last().providerAffinity)
+            assertEquals(1, searched.size)
+        }
+    }
+
+    @Test fun backWhileTheRowsAreRankedAgainStartsNothing() {
+        val answer = CompletableDeferred<Unit>()
+        harness(searches = { _, _ -> listOf(Batch(unranked)) }) {
+            rank = { rows, _ -> answer.await(); byQuality(rows) }
+            settledUnranked()
+            controller.playTitle(series)
+            awaitState(what = "the second ranking") { rankings.size == 2 }
+            controller.navigateBack()
+            answer.complete(Unit)
+            assertHolds(600.milliseconds, "a cancelled Play starting nothing") { opened.isEmpty() && state.screen == Screen.Details && !state.findingSources }
+        }
+    }
+
+    @Test fun onlyACompleteSearchIsRankedAgain() {
+        val broken = CompletableDeferred<Unit>()
+        harness(searches = { call, _ -> if (call == 0) listOf(Batch(unranked), Batch(emptyList(), after = broken, fails = true)) else listOf(Batch(unranked + row("c", 2160))) }) {
+            failRankings(1)
+            controller.previewDetailSources(series)
+            previewRows()
+            broken.complete(Unit)
+            previewSettled()
+            controller.playTitle(series)
+            assertEquals(listOf("c"), awaitOpened())
+            assertEquals(2, searched.size)
+        }
+    }
+
+    @Test fun anEpisodePickedInThePlayerRanksItsSettledPreviewAgain() {
+        harness(searches = { _, card -> listOf(Batch(if (card.identity == episode(1).identity) unranked else listOf(row("two")))) }) {
+            settledUnranked(episode(1))
+            controller.playTitle(episode(2))
+            awaitState(what = "episode 2 to play") { state.playback?.id == "two" }
+            controller.playEpisode(episode(1))
+            awaitState(what = "episode 1 to open") { opened.size == 2 }
+            assertEquals(listOf("two", "b"), opened.toList())
+            assertEquals(listOf("show:1:1", "show:1:2"), searched.toList())
+        }
+    }
+
+    @Test fun theNextEpisodeStartsWhenItsSettledPreviewCouldNotRank() {
+        harness(searches = { _, card -> listOf(Batch(if (card.identity == episode(2).identity) unranked else listOf(row("one")))) }) {
+            settledUnranked(episode(2))
+            controller.playTitle(episode(1))
+            awaitState(what = "the next episode") { state.playback?.id == "one" && state.nextEpisode?.identity == episode(2).identity }
+            controller.playEpisode(episode(2))
+            awaitState(what = "episode 2 to open") { opened.size == 2 }
+            assertEquals(listOf("one", "b"), opened.toList())
         }
     }
 }

@@ -552,6 +552,7 @@ internal fun ApplicationController.chooseSource(card: Card, startPlayback: Boole
     if (!forCast) releaseRemotePlayback()
     val preview = if (startPlayback) null else adoptDetailSourcePreview(effective)
     val returnTo = if (forCast) mutable.value.screen.castReturn(mutable.value)
+        else if (mutable.value.screen == Screen.Downloads) Screen.Downloads
         else if (mutable.value.detail != null) Screen.Details else mutable.value.screen
     openSources(effective, returnTo = returnTo, startPlayback = startPlayback, seed = preview, manualSelection = !startPlayback,
         forDownload = forDownload, forCast = forCast)
@@ -690,6 +691,8 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
             }
             val found = if (discoveryComplete) preview?.search?.value
                 else preview?.follow { search -> listProducers(search.producers); search.ranked?.let(::show) }
+            val foundRanking = found?.ranked?.takeUnless { found.unranked }
+            if (found != null) discoveryComplete = true
             val seeded = activeSeed?.session?.search?.value?.ranked?.rows.orEmpty()
             fun withSeed(rows: List<SourceCandidate>): List<SourceCandidate> =
                 if (seeded.isEmpty()) rows else rows + seeded.filter { seed -> rows.none { it.id == seed.id } }
@@ -704,9 +707,9 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
                 clock.cancel(); preferredWait?.cancel(); ranking.finish(); throw deadline
             }
             phase = outcome.discoveryPhase ?: phase
-            if (found == null) ranking.arrived(withSeed(outcome.candidates))
+            if (foundRanking == null) ranking.arrived(withSeed(outcome.candidates))
             val finished = ranking.finish()
-            val finalRanking = (found?.ranked ?: finished)?.copy(discoveryPhase = phase)
+            val finalRanking = (foundRanking ?: finished)?.copy(discoveryPhase = phase)
             clock.cancel()
             preferredWait?.cancel()
             discoveryComplete = true

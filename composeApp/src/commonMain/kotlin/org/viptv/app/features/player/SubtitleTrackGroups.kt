@@ -15,15 +15,21 @@ internal fun groupSubtitleTracks(tracks: List<PlaybackTrack>): List<SubtitleGrou
         if (track.id < 0) provider.getOrPut(providerKey(track)) { mutableListOf() } += track else plain += track
     }
     for ((key, entries) in provider) {
-        val sources = entries.map { it.label.substringAfter(" · ") }.distinct()
-        add(SubtitleGroup(displaySubtitleLanguage(entries.first().language, key),
+        val sources = entries.map { providerSubtitleSource(it.label) }.filter(String::isNotEmpty).distinct()
+        add(SubtitleGroup(providerSubtitleName(entries.first().language, entries.first().label),
             sources.joinToString(" · "), entries.any { it.selected }, entries.map { it.id }))
     }
     for (track in plain) add(SubtitleGroup(track.name ?: track.label, track.name?.let { languageName(track.language) },
         track.selected, listOf(track.id)))
 }
 
-private fun providerKey(track: PlaybackTrack): String =
-    languageCode(track.language) ?: track.label.substringBefore(" · ")
+internal fun providerSubtitleSource(label: String?): String = label.orEmpty().substringAfter(" · ").trim()
 
-private fun displaySubtitleLanguage(language: String?, key: String): String = languageName(language) ?: key
+internal fun providerSubtitleName(language: String?, label: String?): String =
+    languageName(language) ?: languageCode(language) ?: label.orEmpty().substringBefore(" · ").trim()
+
+internal fun providerSubtitleLine(language: String?, label: String?): String =
+    listOf(providerSubtitleName(language, label), providerSubtitleSource(label)).filter(String::isNotEmpty).distinct().joinToString(" · ")
+
+private fun providerKey(track: PlaybackTrack): String =
+    languageCode(track.language) ?: providerSubtitleName(track.language, track.label)

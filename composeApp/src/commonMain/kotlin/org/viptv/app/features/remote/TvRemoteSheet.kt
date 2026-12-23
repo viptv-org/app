@@ -84,9 +84,10 @@ internal fun TvRemoteOverlay(
         controller.open()
         onDispose { controller.close() }
     }
-    LaunchedEffect(tv.origin, resolvedSetup, controller.online) {
-        if (!controller.online) return@LaunchedEffect
-        val found = runCatching { resolvedSetup?.probe(tv.origin) }.getOrNull()
+    val online = controller.online
+    LaunchedEffect(tv.origin, resolvedSetup, online) {
+        if (!online) return@LaunchedEffect
+        val found = runCatching { resolvedSetup?.refresh(tv) }.getOrNull()
         if (found != null && found != tv) onUpdateDevice(found)
     }
     var pickerOpen by remember { mutableStateOf(false) }
@@ -109,6 +110,7 @@ internal fun TvRemoteOverlay(
             onAdd = { pickerOpen = false; onAddDevice() },
             onRefreshDevice = onUpdateDevice,
             onClose = { pickerOpen = false },
+            setupEngine = resolvedSetup,
         )
         details?.let { chosen ->
             TvDeviceDetailsPanel(chosen,
