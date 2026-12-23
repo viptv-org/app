@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.viptv.app.components.FocusLazyColumn
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.TvAction
 import org.viptv.app.theme.Palette
 
@@ -42,7 +42,7 @@ internal fun TvLicencePanel(works: List<LicenceWork>, notices: LicenceNotices, s
     val close = rememberTvDialogStop()
     val textFocus = remember { FocusRequester() }
     val textScroll = rememberScrollState()
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState()
     val requesters = remember(works) { mutableMapOf<Int, FocusRequester>() }
     var focusedRow by remember { mutableStateOf(0) }
     var pendingFocus by remember { mutableStateOf<Int?>(null) }
