@@ -214,20 +214,15 @@ class PlaybackLeaseTest {
         controller.closePlayer()
     }
 
-    @Test fun aLeaseLostWhileNoPlayerCanOpenKeepsThePlaybackAndReopensAtTheLastPositionOnReturn() = runTest {
+    @Test fun aLeaseLostInTheBackgroundReopensAtTheLastPositionAtOnce() = runTest {
         val server = Server()
         val controller = controller(server)
-        controller.reopensInBackground = false
         play(controller)
         val input = controller.state.value.playback
         controller.appForeground(false)
+        controller.observePlaybackFor(input, PlayerFact.Progress(870_000, 1_400_000)); runCurrent()
         server.heartbeat = { lease -> if (lease == "lease-1") HttpStatusCode.Gone else HttpStatusCode.OK }
         advanceTimeBy(120_001); runCurrent()
-        assertEquals(1, server.opens.size, "Nothing could play a new source yet")
-        assertSame(input, controller.state.value.playback)
-        controller.observePlaybackFor(input, PlayerFact.Progress(870_000, 1_400_000)); runCurrent()
-        assertEquals(870_000L, controller.lastProgress?.positionMillis, "The player that still runs keeps reporting")
-        controller.appForeground(true); runCurrent()
         assertEquals(2, server.opens.size)
         assertEquals(870.0, server.opens[1].getValue("position").jsonPrimitive.double)
         assertEquals("lease-2", controller.state.value.playback?.id)

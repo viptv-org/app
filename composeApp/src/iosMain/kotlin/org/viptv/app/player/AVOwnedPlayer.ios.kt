@@ -7,11 +7,21 @@ import platform.AVKit.AVPlayerViewController
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 
-internal class AVOwnedPlayer(private val player: AVPlayer, private val input: PlaybackInput, private val video: AVPlayerViewController) : OwnedPlayer {
+internal class AVOwnedPlayer(private val player: AVPlayer, private val input: PlaybackInput, video: AVPlayerViewController? = null) : OwnedPlayer {
+    private var visible = false
+    var video: AVPlayerViewController? = null
+        set(value) {
+            if (field === value) return
+            field?.player = null
+            field = value
+            // AVKit would otherwise write its own Now Playing entry over ours.
+            value?.updatesNowPlayingInfoCenter = false
+            if (visible) value?.player = player
+        }
+
     init {
         player.audiovisualBackgroundPlaybackPolicy = AVPlayerAudiovisualBackgroundPlaybackPolicyContinuesIfPossible
-        // AVKit would otherwise write its own Now Playing entry over ours.
-        video.updatesNowPlayingInfoCenter = false
+        this.video = video
     }
 
     override val rate: Double get() = player.rate.toDouble()
@@ -35,7 +45,10 @@ internal class AVOwnedPlayer(private val player: AVPlayer, private val input: Pl
         else { player.seekToTime(time); settled() }
     }
 
-    override fun showVideo(visible: Boolean) { video.player = if (visible) player else null }
+    override fun showVideo(visible: Boolean) {
+        this.visible = visible
+        video?.player = if (visible) player else null
+    }
 
     private fun millis(seconds: Double): Long? = seconds.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }
 }

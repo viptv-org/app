@@ -16,14 +16,13 @@ import org.viptv.app.features.settings.rememberDevicePlaybackState
 import org.viptv.app.features.settings.rememberReducedMotion
 import org.viptv.app.features.sources.providerLabel
 import org.viptv.app.features.sources.qualityLabel
+import org.viptv.app.player.PlayerFact
 import org.viptv.app.state.*
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.features.live.LiveSurf
 import org.viptv.app.features.live.LiveSurfOverlay
 import org.viptv.engine.wire.Card
-import org.viptv.app.connection.seasonNumber
 import org.viptv.app.connection.skipCredits
-import org.viptv.app.connection.sameLookupIdentity
 import org.viptv.engine.wire.SourceCandidate
 
 @Composable
@@ -31,60 +30,24 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     phone: Boolean, browser: Boolean, backChanged: ((() -> Unit)?) -> Unit,
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
     pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null) {
-    val detail = state.detail
-    val loaded = (detail?.episodes ?: state.downloadedEpisodes(state.sourceTitle)) + state.playbackSeason
-    val episodes = playerEpisodes(state.sourceTitle, loaded)
-    val nextEpisode = state.nextEpisode ?: nextEpisodeAfter(state.sourceTitle, loaded)
-    LaunchedEffect(state.playback, state.selectedProfile, state.sourceTitle?.identity, state.sourceTitle?.provider_id, state.sourceTitle?.parent_identity) {
-        controller.loadNextEpisode()
-        controller.loadPlaybackSeason()
+    val session = LocalPlayerSession.current
+    val playing = state.playingTitle()
+    if (session == null) {
+        LaunchedEffect(state.playback, state.selectedProfile, state.sourceTitle?.identity, state.sourceTitle?.provider_id, state.sourceTitle?.parent_identity) {
+            controller.loadNextEpisode()
+            controller.loadPlaybackSeason()
+        }
+        LaunchedEffect(state.sourceTitle) { controller.stillWatching.playing(state.sourceTitle) }
     }
     val fallback = state.nextFallbackSource()
     val current = state.currentPlayback()
     val preferences = current.input?.preferences ?: state.preferences?.preferences
-    val title = state.sourceTitle?.let { card ->
-        val episode = card.identity.episode
-        val summary = state.summaryCards[card.parent_identity?.id ?: card.identity.id]
-        val detailItem = detail?.item?.takeIf { episode != null || sameLookupIdentity(it.identity, card.identity) }
-        val logo = card.logo ?: detailItem?.logo ?: summary?.logo
-        val landscape = card.landscape ?: detailItem?.landscape ?: summary?.landscape
-        val poster = card.poster ?: detailItem?.poster ?: summary?.poster
-        if (episode != null && detail != null) card.copy(
-            title = detail.item.title,
-            subtitle = "S${episode.seasonNumber()} E${episode.episode} · ${card.title}",
-            logo = logo,
-            landscape = landscape,
-            poster = poster,
-        ) else if (logo != card.logo || landscape != card.landscape || poster != card.poster) card.copy(
-            logo = logo,
-            landscape = landscape,
-            poster = poster,
-        ) else card
-    }
-    LaunchedEffect(state.sourceTitle) { controller.stillWatching.playing(state.sourceTitle) }
     IdlePlayerClose(controller.playerIdle, state.paused, presented = state.presentation != null,
         failed = state.playbackFailure != null, close = controller::closeIdlePlayer)
     val devicePlayback = rememberDevicePlaybackState().value
-    val show = state.sourceTitle?.parent_identity?.let { parent ->
-        detail?.item?.takeIf { sameLookupIdentity(it.identity, parent) }?.title
-            ?: state.downloads.firstOrNull { it.card.parent_identity == parent }?.seriesTitle
-    }
-    val surf = controller.liveSurf.takeIf { it.owns(state.sourceTitle) }
-    val activeLiveChannel = surf?.view?.shown ?: surf?.playing
-        ?: state.sourceTitle?.takeIf {
-            current.input?.live == true || it.isLiveCard() || isLiveChannelTitle(it) || controller.livePlaybackChannel != null
-        }?.let { card ->
-            state.liveSurfChannels().firstOrNull { it.channel.card == card }
-                ?: state.liveRecent.firstOrNull { it.card == card }?.let {
-                    org.viptv.app.features.live.LiveSurfChannel(it, it.number.takeIf { n -> n > 0 } ?: 1L)
-                }
-        }
-    LaunchedEffect(activeLiveChannel?.id) {
-        activeLiveChannel?.id?.let { id ->
-            val channels = surf?.around(id).orEmpty().ifEmpty { listOf(id) }
-            controller.loadLiveSurfGuides(channels)
-        }
-    }
+    val surf = controller.playingSurf(state)
+    val activeLiveChannel = controller.playingChannel(state, current.input)
+    LaunchedEffect(activeLiveChannel?.id) { activeLiveChannel?.id?.let { controller.loadPlayingGuides(surf, it) } }
     var nonTvControlsVisible by remember { mutableStateOf(false) }
     val latestSurf by rememberUpdatedState(surf)
     val surfBack = remember(backChanged) { { handler: (() -> Unit)? -> backChanged(handler?.let { back -> { if (latestSurf?.clearEntry() != true) back() } }) } }
@@ -97,7 +60,8 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
     }
     LiveSurfOverlay(surf.takeUnless { guide != null }, state.liveGuides, controller::loadLiveSurfGuides,
         showBanner = !phone && (television || !nonTvControlsVisible)) {
-        PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, title, episodes, nextEpisode, fallback, current, preferences, devicePlayback, show, surf,
+        PlayerView(state, controller, television, phone, browser, surfBack, fullscreen, toggleFullscreen, playing, fallback, current, preferences, devicePlayback, surf,
+            observe = if (session == null) ({ fact -> controller.observePlaybackFor(current.input, fact) }) else ({}),
             pictureInPicture = pictureInPicture, togglePictureInPicture = togglePictureInPicture,
             liveChannel = activeLiveChannel,
             controlsVisibleChanged = { nonTvControlsVisible = it },
@@ -108,9 +72,9 @@ internal fun PlayerRoute(state: ApplicationState, controller: ApplicationControl
 
 @Composable
 private fun PlayerView(state: ApplicationState, controller: ApplicationController, television: Boolean, phone: Boolean, browser: Boolean,
-    backChanged: ((() -> Unit)?) -> Unit, fullscreen: Boolean, toggleFullscreen: (() -> Unit)?, title: Card?, episodes: List<Card>, nextEpisode: Card?,
+    backChanged: ((() -> Unit)?) -> Unit, fullscreen: Boolean, toggleFullscreen: (() -> Unit)?, playing: PlayingTitle,
     fallback: SourceCandidate?, current: CurrentPlayback, preferences: org.viptv.app.connection.ProfilePreferences?,
-    devicePlayback: org.viptv.app.features.settings.DevicePlaybackPreferences, show: String?, liveSurf: LiveSurf?,
+    devicePlayback: org.viptv.app.features.settings.DevicePlaybackPreferences, liveSurf: LiveSurf?, observe: (PlayerFact) -> Unit,
     liveChannel: org.viptv.app.features.live.LiveSurfChannel?,
     controlsVisibleChanged: (Boolean) -> Unit,
     close: () -> Unit, guide: (@Composable ((LayoutCoordinates) -> Unit) -> Unit)?, openGuide: (() -> Unit)?,
@@ -125,12 +89,12 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         detail?.takeIf { detailMatchesPlayback(it, card) }?.recommendations?.isNotEmpty() == true
     } == true
     PlayerScreen(current.input, state.paused, controller::pausePlayback,
-        { fact -> controller.observePlaybackFor(current.input, fact) }, close,
-        title, phone = phone, canvasColor = if (browser) Color.Transparent else Color.Black, television = television,
+        observe, close,
+        playing.card, phone = phone, canvasColor = if (browser) Color.Transparent else Color.Black, television = television,
         tvExtras = TvPlaybackExtras(sourceLabel = state.playingSource?.providerLabel(),
-            sourceQuality = state.playingSource?.qualityLabel(), episodes = episodes,
+            sourceQuality = state.playingSource?.qualityLabel(), episodes = playing.episodes,
             skips = current.segments, skipIntros = preferences?.skip_intros != false, skipCredits = preferences?.skipCredits != false,
-            nextEpisode = nextEpisode.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label,
+            nextEpisode = playing.next.takeIf { preferences?.next_episode_button != false }, fallbackLabel = fallback?.label,
             failureDescription = state.openFailureDescription() ?: state.standInDescription()),
         chooseSources = if (state.sourceTitle?.direct_play == true && !isLive) null else controller::chooseAnotherSource, playEpisode = controller::playEpisode,
         retry = retry, tryAgain = controller::retryStandIn, backChanged = backChanged,
@@ -148,7 +112,7 @@ private fun PlayerView(state: ApplicationState, controller: ApplicationControlle
         fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
         pictureInPicture = pictureInPicture, togglePictureInPicture = togglePictureInPicture,
         failure = state.playbackFailure, failedSource = state.playingSource?.failureName(),
-        stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = show,
+        stillWatching = controller.stillWatching, stillWatchingEpisodes = devicePlayback.stillWatchingEpisodes, show = playing.show,
         desktopShortcuts = !television && !phone && !browser, liveSurf = liveSurf, guide = guide, openGuide = openGuide,
         liveChannel = liveChannel, liveGuides = state.liveGuides, controlsVisibleChanged = controlsVisibleChanged,
         liveReconnecting = state.liveReconnecting,
