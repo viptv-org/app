@@ -24,7 +24,7 @@ class PlaybackOwnerTest {
     }
 
     private class Screen(player: FakePlayer = FakePlayer(), live: Boolean = false, reopensToSeek: Boolean = false,
-        keepsVideo: Boolean = false, actions: Set<MediaSessionAction> = MediaSessionAction.entries.toSet()) {
+        var keepsVideo: Boolean = false, actions: Set<MediaSessionAction> = MediaSessionAction.entries.toSet()) {
         val player = player
         val facts = mutableListOf<PlayerFact>()
         val sought = mutableListOf<Long>()
@@ -263,24 +263,42 @@ class PlaybackOwnerTest {
         assertEquals(listOf("seek 300000", "seek 300000"), on.player.calls)
     }
 
-    @Test fun nextAndPreviousAreOfferedOnlyWhileAScreenCanOpenThem() {
-        val on = Screen()
-        assertTrue(on.press(MediaRemoteCommand.NextTrack))
+    @Test fun nextPreviousAndEverySeekWorkInTheBackground() {
+        val on = Screen(reopensToSeek = true)
         on.leave()
-        assertFalse(on.press(MediaRemoteCommand.NextTrack))
-        assertFalse(on.press(MediaRemoteCommand.PreviousTrack))
-        assertEquals(setOf(MediaSessionAction.Play, MediaSessionAction.Pause, MediaSessionAction.SeekTo), on.shown?.actions)
-        on.comeBack()
+        assertEquals(MediaSessionAction.entries.toSet(), on.shown?.actions)
+        assertTrue(on.press(MediaRemoteCommand.NextTrack))
         assertTrue(on.press(MediaRemoteCommand.PreviousTrack))
+        assertTrue(on.press(MediaRemoteCommand.SeekForward))
         assertEquals(listOf("next", "previous"), on.steps)
+        assertEquals(listOf("seek 70000"), on.player.calls)
     }
 
-    @Test fun aSeekThatReopensTheSourceIsNotOfferedInTheBackground() {
-        val on = Screen(reopensToSeek = true)
-        assertTrue(on.press(MediaRemoteCommand.SeekForward))
+    @Test fun aTitleWithoutAPlayerOnlyOffersOtherTitles() {
+        val on = Screen()
+        on.owner.close(on.playback)
+        on.owner.describe(on.described.copy(metadata = MediaSessionMetadata("Second")))
+        val shown = assertNotNull(on.shown)
+        assertEquals("Second", shown.metadata.title)
+        assertNull(shown.position)
+        assertEquals(setOf(MediaSessionAction.NextTrack, MediaSessionAction.PreviousTrack), shown.actions)
+        assertFalse(on.press(MediaRemoteCommand.Play))
+        assertTrue(on.press(MediaRemoteCommand.NextTrack))
+    }
+
+    @Test fun anEndedEpisodeKeepsItsEntryWhileUpNextIsOpen() {
+        val on = Screen()
         on.leave()
-        assertFalse(on.press(MediaRemoteCommand.SeekForward))
-        assertTrue(on.press(MediaRemoteCommand.Pause))
+        on.player.rate = 0.0
+        on.owner.observe(on.playback, PlayerFact.Status("Ended"))
+        on.owner.describe(on.described, upNext = true)
+        val shown = assertNotNull(on.shown)
+        assertFalse(shown.playing)
+        assertEquals(MediaSessionPosition(1_200_000, 1_200_000, 0.0), shown.position)
+        assertFalse(on.press(MediaRemoteCommand.Play))
+        assertTrue(on.press(MediaRemoteCommand.NextTrack))
+        on.owner.describe(on.described)
+        assertNull(on.shown)
     }
 
     @Test fun anEpisodeEndingInTheBackgroundClearsTheLockScreenAndStaysEndedOnReturn() {
@@ -306,23 +324,32 @@ class PlaybackOwnerTest {
         assertEquals(300_000, on.shown?.position?.positionMillis)
     }
 
-    @Test fun aFailureInTheBackgroundIsReportedOnReturn() {
+    @Test fun aFailureInTheBackgroundIsReportedAtOnce() {
         val on = Screen()
         on.leave()
         on.owner.observe(on.playback, PlayerFact.Failed)
-        assertEquals(emptyList(), on.facts)
-        assertNull(on.shown)
-        assertFalse(on.press(MediaRemoteCommand.Play))
-        on.owner.enteringForeground()
         assertEquals(listOf<PlayerFact>(PlayerFact.Failed), on.facts)
-        val front = Screen()
-        front.owner.observe(front.playback, PlayerFact.Failed)
-        assertEquals(listOf<PlayerFact>(PlayerFact.Failed), front.facts)
+        on.owner.enteringForeground()
+        assertEquals(1, on.facts.size)
     }
 
     @Test fun pictureInPictureKeepsTheVideoAttached() {
         val on = Screen(keepsVideo = true)
         on.leave()
+        assertTrue(on.player.visible)
+    }
+
+    @Test fun aPictureThatMovesToTheTvInTheBackgroundAttachesTheVideoAndComingBackDetachesIt() {
+        val on = Screen()
+        on.leave()
+        assertFalse(on.player.visible)
+        on.keepsVideo = true
+        on.owner.placeVideo()
+        assertTrue(on.player.visible)
+        on.keepsVideo = false
+        on.owner.placeVideo()
+        assertFalse(on.player.visible)
+        on.comeBack()
         assertTrue(on.player.visible)
     }
 
