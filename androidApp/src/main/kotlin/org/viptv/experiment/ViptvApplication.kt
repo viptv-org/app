@@ -24,7 +24,7 @@ class ViptvApplication : Application() {
         if (!television) {
             org.viptv.app.downloads.AndroidDownloads.attach(this)
             org.viptv.app.cast.AndroidCast.attach(this, MainActivity::class.java.name)
-        }
+        } else org.viptv.app.watchnext.AndroidWatchNext.attach(this, MainActivity::class.java.name)
         SourceMemory.useDeviceStorage()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

@@ -40,7 +40,7 @@ internal fun PlayerSkippedNotice(skip: TvSkipRange, insets: WindowInsets, bottom
         Row(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = bottom).height(44.dp)
             .clip(RoundedCornerShape(12.dp)).background(Palette.raised).padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(skip.skippedLabel, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(skip.skippedLabel, color = Palette.text, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(4.dp))
             TextButton(undo, Modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                 Text(undoSkipLabel, color = Palette.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)

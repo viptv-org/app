@@ -53,6 +53,10 @@ internal fun sizedArtwork(url: String?, widthPx: Int, heightPx: Int): String? = 
     else -> serviceArtwork(url, widthPx, heightPx, blur = null) ?: url
 }
 
+internal fun signedOutArtwork(url: String?, widthPx: Int, heightPx: Int): String? = url
+    ?.takeIf { address -> serviceRequest(address)?.let { isPublicArtwork(it.source) } == true }
+    ?.let { serviceArtwork(it, widthPx, heightPx, blur = null) }
+
 internal fun blurredArtwork(url: String?, widthPx: Int, heightPx: Int, blur: Int): String? =
     if (url.isNullOrBlank()) null else serviceArtwork(url, widthPx, heightPx, blur)
 

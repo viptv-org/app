@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.viptv.app.connection.offMainRemoteFactory
@@ -17,11 +18,13 @@ import org.viptv.app.updates.AndroidAppUpdatePlatform
 import org.viptv.app.updates.AppUpdater
 import org.viptv.app.updates.updateFeedUrl
 import org.viptv.app.updates.updateServerOrigin
+import org.viptv.app.watchnext.AndroidWatchNext
 
 class ApplicationModel : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val controller = ApplicationController(scope, remoteFactory = offMainRemoteFactory)
     private var started = false
+    private var watchNext: Job? = null
     var updater: AppUpdater? = null
         private set
     fun start(localDatabase: String, context: Context) {
@@ -32,10 +35,16 @@ class ApplicationModel : ViewModel() {
         }.apply { currentRoute = controller::reopenRoute }
         updater?.takeReopenRoute()?.let(controller::reopenAfterUpdate)
         controller.restore(localDatabase)
+        watchNext = AndroidWatchNext.follow(controller, scope)
     }
     fun foregroundReturned() {
         val current = controller.state.value
         if (!current.starting) updater?.foreground(playing = current.screen == Screen.Player)
     }
-    override fun onCleared() { controller.disconnect(); scope.cancel() }
+    override fun onCleared() {
+        // disconnect() resets the state to signed out, which would clear the home screen row.
+        watchNext?.cancel()
+        controller.disconnect()
+        scope.cancel()
+    }
 }

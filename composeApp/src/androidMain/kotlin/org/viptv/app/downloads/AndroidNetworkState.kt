@@ -12,27 +12,29 @@ internal class AndroidNetworkState(context: Context) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)
     private val kindFlow = MutableStateFlow(DownloadNetwork.None)
     private val validatedFlow = MutableStateFlow(false)
+    @Volatile private var default: NetworkCapabilities? = manager.activeNetwork?.let(::capabilities)
     val kind: StateFlow<DownloadNetwork> get() = kindFlow
     val validated: StateFlow<Boolean> get() = validatedFlow
 
     init {
-        refresh()
+        publish()
+        // activeNetwork is null in a process Android starts for a job; only the callback has the network then.
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = publish(capabilities)
-            override fun onLost(network: Network) = publish(null)
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) { default = capabilities; publish() }
+            override fun onLost(network: Network) { default = null; publish() }
         })
         manager.registerNetworkCallback(NetworkRequest.Builder().build(), object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = refresh()
-            override fun onLost(network: Network) = refresh()
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = publish()
+            override fun onLost(network: Network) = publish()
         })
     }
 
-    private fun refresh() = publish(manager.activeNetwork?.let(::capabilities))
-
     private fun capabilities(network: Network): NetworkCapabilities? = runCatching { manager.getNetworkCapabilities(network) }.getOrNull()
 
-    private fun publish(default: NetworkCapabilities?) {
+    @Synchronized private fun publish() {
+        val default = default
         val carriers = carriers(default)
+        if (carriers.isEmpty()) kindFlow.value = DownloadNetwork.None
         validatedFlow.value = carriers.isNotEmpty() && (carriers + listOfNotNull(default)).any { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) }
         kindFlow.value = when {
             carriers.isEmpty() -> DownloadNetwork.None

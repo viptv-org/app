@@ -48,13 +48,13 @@ class AndroidPasswordSaverTest {
         assertTrue(RecordingAutofillManager.ended.isEmpty())
     }
 
-    @Test @Config(sdk = [35, 36]) fun aPasswordManagerIsAskedDirectlyFromAndroid14() {
+    @Test @Config(sdk = [34, 36]) fun aPasswordManagerIsAskedDirectlyFromAndroid14() {
         val manager = FakeCredentialManager(onCreate = { CreatePasswordResponse() })
         save(manager, provider = true, autofill = true)
         assertAsked(manager)
     }
 
-    @Test @Config(sdk = [26, 28]) fun belowAndroid14TheOpenFormGoesToTheAutofillService() {
+    @Test @Config(sdk = [26, 33]) fun belowAndroid14TheOpenFormGoesToTheAutofillService() {
         val manager = FakeCredentialManager()
         save(manager, provider = true, autofill = true)
         assertTrue(manager.created.isEmpty())
@@ -68,7 +68,7 @@ class AndroidPasswordSaverTest {
         assertEquals(listOf("commit"), RecordingAutofillManager.ended)
     }
 
-    @Test @Config(sdk = [26, 28]) fun belowAndroid14GoogleIsAskedWithoutAnAutofillServiceOrAForm() {
+    @Test @Config(sdk = [26, 33]) fun belowAndroid14GoogleIsAskedWithoutAnAutofillServiceOrAForm() {
         for ((autofill, formOpen) in listOf(false to true, true to false)) {
             val manager = FakeCredentialManager(onCreate = { CreatePasswordResponse() })
             save(manager, provider = true, autofill, formOpen)
@@ -107,7 +107,7 @@ class AndroidPasswordSaverTest {
         AndroidPasswordSaver({ null }).accepted(typed, formOpen = true)
     }
 
-    @Test @Config(sdk = [35, 36]) fun aProviderIsAnInstalledCredentialServiceFromAndroid14() {
+    @Test @Config(sdk = [34, 36]) fun aProviderIsAnInstalledCredentialServiceFromAndroid14() {
         assertFalse(credentialProviderInstalled(activity), "no credential feature and no Google Play services")
         val packages = shadowOf(activity.packageManager)
         packages.setSystemFeature(PackageManager.FEATURE_CREDENTIALS, true)
@@ -118,6 +118,6 @@ class AndroidPasswordSaverTest {
         assertTrue(credentialProviderInstalled(activity))
     }
 
-    @Test @Config(sdk = [26, 28]) fun aDeviceWithoutGooglePlayServicesHasNoProvider() =
+    @Test @Config(sdk = [26, 33]) fun aDeviceWithoutGooglePlayServicesHasNoProvider() =
         assertFalse(credentialProviderInstalled(activity))
 }
