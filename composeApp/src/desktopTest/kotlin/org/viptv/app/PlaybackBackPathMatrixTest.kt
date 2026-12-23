@@ -265,6 +265,16 @@ class PlaybackBackPathMatrixTest {
         listOf(Screen.Details, Screen.Downloads)
     }
 
+    @Test fun downloadsPageAfterVisitingTheTitleElsewhere() = matrix("Downloads page after the title's Details from the library",
+        Start(Screen.Library, withDetails = true), kinds = listOf(Kind.Download)) {
+        clock.act { navigateBack() }
+        assertEquals(Screen.Library, state.value.screen)
+        clock.act { navigate(Screen.Downloads) }
+        playDownload(downloadId("owner", episode(2)))
+        playing()
+        listOf(Screen.Details, Screen.Downloads)
+    }
+
     @Test fun castReturn() = matrix("cast return", Start(Screen.Home), kinds = listOf(Kind.Stream)) {
         clock.act { ApplicationCastHost(this).playHere(CastTarget(episode(1), source = rows.last()), positionMillis = 0L) }
         playing()
