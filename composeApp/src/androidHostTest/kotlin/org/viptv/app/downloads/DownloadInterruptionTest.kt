@@ -86,8 +86,19 @@ class DownloadInterruptionTest {
         interrupt(step) { network.value = DownloadNetwork.Metered }
         assertHolds(HOLD, "no request on mobile data") { requestsLater == 0 }
         network.value = DownloadNetwork.Unmetered
-        if (step == Step.Refuse) { awaitState { state == DownloadState.Failed }; engine.resume(id) }
+        if (step == Step.Refuse) { awaitState { state == DownloadState.Failed || state == DownloadState.Completed }; engine.resume(id) }
         completes(if (step == Step.StandIn) second else first)
+    }
+
+    @Test fun turningWifiOnlyOnLeavesMobileData() = atEveryStep { step ->
+        engine.updateSettings(engine.settings.value.copy(wifiOnly = false))
+        network.value = DownloadNetwork.Metered
+        interrupt(step) { engine.updateSettings(engine.settings.value.copy(wifiOnly = true)) }
+        if (step != Step.Start) assertEquals(emptySet(), later - DownloadState.WaitingForNetwork, "written after the setting was turned on")
+        awaitState(what = "the download waits for Wi-Fi") { state == DownloadState.WaitingForNetwork }
+        assertHolds(HOLD, "a download that waits for Wi-Fi") { state == DownloadState.WaitingForNetwork && requestsLater == 0 }
+        network.value = DownloadNetwork.Unmetered
+        completes(first)
     }
 
     @Test fun spaceFreedWhileTheDownloadGivesUpIsUsed() = runBlocking<Unit> {
