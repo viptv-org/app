@@ -349,7 +349,8 @@ internal fun ApplicationController.saveDownloadProgress(input: PlaybackInput, co
     if (position <= 0) return null
     val watched = playbackProgressState(position, duration, ended = completed) is PlaybackProgressState.Finished
     engine.played(id, position, duration, watched)
-    engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis()))
+    if (watched || engine.record(id)?.watchedAtMillis == null)
+        engine.queueProgress(OfflineProgress(record.profileId, record.card, position, duration, ended = watched, atMillis = progressEventAtMillis()))
     progressSavedAt = freshness.time.markNow()
     if (watched) noteWatched(input, record.profileId, record.card)
     return scope.launch { syncOfflineProgress() }.also { progressJob = it }
@@ -465,7 +466,8 @@ internal fun ApplicationController.deleteSeriesDownloads(items: List<DownloadIte
 }
 
 internal fun ApplicationController.unsentFinishes(profile: String?): List<OfflineProgress> =
-    downloadEngine?.pendingProgress().orEmpty().filter { it.ended && it.profileId == profile }.sortedBy { it.atMillis }
+    downloadEngine?.pendingProgress().orEmpty().filter { it.profileId == profile }
+        .groupBy { it.card.identity }.values.map { it.last() }.filter { it.finishes }.sortedBy { it.atMillis }
 
 internal fun ApplicationController.withUnsentFinishes(state: ApplicationState): ApplicationState =
     unsentFinishes(state.selectedProfile).fold(state) { shown, finish -> shown.withReflectedProgress(finish.card, null, finished = true) }
@@ -477,20 +479,27 @@ internal suspend fun ApplicationController.syncOfflineProgress() {
         val remote = connection ?: return
         val profile = mutable.value.selectedProfile ?: return
         for (pending in engine.pendingProgress().filter { it.profileId == profile }.sortedBy { it.atMillis }) {
-            val sent = progressGate.withLock {
-                if (pending !in engine.pendingProgress()) return@withLock true
-                try {
-                    remote.recordProgress(PlaybackInput("offline", "", profileId = pending.profileId), pending.card,
-                        pending.positionMillis, pending.durationMillis, ended = pending.ended, eventAtMillis = pending.atMillis)
-                    true
-                } catch (error: CancellationException) { throw error }
-                catch (error: RemoteFailure) { !error.transientFailure() }
-                catch (_: Exception) { false }
-            }
-            if (!sent) return
-            engine.settleProgress(pending)
+            try { progressGate.withLock { if (pending in engine.pendingProgress()) sendQueuedProgress(remote, engine, pending) } }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { return }
         }
     }
+}
+
+internal suspend fun ApplicationController.sendProgressQueuedBefore(write: ProgressWrite, remote: RemoteConnection) {
+    val engine = downloadEngine ?: return
+    val profile = write.input.profileId ?: return
+    engine.pendingProgress(profile, write.card.identity).filter { it.atMillis < write.atMillis }.forEach { sendQueuedProgress(remote, engine, it) }
+}
+
+private suspend fun sendQueuedProgress(remote: RemoteConnection, engine: DownloadEngine, pending: OfflineProgress) {
+    try {
+        remote.recordProgress(PlaybackInput("offline", "", profileId = pending.profileId), pending.card,
+            pending.positionMillis, pending.durationMillis, ended = pending.ended, eventAtMillis = pending.atMillis)
+    } catch (error: RemoteFailure) {
+        if (error.transientFailure() || error.updateRequired || error.status in setOf(401, 408, 429)) throw error
+    }
+    engine.settleProgress(pending)
 }
 
 private fun ApplicationController.enqueueDownloads(requests: List<DownloadRequest>) {
