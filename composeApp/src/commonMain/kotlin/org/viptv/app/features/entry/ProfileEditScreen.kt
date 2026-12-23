@@ -12,6 +12,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import org.viptv.app.connection.Profile
 import org.viptv.app.components.BackControl
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.Button
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.pageBottomClearance
@@ -26,6 +27,7 @@ fun ProfileEditScreen(
     television: Boolean = false, backChanged: ((() -> Unit)?) -> Unit = {}, pinAvailable: Boolean = true,
     editingCurrent: Boolean = true, openSettings: ((String) -> Unit)? = null, maturity: String? = null, language: String? = null,
 ) {
+    SecureWindow()
     if (television) {
         TvProfileEditScreen(profile, count, busy, error, back, rename, setPin, setAvatar, delete, backChanged = backChanged, pinAvailable = pinAvailable, editingCurrent = editingCurrent, openSettings = openSettings, maturity = maturity, language = language)
         return

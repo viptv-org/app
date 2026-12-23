@@ -1,6 +1,7 @@
 package org.viptv.app.features.entry
 
 import org.viptv.app.components.CredentialForm
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.CredentialFields
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -363,6 +364,7 @@ internal fun DeviceConfirmCard(device: DeviceApproval, code: String) {
 @Composable
 private fun DeviceSignInCard(busy: Boolean, error: String?, signIn: (String, String) -> Unit, initialUsername: String = "",
     passkey: (() -> Unit)? = null, passkeyWaiting: Boolean = false) {
+    SecureWindow()
     DeviceTitle("Sign in to continue")
     DeviceSubtitle("Approve the TV with your VIPTV account.")
     var username by remember { mutableStateOf(initialUsername) }
@@ -404,6 +406,7 @@ internal fun DeviceCheckTile() {
 
 @Composable
 private fun DeviceRecoveryCode(kit: org.viptv.app.connection.RecoveryKit?, busy: Boolean, proceed: () -> Unit) {
+    SecureWindow()
     var saved by remember(kit) { mutableStateOf(false) }
     var copied by remember(kit) { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
