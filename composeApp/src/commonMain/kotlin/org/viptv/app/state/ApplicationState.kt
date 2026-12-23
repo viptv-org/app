@@ -292,8 +292,6 @@ internal fun ApplicationState.detailsPending(): Boolean =
 internal fun ApplicationState.detailsBusy(): Boolean =
     detailsPending() || (busy && screen == Screen.Details && (detail == null || detailShell))
 
-internal fun ApplicationState.episodeListPending(): Boolean = detailsBusy() && detail?.episodes.isNullOrEmpty()
-
 internal fun ApplicationState.isSaved(card: Card?): Boolean {
     card ?: return false
     savedOverrides[cardLookupKey(card)]?.let { return it }
