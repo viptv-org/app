@@ -9,6 +9,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
+import org.viptv.app.DeterministicImageLoaderRule
 import org.viptv.app.RecordedList
 import org.viptv.app.UiThreadRule
 import org.viptv.app.renderUntil
@@ -18,6 +19,7 @@ import kotlin.test.*
 @OptIn(ExperimentalComposeUiApi::class)
 class PlayerMediaSessionUiTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class FakeSession(present: Boolean) : DesktopMediaSession {
         override val available = MutableStateFlow(present)
