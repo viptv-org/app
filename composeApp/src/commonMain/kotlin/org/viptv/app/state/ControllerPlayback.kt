@@ -130,6 +130,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             else requireNotNull(remote).subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } }
         })
     input.selectedAudioLanguage = opened.selectedAudioLanguage
+    input.finishReport = finishReportFor(profile, card, positionMillis)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, source)
     remotePlayback = lease
@@ -141,7 +142,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     })
     tracking = if ((lease != null || (download != null && downloadsOnline())) && remote != null) {
         val events = RemotePlaybackEvents(remote, input, card)
-        PlaybackTracking(scope) { event, position, duration, ended -> events.emit(event, position, duration, ended); Unit }
+        PlaybackTracking(scope, events::emit)
     } else null
     firstFrameSeen = false
     if (lease != null) keepPlaybackLease(lease, source, forceGateway, input)
@@ -192,11 +193,12 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
         offsets = sourceMemory.offsets(profile, source), stats = opened.stats, owner = playbackKey(card, source),
         remoteSeek = if (lease.reopensForSeek) seekByReopening(source, profile) else null,
         subtitleContent = { id -> remote.subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } } })
+    input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
     rememberPlaybackOffsets(input, profile, source)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, if (lease.gateway) "gateway" else "direct")
     val events = RemotePlaybackEvents(remote, input, card)
-    tracking = PlaybackTracking(scope) { event, position, duration, ended -> events.emit(event, position, duration, ended); Unit }
+    tracking = PlaybackTracking(scope, events::emit)
     firstFrameSeen = false
     keepPlaybackLease(lease, source, forceGateway = false, input)
     lastProgress = null
@@ -304,6 +306,7 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         val finalBackgroundSample = backgroundPlayback === mutable.value.playback && backgroundPlayback != null && fact != lastProgress
         if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()
         lastProgress=fact
+        tracking?.progressed(fact)
         // ON_STOP pauses the renderer after the controller suspends: flush this last sample even if the 15s timer just ran.
         val creditsReached = leavingInEndCredits() && !possibleStandIn(fact.durationMillis)
         val enteredCredits = creditsReached && creditsSaved !== mutable.value.playback

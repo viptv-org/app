@@ -18,7 +18,9 @@ internal data class TrackingReceipt(
     val action: String?,
     val completed: Boolean,
     val deduplicated: Boolean = false,
-)
+) {
+    val finishedTitle: Boolean get() = state == "ignored" && reason == "finished_title"
+}
 
 internal class RemotePlaybackEvents(
     private val remote: RemoteConnection,

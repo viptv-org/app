@@ -118,7 +118,7 @@ fun ApplicationController.clearHistory() = run {
 fun ApplicationController.correctHistory(display: HistoryDisplay, correction: HistoryCorrection) = run {
     val profile = requireNotNull(mutable.value.selectedProfile)
     val remote = connection ?: return@run
-    val corrected = remote.correctProgress(profile, display, correction)
+    val corrected = correctProgress(remote, profile, display, correction)
     updateState { state ->
         val key = cardLookupKey(display.entry.card)
         state.copy(history = state.history.map { existing ->
@@ -134,7 +134,7 @@ fun ApplicationController.toggleWatched(card: Card) = run {
     val profile = requireNotNull(mutable.value.selectedProfile)
     val remote = connection ?: throw LocalFailure("Connect to your account to mark this title watched.")
     val display = HistoryDisplay(HistoryEntry(card, 0L), "")
-    remote.correctProgress(profile, display, if (card.isWatched()) HistoryCorrection.Unwatched else HistoryCorrection.Watched)
+    correctProgress(remote, profile, display, if (card.isWatched()) HistoryCorrection.Unwatched else HistoryCorrection.Watched)
     requestQuiet(QuietWork.Refresh, detail = true)
 }
 

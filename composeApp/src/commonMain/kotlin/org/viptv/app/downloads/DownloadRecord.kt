@@ -1,8 +1,13 @@
 package org.viptv.app.downloads
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.viptv.app.connection.cardLookupKey
 import org.viptv.app.connection.sameLookupIdentity
+import org.viptv.app.state.FinishReport
+import org.viptv.app.state.PlaybackProgressState
+import org.viptv.app.state.playbackProgressState
+import org.viptv.app.state.reachedRewatchThreshold
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 
@@ -104,7 +109,20 @@ internal data class DownloadPrevious(val revision: Int, val source: SourceCandid
 
 @Serializable
 internal data class OfflineProgress(val profileId: String, val card: Card, val positionMillis: Long, val durationMillis: Long?,
-    val ended: Boolean, val atMillis: Long)
+    val ended: Boolean, val atMillis: Long, @Transient val report: FinishReport? = null) {
+    val finishes: Boolean get() = playbackProgressState(positionMillis, durationMillis, ended = ended) is PlaybackProgressState.Finished
+    val rewatches: Boolean get() = !finishes && reachedRewatchThreshold(positionMillis, durationMillis)
+}
+
+internal fun queuedProgress(entries: List<OfflineProgress>): List<OfflineProgress> =
+    entries.sortedBy { it.atMillis }.fold(emptyList()) { kept, next ->
+        when {
+            next.finishes -> listOf(next)
+            next.rewatches -> kept.filter { it.finishes } + next
+            kept.lastOrNull()?.finishes == true -> kept
+            else -> kept.filter { it.finishes || it.rewatches } + next
+        }
+    }
 
 @Serializable
 internal data class PendingNext(
