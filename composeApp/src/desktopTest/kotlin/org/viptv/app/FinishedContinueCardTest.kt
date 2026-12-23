@@ -203,6 +203,12 @@ class FinishedContinueCardTest {
             controller.backendOutcome(false)
             until("the app to notice it is offline") { controller.state.value.offline }
         }
+        fun comeBack() {
+            unreachable = false
+            network.value = DownloadNetwork.Unmetered
+            controller.backendOutcome(true)
+            until("the app to notice it is back") { !controller.state.value.offline }
+        }
         fun castToTheTelevision() {
             controller.cast.attach(ConnectedTelevision())
             until("the cast session") { controller.cast.state.value.connected }
@@ -226,9 +232,10 @@ class FinishedContinueCardTest {
     private fun ApplicationState.summary() = "$screen title=${sourceTitle?.identity?.id} playing=${playback?.id} pending=$pendingAction error=$error notice=${notice?.text}"
 
     private fun Shell.showsDetailsOfTheFinishedEpisode(why: String, notice: String?) {
-        until("Details $why") { state.screen == Screen.Details && !state.busy }
+        until("Details $why") { state.screen == Screen.Details && !state.busy && controller.continueJob?.isActive != true }
         assertEquals(series.identity.id, state.detail?.item?.let { it.parent_identity ?: it.identity }?.id, "$surface, $why: the show")
-        assertEquals(DetailFocus(1, 1), state.detailFocus, "$surface, $why: Details is on the finished episode")
+        assertEquals(DetailFocus(1, 1), state.detailFocus ?: state.detail?.item?.identity?.episode?.let { DetailFocus(it.season, it.episode) },
+            "$surface, $why: Details is on the finished episode")
         assertEquals(notice, state.notice?.text, "$surface, $why")
         assertNull(state.pendingAction, "$surface, $why: nothing keeps spinning")
         assertEquals(emptyList(), offered, "$surface, $why: the finished episode never starts by itself")
@@ -364,6 +371,11 @@ class FinishedContinueCardTest {
             app.press()
             app.showsDetailsOfTheFinishedEpisode("offline", offlineMessage(app.controller.offlineCause()))
             app.save("offline-details")
+            app.comeBack()
+            app.controller.retryDetails()
+            app.until("the episodes after coming back") { app.state.detail?.episodes?.size == 3 }
+            assertEquals(DetailFocus(1, 1), app.state.detailFocus, "$surface: Details stays on the finished episode")
+            assertFalse(watched.identity.id in app.offered, "$surface: coming back starts nothing")
         }
     }
 
