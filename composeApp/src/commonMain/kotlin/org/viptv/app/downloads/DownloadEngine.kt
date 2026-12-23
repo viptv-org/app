@@ -496,7 +496,6 @@ internal class DownloadEngine(
     }
 
     private fun pick(): DownloadRecord? {
-        if (!synchronized(lock) { hosted }) park()
         val pending = all().filter { it.state in PENDING }.sortedBy { it.addedAtMillis }
         if (pending.isEmpty()) return null
         if (!allowed(settingsFlow.value)) {
