@@ -26,4 +26,4 @@ data class TvSkipRange(val startMillis: Long, val endMillis: Long, val kind: TvS
 }
 enum class TvSkipKind { Intro, Recap, Credits }
 data class TvScrubThumbnail(val startMillis: Long, val endMillis: Long, val image: String)
-internal enum class TvPlayerScene { Controls, Buffer, Scrub, Tracks, Skip, Next, Error }
+internal enum class TvPlayerScene { Controls, Buffer, Scrub, Tracks, Skip, Error }

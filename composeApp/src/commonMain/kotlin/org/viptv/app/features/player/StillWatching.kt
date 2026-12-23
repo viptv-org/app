@@ -57,10 +57,6 @@ class StillWatching(private val now: () -> Long = { monotonicOrigin.elapsedNow()
     fun asks(episodes: Int): Boolean = episodes > 0 && (advances >= episodes || now() - lastInput >= StillWatchingIdleMillis)
 }
 
-@Composable
-internal fun rememberStillWatchingAsk(stillWatching: StillWatching?, episodes: Int, autoplay: Boolean, key: Any?): Boolean =
-    remember(key, autoplay) { autoplay && stillWatching?.asks(episodes) == true }
-
 internal fun stillWatchingQuestion(show: String?): String =
     show?.takeIf { it.isNotBlank() }?.let { "Are you still watching $it?" } ?: "Are you still watching?"
 

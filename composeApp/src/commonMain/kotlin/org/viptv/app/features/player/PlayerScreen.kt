@@ -180,12 +180,13 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val stopped = failed || failure != null
     var fill by remember(title?.identity) { mutableStateOf(false) }
     val toggleFill = { fill = !fill; interaction++; visible = true }
-    var phonePanel by remember(playbackKey) { mutableStateOf<PhonePlaybackPanel?>(null) }
-    var nextChoice by remember(playbackKey) { mutableStateOf<Card?>(null) }
+    val upNext = remember(playbackKey) { UpNext(stillWatching) }
+    val ended = upNext.ended
+    var episodesOpen by remember(playbackKey) { mutableStateOf(false) }
+    val phonePanel by remember(playbackKey) { derivedStateOf {
+        if (upNext.episode != null) PhonePlaybackPanel.Next else if (episodesOpen) PhonePlaybackPanel.Episodes else null
+    } }
     var restorePanel by remember(playbackKey) { mutableStateOf<PhonePlaybackPanel?>(null) }
-    var ended by remember(playbackKey) { mutableStateOf(false) }
-    val upNext = remember(playbackKey) { UpNextDismissal() }
-    var upNextOpenings by remember(playbackKey) { mutableIntStateOf(0) }
     var progressed by remember(playbackKey) { mutableStateOf(preview != null) }
     val episodesFocus = remember { FocusRequester() }; val nextFocus = remember { FocusRequester() }
     val episodes = if (chrome.showsEpisodes) phonePlaybackEpisodes(title, tvExtras.episodes) else emptyList()
@@ -193,19 +194,14 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val seriesEpisode = chrome.showsEpisodes && title?.identity?.episode != null
     val episodeTitle = phone && seriesEpisode
     val activeSkip = if (chrome.showsTimeline) tvExtras.skips.firstOrNull { position in it.startMillis until it.endMillis } else null
-    val creditsReached = progressed && tvExtras.skips.endCreditsReached(position, tvExtras.skipCredits, duration)
-    val upNextDue = upNext.due(ended, creditsReached)
-    val creditsStart = tvExtras.skips.endCreditsStart(tvExtras.skipCredits, duration)
-    SideEffect { upNext.creditsStart = creditsStart }
     val playNext = { next?.let { playEpisode?.invoke(it) }; Unit }
-    val openEpisodes = if (seriesEpisode) ({ phonePanel = PhonePlaybackPanel.Episodes; interaction++; Unit }) else null
+    val openEpisodes = if (seriesEpisode) ({ episodesOpen = true; interaction++; Unit }) else null
     val nextEnabled = next != null && playEpisode != null
     val hasNextEpisode = seriesEpisode && next != null && playEpisode != null
     val previousEpisode = if (seriesEpisode && playEpisode != null) previousEpisodeBefore(title, episodes) else null
     val showEnded = !stopped && !liveReconnecting && startup == null && !isLive && ended && phonePanel == null && !hasNextEpisode && !nextEpisodeLoading
     KeepDisplayAwake(playbackKeepsScreenAwake(rendering != null, paused || input == null, ended, stopped))
     val latestEpisodes by rememberUpdatedState(episodes)
-    val latestNext by rememberUpdatedState(next)
     val latestPlayEpisode by rememberUpdatedState(playEpisode)
     val latestPlaybackKey by rememberUpdatedState(playbackKey)
     val latestTitle by rememberUpdatedState(title)
@@ -213,8 +209,11 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     val latestBackToDetails by rememberUpdatedState(backToDetails ?: close)
     val latestReplay by rememberUpdatedState(replay)
     val latestStopped by rememberUpdatedState(stopped)
-    fun closePanel() { restorePanel = if (phone) phonePanel else null; phonePanel = null; visible = true; interaction++ }
-    fun dismissPanel() { if (phonePanel == PhonePlaybackPanel.Next) upNext.dismiss(ended); closePanel() }
+    fun dismissPanel() {
+        restorePanel = if (phone) phonePanel else null
+        if (phonePanel == PhonePlaybackPanel.Next) upNext.dismiss() else episodesOpen = false
+        visible = true; interaction++
+    }
     val latestSourcesOpen by rememberUpdatedState(sourcesOpen)
     val latestCloseSources by rememberUpdatedState(closeSources)
     val phoneBack = {
@@ -250,39 +249,24 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             restorePanel = null
         }
     }
-    LaunchedEffect(phonePanel, next, playEpisode, episodes.isEmpty()) {
-        if (phonePanel != null && (playEpisode == null ||
-                phonePanel == PhonePlaybackPanel.Next && (next == null || nextChoice?.let(::cardLookupKey) != cardLookupKey(next)) ||
-                phonePanel == PhonePlaybackPanel.Episodes && episodes.isEmpty())) closePanel()
+    LaunchedEffect(phonePanel, playEpisode, episodes.isEmpty()) {
+        if (phonePanel == PhonePlaybackPanel.Episodes && (playEpisode == null || episodes.isEmpty())) dismissPanel()
     }
-    LaunchedEffect(upNextDue, next, playEpisode != null, phonePanel, stopped) {
-        if (upNextDue && seriesEpisode && next != null && playEpisode != null && phonePanel == null && !stopped) {
-            showTracks = false; locked = false
-            nextChoice = next; phonePanel = PhonePlaybackPanel.Next; upNextOpenings++
-        }
+    DisposableEffect(upNext) {
+        upNext.opened = { showTracks = false; locked = false }
+        upNext.withdrawn = { visible = true; interaction++ }
+        onDispose { upNext.opened = {}; upNext.withdrawn = {} }
     }
-    val autoplay = nextEpisodeAutoplays(autoplayNext, title, isLive)
-    val askStillWatching = rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey to upNextOpenings)
-    // The countdown's last tick can land in the frame that closes the panel: only an open panel plays.
-    fun playUpNext(candidate: Card) {
-        if (phonePanel == PhonePlaybackPanel.Next && latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey) &&
-            latestNext?.let(::cardLookupKey) == cardLookupKey(candidate)) {
-            upNext.dismiss(ended = true); phonePanel = null; latestNext?.let { latestPlayEpisode?.invoke(it) }
-        }
-    }
-    val upNextCountdown = rememberNextEpisodeCountdown(phonePanel == PhonePlaybackPanel.Next && autoplay && !askStillWatching, ended, upNextOpenings) {
-        nextChoice?.let { candidate -> stillWatching?.autoAdvanced(candidate); playUpNext(candidate) }
-    }
-    val latestUpNextCountdown by rememberUpdatedState(upNextCountdown)
-    val latestEnded by rememberUpdatedState(ended)
-    var wasPaused by remember { mutableStateOf(paused) }
-    LaunchedEffect(paused) {
-        if (paused && !wasPaused && !latestEnded) latestUpNextCountdown.cancel()
-        wasPaused = paused
+    val upNextTerms = upNextTerms(next.takeIf { hasNextEpisode }, tvExtras.skips, tvExtras.skipCredits, position.takeIf { progressed }, duration,
+        stopped, nextEpisodeAutoplays(autoplayNext, title, isLive), stillWatchingEpisodes)
+    UpNextEffects(upNext, upNextTerms, paused, held = episodesOpen) { latestPlayEpisode?.invoke(it) }
+    fun playUpNext() {
+        if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey))
+            upNext.take()?.let { latestPlayEpisode?.invoke(it) }
     }
     val latestPlayNext by rememberUpdatedState(playNext)
     val offersNext = seriesEpisode && nextEnabled
-    val upNextOpen = offersNext && upNextDue
+    val upNextOpen = offersNext && upNext.due(upNextTerms)
     val nextOffer = remember { { latestPlayNext() } }
     DisposableEffect(offersNext, upNextOpen) {
         if (offersNext) PictureInPictureWindow.offerNext(nextOffer, upNextOpen)
@@ -345,7 +329,6 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     } }
     fun seek(value: Long) { seekTo(value, reveal = true) }
     fun replayPlayback() {
-        ended = false
         upNext.status(false)
         visible = false
         seekTo(0L, reveal = false)
@@ -385,9 +368,8 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
             is PlayerFact.Startup -> Unit
             is PlayerFact.Status -> {
                 buffering = !stopped && fact.name in PlaybackWaitingStatuses
-                ended = fact.name == "Ended"
+                upNext.status(fact.name == "Ended")
                 if (fact.name == "Playing") playbackActive = true
-                upNext.status(ended)
             }
             is PlayerFact.Presentation -> Unit
             is PlayerFact.ControlFailed -> when {
@@ -860,12 +842,12 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         Modifier.windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)))
                 if (phonePanel == PhonePlaybackPanel.Episodes) PhoneEpisodePicker(title, episodes, { selected ->
                     if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey)) {
-                        latestEpisodes.find { cardLookupKey(it) == cardLookupKey(selected) }?.let { phonePanel = null; latestPlayEpisode?.invoke(it) }
+                        latestEpisodes.find { cardLookupKey(it) == cardLookupKey(selected) }?.let { episodesOpen = false; latestPlayEpisode?.invoke(it) }
                     }
                 }, ::dismissPanel, controlInsets)
-                if (phonePanel == PhonePlaybackPanel.Next) nextChoice?.let { candidate ->
-                    if (askStillWatching) StillWatchingPrompt(show, candidate, { playUpNext(candidate) }, latestClose, controlInsets)
-                    else PhoneNextEpisode(candidate, { playUpNext(candidate) }, ::dismissPanel, controlInsets, upNextCountdown, reduceMotion)
+                upNext.episode?.let { candidate ->
+                    if (upNext.asking) StillWatchingPrompt(show, candidate, ::playUpNext, latestClose, controlInsets)
+                    else PhoneNextEpisode(candidate, ::playUpNext, ::dismissPanel, controlInsets, upNext.countdown, reduceMotion)
                 }
                 if (showEnded) PlaybackEndPanel(if (phone) PhoneEndStyle else DesktopEndStyle, title,
                     replay = ::replayPlayback, backToDetails = { latestBackToDetails() }, moreLikeThis = moreLikeThis, insets = controlInsets)

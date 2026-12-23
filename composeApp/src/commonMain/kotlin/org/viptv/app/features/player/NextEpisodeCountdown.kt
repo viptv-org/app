@@ -40,28 +40,18 @@ internal class NextEpisodeCountdown(private val totalMillis: Long = NextEpisodeC
 
     fun cancel() { stopped = true; running = false }
 
-    suspend fun run(expire: () -> Unit) {
+    suspend fun run(clock: suspend () -> Long = { withFrameMillis { it } }, expire: () -> Unit) {
         if (stopped) return
         running = true
-        val start = withFrameMillis { it }
+        val start = clock()
         while (running) {
-            val elapsed = withFrameMillis { it } - start
+            val elapsed = clock() - start
             if (!running) return
             progress = (elapsed.toFloat() / totalMillis).coerceIn(0f, 1f)
             secondsLeft = ceil((totalMillis - elapsed).coerceAtLeast(0) / 1000.0).toInt()
             if (elapsed >= totalMillis) { cancel(); expire() }
         }
     }
-}
-
-@Composable
-internal fun rememberNextEpisodeCountdown(autoplay: Boolean, ended: Boolean, opening: Any? = Unit, expire: () -> Unit): NextEpisodeCountdown {
-    val countdown = remember(opening) { NextEpisodeCountdown() }
-    val latestExpire by rememberUpdatedState(expire)
-    var reachedEnd by remember(opening) { mutableStateOf(false) }
-    LaunchedEffect(countdown, ended) { if (ended) reachedEnd = true else if (reachedEnd) countdown.cancel() }
-    LaunchedEffect(countdown, autoplay) { if (autoplay) countdown.run { latestExpire() } else countdown.cancel() }
-    return countdown
 }
 
 internal fun nextEpisodeAutoplays(enabled: Boolean, title: Card?, live: Boolean): Boolean =

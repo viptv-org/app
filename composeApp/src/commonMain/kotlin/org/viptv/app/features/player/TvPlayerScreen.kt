@@ -64,7 +64,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     var retainedInput by remember(playbackKey) { mutableStateOf(input) }
     SideEffect { if (input != null) retainedInput = input }
     val rendering = input ?: retainedInput
-    val state = remember(playbackKey, rendering != null) { TvPlayerState(input, initialFacts, scene, title) }
+    val state = remember(playbackKey, rendering != null) { TvPlayerState(input, initialFacts, scene, title, UpNext(stillWatching)) }
     val activationKeys = LocalActivationKeys.current
     val stopped = state.failed || state.undecodable || failure != null
     val reconnecting = liveReconnecting && !stopped
@@ -88,7 +88,6 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val latestSourcesOpen by rememberUpdatedState(sourcesOpen)
     val latestCloseSources by rememberUpdatedState(closeSources)
     fun replayPlayback() {
-        state.ended = false
         state.upNext.status(false)
         state.visible = false
         state.send(PlayerCommand.Seek(0L), previewCommand)
@@ -130,13 +129,9 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     val audioPromptActive = audioPrompt != null && nextSource != null
     val audioRequester = remember { FocusRequester() }
     LaunchedEffect(audioPromptActive) { if (audioPromptActive) { withFrameNanos { }; audioRequester.requestFocus() } }
-    val creditsReached = state.progressed && extras.skips.endCreditsReached(state.position, extras.skipCredits, state.duration)
-    val upNextDue = state.upNext.due(state.ended, creditsReached)
-    val creditsStart = extras.skips.endCreditsStart(extras.skipCredits, state.duration)
-    SideEffect { state.upNext.creditsStart = creditsStart }
-    LaunchedEffect(state, upNextDue, hasNextEpisode, stopped) {
-        state.offerNext(hasNextEpisode, upNextDue)
-    }
+    UpNextEffects(state.upNext, upNextTerms(extras.nextEpisode.takeIf { hasNextEpisode && !isLive }, extras.skips, extras.skipCredits,
+        state.position.takeIf { state.progressed }, state.duration, stopped, nextEpisodeAutoplays(autoplayNext, title, isLive), stillWatchingEpisodes),
+        paused, shown = !stopped && !reconnecting && !opening && !(state.buffering && !state.hasPresented)) { playEpisode?.invoke(it) }
     LaunchedEffect(showEnded) {
         if (showEnded) { state.showTracks = false; state.showEpisodes = false; state.scrub = null; state.sync = null; state.visible = false }
     }
@@ -182,7 +177,7 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
     TvBackdrop(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.focusRequester(root).onFocusChanged { state.rootFocused = it.isFocused }.onPreviewKeyEvent { event ->
         if (guiding) return@onPreviewKeyEvent if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { back(); true } else false
-        if (event.type == KeyEventType.KeyDown) { state.interaction++; if (event.key.cancelsCountdown) state.interruptions++ }
+        if (event.type == KeyEventType.KeyDown) { state.interaction++; if (event.key.cancelsCountdown) state.upNext.countdown.cancel() }
         val surfing = liveSurf?.takeIf { it.playing != null && !state.showTracks && state.sync == null && !state.showEpisodes && !state.showNext && !showEnded }
         if (event.type == KeyEventType.KeyDown && surfing != null && surfing.key(event.key, dpad = (!state.visible || !latestChromeDrawn) && !stopped && !slateNotice)) true
         else if ((state.showTracks || state.sync != null) && event.key != Key.Escape) false
@@ -252,14 +247,10 @@ internal fun TvPlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -
             state.buffering && !state.hasPresented -> TvPlayerBuffer(title, extras, scale)
             !isLive && state.showNext && hasNextEpisode -> {
                 val next = requireNotNull(extras.nextEpisode)
-                // The countdown's last tick can land in the frame that closes the panel: only an open panel plays.
-                val play = { if (state.showNext) { state.playNext(); playEpisode?.invoke(next) } }
-                val autoplay = nextEpisodeAutoplays(autoplayNext, title, isLive)
-                val asking = rememberStillWatchingAsk(stillWatching, stillWatchingEpisodes, autoplay, playbackKey)
-                SideEffect { state.stillAsking = asking }
-                if (asking) TvStillWatching(show, next, scale, play, close)
-                else TvNextEpisode(title, next, scale, play, state::keepWatching, extras.creditsLabel, autoplay, state.ended, reduceMotion,
-                    state.interruptions, autoAdvanced = { stillWatching?.autoAdvanced(next) }, backToDetails = { state.playNext(); latestBackToDetails() })
+                val play = { state.upNext.take()?.let { playEpisode?.invoke(it) }; Unit }
+                if (state.upNext.asking) TvStillWatching(show, next, scale, play, close)
+                else TvNextEpisode(title, next, scale, play, state::keepWatching, extras.creditsLabel, state.upNext.countdown, state.ended, reduceMotion,
+                    backToDetails = { state.upNext.close(); latestBackToDetails() })
             }
             showEnded ->
                 PlaybackEndPanel(tvEndStyle(scale), title, replay = ::replayPlayback, backToDetails = { latestBackToDetails() },
