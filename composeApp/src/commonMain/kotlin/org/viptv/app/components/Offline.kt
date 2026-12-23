@@ -68,12 +68,13 @@ internal fun OfflineBanner(status: OfflineStatus, openDownloads: (() -> Unit)?, 
 }
 
 @Composable
-internal fun TvOfflineBanner(status: OfflineStatus, focus: TvBannerFocus?) {
+internal fun TvOfflineBanner(status: OfflineStatus, focus: TvBannerFocus?, modifier: Modifier = Modifier) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         Column(Modifier.align(Alignment.TopCenter).padding(top = 96.dp * scale).width(980.dp * scale)
+            .then(modifier).testTag(OFFLINE_BANNER_TAG)
             .clip(RoundedCornerShape(28.dp * scale)).background(Palette.surface)
-            .padding(horizontal = 60.dp * scale, vertical = 54.dp * scale).testTag(OFFLINE_BANNER_TAG)
+            .padding(horizontal = 60.dp * scale, vertical = 54.dp * scale)
             .semantics { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             Box(Modifier.size(72.dp * scale).background(Color.White.copy(alpha = 0.08f), CircleShape), contentAlignment = Alignment.Center) {
