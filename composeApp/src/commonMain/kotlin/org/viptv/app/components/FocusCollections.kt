@@ -49,18 +49,18 @@ private fun Modifier.pageEdgeFades(state: ScrollableState, top: Boolean, bottom:
 }
 
 @Composable
-private fun pagePhoneScroll(): PhoneScroll? = LocalPhoneScroll.current?.takeUnless { LocalVerticalPage.current }
+internal fun pagePhoneScroll(): PhoneScroll? = LocalPhoneScroll.current?.takeUnless { LocalVerticalPage.current }
 
 @Composable
-private fun observePhoneScroll(state: ScrollableState, phoneScroll: PhoneScroll?) {
+internal fun observePhoneScroll(phoneScroll: PhoneScroll?, vararg scrollers: ScrollableState) {
     phoneScroll ?: return
-    LaunchedEffect(state, phoneScroll) {
-        snapshotFlow { state.canScrollBackward to phoneScroll.barHidden }.collect { (backward, _) -> phoneScroll.onScrolled(backward) }
+    LaunchedEffect(phoneScroll, *scrollers) {
+        snapshotFlow { scrollers.any { it.canScrollBackward } to phoneScroll.barHidden }.collect { (backward, _) -> phoneScroll.onScrolled(backward) }
     }
 }
 
 @Composable
-private fun Modifier.phoneScrollDirection(phoneScroll: PhoneScroll?): Modifier {
+internal fun Modifier.phoneScrollDirection(phoneScroll: PhoneScroll?): Modifier {
     phoneScroll ?: return this
     val connection = remember(phoneScroll) {
         object : NestedScrollConnection {
@@ -126,7 +126,7 @@ internal fun FocusLazyColumn(
 ) {
     val paddedContent = contentPadding.withPageBottomClearance()
     val phoneScroll = pagePhoneScroll()
-    observePhoneScroll(state, phoneScroll)
+    observePhoneScroll(phoneScroll, state)
     TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout, sectionControlled = sectionControlled) {
         val anchored = modifier.phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
@@ -159,7 +159,7 @@ internal fun FocusLazyVerticalGrid(
         else modifier.focusRequester(entry).focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) focus?.enter() } }.focusGroup()
     val paddedContent = contentPadding.withPageBottomClearance()
     val phoneScroll = pagePhoneScroll()
-    observePhoneScroll(state, phoneScroll)
+    observePhoneScroll(phoneScroll, state)
     DisposableEffect(focus) { onDispose { focus?.cancel() } }
     TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout) {
         CompositionLocalProvider(LocalTvGridFocus provides focus, LocalVerticalPage provides true) {

@@ -91,7 +91,7 @@ fun ApplicationController.loadNextEpisode(force: Boolean = false) {
 
 fun ApplicationController.playEpisode(card: Card) {
     val download = completedDownloadFor(card)
-    if (download == null && offlineWithoutCopy()) return
+    if (download == null && rejectOfflinePlayerAction()) return
     val state = mutable.value
     val successor = state.screen == Screen.Player && state.playback != null &&
         state.nextEpisode?.let { cardLookupKey(it) == cardLookupKey(card) } == true &&

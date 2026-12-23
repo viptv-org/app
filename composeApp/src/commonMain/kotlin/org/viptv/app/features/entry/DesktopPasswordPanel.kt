@@ -18,6 +18,7 @@ import org.viptv.app.connection.SERVER_ADDRESS_ERROR
 import org.viptv.app.connection.remoteOriginOrNull
 import com.composables.icons.lucide.*
 import org.viptv.app.components.AccessibleIconButton
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.Button
@@ -36,6 +37,7 @@ internal fun DesktopPasswordPanel(
     passkey: NativePasskeySignIn? = null,
     passkeyOnly: Boolean = false,
 ) {
+    SecureWindow()
     var server by remember { mutableStateOf(initialOrigin) }
     var username by remember { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }

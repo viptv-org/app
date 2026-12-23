@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import org.viptv.app.components.rememberPageListState
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.FieldAutofill
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
@@ -49,6 +50,7 @@ private class Entry(val key: String, val content: @Composable () -> Unit)
 internal fun StremioImportScreen(session: StremioImportSession?, profileName: String?, compact: Boolean = false,
     back: (() -> Unit)? = null, manageAddons: (() -> Unit)? = null) {
     val state = session?.state?.collectAsState()?.value
+    SecureWindow(secure = state != null && !state.restricted && state.stage == StremioImportStage.Connect && !state.connected)
     var email by remember(session) { mutableStateOf("") }
     var password by remember(session) { mutableStateOf("") }
     var reveal by remember(session) { mutableStateOf(false) }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,34 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.IntrinsicMeasurable
-import androidx.compose.ui.layout.IntrinsicMeasureScope
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasurePolicy
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import org.viptv.app.state.AppNotice
 import org.viptv.app.state.NoticeAction
@@ -94,50 +74,8 @@ private fun NoticeCard(notice: AppNotice, aboveNav: Boolean, undo: () -> Unit) {
 
 @Composable
 internal fun NoticeText(text: String, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, fontWeight: FontWeight? = null) {
-    val measurer = rememberTextMeasurer()
-    val inherited = LocalTextStyle.current
-    val style = inherited.merge(color = color, fontSize = 14.sp, fontWeight = fontWeight, lineHeight = (20f / 14f).em,
-        letterSpacing = inherited.letterSpacing.let { if (it.isSp) (it.value / 14f).em else it })
-    val unscaled = with(LocalDensity.current) { 14.dp.toSp() }
-    val fitted = remember(text, style, unscaled, measurer) { FittedText(text, style, unscaled, measurer) }
-    Layout(modifier.drawBehind { fitted.shown?.let { drawText(it) } }
-        .semantics {
-            this.text = AnnotatedString(text)
-            getTextLayoutResult { results -> fitted.shown?.let(results::add) ?: false }
-        }, fitted)
+    FittedText(text, TextStyle(color = color, fontSize = 14.sp, fontWeight = fontWeight, lineHeight = 20.sp), maxLines = 5, modifier)
 }
-
-// Not TextAutoSize: it only shrinks for an ellipsis on Android and never grows back when there is more height.
-private class FittedText(private val text: String, private val style: TextStyle, private val least: TextUnit,
-    private val measurer: TextMeasurer) : MeasurePolicy {
-    var shown by mutableStateOf<TextLayoutResult?>(null)
-        private set
-
-    private fun sized(step: Int, constraints: Constraints) = measurer.measure(text, constraints = constraints, maxLines = 5, overflow = TextOverflow.Ellipsis,
-        style = style.copy(fontSize = (style.fontSize.value + (least.value - style.fontSize.value) * step / SHRINK_STEPS).sp))
-
-    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-        var step = SHRINK_STEPS
-        var larger = 0
-        while (larger < step) {
-            val middle = (larger + step) / 2
-            if (sized(middle, constraints).isWhole) step = middle else larger = middle + 1
-        }
-        val text = sized(step, constraints)
-        shown = text
-        return layout(text.size.width, text.size.height) {}
-    }
-
-    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
-        sized(0, Constraints(maxWidth = width)).size.height
-
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
-        minIntrinsicHeight(measurables, width)
-
-    private val TextLayoutResult.isWhole get() = !hasVisualOverflow && (lineCount == 0 || !isLineEllipsized(lineCount - 1))
-}
-
-private const val SHRINK_STEPS = 16
 
 @Composable
 private fun NoticeUndo(undo: () -> Unit) {

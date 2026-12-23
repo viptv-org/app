@@ -67,13 +67,13 @@ internal class NoticeSpace {
 internal fun Modifier.docks(space: NoticeSpace, edge: DockEdge, layer: NoticeLayer = NoticeLayer.Bar, fade: Dp = 0.dp): Modifier =
     this then DockElement(space, edge, layer, fade)
 
-private data class DockElement(val space: NoticeSpace, val edge: DockEdge, val layer: NoticeLayer, val fade: Dp) :
+internal data class DockElement(val space: NoticeSpace, val edge: DockEdge, val layer: NoticeLayer, val fade: Dp) :
     ModifierNodeElement<DockNode>() {
     override fun create() = DockNode(space, edge, layer, fade)
     override fun update(node: DockNode) = node.update(space, edge, layer, fade)
 }
 
-private class DockNode(private var space: NoticeSpace, private var edge: DockEdge, private var layer: NoticeLayer,
+internal class DockNode(private var space: NoticeSpace, private var edge: DockEdge, private var layer: NoticeLayer,
     private var fade: Dp) : Modifier.Node(), LayoutAwareModifierNode {
     private var placed: LayoutCoordinates? = null
 

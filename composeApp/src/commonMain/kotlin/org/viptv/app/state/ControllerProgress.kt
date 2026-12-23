@@ -232,7 +232,7 @@ private fun List<Card>.withReflectedContinue(played: Card, title: Card?, progres
     return listOf(leading) + filterNot { it.isPlayed() }
 }
 
-private fun sameSeriesCard(existing: Card, played: Card): Boolean {
+internal fun sameSeriesCard(existing: Card, played: Card): Boolean {
     if (existing.identity.episode == null || played.identity.episode == null) return false
     if (existing.metadata_origin != null && played.metadata_origin != null && existing.metadata_origin != played.metadata_origin) return false
     return sameLookupIdentity(existing.parent_identity ?: return false, played.parent_identity ?: return false)

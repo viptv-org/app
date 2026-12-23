@@ -40,6 +40,7 @@ import org.viptv.app.components.tvFocusOutline
 import org.viptv.app.connection.RecoveryKit
 import org.viptv.app.theme.Palette
 import org.viptv.app.components.Button
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.Checkbox
 
@@ -48,6 +49,7 @@ internal const val NEW_ACCOUNT_RECOVERY = "You need this code to get back into y
 @Composable
 internal fun RecoveryCodesScreen(kit: RecoveryKit?, busy: Boolean, error: String?, proceed: () -> Unit, signIn: () -> Unit,
     television: Boolean = false, server: String? = null) {
+    SecureWindow(readable = true)
     var saved by remember(kit) { mutableStateOf(false) }
     if (television) { TvRecoveryCodes(kit, busy, error, saved, { saved = it }, proceed, signIn); return }
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).pageBottomClearance().padding(24.dp), contentAlignment = Alignment.Center) {

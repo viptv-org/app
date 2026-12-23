@@ -25,6 +25,7 @@ import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.IconButton
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.pageBottomClearance
 
 @Composable
@@ -101,6 +102,7 @@ private fun EditSettingRow(title: String, value: String, subtitle: String? = nul
 
 @Composable
 private fun NameDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, dismiss: () -> Unit, save: (String, String) -> Unit) {
+    SecureWindow(secure = profile.requiresLocalPin(pinAvailable), dialog = true)
     var name by remember(profile?.id) { mutableStateOf(profile?.name.orEmpty()) }
     var pin by remember(profile?.id) { mutableStateOf("") }
     AlertDialog(onDismissRequest = dismiss, title = { Text("Name") }, text = {
@@ -114,6 +116,7 @@ private fun NameDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, 
 
 @Composable
 private fun PinDialog(profile: Profile?, busy: Boolean, dismiss: () -> Unit, save: (String, String) -> Unit) {
+    SecureWindow(dialog = true)
     var old by remember(profile?.id) { mutableStateOf("") }
     var next by remember(profile?.id) { mutableStateOf("") }
     AlertDialog(onDismissRequest = dismiss, title = { Text(if (profile?.locked == true) "Change profile PIN" else "Set profile PIN") }, text = {
@@ -128,6 +131,7 @@ private fun PinDialog(profile: Profile?, busy: Boolean, dismiss: () -> Unit, sav
 
 @Composable
 private fun DeleteProfileDialog(profile: Profile?, busy: Boolean, pinAvailable: Boolean, dismiss: () -> Unit, delete: (String) -> Unit) {
+    SecureWindow(secure = profile.requiresLocalPin(pinAvailable), dialog = true)
     var pin by remember(profile?.id) { mutableStateOf("") }
     AlertDialog(onDismissRequest = dismiss, title = { Text("Delete ${profile?.name}?") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

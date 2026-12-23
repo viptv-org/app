@@ -18,29 +18,59 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.*
 import org.viptv.app.components.Button
+import org.viptv.app.components.FittedPair
 import org.viptv.app.components.NoticeText
+import org.viptv.app.components.PairFit
 import org.viptv.app.components.closesOnBack
 import org.viptv.app.components.pointerClickable
+import org.viptv.app.components.rememberTextFit
 import org.viptv.app.components.shrinkingPadding
 import org.viptv.app.features.player.PlaybackSkipIcon
 import org.viptv.app.features.player.PlaybackSlider
 import org.viptv.app.features.player.PlaybackTimeline
 import org.viptv.app.theme.Palette
 
-internal val CastMiniHeight = 64.dp
+private val CastMiniArt = 48.dp
+private val CastMiniAction = 44.dp
+private val CastMiniGap = 12.dp
+private val CastMiniEdge = 8.dp
+private val CastMiniTextEdge = 4.dp
+
+@Composable
+private fun castMiniFit(): PairFit {
+    val maxLines = if (LocalDensity.current.fontScale > 1f) 2 else 1
+    val title = rememberTextFit(TextStyle(color = LocalContentColor.current, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold), maxLines)
+    val line = rememberTextFit(TextStyle(color = Palette.secondary, fontSize = 13.sp, lineHeight = 18.sp), maxLines)
+    return remember(title, line) { PairFit(title, line) }
+}
+
+// Pages reserve this in the frame the player arrives, before it has been measured.
+@Composable
+internal fun castMiniHeight(session: CastSession, width: Dp): Dp {
+    val fit = castMiniFit()
+    val density = LocalDensity.current
+    return remember(session.target.heading, session.castingLine, width, density, fit) { with(density) {
+        val room = Constraints(maxWidth = (width.roundToPx() - 4 * CastMiniGap.roundToPx() - CastMiniArt.roundToPx() - CastMiniAction.roundToPx()).coerceAtLeast(0))
+        val lines = fit.fitted(session.target.heading, session.castingLine, room).sumOf { it.size.height }
+        (maxOf(CastMiniArt.roundToPx(), lines + 2 * CastMiniTextEdge.roundToPx()) + 2 * CastMiniEdge.roundToPx()).toDp()
+    } }
+}
 
 @Composable
 internal fun OnTvLabel(modifier: Modifier = Modifier) {
@@ -61,24 +91,21 @@ internal fun CastArt(target: CastTarget, size: Dp, radius: Dp) {
 @Composable
 internal fun CastMiniController(session: CastSession, controller: CastController, modifier: Modifier = Modifier) {
     val accent = Palette.accent
-    Box(modifier.fillMaxWidth().height(CastMiniHeight).background(Palette.raised)
+    Box(modifier.fillMaxWidth().background(Palette.raised)
         .pointerClickable(onClickLabel = "Open the cast controller", hover = null) { controller.expand() }) {
         val duration = session.durationMillis
         if (!session.target.live && duration != null && duration > 0) {
             val fraction = ((session.positionMillis ?: 0).toFloat() / duration).coerceIn(0f, 1f)
             Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(accent).align(Alignment.TopStart))
         }
-        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CastArt(session.target, 48.dp, 8.dp)
-            Column(Modifier.weight(1f)) {
-                Text(session.target.heading, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(session.castingLine, fontSize = 13.sp, lineHeight = 18.sp, color = Palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        Row(Modifier.fillMaxWidth().padding(horizontal = CastMiniGap, vertical = CastMiniEdge), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(CastMiniGap)) {
+            CastArt(session.target, CastMiniArt, 8.dp)
+            FittedPair(session.target.heading, session.castingLine, castMiniFit(), Modifier.weight(1f).padding(vertical = CastMiniTextEdge))
             when {
-                session.phase == CastPhase.Disconnected -> RoundAction(Lucide.Smartphone, "Play here", 44.dp, null, Palette.text) { controller.playHere() }
-                session.target.live -> RoundSlot("Stop", 44.dp, null, { controller.stop() }) { StopGlyph(16.dp, Palette.text) }
-                else -> RoundAction(if (session.playing) Lucide.Pause else Lucide.Play, if (session.playing) "Pause" else "Play", 44.dp, null, Palette.text) { controller.togglePlaying() }
+                session.phase == CastPhase.Disconnected -> RoundAction(Lucide.Smartphone, "Play here", CastMiniAction, null, Palette.text) { controller.playHere() }
+                session.target.live -> RoundSlot("Stop", CastMiniAction, null, { controller.stop() }) { StopGlyph(16.dp, Palette.text) }
+                else -> RoundAction(if (session.playing) Lucide.Pause else Lucide.Play, if (session.playing) "Pause" else "Play", CastMiniAction, null, Palette.text) { controller.togglePlaying() }
             }
         }
     }

@@ -14,10 +14,9 @@ shift
 export GRADLE_USER_HOME=${GRADLE_USER_HOME:-$HOME/.gradle}
 export KONAN_DATA_DIR=${KONAN_DATA_DIR:-$HOME/.konan}
 export VIPTV_CARGO_TARGET_DIR=${VIPTV_CARGO_TARGET_DIR:-$root/build/rust}
-common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
-gateway=$(dirname "$(dirname "$common")")/playback-gateway
-if [[ -z "${VIPTV_PLAYBACK_GATEWAY:-}" && -d "$gateway/.git" ]]; then
-  export VIPTV_PLAYBACK_GATEWAY="$gateway"
+if [[ -z "${VIPTV_PLAYBACK_GATEWAY:-}" ]]; then
+  gateway=$(python3 "$root/tools/playback_gateway.py" 2>/dev/null || true)
+  [[ -z "$gateway" ]] || export VIPTV_PLAYBACK_GATEWAY="$gateway"
 fi
 if [[ -z "${ANDROID_HOME:-}" && -z "${ANDROID_SDK_ROOT:-}" && ! -f "$root/local.properties" && -d "$HOME/Android/Sdk" ]]; then
   export ANDROID_HOME="$HOME/Android/Sdk"

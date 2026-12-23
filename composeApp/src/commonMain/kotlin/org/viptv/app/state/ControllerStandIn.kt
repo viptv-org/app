@@ -68,6 +68,7 @@ internal fun ApplicationState.standInDescription(): String? =
     else notReadyDescription(playingSource?.failureName(), playback?.titlePositionMillis ?: 0)
 
 fun ApplicationController.retryStandIn() {
+    if (rejectOfflinePlayerAction()) return
     val refused = refusedPlayback() ?: return
     val source = mutable.value.playingSource ?: return
     val current = mutable.value.sources.matchingSource(source) ?: source

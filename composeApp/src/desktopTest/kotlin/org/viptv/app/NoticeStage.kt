@@ -6,13 +6,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -33,6 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.JsonObject
+import org.jetbrains.skia.Bitmap
 import org.viptv.app.cast.CastDevice
 import org.viptv.app.cast.CastEvent
 import org.viptv.app.cast.CastLink
@@ -40,8 +45,11 @@ import org.viptv.app.cast.CastLoad
 import org.viptv.app.cast.CastSender
 import org.viptv.app.cast.CastTarget
 import org.viptv.app.components.BottomBarHeight
+import org.viptv.app.components.DockElement
+import org.viptv.app.components.LocalKeyboardInsets
 import org.viptv.app.components.LocalSystemBarInsets
 import org.viptv.app.components.NOTICE_UNDO_LABEL
+import org.viptv.app.components.NoticeLayer
 import org.viptv.app.components.phoneDestinations
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
@@ -50,6 +58,7 @@ import org.viptv.app.downloads.DownloadEngine
 import org.viptv.app.downloads.DownloadFiles
 import org.viptv.app.downloads.DownloadNetwork
 import org.viptv.app.downloads.DownloadSink
+import org.viptv.app.features.settings.LocalSystemReducedMotion
 import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.*
 import org.viptv.app.updates.AppUpdater
@@ -84,6 +93,8 @@ internal class NoticeLayout(val name: String, val width: Int, val height: Int, v
     }
 }
 
+private const val DRAG_STEPS = 12
+
 internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageLoaderRule) : AutoCloseable {
     init { requireUiThread() }
 
@@ -97,8 +108,11 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     private val updatePrompt = mutableStateOf(false)
     private var frame = 0L
     private val text = mutableFloatStateOf(1f)
+    var keyboard by mutableIntStateOf(0)
+    var reducedMotion by mutableStateOf<Boolean?>(null)
     private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
-        CompositionLocalProvider(LocalDensity provides Density(1f, text.floatValue), LocalSystemBarInsets provides layout.bars) {
+        CompositionLocalProvider(LocalDensity provides Density(1f, text.floatValue), LocalSystemBarInsets provides layout.bars,
+            LocalKeyboardInsets provides WindowInsets(bottom = keyboard), LocalSystemReducedMotion provides reducedMotion) {
             AppWithUpdates(updater, television, promptAllowed = updatePrompt.value) {
                 App(television = television, browser = layout.kind == NoticeLayout.Kind.Web, desktopChrome = layout.kind == NoticeLayout.Kind.Desktop,
                     providedController = controller, manageControllerLifecycle = false)
@@ -137,31 +151,46 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     }
     fun updateGone() { updatePrompt.value = false; updater = newUpdater() }
     fun updated() = updater.announceUpdated("0.1.1301")
-    fun cast(up: Boolean) {
+    fun retrying(on: Boolean) { controller.mutable.value = controller.state.value.copy(offlineRetrying = on) }
+    fun serverUnreachable() {
+        network.value = DownloadNetwork.Unmetered
+        controller.mutable.value = controller.state.value.copy(offlineCause = OfflineCause.ServerUnreachable)
+    }
+    fun cast(up: Boolean, target: CastTarget = CastTarget(PreviewData.home.rows.first().cards.first())) {
         if (up) {
             val page = controller.state.value
             controller.cast.attach(LivingRoomTv)
-            controller.cast.cast(CastTarget(PreviewData.home.rows.first().cards.first()))
+            controller.cast.cast(target)
             controller.cast.collapse()
             controller.mutable.value = page
         } else controller.cast.stop()
     }
+    fun castHears(event: CastEvent) { assertTrue(LivingRoomTv.events.tryEmit(event)); controller.cast.collapse() }
     fun castMessageGone() { controller.cast.dismissNotice(); cast(false) }
     fun castTakenOver() {
         cast(true)
-        assertTrue(LivingRoomTv.events.tryEmit(CastEvent.Lost(otherSender = true)))
+        castHears(CastEvent.Lost(otherSender = true))
     }
     fun frames(count: Int) = repeat(count) { scene.render(frame++ * FRAME_NANOS).close() }
-    fun scroll(by: Float) = scene.sendPointerEvent(PointerEventType.Scroll, Offset(layout.width / 2f, layout.height / 2f), scrollDelta = Offset(0f, by),
-        timeMillis = frame * 16)
+    fun scroll(by: Float, at: Offset = Offset(layout.width / 2f, layout.height / 2f)) =
+        scene.sendPointerEvent(PointerEventType.Scroll, at, scrollDelta = Offset(0f, by), timeMillis = frame * 16)
+    fun drag(from: Offset, by: Float, letGo: Boolean = false) {
+        fun touch(type: PointerEventType, y: Float) = scene.sendPointerEvent(type, Offset(from.x, y), type = PointerType.Touch, timeMillis = frame * 16)
+        touch(PointerEventType.Press, from.y)
+        repeat(DRAG_STEPS) { step -> frames(1); touch(PointerEventType.Move, from.y + by * (step + 1) / DRAG_STEPS) }
+        frames(if (letGo) 1 else 12)
+        touch(PointerEventType.Release, from.y + by)
+    }
 
-    private fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced }
-    private val SemanticsNode.bounds get() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
+    fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced }
+    val SemanticsNode.bounds get() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
     fun tagged(vararg tags: String): Rect? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) in tags }?.bounds
     fun bannerBounds() = tagged("offline-banner")
     fun noticeBounds() = tagged("notice-toast")
     fun castToastBounds() = tagged("cast-notice-toast")
     fun castMiniBounds() = nodes().firstOrNull { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open the cast controller" }?.bounds
+    fun tabTop() = nodes().first { it.config.getOrNull(SemanticsActions.OnClick) != null && (listOf(it) + it.children).any { node ->
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { label -> label.text == "Home" } } }.bounds.top
     fun railControls(): List<Rect> {
         if (layout.kind != NoticeLayout.Kind.Touch || layout.tabBar(screen) != null || screen == Screen.Details) return emptyList()
         val labels = phoneDestinations.map { it.label } + "Settings"
@@ -180,8 +209,31 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
         return results.firstOrNull()
     }
 
+    class Bar(val bounds: Rect, val texts: List<BarText>)
+    class BarText(val text: String, val layout: TextLayoutResult, val bounds: Rect, val seen: Rect, val control: Rect?)
+
+    private fun LayoutInfo.dock() = getModifierInfo().firstNotNullOfOrNull { it.modifier as? DockElement }?.takeIf { it.layer == NoticeLayer.Bar }
+    private val SemanticsNode.around get() = generateSequence<LayoutInfo>(layoutInfo) { it.parentInfo }
+
+    fun dockedBars(): List<Bar> = nodes().mapNotNull { node -> node.around.firstOrNull { it.dock() != null }?.let { it to node } }.groupBy({ it.first }, { it.second })
+        .map { (info, inside) ->
+            val at = info.coordinates.positionInRoot()
+            val fade = info.dock()!!.fade.value
+            Bar(Rect(at.x, at.y + fade, at.x + info.width, at.y + info.height), inside.mapNotNull { node ->
+                val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } ?: return@mapNotNull null
+                val results = mutableListOf<TextLayoutResult>()
+                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+                val control = generateSequence(node) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                results.firstOrNull()?.let { BarText(text, it, node.bounds, node.boundsInRoot, control?.bounds) }
+            })
+        }
+
+    fun lowestOnThePage(): Float = nodes().filter { node -> node.children.isEmpty() && node.around.none { it.dock() != null } &&
+        (node.config.getOrNull(SemanticsProperties.Text) != null || node.config.getOrNull(SemanticsActions.OnClick) != null) }.maxOf { it.bounds.bottom }
+
     fun count(text: String) = nodes().count { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
 
+    fun pixels(): Bitmap = scene.render(frame++ * FRAME_NANOS).use(Bitmap::makeFromImage)
     fun capture(file: File) = scene.render(frame++ * FRAME_NANOS).use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }
 
     override fun close() { scene.close(); scope.cancel() }

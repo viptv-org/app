@@ -272,7 +272,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
         terms = {
             val settings = host.settings()
             upNextTerms(steps.next, current.segments, preferences?.skipCredits != false, position, duration, stopped,
-                nextEpisodeAutoplays(settings.autoplayNext, title.card, chrome.live), settings.stillWatchingEpisodes)
+                nextEpisodeAutoplays(settings.autoplayNext, title.card, chrome.live) && controller.nextEpisodePlayable(steps.next), settings.stillWatchingEpisodes)
         }
         entry = {
             mediaSessionState(MediaSessionSnapshot(
@@ -335,7 +335,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
     }
 
     private fun play(card: Card) {
-        rule?.upNext?.close()
+        if (controller.nextEpisodePlayable(card)) rule?.upNext?.close()
         controller.playEpisode(card)
     }
 
