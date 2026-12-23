@@ -46,6 +46,8 @@ class WatchOnTvSetupControllerTest {
             return probeFn(origin)
         }
 
+        override suspend fun refresh(tv: VizioTv): VizioTv? = null
+
         override suspend fun beginPair(tv: VizioTv): VizioPairStart {
             beganTvs += tv
             return beginFn(tv)

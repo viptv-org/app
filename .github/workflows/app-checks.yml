@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: app-checks-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/edge' && github.sha) || github.ref }}
+  group: app-checks-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   LC_ALL: C
@@ -139,10 +139,9 @@ jobs:
     needs: [decide, desktop-test]
     if: ${{ !cancelled() && needs.decide.outputs.run != 'false' && needs.desktop-test.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 15
     permissions:
       actions: write
-      checks: read
       contents: read
     env:
       GH_TOKEN: ${{ github.token }}
@@ -159,15 +158,11 @@ jobs:
         if: github.event_name == 'pull_request'
         run: python3 scripts/ci/ios-run-needed.py --head "$HEAD_SHA" --out "$GITHUB_OUTPUT"
       - name: Start the simulator workflow for a manual run
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.run_attempt == 1
         run: gh workflow run ios-simulator.yml --ref "$BRANCH"
-      - name: Wait for the simulator run, re-queueing it when GitHub has no macOS runner
+      - name: Check for the simulator job or its result
         if: steps.pull-request.outputs.run != 'false'
-        run: |
-          accept=()
-          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then accept+=(--accept-result); fi
-          python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --workflow ios-simulator.yml \
-            --event "$EVENT" --branch "$BRANCH" --sha "$HEAD_SHA" "${accept[@]}"
+        run: python3 scripts/ci/macos-run.py --repo "$GITHUB_REPOSITORY" --check-result --event "$EVENT" --sha "$HEAD_SHA"
   compile-android-app:
     name: compile Android app debug
     needs: decide

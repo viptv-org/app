@@ -87,6 +87,7 @@ internal fun vizioPairMessage(name: String, problem: VizioPairProblem): String =
 internal interface VizioSetupEngine {
     suspend fun search(limit: Int, onResult: (VizioTv) -> Unit)
     suspend fun probe(origin: String): VizioTv?
+    suspend fun refresh(tv: VizioTv): VizioTv?
     suspend fun beginPair(tv: VizioTv): VizioPairStart
     suspend fun finishPair(tv: VizioTv, challenge: VizioPairingChallenge, pin: String): VizioPairResult
     suspend fun cancelPair(tv: VizioTv)

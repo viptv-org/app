@@ -17,6 +17,7 @@ import org.viptv.app.smartcast.SmartCastDiscovery
 import org.viptv.app.smartcast.SsdpDiscovery
 import org.viptv.app.smartcast.desktopSmartCastDeviceId
 import org.viptv.app.smartcast.desktopSmartCastDeviceName
+import org.viptv.app.smartcast.refreshSmartCastTv
 import org.viptv.app.smartcast.relocateSmartCastTv
 import org.viptv.engine.wire.VizioPairingChallenge
 
@@ -101,6 +102,12 @@ internal class DesktopVizioSetupEngine(
     }
 
     override suspend fun probe(origin: String): VizioTv? = discovery.probe(origin)
+
+    override suspend fun refresh(tv: VizioTv): VizioTv? = refreshSmartCastTv(
+        tv, tokens,
+        connect = { tvOrigin, credentials -> clientFactory(tvOrigin, deviceId, desktopSmartCastDeviceName, credentials, true) },
+        deviceName = native::deviceinfoName,
+    )
 
     override suspend fun beginPair(tv: VizioTv): VizioPairStart = withContext(Dispatchers.IO) {
         val client = clientFactory(tv.origin, deviceId, desktopSmartCastDeviceName, tokens, false)

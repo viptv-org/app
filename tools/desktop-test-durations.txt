@@ -514,6 +514,7 @@
 0.002 org.viptv.app.SubtitleTimelineTest
 0.238 org.viptv.app.SubtitleTimingPickerUiTest
 0.003 org.viptv.app.SubtitleTrackGroupsTest
+0.196 org.viptv.app.SystemThemeStartupTest
 60.000 org.viptv.app.TapTargetTest
 24.742 org.viptv.app.TextOverArtworkContrastTest
 1.216 org.viptv.app.ThirdPartyNoticesTest

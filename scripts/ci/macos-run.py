@@ -1,10 +1,16 @@
-"""Follow a workflow run to its result, re-queueing jobs that GitHub never gave a runner, or end the runs it replaced.
+"""Answer for jobs that need a macOS runner without holding a runner while they wait.
 
-A pull request is held back for at most 30 minutes while an edge run of the same workflow is queued for a runner or about to be re-queued.
-An edge commit waits for its turn: only the oldest edge commit whose app checks are unfinished re-queues a run.
+--sweep is one short pass that re-queues the jobs GitHub never gave a runner: for the newest push to each branch and for
+the head of every open pull request, unless another check of that commit failed. The newest edge commit lets older edge
+runs finish first; the app gate re-queues the commit it tests. A pull request is held back for at most 30 minutes while an
+edge run is queued for a runner or just lost its turn. The pass also re-runs the app checks of pushes whose simulator run
+has succeeded since.
+--check-result passes on a pull request once its simulator job is among the commit's checks, and on any other event only
+when the commit has a successful simulator run.
 A push to main needs the iOS simulator only when the commit has no successful simulator run or its Kotlin/Native cache is missing.
 """
 import argparse
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -12,36 +18,59 @@ import subprocess
 import sys
 import time
 
-FOLLOW_MINUTES = 330
 NOT_ACQUIRED = 'was not acquired by Runner'
 EVICTED = 'higher priority waiting request'
 PULL_REQUEST_HOLDBACK = 30 * 60
-RUN_POLL = 60
-HOLD_POLL = 120
+EDGE_TURNOVER = 10 * 60
+SIMULATOR = 'ios-simulator.yml'
+PLATFORMS = 'platform-builds.yml'
 APP_CHECKS = 'app-checks.yml'
 KONAN_CACHE_PREFIX = 'konan-ios-macOS-'
 GRADLE_FILES = ('build.gradle.kts', 'composeApp/build.gradle.kts')
 SIMULATOR_JOB = 'iOS simulator app and tests'
+WAIT_JOB = 'wait for the iOS simulator run'
+SUMMARY_JOB = 'app checks'
+FAILED = ('failure', 'timed_out')
+
+PULL_REQUEST_CHECKS = '''query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+        ... on CheckRun { databaseId name conclusion completedAt checkSuite { conclusion workflowRun { databaseId url } } }
+      } } } } } } }
+    }
+  }
+}'''
 
 
 class GitHub:
     def __init__(self, repo):
         self.repo = repo
 
-    def call(self, path, *flags):
-        result = subprocess.run(['gh', 'api', f'repos/{self.repo}/{path}', *flags], capture_output=True, text=True, timeout=60)
+    def gh(self, *arguments):
+        result = subprocess.run(['gh', 'api', *arguments], capture_output=True, text=True, timeout=60)
         if result.returncode:
             raise OSError(result.stderr.strip())
         return json.loads(result.stdout or '{}')
 
-    def runs(self, workflow, event, branch, sha=''):
-        query = f'actions/workflows/{workflow}/runs?event={event}&per_page=50' + (f'&head_sha={sha}' if sha else '')
-        found = [run for run in self.call(query)['workflow_runs'] if run['head_branch'] == branch]
+    def call(self, path, *flags):
+        return self.gh(f'repos/{self.repo}/{path}', *flags)
+
+    def runs(self, workflow, **filters):
+        query = '&'.join(f'{name}={value}' for name, value in filters.items())
+        found = self.call(f'actions/workflows/{workflow}/runs?{query}&per_page=100')['workflow_runs']
         return sorted(found, key=lambda run: run['id'], reverse=True)
 
     def commit_runs(self, workflow, sha):
-        found = self.call(f'actions/workflows/{workflow}/runs?head_sha={sha}&per_page=100')['workflow_runs']
-        return [run for run in found if run['head_sha'] == sha]
+        return [run for run in self.runs(workflow, head_sha=sha) if run['head_sha'] == sha]
+
+    def pull_request_checks(self):
+        """The check runs on the head of each open pull request."""
+        owner, name = self.repo.split('/')
+        found = self.gh('graphql', '-f', f'query={PULL_REQUEST_CHECKS}', '-f', f'owner={owner}', '-f', f'name={name}')
+        commits = [pull['commits']['nodes'][0]['commit'] for pull in found['data']['repository']['pullRequests']['nodes']]
+        return [[check for check in commit['statusCheckRollup']['contexts']['nodes'] if check]
+                for commit in commits if commit['statusCheckRollup']]
 
     def caches(self, prefix):
         return self.call(f'actions/caches?key={prefix}&per_page=100')['actions_caches']
@@ -73,7 +102,7 @@ def konan_cache_hash(root='.'):
 
 def successful_run(github, workflow, sha):
     for run in github.commit_runs(workflow, sha):
-        if run['conclusion'] == 'success' and any(
+        if run['event'] != 'pull_request' and run['conclusion'] == 'success' and any(
                 job['name'] == SIMULATOR_JOB and job['conclusion'] == 'success' for job in github.jobs(run['id'])):
             return True
     return False
@@ -113,48 +142,13 @@ def retrying(action, sleep, attempts=8):
             sleep(30)
 
 
-def find(github, workflow, event, branch, sha, sleep, attempts=20):
-    for _ in range(attempts):
-        runs = retrying(lambda: github.runs(workflow, event, branch, sha), sleep)
-        if runs:
-            return runs[0]['id']
-        sleep(30)
-    raise SystemExit(f'::error::No {workflow} run appeared for {sha}.')
-
-
 def siblings(github, run):
     """Runs of the same workflow for other commits of the same pull request branch."""
     if run['event'] != 'pull_request':
         return []
-    found = github.runs(workflow_name(run), run['event'], run['head_branch'])
-    return [other for other in found if other['head_sha'] != run['head_sha']
+    return [other for other in github.runs(workflow_name(run), event=run['event'])
+            if other['head_branch'] == run['head_branch'] and other['head_sha'] != run['head_sha']
             and (other['head_repository'] or {}).get('id') == (run['head_repository'] or {}).get('id')]
-
-
-def superseded(github, run):
-    return any(other['id'] > run['id'] for other in siblings(github, run))
-
-
-def edge_turn(github):
-    """The edge commit whose lost simulator run is re-queued: the oldest with unfinished app checks."""
-    unfinished = [check for check in github.runs(APP_CHECKS, 'push', 'edge') if check['status'] != 'completed']
-    return min(unfinished, key=lambda check: check['id'])['head_sha'] if unfinished else None
-
-
-def edge_waiting(github, run):
-    turn = edge_turn(github)
-    for other in github.runs(workflow_name(run), 'push', 'edge'):
-        if other['status'] != 'completed':
-            if any(job['status'] == 'queued' for job in github.jobs(other['id'])):
-                return True
-        elif other['conclusion'] != 'success' and other['head_sha'] == turn:
-            if lost_job(other, github.jobs(other['id']), github.messages) is not None:
-                return True
-    return False
-
-
-def older_edge_checks_unfinished(github, run):
-    return run['event'] == 'push' and run['head_branch'] == 'edge' and edge_turn(github) not in (None, run['head_sha'])
 
 
 def end_replaced(github, run_id):
@@ -167,54 +161,107 @@ def end_replaced(github, run_id):
         print(f'::warning::Replaced runs may still hold a runner: {error}', flush=True)
 
 
-def accept_or_find(github, workflow, event, branch, sha, sleep, accept_existing=False):
-    if accept_existing and retrying(lambda: successful_run(github, workflow, sha), sleep):
+def seconds(stamp):
+    return datetime.fromisoformat(stamp.replace('Z', '+00:00')).timestamp()
+
+
+def ended_lately(run, now):
+    return run['conclusion'] == 'failure' and now - seconds(run['updated_at']) < EDGE_TURNOVER
+
+
+def broken(checks):
+    return any((check['conclusion'] or '').lower() in FAILED and check['name'] not in (WAIT_JOB, SUMMARY_JOB) for check in checks)
+
+
+def newest_pushes(runs):
+    newest = {}
+    for run in runs:
+        newest.setdefault(run['head_branch'], run)
+    return list(newest.values())
+
+
+class Sweep:
+    def __init__(self, github, now):
+        self.github, self.now, self.requeued = github, now, []
+
+    def each(self, items, action):
+        for item in items:
+            try:
+                action(item)
+            except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+                print(f'::warning::Left for the next pass: {error}', flush=True)
+
+    def requeue(self, run):
+        lost = lost_job(run, self.github.jobs(run['id']), self.github.messages)
+        if lost is not None:
+            print(f"No runner picked up {run['html_url']}; re-queueing it.", flush=True)
+            self.github.requeue(run['id'], lost)
+            self.requeued.append(run['id'])
+
+    def requeue_simulator_push(self, run):
+        if run['status'] != 'completed' or run['conclusion'] == 'success':
+            return
+        older = [other for other in self.edge if other['id'] < run['id'] and run['head_branch'] == 'edge']
+        if any(other['status'] != 'completed' or ended_lately(other, self.now) for other in older):
+            print(f"Holding {run['html_url']} until older edge runs finish.", flush=True)
+            return
+        for checks in self.failed_checks:
+            if checks['head_sha'] == run['head_sha'] and broken(self.github.jobs(checks['id'])):
+                return
+        self.requeue(run)
+
+    def requeue_platforms_push(self, run):
+        if run['conclusion'] == 'failure':
+            self.requeue(run)
+
+    def requeue_pull_request(self, checks):
+        latest = {check['name']: check for check in sorted(checks, key=lambda check: check['databaseId'])}
+        simulator = latest.get(SIMULATOR_JOB)
+        if not simulator or simulator['conclusion'] != 'CANCELLED' or broken(latest.values()):
+            return
+        suite = simulator['checkSuite']
+        run = {'id': suite['workflowRun']['databaseId'], 'html_url': suite['workflowRun']['url'], 'conclusion': (suite['conclusion'] or '').lower()}
+        if self.edge_waits and self.now - seconds(simulator['completedAt']) < PULL_REQUEST_HOLDBACK:
+            print(f"Holding {run['html_url']} while an edge run has no runner, for at most {PULL_REQUEST_HOLDBACK // 60} minutes.", flush=True)
+            return
+        self.requeue(run)
+
+    def rerun_wait(self, checks):
+        for job in self.github.jobs(checks['id']):
+            if job['name'] == WAIT_JOB and job['conclusion'] == 'failure' and successful_run(self.github, SIMULATOR, checks['head_sha']):
+                print(f"The simulator run for {checks['html_url']} succeeded; re-running its wait.", flush=True)
+                self.github.requeue(checks['id'], job['id'])
+
+    def run(self):
+        pushes = self.github.runs(SIMULATOR, event='push')
+        self.edge = [run for run in pushes if run['head_branch'] == 'edge']
+        self.failed_checks = [run for run in self.github.runs(APP_CHECKS, status='failure') if run['event'] != 'pull_request']
+        self.each(newest_pushes(pushes), self.requeue_simulator_push)
+        self.edge_waits = any(run['id'] in self.requeued or run['status'] not in ('completed', 'in_progress')
+                              or ended_lately(run, self.now) for run in self.edge)
+        self.each(newest_pushes(self.github.runs(PLATFORMS, event='push')), self.requeue_platforms_push)
+        self.each(self.github.pull_request_checks(), self.requeue_pull_request)
+        passed = {run['head_sha'] for run in self.github.runs(SIMULATOR, status='success')}
+        self.each([checks for checks in self.failed_checks if checks['head_sha'] in passed][:10], self.rerun_wait)
+
+
+def listed(github, sha):
+    """Whether the simulator job of the newest pull request run for this commit is among its checks."""
+    runs = [run for run in github.commit_runs(SIMULATOR, sha) if run['event'] == 'pull_request']
+    return bool(runs) and any(job['name'] == SIMULATOR_JOB and job['conclusion'] != 'skipped' for job in github.jobs(runs[0]['id']))
+
+
+def missing_result(github, event, sha, sleep=time.sleep):
+    """Return None when app checks may pass, otherwise why not."""
+    if event == 'pull_request':
+        for _ in range(20):
+            if retrying(lambda: listed(github, sha), sleep):
+                return None
+            sleep(30)
+        return f'No simulator job appeared among the checks of {sha}. Nothing in this change failed; re-run this job.'
+    if retrying(lambda: successful_run(github, SIMULATOR, sha), sleep):
         return None
-    return find(github, workflow, event, branch, sha, sleep)
-
-
-def follow(github, run_id, deadline, sleep=time.sleep, clock=time.monotonic):
-    """Return None when the run succeeds, otherwise why it did not."""
-    requeues, attempt, held_attempt, held, name = 0, 0, None, None, f'Run {run_id}'
-    while clock() < deadline:
-        run = retrying(lambda: github.run(run_id), sleep)
-        name = run['html_url']
-        if held_attempt != run['run_attempt']:
-            held_attempt, held = run['run_attempt'], None
-        if run['status'] != 'completed' or run['run_attempt'] <= attempt:
-            sleep(RUN_POLL)
-            continue
-        if run['conclusion'] == 'success':
-            return None
-        lost = retrying(lambda: lost_job(run, github.jobs(run_id), github.messages), sleep)
-        if lost is None:
-            return f"{run['html_url']} finished as {run['conclusion']}."
-        if retrying(lambda: superseded(github, run), sleep):
-            return f"{run['html_url']} was replaced by a newer run."
-        if retrying(lambda: older_edge_checks_unfinished(github, run), sleep):
-            if held is None:
-                held = clock()
-                print(f"Holding {run['html_url']} until the app checks of older edge commits finish.", flush=True)
-            sleep(HOLD_POLL)
-            continue
-        if run['event'] == 'pull_request' and retrying(lambda: edge_waiting(github, run), sleep):
-            if held is None:
-                held = clock()
-                print(f"Holding {run['html_url']} while an edge run has no runner, for at most {PULL_REQUEST_HOLDBACK // 60} minutes.", flush=True)
-            if clock() - held < PULL_REQUEST_HOLDBACK:
-                sleep(HOLD_POLL)
-                continue
-            print(f"Held {run['html_url']} for {PULL_REQUEST_HOLDBACK // 60} minutes; re-queueing it.", flush=True)
-        print(f"No runner picked up {run['html_url']}; re-queueing it (re-queues so far: {requeues}).", flush=True)
-        try:
-            github.requeue(run_id, lost)
-            attempt = run['run_attempt']
-            requeues += 1
-        except (OSError, subprocess.TimeoutExpired) as error:
-            print(f'GitHub API: {error}', flush=True)
-            sleep(HOLD_POLL)
-    return (f'{name} had no result when this job ran out of time (re-queues for want of a runner: {requeues}). '
-            'Nothing in this change failed; re-run this job to keep waiting.')
+    return f'No successful simulator run for {sha} yet. This job runs again when there is one.'
 
 
 def main():
@@ -223,15 +270,14 @@ def main():
     parser.add_argument('--run-id', type=int)
     parser.add_argument('--workflow')
     parser.add_argument('--event')
-    parser.add_argument('--branch')
     parser.add_argument('--sha')
+    parser.add_argument('--sweep', action='store_true')
+    parser.add_argument('--check-result', action='store_true')
     parser.add_argument('--end-replaced', action='store_true')
     parser.add_argument('--main-run-needed', action='store_true')
-    parser.add_argument('--accept-result', action='store_true')
     parser.add_argument('--konan-cache-hash', action='store_true')
     parser.add_argument('--root', default='.')
     parser.add_argument('--out')
-    parser.add_argument('--minutes', type=int, default=FOLLOW_MINUTES)
     args = parser.parse_args()
     if args.konan_cache_hash:
         print(konan_cache_hash(args.root))
@@ -248,14 +294,11 @@ def main():
         return
     if args.end_replaced:
         return end_replaced(github, args.run_id)
-    deadline = time.monotonic() + args.minutes * 60
-    run_id = args.run_id or accept_or_find(github, args.workflow, args.event, args.branch, args.sha,
-                                           time.sleep, args.accept_result)
-    if run_id is None:
-        print(f'Accepted the successful {args.workflow} run for {args.sha}.', flush=True)
-        return
-    print(f'Following https://github.com/{args.repo}/actions/runs/{run_id}', flush=True)
-    problem = follow(github, run_id, deadline)
+    if args.sweep:
+        return Sweep(github, time.time()).run()
+    if not args.check_result:
+        parser.error('nothing to do')
+    problem = missing_result(github, args.event, args.sha)
     if problem:
         print(f'::error::{problem}')
         sys.exit(1)

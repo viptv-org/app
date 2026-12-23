@@ -25,6 +25,8 @@ import org.viptv.app.components.BottomBarHeight
 import org.viptv.app.components.BottomNavigation
 import org.viptv.app.components.LocalBottomBarFades
 import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.LocalPhoneBars
+import org.viptv.app.components.PhoneBars
 import org.viptv.app.components.bottomBarClearance
 import org.viptv.app.connection.AccountDevice
 import org.viptv.app.connection.AccountDevices
@@ -185,12 +187,12 @@ class BottomClearanceUiTest {
         },
     )
 
-    @Test fun everySheetKeepsItsActionsAboveTheBar() {
-        val barTop = HEIGHT - BottomBarHeight.value
+    @Test fun everyPhoneSheetKeepsItsActionsAboveTheSystemBar() {
+        val systemBar = 48.dp
         for (case in sheets()) {
             val scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
                 ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) {
-                    CompositionLocalProvider(LocalBottomBarFades provides true, LocalBottomClearance provides bottomBarClearance()) {
+                    CompositionLocalProvider(LocalPhoneBars provides PhoneBars(0.dp, 0.dp, systemBar)) {
                         case.content()
                     }
                 } }
@@ -199,9 +201,10 @@ class BottomClearanceUiTest {
                 frames(scene)
                 val actions = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) && label(it).isNotEmpty() }
                 assertTrue(actions.isNotEmpty(), "${case.name}: no actions")
+                val systemTop = HEIGHT - systemBar.value
                 actions.forEach { action ->
-                    assertTrue(action.boundsInRoot.bottom <= barTop + .5f,
-                        "${case.name}: ${label(action)} ends at ${action.boundsInRoot.bottom}, behind the bar whose box starts at $barTop")
+                    assertTrue(action.boundsInRoot.bottom <= systemTop + .5f,
+                        "${case.name}: ${label(action)} ends at ${action.boundsInRoot.bottom}, behind the system bar whose box starts at $systemTop")
                 }
             } finally { scene.close() }
         }

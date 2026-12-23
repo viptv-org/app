@@ -6,7 +6,9 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
@@ -96,6 +98,87 @@ class SmartCastTransportTest {
         }
     }
 
+    private fun deviceName(body: String): String? =
+        runCatching {
+            Json.parseToJsonElement(body).jsonObject["ITEMS"]!!.let { it as kotlinx.serialization.json.JsonArray }
+                .first().jsonObject["VALUE"]!!.jsonObject["CAST_NAME"]!!.let { it as kotlinx.serialization.json.JsonPrimitive }.content
+        }.getOrNull()
+
+    private fun pinnedConnect(origin: String, credentials: SmartCastCredentialStore): SmartCastClient =
+        SmartCastClient(origin, SmartCastTransport(origin, credentials.loadCertificatePin(origin)),
+            RefreshDriver(origin, requireNotNull(credentials.loadToken(origin))), credentials)
+
+    @Test fun refreshingThePairedTvReadsItsNewNameAndModelOverThePinnedConnection() = runBlocking {
+        FakeVizioTv(selfSignedTv()).use { paired ->
+            val tokens = MemoryTokens().apply {
+                saveToken(paired.origin, "paired-token")
+                saveCertificatePin(paired.origin, paired.fingerprint)
+            }
+            paired.body = """{"STATUS":{"RESULT":"SUCCESS","DETAIL":"Success"},"ITEMS":[{"NAME":"VIZIO Device Info","CNAME":"deviceinfo","TYPE":"T_VIZIO_DEVICE_INFO_V1","VALUE":{"MODEL_NAME":"V4K65X-0804","CAST_NAME":"Living Room 65"}}]}"""
+            val refreshed = refreshSmartCastTv(
+                VizioTv("Living Room", paired.origin, "V4K55X-0804"), tokens,
+                connect = ::pinnedConnect,
+                deviceName = ::deviceName,
+            )
+            assertEquals(VizioTv("Living Room 65", paired.origin, "V4K65X-0804"), refreshed)
+            assertEquals(listOf("GET /state/device/power_mode HTTP/1.1", "GET /state/device/deviceinfo HTTP/1.1"), paired.seenLines.toList())
+            assertEquals(listOf("paired-token"), paired.seenHeaders.mapNotNull { it["AUTH"] })
+        }
+    }
+
+    @Test fun anotherVizioThatTookTheAddressIsOfflineAndNeverAskedForItsIdentity() = runBlocking {
+        val pairedCertificate = selfSignedTv()
+        FakeVizioTv(selfSignedTv()).use { stranger ->
+            val tokens = MemoryTokens().apply {
+                saveToken(stranger.origin, "paired-token")
+                saveCertificatePin(stranger.origin, certificateFingerprint(pairedCertificate.certificate))
+            }
+            stranger.body = """{"STATUS":{"RESULT":"SUCCESS","DETAIL":"Success"},"ITEMS":[{"NAME":"VIZIO Device Info","CNAME":"deviceinfo","TYPE":"T_VIZIO_DEVICE_INFO_V1","VALUE":{"MODEL_NAME":"V4K65X-0804","CAST_NAME":"Guest Room"}}]}"""
+            val refreshed = refreshSmartCastTv(
+                VizioTv("Living Room", stranger.origin, "V4K55X-0804"), tokens,
+                connect = ::pinnedConnect,
+                deviceName = ::deviceName,
+            )
+            assertNull(refreshed)
+            assertTrue("Another TV must never receive a request: ${stranger.seenLines}", stranger.seenLines.isEmpty())
+        }
+    }
+
+    @Test fun withoutAStoredPinTheTvIsNeverAskedAnything() = runBlocking {
+        FakeVizioTv(selfSignedTv()).use { tv ->
+            val tokens = MemoryTokens().apply { saveToken(tv.origin, "paired-token") }
+            val refreshed = refreshSmartCastTv(VizioTv("Living Room", tv.origin), tokens, connect = ::pinnedConnect, deviceName = ::deviceName)
+            assertNull(refreshed)
+            assertTrue("Without a pin the address is offline: ${tv.seenLines}", tv.seenLines.isEmpty())
+        }
+    }
+
+    private class RefreshDriver(private val origin: String, private val token: String) : SmartCastDriver {
+        private var nextId = 0u
+        private var path = ""
+        override fun start(operation: String, input: String): VizioControllerOutput {
+            nextId++
+            path = when (operation) {
+                "pingAuth" -> "/state/device/power_mode"
+                "deviceInfo" -> "/state/device/deviceinfo"
+                else -> error("Unexpected operation $operation")
+            }
+            val headers = if (operation == "pingAuth") mapOf("AUTH" to token) else emptyMap()
+            return VizioControllerOutput(VizioControllerOutputKind.REQUEST, nextId.toLong(),
+                VizioRequest(VizioHttpMethod.GET, origin + path, headers, null, 2_000, 65_536), null, null, false)
+        }
+        override fun resolve(requestId: UInt, status: Int, body: String) =
+            if (path.endsWith("deviceinfo")) VizioControllerOutput(VizioControllerOutputKind.COMPLETE, null, null,
+                Json.parseToJsonElement(body).jsonObject, null, false)
+            else VizioControllerOutput(VizioControllerOutputKind.COMPLETE, null, null, null, null, false)
+        override fun reject(requestId: UInt) = VizioControllerOutput(VizioControllerOutputKind.ERROR, null, null, null,
+            VizioFailure(VizioFailureKind.TRANSPORT, "unreachable", true, null), false)
+        override fun cancel() = Unit
+        override fun credential(): String? = null
+        override fun clearCredential() = Unit
+        override fun close() = Unit
+    }
+
     private class PingDriver(private val origin: String, private val token: String) : SmartCastDriver {
         override fun start(operation: String, input: String) = VizioControllerOutput(VizioControllerOutputKind.REQUEST, 1,
             VizioRequest(VizioHttpMethod.GET, "$origin/state/device/power_mode", mapOf("AUTH" to token), null, 2_000, 65_536), null, null, false)
@@ -182,6 +265,8 @@ class SmartCastTransportTest {
         @Volatile var status: Int = 200
         @Volatile var body: String = "{}"
         @Volatile var headers: Map<String, String> = emptyMap()
+        val seenLines = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val seenHeaders = java.util.concurrent.CopyOnWriteArrayList<Map<String, String>>()
 
         private val server: SSLServerSocket
         private val thread: Thread
@@ -193,52 +278,59 @@ class SmartCastTransportTest {
             }
             server = sslContext.serverSocketFactory.createServerSocket(0) as SSLServerSocket
             origin = "https://localhost:${server.localPort}"
-            thread = Thread { serveOnce() }
+            thread = Thread { serve() }
             thread.start()
         }
 
-        private fun serveOnce() {
-            try {
-                server.soTimeout = 10_000
-                (server.accept() as SSLSocket).use { socket ->
-                    val input = socket.getInputStream()
-                    val output = socket.getOutputStream()
-                    val head = StringBuilder()
-                    while (!head.endsWith("\r\n\r\n")) {
-                        val byte = input.read()
-                        if (byte < 0) return
-                        head.append(byte.toChar())
+        private fun serve() {
+            while (!server.isClosed) {
+                try {
+                    (server.accept() as SSLSocket).use { socket ->
+                        socket.soTimeout = 10_000
+                        val input = socket.getInputStream()
+                        val output = socket.getOutputStream()
+                        val head = StringBuilder()
+                        while (!head.endsWith("\r\n\r\n")) {
+                            val byte = input.read()
+                            if (byte < 0) return@use
+                            head.append(byte.toChar())
+                        }
+                        val lines = head.toString().split("\r\n")
+                        val line = lines.firstOrNull()
+                        requestLine = line
+                        val parsedHeaders = lines.drop(1).filter { it.contains(':') }.associate { header ->
+                            val index = header.indexOf(':')
+                            header.substring(0, index).trim() to header.substring(index + 1).trim()
+                        }
+                        requestHeaders = parsedHeaders
+                        if (line != null) {
+                            seenLines += line
+                            seenHeaders += parsedHeaders
+                        }
+                        val contentLength = parsedHeaders["Content-Length"]?.toIntOrNull() ?: 0
+                        val bytes = ByteArray(contentLength)
+                        var read = 0
+                        while (read < contentLength) {
+                            val count = input.read(bytes, read, contentLength - read)
+                            if (count < 0) break
+                            read += count
+                        }
+                        requestBody = String(bytes, 0, read, Charsets.UTF_8)
+                        val responseHead = buildString {
+                            append("HTTP/1.1 $status ")
+                            append(if (status == 200) "OK" else "Status")
+                            append("\r\n")
+                            headers.forEach { (name, value) -> append("$name: $value\r\n") }
+                            append("Content-Length: ")
+                            append(body.toByteArray().size)
+                            append("\r\nConnection: close\r\n\r\n")
+                            append(body)
+                        }
+                        output.write(responseHead.toByteArray(Charsets.UTF_8))
+                        output.flush()
                     }
-                    val lines = head.toString().split("\r\n")
-                    requestLine = lines.firstOrNull()
-                    requestHeaders = lines.drop(1).filter { it.contains(':') }.associate { line ->
-                        val index = line.indexOf(':')
-                        line.substring(0, index).trim() to line.substring(index + 1).trim()
-                    }
-                    val contentLength = requestHeaders["Content-Length"]?.toIntOrNull() ?: 0
-                    val bytes = ByteArray(contentLength)
-                    var read = 0
-                    while (read < contentLength) {
-                        val count = input.read(bytes, read, contentLength - read)
-                        if (count < 0) break
-                        read += count
-                    }
-                    requestBody = String(bytes, 0, read, Charsets.UTF_8)
-                    val responseHead = buildString {
-                        append("HTTP/1.1 $status ")
-                        append(if (status == 200) "OK" else "Status")
-                        append("\r\n")
-                        headers.forEach { (name, value) -> append("$name: $value\r\n") }
-                        append("Content-Length: ")
-                        append(body.toByteArray().size)
-                        append("\r\nConnection: close\r\n\r\n")
-                        append(body)
-                    }
-                    output.write(responseHead.toByteArray(Charsets.UTF_8))
-                    output.flush()
+                } catch (_: Exception) {
                 }
-            } catch (_: Exception) {
-                // A client that rejects the certificate aborts the server-side handshake; that is expected.
             }
         }
 
