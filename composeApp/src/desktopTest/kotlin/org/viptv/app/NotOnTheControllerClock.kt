@@ -113,6 +113,8 @@ internal val notOnTheControllerClock = setOf(
     "PlaybackResumeUnificationTest",
     "PlayerBackStackTest",
     "PlayerFailureOwnershipUiTest",
+    "PlayerOfflineActionTest",
+    "PlayerOfflineNoticeUiTest",
     "PlayerSettingsLinkUiTest",
     "PlayerSourcePickerTest",
     "PreferredSourceRecoveryTest",
