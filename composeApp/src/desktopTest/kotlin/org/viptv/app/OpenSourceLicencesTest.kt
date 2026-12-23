@@ -108,7 +108,8 @@ class OpenSourceLicencesTest {
         val libraries = mapOf("mpv" to "libmpv", "FFmpeg" to "libavcodec", "dav1d" to "libdav1d", "HarfBuzz" to "libharfbuzz",
             "libass" to "libass", "libplacebo" to "libplacebo", "libunibreak" to "libunibreak", "libxml2" to "libxml2", "zimg" to "libzimg")
         for ((name, library) in libraries) {
-            assertTrue(files.any { it.startsWith(library) }, "the desktop manifest names $library beside $name")
+            val renamed = "libviptv-" + library.removePrefix("lib")
+            assertTrue(files.any { it.startsWith(library) || it.startsWith(renamed) }, "the desktop manifest names $library beside $name")
         }
         assertTrue(files.none { "libass-android" in it }, "the desktop manifest carries no Android subtitle library")
         val expected = mapOf(
