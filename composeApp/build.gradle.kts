@@ -502,7 +502,7 @@ val generateWebLicences = tasks.register<GenerateLicencesTask>("generateWebLicen
     platform.set("web")
     pythonExecutable.set(licencePython)
     script.set(licenceGeneratorScript)
-    dependsOn(":kotlinWasmNpmInstall")
+    dependsOn(":kotlinWasmStoreYarnLock")
     mavenArtifacts.from(licenceMavenArtifacts("wasmJsRuntimeClasspath"))
     extraInputs.from(
         licenceExtraStore,

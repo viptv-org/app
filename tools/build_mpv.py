@@ -57,7 +57,7 @@ def fingerprint(runtime):
         library = resolve_linux_library().resolve()
         stat = library.stat()
         host_info['library'] = [str(library), stat.st_size, stat.st_mtime_ns]
-        host_info['mpv_version'] = subprocess.check_output(['mpv', '--version'], text=True)
+        host_info['mpv_version'] = subprocess.check_output(['mpv', '--version'], text=True, encoding='utf-8', errors='replace')
     elif system == 'Darwin':
         import build_mpv_macos
         host_info['runtime_build'] = build_mpv_macos.fingerprint()
@@ -69,7 +69,7 @@ def fingerprint(runtime):
         assert library.is_file(), 'Install MSYS2 UCRT64 mpv or set VIPTV_MPV_RUNTIME_DIR'
         stat = library.stat()
         host_info['library'] = [str(library), stat.st_size, stat.st_mtime_ns]
-        host_info['mpv_version'] = subprocess.check_output([str(binary / 'mpv.exe'), '--version'], text=True)
+        host_info['mpv_version'] = subprocess.check_output([str(binary / 'mpv.exe'), '--version'], text=True, encoding='utf-8', errors='replace')
     else:
         raise SystemExit('Unsupported desktop platform')
     return desktop_native_cache.compute_key(
@@ -102,7 +102,7 @@ def record_windows_components(prefix, files, stage):
     for file in files.values():
         owner = None
         for path in (prefix_posix + "/bin/" + file.name, str(file)):
-            result = subprocess.run([pacman, "-Qqo", path], capture_output=True, text=True)
+            result = subprocess.run([pacman, "-Qqo", path], capture_output=True, text=True, encoding="utf-8", errors="replace")
             if result.returncode == 0 and result.stdout.strip():
                 owner = result.stdout.strip().splitlines()[0]
                 break
@@ -217,7 +217,7 @@ def build():
             manifest = {'library': library.name, 'abi_major': 2, 'platform': name + '-' + arch,
                         'origin': 'installed libmpv with private dependency closure; host libc and graphics drivers',
                         'upstream': 'https://github.com/mpv-player/mpv',
-                        'source_versions': subprocess.check_output(['mpv', '--version'], text=True).splitlines()}
+                        'source_versions': subprocess.check_output(['mpv', '--version'], text=True, encoding='utf-8', errors='replace').splitlines()}
         elif system == 'Darwin':
             import build_mpv_macos
             prefix = build_mpv_macos.ensure()
@@ -281,7 +281,7 @@ def build():
             for file in files.values(): shutil.copy2(file, stage / file.name)
             manifest = {'library': library.name, 'abi_major': 2, 'platform': name + '-' + arch,
                         'origin': 'MSYS2 UCRT64 mpv with private DLL dependency closure',
-                        'source_versions': subprocess.check_output([str(binary / 'mpv.exe'), '--version'], text=True).splitlines(),
+                        'source_versions': subprocess.check_output([str(binary / 'mpv.exe'), '--version'], text=True, encoding='utf-8', errors='replace').splitlines(),
                         'upstream': 'https://github.com/mpv-player/mpv'}
             manifest['components'] = record_windows_components(prefix, files, stage)
         else:

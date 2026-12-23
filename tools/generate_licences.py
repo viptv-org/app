@@ -567,7 +567,7 @@ def host_triple() -> str:
 def cargo_packages(env: dict, features: str, target: str) -> dict[tuple[str, str], dict]:
     cmd = [os.environ.get("CARGO", "cargo"), "metadata", "--locked", "--format-version", "1",
            "--manifest-path", str(CORE / "Cargo.toml")]
-    raw = subprocess.check_output(cmd, cwd=CORE, env=env, text=True)
+    raw = subprocess.check_output(cmd, cwd=CORE, env=env, text=True, encoding="utf-8", errors="replace")
     data = json.loads(raw)
     result = {}
     for package in data.get("packages", []):
@@ -583,7 +583,7 @@ def cargo_tree_rows(features: str, targets: list[str], env: dict, platform: str,
     for target in targets:
         cmd = [cargo, "tree", "--locked", "-p", "viptv-core", "--features", features,
                "-e", "normal,no-proc-macro", "--target", target, "--prefix", "none", "-f", "{p}|{l}"]
-        raw = subprocess.check_output(cmd, cwd=CORE, env=env, text=True)
+        raw = subprocess.check_output(cmd, cwd=CORE, env=env, text=True, encoding="utf-8", errors="replace")
         for line in raw.splitlines():
             line = line.strip().removesuffix(" (*)")
             if not line or "|" not in line:
@@ -876,10 +876,11 @@ def go_binary(env: dict) -> str:
 
 def go_list_modules(source: Path, command: str, goos: str, goarch: str, env: dict) -> dict[tuple[str, str], dict]:
     run_env = dict(env, GOOS=goos, GOARCH=goarch)
+    run_env.setdefault("CGO_ENABLED", "1")
     if goarch == "arm":
         run_env["GOARM"] = "7"
     raw = subprocess.check_output([go_binary(env), "list", "-deps", "-json", f"./cmd/{command}"],
-                                  cwd=source, env=run_env, text=True)
+                                  cwd=source, env=run_env, text=True, encoding="utf-8", errors="replace")
     decoder = json.JSONDecoder()
     modules: dict[tuple[str, str], dict] = {}
     position = 0
