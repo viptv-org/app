@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -63,6 +64,10 @@ internal fun Modifier.scrollEdgeFade(edge: ScrollEdge, fade: Dp = ScrollEdgeFade
     translate(top = if (edge == ScrollEdge.Top) 0f else size.height - cover) {
         drawRect(scrim(edge, color, gradient, cover), size = Size(size.width, cover))
     }
+}
+
+internal fun DrawScope.topEdgeFade(height: Float, color: Color = Palette.background) {
+    if (height > 0f) drawRect(scrim(ScrollEdge.Top, color, height, height), size = Size(size.width, height))
 }
 
 // Draws past the bottom of its node, so a pinned header fades the content under it without changing its own height.

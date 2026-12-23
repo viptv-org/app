@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -88,6 +89,8 @@ internal class NoticeLayout(val name: String, val width: Int, val height: Int, v
         fun named(name: String) = all.first { it.name == name }
     }
 }
+
+private const val DRAG_STEPS = 12
 
 internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageLoaderRule) : AutoCloseable {
     init { requireUiThread() }
@@ -165,9 +168,16 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     fun frames(count: Int) = repeat(count) { scene.render(frame++ * FRAME_NANOS).close() }
     fun scroll(by: Float) = scene.sendPointerEvent(PointerEventType.Scroll, Offset(layout.width / 2f, layout.height / 2f), scrollDelta = Offset(0f, by),
         timeMillis = frame * 16)
+    fun drag(from: Offset, by: Float, letGo: Boolean = false) {
+        fun touch(type: PointerEventType, y: Float) = scene.sendPointerEvent(type, Offset(from.x, y), type = PointerType.Touch, timeMillis = frame * 16)
+        touch(PointerEventType.Press, from.y)
+        repeat(DRAG_STEPS) { step -> frames(1); touch(PointerEventType.Move, from.y + by * (step + 1) / DRAG_STEPS) }
+        frames(if (letGo) 1 else 12)
+        touch(PointerEventType.Release, from.y + by)
+    }
 
-    private fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced }
-    private val SemanticsNode.bounds get() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
+    fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced }
+    val SemanticsNode.bounds get() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
     fun tagged(vararg tags: String): Rect? = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) in tags }?.bounds
     fun bannerBounds() = tagged("offline-banner")
     fun noticeBounds() = tagged("notice-toast")

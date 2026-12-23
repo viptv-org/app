@@ -1,6 +1,9 @@
 package org.viptv.app.features.live
 
 import org.viptv.app.components.rememberPageListState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -45,13 +48,20 @@ import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LiveRed
 import org.viptv.app.components.LocalBottomBarFades
 import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.LocalBottomInset
 import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.PageRestoreState
+import org.viptv.app.components.Motion
+import org.viptv.app.components.ScrollAwayHeader
 import org.viptv.app.components.ScrollEdgeFadeHeight
 import org.viptv.app.components.TextButton
+import org.viptv.app.components.bodyHeight
+import org.viptv.app.components.bodyMessage
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.keyboardShown
 import org.viptv.app.components.listItemEntrance
+import org.viptv.app.components.motionSpec
 import org.viptv.app.components.pageAnchor
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.rememberListEntrance
@@ -66,6 +76,11 @@ private val PhoneGuideBlockMinHeight = 48.dp
 private val PhoneGuideRowEstimate = 72.dp
 private val PhoneGuideRowShape = RoundedCornerShape(10.dp)
 private val PhoneGuideRulerHeight = 30.dp
+private val PhoneGuideNameLine = 15.sp
+private val PhoneGuideNamePadding = 4.dp
+private val PhoneGuidePillLine = 16.sp
+private val PhoneGuidePillPadding = 9.dp
+private val PhoneGuidePillGap = 8.dp
 private val PhoneGuideMinuteWidth = 6.5.dp
 private val PhoneGuideNowTagWidth = 52.dp
 internal const val PhoneGuideTimelineTag = "phone-live-timeline"
@@ -133,6 +148,7 @@ internal fun PhoneLiveScreen(
     val organizeForBar = organize.takeIf { !chipsOnly || spread == LiveSpread.NoChannels }
     val listState = rememberPageListState()
     val horizontalScroll = rememberScrollState()
+    val page = rememberScrollState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
     val entrance = rememberListEntrance(visible.isNotEmpty())
@@ -168,7 +184,10 @@ internal fun PhoneLiveScreen(
                 organize = organizeForBar, modifier = modifier, gutter = gutter)
         }
 
-        Column(Modifier.fillMaxSize().padding(top = if (landscape) 4.dp else 6.dp), verticalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 10.dp)) {
+        val viewport = maxHeight
+        val gap = if (landscape) 6.dp else 10.dp
+        val bars = LocalBottomClearance.current
+        ScrollAwayHeader(page, listState, header = { Column(Modifier.padding(top = if (landscape) 4.dp else 6.dp, bottom = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
             if (!chipsOnly) modeSummary?.subtitle?.let { subtitle -> PhoneLiveModePill(modeSummary, subtitle, Modifier.padding(horizontal = gutter)) }
             if (landscape) {
                 Row(Modifier.fillMaxWidth().padding(start = gutter), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -198,36 +217,37 @@ internal fun PhoneLiveScreen(
                     }
                 }
             }
+        } }) {
             when {
                 visible.isEmpty() && (spread.awaitsChannels(busy) || typing) ->
-                    Box(Modifier.weight(1f).padding(horizontal = gutter)) { LiveChannelSkeletons(false, 1f, compact = true) }
+                    Box(Modifier.bodyHeight { it }.padding(horizontal = gutter)) { LiveChannelSkeletons(false, 1f, compact = true) }
                 visible.isEmpty() && spread == LiveSpread.NoChannels ->
-                    Box(Modifier.weight(1f).padding(horizontal = gutter)) {
+                    Box(Modifier.bodyMessage(bars).padding(horizontal = gutter)) {
                         LiveNoChannels(false, 1f, compact = true, noChannelsReason, noChannelsRetry, sourceIntegrations)
                     }
                 visible.isEmpty() && spread == LiveSpread.Failed ->
-                    Box(Modifier.weight(1f).padding(horizontal = gutter)) {
+                    Box(Modifier.bodyMessage(bars).padding(horizontal = gutter)) {
                         LiveLoadFailed(false, 1f, compact = true, noChannelsReason, noChannelsRetry, sourceIntegrations)
                     }
                 visible.isEmpty() && search.isNotBlank() && draft != null ->
-                    Box(Modifier.weight(1f).padding(horizontal = gutter)) {
-                        LiveSearchEmpty(false, 1f, phone = true, Modifier.fillMaxSize(), draft::clear)
+                    Box(Modifier.bodyMessage(bars, centred = true).padding(horizontal = gutter).padding(bottom = LocalBottomInset.current)) {
+                        LiveSearchEmpty(false, 1f, phone = true, clearSearch = draft::clear)
                     }
                 visible.isEmpty() && controls.recentOnly ->
-                    Box(Modifier.weight(1f).padding(horizontal = gutter)) {
+                    Box(Modifier.bodyMessage(bars).padding(horizontal = gutter)) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("No recently watched channels yet.", color = Palette.secondary)
                             TextButton(onClick = { controls.chooseGroup(null) }) { Text(LiveAllChannels) }
                         }
                     }
                 visible.isEmpty() ->
-                    Box(Modifier.weight(1f).padding(horizontal = gutter)) {
+                    Box(Modifier.bodyMessage(bars).padding(horizontal = gutter)) {
                         LiveFilteredEmpty(false, 1f, phone = true, favoritesOnly, busy, sources[selectedSource], controls.reset)
                     }
                 else -> {
                     val origin = start ?: 0
                     val contentLimit = remember(visible) { liveGridLimit(visible.map { it.programs }) }
-                    PageRestore(listState, restore, claimOnEntry = false, target = { restore.anchor(visible.size) { visible[it].key() } })
+                    PageRestore(listState, restore, claimOnEntry = false, page = page, target = { restore.anchor(visible.size) { visible[it].key() } })
                     PhoneLiveGrid(
                         channels = visible,
                         origin = origin,
@@ -237,6 +257,7 @@ internal fun PhoneLiveScreen(
                         selection = selection,
                         columnWidth = if (landscape) PhoneGuideLandscapeColumnWidth else PhoneGuideColumnWidth,
                         listState = listState,
+                        page = page,
                         horizontalScroll = horizontalScroll,
                         restore = restore,
                         anchored = anchored,
@@ -259,7 +280,7 @@ internal fun PhoneLiveScreen(
                                 else horizontalScroll.animateScrollTo(0)
                             }
                         },
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.phoneGuideHeight(page, viewport, visible.size),
                     )
                 }
             }
@@ -281,6 +302,31 @@ private fun PhoneLiveModePill(modeSummary: LiveModeSummary, subtitle: String, mo
 }
 
 @Composable
+private fun phoneGuideRulerHeight(): Dp = maxOf(PhoneGuideRulerHeight, with(LocalDensity.current) { 20.sp.toDp() } + 8.dp)
+
+@Composable
+private fun phoneGuideBlockHeight(): Dp {
+    val type = LocalLiveGuideType.current
+    return maxOf(PhoneGuideBlockMinHeight, with(LocalDensity.current) { type.titleLine.toDp() + type.timeLine.toDp() } + 16.dp)
+}
+
+@Composable
+private fun Modifier.phoneGuideHeight(page: ScrollState, viewport: Dp, rows: Int): Modifier {
+    val bars = LocalBottomClearance.current
+    val ruler = phoneGuideRulerHeight()
+    val row = phoneGuideBlockHeight() + with(LocalDensity.current) { PhoneGuideNameLine.toDp() } + PhoneGuideNamePadding * 2 + PhoneGuideGap
+    val rowsBesideHeader = if (keyboardShown()) 1 else 2
+    val rulerStays = viewport - bars - ruler >= row
+    val scrolledAway by remember(page) { derivedStateOf { page.value > 0 } }
+    return with(LocalDensity.current) {
+        val all = (ruler + row * rows + bars).roundToPx()
+        val enough = minOf(all, (ruler + row * rowsBesideHeader + bars).roundToPx())
+        val window = (if (rulerStays) viewport else viewport + ruler).roundToPx()
+        bodyHeight { left -> if (left >= enough && !scrolledAway) left else maxOf(left, minOf(all, window)) }
+    }
+}
+
+@Composable
 private fun PhoneLiveGrid(
     channels: List<LiveChannel>,
     origin: Int,
@@ -290,6 +336,7 @@ private fun PhoneLiveGrid(
     selection: PhoneLiveSelection?,
     columnWidth: Dp,
     listState: androidx.compose.foundation.lazy.LazyListState,
+    page: ScrollState,
     horizontalScroll: ScrollState,
     restore: PageRestoreState,
     anchored: Int?,
@@ -310,9 +357,8 @@ private fun PhoneLiveGrid(
         val minimumSpan = ((viewportMinutes + LiveGridStep - 1) / LiveGridStep * LiveGridStep).coerceAtLeast(LiveGridSpan)
         val gridLimit = maxOf(contentLimit, minimumSpan)
         val timelineTotalWidth = PhoneGuideMinuteWidth * gridLimit
-        val rulerHeight = maxOf(PhoneGuideRulerHeight, with(density) { 20.sp.toDp() } + 8.dp)
-        val type = LocalLiveGuideType.current
-        val blockHeight = maxOf(PhoneGuideBlockMinHeight, with(density) { type.titleLine.toDp() + type.timeLine.toDp() } + 16.dp)
+        val rulerHeight = phoneGuideRulerHeight()
+        val blockHeight = phoneGuideBlockHeight()
         val timelineViewportPx = with(density) { timelineViewportWidth.toPx() }
         val nowOffsetPx = now?.let { with(density) { (PhoneGuideMinuteWidth * (it - origin)).toPx() } }
         val nowInRange = now != null && now in origin until origin + gridLimit
@@ -329,6 +375,11 @@ private fun PhoneLiveGrid(
             derivedStateOf { with(density) { horizontalScroll.value.toDp() } }
         }
         val selectedKey = selection?.channel?.key()
+        val pillInset = if (barFades) ScrollEdgeFadeHeight else 14.dp
+        val pillHeight = with(density) { PhoneGuidePillLine.toDp() } + PhoneGuidePillPadding * 2
+        val pillRise = (maxHeight - rulerHeight - bottomClearance - pillInset - pillHeight - PhoneGuidePillGap).coerceAtLeast(0.dp)
+        val pillRoom by animateDpAsState(if (nowOutOfView) pillInset + pillHeight + PhoneGuidePillGap else 0.dp,
+            if (nowOutOfView) snap() else motionSpec(tween(Motion.leave, easing = Motion.exit)), label = "jump to now room")
         Column(Modifier.fillMaxSize()) {
             PhoneGuideRuler(
                 origin = origin,
@@ -349,6 +400,7 @@ private fun PhoneLiveGrid(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomClearance + pillRoom),
                     verticalArrangement = Arrangement.spacedBy(PhoneGuideGap),
                 ) {
                     itemsIndexed(channels, key = { _, channel -> channel.key() }) { index, channel ->
@@ -398,7 +450,8 @@ private fun PhoneLiveGrid(
                         onClick = onJumpToNow,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = (if (barFades) ScrollEdgeFadeHeight else 14.dp) + bottomClearance),
+                            .offset { IntOffset(0, -(page.maxValue - page.value).coerceIn(0, pillRise.roundToPx())) }
+                            .padding(bottom = pillInset + bottomClearance),
                     )
                 }
             }
@@ -609,12 +662,12 @@ internal fun PhoneGuideChannelTile(channel: LiveChannel, marked: Boolean, playin
 @Composable
 private fun PhoneGuideNameStrip(channel: LiveChannel) {
     FlowRow(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = PhoneGuideNamePadding, bottom = PhoneGuideNamePadding),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(channel.name, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold,
+        Text(channel.name, fontSize = 12.sp, lineHeight = PhoneGuideNameLine, fontWeight = FontWeight.SemiBold,
             color = if (channel.isOffline() || channel.emptySlot) Palette.tertiary else Palette.text)
         LiveChannelMetaBadges(channel)
         if (channel.favorite) FavouriteStar(true, 11.dp, Palette.accent)
@@ -633,7 +686,7 @@ private fun JumpToNowPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clip(shape)
             .background(Palette.text)
             .pointerClickable(onClick = onClick, shape = shape)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = PhoneGuidePillPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -641,7 +694,7 @@ private fun JumpToNowPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
         Text(
             "Jump to now",
             fontSize = 13.sp,
-            lineHeight = 16.sp,
+            lineHeight = PhoneGuidePillLine,
             fontWeight = FontWeight.Bold,
             color = Palette.background,
             maxLines = 1,

@@ -1,5 +1,6 @@
 package org.viptv.app.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
@@ -67,9 +68,13 @@ internal fun PageRestore(grid: LazyGridState, restore: PageRestoreState, claimOn
 }
 
 @Composable
-internal fun PageRestore(list: LazyListState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false, target: () -> Int?) {
+internal fun PageRestore(list: LazyListState, restore: PageRestoreState, claimOnEntry: Boolean = false, stayOnNav: Boolean = false,
+    page: ScrollState? = null, target: () -> Int?) {
     RestorePage(restore, claimOnEntry, stayOnNav, target) { index ->
-        if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.requestScrollToItem(index)
+        if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            list.requestScrollToItem(index)
+            page?.scrollTo(page.maxValue)
+        }
     }
 }
 
