@@ -14,7 +14,7 @@ class DeviceCodeLink internal constructor(val origin: String, val code: String, 
 }
 
 private val deviceCodeShape = Regex("[0-9]{8}")
-private val beforeProfile = setOf(Screen.Connect, Screen.RecoveryCodes, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit)
+internal val beforeProfile = setOf(Screen.Connect, Screen.RecoveryCodes, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit)
 
 fun ApplicationController.offerDeviceCodeLink(url: String) {
     if (!url.startsWith("https://")) return

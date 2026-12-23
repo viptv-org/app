@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -20,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Airplay
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.PictureInPicture
 import org.viptv.app.player.ExternalScreen
 import org.viptv.app.player.PlaybackTracks
 import org.viptv.app.theme.Palette
@@ -27,34 +30,45 @@ import org.viptv.app.theme.Palette
 internal const val ExternalScreenSubtitles = "These subtitles can’t show on the TV"
 internal const val ExternalScreenSubtitleRow = "Not available on the TV"
 internal const val ExternalScreenCaptionLook = "Size and background don’t change subtitles on the TV."
+internal const val PictureInPictureLine = "Playing in picture in picture"
+internal const val PictureInPictureSubtitles = "These subtitles can’t show in the window"
 
 internal val ExternalScreen.playingLine: String get() = "Playing on ${name ?: "TV"}"
 
 internal val PlaybackTracks.hasProviderSubtitle: Boolean get() = subtitles.any { it.selected && it.fromProvider }
 
-@Composable
-internal fun ExternalScreenBackdrop() = Box(Modifier.fillMaxSize().background(Palette.background))
+@Immutable
+internal class PictureElsewhere(val glyph: ImageVector, val line: String, val note: String?)
+
+internal fun pictureElsewhere(screen: ExternalScreen?, inWindow: Boolean, providerSubtitle: Boolean): PictureElsewhere? = when {
+    screen != null -> PictureElsewhere(Lucide.Airplay, screen.playingLine, ExternalScreenSubtitles.takeIf { providerSubtitle })
+    inWindow -> PictureElsewhere(Lucide.PictureInPicture, PictureInPictureLine, PictureInPictureSubtitles.takeIf { providerSubtitle })
+    else -> null
+}
 
 @Composable
-internal fun ExternalScreenHeaderLine(screen: ExternalScreen, providerSubtitle: Boolean) =
-    Text(if (providerSubtitle) ExternalScreenSubtitles else screen.playingLine, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+internal fun PictureElsewhereBackdrop() = Box(Modifier.fillMaxSize().background(Palette.background))
+
+@Composable
+internal fun PictureElsewhereHeaderLine(picture: PictureElsewhere) =
+    Text(picture.note ?: picture.line, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         color = Palette.secondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
-internal fun Density.externalScreenLabelTop(available: Int, chromeHeight: Dp): Float =
+internal fun Density.pictureElsewhereLabelTop(available: Int, chromeHeight: Dp): Float =
     transportTop(available, TransportHeight.roundToPx(), chromeHeight.roundToPx(), TransportChromeGap.roundToPx()) -
-        (TransportLabelGap + maxOf(AirplayGlyph, ScreenLine.toDp()) + LineGap + NoteLine.toDp()).toPx()
+        (TransportLabelGap + maxOf(PictureGlyph, ScreenLine.toDp()) + LineGap + NoteLine.toDp()).toPx()
 
 @Composable
-internal fun ExternalScreenLabel(screen: ExternalScreen, providerSubtitle: Boolean, chromeHeight: Dp) =
+internal fun PictureElsewhereLabel(picture: PictureElsewhere, chromeHeight: Dp) =
     AboveTransport(chromeHeight, Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Column(Modifier.widthIn(max = 460.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(LineGap)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Lucide.Airplay, null, Modifier.size(AirplayGlyph), tint = Palette.text)
-                Text(screen.playingLine, Modifier.weight(1f, fill = false), color = Palette.text, fontSize = 16.sp, lineHeight = ScreenLine,
+                Icon(picture.glyph, null, Modifier.size(PictureGlyph), tint = Palette.text)
+                Text(picture.line, Modifier.weight(1f, fill = false), color = Palette.text, fontSize = 16.sp, lineHeight = ScreenLine,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (providerSubtitle) Text(ExternalScreenSubtitles, color = Palette.secondary, fontSize = 13.sp, lineHeight = NoteLine, textAlign = TextAlign.Center)
+            picture.note?.let { Text(it, color = Palette.secondary, fontSize = 13.sp, lineHeight = NoteLine, textAlign = TextAlign.Center) }
         }
     }
 
@@ -70,7 +84,7 @@ private fun AboveTransport(chromeHeight: Dp, modifier: Modifier, content: @Compo
     }
 
 private val TransportLabelGap = 20.dp
-private val AirplayGlyph = 20.dp
+private val PictureGlyph = 20.dp
 private val LineGap = 4.dp
 private val ScreenLine = 20.sp
 private val NoteLine = 18.sp

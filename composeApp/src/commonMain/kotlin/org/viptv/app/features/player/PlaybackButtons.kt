@@ -45,7 +45,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
     episodes: (() -> Unit)? = null, episodesEnabled: Boolean = false,
     fill: Boolean = false, toggleFill: () -> Unit = {},
     fullscreen: Boolean = false, toggleFullscreen: (() -> Unit)? = null,
-    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null,
+    pictureInPicture: Boolean = false, togglePictureInPicture: (() -> Unit)? = null, pictureInPictureEnabled: Boolean = true,
     menuOpenChanged: (Boolean) -> Unit = {},
     toggleMute: (() -> Unit)? = null,
     live: Boolean = false,
@@ -118,7 +118,7 @@ internal fun PlaybackButtons(paused: Boolean, toggle: () -> Unit, skip: (Long) -
         toggleFullscreen?.let { PlaybackFullscreen(fullscreen, it) }
     }
     val pictureInPictureAction: @Composable () -> Unit = {
-        togglePictureInPicture?.let { PlaybackPictureInPicture(pictureInPicture, it) }
+        togglePictureInPicture?.let { PlaybackPictureInPicture(pictureInPicture, it, pictureInPictureEnabled) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < CompactButtonsBelow) Column {
@@ -161,7 +161,7 @@ internal fun PlaybackFullscreen(fullscreen: Boolean, toggle: () -> Unit) {
 }
 
 @Composable
-internal fun PlaybackPictureInPicture(pictureInPicture: Boolean, toggle: () -> Unit) {
+internal fun PlaybackPictureInPicture(pictureInPicture: Boolean, toggle: () -> Unit, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
     val container = hoverFill(interaction, if (pictureInPicture) Palette.accent.copy(alpha = 0.16f) else Color.Transparent)
     Box(
@@ -170,11 +170,11 @@ internal fun PlaybackPictureInPicture(pictureInPicture: Boolean, toggle: () -> U
             .clip(CircleShape)
             .background(container)
             .pressScale(interaction, Motion.control)
-            .pointerToggleable(pictureInPicture, interaction, null, shape = CircleShape, onValueChange = { toggle() }),
+            .pointerToggleable(pictureInPicture, interaction, null, enabled, shape = CircleShape, onValueChange = { toggle() }),
         contentAlignment = Alignment.Center,
     ) {
         Icon(Lucide.PictureInPicture, if (pictureInPicture) "Exit picture in picture" else "Enter picture in picture",
-            Modifier.size(22.dp), tint = if (pictureInPicture) Palette.accent else Palette.text)
+            Modifier.size(22.dp), tint = when { pictureInPicture -> Palette.accent; enabled -> Palette.text; else -> Palette.text.copy(alpha = 0.38f) })
     }
 }
 

@@ -8,9 +8,11 @@ import kotlinx.coroutines.Job
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemLegibleOutput
+import platform.AVFoundation.AVPlayerLayer
 import platform.AVFoundation.currentItem
 import platform.AVFoundation.outputs
-import platform.AVKit.AVPlayerViewController
+import platform.AVFoundation.rate
+import platform.AVFoundation.replaceCurrentItemWithPlayerItem
 import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.Foundation.NSAttributedString
 import platform.Foundation.NSOperationQueue
@@ -20,14 +22,16 @@ import kotlin.test.*
 
 class AVExternalPlaybackTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined + Job())
-    private val external = ExternalPlayback()
+    private val window = FakePictureWindow()
+    private val external = PlayerPicture(window)
+    private val video = AVPlayerLayer()
     private val input = PlaybackInput("id", "file:///nonexistent/movie.m3u8")
     private val player = AVPlayer()
     private val signal = FakeExternalSignal()
     private val item get() = assertNotNull(player.currentItem)
     private val AVPlayerItem.legible get() = outputs.single() as AVPlayerItemLegibleOutput
 
-    private fun open(signal: FakeExternalSignal = this.signal) = AVSessionPlayer(input, player, external, signal, scope) { }.apply { start() }
+    private fun open(signal: FakeExternalSignal = this.signal) = AVSessionPlayer(input, player, video, external, signal, scope) { }.apply { start() }
 
     private fun captions(): Pair<AVCaptionLayer, AVEmbeddedCaptions> = AVCaptionLayer().let { it to AVEmbeddedCaptions(it) }
 
@@ -109,20 +113,51 @@ class AVExternalPlaybackTest {
         assertFalse(nextSignal.observed)
     }
 
-    @Test fun onePlayerServesEverySourceOnTheTvAndEachSourceGetsItsOwnOnThePhone() {
-        var onTv = false
-        val players = AVPlayerSupply { onTv }
+    @Test fun onePlayerServesEverySourceElsewhereAndEachSourceGetsItsOwnInThePlayer() {
+        var elsewhere = false
+        val players = AVPlayerSupply { elsewhere }
         val first = players.next()
         val second = players.next()
         assertNotSame(first, second)
-        onTv = true
+        elsewhere = true
         assertSame(second, players.next())
-        players.release()
+        second.replaceCurrentItemWithPlayerItem(AVPlayerItem(uRL = NSURL.fileURLWithPath("/nonexistent/old.m3u8")))
+        elsewhere = false
         assertNotSame(second, players.next())
+        assertNull(second.currentItem, "A player that is no longer used stops loading")
+        players.release()
+    }
+
+    @Test fun theNextSourceTakesOverTheWindowsPlayerWithoutAGap() {
+        val first = open()
+        val owner = PlaybackOwner(publish = { }, keepsVideoInBackground = { true })
+        val firstOwned = OwnedPlayback(first) { }
+        owner.open(firstOwned)
+        external.sourceReady()
+        window.opens()
+        val old = item
+        assertFalse(old.legible.suppressesPlayerRendering, "The window shows the captions inside the file")
+
+        owner.close(firstOwned)
+        first.close()
+        assertEquals(old, player.currentItem, "The window needs an item until the next one is there")
+        assertEquals(player, video.player)
+        assertEquals(0f, player.rate)
+
+        val next = open(FakeExternalSignal())
+        assertNotEquals(old, player.currentItem)
+        assertEquals(player, video.player)
+        assertFalse(item.legible.suppressesPlayerRendering)
+
+        window.system.restoring()
+        window.closes()
+        assertTrue(item.legible.suppressesPlayerRendering)
+        next.close()
+        assertNull(player.currentItem)
+        assertNull(video.player)
     }
 
     @Test fun theVideoStaysAttachedInTheBackgroundOnlyWhileTheTvPlays() {
-        val video = AVPlayerViewController()
         var onTv = true
         val owner = PlaybackOwner(publish = { }, keepsVideoInBackground = { onTv })
         owner.open(OwnedPlayback(AVOwnedPlayer(player, input, video)) { })

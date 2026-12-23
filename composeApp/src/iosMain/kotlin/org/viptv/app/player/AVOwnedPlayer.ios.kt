@@ -3,26 +3,11 @@
 package org.viptv.app.player
 
 import platform.AVFoundation.*
-import platform.AVKit.AVPlayerViewController
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 
-internal class AVOwnedPlayer(private val player: AVPlayer, private val input: PlaybackInput, video: AVPlayerViewController? = null) : OwnedPlayer {
-    private var visible = false
-    var video: AVPlayerViewController? = null
-        set(value) {
-            if (field === value) return
-            field?.player = null
-            field = value
-            // AVKit would otherwise write its own Now Playing entry over ours.
-            value?.updatesNowPlayingInfoCenter = false
-            if (visible) value?.player = player
-        }
-
-    init {
-        player.audiovisualBackgroundPlaybackPolicy = AVPlayerAudiovisualBackgroundPlaybackPolicyContinuesIfPossible
-        this.video = video
-    }
+internal class AVOwnedPlayer(private val player: AVPlayer, private val input: PlaybackInput, private val video: AVPlayerLayer) : OwnedPlayer {
+    init { player.audiovisualBackgroundPlaybackPolicy = AVPlayerAudiovisualBackgroundPlaybackPolicyContinuesIfPossible }
 
     override val rate: Double get() = player.rate.toDouble()
     override val advancing: Boolean get() = player.timeControlStatus == AVPlayerTimeControlStatusPlaying
@@ -53,10 +38,9 @@ internal class AVOwnedPlayer(private val player: AVPlayer, private val input: Pl
         else { player.seekToTime(time); settled() }
     }
 
-    override fun showVideo(visible: Boolean) {
-        this.visible = visible
-        video?.player = if (visible) player else null
-    }
+    override fun showVideo(visible: Boolean) { if (visible) video.player = player else release() }
+
+    fun release() { if (video.player == player) video.player = null }
 
     private fun millis(seconds: Double): Long? = seconds.takeIf { it.isFinite() }?.let { (it * 1000).toLong() }
 }

@@ -103,11 +103,14 @@ fun App(
     DisposableEffect(playerSession) { onDispose { playerSession?.close() } }
     val state by controller.state.collectAsState()
     val deviceLink by controller.deviceLink.collectAsState()
+    val systemSearch by controller.systemSearchRequest.collectAsState()
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
     LaunchedEffect(controller, manageControllerLifecycle, localDatabase) { if (manageControllerLifecycle) controller.restore(localDatabase) }
     // A device sign-in link opens Add a device only once signed in with a profile chosen.
     LaunchedEffect(deviceLink, state.screen, state.starting) { controller.deliverDeviceCode() }
+    LaunchedEffect(systemSearch, state.screen, state.starting, state.selectedProfile, state.profileToOpen, state.profileSetup,
+        state.householdPinTitle) { controller.deliverSystemSearch() }
     DisposableEffect(controller, manageControllerLifecycle) { onDispose { if (manageControllerLifecycle) controller.disconnect() } }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(controller, lifecycle, manageControllerLifecycle) {
@@ -401,7 +404,7 @@ fun App(
                                     focusResults = state.searchFocusResults, retry = controller::retrySearch,
                                     recentSearches = state.recentSearches, trendingSearches = state.trendingSearches,
                                     clearRecents = controller::clearRecentSearches, submit = controller::submitSearch,
-                                    browser = browser, tablet = tablet)
+                                    browser = browser, tablet = tablet, systemSearch = state.systemSearch)
                             }
                             // The details page stays composed under the sources sheet, so nothing reloads or flashes behind it.
                             Screen.Details, Screen.Sources -> routes.SaveableStateProvider("detail:${state.selectedProfile}") {
