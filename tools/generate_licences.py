@@ -1186,14 +1186,66 @@ def write_output(platform: str, out: Path, rows: list[dict], store: TextStore, e
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
-def check_reports(directory: Path, marker: Path):
+def check_reports(directory: Path, marker: Path, validate: bool = True):
     extras = ExtraStore()
     used: set[str] = set()
     platforms = []
+    reports = {}
     for report_path in sorted(directory.glob("*/report.json")):
         report = json.loads(report_path.read_text(encoding="utf-8"))
-        platforms.append(report.get("platform", report_path.parent.name))
+        platform = report.get("platform", report_path.parent.name)
+        reports[platform] = report
+        platforms.append(platform)
         used.update(report.get("usedExtra", []))
+    if validate:
+        expected_platforms = {"android", "desktop", "ios", "web"}
+        if set(reports) != expected_platforms:
+            raise SystemExit(f"Licence reports cover {sorted(reports)}, expected {sorted(expected_platforms)}")
+        for platform, report in sorted(reports.items()):
+            rows = report.get("rows", [])
+            resolved = report.get("resolved", [])
+            expected_names = sorted(f"{item['name']} {item['version']}" for item in resolved)
+            names = [row["name"] for row in rows]
+            if sorted(names) != expected_names:
+                raise SystemExit(f"{platform}: generated rows differ from resolved dependencies")
+            if len(set(names)) != len(names):
+                raise SystemExit(f"{platform}: duplicate licence rows")
+            for row in rows:
+                if not row.get("licence") or not row.get("texts"):
+                    raise SystemExit(f"{platform}: row {row.get('name')} has no licence or text")
+                sources = row.get("sources") or []
+                if not sources or any(not source.startswith("https://") for source in sources):
+                    raise SystemExit(f"{platform}: row {row.get('name')} has no public source address")
+                for text in row["texts"]:
+                    if text.startswith("licenses/generated/"):
+                        path = directory / platform / "resources/files" / text
+                    else:
+                        path = ROOT / "composeApp/src/commonMain/composeResources/files" / text
+                    if not path.is_file() or path.stat().st_size < 40:
+                        raise SystemExit(f"{platform}: row {row['name']} text is missing: {text}")
+            lowered = [name.lower() for name in names]
+            for bad in ("junit", "robolectric", "kotlin-test", "coroutines-test"):
+                if any(bad in name for name in lowered):
+                    raise SystemExit(f"{platform}: test-only dependency in the licence list: {bad}")
+            ecosystems = {item["ecosystem"] for item in resolved}
+            if platform in ("android", "desktop"):
+                if not any(name.startswith("github.com/anacrolix/torrent ") for name in names):
+                    raise SystemExit(f"{platform}: linked Go torrent module missing")
+                if "npm" in ecosystems:
+                    raise SystemExit(f"{platform}: npm package in a native licence list")
+            if platform == "android" and not any(name.startswith("androidx.media3:media3-exoplayer ") for name in names):
+                raise SystemExit("android: Media3 runtime dependency missing")
+            if platform == "desktop" and not any(name.startswith("mpv ") for name in names):
+                raise SystemExit("desktop: packaged mpv runtime row missing")
+            if platform == "web":
+                if not any(name.startswith("hls.js ") for name in names) or not any(name.startswith("@js-joda/core ") for name in names):
+                    raise SystemExit("web: npm rows hls.js and @js-joda/core are required")
+                if any(name.startswith("ws ") for name in names):
+                    raise SystemExit("web: unused npm package ws appears in the list")
+                if ecosystems & {"rust", "go"}:
+                    raise SystemExit("web: Rust or Go rows in the web licence list")
+            if platform == "ios" and ecosystems != {"kotlin"}:
+                raise SystemExit("ios: only Kotlin/Java rows belong to the iOS list")
     unused = sorted(set(extras.entries) - used)
     if unused:
         details = []

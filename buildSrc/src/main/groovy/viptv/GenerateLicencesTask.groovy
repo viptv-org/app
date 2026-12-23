@@ -33,6 +33,9 @@ abstract class GenerateLicencesTask extends DefaultTask {
     @Input
     abstract Property<String> getPlatform()
 
+    @Input
+    abstract Property<String> getPythonExecutable()
+
     @OutputDirectory
     abstract DirectoryProperty getOutputDir()
 
@@ -45,7 +48,7 @@ abstract class GenerateLicencesTask extends DefaultTask {
         try {
             artifacts.setText(JsonOutput.toJson(mavenArtifacts.files.collect { it.absolutePath }.sort()), "UTF-8")
             execOperations.exec {
-                commandLine("python3", script.get().asFile.absolutePath,
+                commandLine(pythonExecutable.get(), script.get().asFile.absolutePath,
                         "--platform", platform.get(),
                         "--artifacts", artifacts.absolutePath,
                         "--out", outputDir.get().asFile.absolutePath)

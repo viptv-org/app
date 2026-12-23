@@ -89,6 +89,16 @@ def record_windows_components(prefix, files, stage):
         raise SystemExit("MSYS2 pacman is required to record Windows runtime licence metadata")
     prefix_posix = "/" + prefix.name
     packages = {}
+    package_files = {}
+
+    def package_listing(package):
+        if package not in package_files:
+            listing = subprocess.run([pacman, "-Ql", package], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            package_files[package] = [
+                line.split(" ", 1)[1].strip() for line in listing.stdout.splitlines() if " " in line
+            ] if listing.returncode == 0 else []
+        return package_files[package]
+
     for file in files.values():
         owner = None
         for path in (prefix_posix + "/bin/" + file.name, str(file)):
@@ -98,6 +108,15 @@ def record_windows_components(prefix, files, stage):
                 break
         if owner:
             packages.setdefault(owner, set()).add(file.name)
+    if not packages:
+        wanted = {file.name.lower() for file in files.values()}
+        installed = subprocess.run([pacman, "-Qq"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        for package in installed.stdout.splitlines():
+            package = package.strip()
+            if not package:
+                continue
+            if any(Path(path).name.lower() in wanted for path in package_listing(package)):
+                packages.setdefault(package, set())
     components = []
     for package in sorted(packages):
         info_result = subprocess.run([pacman, "-Qi", package], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -108,25 +127,20 @@ def record_windows_components(prefix, files, stage):
             if ":" in line and not line.startswith(" "):
                 key, value = line.split(":", 1)
                 fields[key.strip()] = value.strip()
-        list_result = subprocess.run([pacman, "-Ql", package], capture_output=True, text=True, encoding="utf-8", errors="replace")
         copied = []
-        if list_result.returncode == 0:
-            for line in list_result.stdout.splitlines():
-                if " " not in line:
-                    continue
-                path = line.split(" ", 1)[1].strip()
-                base = path.rsplit("/", 1)[-1]
-                lowered = base.lower()
-                in_license_dir = "/licenses/" in path.lower() or "/license/" in path.lower()
-                if not (in_license_dir or lowered.startswith(("license", "licence", "copying", "notice"))):
-                    continue
-                source = root / path.lstrip("/")
-                if not source.is_file() or source.stat().st_size > 600_000:
-                    continue
-                safe_base = "".join(char if char.isalnum() or char in "._-" else "_" for char in base)
-                target_name = f"package-{package}-{len(copied)}-{safe_base}"
-                shutil.copy2(source, stage / target_name)
-                copied.append(target_name)
+        for path in package_listing(package):
+            base = path.rsplit("/", 1)[-1]
+            lowered = base.lower()
+            in_license_dir = "/licenses/" in path.lower() or "/license/" in path.lower()
+            if not (in_license_dir or lowered.startswith(("license", "licence", "copying", "notice"))):
+                continue
+            source = root / path.lstrip("/")
+            if not source.is_file() or source.stat().st_size > 600_000:
+                continue
+            safe_base = "".join(char if char.isalnum() or char in "._-" else "_" for char in base)
+            target_name = f"package-{package}-{len(copied)}-{safe_base}"
+            shutil.copy2(source, stage / target_name)
+            copied.append(target_name)
         licence = ", ".join(part.strip() for part in fields.get("Licenses", "").split(None) if part.strip()) or fields.get("Licenses", "")
         label = package
         if label.startswith("mingw-w64-ucrt-x86_64-"):

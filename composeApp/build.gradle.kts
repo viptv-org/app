@@ -428,6 +428,9 @@ val iosSimulatorXcframework by tasks.registering(Exec::class) {
 
 
 val licenceGeneratorScript = rootProject.file("tools/generate_licences.py")
+val licencePython = providers.environmentVariable("PYTHON").orElse(
+    providers.gradleProperty("viptv.python")
+).orElse(if (System.getProperty("os.name").orEmpty().startsWith("Windows")) "python" else "python3")
 val licenceExtraStore = rootProject.file("licenses/extra")
 val licenceCargoInputs = files(
     rootProject.file("native/core/Cargo.lock"),
@@ -447,6 +450,7 @@ fun licenceMavenArtifacts(configuration: String) =
 
 val generateAndroidLicences = tasks.register<GenerateLicencesTask>("generateAndroidLicences") {
     platform.set("android")
+    pythonExecutable.set(licencePython)
     script.set(licenceGeneratorScript)
     mavenArtifacts.from(licenceMavenArtifacts("androidRuntimeClasspath"))
     extraInputs.from(licenceCargoInputs, licenceGoInputs, licenceExtraStore)
@@ -467,14 +471,18 @@ val licenceRuntimeDir = layout.buildDirectory.dir("mpvResources/mpv-runtime/$lic
 
 val licenceConfiguredRuntime = providers.environmentVariable("VIPTV_MPV_RUNTIME_DIR").orNull
 val licencePrebuilt = providers.environmentVariable("VIPTV_NATIVE_PREBUILT").isPresent
+val licenceRestoredManifest = layout.buildDirectory.file(
+    "processedResources/desktop/main/mpv-runtime/$licenceHostPrefix-$licenceHostArch/manifest.json").get().asFile.isFile
+val licenceUsesPackagedRuntime = licenceConfiguredRuntime != null || (licencePrebuilt && licenceRestoredManifest)
 val generateDesktopLicences = tasks.register<GenerateLicencesTask>("generateDesktopLicences") {
     platform.set("desktop")
+    pythonExecutable.set(licencePython)
     script.set(licenceGeneratorScript)
     mavenArtifacts.from(licenceMavenArtifacts("desktopRuntimeClasspath"))
     extraInputs.from(licenceCargoInputs, licenceGoInputs, licenceExtraStore)
     if (licenceConfiguredRuntime != null) {
         extraInputs.from(licenseRuntimeFiles(file(licenceConfiguredRuntime)))
-    } else if (!licencePrebuilt) {
+    } else if (!licenceUsesPackagedRuntime) {
         dependsOn(buildDesktopMpv)
         extraInputs.from(licenseRuntimeFiles(licenceRuntimeDir))
     }
@@ -483,6 +491,7 @@ val generateDesktopLicences = tasks.register<GenerateLicencesTask>("generateDesk
 
 val generateIosLicences = tasks.register<GenerateLicencesTask>("generateIosLicences") {
     platform.set("ios")
+    pythonExecutable.set(licencePython)
     script.set(licenceGeneratorScript)
     mavenArtifacts.from(licenceMavenArtifacts("iosSimulatorArm64CompileKlibraries"))
     extraInputs.from(licenceExtraStore)
@@ -491,6 +500,7 @@ val generateIosLicences = tasks.register<GenerateLicencesTask>("generateIosLicen
 
 val generateWebLicences = tasks.register<GenerateLicencesTask>("generateWebLicences") {
     platform.set("web")
+    pythonExecutable.set(licencePython)
     script.set(licenceGeneratorScript)
     dependsOn(":kotlinWasmNpmInstall")
     mavenArtifacts.from(licenceMavenArtifacts("wasmJsRuntimeClasspath"))
@@ -506,6 +516,7 @@ val generateWebLicences = tasks.register<GenerateLicencesTask>("generateWebLicen
 }
 
 val checkLicences = tasks.register<CheckLicencesTask>("checkLicences") {
+    pythonExecutable.set(licencePython)
     script.set(licenceGeneratorScript)
     reportsDir.set(layout.buildDirectory.dir("licences"))
     marker.set(layout.buildDirectory.file("generated/licence-check.txt"))

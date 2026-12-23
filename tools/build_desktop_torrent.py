@@ -44,6 +44,7 @@ if not args.source and desktop_native_cache.cache_root() is not None:
         for name in (
             "tools/build_desktop_torrent.py",
             "tools/playback_gateway.py",
+            "tools/go_module_licences.py",
             "tools/source_archive.py",
             "tools/desktop_native_cache.py",
         )

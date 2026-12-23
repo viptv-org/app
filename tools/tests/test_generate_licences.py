@@ -77,10 +77,10 @@ class LicencesTest(unittest.TestCase):
         report.write_text(json.dumps({"platform": "android", "usedExtra": [], "rows": []}), encoding="utf-8")
         marker = self.root / "marker"
         with self.assertRaises(SystemExit) as failure:
-            generator.check_reports(self.root / "reports", marker)
+            generator.check_reports(self.root / "reports", marker, validate=False)
         self.assertIn("maven:example:used", str(failure.exception))
         report.write_text(json.dumps({"platform": "android", "usedExtra": ["maven:example:used"], "rows": []}), encoding="utf-8")
-        generator.check_reports(self.root / "reports", marker)
+        generator.check_reports(self.root / "reports", marker, validate=False)
         self.assertTrue(marker.is_file())
 
     def test_spdx_expressions_map_to_display_names_without_repeats(self):
