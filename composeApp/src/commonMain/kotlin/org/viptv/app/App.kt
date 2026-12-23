@@ -262,12 +262,14 @@ fun App(
                 animationSpec = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
                 label = "cast mini drop",
             )
+            val windowShort = maxHeight < org.viptv.app.components.TabletMinSide
             val castMiniOverlay = castMini != null && !browser && !tablet
             val castMiniDocked = castMini != null && tablet
             val bottomInset = LocalBottomInset.current
+            val castMiniReserve = if (castMiniOverlay && castMini != null) org.viptv.app.cast.castMiniHeight(castMini, maxWidth) else 0.dp
             val castMiniBase = Modifier.background(Palette.raised).padding(bottom = bottomInset)
             val bottomClearance = if (castMiniDocked) 0.dp
-                else navClearance + bottomInset + if (castMiniOverlay) org.viptv.app.cast.CastMiniHeight else 0.dp
+                else navClearance + bottomInset + castMiniReserve
             val animeAvailable = state.animeAvailable
             val showsGenreChip = touch && contentScreen == Screen.Home
             LaunchedEffect(showsGenreChip, state.selectedProfile, state.home?.scope, state.home?.revision) { if (showsGenreChip) controller.loadHomeGenres() }
@@ -371,7 +373,8 @@ fun App(
                         }
                         Column(Modifier.weight(1f).fillMaxHeight()) {
                         if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-                            org.viptv.app.components.OfflineBanner(offlineStatus, if (hasDownloads) ({ controller.navigate(Screen.Downloads) }) else null, Modifier.docks(noticeSpace, DockEdge.Top))
+                            org.viptv.app.components.OfflineBanner(offlineStatus, if (hasDownloads) ({ controller.navigate(Screen.Downloads) }) else null,
+                                Modifier.docks(noticeSpace, DockEdge.Top), short = windowShort)
                         }
                         PullRefresh(touch, enabled = contentScreen in PULL_REFRESH_SCREENS,
                             refresh = controller::pullToRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {

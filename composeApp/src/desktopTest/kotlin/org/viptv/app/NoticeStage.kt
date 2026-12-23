@@ -12,6 +12,8 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -40,8 +42,10 @@ import org.viptv.app.cast.CastLoad
 import org.viptv.app.cast.CastSender
 import org.viptv.app.cast.CastTarget
 import org.viptv.app.components.BottomBarHeight
+import org.viptv.app.components.DockElement
 import org.viptv.app.components.LocalSystemBarInsets
 import org.viptv.app.components.NOTICE_UNDO_LABEL
+import org.viptv.app.components.NoticeLayer
 import org.viptv.app.components.phoneDestinations
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
@@ -137,19 +141,25 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
     }
     fun updateGone() { updatePrompt.value = false; updater = newUpdater() }
     fun updated() = updater.announceUpdated("0.1.1301")
-    fun cast(up: Boolean) {
+    fun retrying(on: Boolean) { controller.mutable.value = controller.state.value.copy(offlineRetrying = on) }
+    fun serverUnreachable() {
+        network.value = DownloadNetwork.Unmetered
+        controller.mutable.value = controller.state.value.copy(offlineCause = OfflineCause.ServerUnreachable)
+    }
+    fun cast(up: Boolean, target: CastTarget = CastTarget(PreviewData.home.rows.first().cards.first())) {
         if (up) {
             val page = controller.state.value
             controller.cast.attach(LivingRoomTv)
-            controller.cast.cast(CastTarget(PreviewData.home.rows.first().cards.first()))
+            controller.cast.cast(target)
             controller.cast.collapse()
             controller.mutable.value = page
         } else controller.cast.stop()
     }
+    fun castHears(event: CastEvent) { assertTrue(LivingRoomTv.events.tryEmit(event)); controller.cast.collapse() }
     fun castMessageGone() { controller.cast.dismissNotice(); cast(false) }
     fun castTakenOver() {
         cast(true)
-        assertTrue(LivingRoomTv.events.tryEmit(CastEvent.Lost(otherSender = true)))
+        castHears(CastEvent.Lost(otherSender = true))
     }
     fun frames(count: Int) = repeat(count) { scene.render(frame++ * FRAME_NANOS).close() }
     fun scroll(by: Float) = scene.sendPointerEvent(PointerEventType.Scroll, Offset(layout.width / 2f, layout.height / 2f), scrollDelta = Offset(0f, by),
@@ -179,6 +189,28 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
         find(toast)?.config?.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         return results.firstOrNull()
     }
+
+    class Bar(val bounds: Rect, val texts: List<BarText>)
+    class BarText(val text: String, val layout: TextLayoutResult, val bounds: Rect, val seen: Rect, val control: Rect?)
+
+    private fun LayoutInfo.dock() = getModifierInfo().firstNotNullOfOrNull { it.modifier as? DockElement }?.takeIf { it.layer == NoticeLayer.Bar }
+    private val SemanticsNode.around get() = generateSequence<LayoutInfo>(layoutInfo) { it.parentInfo }
+
+    fun dockedBars(): List<Bar> = nodes().mapNotNull { node -> node.around.firstOrNull { it.dock() != null }?.let { it to node } }.groupBy({ it.first }, { it.second })
+        .map { (info, inside) ->
+            val at = info.coordinates.positionInRoot()
+            val fade = info.dock()!!.fade.value
+            Bar(Rect(at.x, at.y + fade, at.x + info.width, at.y + info.height), inside.mapNotNull { node ->
+                val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } ?: return@mapNotNull null
+                val results = mutableListOf<TextLayoutResult>()
+                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+                val control = generateSequence(node) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                results.firstOrNull()?.let { BarText(text, it, node.bounds, node.boundsInRoot, control?.bounds) }
+            })
+        }
+
+    fun lowestOnThePage(): Float = nodes().filter { node -> node.children.isEmpty() && node.around.none { it.dock() != null } &&
+        (node.config.getOrNull(SemanticsProperties.Text) != null || node.config.getOrNull(SemanticsActions.OnClick) != null) }.maxOf { it.bounds.bottom }
 
     fun count(text: String) = nodes().count { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text } }
 
