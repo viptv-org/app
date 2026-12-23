@@ -14,6 +14,7 @@ import org.viptv.app.player.PlaybackInput
 import java.awt.Desktop
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 
 private fun createSwRenderContext(session: MpvSession): Pointer = MpvParams().use { p ->
     p.add(1, p.text("sw"))
@@ -128,19 +129,19 @@ internal fun verifyPackagedMpv() = runBlocking {
         check(Desktop.isDesktopSupported()) { "AWT desktop integration is unavailable after loading mpv" }
         check(Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) { "the browser is unavailable after loading mpv" }
     }
-    val reports = smokeMedia(System.getenv("VIPTV_MPV_SMOKE_MEDIA")).map { media ->
+    val report = System.getenv("VIPTV_MPV_SMOKE_REPORT")?.takeIf { it.isNotBlank() }?.let(Path::of)
+    report?.let { Files.writeString(it, "") }
+    for (media in smokeMedia(System.getenv("VIPTV_MPV_SMOKE_MEDIA"))) {
         val started = System.nanoTime()
         val playback = playFixture(media)
-        smokeReport(listOf(
+        val line = smokeReport(listOf(
             "media" to media, "width" to playback.width.toString(), "height" to playback.height.toString(),
             "frames" to playback.frames.toString(), "picture" to playback.picture.toString(),
             "hwdec" to playback.hwdec, "vcodec" to playback.videoCodec, "acodec" to playback.audioCodec,
             "sub" to playback.subtitle, "subcodec" to playback.subtitleCodec,
             "gamma" to playback.gamma, "ms" to ((System.nanoTime() - started) / 1_000_000).toString(),
         ))
-    }
-    System.getenv("VIPTV_MPV_SMOKE_REPORT")?.takeIf { it.isNotBlank() }?.let { report ->
-        Files.writeString(Path.of(report), reports.joinToString("\n", postfix = if (reports.isEmpty()) "" else "\n"))
+        report?.let { Files.writeString(it, line + "\n", StandardOpenOption.APPEND) }
     }
     Files.writeString(Path.of(requireNotNull(System.getenv("VIPTV_MPV_SMOKE_TEST"))), "verified-mpv-runtime")
 }

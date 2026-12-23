@@ -232,6 +232,7 @@ jobs:
       - name: Play the packaged Windows runtime
         if: runner.os == 'Windows'
         shell: bash
+        timeout-minutes: 12
         run: |
           python tools/check_windows_playback.py --app composeApp/build/compose/binaries/main/app \
             --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --json-out "$RUNNER_TEMP/windows-playback.json"

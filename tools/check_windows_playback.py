@@ -147,13 +147,23 @@ def app_run(app, media, report, cache):
     environment["VIPTV_MPV_SMOKE_MEDIA"] = ";".join(media)
     result.unlink(missing_ok=True)
     Path(report).unlink(missing_ok=True)
+    stdout, stderr = Path(cache).parent / "stdout.txt", Path(cache).parent / "stderr.txt"
     started = time.monotonic()
-    process = subprocess.run([str(launcher)], env=environment, capture_output=True, text=True, timeout=600)
+    with stdout.open("wb") as out, stderr.open("wb") as err:
+        process = subprocess.Popen([str(launcher)], env=environment, stdout=out, stderr=err)
+        try:
+            code = process.wait(timeout=180)
+        except subprocess.TimeoutExpired:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+            code = None
     elapsed = time.monotonic() - started
-    if process.returncode or not result.is_file() or result.read_text().strip() != "verified-mpv-runtime":
-        print(process.stdout)
-        print(process.stderr)
-        raise SystemExit(f"packaged {launcher} exited {process.returncode} without the mpv smoke result")
+    if code != 0 or not result.is_file() or result.read_text().strip() != "verified-mpv-runtime":
+        print(f"launcher exit code {code} after {elapsed:.1f}s")
+        for path in (stdout, stderr, report):
+            if path.is_file():
+                print(f"--- {path.name}")
+                print(path.read_text(errors="replace")[-4000:])
+        raise SystemExit(f"packaged {launcher} did not complete the mpv smoke")
     return elapsed
 
 
