@@ -131,8 +131,7 @@ internal fun LiveGuide(channels: List<LiveChannel>, start: Int, now: Int?,
                                                     // A row ends at its last programme: Compose's 2D search would otherwise leave the row diagonally.
                                                     if (position == slots.lastIndex) this.right = FocusRequester.Cancel
                                                 }
-                                                .pageAnchor(restore, key, index, row && slot.program == initial?.program),
-                                            { restore.mark(key, index); select(channel, slot.program) },
+                                                .pageAnchor(restore, key, index, row && slot.program == initial?.program) { select(channel, slot.program) },
                                             {
                                                 restore.mark(key, index)
                                                 if (isOnNow && isSelectedProgram) watch(channel)
