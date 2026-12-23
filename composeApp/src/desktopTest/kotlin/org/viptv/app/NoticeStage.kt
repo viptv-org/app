@@ -85,6 +85,8 @@ internal class NoticeLayout(val name: String, val width: Int, val height: Int, v
 }
 
 internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageLoaderRule) : AutoCloseable {
+    init { requireUiThread() }
+
     private val television = layout.kind == NoticeLayout.Kind.Television
     private val network = MutableStateFlow(DownloadNetwork.Unmetered)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
