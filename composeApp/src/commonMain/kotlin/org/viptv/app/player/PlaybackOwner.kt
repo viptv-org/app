@@ -60,7 +60,6 @@ internal class PlaybackOwner(
         describe(null)
     }
 
-    // With Up Next open, a finished title keeps its entry so that Next stays within reach.
     fun describe(state: MediaSessionState?, upNext: Boolean = false) {
         described = state
         this.upNext = upNext
