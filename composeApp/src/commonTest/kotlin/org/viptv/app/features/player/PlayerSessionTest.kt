@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.viptv.app.connection.DeviceCapability
 import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.LocalFailure
@@ -152,6 +153,7 @@ class PlayerSessionTest {
 
         init {
             controller.local = device
+            controller.capability = { DeviceCapability() }
             controller.mutable.value = ApplicationState(screen = Screen.Player, selectedProfile = "owner", localMode = true, playback = input,
                 sourceTitle = card, detail = detail.takeUnless { input.live },
                 livePage = LivePage(channels = channels, groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE).takeIf { input.live },
