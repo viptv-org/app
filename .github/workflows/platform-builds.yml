@@ -71,9 +71,36 @@ jobs:
         with:
           path: ~/.cache/apt-debs
           key: ${{ env.APT_DEB_CACHE_KEY }}
-      - name: Install macOS mpv
+      - name: Install macOS native build tools
         if: runner.os == 'macOS'
-        run: brew install mpv ffmpeg-full
+        timeout-minutes: 12
+        run: brew install meson ninja pkgconf autoconf automake libtool cmake
+      - name: Compute the macOS mpv runtime key
+        if: runner.os == 'macOS'
+        id: macos-mpv-key
+        shell: bash
+        run: echo "key=$(python3 tools/build_mpv_macos.py --fingerprint)" >> "$GITHUB_OUTPUT"
+      - name: Restore the macOS mpv runtime
+        if: runner.os == 'macOS'
+        id: macos-mpv-runtime
+        uses: actions/cache/restore@v6
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-mpv-key.outputs.key }}
+      - name: Build the macOS mpv runtime
+        if: runner.os == 'macOS' && steps.macos-mpv-runtime.outputs.cache-hit != 'true'
+        id: macos-mpv-build
+        run: python3 tools/build_mpv_macos.py
+      - name: Save the macOS mpv runtime
+        if: runner.os == 'macOS' && steps.macos-mpv-runtime.outputs.cache-hit != 'true' && steps.macos-mpv-build.outcome == 'success' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
+        uses: actions/cache/save@v6
+        with:
+          path: build/mpv-macos
+          key: macos-mpv-${{ runner.os }}-${{ runner.arch }}-${{ steps.macos-mpv-key.outputs.key }}
+      - name: Pin the macOS deployment target
+        if: runner.os == 'macOS'
+        shell: bash
+        run: echo "MACOSX_DEPLOYMENT_TARGET=$(cat tools/macos-deployment-target.txt)" >> "$GITHUB_ENV"
       - uses: msys2/setup-msys2@v2
         if: runner.os == 'Windows'
         with:
@@ -156,6 +183,18 @@ jobs:
           $msi = Get-ChildItem composeApp/build/compose/binaries/main/msi -Filter *.msi | Select-Object -First 1 -ExpandProperty FullName
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/installer-logs" | Out-Null
           python tools/verify_desktop_installers.py --msi $msi --logs-dir "$env:RUNNER_TEMP/installer-logs" --install --json-out "$env:RUNNER_TEMP/installer-logs/report.json"
+      - name: Check macOS minimum version
+        if: runner.os == 'macOS'
+        run: python3 tools/check_macos_min_version.py
+      - name: Check the macOS runtime components
+        if: runner.os == 'macOS'
+        run: python3 tools/check_macos_runtime_components.py
+      - name: Play the packaged macOS runtime
+        if: runner.os == 'macOS'
+        run: python3 tools/check_macos_playback.py --app composeApp/build/compose/binaries/main/app
+      - name: Check macOS certificate trust
+        if: runner.os == 'macOS'
+        run: python3 tools/check_macos_certificates.py --app composeApp/build/compose/binaries/main/app
       - name: Packaging diagnostics
         if: failure()
         shell: bash

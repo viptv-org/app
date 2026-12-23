@@ -307,6 +307,10 @@ jobs:
         run: python3 -m unittest discover -s tools/tests -p 'test_publish_desktop_update.py'
       - name: Check the desktop installer verification tool
         run: python3 -m unittest discover -s tools/tests -p 'test_desktop_installers.py'
+      - name: Check macOS minimum version tooling
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_macos_min_version.py'
+      - name: Check the macOS runtime component tooling
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_macos_runtime_components.py'
       - name: Prepare exact native cache identity
         id: selection
         run: python3 scripts/ci/desktop-regression.py prepare-natives --output "$RUNNER_TEMP/natives"
