@@ -103,6 +103,8 @@ internal const val passkeyOnlyMessage = "This account signs in with a passkey."
 internal const val passkeyUnknownMessage = "This passkey isn't registered on this server."
 internal const val passkeySignInFailedMessage = "Could not sign in with that passkey. Try again."
 internal const val passkeyUnsupportedMessage = "This server doesn't support passkeys yet."
+internal const val passkeyNotOnDeviceMessage = "There's no passkey for this server on this device."
+internal const val passkeyProviderMissingMessage = "Turn on a password manager in Android settings to use passkeys."
 
 internal val RemoteFailure.passkeyUnsupported: Boolean
     get() = status == 404 && code != passkeyNotFoundCode

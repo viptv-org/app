@@ -71,9 +71,9 @@ private suspend fun ApplicationController.reloadContinueWatching(remote: RemoteC
     val page = remote.continueWatching(profile, 0, limit)
     if (connection !== remote || mutable.value.selectedProfile != profile) return
     val current = mutable.value.continueWatching?.takeIf { it.profile == profile }
-    updateState { next -> next.copy(continueWatching = current.refreshedBy(profile, page, limit),
+    updateState { next -> withUnsentFinishes(next.copy(continueWatching = current.refreshedBy(profile, page, limit),
         continueWatchingError = null, continueWatchingPageError = null,
-        continueNext = next.continueNext.announced(page.entries)) }
+        continueNext = next.continueNext.announced(page.entries))) }
 }
 
 internal fun ContinueWatchingList?.refreshedBy(profile: String, page: ContinuationPage, limit: Int): ContinueWatchingList {
@@ -94,9 +94,9 @@ internal fun ApplicationController.loadContinueWatching(navigation: Long = navig
         try {
             val remote = connection ?: throw LocalFailure("Continue Watching is unavailable on this device.")
             val page = readCurrentPage(navigation) { remote.continueWatching(profile, 0, CONTINUE_PAGE) } ?: return@runPage
-            updateState { next -> next.copy(continueWatching = null.refreshedBy(profile, page, CONTINUE_PAGE),
+            updateState { next -> withUnsentFinishes(next.copy(continueWatching = null.refreshedBy(profile, page, CONTINUE_PAGE),
                 continueWatchingError = null, continueWatchingPageError = null,
-                continueNext = next.continueNext.announced(page.entries)) }
+                continueNext = next.continueNext.announced(page.entries))) }
         } catch (error: CancellationException) { throw error }
         catch (error: Exception) {
             if (mutable.value.selectedProfile == profile) updateState { it.copy(continueWatchingError = failureMessage(error)) }
@@ -118,9 +118,9 @@ fun ApplicationController.continueWatchingMore() {
             val shown = mutable.value.continueWatching?.takeIf { it.profile == profile && it.next == cursor } ?: return@runPage
             val merged = (shown.cards + page.entries.map { it.card }).distinctBy(::cardLookupKey)
             val next = page.next_cursor?.takeIf { merged.size > shown.cards.size && it != cursor }
-            updateState { current -> current.copy(continueWatching = shown.copy(cards = merged, next = next),
+            updateState { current -> withUnsentFinishes(current.copy(continueWatching = shown.copy(cards = merged, next = next),
                 continueWatchingPageError = null,
-                continueNext = current.continueNext.announced(page.entries)) }
+                continueNext = current.continueNext.announced(page.entries))) }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             if (e is RemoteFailure && e.sessionExpired) throw e

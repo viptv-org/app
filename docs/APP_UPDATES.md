@@ -71,13 +71,41 @@ GET <server origin>/updates/android/update.json
   "url": "https://server.example/updates/android/viptv-1312.apk",
   "sha256": "<64 hex characters>",
   "size": 104857600,
+  "apks": {
+    "arm64-v8a": {
+      "url": "https://server.example/updates/android/viptv-1312-arm64-v8a.apk",
+      "sha256": "<64 hex characters>",
+      "size": 38947014
+    },
+    "armeabi-v7a": {
+      "url": "https://server.example/updates/android/viptv-1312-armeabi-v7a.apk",
+      "sha256": "<64 hex characters>",
+      "size": 37538446
+    },
+    "x86_64": {
+      "url": "https://server.example/updates/android/viptv-1312-x86_64.apk",
+      "sha256": "<64 hex characters>",
+      "size": 40789070
+    }
+  },
   "notes": "optional, shown in the prompt",
   "min_supported_version_code": 1200
 }
 ```
 
 - `version_code`, `version_name`, `url`, `sha256` and `size` are required.
-  Unknown fields are ignored.
+  Unknown fields are ignored. `url`, `sha256` and `size` name the universal
+  APK with every ABI, which every client downloads; a client that predates
+  `apks` ignores it and keeps updating from the universal file.
+- `apks` is optional: per-ABI split APKs, keyed by ABI, each with the same
+  `url`, `sha256` and `size` fields. The client walks its own
+  `Build.SUPPORTED_ABIS` in order and downloads the first ABI the map has;
+  every ABI it does not find (and an old feed without `apks`) downloads the
+  universal file. A 32-bit Android userland on a 64-bit chip reports
+  `armeabi-v7a` first, so it stays on the 32-bit APK. A malformed or partial
+  `apks` map never fails the feed: broken entries are ignored and the rest of
+  the map, or the universal file, is used. All APKs of a commit share one
+  `version_code`, so a split and the universal APK replace each other freely.
 - `url` is the absolute address of the APK. It must be `https`; plain `http`
   is accepted only on `127.0.0.1`/`localhost`, for the local test feed. The
   host is checked with a URL parser, so userinfo cannot fake loopback. (A
@@ -98,24 +126,37 @@ GET <server origin>/updates/android/update.json
 
 ## What the server must serve
 
-Two static files under `/updates/android/`:
+Under `/updates/android/`:
 
 | Path | Content |
 |---|---|
-| `<server origin>/updates/android/update.json` | the feed above, `url` = `<server origin>/updates/android/viptv-<versionCode>.apk` |
-| `<server origin>/updates/android/viptv-<versionCode>.apk` | the release APK it names |
+| `<server origin>/updates/android/update.json` | the feed above |
+| `<server origin>/updates/android/viptv-<versionCode>.apk` | the universal release APK the feed's top-level `url` names |
+| `<server origin>/updates/android/viptv-<versionCode>-<abi>.apk` | each split APK of that version, named by `apks[abi].url` |
 
-`tools/publish_android_update.py` writes both from an APK:
+`tools/publish_android_update.py` writes the feed from the universal APK and
+any split APKs:
 
 ```sh
-python3 tools/publish_android_update.py androidApp/build/outputs/apk/release/androidApp-release.apk \
-    <web root>/updates/android --base-url <server origin>/updates/android
+python3 tools/publish_android_update.py androidApp/build/outputs/apk/release/androidApp-universal-release.apk \
+    <web root>/updates/android --base-url <server origin>/updates/android \
+    --split androidApp/build/outputs/apk/release/androidApp-arm64-v8a-release.apk \
+    --split androidApp/build/outputs/apk/release/androidApp-armeabi-v7a-release.apk \
+    --split androidApp/build/outputs/apk/release/androidApp-x86_64-release.apk
 ```
 
-It reads the version with `aapt2 dump badging` and refuses an APK for another
-package. It copies the APK first and writes `update.json` last, each through a
-rename, so the feed never names a missing file. It keeps the two newest APKs.
-Publish only a full multi-ABI release build, never a `-Pviptv.abis` build.
+It reads package, version and versionCode with `aapt2 dump badging` and the
+ABIs from each APK, refusing another package, a universal APK that lacks a
+shipped ABI, a split that is not one shipped ABI with its engine and audio
+decoder, a split of another build, and two splits for one ABI. Splits may also
+be listed in the `VIPTV_ANDROID_SPLIT_APKS` environment variable
+(`os.pathsep`-separated), for callers that cannot add `--split` arguments.
+Every file is copied first and `update.json` is written last, each through a
+temporary file and a rename, so the feed never names a missing file. It keeps
+the newest `--keep` version codes (default 2) with all their files, universal
+and splits together, and removes older versions after writing the new feed.
+Publish only a full universal build and its splits, never a `-Pviptv.abis`
+build.
 
 On the dev instance the backend serves every unknown path from the web root
 (`ServeDir` with an `index.html` fallback). The feed directory is therefore
@@ -183,10 +224,11 @@ The feed format and `-Pviptv.updateFeed` already allow a GitHub Releases feed
    minutes are capped. The repository has to be public (or the assets hosted
    elsewhere) before devices can use such a feed.
 
-Once these are solved: build the multi-ABI release in CI, run
+Once these are solved: build the release in CI, run
 `tools/publish_android_update.py` with `--base-url` set to the release's
-download address, attach the APK and `update.json` to the release, and build
-the app with `-Pviptv.updateFeed` pointing at `latest/download/update.json`.
+download address and its `--split` arguments for the split APKs, attach the
+APKs and `update.json` to the release, and build the app with
+`-Pviptv.updateFeed` pointing at `latest/download/update.json`.
 
 ## When the app checks
 
@@ -212,6 +254,9 @@ Only after the viewer chooses **Update** (prompt, About, or the server's
 
 - Into app-private storage (`filesDir/updates`), as
   `viptv-<versionCode>-<sha prefix>.apk`, with a `.part` file while it runs.
+  Both names carry the chosen file's checksum, so a partial download of the
+  universal APK is never resumed into a split (or the other way round), even
+  for the same version code.
 - An interrupted download resumes with a `Range` request. A failure is retried
   after 15 s, 1 min and 5 min; after that the prompt offers **Try again**.
 - The download pauses while the player is open and continues when it closes.
@@ -371,9 +416,12 @@ On the TV emulator, without the real server:
 1. Build N with the feed pointed at a loopback port and install it:
    `-Pviptv.updateFeed=http://localhost:8765/updates/android/update.json`,
    then `adb -s <serial> install -r <apk>`.
-2. Make a later commit and build N+1 the same way. Publish it into a scratch
-   directory: `python3 tools/publish_android_update.py <apk N+1> <dir>/updates/android --base-url http://localhost:8765/updates/android`. Use `localhost`: the
-   qa and debug network config refuses cleartext to `127.0.0.1`.
+2. Make a later commit and build N+1 the same way (add
+   `-Pviptv.abiSplits=true` to also build the per-ABI APKs). Publish it into a
+   scratch directory: `python3 tools/publish_android_update.py <universal apk N+1>
+   <dir>/updates/android --base-url http://localhost:8765/updates/android` with
+   `--split` for each split APK. Use `localhost`: the qa and debug network
+   config refuses cleartext to `127.0.0.1`.
 3. Serve the scratch directory: `python3 -m http.server 8765 --bind 127.0.0.1 --directory <dir>`.
    Then `adb -s <serial> reverse tcp:8765 tcp:8765`.
 4. Choose **Check for updates** in About. **Update available** appears and
@@ -384,15 +432,19 @@ On the TV emulator, without the real server:
 The code: `composeApp/src/commonMain/kotlin/org/viptv/app/updates` (feed,
 policy, `AppUpdater` state machine, prompt) and
 `composeApp/src/androidMain/kotlin/org/viptv/app/updates/AndroidAppUpdatePlatform.kt`.
-The tests (desktopTest): `AppUpdateFeedTest` (the feed), `AppUpdatePolicyTest`
+The tests (desktopTest): `AppUpdateFeedTest` (the feed, the ABI map and
+the ABI choice), `AppUpdatePolicyTest`
 (check limits, retries, prompt rules), `AppUpdaterTest` (the state machine) and
 `AppUpdateUiTest` (the real composition: banner, TV card, Updating screen,
 About row). `ServerUpdateRequiredTest` covers the notice a
 `client_update_required` answer raises. The Robolectric tests
 (androidHostTest): `AndroidAppUpdateTest` (download, verification,
-`PackageInstaller`) and `UpdateRelaunchReceiverTest`
+`PackageInstaller`, the split download not resuming the universal partial) and
+`UpdateRelaunchReceiverTest`
 (reopening the app on `MY_PACKAGE_REPLACED`, or the notification). The desktop tests drive
-`FakeUpdatePlatform` (desktopTest), their shared fake platform.
+`FakeUpdatePlatform` (desktopTest), their shared fake platform. The publisher
+and ABI guard tests are `tools/tests/test_publish_android_update.py` and
+`tools/tests/test_check_apk_abis.py`.
 
 ## Desktop
 

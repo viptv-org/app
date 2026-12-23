@@ -2,6 +2,7 @@ package org.viptv.app.features.settings
 
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.FieldAutofill
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -290,7 +291,7 @@ internal fun StremioImportScreen(session: StremioImportSession?, profileName: St
                 }
                 add("password") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AppTextField(password, { password = it.take(1024) }, Modifier.fillMaxWidth().focusRequester(passwordField), enabled = !busy, label = "Stremio password", autocomplete = "current-password",
+                        AppTextField(password, { password = it.take(1024) }, Modifier.fillMaxWidth().focusRequester(passwordField), enabled = !busy, label = "Stremio password", autocomplete = "current-password", autofill = FieldAutofill.Off,
                             visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { submit() }),

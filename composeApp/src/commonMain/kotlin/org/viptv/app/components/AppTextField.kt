@@ -75,13 +75,14 @@ internal fun AppTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     autocomplete: String = "off",
+    autofill: FieldAutofill = fieldAutofill(autocomplete),
     onEscape: (() -> Unit)? = null,
     shape: Shape = OutlinedTextFieldDefaults.shape,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
 ) {
     val host = LocalDomTextHost.current
     if (host == null) {
-        OutlinedTextField(value, onValueChange, modifier, enabled, textStyle = textStyle,
+        OutlinedTextField(value, onValueChange, modifier.fieldAutofill(autofill), enabled, textStyle = textStyle,
             label = label?.let { text -> { Text(text) } }, placeholder = placeholder?.let { text -> { Text(text) } },
             leadingIcon = leadingIcon, trailingIcon = trailingIcon, supportingText = supportingText, isError = isError,
             visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
@@ -138,13 +139,14 @@ internal fun AppBasicTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     autocomplete: String = "off",
+    autofill: FieldAutofill = fieldAutofill(autocomplete),
     onEscape: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit = { it() },
 ) {
     val host = LocalDomTextHost.current
     if (host == null) {
-        BasicTextField(value, onValueChange, modifier, enabled, textStyle = textStyle, keyboardOptions = keyboardOptions,
+        BasicTextField(value, onValueChange, modifier.fieldAutofill(autofill), enabled, textStyle = textStyle, keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions, singleLine = true, visualTransformation = visualTransformation,
             interactionSource = interactionSource, cursorBrush = cursorBrush, decorationBox = decorationBox)
         return

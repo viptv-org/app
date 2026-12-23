@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -97,6 +98,7 @@ class OfflinePlayingDetailsTest {
         val detailRequests = EngineRequests<Int>()
         val progressWrites = EngineRequests<String>()
         @Volatile var firstDetailGate: CompletableDeferred<Unit>? = null
+        @Volatile var detailRequestSeen: (Int) -> Unit = {}
         @Volatile var detailAnswers: (Int) -> List<Card> = { episodes }
         @Volatile var detailItem: () -> Card = { show }
         @Volatile var detailFail: (Int) -> Boolean = { false }
@@ -116,6 +118,7 @@ class OfflinePlayingDetailsTest {
                 "/api/meta/series/tt1" -> {
                     val index = detailRequests.size + 1
                     detailRequests += index
+                    detailRequestSeen(index)
                     if (index == 1) firstDetailGate?.await()
                     if (detailFail(index)) respond("{}", HttpStatusCode.InternalServerError, json)
                     else {
@@ -230,6 +233,8 @@ class OfflinePlayingDetailsTest {
         val h = Harness()
         val gate = CompletableDeferred<Unit>()
         h.firstDetailGate = gate
+        val closeRefresh = CompletableDeferred<Unit>()
+        h.detailRequestSeen = { if (it == 2) closeRefresh.complete(Unit) }
         try {
             h.awaitOffline()
             h.app.playDownload(downloadId("12", episodes[0]))
@@ -251,8 +256,10 @@ class OfflinePlayingDetailsTest {
             awaitState(what = "offline again after Details loaded") { h.app.state.value.offline }
             h.app.backendOutcome(true)
             awaitState(what = "online again after Details loaded") { !h.app.state.value.offline }
-            h.app.closePlayer()
             assertEquals(1, h.detailRequests.size, "loaded Details are never refetched")
+            h.app.closePlayer()
+            withTimeout(WAIT_TIMEOUT) { closeRefresh.await() }
+            assertEquals(2, h.detailRequests.size, "closing the player refreshes the shown Details once")
         } finally { h.close() }
     }
 

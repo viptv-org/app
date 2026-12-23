@@ -37,6 +37,7 @@ class PlaybackBackPathMatrixTest {
 
     private class Device(fixture: LocalSetupFixture, private val rows: List<SourceCandidate>, private val details: DetailSnapshot) : LocalConnection by fixture.local {
         override suspend fun detail(profile: String, card: Card, offset: Int): DetailSnapshot = details
+        override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int): DetailSnapshot = details
         override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
             publish(SourcesOutcome(rows))
             return SourcesOutcome(rows)
@@ -156,6 +157,13 @@ class PlaybackBackPathMatrixTest {
         playTitle(episode(1))
         if (kind == Kind.Download) startsByItselfFromThePicker("Continue Watching page") else { pick(rows.first()); playing() }
         withPicker + Screen.ContinueWatching
+    }
+
+    @Test fun aFinishedContinueWatchingCard() = matrix("finished Continue Watching card", Start(Screen.Home)) { kind ->
+        continueTitle(episode(1).copy(badges = listOf("Watched")))
+        if (kind == Kind.Download) startsByItselfFromThePicker("finished card") else { pick(rows.first()); playing() }
+        assertEquals(episode(2).identity, state.value.sourceTitle?.identity, "the episode after the finished one plays")
+        withPicker + Screen.Home
     }
 
     @Test fun detailsPlay() = matrix("Details Play", Start(Screen.Home, withDetails = true)) { kind ->

@@ -21,6 +21,10 @@ import kotlinx.serialization.json.Json
 import org.viptv.app.connection.airAtMillis
 import org.viptv.app.connection.epochMillis
 import org.viptv.app.player.standInClip
+import org.viptv.app.state.PlaybackProgressState
+import org.viptv.app.state.playbackProgressState
+import org.viptv.app.state.reachedRewatchThreshold
+import org.viptv.app.state.sameTitle
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
@@ -324,34 +328,45 @@ internal class DownloadEngine(
     fun played(id: String, positionMillis: Long, durationMillis: Long?, watched: Boolean) {
         change(id) { record ->
             val duration = durationMillis ?: record.durationMillis
-            val state = org.viptv.app.state.playbackProgressState(positionMillis, duration, ended = watched)
-            val finished = state is org.viptv.app.state.PlaybackProgressState.Finished
+            val finished = playbackProgressState(positionMillis, duration, ended = watched) is PlaybackProgressState.Finished
+            val staysFinished = !finished && record.watchedAtMillis != null && !reachedRewatchThreshold(positionMillis, duration)
             record.copy(
-                positionMillis = if (finished && duration != null) duration else positionMillis,
+                positionMillis = when {
+                    staysFinished -> record.positionMillis
+                    finished && duration != null -> duration
+                    else -> positionMillis
+                },
                 durationMillis = duration,
                 lastPlayedAtMillis = clock(),
-                watchedAtMillis = when {
-                    finished -> record.watchedAtMillis ?: clock()
-                    state is org.viptv.app.state.PlaybackProgressState.Resume -> null
-                    else -> record.watchedAtMillis
-                },
+                watchedAtMillis = if (finished || staysFinished) record.watchedAtMillis ?: clock() else null,
             )
         }
     }
 
     fun queueProgress(progress: OfflineProgress) = mutate { current ->
-        val newer = current.progress.any { it.sameTitle(progress.profileId, progress.card.identity) && it.atMillis > progress.atMillis }
-        if (newer) current
-        else current.copy(progress = current.progress.filterNot { it.sameTitle(progress.profileId, progress.card.identity) } + progress)
+        val (queued, others) = current.progress.partition { it.sameTitle(progress.profileId, progress.card.identity) }
+        current.copy(progress = others + queuedProgress(queued + progress))
     }
 
-    fun supersedeProgress(profileId: String, identity: MediaIdentity, atMillis: Long) = mutate { current ->
-        current.copy(progress = current.progress.filterNot { it.sameTitle(profileId, identity) && it.atMillis <= atMillis })
+    fun supersedeProgress(profileId: String, identity: MediaIdentity, atMillis: Long, finished: Boolean) = mutate { current ->
+        current.copy(progress = current.progress.filterNot { it.sameTitle(profileId, identity) && it.atMillis <= atMillis && (finished || !it.finishes) })
+    }
+
+    fun markUnfinished(profileId: String, card: Card, positionMillis: Long) = mutate { current ->
+        current.copy(
+            records = current.records.map {
+                if (it.profileId == profileId && sameTitle(it.card, card)) it.copy(watchedAtMillis = null, positionMillis = positionMillis) else it
+            },
+            progress = current.progress.filterNot { it.profileId == profileId && sameTitle(it.card, card) },
+        )
     }
 
     private fun OfflineProgress.sameTitle(profileId: String, identity: MediaIdentity) = this.profileId == profileId && card.identity == identity
 
     fun pendingProgress(): List<OfflineProgress> = synchronized(lock) { book.progress }
+
+    fun pendingProgress(profileId: String, identity: MediaIdentity): List<OfflineProgress> =
+        pendingProgress().filter { it.sameTitle(profileId, identity) }
 
     fun settleProgress(sent: OfflineProgress) = mutate { current -> current.copy(progress = current.progress.filterNot { it == sent }) }
 

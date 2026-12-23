@@ -205,35 +205,43 @@ jobs:
           ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
         run: |
           started=$SECONDS
-          scripts/ci/gradle-retry.sh ./gradlew --build-cache --no-configuration-cache --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.defaultServer=$DEFAULT_SERVER" :androidApp:assembleRelease :composeApp:testAndroidHostTest --console=plain
+          scripts/ci/gradle-retry.sh ./gradlew --build-cache --no-configuration-cache --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process "-Pviptv.defaultServer=$DEFAULT_SERVER" -Pviptv.abiSplits=true :androidApp:assembleRelease :composeApp:testAndroidHostTest --console=plain
           echo "seconds=$((SECONDS-started))" >> "$GITHUB_OUTPUT"
       - name: Remove temporary release key
         if: always()
         run: rm -f "$RUNNER_TEMP/android-release.keystore"
       - name: Verify APK signer, package and git version
-        run: python3 tools/android_signing.py verify androidApp/build/outputs/apk/release/androidApp-release.apk
+        run: |
+          for apk in androidApp/build/outputs/apk/release/*.apk; do
+            python3 tools/android_signing.py verify "$apk"
+          done
       - name: Verify APK native libraries and release profile
         run: |
-          python3 tools/check_apk_abis.py androidApp/build/outputs/apk/release/androidApp-release.apk armeabi-v7a,arm64-v8a,x86_64
-          python3 tools/android_native.py validate engine
-          python3 tools/android_native.py validate torrent
-          python3 - <<'PY'
-          from zipfile import ZIP_DEFLATED, ZipFile
+          [ "$(ls androidApp/build/outputs/apk/release/*.apk | wc -l)" = 4 ] || { echo "expected the universal APK and three splits"; exit 1; }
+          for apk in androidApp/build/outputs/apk/release/*.apk; do
+            abi=$(basename "$apk" -release.apk | sed 's/^androidApp-//')
+            if [ "$abi" = universal ]; then abis=armeabi-v7a,arm64-v8a,x86_64; else abis=$abi; fi
+            python3 tools/check_apk_abis.py "$apk" "$abis"
+            APK="$apk" APK_ABIS="$abis" python3 - <<'PY'
           import os
-          with ZipFile('androidApp/build/outputs/apk/release/androidApp-release.apk') as apk:
+          from zipfile import ZIP_DEFLATED, ZipFile
+          with ZipFile(os.environ['APK']) as apk:
               names = set(apk.namelist())
               expected = os.environ['DEFAULT_SERVER']
               if expected:
                   dex = b''.join(apk.read(name) for name in names if name.endswith('.dex'))
                   assert expected.encode() in dex, 'Requested sign-in origin missing from release DEX'
               assert 'assets/dexopt/baseline.prof' in names, 'Release baseline profile missing'
-              for abi in ['armeabi-v7a', 'arm64-v8a', 'x86_64']:
+              for abi in os.environ['APK_ABIS'].split(','):
                   for library in ['libviptv_core.so', 'libtorrent_runtime.so', 'libtorrent_runtime_jni.so']:
                       entry = apk.getinfo(f'lib/{abi}/{library}')
                       assert entry.compress_type == ZIP_DEFLATED, f'Uncompressed native library: {entry.filename}'
               assert 'assets/licenses/webrtc-vad.LICENSE' in names
               assert 'assets/torrent-runtime/PROVENANCE.md' in names
           PY
+          done
+          python3 tools/android_native.py validate engine
+          python3 tools/android_native.py validate torrent
       - name: Save compiler and dependency caches
         if: steps.compiler.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main')
         uses: actions/cache/save@v6
@@ -249,7 +257,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: android-release-apk
-          path: androidApp/build/outputs/apk/release/androidApp-release.apk
+          path: androidApp/build/outputs/apk/release/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()

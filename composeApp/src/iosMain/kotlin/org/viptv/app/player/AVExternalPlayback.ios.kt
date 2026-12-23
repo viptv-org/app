@@ -10,6 +10,8 @@ import platform.AVFAudio.currentRoute
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerStatusFailed
 import platform.AVFoundation.externalPlaybackActive
+import platform.AVFoundation.pause
+import platform.AVFoundation.replaceCurrentItemWithPlayerItem
 import platform.Foundation.NSNotificationCenter
 
 internal class AVExternalPlaybackSignal(private val player: AVPlayer) : ExternalPlaybackSignal {
@@ -35,11 +37,20 @@ internal class AVExternalPlaybackSignal(private val player: AVPlayer) : External
     }
 }
 
-// A different AVPlayer would take the picture off the TV between two titles.
-internal class AVPlayerSupply(private val onExternalScreen: () -> Boolean) {
+// A different AVPlayer would take the picture off the TV, or close the system's window, between two titles.
+internal class AVPlayerSupply(private val pictureElsewhere: () -> Boolean) {
     private var last: AVPlayer? = null
 
-    fun next(): AVPlayer = (last?.takeIf { onExternalScreen() && it.status != AVPlayerStatusFailed } ?: AVPlayer()).also { last = it }
+    fun next(): AVPlayer {
+        last?.takeIf { pictureElsewhere() && it.status != AVPlayerStatusFailed }?.let { return it }
+        release()
+        return AVPlayer().also { last = it }
+    }
 
-    fun release() { last = null }
+    fun silence() { last?.pause() }
+
+    fun release() {
+        last?.replaceCurrentItemWithPlayerItem(null)
+        last = null
+    }
 }

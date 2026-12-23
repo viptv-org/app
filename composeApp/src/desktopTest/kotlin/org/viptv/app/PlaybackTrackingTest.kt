@@ -13,6 +13,7 @@ class PlaybackTrackingTest {
         val tracker = PlaybackTracking(this, { event, position, _, _ ->
             if (event == PlaybackEvent.Start) first.await()
             received += event to position
+            null
         })
         tracker.transition(PlaybackEvent.Start, PlayerFact.Progress(10, 100))
         tracker.transition(PlaybackEvent.Start, PlayerFact.Progress(20, 100))
@@ -27,7 +28,7 @@ class PlaybackTrackingTest {
         val scope = CoroutineScope(owner + Dispatchers.Default)
         owner.cancel()
         val received = CompletableDeferred<PlaybackEvent>()
-        val tracker = PlaybackTracking(scope, { event, _, _, _ -> received.complete(event); Unit })
+        val tracker = PlaybackTracking(scope, { event, _, _, _ -> received.complete(event); null })
         tracker.transition(PlaybackEvent.Stop, PlayerFact.Progress(12, 100))?.join()
         assertEquals(PlaybackEvent.Stop, withTimeout(WAIT_TIMEOUT) { received.await() })
     }

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +67,7 @@ import org.viptv.app.components.TvCardName
 import org.viptv.app.components.readsInFull
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.PendingActionSpinner
+import org.viptv.app.components.PENDING_PLAYBACK_LABEL
 import org.viptv.app.components.isPlayPending
 import org.viptv.app.connection.seasonNumber
 
@@ -76,6 +78,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
     info: (Card) -> Unit = open, logoAlpha: () -> Float = { 1f }) {
     val focus = remember { mutableStateOf(false) }
     val actions = LocalCardActions.current
+    val pending = card.isPlayPending()
     val removal = LocalListRemoval.current
     val menu = actions != null || removal != null
     val saved = actions?.isSaved?.invoke(card) == true
@@ -102,6 +105,7 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
             text = AnnotatedString(description)
             contentDescription = description
             set(SemanticsProperties.Focused, focus.value)
+            if (pending) stateDescription = PENDING_PLAYBACK_LABEL
             onClick { open(card); true }
         }) {
         // The surface fill is the no-art fallback, not just a loading colour: an AsyncImage with a null model draws no placeholder.
@@ -141,8 +145,8 @@ internal fun TvCatalogCard(card: Card, scale: Float, portrait: Boolean, modifier
                     .graphicsLayer { alpha = logoAlpha() },
                 contentScale = ContentScale.Fit, alignment = Alignment.BottomStart) }
             CardFocusRing(focus, showFocus, scale, Modifier.matchParentSize())
-            if (!portrait && !card.isPlayPending()) CardPlayBadge(focus, showFocus, scale, Modifier.align(Alignment.Center))
-            if (card.isPlayPending()) {
+            if (!portrait && !pending) CardPlayBadge(focus, showFocus, scale, Modifier.align(Alignment.Center))
+            if (pending) {
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                     PendingActionSpinner(Modifier.size(64.dp * scale), size = 64.dp * scale, strokeWidth = 5.dp * scale)
                 }

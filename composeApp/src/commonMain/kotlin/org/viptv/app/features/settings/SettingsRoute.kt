@@ -48,11 +48,11 @@ internal fun SettingsRoute(state: ApplicationState, controller: ApplicationContr
     val confirmations = remember(remote) { AccountConfirmations() }
     val passkeyModel = remember(remote, passkeyAuthenticator) { remote?.let { connection ->
         PasskeySettingsModel(org.viptv.app.connection.RemotePasskeyAccount(connection), passkeyAuthenticator, accountScope, confirmations,
-            announce = { notice -> controller.showNotice(notice); controller.refreshAccountAccess() }) } }
+            announce = { notice -> controller.showNotice(notice); controller.refreshAccountAccess() }, passwordSet = controller::savePassword) } }
     val accountIdentity = state.accountIdentity ?: state.accountDevices?.account
     val passkeyOnly = passkeyModel?.security?.let { !it.passwordLogin } ?: (accountIdentity?.security?.passwordLogin == false)
     val passwordPage: (@Composable (() -> Unit) -> Unit)? = remote?.takeUnless { passkeyOnly }?.let { connection ->
-        { back -> ChangePasswordScreen(connection, back, changed = { controller.passwordChanged() }, compact = compact) } }
+        { back -> ChangePasswordScreen(connection, back, changed = { controller.savePassword(it); controller.passwordChanged() }, compact = compact) } }
     val accountActions = remember(remote, passkeyAuthenticator) { remote?.let { connection -> AccountSecurityActions(
         saveName = { connection.updateAccount(name = it) },
         saveUsername = { connection.updateAccount(username = it) },

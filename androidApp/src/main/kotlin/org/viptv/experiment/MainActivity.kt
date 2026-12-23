@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import org.viptv.app.state.*
 import org.viptv.app.state.Screen
+import org.viptv.app.features.search.AndroidSystemSearch
 import org.viptv.app.App
 import org.viptv.app.updates.AppWithUpdates
 import org.viptv.app.updates.UpdateRelaunchReceiver
@@ -22,6 +23,7 @@ import org.viptv.app.preview.UiPreview
 import org.viptv.app.connection.AndroidSecrets
 import org.viptv.app.player.AndroidPictureInPicture
 import org.viptv.app.connection.AndroidAccountAuthorization
+import org.viptv.app.connection.AndroidCredentials
 import org.viptv.app.watchnext.AndroidWatchNext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -62,7 +64,9 @@ open class MainActivity : ComponentActivity() {
         val model = ViewModelProvider(this)[ApplicationModel::class.java]
         applicationModel = model
         model.start(filesDir.resolve("local.sqlite").absolutePath, applicationContext)
+        if (savedInstanceState == null) AndroidSystemSearch.open(model.controller, intent)
         AndroidPictureInPicture.attach(this, model.controller, tv)
+        if (!tv) AndroidCredentials.attach(this)
         // ON_START runs after onStart's resumePlayback, ON_STOP after onPause's suspendPlayback; App.kt skips this hook.
         lifecycle.addObserver(model.controller.foregroundObserver(onReturn = model::foregroundReturned))
         model.updater?.let { updater -> lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { updater.checkHourlyWhileOpen() } } }
@@ -99,6 +103,7 @@ open class MainActivity : ComponentActivity() {
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        AndroidSystemSearch.open(applicationModel?.controller, intent)
         setIntent(intent)
         offerDeviceCode(intent)
         applicationModel?.controller?.let { AndroidWatchNext.open(it, intent) }
@@ -141,6 +146,7 @@ open class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         AndroidPictureInPicture.detach()
+        AndroidCredentials.detach(this)
         super.onDestroy()
     }
     override fun onResume() {

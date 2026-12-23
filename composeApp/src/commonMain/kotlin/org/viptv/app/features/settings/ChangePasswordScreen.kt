@@ -27,7 +27,7 @@ internal const val passwordRateLimitedMessage = "Too many attempts. Wait a minut
 internal const val passwordFailedMessage = "Could not change your password. Try again."
 
 @Composable
-internal fun ChangePasswordScreen(remote: RemoteConnection, back: () -> Unit, changed: () -> Unit, compact: Boolean = false) {
+internal fun ChangePasswordScreen(remote: RemoteConnection, back: () -> Unit, changed: (String) -> Unit, compact: Boolean = false) {
     SecureWindow()
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
@@ -46,7 +46,7 @@ internal fun ChangePasswordScreen(remote: RemoteConnection, back: () -> Unit, ch
         scope.launch {
             try {
                 remote.changePassword(current, next)
-                changed()
+                changed(next)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (thrown: RemoteFailure) {
                 if (thrown.code == passwordIncorrectCode) { currentError = passwordIncorrectMessage; current = "" }

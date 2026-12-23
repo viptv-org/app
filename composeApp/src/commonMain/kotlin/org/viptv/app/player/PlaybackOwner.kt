@@ -7,6 +7,7 @@ internal interface OwnedPlayer {
     val positionMillis: Long
     val durationMillis: Long?
     fun play(speed: Double)
+    fun changeSpeed(speed: Double) { if (rate != 0.0) play(speed) }
     fun pause()
     fun seekTo(positionMillis: Long, settled: () -> Unit)
     fun showVideo(visible: Boolean)
@@ -24,6 +25,8 @@ internal class PlaybackControls(
     val sought: (Long) -> Unit,
     val next: () -> Unit,
     val previous: () -> Unit,
+    val savePosition: () -> Unit = {},
+    val touched: () -> Unit = {},
 )
 
 // Compose draws no frames in the background, so nothing here may wait for a recomposition.
@@ -31,6 +34,7 @@ internal class PlaybackOwner(
     private val publish: (MediaSessionState?) -> Unit,
     private val reactivateAudio: () -> Unit = {},
     private val keepsVideoInBackground: () -> Boolean = { false },
+    private val silence: () -> Unit = {},
 ) {
     private var playback: OwnedPlayback? = null
     private var described: MediaSessionState? = null
@@ -50,7 +54,7 @@ internal class PlaybackOwner(
     var backgrounded = false
         private set
 
-    private val playing: Boolean get() = wanted == true && !finished
+    val playing: Boolean get() = wanted == true && !finished
 
     fun attach(controls: PlaybackControls) { this.controls = controls }
 
@@ -106,7 +110,7 @@ internal class PlaybackOwner(
 
     fun changeSpeed(value: Double) {
         speed = value.coerceIn(0.25, 2.0)
-        playback?.player?.let { if (it.rate != 0.0) it.play(speed) }
+        playback?.player?.changeSpeed(speed)
         refresh()
     }
 
@@ -163,6 +167,21 @@ internal class PlaybackOwner(
         if (playing && playback?.player?.rate == 0.0) setPlaying(false, tellController = true)
     }
 
+    // The system also plays and pauses: from its picture in picture window and the remote of an AirPlay TV.
+    fun playerMoved() {
+        val player = playback?.player ?: return silence()
+        val moving = player.rate != 0.0
+        if (wanted == null || moving == playing || !moving && player.atEnd) return refresh()
+        interruption.forget()
+        setPlaying(moving, tellController = true)
+        controls?.touched?.invoke()
+    }
+
+    fun windowClosed() {
+        interruption.forget()
+        if (playing) setPlaying(false, tellController = true) else controls?.savePosition?.invoke()
+    }
+
     fun refresh() = publish(shownState())
 
     private fun setPlaying(play: Boolean, tellController: Boolean) {
@@ -194,5 +213,9 @@ internal class PlaybackOwner(
         )
     }
 }
+
+private val OwnedPlayer.atEnd: Boolean get() = durationMillis?.let { positionMillis >= it - EndMillis } == true
+
+private const val EndMillis = 1_000L
 
 private val TitleSteps = setOf(MediaSessionAction.NextTrack, MediaSessionAction.PreviousTrack)
