@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -79,9 +80,9 @@ internal fun NoticeToast(notice: AppNotice, television: Boolean, aboveNav: Boole
 private fun NoticeCard(notice: AppNotice, aboveNav: Boolean, undo: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(horizontal = NoticeGutter)) {
         Surface(Modifier.noticePlace(rememberNoticeSpace(), NoticeLayer.Toast, DockEdge.Bottom, margin = if (aboveNav) 116.dp else 24.dp,
-            inset = LocalBottomInset.current, yields = true).fillMaxWidth().testTag("notice-toast"),
+            inset = LocalBottomInset.current, shrinks = true).fillMaxWidth().testTag("notice-toast"),
             RoundedCornerShape(20.dp), color = Palette.surface3, contentColor = Palette.text, shadowElevation = 20.dp) {
-            Row(Modifier.padding(start = 18.dp, end = if (notice.action != null) 8.dp else 18.dp).yieldingPadding(most = 14.dp, least = 2.dp)
+            Row(Modifier.padding(start = 18.dp, end = if (notice.action != null) 8.dp else 18.dp).shrinkingPadding(most = 14.dp, least = 2.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NoticeText(notice.text, Modifier.weight(1f))
@@ -92,10 +93,10 @@ private fun NoticeCard(notice: AppNotice, aboveNav: Boolean, undo: () -> Unit) {
 }
 
 @Composable
-private fun NoticeText(text: String, modifier: Modifier) {
+internal fun NoticeText(text: String, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, fontWeight: FontWeight? = null) {
     val measurer = rememberTextMeasurer()
     val inherited = LocalTextStyle.current
-    val style = inherited.merge(color = LocalContentColor.current, fontSize = 14.sp, lineHeight = (20f / 14f).em,
+    val style = inherited.merge(color = color, fontSize = 14.sp, fontWeight = fontWeight, lineHeight = (20f / 14f).em,
         letterSpacing = inherited.letterSpacing.let { if (it.isSp) (it.value / 14f).em else it })
     val unscaled = with(LocalDensity.current) { 14.dp.toSp() }
     val fitted = remember(text, style, unscaled, measurer) { FittedText(text, style, unscaled, measurer) }

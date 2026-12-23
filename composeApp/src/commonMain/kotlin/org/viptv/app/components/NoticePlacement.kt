@@ -95,12 +95,11 @@ private class DockNode(private var space: NoticeSpace, private var edge: DockEdg
     override fun onDetach() { placed = null; space.undock(this) }
 }
 
-// yields: the content is text that can shrink or be cut, so it never leaves the space it is given.
 internal fun Modifier.noticePlace(space: NoticeSpace, layer: NoticeLayer, edge: DockEdge, margin: Dp, inset: Dp = 0.dp,
-    clear: Dp = NoticeClear, maxWidth: Dp = NoticeMaxWidth, yields: Boolean = false): Modifier =
-    this then NoticePlaceElement(space, layer, NoticePlace(edge, margin, inset, clear, maxWidth, yields))
+    clear: Dp = NoticeClear, maxWidth: Dp = NoticeMaxWidth, shrinks: Boolean = false): Modifier =
+    this then NoticePlaceElement(space, layer, NoticePlace(edge, margin, inset, clear, maxWidth, shrinks))
 
-internal data class NoticePlace(val edge: DockEdge, val margin: Dp, val inset: Dp, val clear: Dp, val maxWidth: Dp, val yields: Boolean)
+internal data class NoticePlace(val edge: DockEdge, val margin: Dp, val inset: Dp, val clear: Dp, val maxWidth: Dp, val shrinks: Boolean)
 
 private data class NoticePlaceElement(val space: NoticeSpace, val layer: NoticeLayer, val place: NoticePlace) :
     ModifierNodeElement<NoticePlaceNode>() {
@@ -151,7 +150,7 @@ internal class NoticePlaceNode(private var space: NoticeSpace, layer: NoticeLaye
         val width = minOf(place.maxWidth.roundToPx(), constraints.maxWidth - start).coerceAtLeast(0)
 
         val slot: Slot
-        val notice = if (place.yields) {
+        val notice = if (place.shrinks) {
             val whole = measurable.minIntrinsicHeight(width)
             slot = free.firstOrNull { it.room >= whole } ?: free.maxBy { it.room }.takeIf { it.room >= NoticeLine.roundToPx() }
                 ?: page.without(docks.filter { it.layer != NoticeLayer.Bar }, least).maxBy { it.room }
@@ -180,14 +179,14 @@ internal class NoticePlaceNode(private var space: NoticeSpace, layer: NoticeLaye
     }
 }
 
-internal fun Modifier.yieldingPadding(most: Dp, least: Dp): Modifier = this then YieldingPaddingElement(most, least)
+internal fun Modifier.shrinkingPadding(most: Dp, least: Dp): Modifier = this then ShrinkingPaddingElement(most, least)
 
-private data class YieldingPaddingElement(val most: Dp, val least: Dp) : ModifierNodeElement<YieldingPaddingNode>() {
-    override fun create() = YieldingPaddingNode(most, least)
-    override fun update(node: YieldingPaddingNode) { node.most = most; node.least = least }
+private data class ShrinkingPaddingElement(val most: Dp, val least: Dp) : ModifierNodeElement<ShrinkingPaddingNode>() {
+    override fun create() = ShrinkingPaddingNode(most, least)
+    override fun update(node: ShrinkingPaddingNode) { node.most = most; node.least = least }
 }
 
-private class YieldingPaddingNode(var most: Dp, var least: Dp) : Modifier.Node(), LayoutModifierNode {
+private class ShrinkingPaddingNode(var most: Dp, var least: Dp) : Modifier.Node(), LayoutModifierNode {
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val content = measurable.measure(constraints.copy(minHeight = 0).offset(vertical = -2 * least.roundToPx()))
         val padding = if (constraints.hasBoundedHeight) ((constraints.maxHeight - content.height) / 2).coerceIn(least.roundToPx(), most.roundToPx())

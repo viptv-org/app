@@ -523,7 +523,7 @@ fun App(
             }
             castState.notice?.takeIf { castUi != null }?.let { text ->
                 org.viptv.app.cast.CastNoticeToast(text, Modifier.noticePlace(noticeSpace, NoticeLayer.Cast, DockEdge.Top, margin = 24.dp,
-                    inset = LocalBottomInset.current, yields = true))
+                    inset = LocalBottomInset.current, shrinks = true))
             }
             val remoteTv = watchOnTvState.pairedTv()
             if (remoteOpen && remoteTv != null && !television && !browser && !desktopChrome) {

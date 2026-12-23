@@ -41,6 +41,7 @@ import org.viptv.app.cast.CastSender
 import org.viptv.app.cast.CastTarget
 import org.viptv.app.components.BottomBarHeight
 import org.viptv.app.components.LocalSystemBarInsets
+import org.viptv.app.components.NOTICE_UNDO_LABEL
 import org.viptv.app.components.phoneDestinations
 import org.viptv.app.connection.RemoteSessionStore
 import org.viptv.app.connection.SavedRemoteSession
@@ -143,6 +144,7 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
             controller.mutable.value = page
         } else controller.cast.stop()
     }
+    fun castMessageGone() { controller.cast.dismissNotice(); cast(false) }
     fun castTakenOver() {
         cast(true)
         assertTrue(LivingRoomTv.events.tryEmit(CastEvent.Lost(otherSender = true)))
@@ -166,10 +168,10 @@ internal class NoticeStage(val layout: NoticeLayout, images: DeterministicImageL
                 child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text in labels } } }.map { it.bounds }
     }
 
-    fun noticeText(): TextLayoutResult? {
-        val toast = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "notice-toast" } ?: return null
+    fun messageIn(tag: String): TextLayoutResult? {
+        val toast = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag } ?: return null
         fun find(node: SemanticsNode): SemanticsNode? =
-            if (node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == controller.state.value.notice?.text }) node
+            if (node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text != NOTICE_UNDO_LABEL }) node
             else node.children.firstNotNullOfOrNull(::find)
         val results = mutableListOf<TextLayoutResult>()
         find(toast)?.config?.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)

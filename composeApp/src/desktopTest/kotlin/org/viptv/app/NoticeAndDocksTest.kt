@@ -29,12 +29,13 @@ class NoticeAndDocksTest {
         UpdateDownload({ update(downloading = true) }, { updateGone() }, { tagged("app-update-banner", "app-update-prompt") }, popup = true),
         Updated({ updated() }, { updateGone() }, { tagged("app-updated-notice") }, leavesIn = 2),
         Crash({ crash(true) }, { crash(false) }, { tagged("crash-report-banner", "crash-report-prompt") }, screens = setOf(Screen.Home)),
+        CastMessage({ castTakenOver() }, { castMessageGone() }, { castToastBounds() }, on = setOf(Kind.Touch, Kind.Web)),
         FindingSource({ findingSource(true) }, { findingSource(false) }, { tagged("source-reuse-notice") }),
     }
 
     private val together = Surface.entries.map { listOf(it) } + listOf(emptyList(),
         listOf(Surface.OfflineBanner, Surface.CastPlayer), listOf(Surface.CastPlayer, Surface.UpdateDownload),
-        listOf(Surface.CastPlayer, Surface.Crash), listOf(Surface.CastPlayer, Surface.FindingSource),
+        listOf(Surface.OfflineBanner, Surface.CastMessage), listOf(Surface.CastPlayer, Surface.Crash), listOf(Surface.CastPlayer, Surface.FindingSource),
         listOf(Surface.Crash, Surface.UpdateAvailable), listOf(Surface.OfflineBanner, Surface.CastPlayer, Surface.Crash))
     private val notices = listOf(AppNotice("Needs the server to convert it, so it can't be saved to this device.", serial = 1),
         AppNotice(REMOVED_FROM_CONTINUE, NoticeAction.Undo, 2), AppNotice("New recovery code saved. Your old code no longer works.", serial = 3),
@@ -51,13 +52,14 @@ class NoticeAndDocksTest {
     }
 
     private fun TextLayoutResult.cut() = hasVisualOverflow || (lineCount > 0 && isLineEllipsized(lineCount - 1))
+    private fun TextLayoutResult.needs(gap: Float) = leastHeight() + 2 * 2f + 2 * gap
     private fun TextLayoutResult.leastHeight() = TextMeasurer(layoutInput.fontFamilyResolver, Density(1f), layoutInput.layoutDirection)
         .measure(layoutInput.text, layoutInput.style.copy(fontSize = 14.sp), constraints = Constraints(maxWidth = size.width)).size.height
 
     private fun NoticeStage.problems(shown: List<Surface>, notice: AppNotice): List<String> {
         val step = "${shown.joinToString("+")} with \"${notice.text.take(24)}\""
         val at = noticeBounds() ?: return listOf("$name, $step: no notice")
-        val text = noticeText() ?: return listOf("$name, $step: no text")
+        val text = messageIn("notice-toast") ?: return listOf("$name, $step: no text")
         val cards = shown.filter { it.card }.map { it.name to (it.bounds(this) ?: return listOf("$name, $step: no $it")) }
         val bars = bars()
         val docked = (bars + cards).filter { it.first != "rail" }
@@ -65,7 +67,7 @@ class NoticeAndDocksTest {
         val television = layout.kind == Kind.Television
         val gap = if (television) 20f else 4f
         val avoided = if (!television && free < 24f + 2 * gap) cards else bars + cards
-        val needs = if (television) 0f else text.leastHeight() + 2 * 2f + 2 * gap
+        val needs = if (television) 0f else text.needs(gap)
         val found = avoided.filter { at.meets(it.second) }.map { (which, dock) -> "covers the $which: $at over $dock" } +
             docked.filter { it in avoided && !at.meets(it.second) && at.inflate(gap - .5f).overlaps(it.second) }
                 .map { (which, dock) -> "touches the $which: $at by $dock" } +
@@ -73,6 +75,9 @@ class NoticeAndDocksTest {
                 "leaves the page: $at".takeIf { at.bottom > layout.floor + .5f || at.top < layout.top - .5f || at.left < layout.left || at.right > layout.width },
                 "has no height: $at".takeIf { at.height < 20f },
                 "is cut at $at with $free free for $needs, between $docked".takeIf { notice.text != LONGER_THAN_ANY && text.cut() && free >= needs }) +
+            listOfNotNull(messageIn("cast-notice-toast")).filter { cast ->
+                cast.cut() && room(docked.filter { it.first != Surface.CastMessage.name }.map { it.second }) >= cast.needs(gap)
+            }.map { "cuts the cast message between $docked" } +
             cards.flatMap { (which, card) ->
                 val others = docked.filter { it.first != which }
                 val left = room(others.map { it.second })
