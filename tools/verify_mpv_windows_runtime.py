@@ -38,7 +38,7 @@ REQUIRED_DLLS = (
     ("libass", r"^libass-\d+\.dll$"),
     ("libplacebo", r"^libplacebo-\d+\.dll$"),
     ("libzimg", r"^libzimg-\d+\.dll$"),
-    ("libdav1d", r"^libdav1d-\d+\.dll$"),
+    ("libdav1d", r"^libdav1d(-\d+)?\.dll$"),
     ("harfbuzz", r"^libharfbuzz-\d+\.dll$"),
     ("freetype", r"^libfreetype-\d+\.dll$"),
     ("fribidi", r"^libfribidi-\d+\.dll$"),
