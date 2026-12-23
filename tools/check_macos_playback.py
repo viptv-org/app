@@ -27,7 +27,7 @@ RUNTIME_LIBRARIES = (
     "libplacebo", "libzimg", "libdav1d", "libxml2", "libuchardet", "libunibreak", "libaribb24", "libfreetype",
     "libfribidi", "libharfbuzz", "libpng16", "libssl", "libcrypto",
 )
-LOADED = re.compile(r"^dyld\[\d+\]: (?:<[^>]+> )?(.+\.dylib)\s*$", re.MULTILINE)
+LOADED = re.compile(r"dyld\[\d+\]: (?:<[^>]+> )?(/\S+\.dylib)")
 
 TONE_MAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
 
@@ -123,7 +123,7 @@ def loaded_runtime_libraries(output):
         name = Path(path).name
         for library in RUNTIME_LIBRARIES:
             if name.startswith(library + ".") or name == library + ".dylib":
-                found[library] = path
+                found.setdefault(library, []).append(path)
     return found
 
 
@@ -186,8 +186,8 @@ def main():
             result = run_case(args.mpv, runtime, case, port, trust)
             problems = check(result)
             if runtime is not None:
-                outside = {name: path for name, path in result["loaded"].items()
-                           if not Path(path).resolve().is_relative_to(runtime.resolve())}
+                outside = {name: paths for name, paths in result["loaded"].items()
+                           if any(not Path(path).resolve().is_relative_to(runtime.resolve()) for path in paths)}
                 missing = [name for name in ("libmpv", "libass", "libavcodec", "libavformat", "libavfilter", "libavutil",
                                              "libplacebo", "libssl", "libcrypto") if name not in result["loaded"]]
                 if outside:
