@@ -241,6 +241,11 @@ class FinishedContinueCardTest {
         assertEquals(emptyList(), offered, "$surface, $why: the finished episode never starts by itself")
     }
 
+    private fun Shell.drawsWhy(moment: String) {
+        frames(1)
+        assertTrue(labels().any { OFFLINE_PAGE_NO_NETWORK in it }, "$surface, $moment: the page says why: ${labels()}")
+    }
+
     @Test fun aFinishedCardPlaysTheNextEpisodeOnEverySurface() {
         for (surface in Surface.entries) Shell(surface).use { app ->
             app.press()
@@ -368,9 +373,12 @@ class FinishedContinueCardTest {
     @Test fun offlineWithoutADownloadedNextEpisodeOpensDetails() {
         for (surface in Surface.entries) Shell(surface, downloaded = listOf(first)).use { app ->
             app.goOffline()
+            app.drawsWhy("on the first frame offline")
             app.press()
+            runBlocking { app.controller.continueJob?.join() }
+            assertEquals(Screen.Details, app.state.screen)
+            repeat(30) { app.drawsWhy("on frame ${it + 1} of Details") }
             app.showsDetailsOfTheFinishedEpisode("offline", null)
-            assertTrue(app.labels().any { OFFLINE_PAGE_NO_NETWORK in it }, "$surface: the page says why: ${app.labels()}")
             app.save("offline-details")
             app.comeBack()
             app.controller.retryDetails()
