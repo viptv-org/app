@@ -9,6 +9,7 @@ import kotlin.test.*
 
 class UiSceneDriverTest {
     @get:Rule val uiThread = UiThreadRule()
+    @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     @Test fun aSceneTimerResumesOnTheEventThreadWhileTheBodyHoldsIt() = runBlocking {
         val resumedOn = AtomicReference<Thread>()
