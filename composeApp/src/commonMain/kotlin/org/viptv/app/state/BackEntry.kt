@@ -1,11 +1,14 @@
 package org.viptv.app.state
 
 import org.viptv.app.connection.BrowseQuery
+import org.viptv.app.connection.DetailFocus
 import org.viptv.engine.wire.LiveQuery
 import org.viptv.app.features.calendar.CALENDAR_DEFAULT_FILTER
 import org.viptv.app.features.calendar.CALENDAR_DEFAULT_TYPE
 import org.viptv.app.features.calendar.CalendarFilter
+import org.viptv.engine.wire.AddonFailure
 import org.viptv.engine.wire.Card
+import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.LibraryQuery
 
 data class BackEntry(
@@ -25,6 +28,11 @@ data class BackEntry(
     val season: Long? = null,
     val detailReturn: Screen? = null,
 )
+
+data class DetailVisit(val detail: DetailSnapshot, val shell: Boolean = false, val focus: DetailFocus? = null, val failures: List<AddonFailure> = emptyList())
+
+internal fun ApplicationState.detailVisits(): List<DetailVisit> =
+    detailHistory + listOfNotNull(detail?.let { DetailVisit(it, detailShell, detailFocus, detailFailures) })
 
 internal fun ApplicationState.captureBackEntry(screen: Screen, season: Long? = null): BackEntry {
     val title = detail?.item.takeIf { screen == Screen.Details }

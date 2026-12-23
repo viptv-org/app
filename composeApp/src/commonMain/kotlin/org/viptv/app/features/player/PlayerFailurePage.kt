@@ -28,6 +28,7 @@ import org.viptv.app.components.BackControl
 import org.viptv.app.components.Button
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.TvAction
+import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.rememberArriveFade
 import org.viptv.app.state.FALLBACK_REASON_NOT_READY
 import org.viptv.app.theme.Palette
@@ -127,7 +128,7 @@ internal fun tvFailureStyle(scale: Float) = PlayerFailureStyle(PlayerFailureLayo
     titleHeight = 55.2.dp * scale, textSize = (28 * scale).sp, textLine = (40.6f * scale).sp,
     gap = 18.dp * scale, actionTop = 18.dp * scale, actionGap = 16.dp * scale, actionHeight = 72.dp * scale,
     actionWidth = 380.dp * scale, backWidth = 200.dp * scale, actionText = (26 * scale).sp, actionLine = (37.7f * scale).sp,
-    actionIcon = 28.dp * scale, actionIconGap = 12.dp * scale, actionPadding = 28.dp * scale,
+    actionIcon = 28.dp * scale, actionIconGap = 12.dp * scale, actionPadding = TvActionPadding * scale,
     actionShadow = 50.dp * scale, actionLift = 18.dp * scale, maxWidth = 1400.dp * scale, corner = 12.dp * scale)
 
 @Composable
