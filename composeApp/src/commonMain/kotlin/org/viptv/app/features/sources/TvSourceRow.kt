@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
     var menuOpen by remember { mutableStateOf(false) }
     val ink = tvRowInk(focused)
     val interaction = remember { MutableInteractionSource() }
+    val providerHeight = with(LocalDensity.current) { (TvNameLine.value * scale).sp.toDp() }
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .focusProperties { if (up != null) this.up = up }
@@ -95,7 +97,7 @@ internal fun TvSourceRow(source: SourceCandidate, info: TvSourceInfo?, scale: Fl
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp * scale)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp * scale)) {
-                        Text(source.providerLabel(), Modifier.weight(1f, fill = false).readsInFull(focused), fontSize = (TvNameSize.value * scale).sp, lineHeight = (TvNameLine.value * scale).sp,
+                        Text(source.providerLabel(), Modifier.weight(1f, fill = false).height(providerHeight).readsInFull(focused), fontSize = (TvNameSize.value * scale).sp, lineHeight = (TvNameLine.value * scale).sp,
                             fontWeight = FontWeight.SemiBold, color = ink.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         source.cacheStatus()?.let { SourceCacheChip(it, ink, (16 * scale).sp, (14 * scale).dp, (9 * scale).dp, (4 * scale).dp, (6 * scale).dp, (5 * scale).dp) }
                         if (bestMatch) Text(BEST_MATCH_MARKER, Modifier.background(ink.badgeFill(ink.highlight), RoundedCornerShape(6.dp * scale)).padding(horizontal = 10.dp * scale, vertical = 4.dp * scale),

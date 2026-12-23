@@ -111,7 +111,8 @@ class SourceRowBoundsUiTest {
     private fun assertEverySourceIsVisible(scene: ImageComposeScene, sources: List<SourceCandidate>, where: String) {
         val rows = nodes(scene).filter { it.config.contains(SemanticsActions.OnClick) }
         assertEquals(sources.size, rows.size, "$where: one clickable row per source")
-        assertEquals(1, rows.map { it.boundsInRoot.height }.distinct().size, "$where: one row height")
+        val heights = rows.map { it.boundsInRoot.height }
+        assertEquals(1, heights.distinct().size, "$where: one row height, got $heights")
         val present = unmerged(scene).map { text(it) }.toSet()
         sources.forEach { source ->
             assertTrue(source.addonText()!! in present, "$where: missing the add-on text of ${source.id}")

@@ -1,13 +1,13 @@
 package org.viptv.app.connection
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.viptv.app.desktopDataDirectory
 import java.nio.channels.FileChannel
-import java.nio.channels.FileLockInterruptionException
+import java.nio.channels.FileLock
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -19,6 +19,8 @@ import java.nio.file.attribute.PosixFilePermission
 
 actual fun remoteSessionStore(): RemoteSessionStore = DesktopRemoteSessionStore()
 
+private const val SESSION_LOCK_POLL_MILLIS = 10L
+
 internal class DesktopRemoteSessionStore(
     private val delegate: RemoteSessionStore = NativeRemoteSessionStore(
         remembersNavigation = true,
@@ -28,12 +30,13 @@ internal class DesktopRemoteSessionStore(
 ) : RemoteSessionStore by delegate {
     override suspend fun <T> withSessionLock(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
-            val lock = try { runInterruptible { channel.lock() } }
-            catch (error: FileLockInterruptionException) {
+            var lock: FileLock? = null
+            while (lock == null) {
                 currentCoroutineContext().ensureActive()
-                throw error
+                lock = channel.tryLock()
+                if (lock == null) delay(SESSION_LOCK_POLL_MILLIS)
             }
-            lock.use { block() }
+            lock.use { currentCoroutineContext().ensureActive(); block() }
         }
     }
 }
