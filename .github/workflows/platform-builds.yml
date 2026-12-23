@@ -235,7 +235,8 @@ jobs:
         timeout-minutes: 12
         run: |
           python tools/check_windows_playback.py --app composeApp/build/compose/binaries/main/app \
-            --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --json-out "$RUNNER_TEMP/windows-playback.json"
+            --ffmpeg "$VIPTV_MPV_PREFIX/bin/ffmpeg.exe" --mpv build/mpv-windows/tools/mpv.exe \
+            --runtime build/mpv-windows/runtime --json-out "$RUNNER_TEMP/windows-playback.json"
       - name: Time the first Windows play before and after
         if: runner.os == 'Windows'
         shell: bash

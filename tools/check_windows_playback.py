@@ -167,6 +167,19 @@ def app_run(app, media, report, cache):
     return elapsed
 
 
+def diagnose(mpv, runtime, media):
+    if not mpv:
+        return
+    environment = dict(os.environ)
+    environment["PATH"] = str(Path(runtime or ".").resolve()) + os.pathsep + environment.get("PATH", "")
+    process = subprocess.run(
+        [str(mpv), "--no-config", "--vo=null", "--ao=null", "--length=2", "--msg-level=all=v", media],
+        capture_output=True, text=True, timeout=120, env=environment)
+    tail = [line for line in (process.stdout + process.stderr).splitlines() if line.strip()][-20:]
+    print(f"--- mpv diagnostics for {media}")
+    print("\n".join(tail))
+
+
 def parse(report):
     entries = {}
     for line in Path(report).read_text(encoding="utf-8", errors="replace").splitlines():
@@ -211,6 +224,8 @@ def main():
     parser.add_argument("--app", type=Path, required=True, help="Packaged app image directory")
     parser.add_argument("--ffmpeg", default=shutil.which("ffmpeg"), help="ffmpeg used only to make fixtures")
     parser.add_argument("--media", type=Path, help="Reuse fixtures from this directory instead of making them")
+    parser.add_argument("--mpv", type=Path, help="Built mpv.exe, used to explain a failing fixture")
+    parser.add_argument("--runtime", type=Path, help="Runtime directory the built mpv.exe needs on PATH")
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--keep", action="store_true")
     args = parser.parse_args()
@@ -259,6 +274,9 @@ def main():
         if problems:
             for problem in problems:
                 print(f"FAIL {problem}")
+            for url, case in expected.items():
+                if any(problem.startswith(case["name"]) for problem in problems):
+                    diagnose(args.mpv, args.runtime, url)
             raise SystemExit(f"{len(problems)} playback problems")
         print("PASS: H.264, HEVC 10-bit, AV1, AAC, E-AC-3, styled ASS and PGS played from disk and over HTTP")
     finally:

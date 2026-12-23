@@ -66,6 +66,8 @@ private suspend fun playFixture(media: String): FixturePlayback {
     try {
         // The player disables subtitle tracks by default; a packaging fixture must prove libass and PGS render.
         session.property("sid", "auto")
+        // A packaging host has no audio device, and mpv only starts the audio decoder once an output exists.
+        session.property("ao", "null")
         session.command("loadfile", media, "replace")
         withTimeout(20_000) { session.state.first { it.loaded || it.error != null } }
         check(session.state.value.error == null) { "fixture failed to load: ${session.state.value.error}" }
