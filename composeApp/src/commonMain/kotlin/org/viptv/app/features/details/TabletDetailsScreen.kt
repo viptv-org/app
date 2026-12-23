@@ -38,6 +38,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.IconButton
+import org.viptv.app.components.LandOnItem
 import org.viptv.app.connection.episodeUpcoming
 import org.viptv.app.connection.lastReleasedOrder
 
@@ -88,12 +89,10 @@ internal fun TabletDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: 
                         }
                     }
                     val heroList = rememberDetailListState(card)
-                    LaunchedEffect(card.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
-                        if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
-                            val relatedIndex = heroList.layoutInfo.totalItemsCount - 1
-                            if (relatedIndex >= 0) heroList.scrollToItem(relatedIndex)
-                        }
-                    }
+                    val relatedIndex = if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
+                        1 + (if (failures.isNotEmpty() && !busy) 1 else 0)
+                    } else null
+                    LandOnItem(heroList, relatedIndex)
                     val alignTop = !hasArtwork && !busy
                     LazyColumn(Modifier.fillMaxSize(), state = heroList,
                         verticalArrangement = Arrangement.spacedBy(24.dp, if (alignTop) Alignment.Top else Alignment.Bottom),

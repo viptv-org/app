@@ -17,8 +17,10 @@ internal class TvSectionScroll(private val state: LazyListState, private val sco
         motion?.cancel()
         motion = scope.launch {
             // The native list resolves the item against current layout and owns frame scheduling.
-            if (index in 0 until state.layoutInfo.totalItemsCount) {
-                if (reduceMotion()) state.scrollToItem(index) else state.animateScrollToItem(index)
+            when {
+                index in 0 until state.layoutInfo.totalItemsCount ->
+                    if (reduceMotion()) state.scrollToItem(index) else state.animateScrollToItem(index)
+                state.layoutInfo.totalItemsCount == 0 -> state.landOnItem(index)
             }
             after?.invoke()
         }

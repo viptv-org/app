@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -25,6 +26,7 @@ import org.viptv.app.components.Button
 import org.viptv.app.components.BackControl
 import org.viptv.app.components.AddonFailureNotice
 import org.viptv.app.components.PinnedHeaderSurface
+import org.viptv.app.components.LandOnItem
 import org.viptv.app.components.listItemEntrance
 import org.viptv.app.components.rememberListEntrance
 import org.viptv.app.connection.seasonNumber
@@ -71,13 +73,17 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
     val seasonChoice = rememberSeasonChoice(detail, focus)
     val seasonPicked = LocalDetailSeasonPicked.current
     val facts = remember(detail) { detail?.detailFacts().orEmpty() }
-    val sectionState = rememberDetailSection(detail?.item, detail?.episodes?.isNotEmpty() == true,
-        detail?.recommendations?.isNotEmpty() == true, facts.isNotEmpty())
     val hasRelated = detail?.recommendations?.isNotEmpty() == true
-    LaunchedEffect(detail?.item?.identity, focus?.related, hasRelated) {
-        if (focus?.related == true && hasRelated) sectionState.value = DetailSection.Related
+    val sectionState = rememberDetailSection(detail?.item, detail?.episodes?.isNotEmpty() == true, hasRelated, facts.isNotEmpty())
+    val landedRelated = rememberSaveable(detail?.item?.provider_id, detail?.item?.identity) { mutableStateOf(false) }
+    val landingRelated = focus?.related == true && hasRelated && !landedRelated.value
+    val section = if (landingRelated) DetailSection.Related else sectionState.value
+    SideEffect {
+        if (landingRelated) {
+            landedRelated.value = true
+            sectionState.value = DetailSection.Related
+        }
     }
-    val section by sectionState
     val selected = seasonChoice.selected(seasons, resume)
     val entrance = rememberListEntrance(detail?.episodes?.isNotEmpty() == true)
     AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging && section == DetailSection.Episodes,
@@ -95,12 +101,10 @@ fun DetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: String?, back: 
                 (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) +
                 (if (desktop) 0 else 1) + 1 + episode }
         LandOnResume(seasonChoice, listState, resumeIndex, selected, clearance = if (phone) 56.dp else 0.dp)
-        LaunchedEffect(detail?.item?.identity, focus?.related, desktop, hasRelated) {
-            if (desktop && focus?.related == true && hasRelated) {
-                val relatedIndex = listState.layoutInfo.totalItemsCount - 1
-                if (relatedIndex >= 0) listState.scrollToItem(relatedIndex)
-            }
-        }
+        val relatedIndex = if (desktop && focus?.related == true && hasRelated && !busy && error == null) {
+            1 + (if (failures.isNotEmpty()) 1 else 0) + (if (seasons.isNotEmpty()) 1 + (selected?.episodes?.size ?: 0) else 0)
+        } else null
+        LandOnItem(listState, relatedIndex)
         val reveal = rememberContentReveal(!busy)
         val hasHeroArt = detail?.item?.let { !it.landscape.isNullOrBlank() || !it.poster.isNullOrBlank() } == true || busy
         val scrollThreshold = if (hasHeroArt) 240 else 16
