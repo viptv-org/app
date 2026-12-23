@@ -7,6 +7,7 @@ internal interface OwnedPlayer {
     val positionMillis: Long
     val durationMillis: Long?
     fun play(speed: Double)
+    fun changeSpeed(speed: Double) { if (rate != 0.0) play(speed) }
     fun pause()
     fun seekTo(positionMillis: Long, settled: () -> Unit)
     fun showVideo(visible: Boolean)
@@ -106,7 +107,7 @@ internal class PlaybackOwner(
 
     fun changeSpeed(value: Double) {
         speed = value.coerceIn(0.25, 2.0)
-        playback?.player?.let { if (it.rate != 0.0) it.play(speed) }
+        playback?.player?.changeSpeed(speed)
         refresh()
     }
 
