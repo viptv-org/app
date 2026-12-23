@@ -14,6 +14,7 @@ import org.viptv.app.connection.HistoryDisplay
 import org.viptv.app.connection.LocalConnection
 import org.viptv.app.connection.LocalFailure
 import org.viptv.app.connection.PreferencesSnapshot
+import org.viptv.app.connection.Profile
 import org.viptv.app.connection.ProfilePreferences
 import org.viptv.app.connection.RankedSources
 import org.viptv.app.connection.RankingContext
@@ -37,9 +38,9 @@ private const val SourceSearchMillis = 400L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerSessionTest {
-    private class Player(val input: PlaybackInput, private val external: ExternalPlayback, private val observe: (PlayerFact) -> Unit) : SessionPlayer {
+    private class Player(val input: PlaybackInput, private val picture: PlayerPicture, private val observe: (PlayerFact) -> Unit) : SessionPlayer {
         val signal = FakeExternalSignal()
-        var onExternalScreen = false
+        var captionsAway = false
         var started = false
         var closed = false
         override var rate = 0.0
@@ -54,10 +55,10 @@ class PlayerSessionTest {
             settled()
         }
         override fun showVideo(visible: Boolean) = Unit
-        override fun start() { started = true; external.open(signal) { onExternalScreen = it } }
-        override fun close() { closed = true; external.close(signal) }
+        override fun start() { started = true; picture.open(signal, skips = !input.live) { captionsAway = it } }
+        override fun close() { closed = true; picture.close(signal) }
         fun report(fact: PlayerFact) = observe(fact)
-        fun present() { external.sourceReady(); report(PlayerFact.Presentation(PresentationProof.NativeRendererPresented)) }
+        fun present() { picture.sourceReady(); report(PlayerFact.Presentation(PresentationProof.NativeRendererPresented)) }
         fun progress(positionMillis: Long) {
             this.positionMillis = positionMillis
             report(PlayerFact.Progress(positionMillis, durationMillis))
@@ -77,13 +78,14 @@ class PlayerSessionTest {
         var engaged = false
         var device = DevicePlaybackPreferences()
         private var handler: ((MediaRemoteCommand, Long?, MediaSeekPhase?) -> Boolean)? = null
-        override val owner = PlaybackOwner(publish = { shown = it })
-        private val external = ExternalPlayback()
-        override val externalScreen get() = external.screen
+        val window = FakePictureWindow()
+        override val picture: PlayerPicture = PlayerPicture(window, playing = { owner.playing }, moved = { owner.placeVideo() }, closedByViewer = { owner.windowClosed() })
+        override val owner: PlaybackOwner = PlaybackOwner(publish = { shown = it }, keepsVideoInBackground = { picture.place != PicturePlace.SoundOnly })
+        override val externalScreen get() = picture.screen
         override fun settings() = device
-        override fun player(input: PlaybackInput, scope: CoroutineScope, observe: (PlayerFact) -> Unit) = Player(input, external, observe).also { players += it }
+        override fun player(input: PlaybackInput, scope: CoroutineScope, observe: (PlayerFact) -> Unit) = Player(input, picture, observe).also { players += it }
         override fun engage(command: (MediaRemoteCommand, Long?, MediaSeekPhase?) -> Boolean) { engaged = true; handler = command }
-        override fun disengage() { engaged = false; handler = null; external.leave() }
+        override fun disengage() { engaged = false; handler = null; picture.leave() }
         override fun keepRunning(busy: Boolean) { running = busy }
         override suspend fun showArtwork(artwork: MediaSessionArtwork?) { this.artwork += artwork?.url }
         fun press(command: MediaRemoteCommand) = assertNotNull(handler)(command, null,
@@ -95,6 +97,8 @@ class PlayerSessionTest {
     private class Device(private val detail: DetailSnapshot, private val channels: List<LiveChannel>) : LocalConnection {
         var rows = listOf(SourceCandidate("best", "addon:best", "Best", quality_height = 1080))
         val opened = mutableListOf<String>()
+        val saved = mutableListOf<Pair<String?, Long>>()
+        var saving: CompletableDeferred<Unit>? = null
         var opening: CompletableDeferred<Unit>? = null
         override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit) = SourcesOutcome(rows).also(publish)
         override suspend fun rankSources(profile: String, sources: List<SourceCandidate>, context: RankingContext) =
@@ -110,7 +114,10 @@ class PlayerSessionTest {
             LivePage(channels = channels, groups = emptyList(), connections = emptyList(), complete = true, availability = Availability.AVAILABLE)
         override suspend fun liveGuide(profile: String, channel: String) = LiveGuide(channel_id = channel, availability = Availability.AVAILABLE,
             programs = listOf(LiveProgram("morning", "Morning news", start_millis = 0, end_millis = 60_000), LiveProgram("walks", "Harbour walks", start_millis = 60_000, end_millis = 120_000)))
-        override suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?) = Unit
+        override suspend fun recordProgress(input: PlaybackInput, card: Card, positionMillis: Long, durationMillis: Long?) {
+            saved += input.profileId to positionMillis
+            saving?.await()
+        }
         override fun close() = Unit
         override suspend fun createProfile(name: String) = unused()
         override suspend fun renameProfile(id: String, name: String, pin: String) = unused()
@@ -260,13 +267,13 @@ class PlayerSessionTest {
         change()
         assertEquals(television, session.externalScreen, "The picture stays on the TV while the next source opens")
         pass(SourceSearchMillis)
-        assertTrue(host.player.onExternalScreen, "The next source starts with the TV's captions")
+        assertTrue(host.player.captionsAway, "The next source starts with the TV's captions")
         assertEquals(television, session.externalScreen)
         host.player.signal.change(true)
         host.player.present()
         test.runCurrent()
         assertEquals(television, session.externalScreen)
-        assertTrue(host.player.onExternalScreen)
+        assertTrue(host.player.captionsAway)
     }
 
     @Test fun nextPreviousAndAutoplayStayOnTheTv() = playing(episode(2)) {
@@ -276,6 +283,180 @@ class PlayerSessionTest {
         staysOnTheTv { end(); pass(3_200) }
         assertEquals(episode(3), state.sourceTitle)
         assertEquals(1, host.players.count { it.signal.observed })
+    }
+
+    private fun Playing.opensTheWindow() {
+        host.picture.enteredBackground()
+        host.window.opens()
+        test.runCurrent()
+        assertEquals(PicturePlace.Window, host.picture.place)
+    }
+
+    private fun Playing.staysInTheWindow(change: () -> Unit) {
+        change()
+        assertEquals(PicturePlace.Window, host.picture.place)
+        pass(SourceSearchMillis)
+        assertTrue(host.player.captionsAway, "The next source starts with the window's captions")
+        host.player.present()
+        test.runCurrent()
+        assertEquals(PicturePlace.Window, host.picture.place)
+        assertEquals(1.0, host.player.rate)
+    }
+
+    @Test fun nextPreviousAndAutoplayKeepTheWindow() = playing(episode(2)) {
+        opensTheWindow()
+        staysInTheWindow { press(MediaRemoteCommand.NextTrack) }
+        staysInTheWindow { press(MediaRemoteCommand.PreviousTrack) }
+        staysInTheWindow { end(); pass(3_200) }
+        assertEquals(episode(3), state.sourceTitle)
+        assertEquals(0, host.window.stops)
+    }
+
+    @Test fun closingTheWindowPausesAndSavesBeforeIosMaySuspendTheApp() = playing {
+        opensTheWindow()
+        host.player.progress(300_000)
+        test.runCurrent()
+        device.saved.clear()
+        val saving = CompletableDeferred<Unit>()
+        device.saving = saving
+        host.player.progress(320_000)
+        host.window.closes()
+        test.runCurrent()
+        assertTrue(state.paused)
+        assertEquals(0.0, host.player.rate)
+        assertEquals(Screen.Player, state.screen)
+        assertEquals(listOf<Pair<String?, Long>>("owner" to 320_000L), device.saved)
+        assertTrue(host.running, "iOS must not suspend the app before the position is saved")
+        saving.complete(Unit)
+        test.runCurrent()
+        assertFalse(host.running)
+    }
+
+    @Test fun closingTheWindowWhileTheNextEpisodeOpensKeepsItSilent() = playing {
+        opensTheWindow()
+        assertTrue(press(MediaRemoteCommand.NextTrack))
+        host.window.closes()
+        pass(SourceSearchMillis)
+        assertEquals(episode(2), state.sourceTitle)
+        assertTrue(host.player.started)
+        assertEquals(0.0, host.player.rate)
+        host.player.present()
+        pass(1_000)
+        assertTrue(state.paused)
+        assertEquals(0.0, host.player.rate)
+        assertTrue(press(MediaRemoteCommand.Play))
+        assertFalse(state.paused)
+        assertEquals(1.0, host.player.rate)
+        assertTrue(press(MediaRemoteCommand.NextTrack))
+        nextStarts(episode(3))
+    }
+
+    @Test fun closingTheWindowDuringTheCountdownStopsIt() = playing {
+        opensTheWindow()
+        end()
+        pass(1_000)
+        host.window.closes()
+        pass(10_000)
+        assertEquals(1, host.players.size)
+        assertEquals(episode(1), state.sourceTitle)
+        assertFalse(host.running)
+        assertTrue(press(MediaRemoteCommand.NextTrack))
+        nextStarts(episode(2))
+    }
+
+    @Test fun comingBackBeforeTheNextEpisodeOpensLetsItPlay() = playing {
+        opensTheWindow()
+        assertTrue(press(MediaRemoteCommand.NextTrack))
+        host.window.closes()
+        host.picture.enteringForeground()
+        host.picture.becameActive()
+        nextStarts(episode(2))
+        assertFalse(state.paused)
+    }
+
+    @Test fun closingAPausedWindowSavesWhereItsSkipsWent() = playing {
+        opensTheWindow()
+        host.player.progress(300_000)
+        press(MediaRemoteCommand.Pause)
+        device.saved.clear()
+        host.player.progress(290_000)
+        host.window.closes()
+        test.runCurrent()
+        assertTrue(state.paused)
+        assertEquals(listOf<Pair<String?, Long>>("owner" to 290_000L), device.saved)
+    }
+
+    @Test fun comingBackFromTheWindowGoesOnPlaying() = playing {
+        opensTheWindow()
+        host.picture.enteringForeground()
+        assertTrue(host.window.restores())
+        host.picture.becameActive()
+        test.runCurrent()
+        assertFalse(state.paused)
+        assertEquals(1.0, host.player.rate)
+        assertEquals(PicturePlace.Player, host.picture.place)
+        assertFalse(host.player.captionsAway)
+    }
+
+    @Test fun aPauseInTheWindowReachesTheAppAndIsSaved() = playing {
+        opensTheWindow()
+        host.player.progress(300_000)
+        test.runCurrent()
+        device.saved.clear()
+        host.player.progress(310_000)
+        host.player.rate = 0.0
+        host.owner.playerMoved()
+        test.runCurrent()
+        assertTrue(state.paused)
+        assertFalse(assertNotNull(host.shown).playing)
+        assertEquals(listOf<Pair<String?, Long>>("owner" to 310_000L), device.saved)
+        host.player.rate = 1.0
+        host.owner.playerMoved()
+        test.runCurrent()
+        assertFalse(state.paused)
+        assertTrue(assertNotNull(host.shown).playing)
+    }
+
+    private fun Playing.theWindowEnds(name: String) {
+        test.runCurrent()
+        assertEquals(1, host.window.stops, name)
+        assertFalse(host.engaged, name)
+        assertTrue(host.players.all { it.closed }, name)
+        assertFalse(host.window.opensOnLeaving, name)
+        host.window.closes()
+        test.runCurrent()
+        assertNull(session.playback, name)
+        assertNull(host.shown, name)
+        assertEquals(setOf<Pair<String?, Long>>("owner" to 300_000L), device.saved.toSet(), name)
+    }
+
+    @Test fun theWindowNeverOutlivesTheProfileThatOpenedIt() {
+        val profiles = listOf(Profile("owner", "Owner", null), Profile("other", "Other", null), Profile("locked", "Locked", null, locked = true))
+        val ways = listOf<Pair<String, ApplicationController.() -> Unit>>(
+            "Back" to { closePlayer() },
+            "sign-out" to { disconnect() },
+            "Who's watching" to { navigate(Screen.Profiles) },
+            "another profile" to { selectProfile("other") },
+            "the PIN that guards leaving a Kids profile" to { navigate(Screen.Profiles); updateState { it.copy(screen = Screen.ProfilePin, profileToOpen = "other", leavePinFrom = "owner") } },
+            "a profile behind a PIN" to { navigate(Screen.Profiles); selectProfile("locked") },
+        )
+        for ((name, leave) in ways) playing {
+            controller.mutable.value = state.copy(profiles = profiles)
+            opensTheWindow()
+            host.player.progress(300_000)
+            controller.leave()
+            theWindowEnds(name)
+        }
+    }
+
+    @Test fun aFailurePageEndsTheWindow() = playing {
+        opensTheWindow()
+        device.rows = emptyList()
+        host.player.report(PlayerFact.Failed)
+        pass(60_000)
+        assertNotNull(state.playbackFailure)
+        assertEquals(1, host.window.stops)
+        assertTrue(host.engaged)
     }
 
     @Test fun leavingThePlayerForgetsTheTv() = playing {

@@ -239,6 +239,8 @@ fun ApplicationController.setPlaybackPaused(paused: Boolean) {
     if(paused && !completionSeen) saveProgress(false)
 }
 
+fun ApplicationController.savePosition() { if (!completionSeen) saveProgress(false, final = true) }
+
 fun ApplicationController.replayPlayback() {
     backgroundPlayback = null
     resumeAfterRenewal = null

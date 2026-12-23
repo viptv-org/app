@@ -12,7 +12,6 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import org.viptv.app.features.player.LocalPlayerSession
-import platform.AVKit.AVPlayerViewController
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
@@ -23,18 +22,12 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
     val latestObserve by rememberUpdatedState(observe)
     var captionScale by remember { mutableStateOf(input.preferences.subtitle_font_scale.toFloat().takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f) }
     var captionBackground by remember { mutableStateOf<String?>(input.preferences.subtitle_background_color) }
-    val controller = remember { AVPlayerViewController() }
 
     Box(modifier) {
         UIKitView(
             modifier = Modifier.fillMaxSize(),
-            factory = {
-                controller.apply {
-                    showsPlaybackControls = false
-                    videoGravity = fillVideoGravity(fill)
-                }.view
-            },
-            update = { controller.videoGravity = fillVideoGravity(fill) },
+            factory = { IosPlayback.view },
+            update = { it.fill(fill) },
         )
         val caption = player?.captions?.text.orEmpty()
         if (caption.isNotEmpty()) CaptionText(caption, captionBacking(captionBackground),
@@ -42,14 +35,10 @@ actual fun PlayerSurface(input: PlaybackInput, paused: Boolean, fill: Boolean, m
             Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 32.dp))
     }
 
-    DisposableEffect(playback, player) {
+    DisposableEffect(playback) {
         val screen = { fact: PlayerFact -> latestObserve(fact) }
-        player?.showIn(controller)
         playback?.attach(screen)
-        onDispose {
-            playback?.detach(screen)
-            player?.leave(controller)
-        }
+        onDispose { playback?.detach(screen) }
     }
 
     LaunchedEffect(playback, player, commands) {
