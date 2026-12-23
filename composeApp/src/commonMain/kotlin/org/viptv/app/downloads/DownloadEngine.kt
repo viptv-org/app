@@ -395,7 +395,9 @@ internal class DownloadEngine(
             wanted.any { record -> !(records.firstOrNull { it.id == record.replaces } ?: record).smart }, settings.wifiOnly, dueAt)
         val pending = records.filter { it.state in PENDING || it.id == active }
         if (pending.isEmpty()) return DownloadDemand(wifiOnly = settings.wifiOnly)
-        if (!allowed(settings)) return demand(DownloadPhase.WaitingForNetwork, pending)
+        val kind = network.value
+        if (!allowed(settings, kind)) return demand(
+            if (kind != DownloadNetwork.None && suits(settings, kind)) DownloadPhase.WaitingForInternet else DownloadPhase.WaitingForNetwork, pending)
         val possible = pending.filter { it.id == active || resolvable(it) }
         val now = clock()
         val ready = possible.filter { it.id == active || it.due(now) }
@@ -417,7 +419,9 @@ internal class DownloadEngine(
         }
     }
 
-    private fun allowed(settings: DownloadSettings): Boolean = if (!online) false else when (network.value) {
+    private fun allowed(settings: DownloadSettings, kind: DownloadNetwork = network.value): Boolean = online && suits(settings, kind)
+
+    private fun suits(settings: DownloadSettings, kind: DownloadNetwork): Boolean = when (kind) {
         DownloadNetwork.None, DownloadNetwork.Metered -> !settings.wifiOnly
         DownloadNetwork.Unmetered -> true
     }
@@ -782,10 +786,13 @@ internal class DownloadEngine(
         job?.cancel()
     }
 
-    private fun requeueWaiting() = mutate { current ->
-        current.copy(records = current.records.map {
-            if (it.state == DownloadState.WaitingForSpace || it.state == DownloadState.WaitingForNetwork) it.copy(state = DownloadState.Queued) else it
-        })
+    private fun requeueWaiting() {
+        val allowed = allowed(settingsFlow.value)
+        mutate { current ->
+            current.copy(records = current.records.map {
+                if (it.state == DownloadState.WaitingForSpace || it.state == DownloadState.WaitingForNetwork && allowed) it.copy(state = DownloadState.Queued) else it
+            })
+        }
     }
 
     private fun remove(ids: Set<String>, evicted: Int = 0): Boolean {

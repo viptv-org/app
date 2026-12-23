@@ -43,8 +43,9 @@ internal class DownloadHosting(private val context: Context, val engine: Downloa
 
     fun start(next: DownloadHost): Boolean {
         if (held || engine.demand.value.phase == DownloadPhase.Idle) return false
-        next.show(notification())
         val previous = host
+        if (previous?.userVisible == true && !next.userVisible) return false
+        next.show(notification())
         if (previous === next) return true
         host = next
         previous?.finish(replaced = true)
@@ -60,6 +61,7 @@ internal class DownloadHosting(private val context: Context, val engine: Downloa
         watcher?.cancel()
         watcher = null
         held = byUser
+        jobs.stopped()
         engine.host(false)
         if (!byUser) stops.hosting(false)
         main.post { place() }

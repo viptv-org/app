@@ -1,6 +1,6 @@
 package org.viptv.app.downloads
 
-internal enum class DownloadPhase { Idle, Ready, WaitingForNetwork, Later }
+internal enum class DownloadPhase { Idle, Ready, WaitingForNetwork, WaitingForInternet, Later }
 
 internal data class DownloadDemand(
     val phase: DownloadPhase = DownloadPhase.Idle,

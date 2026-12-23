@@ -21,12 +21,13 @@ import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
 
-internal class DownloadQueueFixture(hosted: Boolean = false, val files: MemoryFiles = MemoryFiles()) {
+internal class DownloadQueueFixture(hosted: Boolean = false, val files: MemoryFiles = MemoryFiles(),
+    kind: DownloadNetwork = DownloadNetwork.Unmetered) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val payload = ByteArray(300_000) { (it % 251).toByte() }
     val ranges = EngineRequests<String>()
-    val network = MutableStateFlow(DownloadNetwork.Unmetered)
-    val validated = MutableStateFlow(true)
+    val network = MutableStateFlow(kind)
+    val validated = MutableStateFlow(kind != DownloadNetwork.None)
     @Volatile var stall = true
     @Volatile var now = 1_000_000L
 

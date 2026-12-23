@@ -17,6 +17,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Looper
+import android.os.PersistableBundle
 import android.os.Process
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -70,21 +72,22 @@ class DownloadHostingTest {
 
     @After fun close() { mainScopes.forEach { it.cancel() }; queues.forEach { it.close() } }
 
-    private fun process(files: MemoryFiles = MemoryFiles(), appRunning: Boolean = true) {
-        queue = DownloadQueueFixture(files = files).also(queues::add)
+    private fun process(files: MemoryFiles = MemoryFiles(), appRunning: Boolean = true, kind: DownloadNetwork = DownloadNetwork.Unmetered) {
+        queue = DownloadQueueFixture(files = files, kind = kind).also(queues::add)
         if (!appRunning) queue.engine.resolver = null
         AndroidDownloads.attach(application, queue.engine, CoroutineScope(SupervisorJob() + Dispatchers.Main).also(mainScopes::add))
         idle()
     }
 
-    private fun processDies(reason: Int, description: String? = null, updated: Boolean = false, appRunning: Boolean = true) {
+    private fun processDies(reason: Int, description: String? = null, updated: Boolean = false, appRunning: Boolean = true,
+        kind: DownloadNetwork = DownloadNetwork.Unmetered) {
         val files = queue.files
         close()
         if (Build.VERSION.SDK_INT >= 30) shadowOf(application.getSystemService(ActivityManager::class.java)).addApplicationExitInfo(
             ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder().setProcessName(application.packageName).setPid(Process.myPid())
                 .setReason(reason).setDescription(description).build())
         if (updated) shadowOf(application.packageManager).getInternalMutablePackageInfo(application.packageName).lastUpdateTime += 1_000
-        process(files, appRunning)
+        process(files, appRunning, kind)
     }
 
     private fun network(kind: DownloadNetwork, validated: Boolean = true) {
@@ -119,9 +122,15 @@ class DownloadHostingTest {
     private fun startedService(): Intent? = shadowOf(application).nextStartedService
         ?.also { assertEquals(ComponentName(application, DownloadService::class.java), it.component) }
 
-    private inner class HostedJob(val id: Int) {
-        val service: DownloadJobService = Robolectric.buildService(DownloadJobService::class.java).create().get()
-        private val params = Shadow.newInstanceOf(JobParameters::class.java).also { ReflectionHelpers.setField(it, "jobId", id) }
+    private fun parameters(id: Int): JobParameters = Shadow.newInstanceOf(JobParameters::class.java).also {
+        ReflectionHelpers.setField(it, "jobId", id)
+        ReflectionHelpers.setField(it, "extras", job(id)?.extras ?: PersistableBundle())
+    }
+
+    private fun jobService(): DownloadJobService = Robolectric.buildService(DownloadJobService::class.java).create().get()
+
+    private inner class HostedJob(val id: Int, parameters: JobParameters = parameters(id), val service: DownloadJobService = jobService()) {
+        private val params = parameters
         val accepted = service.onStartJob(params)
         val finished get() = shadowOf(service).isJobFinished
         fun stop(reason: Int): Boolean {
@@ -234,8 +243,37 @@ class DownloadHostingTest {
         val next = HostedJob(DownloadJobs.TRANSFER)
         await("completion") { queue.state(id) == DownloadState.Completed }
         assertEquals(listOf("start", "bytes=${DownloadQueueFixture.STALLED_AFTER}-"), queue.ranges.snapshot())
-        idle(6_000)
-        assertTrue(next.finished)
+        await("the end of the job") { idle(6_000); next.finished }
+    }
+
+    @Config(sdk = [33, 34, 36]) @Test fun aJobScheduledAgainWhileItStartsKeepsItsNewRun() {
+        application.refuseServices = true
+        val id = download()
+        val job = if (userVisibleJobs) DownloadJobs.TRANSFER else DownloadJobs.BACKGROUND
+        val earlier = parameters(job)
+        queue.engine.updateSettings(queue.engine.settings.value.copy(wifiOnly = false))
+        await("a job for any network") { !capable(job, NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
+        val first = HostedJob(job, earlier)
+        val second = HostedJob(job, service = first.service)
+        assertFalse(first.service.onStopJob(earlier))
+        awaitTransfer(id)
+        holds("the new run goes on") { queue.state(id) == DownloadState.Downloading && !second.service.onStopJob(earlier) }
+    }
+
+    @Config(sdk = [33]) @Test fun theJobThatStartsTheProcessIsNotScheduledAgain() {
+        network(DownloadNetwork.None)
+        download()
+        await("a waiting job") { !noJobs() }
+        queue.engine.flush()
+        val scheduled = job(DownloadJobs.BACKGROUND)
+        application.refuseServices = true
+        shadowOf(connectivity).setDefaultNetworkActive(false)
+        processDies(ApplicationExitInfo.REASON_LOW_MEMORY, appRunning = false, kind = DownloadNetwork.None)
+        queue.engine.resolver = DownloadQueueFixture.resolver
+        queue.validated.value = true
+        queue.network.value = DownloadNetwork.Unmetered
+        await("the network") { queue.engine.demand.value.phase == DownloadPhase.Ready }
+        holds("the job is kept") { job(DownloadJobs.BACKGROUND) === scheduled }
     }
 
     @Config(sdk = [33]) @Test fun aForegroundServiceTimeoutContinuesFromItsBytesInAScheduledJob() {
@@ -380,6 +418,24 @@ class DownloadHostingTest {
             scheduler.cancelAll()
         }
         assertEquals(DownloadState.Queued, queue.state(id))
+    }
+
+    @Config(sdk = [34, 36]) @Test fun aJobThatStartsTheProcessBeforeItHasANetworkIsKept() {
+        val id = download()
+        val scheduled = job(DownloadJobs.TRANSFER)
+        openApp()
+        assertSame(scheduled, job(DownloadJobs.TRANSFER), "opening the app must not schedule the same job again")
+        Host()
+        awaitTransfer(id)
+        queue.engine.flush()
+        shadowOf(connectivity).setDefaultNetworkActive(false)
+        shadowOf(scheduler).failOnJob(DownloadJobs.TRANSFER)
+        for (kind in listOf(DownloadNetwork.None, DownloadNetwork.Unmetered)) {
+            processDies(ApplicationExitInfo.REASON_CRASH, appRunning = false, kind = kind)
+            holds("the job is kept") { scheduler.allPendingJobs.map { it.id } == listOf(DownloadJobs.TRANSFER) }
+        }
+        assertTrue(HostedJob(DownloadJobs.TRANSFER).accepted)
+        await("the rest") { queue.ranges.snapshot() == listOf("bytes=${DownloadQueueFixture.STALLED_AFTER}-") }
     }
 
     @Test fun anUpdateDuringADownloadContinuesItWithTheNewHost() {
