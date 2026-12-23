@@ -24,6 +24,12 @@ APK, `bash tools/dev-build.sh desktop` for a desktop compile, or
 loop. Use the full ABI set for releases. See `docs/DEVELOPMENT_BUILDS.md` for
 cache diagnostics and the full-suite command.
 
+Before a push that touches app code or tests, run `bash tools/rule-tests.sh`. It
+finds every desktop test class that reads the repository's sources, runs those
+whole classes and `scripts/ci/tests` through `scripts/agents/heavy.sh` and
+`tools/dev-build.sh`, prints how long it took and exits non-zero on failure.
+`RuleTestsCommandScanTest` fails when a source-reading class is missing from it.
+
 ## Checks
 
 - `:composeApp:desktopTest` with `LC_ALL=C` (`MpvNativeTest` fails under other locales).
