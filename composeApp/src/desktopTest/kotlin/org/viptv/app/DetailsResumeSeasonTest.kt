@@ -15,7 +15,11 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.*
+import io.ktor.http.content.TextContent
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.viptv.app.connection.*
 import org.viptv.app.state.*
 import java.io.File
@@ -70,6 +74,7 @@ class DetailsResumeSeasonTest {
                 "message":null,"next_cursor":null,"provider_id":"library","state":"Ready","title":"Continue Watching"}]}}"""
 
     private val metaOffsets = EngineRequests<Int>()
+    private val searched = EngineRequests<String>()
 
     private fun MockRequestHandleScope.json(text: String) = respond(text, headers = headersOf(HttpHeaders.ContentType, "application/json"))
     private fun MockRequestHandleScope.host(request: HttpRequestData, bootstrapJson: String) = when (request.url.encodedPath) {
@@ -79,7 +84,10 @@ class DetailsResumeSeasonTest {
             metaOffsets += offset
             json(metaPage(offset, request.url.parameters["limit"]?.toInt() ?: 24))
         }
-        "/api/streams" -> json("""{"id":"job-1"}""")
+        "/api/streams" -> {
+            searched += Json.parseToJsonElement((request.body as TextContent).text).jsonObject["id"]?.jsonPrimitive?.content.orEmpty()
+            json("""{"id":"job-1"}""")
+        }
         "/api/streams/job-1" -> json("""{"done":true,"events":[]}""")
         else -> if (request.url.encodedPath.endsWith("/source-ranking")) json("""{"streams":[]}""")
             else respond("{\"error\":\"not in this fixture\"}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/json"))
@@ -201,6 +209,7 @@ class DetailsResumeSeasonTest {
             val top = assertNotNull(app.node("14. Episode 3-14")).boundsInRoot.top / app.density
             assertTrue(top in 48f..800f, "the finished finale is on screen below the back bar, not at ${top}dp")
             assertTrue(app.nodes().none { text(it).contains(". Episode 1-") }, "the list landed on season 3")
+            assertFalse("$show:3:14" in searched.snapshot(), "the finished finale is never searched for sources: ${searched.snapshot()}")
             app.save("phone-caught-up-details")
         }
     }
