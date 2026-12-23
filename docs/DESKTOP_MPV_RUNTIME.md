@@ -46,6 +46,7 @@ text mismatch, and over the budget of 64 DLLs or 90 MiB unpacked.
 `check_windows_playback.py` encodes synthetic H.264, HEVC 10-bit, AV1, AAC,
 E-AC-3, styled ASS and PGS fixtures with ffmpeg (plus HLS and DASH), then plays
 them from disk and over HTTP through the packaged app's own mpv smoke
-(`VIPTV_MPV_SMOKE_MEDIA`, `VIPTV_MPV_SMOKE_REPORT`). The update path is covered
+(`VIPTV_MPV_SMOKE_MEDIA`, `VIPTV_MPV_SMOKE_REPORT`), and probes HLS over HTTPS
+with the built `mpv.exe` to exercise SChannel. The update path is covered
 by `measure_windows_first_play.py`: the runtime cache directory is named after
 the manifest hash, so a new runtime never reuses the previously extracted files.

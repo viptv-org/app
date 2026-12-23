@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import socketserver
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -108,7 +109,7 @@ def make_fixtures(ffmpeg, directory):
          "dash/index.mpd"], cwd=directory)
 
 
-def serve(directory):
+def serve(directory, key=None, cert=None):
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(directory), **kwargs)
@@ -118,8 +119,40 @@ def serve(directory):
 
     socketserver.TCPServer.allow_reuse_address = True
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    if key and cert:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(str(cert), str(key))
+        server.socket = context.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, server.server_address[1]
+
+
+def certificate(directory):
+    key, cert, config = directory / "key.pem", directory / "cert.pem", directory / "openssl.cnf"
+    config.write_text(
+        "[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n"
+        "[dn]\nCN=127.0.0.1\n"
+        "[ext]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:TRUE\n"
+    )
+    run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+         "-keyout", key.name, "-out", cert.name, "-config", config.name], cwd=directory)
+    return key, cert
+
+
+def tls_probe(mpv, runtime, port, work):
+    if not mpv:
+        return True, "no built mpv to probe TLS with"
+    environment = dict(os.environ)
+    environment["PATH"] = str(Path(runtime or ".").resolve()) + os.pathsep + environment.get("PATH", "")
+    url = f"https://127.0.0.1:{port}/hls/index.m3u8"
+    process = subprocess.run(
+        [str(mpv), "--no-config", "--vo=null", "--ao=null", "--tls-verify=no", "--frames=10",
+         "--length=2", "--term-status-msg=${current-tracks/video/codec}|${current-tracks/audio/codec}", url],
+        capture_output=True, text=True, timeout=120, env=environment)
+    output = process.stdout + process.stderr
+    tail = " ".join(line.strip() for line in output.splitlines() if line.strip())[-400:]
+    ok = process.returncode == 0 and "h264|aac" in output and "Failed to recognize" not in output
+    return ok, tail
 
 
 def hardware_device(ffmpeg):
@@ -237,7 +270,9 @@ def main():
         make_fixtures(args.ffmpeg, work)
     hardware, hardware_detail = hardware_device(args.ffmpeg)
     print(f"D3D11 video device: {'present' if hardware else 'absent'} ({hardware_detail})")
+    key, cert = certificate(work)
     server, port = serve(work)
+    tls_server, tls_port = serve(work, key, cert)
     try:
         media, expected = [], {}
         for case in CASES:
@@ -263,6 +298,10 @@ def main():
                   f"hwdec={rows[-1]['hwdec']} sub={rows[-1]['subcodec'] or '-'} frames={rows[-1]['frames']} "
                   f"{'ok' if not case_problems else 'FAIL'}")
         print(f"packaged app played {len(rows)} fixtures in {elapsed:.1f}s")
+        tls_ok, tls_detail = tls_probe(args.mpv, args.runtime, tls_port, work)
+        print(f"TLS over SChannel (HLS over https): {'ok' if tls_ok else 'FAIL'} {tls_detail if not tls_ok else ''}")
+        if not tls_ok:
+            problems.append(f"TLS over SChannel failed: {tls_detail}")
         if args.json_out:
             args.json_out.parent.mkdir(parents=True, exist_ok=True)
             args.json_out.write_text(json.dumps(
@@ -281,6 +320,7 @@ def main():
         print("PASS: H.264, HEVC 10-bit, AV1, AAC, E-AC-3, styled ASS and PGS played from disk and over HTTP")
     finally:
         server.shutdown()
+        tls_server.shutdown()
         if not args.keep:
             shutil.rmtree(work, ignore_errors=True)
 
