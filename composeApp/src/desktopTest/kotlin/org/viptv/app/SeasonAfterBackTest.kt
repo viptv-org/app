@@ -27,7 +27,6 @@ import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.engine.wire.EpisodeCoordinates
 import org.viptv.engine.wire.MediaIdentity
 import kotlin.test.*
-import kotlin.time.TimeSource
 
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class, DelicateCoilApi::class)
 class SeasonAfterBackTest {
@@ -86,17 +85,10 @@ class SeasonAfterBackTest {
             .mapNotNull { Regex("""${title.title} (\d)-\d""").find(it)?.groupValues?.get(1)?.toLong() }.toSet()
 
         private fun until(what: String, condition: () -> Boolean) {
-            val deadline = TimeSource.Monotonic.markNow() + WAIT_TIMEOUT
-            while (true) {
-                clock.scheduler.runCurrent()
-                scene.render(frame++ * FRAME_NANOS).close()
-                if (condition()) return
-                if (deadline.hasPassedNow()) fail("${layout.name}: timed out waiting for $what: ${nodes().flatMap(::texts)}")
-            }
+            frame = scene.renderUntil(from = frame, what = "$what on ${layout.name}") { clock.scheduler.runCurrent(); condition() }
         }
         private fun click(label: String) {
-            until("'$label'") { control(label) != null }
-            assertTrue(control(label)!!.config[SemanticsActions.OnClick].action!!.invoke(), "${layout.name}: '$label' took the click")
+            frame = scene.clickWhenReady(what = "a clickable '$label' on ${layout.name}", from = frame) { clock.scheduler.runCurrent(); control(label) }
         }
 
         fun act(action: ApplicationController.() -> Unit) { controller.action(); clock.scheduler.runCurrent() }
