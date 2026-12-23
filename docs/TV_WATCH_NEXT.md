@@ -27,8 +27,10 @@ desktop and web write nothing.
 - On-device mode publishes the local Continue Watching the same way.
 
 `WatchNextPublisherTest`, `WatchNextDismissedTest` and `WatchNextTitleTest` run the row against a fake TV
-provider. `HomeScreenTitleTest` covers opening a card. To read the rows on an emulator:
+provider. `HomeScreenTitleTest` covers opening a card. The provider hides the rows from a plain `adb shell`, so
+read them as root on a disposable emulator whose image allows it (API 26 does, API 36 doesn't):
 
 ```sh
+adb -s <serial> root
 adb -s <serial> shell content query --uri content://android.media.tv/watch_next_program
 ```
