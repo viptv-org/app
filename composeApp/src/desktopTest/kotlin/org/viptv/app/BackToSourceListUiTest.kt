@@ -108,7 +108,9 @@ class BackToSourceListUiTest {
             awaitState(what = "the partial picker rows") {
                 controller.state.value.run { playerSources && findingSources && sources.any { it.label == kept.last().label } }
             }
+            val picker = controller.playerSourcesJob
             controller.closePlayerSources()
+            picker?.join()
             device.onSources = { publish ->
                 startGate.await()
                 publish(SourcesOutcome(listOf(x1, x2, castAgain) + kept))
@@ -130,7 +132,7 @@ class BackToSourceListUiTest {
         }
 
         fun scene(width: Int, height: Int, television: Boolean): Scene {
-            val scene = ImageComposeScene(width, height, Density(1f)) {
+            val scene = ImageComposeScene(width, height, Density(1f), coroutineContext = UiSceneDispatcher) {
                 ViptvTheme(television = television) {
                     val state by controller.state.collectAsState()
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
@@ -322,7 +324,7 @@ class BackToSourceListUiTest {
             awaitState(what = "the in-player search") {
                 controller.state.value.run { playerSources && !findingSources && sourceListComplete() && sources.any { it.label == plain.label } }
             }
-            val scene = ImageComposeScene(390, 844, Density(1f)) {
+            val scene = ImageComposeScene(390, 844, Density(1f), coroutineContext = UiSceneDispatcher) {
                 ViptvTheme(television = false) {
                     val state by controller.state.collectAsState()
                     Box(Modifier.fillMaxSize().background(Palette.background)) {
