@@ -2,17 +2,12 @@
 
 package org.viptv.app.player
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.*
 import org.viptv.app.connection.subtitleMode
 import platform.AVFoundation.*
 
 internal class AVProviderSubtitles(private val player: AVPlayer, private val input: PlaybackInput,
-    private val scope: CoroutineScope, private val observe: (PlayerFact) -> Unit) {
-    var text by mutableStateOf("")
-        private set
+    private val scope: CoroutineScope, private val captions: AVCaptionLayer, private val observe: (PlayerFact) -> Unit) {
     private var timeline: SidecarCueTimeline<String>? = null
     private var desired: String? = null
     private var pending: String? = null
@@ -52,7 +47,12 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
                 val choice = subtitleModeChoice(preferences.subtitleMode, preferences.preferred_audio_language,
                     preferences.preferred_subtitle_language, selectedAudio?.extendedLanguageTag,
                     embedded.map { track -> SubtitleModeTrack(track.id, track.language, name = track.label) })
-                group(PlaybackTrackKind.Subtitle)?.let { group -> item.selectMediaOption(choice?.key?.let { group.options[it] as AVMediaSelectionOption }, group) }
+                group(PlaybackTrackKind.Subtitle)?.let { group ->
+                    val wanted = choice?.key?.let { group.options[it] as AVMediaSelectionOption }
+                    if (item.currentMediaSelection.selectedMediaOptionInMediaSelectionGroup(group) != wanted) item.selectMediaOption(wanted, group)
+                }
+                if (choice != null) captions.showEmbedded()
+                else if (embedded.isNotEmpty() || preferences.subtitleMode == "never") captions.hide()
                 val eligible = subtitleModeEnabled(preferences.subtitleMode, preferences.preferred_audio_language, selectedAudio?.extendedLanguageTag)
                 if (choice == null && eligible && provider != null && provider.id !in attempted) attach(provider.id, false)
             }
@@ -82,7 +82,9 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
         if (id != null) require(group != null && id >= 0 && id < group.options.size)
         if (kind == PlaybackTrackKind.Subtitle) clear()
         group?.let { item.selectMediaOption(id?.let { index -> it.options[index] as AVMediaSelectionOption }, it) }
-        if (kind == PlaybackTrackKind.Audio) input.subtitleSync.discontinuity()
+        if (kind == PlaybackTrackKind.Subtitle) {
+            if (id != null) captions.selectEmbedded() else captions.hide()
+        } else input.subtitleSync.discontinuity()
         refresh()
     }
 
@@ -105,6 +107,7 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
                 group(PlaybackTrackKind.Subtitle)?.let { player.currentItem?.selectMediaOption(null, it) }
                 timeline = parsed
                 desired = id
+                captions.showExternal()
                 input.subtitleSync.select(SubtitleSyncIdentity(input.id, selectedAudioIdentity(), id), parsed.intervals())
                 refresh()
             } catch (error: CancellationException) { throw error }
@@ -117,7 +120,7 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
     fun render(titleUs: Long) {
         var cues = timeline?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs)) ?: emptyList()
         if (cues.isEmpty()) cues = timeline?.cuesAt(input.subtitleSync.subtitleTimeUs(titleUs, cueGap = true)) ?: emptyList()
-        text = cues.joinToString("\n")
+        captions.setExternal(cues.joinToString("\n"))
     }
 
     private fun selectedAudioIdentity() = group(PlaybackTrackKind.Audio)?.options?.indexOf(audioSelection).toString()
@@ -125,7 +128,8 @@ internal class AVProviderSubtitles(private val player: AVPlayer, private val inp
     private fun clear() {
         generation++
         job?.cancel(); job = null; pending = null
-        timeline = null; desired = null; text = ""
+        timeline = null; desired = null
+        captions.clearExternal()
         input.subtitleSync.select(null)
     }
 
