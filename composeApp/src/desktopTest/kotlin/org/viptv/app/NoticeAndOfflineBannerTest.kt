@@ -167,7 +167,7 @@ class NoticeAndOfflineBannerTest {
         val alone = assertNotNull(noticeBounds())
         banner(true); frames(1)
         val found = problems("the banner arrives")
-        banner(false); frames(2)
+        banner(false); frames(1)
         found + returned(alone)
     }
 
@@ -206,6 +206,10 @@ class NoticeAndOfflineBannerTest {
                     shown.capture(File(dir, "$name-text$size-${screen.name.lowercase()}.png"))
                 }
             }
+        for ((name, size) in listOf("phone-390" to 1.3f, "tablet-portrait" to 1f)) Shown(layouts.first { it.name == name }).use { shown ->
+            shown.open(Screen.Home, size); shown.banner(true); shown.castTakenOver(); shown.frames(20)
+            shown.capture(File(dir, "$name-text$size-cast.png"))
+        }
     }
 
     private object NoSession : RemoteSessionStore {
