@@ -13,7 +13,6 @@ internal val notOnTheControllerClock = setOf(
     "AddonReconfigureTest",
     "AndroidPictureInPictureTest",
     "AnimeTabAvailabilityTest",
-    "AnotherSourceSearchTest",
     "BackArrowsUiTest",
     "BackToSourceListTest",
     "BackToSourceListUiTest",
