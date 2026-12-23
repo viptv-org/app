@@ -79,30 +79,30 @@ class UpdateReopenRouteTest {
     @Test fun thePlayerReopensAsItsTitleDetailsOnTheEpisodesSeason() {
         val playing = ApplicationState(selectedProfile = "p1", screen = Screen.Player, sourceTitle = episode(3, 4),
             playback = PlaybackInput("s", "https://fixture.example/v.mkv"))
-        val fromHome = assertNotNull(playing.updateReopenRecord(null))
+        val fromHome = assertNotNull(playing.updateReopenRecord())
         assertEquals(Screen.Details.name, fromHome.screen)
         assertEquals(series.identity, fromHome.detail?.identity)
         assertNull(fromHome.detail?.parent_identity)
         assertEquals(3L, fromHome.season)
 
-        val fromDetails = assertNotNull(playing.copy(detail = detail).updateReopenRecord(null))
+        val fromDetails = assertNotNull(playing.copy(detail = detail).updateReopenRecord())
         assertEquals(series, fromDetails.detail)
         assertEquals(3L, fromDetails.season)
 
         val movie = Card(MediaIdentity("film", "movie", emptyList()), provider_id = "addon:1", title = "Film", badges = emptyList())
-        assertEquals(movie, playing.copy(sourceTitle = movie).updateReopenRecord(null)?.detail)
+        assertEquals(movie, playing.copy(sourceTitle = movie).updateReopenRecord()?.detail)
         val live = playing.copy(playback = PlaybackInput("c", "https://fixture.example/live", live = true))
-        assertEquals(Screen.Live.name, live.updateReopenRecord(null)?.screen)
+        assertEquals(Screen.Live.name, live.updateReopenRecord()?.screen)
     }
 
     @Test fun onlyBrowsingRoutesAreSaved() {
         val signedIn = ApplicationState(selectedProfile = "p1")
         assertEquals(SavedNavigation(Screen.Settings.name, settings = "About"),
-            signedIn.copy(screen = Screen.Settings, settingsPage = SettingsPage("About")).updateReopenRecord(null))
-        assertEquals("dune", signedIn.copy(screen = Screen.Search, searchTerm = "dune").updateReopenRecord(null)?.search)
+            signedIn.copy(screen = Screen.Settings, settingsPage = SettingsPage("About")).updateReopenRecord())
+        assertEquals("dune", signedIn.copy(screen = Screen.Search, searchTerm = "dune").updateReopenRecord()?.search)
         for (screen in listOf(Screen.Connect, Screen.Profiles, Screen.ProfilePin, Screen.ProfileEdit, Screen.RecoveryCodes))
-            assertNull(signedIn.copy(screen = screen).updateReopenRecord(null), "$screen")
-        assertNull(ApplicationState(screen = Screen.Details).updateReopenRecord(null), "No profile, no route")
+            assertNull(signedIn.copy(screen = screen).updateReopenRecord(), "$screen")
+        assertNull(ApplicationState(screen = Screen.Details).updateReopenRecord(), "No profile, no route")
     }
 
     @Test fun settingsAndSearchReopenWhereTheyWere() = runBlocking<Unit> {

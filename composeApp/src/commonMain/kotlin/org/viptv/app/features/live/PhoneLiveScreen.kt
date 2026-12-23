@@ -43,10 +43,12 @@ import org.viptv.app.components.AutomaticPage
 import org.viptv.app.components.FocusLazyColumn as LazyColumn
 import org.viptv.app.components.ListEndFooter
 import org.viptv.app.components.LiveRed
+import org.viptv.app.components.LocalBottomBarFades
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.LocalReducedMotion
 import org.viptv.app.components.PageRestore
 import org.viptv.app.components.PageRestoreState
+import org.viptv.app.components.ScrollEdgeFadeHeight
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.listItemEntrance
@@ -301,6 +303,7 @@ private fun PhoneLiveGrid(
 ) {
     val density = LocalDensity.current
     val bottomClearance = LocalBottomClearance.current
+    val barFades = LocalBottomBarFades.current
     BoxWithConstraints(modifier.clipToBounds()) {
         val timelineViewportWidth = (maxWidth - columnWidth - PhoneGuideGap).coerceAtLeast(120.dp)
         val viewportMinutes = ceil(timelineViewportWidth.value / PhoneGuideMinuteWidth.value).toInt()
@@ -395,7 +398,7 @@ private fun PhoneLiveGrid(
                         onClick = onJumpToNow,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 14.dp + bottomClearance),
+                            .padding(bottom = (if (barFades) ScrollEdgeFadeHeight else 14.dp) + bottomClearance),
                     )
                 }
             }

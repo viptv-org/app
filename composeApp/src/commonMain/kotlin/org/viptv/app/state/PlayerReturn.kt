@@ -48,6 +48,20 @@ internal fun ApplicationState.keepingPlaybackReturns(before: ApplicationState): 
     return next
 }
 
+private fun ApplicationState.inTitleFlow(): Boolean = screen in PLAYBACK_FLOW_SCREENS || inPlayerSettings()
+
+internal fun ApplicationState.keepingTitleVisit(before: ApplicationState): ApplicationState {
+    val entered = inTitleFlow() && !before.inTitleFlow()
+    val cleared = inTitleFlow() && before.detail != null && detail == null
+    val left = before.screen == Screen.Details && screen != Screen.Details
+    return when {
+        titleVisit == before.titleVisit && (entered || cleared) ->
+            inNewTitleVisit().copy(detailFocus = detailFocus.takeIf { it !== before.detailFocus })
+        left && detailFocus?.related == true -> copy(detailFocus = null)
+        else -> this
+    }
+}
+
 internal fun ApplicationController.cancelPlayingDetail() {
     synchronized(playingDetailGate) {
         playingDetailJob?.cancel()
@@ -101,7 +115,7 @@ internal fun ApplicationController.loadPlayingDetail(card: Card) {
                     else {
                         shown = true
                         now.copy(detail = detail.withCardPresentation(card).withOpenedProgress(card), detailShell = false, detailHistory = emptyList(),
-                            detailReturnScreen = now.playerReturn.takeUnless { it in PLAYBACK_FLOW_SCREENS } ?: now.detailReturnScreen)
+                            detailReturnScreen = now.playerReturn.takeUnless { it in PLAYBACK_FLOW_SCREENS } ?: now.detailReturnScreen).inNewTitleVisit()
                     }
                 }
                 if (shown) loadPlaybackSeason()

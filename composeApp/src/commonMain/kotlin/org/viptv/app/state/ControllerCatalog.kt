@@ -728,7 +728,7 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
                 updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         }
     } catch (_: TimeoutCancellationException) {
-        if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
+        if (listed() && !mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
             updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw LocalFailure(if (mutable.value.sources.isNotEmpty())
             "Some providers did not finish within a minute. Available sources are ready to play."
@@ -736,10 +736,10 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (!mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
+        if (listed() && !mutable.value.playerSources && (pickerHidden || mutable.value.screen == Screen.Player && mutable.value.playback == null))
             updateState { it.copy(screen = Screen.Sources, pendingAction = null) }
         throw error
-    } finally { if (generation == operation) updateState { it.copy(findingSources = false) } }
+    } finally { if (listed()) updateState { it.copy(findingSources = false) } }
 }
 
 internal fun ApplicationController.markSourcesScrolled() { sourcesScrolled = true }
@@ -838,16 +838,17 @@ internal fun DetailSnapshot.ownsCard(card: Card): Boolean {
 }
 
 internal fun ApplicationController.beginDetails() {
+    navigationGeneration++
     cancelDetailSourcePreview()
     cancelSourceDetail()
     updateState { previous ->
         val origin = previous.flowOrigin()
-        val history = if (previous.screen == Screen.Details) previous.detailHistory + listOfNotNull(previous.detail) else emptyList()
+        val history = if (previous.screen == Screen.Details) previous.detailVisits() else emptyList()
         val navBack = if (previous.screen in listOf(Screen.Details, Screen.Sources, Screen.Player)) previous.navBack
             else (previous.navBack + previous.captureBackEntry(previous.screen)).takeLast(32)
         previous.copy(detailReturnScreen = origin, detailHistory = history,
-            navBack = navBack, navForward = emptyList(), playTapTitle = null, detailFailure = null, detailRetryable = true,
-            screen = Screen.Details, detail = null, detailShell = false, detailFocus = null, calendarEpisode = null)
+            navBack = navBack, navForward = emptyList(), playTapTitle = null, detailFailure = null, detailRetryable = true, pendingAction = null,
+            screen = Screen.Details, detail = null, detailShell = false, calendarEpisode = null).inNewTitleVisit()
     }
 }
 

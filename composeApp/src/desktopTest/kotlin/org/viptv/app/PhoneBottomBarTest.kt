@@ -26,6 +26,7 @@ import org.viptv.app.components.LocalPhoneScroll
 import org.viptv.app.components.PhoneBottomBar
 import org.viptv.app.components.PhoneHeader
 import org.viptv.app.components.PhoneScroll
+import org.viptv.app.components.bottomBarSlide
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.browse.BrowseScreen
 import org.viptv.app.state.Screen
@@ -116,7 +117,7 @@ class PhoneBottomBarTest {
                             }
                         }
                         Box(Modifier.align(Alignment.BottomCenter)) {
-                            PhoneBottomBar(Screen.Home, {}, hidden = scroll.barHidden)
+                            PhoneBottomBar(Screen.Home, {}, bottomBarSlide(hidden = scroll.barHidden))
                         }
                     }
                 }

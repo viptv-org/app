@@ -24,6 +24,12 @@ APK, `bash tools/dev-build.sh desktop` for a desktop compile, or
 loop. Use the full ABI set for releases. See `docs/DEVELOPMENT_BUILDS.md` for
 cache diagnostics and the full-suite command.
 
+Before a push that touches app code or tests, run `bash tools/rule-tests.sh`. It
+finds every desktop test class that reads the repository's sources, runs those
+whole classes and `scripts/ci/tests` through `scripts/agents/heavy.sh` and
+`tools/dev-build.sh`, prints how long it took and exits non-zero on failure.
+`RuleTestsCommandScanTest` fails when a source-reading class is missing from it.
+
 ## Checks
 
 - `:composeApp:desktopTest` with `LC_ALL=C` (`MpvNativeTest` fails under other locales).
@@ -47,6 +53,11 @@ cache diagnostics and the full-suite command.
 - Wait for asynchronous controller work with `scene.renderUntil { … }`
   (`composeApp/src/desktopTest/kotlin/org/viptv/app/RenderUntil.kt`), never a fixed
   frame count; fixed counts are only for animations, which need the frame clock.
+- Run a test's `ApplicationController` on a `ControllerClock`, which `LocalSetupFixture`
+  hands out: `act` runs a step and all it starts, `until`, `holds` and `pass` move its time.
+  A fake server for it comes from `clock.server { request -> … }`.
+  `ControllerClockScanTest` rejects a thread pool. Moving a class off one takes its name off
+  `NotOnTheControllerClock.kt`; never add a name.
 - Desktop and host tests share `WAIT_TIMEOUT`, `awaitState` and `EngineRequests` from
   `composeApp/src/commonTest`. Wait for the loaded result, never the pending state a
   controller `run` sets at once: leaving the screen cancels that job. Assert a timing

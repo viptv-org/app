@@ -9,7 +9,17 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.RowState
 
 internal fun ApplicationController.showNotice(text: String, action: NoticeAction? = null) {
+    if (mutable.value.screen == Screen.Player) { showPlayerNotice(text); return }
     updateState { it.copy(notice = AppNotice(text, action, ++noticeSerial)) }
+}
+
+internal fun ApplicationController.showPlayerNotice(text: String) {
+    updateState { it.copy(playerNotice = AppNotice(text, serial = ++noticeSerial)) }
+}
+
+fun ApplicationController.dismissPlayerNotice() {
+    if (mutable.value.playerNotice == null) return
+    updateState { it.copy(playerNotice = null) }
 }
 
 fun ApplicationController.dismissNotice() {

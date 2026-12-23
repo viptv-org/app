@@ -17,6 +17,7 @@ import org.viptv.app.preview.PreviewData
 import org.viptv.app.state.ApplicationController
 import org.viptv.app.state.ApplicationState
 import org.viptv.app.state.ContinueWatchingList
+import org.viptv.app.state.DetailVisit
 import org.viptv.app.state.Screen
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
@@ -151,7 +152,7 @@ class BrowserDetailsBackdropTest {
             val before = app.visibleTitles("My List %02d", 30)
 
             app.controller.mutable.value = app.controller.state.value.copy(
-                detail = relatedDetail, detailReturnScreen = Screen.Library, detailHistory = listOf(PreviewData.detail))
+                detail = relatedDetail, detailReturnScreen = Screen.Library, detailHistory = listOf(DetailVisit(PreviewData.detail)))
             app.until("the related dialog") { app.pane("A Related Title") != null }
             assertNull(app.pane("The End of Oak Street"), "the first dialog is replaced, not stacked behind")
             assertEquals(before, app.visibleTitles("My List %02d", 30), "the origin page stays behind the related title")

@@ -1,6 +1,5 @@
 package org.viptv.app.components
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -12,33 +11,36 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
+import kotlin.math.roundToInt
 
 internal val PhoneBarHide = 24.dp
 internal val PhoneBarReveal = 48.dp
 
-// The bar and its bottom fade are one element: the same translation and alpha carry both, so the
-// fade cannot teleport while the bar slides.
 @Composable
-internal fun PhoneBottomBar(selected: Screen, navigate: (Screen) -> Unit, hidden: Boolean) {
-    val density = LocalDensity.current
+internal fun bottomBarSlide(hidden: Boolean): State<Float> = animateFloatAsState(if (hidden) 1f else 0f,
+    animationSpec = motionSpec(tween(Motion.leave, easing = Motion.exit)), label = "bottom bar slide")
+
+// Whole pixels: a fraction blends a row of the page between the bar and the cast player.
+internal fun slidBy(slide: Float, height: Float): Int = (slide * height).roundToInt()
+
+// The bar and its bottom fade are one element: the same translation and alpha carry both, so the
+// fade cannot teleport while the bar slides. Beside the cast player there is no fade, and the bar stays opaque.
+@Composable
+internal fun PhoneBottomBar(selected: Screen, navigate: (Screen) -> Unit, slide: State<Float>, fade: Dp = ScrollEdgeFadeHeight) {
     val inset = LocalBottomInset.current
-    val height = BottomBarHeight + ScrollEdgeFadeHeight + inset
-    val solidStart = ScrollEdgeFadeHeight / height
-    val slide by animateDpAsState(if (hidden) height else 0.dp,
-        animationSpec = motionSpec(tween(Motion.leave, easing = Motion.exit)), label = "bottom bar slide")
-    val fade by animateFloatAsState(if (hidden) 0f else 1f,
-        animationSpec = motionSpec(tween(Motion.leave, easing = Motion.exit)), label = "bottom bar fade")
+    val height = BottomBarHeight + fade + inset
+    val solidStart = fade / height
     Box(Modifier.fillMaxWidth().height(height).graphicsLayer {
-        translationY = with(density) { slide.toPx() }
-        alpha = fade
+        translationY = slidBy(slide.value, size.height).toFloat()
+        alpha = if (fade > 0.dp) 1f - slide.value else 1f
     }.background(Brush.verticalGradient(
         0f to Palette.background.copy(alpha = 0f),
         solidStart to Palette.background,

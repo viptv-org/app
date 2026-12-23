@@ -142,6 +142,7 @@ fun ApplicationController.stopBestMatchFallback() {
 }
 
 fun ApplicationController.playNextSource() {
+    if (rejectOfflinePlayerAction()) return
     val session = mutable.value.bestMatch ?: return
     val next = session.nextTarget() ?: return
     if (!completionSeen) saveProgress(false)

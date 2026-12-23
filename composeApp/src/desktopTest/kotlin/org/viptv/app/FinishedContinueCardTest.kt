@@ -32,6 +32,8 @@ import org.viptv.app.state.*
 import org.viptv.engine.wire.*
 import java.io.File
 import kotlin.test.*
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalComposeUiApi::class, DelicateCoilApi::class, InternalComposeUiApi::class)
 class FinishedContinueCardTest {
@@ -124,6 +126,8 @@ class FinishedContinueCardTest {
 
         @Volatile private var unreachable = false
         @Volatile var searchHeld: CompletableDeferred<Unit>? = null
+        @Volatile private var titleHeld: CompletableDeferred<Unit>? = null
+        private val titleAsked = EngineRequests<String>()
         private val client = HttpClient(MockEngine { request ->
             if (unreachable) throw java.io.IOException("unreachable")
             val body by lazy { Json.parseToJsonElement((request.body as TextContent).text).jsonObject }
@@ -137,8 +141,12 @@ class FinishedContinueCardTest {
                     if (answer.http == HttpStatusCode.OK) json(Json.encodeToString(NextEpisodeResult(answer.status, answer.item)))
                     else json("""{"error":"Not available"}""", answer.http)
                 }
-                "/api/meta/series/${series.identity.id}" -> json(Json.encodeToString(DetailSnapshot(series,
-                    episodes = listOf(first.copy(badges = listOf("Watched")), second, third), next_cursor = null, seasons = listOf(EpisodeSeason(1, 3, 0)))))
+                "/api/meta/series/${series.identity.id}" -> {
+                    titleAsked += path
+                    titleHeld?.await()
+                    json(Json.encodeToString(DetailSnapshot(series,
+                        episodes = listOf(first.copy(badges = listOf("Watched")), second, third), next_cursor = null, seasons = listOf(EpisodeSeason(1, 3, 0)))))
+                }
                 "/api/streams" -> { searched += body["id"]?.jsonPrimitive?.content.orEmpty(); searchHeld?.await(); json("""{"id":"job-1"}""") }
                 "/api/profiles/1/progress" -> json("""{"error":"Try again"}""", HttpStatusCode.ServiceUnavailable)
                 "/api/streams/job-1" -> json("""{"done":true,"events":[]}""")
@@ -208,6 +216,18 @@ class FinishedContinueCardTest {
             network.value = DownloadNetwork.Unmetered
             controller.backendOutcome(true)
             until("the app to notice it is back") { !controller.state.value.offline }
+        }
+        fun holdTitle() { titleHeld = CompletableDeferred() }
+        fun releaseTitle() { titleHeld?.complete(Unit) }
+        fun titleReads() = titleAsked.snapshot()
+        fun startsNothingFor(duration: Duration, why: String) = runBlocking {
+            val end = kotlin.time.TimeSource.Monotonic.markNow() + duration
+            while (!end.hasPassedNow()) {
+                assertTrue(offered.isEmpty(), "$why: started ${offered}")
+                frames()
+                delay(2)
+            }
+            assertTrue(offered.isEmpty(), "$why: started ${offered}")
         }
         fun castToTheTelevision() {
             controller.cast.attach(ConnectedTelevision())
@@ -380,10 +400,16 @@ class FinishedContinueCardTest {
             repeat(30) { app.drawsWhy("on frame ${it + 1} of Details") }
             app.showsDetailsOfTheFinishedEpisode("offline", null)
             app.save("offline-details")
+            app.holdTitle()
             app.comeBack()
             app.controller.retryDetails()
+            app.until("the held title read") { app.titleReads().isNotEmpty() }
+            app.startsNothingFor(1.seconds, "$surface, while the title's episodes load: the finished episode is not searched")
+            app.releaseTitle()
             app.until("the episodes after coming back") { app.state.detail?.episodes?.size == 3 }
             assertEquals(DetailFocus(1, 1), app.state.detailFocus, "$surface: Details stays on the finished episode")
+            app.until("the next episode's source search") { app.searched.size == 1 }
+            assertEquals(listOf(second.identity.id), app.searched.snapshot(), "$surface: the page searched once, for the episode it shows")
             assertFalse(watched.identity.id in app.offered, "$surface: coming back starts nothing")
         }
     }

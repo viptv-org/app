@@ -21,49 +21,49 @@ FLOOR_FILE = ROOT / "tools/macos-deployment-target.txt"
 BUILD_ROOT = ROOT / "build/mpv-macos"
 
 SOURCES = [
-    {"name": "freetype", "version": "2.15.0", "filename": "freetype-2.15.0.tar.xz",
+    {"name": "freetype", "label": "FreeType", "licence": "FreeType License", "source": "https://gitlab.freedesktop.org/freetype/freetype", "version": "2.15.0", "filename": "freetype-2.15.0.tar.xz",
      "url": "https://downloads.sourceforge.net/project/freetype/freetype2/2.15.0/freetype-2.15.0.tar.xz",
      "sha256": "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5"},
-    {"name": "fribidi", "version": "1.0.18", "filename": "fribidi-1.0.18.tar.xz",
+    {"name": "fribidi", "label": "FriBidi", "licence": "GNU Lesser General Public License v2.1", "source": "https://github.com/fribidi/fribidi", "version": "1.0.18", "filename": "fribidi-1.0.18.tar.xz",
      "url": "https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
      "sha256": "1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f"},
-    {"name": "harfbuzz", "version": "15.2.0", "filename": "harfbuzz-15.2.0.tar.xz",
+    {"name": "harfbuzz", "label": "HarfBuzz", "licence": "Old MIT License", "source": "https://github.com/harfbuzz/harfbuzz", "version": "15.2.0", "filename": "harfbuzz-15.2.0.tar.xz",
      "url": "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz",
      "sha256": "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb"},
-    {"name": "libunibreak", "version": "6.1", "filename": "libunibreak-6.1.tar.gz",
+    {"name": "libunibreak", "label": "libunibreak", "licence": "zlib License", "source": "https://github.com/adah1972/libunibreak", "version": "6.1", "filename": "libunibreak-6.1.tar.gz",
      "url": "https://github.com/adah1972/libunibreak/releases/download/libunibreak_6_1/libunibreak-6.1.tar.gz",
      "sha256": "cc4de0099cf7ff05005ceabff4afed4c582a736abc38033e70fdac86335ce93f"},
-    {"name": "libpng", "version": "1.6.59", "filename": "libpng-1.6.59.tar.xz",
+    {"name": "libpng", "label": "libpng", "licence": "libpng License", "source": "https://github.com/pnggroup/libpng", "version": "1.6.59", "filename": "libpng-1.6.59.tar.xz",
      "url": "https://downloads.sourceforge.net/project/libpng/libpng16/1.6.59/libpng-1.6.59.tar.xz",
      "sha256": "d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389"},
-    {"name": "libxml2", "version": "2.14.6", "filename": "libxml2-2.14.6.tar.xz",
+    {"name": "libxml2", "label": "libxml2", "licence": "MIT License", "source": "https://gitlab.gnome.org/GNOME/libxml2", "version": "2.14.6", "filename": "libxml2-2.14.6.tar.xz",
      "url": "https://download.gnome.org/sources/libxml2/2.14/libxml2-2.14.6.tar.xz",
      "sha256": "7ce458a0affeb83f0b55f1f4f9e0e55735dbfc1a9de124ee86fb4a66b597203a"},
-    {"name": "libass", "version": "0.17.5", "filename": "libass-0.17.5.tar.xz",
+    {"name": "libass", "label": "libass", "licence": "ISC License", "source": "https://github.com/libass/libass", "version": "0.17.5", "filename": "libass-0.17.5.tar.xz",
      "url": "https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz",
      "sha256": "2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc"},
-    {"name": "zimg", "version": "3.0.6", "filename": "zimg-3.0.6.tar.gz",
+    {"name": "zimg", "label": "zimg", "licence": "WTFPL", "source": "https://github.com/sekrit-twc/zimg", "version": "3.0.6", "filename": "zimg-3.0.6.tar.gz",
      "url": "https://github.com/sekrit-twc/zimg/archive/refs/tags/release-3.0.6.tar.gz",
      "sha256": "be89390f13a5c9b2388ce0f44a5e89364a20c1c57ce46d382b1fcc3967057577"},
-    {"name": "aribb24", "version": "1.0.3", "filename": "aribb24-1.0.3.tar.gz",
+    {"name": "aribb24", "label": "aribb24", "licence": "GNU Lesser General Public License v3", "source": "https://github.com/nkoriyama/aribb24", "version": "1.0.3", "filename": "aribb24-1.0.3.tar.gz",
      "url": "https://github.com/nkoriyama/aribb24/archive/refs/tags/v1.0.3.tar.gz",
      "sha256": "f61560738926e57f9173510389634d8c06cabedfa857db4b28fb7704707ff128"},
-    {"name": "uchardet", "version": "0.0.8", "filename": "uchardet-0.0.8.tar.xz",
+    {"name": "uchardet", "label": "uchardet", "licence": "Mozilla Public License 1.1 or GNU Lesser General Public License v2.1", "source": "https://www.freedesktop.org/wiki/Software/uchardet/", "version": "0.0.8", "filename": "uchardet-0.0.8.tar.xz",
      "url": "https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz",
      "sha256": "e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0"},
-    {"name": "dav1d", "version": "1.5.5", "filename": "dav1d-1.5.5.tar.xz",
+    {"name": "dav1d", "label": "dav1d", "licence": "BSD 2-Clause License", "source": "https://code.videolan.org/videolan/dav1d", "version": "1.5.5", "filename": "dav1d-1.5.5.tar.xz",
      "url": "https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz",
      "sha256": "ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e"},
-    {"name": "openssl", "version": "3.5.4", "filename": "openssl-3.5.4.tar.gz",
+    {"name": "openssl", "label": "OpenSSL", "licence": "Apache License 2.0", "source": "https://github.com/openssl/openssl", "version": "3.5.4", "filename": "openssl-3.5.4.tar.gz",
      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.4/openssl-3.5.4.tar.gz",
      "sha256": "967311f84955316969bdb1d8d4b983718ef42338639c621ec4c34fddef355e99"},
-    {"name": "ffmpeg", "version": "9.1", "filename": "ffmpeg-9.1.tar.xz",
+    {"name": "ffmpeg", "label": "FFmpeg", "licence": "GNU General Public License v2", "source": "https://ffmpeg.org", "version": "9.1", "filename": "ffmpeg-9.1.tar.xz",
      "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
      "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"},
-    {"name": "libplacebo", "version": "7.387.0", "filename": "libplacebo-7.387.0.tar.gz",
+    {"name": "libplacebo", "label": "libplacebo", "licence": "GNU Lesser General Public License v2.1", "source": "https://github.com/haasn/libplacebo", "version": "7.387.0", "filename": "libplacebo-7.387.0.tar.gz",
      "url": "https://github.com/haasn/libplacebo/archive/refs/tags/v7.387.0.tar.gz",
      "sha256": "f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5"},
-    {"name": "mpv", "version": "0.42.0", "filename": "mpv-0.42.0.tar.gz",
+    {"name": "mpv", "label": "mpv", "licence": "GNU General Public License v2", "source": "https://github.com/mpv-player/mpv", "version": "0.42.0", "filename": "mpv-0.42.0.tar.gz",
      "url": "https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz",
      "sha256": "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd"},
 ]
@@ -228,9 +228,15 @@ def meson_build(ctx, source, options):
 def collect_licenses(ctx, name, source):
     licenses = ctx["prefix"] / "licenses"
     licenses.mkdir(parents=True, exist_ok=True)
-    for path in sorted(source.iterdir()):
-        if path.is_file() and path.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "COPYRIGHT")):
-            shutil.copy2(path, licenses / f"{name}-{path.name}")
+    for path in sorted(source.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(source)
+        if len(relative.parts) > 3:
+            continue
+        if path.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "COPYRIGHT")) and path.stat().st_size < 600_000:
+            target = licenses / f"{name}-{'_'.join(relative.parts)}"
+            shutil.copy2(path, target)
 
 
 def build_freetype(ctx, source):

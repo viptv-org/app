@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
+import org.viptv.app.state.AppNotice
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
@@ -98,12 +99,18 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     backToDetails: (() -> Unit)? = null,
     moreLikeThis: (() -> Unit)? = null,
     setPaused: ((Boolean) -> Unit)? = null,
-    nextEpisodeLoading: Boolean = false,
+    nextEpisodeLoading: Boolean = false, nextEpisodePlayable: Boolean = true,
+    playerNotice: AppNotice? = null, dismissPlayerNotice: () -> Unit = {},
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null,
     externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen,
     screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
     picture: PlayerPicture? = LocalPlayerSession.current?.picture) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
+    LaunchedEffect(playerNotice?.serial) {
+        if (playerNotice == null) return@LaunchedEffect
+        frameDelay(playerNoticeMillis)
+        dismissPlayerNotice()
+    }
     if (television) {
         val televisionChannel = liveSurf?.view?.shown ?: liveSurf?.playing ?: liveChannel
         val televisionLive = input?.live == true || liveReconnecting || televisionChannel != null ||
@@ -120,6 +127,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
                 guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting,
                 replay = replay, backToDetails = backToDetails, moreLikeThis = moreLikeThis, nextEpisodeLoading = nextEpisodeLoading,
+                nextEpisodePlayable = nextEpisodePlayable, playerNotice = playerNotice,
                 sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker)
         }
         return
@@ -266,12 +274,15 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         onDispose { upNext.opened = {}; upNext.withdrawn = {} }
     }
     val upNextTerms = upNextTerms(next.takeIf { hasNextEpisode }, tvExtras.skips, tvExtras.skipCredits, position.takeIf { progressed }, duration,
-        stopped, nextEpisodeAutoplays(autoplayNext, title, isLive), stillWatchingEpisodes)
+        stopped, nextEpisodeAutoplays(autoplayNext, title, isLive) && nextEpisodePlayable, stillWatchingEpisodes)
     if (session == null) UpNextEffects(upNext, upNextTerms, paused, held = episodesOpen) { latestPlayEpisode?.invoke(it) }
     else LaunchedEffect(upNext, episodesOpen) { session.hold(upNext, episodesOpen) }
     fun playUpNext() {
-        if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey))
-            upNext.take()?.let { latestPlayEpisode?.invoke(it) }
+        if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey)) {
+            val candidate = next ?: return
+            upNext.countdown.cancel()
+            if (nextEpisodePlayable) upNext.take()?.let { latestPlayEpisode?.invoke(it) } else latestPlayEpisode?.invoke(candidate)
+        }
     }
     val latestPlayNext by rememberUpdatedState(playNext)
     val offersNext = seriesEpisode && nextEnabled
@@ -928,6 +939,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
+                playerNotice?.let { notice ->
+                    val topInset = with(LocalDensity.current) { controlInsets.getTop(this).toDp() }
+                    PlayerNoticePill(notice.text, television = false, phone = phone, topInset = topInset)
+                }
             }
         }
     }

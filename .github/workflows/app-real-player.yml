@@ -71,17 +71,14 @@ jobs:
             composeApp/build/torrentResources
           key: ${{ steps.selection.outputs.native_key }}
       - uses: actions/setup-go@v7
-        if: steps.natives.outputs.cache-hit != 'true'
         with:
           go-version: '1.25.11'
           cache: false
       - name: Install pinned Rust
-        if: steps.natives.outputs.cache-hit != 'true'
         run: rustup toolchain install 1.98.0 --profile minimal
       - name: Restore the cargo cache
         id: cargo
         uses: actions/cache/restore@v6
-        if: steps.natives.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -89,12 +86,14 @@ jobs:
             build/rust
           key: cargo-${{ runner.os }}-${{ hashFiles('native/core/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
-      - name: Build pinned native prerequisites on a cache miss
-        if: steps.natives.outputs.cache-hit != 'true'
+      - name: Check out the pinned torrent worker source
         run: |
           git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
-          export VIPTV_PLAYBACK_GATEWAY="$RUNNER_TEMP/playback-gateway"
+          echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
+      - name: Build pinned native prerequisites on a cache miss
+        if: steps.natives.outputs.cache-hit != 'true'
+        run: |
           python3 tools/build_engine.py desktop
           python3 tools/build_desktop_torrent.py
       - name: Save the cargo cache

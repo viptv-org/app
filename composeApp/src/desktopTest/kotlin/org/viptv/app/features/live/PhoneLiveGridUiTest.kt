@@ -1,11 +1,13 @@
 package org.viptv.app.features.live
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
@@ -24,7 +26,13 @@ import org.jetbrains.skia.Bitmap
 import org.junit.Rule
 import org.viptv.app.DeterministicImageLoaderRule
 import org.viptv.app.UiThreadRule
+import org.viptv.app.components.LocalBottomBarFades
+import org.viptv.app.components.LocalBottomClearance
+import org.viptv.app.components.PhoneBottomBar
+import org.viptv.app.components.bottomBarClearance
+import org.viptv.app.components.bottomBarSlide
 import org.viptv.app.renderUntil
+import org.viptv.app.state.Screen
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 import org.viptv.engine.wire.Card
@@ -365,6 +373,30 @@ class PhoneLiveGridUiTest {
                 !texts(scene).contains("Jump to now") &&
                     nodes(scene).single { it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideTimelineTag }
                         .config[SemanticsProperties.HorizontalScrollAxisRange].value() < 1f
+            }
+        } finally { scene.close() }
+    }
+
+    @Test fun jumpToNowIsNotDarkenedByTheTabBarsFade() {
+        val scene = phoneScene {
+            Box {
+                CompositionLocalProvider(LocalBottomClearance provides bottomBarClearance(), LocalBottomBarFades provides true) {
+                    LiveScreen(channels = acceptanceChannels, television = false, start = 0, now = 24, watch = {})
+                }
+                Box(Modifier.align(Alignment.BottomCenter)) { PhoneBottomBar(Screen.Live, {}, bottomBarSlide(hidden = false)) }
+            }
+        }
+        try {
+            scene.renderUntil(what = "the phone grid") { texts(scene).contains("Channel") }
+            nodes(scene).single { it.config.getOrNull(SemanticsProperties.TestTag) == PhoneGuideTimelineTag }
+                .config[SemanticsActions.ScrollBy].action!!.invoke(300f, 0f)
+            scene.renderUntil(what = "Jump to now pill") { texts(scene).contains("Jump to now") }
+            frames(scene, 30)
+            val pill = nodes(scene).first { it.config.contains(SemanticsActions.OnClick) && nodeText(it).contains("Jump to now") }.boundsInRoot
+            val betweenDotAndText = pill.left.toInt() + 27
+            scene.render(frame++ * 16_666_667L).use(Bitmap::makeFromImage).use { shown ->
+                val darkened = (pill.top.toInt() + 1 until pill.bottom.toInt() - 1).filter { shown.getColor(betweenDotAndText, it) != Palette.text.toArgb() }
+                assertTrue(pill.height > 30f && darkened.isEmpty(), "the pill $pill is another colour at $darkened")
             }
         } finally { scene.close() }
     }

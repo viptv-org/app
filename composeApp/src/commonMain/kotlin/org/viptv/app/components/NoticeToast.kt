@@ -4,21 +4,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,7 +35,6 @@ import org.viptv.app.theme.Palette
 internal const val NOTICE_MILLIS = 5_000L
 internal const val NOTICE_WITH_UNDO_MILLIS = 8_000L
 internal const val NOTICE_UNDO_LABEL = "Undo"
-internal val NoticeGap = 4.dp
 
 internal fun noticeMillis(notice: AppNotice): Long =
     if (notice.action != null) NOTICE_WITH_UNDO_MILLIS else NOTICE_MILLIS
@@ -42,33 +46,35 @@ internal class TvNoticeFocus {
 
 // components.md §9: P above the nav, D bottom-centre 24 from the edge, T top-centre; surface-3, radius 20.
 @Composable
-internal fun NoticeToast(notice: AppNotice, television: Boolean, phone: Boolean, aboveNav: Boolean,
+internal fun NoticeToast(notice: AppNotice, television: Boolean, aboveNav: Boolean,
     undo: () -> Unit, dismiss: () -> Unit, focus: TvNoticeFocus? = null,
-    durationMillis: Long = noticeMillis(notice), banner: BannerEdge = remember { BannerEdge() }) {
+    durationMillis: Long = noticeMillis(notice)) {
     LaunchedEffect(notice.serial) {
         frameDelay(durationMillis)
         dismiss()
     }
-    if (television) TvNotice(notice, undo, dismiss, focus, banner) else NoticeCard(notice, phone, aboveNav, undo, banner)
+    if (television) TvNotice(notice, undo, dismiss, focus) else NoticeCard(notice, aboveNav, undo)
 }
 
 @Composable
-private fun NoticeCard(notice: AppNotice, phone: Boolean, aboveNav: Boolean, undo: () -> Unit, banner: BannerEdge) {
-    val inset = LocalBottomInset.current
-    val margin = (if (phone && aboveNav) 116.dp else 24.dp) + inset
-    val floor = (if (aboveNav) bottomBarClearance() else 0.dp) + inset
-    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Surface(Modifier.noticePlace(banner, NoticeGap, floor) { page, height -> page - margin.roundToPx() - height }
-            .widthIn(max = if (phone) 358.dp else 560.dp).fillMaxWidth().testTag("notice-toast"),
+private fun NoticeCard(notice: AppNotice, aboveNav: Boolean, undo: () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(horizontal = NoticeGutter)) {
+        Surface(Modifier.noticePlace(rememberNoticeSpace(), NoticeLayer.Toast, DockEdge.Bottom, margin = if (aboveNav) 116.dp else 24.dp,
+            inset = LocalBottomInset.current, shrinks = true).fillMaxWidth().testTag("notice-toast"),
             RoundedCornerShape(20.dp), color = Palette.surface3, contentColor = Palette.text, shadowElevation = 20.dp) {
-            Row(Modifier.padding(start = 18.dp, end = if (notice.action != null) 8.dp else 18.dp).yieldingPadding(most = 14.dp, least = 2.dp)
+            Row(Modifier.padding(start = 18.dp, end = if (notice.action != null) 8.dp else 18.dp).shrinkingPadding(most = 14.dp, least = 2.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(notice.text, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                NoticeText(notice.text, Modifier.weight(1f))
                 if (notice.action == NoticeAction.Undo) NoticeUndo(undo)
             }
         }
     }
+}
+
+@Composable
+internal fun NoticeText(text: String, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, fontWeight: FontWeight? = null) {
+    FittedText(text, TextStyle(color = color, fontSize = 14.sp, fontWeight = fontWeight, lineHeight = 20.sp), maxLines = 5, modifier)
 }
 
 @Composable
@@ -80,12 +86,12 @@ private fun NoticeUndo(undo: () -> Unit) {
 }
 
 @Composable
-private fun TvNotice(notice: AppNotice, undo: () -> Unit, dismiss: () -> Unit, focus: TvNoticeFocus?, banner: BannerEdge) {
+private fun TvNotice(notice: AppNotice, undo: () -> Unit, dismiss: () -> Unit, focus: TvNoticeFocus?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         // The TV top navigation owns the band above 96.
-        Row(Modifier.noticePlace(banner, 20.dp * scale, 0.dp) { _, _ -> (96.dp * scale).roundToPx() }
-            .widthIn(max = 980.dp * scale).testTag("notice-toast")
+        Row(Modifier.noticePlace(rememberNoticeSpace(), NoticeLayer.Toast, DockEdge.Top, margin = 96.dp * scale, clear = 20.dp * scale, maxWidth = 980.dp * scale)
+            .testTag("notice-toast")
             .clip(RoundedCornerShape(20.dp * scale)).background(Palette.surface3)
             .padding(start = 34.dp * scale, end = if (notice.action != null) 12.dp * scale else 34.dp * scale,
                 top = 20.dp * scale, bottom = 20.dp * scale)
