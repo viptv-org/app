@@ -33,6 +33,7 @@ internal interface SessionPlayer : OwnedPlayer {
 internal interface PlayerSessionHost {
     val owner: PlaybackOwner
     val externalScreen: ExternalScreen?
+    val screenPicker: ExternalScreenPicker? get() = null
     fun settings(): DevicePlaybackPreferences
     fun player(input: PlaybackInput, scope: CoroutineScope, observe: (PlayerFact) -> Unit): SessionPlayer
     fun engage(command: (MediaRemoteCommand, Long?, MediaSeekPhase?) -> Boolean)
@@ -88,6 +89,8 @@ internal class PlayerSession(private val controller: ApplicationController, priv
     var playback by mutableStateOf<SessionPlayback?>(null)
         private set
     val externalScreen: ExternalScreen? get() = host.externalScreen
+    val screenPicker: ExternalScreenPicker? get() = host.screenPicker
+    val speed: Double get() = owner.speed
     var sought: ((Long) -> Unit)? = null
     private var engaged = false
     private var failed: PlaybackInput? = null

@@ -30,8 +30,16 @@ internal class AVOwnedPlayer(private val player: AVPlayer, private val input: Pl
     override val durationMillis: Long? get() =
         input.mediaProgress(0L, player.currentItem?.let { millis(CMTimeGetSeconds(it.duration)) }?.takeIf { it > 0 }).durationMillis
 
-    // AVPlayer.play() always starts at normal speed.
-    override fun play(speed: Double) { player.rate = speed.toFloat() }
+    override fun play(speed: Double) {
+        player.defaultRate = speed.toFloat()
+        player.rate = speed.toFloat()
+    }
+
+    // The system resumes at the default rate, for example from the remote of an AirPlay TV.
+    override fun changeSpeed(speed: Double) {
+        player.defaultRate = speed.toFloat()
+        if (player.rate != 0f) player.rate = speed.toFloat()
+    }
 
     override fun pause() = player.pause()
 

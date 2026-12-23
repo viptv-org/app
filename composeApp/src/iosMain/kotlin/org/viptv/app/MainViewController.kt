@@ -2,9 +2,11 @@ package org.viptv.app
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.window.ComposeUIViewController
+import kotlinx.coroutines.launch
 import org.viptv.app.features.player.LocalPlayerSessions
 import org.viptv.app.features.player.PlayerSession
 import org.viptv.app.player.IosPlayback
+import org.viptv.app.state.Screen
 import org.viptv.app.state.SourceMemory
 import org.viptv.app.theme.Palette
 import platform.UIKit.UIColor
@@ -14,7 +16,10 @@ import platform.UIKit.UIColor
 fun MainViewController() = run {
     SourceMemory.useDeviceStorage()
     ComposeUIViewController {
-        CompositionLocalProvider(LocalPlayerSessions provides { controller, scope -> PlayerSession(controller, IosPlayback, scope) }) { App(browser = true) }
+        CompositionLocalProvider(LocalPlayerSessions provides { controller, scope ->
+            scope.launch { controller.state.collect { PlayerWindow.fullScreen = it.screen == Screen.Player } }
+            PlayerSession(controller, IosPlayback, scope)
+        }) { App(browser = true) }
     }.apply {
         val background = Palette.background
         view.backgroundColor = UIColor(
