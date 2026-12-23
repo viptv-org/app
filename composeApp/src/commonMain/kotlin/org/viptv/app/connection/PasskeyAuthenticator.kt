@@ -14,7 +14,15 @@ interface PasskeyAuthenticator {
 
 class PasskeyCancelled : Exception("The passkey prompt was closed.")
 class PasskeyAlreadyOnDevice : Exception("This device already has a passkey for your account.")
-class PasskeyFailed(message: String = "The passkey could not be used.") : Exception(message)
+open class PasskeyFailed(message: String = "The passkey could not be used.") : Exception(message)
+class PasskeyNotOnDevice : PasskeyFailed(passkeyNotOnDeviceMessage)
+class PasskeyProviderMissing : PasskeyFailed(passkeyProviderMissingMessage)
+
+internal fun PasskeyFailed.shown(otherwise: String): String = when (this) {
+    is PasskeyNotOnDevice -> passkeyNotOnDeviceMessage
+    is PasskeyProviderMissing -> passkeyProviderMissingMessage
+    else -> otherwise
+}
 
 object NoPasskeyAuthenticator : PasskeyAuthenticator {
     override val available = false

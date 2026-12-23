@@ -24,6 +24,11 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
                 android:name="androidx.lifecycle.ProcessLifecycleInitializer"
                 android:value="androidx.startup" />
         </provider>
+        <service android:name="androidx.credentials.playservices.CredentialProviderMetadataHolder">
+            <meta-data
+                android:name="androidx.credentials.CREDENTIAL_PROVIDER_KEY"
+                android:value="androidx.credentials.playservices.CredentialProviderPlayServicesImpl" />
+        </service>
         <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version" />
     </application>
 </manifest>
@@ -33,6 +38,7 @@ ALL_SEEDS = """com.google.mlkit.vision.barcode.internal.BarcodeRegistrar
 com.google.mlkit.vision.barcode.internal.BarcodeRegistrar: BarcodeRegistrar()
 com.google.android.datatransport.cct.CctBackendFactory: CctBackendFactory()
 androidx.lifecycle.ProcessLifecycleInitializer: ProcessLifecycleInitializer()
+androidx.credentials.playservices.CredentialProviderPlayServicesImpl: CredentialProviderPlayServicesImpl(android.content.Context)
 """
 
 
@@ -53,7 +59,7 @@ class CheckReflectiveConstructorsTest(unittest.TestCase):
     def test_passes_when_every_declared_component_keeps_its_no_arg_constructor(self):
         result = run_check(MANIFEST, ALL_SEEDS)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("3", result.stdout)
+        self.assertIn("4", result.stdout)
 
     def test_fails_when_r8_kept_only_the_registrar_class(self):
         seeds = ALL_SEEDS.replace(
@@ -72,9 +78,13 @@ class CheckReflectiveConstructorsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(kept.split(":")[0], result.stdout + result.stderr)
 
-    def test_constructor_with_arguments_does_not_count(self):
-        seeds = ALL_SEEDS.replace("CctBackendFactory()", "CctBackendFactory(android.content.Context)")
-        self.assertNotEqual(run_check(MANIFEST, seeds).returncode, 0)
+    def test_only_the_constructor_the_library_calls_counts(self):
+        for kept, other in (
+            ("CctBackendFactory()", "CctBackendFactory(android.content.Context)"),
+            ("CredentialProviderPlayServicesImpl(android.content.Context)", "CredentialProviderPlayServicesImpl()"),
+        ):
+            with self.subTest(kept=other):
+                self.assertNotEqual(run_check(MANIFEST, ALL_SEEDS.replace(kept, other)).returncode, 0)
 
     def test_fails_when_the_manifest_declares_no_components(self):
         manifest = '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application/></manifest>'

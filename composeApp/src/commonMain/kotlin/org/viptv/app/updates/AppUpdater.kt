@@ -51,6 +51,7 @@ data class SavedReopenRoute(val versionCode: Long, val route: String)
 interface AppUpdatePlatform {
     val installedVersionCode: Long
     val installedVersionName: String
+    val supportedAbis: List<String> get() = emptyList()
     fun nowMillis(): Long
     var lastCheckMillis: Long?
     suspend fun fetchFeed(url: String): String
@@ -339,7 +340,7 @@ class AppUpdater(
         val generation = ++checkGeneration
         check = scope.launch {
             val decision = try {
-                decideUpdate(parseUpdateFeed(platform.fetchFeed(url), url), platform.installedVersionCode)
+                decideUpdate(parseUpdateFeed(platform.fetchFeed(url), url).forAbis(platform.supportedAbis), platform.installedVersionCode)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

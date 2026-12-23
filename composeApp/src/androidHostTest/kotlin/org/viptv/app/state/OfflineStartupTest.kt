@@ -32,6 +32,7 @@ import org.viptv.app.downloads.DownloadRecord
 import org.viptv.app.downloads.DownloadState
 import org.viptv.app.downloads.MemoryFiles
 import org.viptv.app.downloads.downloadId
+import org.viptv.app.features.downloads.OFFLINE_ACTION_REASON
 import org.viptv.app.startupUnreachable
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.EpisodeCoordinates
@@ -253,7 +254,7 @@ class OfflineStartupTest {
 
         requests.clear()
         app.playTitle(episodes[1])
-        assertEquals(OFFLINE_NO_SERVER, app.state.value.notice?.text, "a title that isn't downloaded explains itself")
+        assertEquals(OFFLINE_ACTION_REASON, app.state.value.notice?.text, "a title that isn't downloaded explains itself without repeating the banner")
         assertNull(app.state.value.pendingAction, "no spinner waits for the server")
 
         app.playTitle(episodes[0])

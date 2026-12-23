@@ -167,11 +167,11 @@ fun ApplicationController.loadTrendingSearches() {
 }
 
 fun ApplicationController.search(term: String, retry: Boolean = false) {
-    if (!retry && term == lastSearchedTerm) return
     val unchanged = term == mutable.value.searchTerm
+    if (!retry && unchanged && term == lastSearchedTerm) return
     if (!unchanged) updateState { state ->
         val keepShown = term.isNotBlank()
-        state.copy(searchFocusResults = false, pendingDetailSeason = null, searchTerm = term,
+        state.copy(searchFocusResults = false, systemSearch = 0, pendingDetailSeason = null, searchTerm = term,
             results = if (keepShown) state.results else emptyList(), searchRows = if (keepShown) state.searchRows else emptyList())
     }
     rememberNavigation()
@@ -838,16 +838,17 @@ internal fun DetailSnapshot.ownsCard(card: Card): Boolean {
 }
 
 internal fun ApplicationController.beginDetails() {
+    navigationGeneration++
     cancelDetailSourcePreview()
     cancelSourceDetail()
     updateState { previous ->
         val origin = previous.flowOrigin()
-        val history = if (previous.screen == Screen.Details) previous.detailHistory + listOfNotNull(previous.detail) else emptyList()
+        val history = if (previous.screen == Screen.Details) previous.detailVisits() else emptyList()
         val navBack = if (previous.screen in listOf(Screen.Details, Screen.Sources, Screen.Player)) previous.navBack
             else (previous.navBack + previous.captureBackEntry(previous.screen)).takeLast(32)
         previous.copy(detailReturnScreen = origin, detailHistory = history,
-            navBack = navBack, navForward = emptyList(), playTapTitle = null, detailFailure = null, detailRetryable = true,
-            screen = Screen.Details, detail = null, detailShell = false, detailFocus = null, calendarEpisode = null)
+            navBack = navBack, navForward = emptyList(), playTapTitle = null, detailFailure = null, detailRetryable = true, pendingAction = null,
+            screen = Screen.Details, detail = null, detailShell = false, calendarEpisode = null).inNewTitleVisit()
     }
 }
 

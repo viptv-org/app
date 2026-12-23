@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -57,31 +58,79 @@ import org.viptv.app.connection.lastReleasedOrder
 internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error: String?, back: () -> Unit, play: (Card) -> Unit, save: (Card) -> Unit = {}, saved: Boolean = false, open: (Card) -> Unit = play, loadPage: (Long) -> Unit = {},
     continuing: List<Card> = emptyList(), paging: Boolean = true, closeFocusOnOpen: Boolean = true, focus: DetailFocus? = null, pageError: String? = null, retryPage: (() -> Unit)? = null,
     manageAddons: () -> Unit = {}, failures: List<AddonFailure> = emptyList(), playFromStart: ((Card) -> Unit)? = null, chooseSource: (Card) -> Unit = play,
-    sourcePreview: DetailSourcePreview? = null) {
+    sourcePreview: DetailSourcePreview? = null, page: @Composable (@Composable () -> Unit) -> Unit = { it() }) {
     var dismissing by remember(detail?.item?.let { it.provider_id to it.identity }) { mutableStateOf(false) }
     val requestDismiss = { if (!dismissing) dismissing = true }
     val closeFocus = remember { FocusRequester() }
-    val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
-    val airDateNow = remember { epochMillis() }
-    val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
-    val resume = remember(detail, continuing, airDateNow) { detailResume(detail, continuing, airDateNow) }
-    val heroItem = remember(detail, continuing) { detail?.let { detailItem(it, continuing) } }
-    val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
-    val seasonChoice = rememberSeasonChoice(detail, focus)
-    val seasonPicked = LocalDetailSeasonPicked.current
-    val selected = seasonChoice.selected(seasons, resume)
-    AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
-    val list = rememberDetailListState(detail?.item)
-    val hasInfo = heroItem != null && (heroItem.hasMediaMetadata(kindFirst = false) ||
-        !heroItem.description.isNullOrBlank() || heroItem.heroStarring() != null)
-    val landing = if (detail != null && focus?.related != true) (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected) else null
-    LandOnResume(seasonChoice, list, landing?.let { episode ->
-        (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 1 + (if (hasInfo) 1 else 0) +
-            (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) + 1 + episode }, selected)
-    LaunchedEffect(detail?.item?.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
-        if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
-            val relatedIndex = list.layoutInfo.totalItemsCount - 1
-            if (relatedIndex >= 0) list.scrollToItem(relatedIndex)
+    val titlePage: @Composable (Boolean, Dp) -> Unit = { compact, gutter ->
+        val seasons = remember(detail?.episodes, detail?.seasons) { detailSeasons(detail?.episodes.orEmpty(), detail?.seasons.orEmpty()) }
+        val airDateNow = remember { epochMillis() }
+        val latestReleased = remember(detail?.episodes) { lastReleasedOrder(detail?.episodes.orEmpty(), airDateNow) }
+        val resume = remember(detail, continuing, airDateNow) { detailResume(detail, continuing, airDateNow) }
+        val heroItem = remember(detail, continuing) { detail?.let { detailItem(it, continuing) } }
+        val heroEpisode = remember(resume, detail) { detail?.let(resume::heroEpisode) }
+        val seasonChoice = rememberSeasonChoice(detail, focus)
+        val seasonPicked = LocalDetailSeasonPicked.current
+        val selected = seasonChoice.selected(seasons, resume)
+        AutomaticEpisodes(selected, detail?.next_cursor, busy, loadPage, enabled = paging, scopeKey = detail?.item?.let { it.provider_id to it.identity })
+        val list = rememberDetailListState(detail?.item)
+        val hasInfo = heroItem != null && (heroItem.hasMediaMetadata(kindFirst = false) ||
+            !heroItem.description.isNullOrBlank() || heroItem.heroStarring() != null)
+        val landing = if (detail != null && focus?.related != true) (if (focus != null) resume.indexIn(selected?.episodes) else null) ?: focus.episodeIn(selected) else null
+        LandOnResume(seasonChoice, list, landing?.let { episode ->
+            (if (busy) 1 else 0) + (if (error != null) 1 else 0) + 1 + (if (hasInfo) 1 else 0) +
+                (if (failures.isNotEmpty() && !busy && error == null) 1 else 0) + 1 + episode }, selected)
+        LaunchedEffect(detail?.item?.identity, focus?.related, detail?.recommendations?.isNotEmpty()) {
+            if (focus?.related == true && detail?.recommendations?.isNotEmpty() == true) {
+                val relatedIndex = list.layoutInfo.totalItemsCount - 1
+                if (relatedIndex >= 0) list.scrollToItem(relatedIndex)
+            }
+        }
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = 30.dp), topEdgeFade = false) {
+            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
+            if (heroItem == null && busy) {
+                item(key = "hero") { BrowserDetailHeroSkeleton(gutter) }
+                item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
+            }
+            heroItem?.let { card ->
+                item(key = "hero") { BrowserDetailHero(card, gutter, play, save, saved, heroEpisode, playFromStart, chooseSource, sourcePreview, busy = busy) }
+                when {
+                    !busy && error != null -> item(key = "failure") { DetailInlineFailure(error, null, Modifier.padding(gutter)) }
+                    busy -> item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
+                    else -> {
+                        if (hasInfo) item(key = "information") { Column(Modifier.padding(horizontal = gutter, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (card.hasMediaMetadata(kindFirst = false)) MediaMetadata(card)
+                            card.description?.ifBlank { null }?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
+                            HeroStarring(card, 14.sp, 20.sp)
+                        } }
+                        if (failures.isNotEmpty()) item(key = "addon-failure") {
+                            AddonFailureNotice(failures, manageAddons, Modifier.padding(horizontal = gutter))
+                        }
+                        selected?.let { season ->
+                            item { Box(Modifier.padding(horizontal = gutter, vertical = 10.dp)) {
+                                DetailSeasonPicker(seasons, season, compact) {
+                                    seasonChoice.pick(it)
+                                    detail?.item?.let { title -> seasonPicked(title, it) }
+                                    seasons.find { group -> group.number == it }?.nextOffset?.let(loadPage)
+                                }
+                            } }
+                            items(season.episodes, key = ::episodeKey) { episode ->
+                                val shown = resume.shown(episode)
+                                val openEpisode = {
+                                    if (episode.direct_play || detail?.item?.direct_play == true) play(episode.copy(direct_play = true))
+                                    else chooseSource(episode)
+                                }
+                                if (compact) DetailEpisodeCard(shown, true, { openEpisode() }, Modifier.padding(horizontal = gutter, vertical = 12.dp), comingUp = episodeUpcoming(episode, latestReleased, airDateNow))
+                                else DesktopEpisodeRow(shown, { openEpisode() }, browser = true, modifier = Modifier.padding(horizontal = 32.dp), comingUp = episodeUpcoming(episode, latestReleased, airDateNow))
+                            }
+                        }
+                        if (pageError != null) item(key = "page-failure") {
+                            DetailInlineFailure(pageError, retryPage, Modifier.padding(horizontal = gutter))
+                        }
+                        if (detail?.recommendations?.isNotEmpty() == true) item(key = "related") { RelatedTitles(detail.recommendations, open, Modifier.padding(vertical = gutter), gutter = gutter) }
+                    }
+                }
+            }
         }
     }
     InputDialog(onDismissRequest = requestDismiss, properties = DialogProperties(usePlatformDefaultWidth = false), isPage = true) {
@@ -103,52 +152,7 @@ internal fun BrowserDetailsDialog(detail: DetailSnapshot?, busy: Boolean, error:
                 }.widthIn(max = 800.dp).fillMaxWidth().fillMaxHeight().semantics { paneTitle = detail?.item?.title ?: "Title details" },
                 color = Palette.dialog, shape = RoundedCornerShape(14.dp), shadowElevation = 24.dp) {
                 Box {
-                    LazyColumn(state = list, contentPadding = PaddingValues(bottom = 30.dp), topEdgeFade = false) {
-                        if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Palette.accent) }
-                        if (heroItem == null && busy) {
-                            item(key = "hero") { BrowserDetailHeroSkeleton(gutter) }
-                            item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
-                        }
-                        heroItem?.let { card ->
-                            item(key = "hero") { BrowserDetailHero(card, gutter, play, save, saved, heroEpisode, playFromStart, chooseSource, sourcePreview, busy = busy) }
-                            when {
-                                !busy && error != null -> item(key = "failure") { DetailInlineFailure(error, null, Modifier.padding(gutter)) }
-                                busy -> item(key = "skeleton") { Box(Modifier.padding(gutter)) { DetailBelowSkeleton(compact, !compact) } }
-                                else -> {
-                                    if (hasInfo) item(key = "information") { Column(Modifier.padding(horizontal = gutter, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        if (card.hasMediaMetadata(kindFirst = false)) MediaMetadata(card)
-                                        card.description?.ifBlank { null }?.let { Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Palette.body) }
-                                        HeroStarring(card, 14.sp, 20.sp)
-                                    } }
-                                    if (failures.isNotEmpty()) item(key = "addon-failure") {
-                                        AddonFailureNotice(failures, manageAddons, Modifier.padding(horizontal = gutter))
-                                    }
-                                    selected?.let { season ->
-                                        item { Box(Modifier.padding(horizontal = gutter, vertical = 10.dp)) {
-                                            DetailSeasonPicker(seasons, season, compact) {
-                                                seasonChoice.pick(it)
-                                                detail?.item?.let { title -> seasonPicked(title, it) }
-                                                seasons.find { group -> group.number == it }?.nextOffset?.let(loadPage)
-                                            }
-                                        } }
-                                        items(season.episodes, key = ::episodeKey) { episode ->
-                                            val shown = resume.shown(episode)
-                                            val openEpisode = {
-                                                if (episode.direct_play || detail?.item?.direct_play == true) play(episode.copy(direct_play = true))
-                                                else chooseSource(episode)
-                                            }
-                                            if (compact) DetailEpisodeCard(shown, true, { openEpisode() }, Modifier.padding(horizontal = gutter, vertical = 12.dp), comingUp = episodeUpcoming(episode, latestReleased, airDateNow))
-                                            else DesktopEpisodeRow(shown, { openEpisode() }, browser = true, modifier = Modifier.padding(horizontal = 32.dp), comingUp = episodeUpcoming(episode, latestReleased, airDateNow))
-                                        }
-                                    }
-                                    if (pageError != null) item(key = "page-failure") {
-                                        DetailInlineFailure(pageError, retryPage, Modifier.padding(horizontal = gutter))
-                                    }
-                                    if (detail?.recommendations?.isNotEmpty() == true) item(key = "related") { RelatedTitles(detail.recommendations, open, Modifier.padding(vertical = gutter), gutter = gutter) }
-                                }
-                            }
-                        }
-                    }
+                    page { titlePage(compact, gutter) }
                     Row(Modifier.align(Alignment.TopEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.TitleBar)
                         AccessibleIconButton(Lucide.X, "Close details (Esc)", requestDismiss,

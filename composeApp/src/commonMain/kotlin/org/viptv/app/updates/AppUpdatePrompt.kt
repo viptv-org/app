@@ -14,12 +14,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.DockEdge
 import org.viptv.app.components.InputPopup
+import org.viptv.app.components.LocalNoticeSpace
+import org.viptv.app.components.NoticeGutter
+import org.viptv.app.components.NoticeLayer
 import org.viptv.app.components.ServerMessages
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvFocusColumn
+import org.viptv.app.components.docks
 import org.viptv.app.components.frameDelay
+import org.viptv.app.components.noticePlace
+import org.viptv.app.components.rememberNoticeSpace
 import org.viptv.app.theme.Palette
 import org.viptv.app.theme.ViptvTheme
 
@@ -65,7 +72,7 @@ fun AppUpdater.settingsAction() {
 @Composable
 fun AppWithUpdates(updater: AppUpdater?, television: Boolean, promptAllowed: Boolean,
     updatingChrome: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalAppUpdater provides updater) {
+    CompositionLocalProvider(LocalAppUpdater provides updater, LocalNoticeSpace provides rememberNoticeSpace()) {
         Box(Modifier.fillMaxSize()) {
             content()
             if (updater != null) {
@@ -135,9 +142,9 @@ private fun NoticeProgress(progress: UpdateProgress, height: androidx.compose.ui
 @Composable
 private fun PhoneUpdateBanner(title: String, body: String, primary: String?, secondary: String, act: () -> Unit,
     dismiss: () -> Unit, progress: UpdateProgress?) {
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).padding(bottom = 72.dp),
-        contentAlignment = Alignment.BottomCenter) {
-        Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth().testTag("app-update-banner"), RoundedCornerShape(16.dp),
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = NoticeGutter)) {
+        Surface(Modifier.noticePlace(rememberNoticeSpace(), NoticeLayer.Update, DockEdge.Bottom, margin = 88.dp)
+            .fillMaxWidth().testTag("app-update-banner"), RoundedCornerShape(16.dp),
             color = Palette.raised, contentColor = Palette.text, shadowElevation = 8.dp) {
             Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
@@ -158,9 +165,11 @@ private fun TvUpdateNotice(title: String, body: String, primary: String?, second
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         val first = remember { FocusRequester() }
+        val space = rememberNoticeSpace()
         InputPopup(alignment = Alignment.TopEnd, onDismissRequest = back) {
             TvFocusColumn(Modifier.padding(top = 96.dp * scale, end = 96.dp * scale)) {
-                Column(Modifier.width(760.dp * scale).clip(RoundedCornerShape(24.dp * scale)).background(Color(0xFF202023))
+                Column(Modifier.docks(space, DockEdge.Top, NoticeLayer.Update).width(760.dp * scale)
+                    .clip(RoundedCornerShape(24.dp * scale)).background(Color(0xFF202023))
                     .padding(horizontal = 44.dp * scale, vertical = 40.dp * scale).testTag("app-update-prompt"),
                     verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                     Text(title, color = Palette.text, fontSize = (40 * scale).sp, lineHeight = (48 * scale).sp, fontWeight = FontWeight.Bold)

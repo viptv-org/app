@@ -34,11 +34,16 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal val seekReopenSettleMillis: Long = 700L,
     internal val seekCapacityRetryDelays: List<Long> = listOf(500L, 1_000L, 1_500L, 2_000L),
     internal val launchOrigin: () -> String? = ::browserOrigin,
-    downloads: org.viptv.app.downloads.Downloads? = org.viptv.app.downloads.platformDownloads()) {
+    downloads: org.viptv.app.downloads.Downloads? = org.viptv.app.downloads.platformDownloads(),
+    internal val passwordSaver: PasswordSaver = platformPasswordSaver()) {
     internal val downloadEngine = downloads as? org.viptv.app.downloads.DownloadEngine
     internal val mutable = MutableStateFlow(ApplicationState(starting = true))
     val state = mutable.asStateFlow()
     internal val deviceLink = MutableStateFlow<DeviceCodeLink?>(null)
+    internal val systemSearchRequest = MutableStateFlow<SystemSearchRequest?>(null)
+    internal var systemSearchSerial = 0L
+    internal var playFromSearchJob: Job? = null
+    internal var resumeFromSearchJob: Job? = null
     internal var connection: RemoteConnection? = null
         set(value) {
             field = value
@@ -81,11 +86,13 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var rememberedNavigation: SavedNavigation? = null
     internal var rememberedNavigationProfile: String? = null
     internal var pendingReopen: ReopenRoute? = null
+    internal var pendingHomeScreenTitle: HomeScreenTitle? = null
     var pendingWebLocation: WebLocation? = null
         internal set
-    internal var pickedDetailSeason: Pair<String, Long>? = null
     internal var continueChecked: ContinueCheck? = null
     internal var continueVisibilityJob: Job? = null
+    internal var continueJob: Job? = null
+    internal var continueAnswerMillis = CONTINUE_ANSWER_MILLIS
     // A newer notice restarts the toast's timer, so each one carries its own serial.
     internal var noticeSerial = 0L
     internal var libraryImportRefresh: Job? = null
@@ -179,8 +186,10 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     internal var lastProgress: PlayerFact.Progress? = null
     internal var progressObservedAtMillis = 0L
     internal var progressWritten: SentProgress? = null
+    internal var finishReport: FinishReport? = null
     internal var backgroundPlayback: org.viptv.app.player.PlaybackInput? = null
     internal var completionSeen = false
+    internal var creditsSaved: org.viptv.app.player.PlaybackInput? = null
     internal var playerVisitTracks: ServerTracks? = null
     internal var progressSavedAt = freshness.time.markNow()
     internal var quietJob: Job? = null
@@ -234,7 +243,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
             val prior = job
             val current = ++generation
             rememberShownList()
-            if (!quiet) updateState { pending(it).copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
+            if (!quiet) updateState { pending(it.copy(passkeySignIn = false)).copy(busy = true, error = null, errorCode = null, startupRetryable = false, detailLoadingOffset = null, detailPageError = null, detailPageRetryOffset = null, detailRetryable = true, devicesRetryable = true) }
             val started = scope.launch(start = CoroutineStart.LAZY) {
                 try { prior?.join(); operation() }
                 catch (e: CancellationException) { throw e }
@@ -277,7 +286,7 @@ private class RunClaim(val prior: Job?, val generation: Long, val job: Job)
 // A write built from a snapshot drops whatever another coroutine published in between, so every state change publishes atomically.
 internal fun ApplicationController.updateState(change: (ApplicationState) -> ApplicationState) {
     mutable.update { before ->
-        val raw = change(before).keepingPlaybackReturns(before).keepingOwnSources()
+        val raw = change(before).keepingPlaybackReturns(before).keepingTitleVisit(before).keepingOwnSources()
         val titleChanged = !sameTitle(before.sourceTitle, raw.sourceTitle)
         val changed = if (titleChanged && raw.failedOpens == before.failedOpens && raw.failedOpens.isNotEmpty())
             raw.copy(failedOpens = emptyList()) else raw
@@ -301,6 +310,7 @@ internal const val SERVER_TIMEOUT_MESSAGE = "Your server took too long to answer
 internal fun ApplicationController.failureMessage(error: Exception): String? = when (error) {
     is RemoteFailure -> error.message
     is LocalFailure -> error.message
+    is PasskeyFailed -> error.shown(passkeySignInFailedMessage)
     is kotlinx.serialization.SerializationException -> "The server returned an incompatible response."
     is IllegalArgumentException -> if (offlineStart) offlineMessage(offlineCause()) else SERVER_ADDRESS_ERROR
     else -> if (error.isResponseTimeout()) SERVER_TIMEOUT_MESSAGE else if (local != null) "Could not complete this action on this device." else "Could not reach your server. Check the connection and try again."

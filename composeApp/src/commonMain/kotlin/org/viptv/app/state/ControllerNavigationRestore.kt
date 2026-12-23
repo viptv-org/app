@@ -53,15 +53,12 @@ internal fun ApplicationController.rememberNavigation(browse: BrowseQuery? = nul
     }
 }
 
-internal fun ApplicationState.updateReopenRecord(pickedSeason: Pair<String, Long>?): SavedNavigation? {
+internal fun ApplicationState.updateReopenRecord(): SavedNavigation? {
     if (selectedProfile == null) return null
     return when (screen) {
         Screen.Player, Screen.Sources -> playedTitleRecord()
         Screen.Settings -> SavedNavigation(Screen.Settings.name, settings = settingsPage?.section ?: settingsEntrySection)
-        Screen.Details -> navigationRecord()?.let { record ->
-            val key = detail?.item?.let(::cardLookupKey)
-            record.copy(season = pickedSeason?.takeIf { it.first == key }?.second)
-        }
+        Screen.Details -> navigationRecord()?.copy(season = pickedSeason)
         in updateReopenScreens -> navigationRecord() ?: SavedNavigation(screen.name)
         else -> null
     }
@@ -92,7 +89,7 @@ private fun Card.belongsTo(title: Card): Boolean {
 fun ApplicationController.reopenRoute(): String? {
     val state = mutable.value
     val profile = state.selectedProfile ?: return null
-    val record = state.updateReopenRecord(pickedDetailSeason) ?: return null
+    val record = state.updateReopenRecord() ?: return null
     return reopenCodec.encodeToString(ReopenRoute.serializer(), ReopenRoute(profile, record))
 }
 
@@ -101,7 +98,7 @@ fun ApplicationController.reopenAfterUpdate(route: String) {
 }
 
 fun ApplicationController.detailSeasonPicked(title: Card, season: Long?) {
-    pickedDetailSeason = season?.let { cardLookupKey(title) to it }
+    updateState { it.copy(pickedDetailSeason = pickedSeason(title, season)) }
 }
 
 internal fun ApplicationController.resumeReopen(): Boolean {
@@ -130,6 +127,7 @@ private fun ApplicationController.resumeWebLocation(): Boolean {
 }
 
 internal fun ApplicationController.resumeNavigation() {
+    if (resumeHomeScreenTitle()) { pendingReopen = null; pendingWebLocation = null; return }
     if (resumeReopen()) { pendingWebLocation = null; return }
     if (resumeWebLocation()) return
     if (mutable.value.selectedProfile == null || mutable.value.screen != Screen.Home) return

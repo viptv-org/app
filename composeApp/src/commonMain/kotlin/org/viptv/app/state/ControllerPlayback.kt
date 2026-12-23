@@ -6,6 +6,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.SourceCandidate
 import org.viptv.app.player.PlaybackInput
 import org.viptv.app.player.PlayerFact
+import org.viptv.app.player.possibleStandIn
 import org.viptv.app.crash.CrashFacts
 import org.viptv.app.crash.playbackAttempt
 import org.viptv.app.features.player.PlaybackWaitingStatuses
@@ -21,6 +22,7 @@ internal fun ApplicationController.playSource(source: SourceCandidate, forceGate
     if (mutable.value.sourcesForDownload && mutable.value.screen == Screen.Sources) { pickDownloadSource(current); return }
     cancelDownloadGrace()
     if (!forceGateway && !mutable.value.sourcesForCast && playLocalCopy(current)) return
+    if (mutable.value.screen == Screen.Player && rejectOfflinePlayerAction()) return
     if (!beginPendingSource(source)) return
     cancelSeekReopen()
     cancelLiveRecovery()
@@ -129,6 +131,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
             else requireNotNull(remote).subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } }
         })
     input.selectedAudioLanguage = opened.selectedAudioLanguage
+    input.finishReport = finishReportFor(profile, card, positionMillis)
     if (download != null) input.updateProviderSubtitles(download.providerSubtitles.value)
     rememberPlaybackOffsets(input, profile, source)
     remotePlayback = lease
@@ -140,7 +143,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
     })
     tracking = if ((lease != null || (download != null && downloadsOnline())) && remote != null) {
         val events = RemotePlaybackEvents(remote, input, card)
-        PlaybackTracking(scope) { event, position, duration, ended -> events.emit(event, position, duration, ended); Unit }
+        PlaybackTracking(scope, events::emit)
     } else null
     firstFrameSeen = false
     if (lease != null) keepPlaybackLease(lease, source, forceGateway, input)
@@ -154,7 +157,7 @@ internal suspend fun ApplicationController.openSourceNow(requested: SourceCandid
         }
     }
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
-    updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    updateState { next -> next.copy(playback = input, playingSource = source, paused = pausedAfterOpen, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, playerNotice = null, pendingAction = null) }
     loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
@@ -191,18 +194,19 @@ internal suspend fun ApplicationController.adoptPromotedPlayback(lease: RemotePl
         offsets = sourceMemory.offsets(profile, source), stats = opened.stats, owner = playbackKey(card, source),
         remoteSeek = if (lease.reopensForSeek) seekByReopening(source, profile) else null,
         subtitleContent = { id -> remote.subtitleContent(id).encodeToByteArray().also { content -> mutable.value.playback?.let { storeDownloadSubtitle(it, card, id, content) } } })
+    input.finishReport = finishReportFor(profile, card, reopenedAtMillis = null)
     rememberPlaybackOffsets(input, profile, source)
     remotePlayback = lease
     CrashFacts.playbackAttempt = playbackAttempt(source, if (lease.gateway) "gateway" else "direct")
     val events = RemotePlaybackEvents(remote, input, card)
-    tracking = PlaybackTracking(scope) { event, position, duration, ended -> events.emit(event, position, duration, ended); Unit }
+    tracking = PlaybackTracking(scope, events::emit)
     firstFrameSeen = false
     keepPlaybackLease(lease, source, forceGateway = false, input)
     lastProgress = null
     completionSeen = false
     progressSavedAt = freshness.time.markNow()
     val screen = if (mutable.value.inPlayerSettings()) Screen.Settings else Screen.Player
-    updateState { next -> next.copy(playback = input, playingSource = source, paused = false, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, pendingAction = null) }
+    updateState { next -> next.copy(playback = input, playingSource = source, paused = false, playbackEnded = false, presentation = null, screen = screen, error = null, playbackFailure = null, navForward = emptyList(), audioNotice = null, playerNotice = null, pendingAction = null) }
     loadPlayingDetail(card)
     armStartDeadline(input, source)
     loadNextEpisode()
@@ -237,6 +241,8 @@ fun ApplicationController.setPlaybackPaused(paused: Boolean) {
     updateState { next -> next.copy(paused = paused, playbackEnded = if (paused) next.playbackEnded else false) }
     if(paused && !completionSeen) saveProgress(false)
 }
+
+fun ApplicationController.savePosition() { if (!completionSeen) saveProgress(false, final = true) }
 
 fun ApplicationController.replayPlayback() {
     backgroundPlayback = null
@@ -301,8 +307,12 @@ internal fun ApplicationController.observePlayback(fact: PlayerFact) {
         val finalBackgroundSample = backgroundPlayback === mutable.value.playback && backgroundPlayback != null && fact != lastProgress
         if (fact.positionMillis != lastProgress?.positionMillis) progressObservedAtMillis = clockMillis()
         lastProgress=fact
+        tracking?.progressed(fact)
         // ON_STOP pauses the renderer after the controller suspends: flush this last sample even if the 15s timer just ran.
-        if (finalBackgroundSample && !completionSeen) saveProgress(false, final = true)
+        val creditsReached = leavingInEndCredits() && !possibleStandIn(fact.durationMillis)
+        val enteredCredits = creditsReached && creditsSaved !== mutable.value.playback
+        creditsSaved = mutable.value.playback.takeIf { creditsReached }
+        if ((finalBackgroundSample || enteredCredits) && !completionSeen) saveProgress(false, final = true)
         else if (fact.positionMillis>0 && progressSavedAt.elapsedNow()>=PROGRESS_SAVE_INTERVAL) saveProgress(false)
         maintainNextEpisodePreparation(fact.positionMillis, fact.durationMillis)
     }
@@ -391,7 +401,7 @@ fun ApplicationController.closePlayer() {
     updateState { next ->
         next.copy(
             playback = null, playbackSegments = PlaybackSegments(), screen = returnTo, playerSources = false,
-            error = null, playbackFailure = null, openFailure = null, playbackEnded = false, busy = false,
+            error = null, playbackFailure = null, openFailure = null, playbackEnded = false, busy = false, playerNotice = null,
             findingSources = false, openingSource = null, openingStage = null, playTapTitle = null,
             detailFailure = null, detail = if (next.detailShell && returnTo != Screen.Details) null else next.detail,
             detailShell = if (returnTo != Screen.Details) false else next.detailShell,

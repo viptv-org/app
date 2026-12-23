@@ -1,6 +1,8 @@
 package org.viptv.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import org.viptv.app.player.*
+import org.viptv.app.state.AppNotice
 import org.viptv.app.state.StartupProgress
 import org.viptv.app.state.isLiveCard
 import org.viptv.app.theme.Palette
@@ -96,10 +99,18 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     backToDetails: (() -> Unit)? = null,
     moreLikeThis: (() -> Unit)? = null,
     setPaused: ((Boolean) -> Unit)? = null,
-    nextEpisodeLoading: Boolean = false,
+    nextEpisodeLoading: Boolean = false, nextEpisodePlayable: Boolean = true,
+    playerNotice: AppNotice? = null, dismissPlayerNotice: () -> Unit = {},
     sourcesOpen: Boolean = false, closeSources: () -> Unit = {}, sourcePicker: @Composable () -> Unit = {}, mediaCard: Card? = null,
-    externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen) {
+    externalScreen: ExternalScreen? = LocalPlayerSession.current?.externalScreen,
+    screenPicker: ExternalScreenPicker? = LocalPlayerSession.current?.screenPicker,
+    picture: PlayerPicture? = LocalPlayerSession.current?.picture) {
     val shownAudioNotice = visibleAudioNotice(audioNotice, dismissAudioNotice)
+    LaunchedEffect(playerNotice?.serial) {
+        if (playerNotice == null) return@LaunchedEffect
+        frameDelay(playerNoticeMillis)
+        dismissPlayerNotice()
+    }
     if (television) {
         val televisionChannel = liveSurf?.view?.shown ?: liveSurf?.playing ?: liveChannel
         val televisionLive = input?.live == true || liveReconnecting || televisionChannel != null ||
@@ -116,6 +127,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 stillWatching = stillWatching, stillWatchingEpisodes = stillWatchingEpisodes, show = show, liveSurf = liveSurf,
                 guide = guide, openGuide = openGuide, liveReconnecting = liveReconnecting,
                 replay = replay, backToDetails = backToDetails, moreLikeThis = moreLikeThis, nextEpisodeLoading = nextEpisodeLoading,
+                nextEpisodePlayable = nextEpisodePlayable, playerNotice = playerNotice,
                 sourcesOpen = sourcesOpen, closeSources = closeSources, sourcePicker = sourcePicker)
         }
         return
@@ -163,7 +175,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
     var volume by remember { mutableStateOf(devicePlayback.value.volume.coerceIn(0f, 1f)) }
     var unmutedVolume by remember { mutableStateOf(devicePlayback.value.unmutedVolume.coerceIn(0.05f, 1f)) }
     var subtitleSize by remember { mutableStateOf(1f) }
-    var speed by remember { mutableStateOf(1.0) }
+    var speed by remember { mutableStateOf(session?.speed ?: 1.0) }
     var controlError by remember(playbackKey) { mutableStateOf<String?>(null) }
     val playerFocus = remember { FocusRequester() }
     val streamsFocus = remember { FocusRequester() }
@@ -262,12 +274,15 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         onDispose { upNext.opened = {}; upNext.withdrawn = {} }
     }
     val upNextTerms = upNextTerms(next.takeIf { hasNextEpisode }, tvExtras.skips, tvExtras.skipCredits, position.takeIf { progressed }, duration,
-        stopped, nextEpisodeAutoplays(autoplayNext, title, isLive), stillWatchingEpisodes)
+        stopped, nextEpisodeAutoplays(autoplayNext, title, isLive) && nextEpisodePlayable, stillWatchingEpisodes)
     if (session == null) UpNextEffects(upNext, upNextTerms, paused, held = episodesOpen) { latestPlayEpisode?.invoke(it) }
     else LaunchedEffect(upNext, episodesOpen) { session.hold(upNext, episodesOpen) }
     fun playUpNext() {
-        if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey))
-            upNext.take()?.let { latestPlayEpisode?.invoke(it) }
+        if (latestPlaybackKey == playbackKey && latestTitle?.let(::cardLookupKey) == title?.let(::cardLookupKey)) {
+            val candidate = next ?: return
+            upNext.countdown.cancel()
+            if (nextEpisodePlayable) upNext.take()?.let { latestPlayEpisode?.invoke(it) } else latestPlayEpisode?.invoke(candidate)
+        }
     }
     val latestPlayNext by rememberUpdatedState(playNext)
     val offersNext = seriesEpisode && nextEnabled
@@ -586,10 +601,16 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         browserFullscreenHost.toggleFromShortcut = { latestBrowserFullscreenShortcut() }
         onDispose { browserFullscreenHost.toggleFromShortcut = null }
     }
+    val systemWindow = picture?.takeIf { it.offered }
+    val offersScreens = screenPicker != null && (screenPicker.offered || externalScreen != null)
+    DisposableEffect(screenPicker, controlsShown) {
+        screenPicker?.controls(controlsShown)
+        onDispose { screenPicker?.controls(false) }
+    }
     val controlsHovered = controlsShown && (topHovered || bottomHovered || pointerOverControls)
     val hasPlayback = input != null || playbackActive
     val shouldAutoHide = visible && !sourcesOpen && !paused && !buffering && !ended && phonePanel == null && !showTracks &&
-        !stopped && startup == null && hasPlayback &&
+        !stopped && startup == null && hasPlayback && screenPicker?.choosing != true &&
         (!pointerHover || !controlsHovered && !menuOpen && !pointerPressed)
     LaunchedEffect(shouldAutoHide, pointerHover, interaction) {
         if (!shouldAutoHide) return@LaunchedEffect
@@ -610,8 +631,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
         with(LocalDensity.current) { (playerSizePx.height - timelineTopPx + 12.dp.toPx()).toDp() } else 76.dp
     val chromeHeight = if (chromeTopPx.isFinite() && playerSizePx.height > 0)
         with(LocalDensity.current) { (playerSizePx.height - chromeTopPx).toDp() } else 0.dp
-    val externalScreenInHeader = externalScreen != null && with(LocalDensity.current) {
-        externalScreenLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
+    val elsewhere = pictureElsewhere(externalScreen, picture?.place == PicturePlace.Window, tracks.hasProviderSubtitle)
+    val elsewhereInHeader = elsewhere != null && with(LocalDensity.current) {
+        pictureElsewhereLabelTop(playerSizePx.height, chromeHeight) < headerBottomPx }
     CompositionLocalProvider(LocalSubtitleClearance provides (LocalSubtitleClearance.current ?: remember { SubtitleClearance() })) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(canvasColor, blendMode = BlendMode.Src) }.onGloballyPositioned { playerSizePx = it.size }) {
         if (input == null && previewFrame != null) AsyncImage(previewFrame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -623,10 +645,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                 }, commands)
             }
         }
-        if (externalScreen != null && !stopped) {
-            ExternalScreenBackdrop()
-            if (startup == null && !reconnecting && !showEnded && phonePanel == null && !(externalScreenInHeader && controlsShown))
-                ExternalScreenLabel(externalScreen, tracks.hasProviderSubtitle, if (externalScreenInHeader) 0.dp else chromeHeight)
+        if (elsewhere != null && !stopped) {
+            PictureElsewhereBackdrop()
+            if (startup == null && !reconnecting && !showEnded && phonePanel == null && !(elsewhereInHeader && controlsShown))
+                PictureElsewhereLabel(elsewhere, if (elsewhereInHeader) 0.dp else chromeHeight)
         }
         if (!pictureInPictureWindow) {
             PlayerOverlayHost(Modifier.fillMaxSize()
@@ -765,7 +787,7 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     val bottomScrimAlpha = if (isLive && displayedLiveChannel != null) 0.90f else 0.8f
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f),
                         0.25f to Color.Transparent, bottomScrimStart to Color.Transparent, 1f to Color.Black.copy(alpha = bottomScrimAlpha))))
-                    Row(Modifier.align(Alignment.TopStart)
+                    Row(Modifier.align(Alignment.TopStart).then(if (offersScreens) Modifier.fillMaxWidth() else Modifier)
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                         .hoverable(topControlsHover)
                         .onGloballyPositioned {
@@ -777,10 +799,19 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BackControl(close, desktop = !phone)
                         val namesTitle = !isLive || displayedLiveChannel == null
-                        if (namesTitle || externalScreenInHeader) Column {
+                        val titleWidth = if (offersScreens) Modifier.weight(1f) else Modifier
+                        if (namesTitle || elsewhereInHeader) Column(titleWidth) {
                             if (namesTitle) Text(title?.title ?: "Playback", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            if (externalScreen != null && externalScreenInHeader) ExternalScreenHeaderLine(externalScreen, tracks.hasProviderSubtitle)
+                            if (elsewhere != null && elsewhereInHeader) PictureElsewhereHeaderLine(elsewhere)
                             else if (namesTitle) title?.subtitle?.let { Text(it, fontSize = 12.sp, color = Palette.secondary) }
+                        } else if (offersScreens) Spacer(titleWidth)
+                        if (offersScreens) {
+                            val opacity = transition.animateFloat({ motionSpec(if (targetState == EnterExitState.Visible) tween(Motion.arrive, easing = Motion.standard)
+                                else tween(Motion.leave, easing = Motion.exit)) }, "screen picker") { if (it == EnterExitState.Visible) 1f else 0f }
+                            // The glyph, not the 44 dp target around it, ends on the gutter.
+                            Box(Modifier.offset(x = 12.dp).size(44.dp)) {
+                                if (!sourcesOpen) screenPicker.button(screenPicker, { opacity.value }, Modifier.fillMaxSize())
+                            }
                         }
                     }
                     if (phone) org.viptv.app.cast.CastButton(org.viptv.app.cast.CastButtonStyle.Player, Modifier.align(Alignment.TopEnd)
@@ -830,7 +861,9 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                                 episodes = openEpisodes, episodesEnabled = episodes.isNotEmpty() && playEpisode != null,
                                 fill = fill, toggleFill = toggleFill,
                                 fullscreen = fullscreen, toggleFullscreen = toggleFullscreen,
-                                pictureInPicture = pictureInPicture, togglePictureInPicture = togglePictureInPicture,
+                                pictureInPicture = systemWindow?.on ?: pictureInPicture,
+                                togglePictureInPicture = systemWindow?.let { { interaction++; it.toggle() } } ?: togglePictureInPicture,
+                                pictureInPictureEnabled = systemWindow?.enabled ?: true,
                                 menuOpenChanged = { menuOpen = it },
                                 toggleMute = ::toggleMute,
                                 live = isLive,
@@ -906,6 +939,10 @@ fun PlayerScreen(input: PlaybackInput?, paused: Boolean, toggle: () -> Unit,
                     else if (activeSkip != null) PlayerSkipPrompt(activeSkip, controlInsets, promptBottom) { skipSegment(activeSkip) }
                 }
                 if (sourcesOpen) sourcePicker()
+                playerNotice?.let { notice ->
+                    val topInset = with(LocalDensity.current) { controlInsets.getTop(this).toDp() }
+                    PlayerNoticePill(notice.text, television = false, phone = phone, topInset = topInset)
+                }
             }
         }
     }

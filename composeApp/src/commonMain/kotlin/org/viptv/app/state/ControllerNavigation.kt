@@ -30,6 +30,8 @@ private fun ApplicationController.restoreDetailEntry(entry: BackEntry) {
             detail = cached ?: DetailSnapshot(item = card, episodes = emptyList()),
             detailShell = cached == null,
             detailFocus = entry.season?.let(::DetailFocus),
+            pickedDetailSeason = pickedSeason(card, entry.season),
+            titleVisit = entry.visit ?: newTitleVisit(),
             detailFailures = if (cached != null) state.detailFailures else emptyList(),
             playTapTitle = null, detailFailure = null, detailRetryable = true,
             calendarEpisode = null,
@@ -98,6 +100,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         val restored = restore?.let(history::restoreBackEntry) ?: history
         restored.copy(screen = screen, error = null, errorCode = null, detailRetryable = true,
             searchFocusResults = restored.searchFocusResults && screen == Screen.Search,
+            systemSearch = if (screen == Screen.Search) restored.systemSearch else 0,
             pendingDetailSeason = restored.pendingDetailSeason.takeIf { screen == Screen.Search },
             leavePinFrom = restored.leavePinFrom.takeIf { screen == Screen.ProfilePin },
             pendingAction = null,
@@ -158,15 +161,19 @@ fun ApplicationController.backDetails() {
     generation++
     job?.cancel()
     val state = mutable.value
-    val leaving = state.detail?.item?.let { card ->
-        state.captureBackEntry(Screen.Details, pickedDetailSeason?.takeIf { it.first == cardLookupKey(card) }?.second)
-    }
+    val leaving = state.detail?.let { state.captureBackEntry(Screen.Details) }
     val previous = state.detailHistory.lastOrNull()
     if (previous != null) {
+        val navigation = ++navigationGeneration
         cancelDetailSourcePreview()
-        updateState { it.copy(detail = previous, detailHistory = it.detailHistory.dropLast(1),
+        cancelSourceDetail()
+        updateState { it.copy(detail = previous.detail, detailHistory = it.detailHistory.dropLast(1),
             navForward = leaving?.let(it.navForward::plus) ?: it.navForward,
-            busy = false, error = null, detailRetryable = true, detailShell = false, pendingAction = null) }
+            detailShell = previous.shell, detailFocus = previous.landing, detailFailures = previous.failures,
+            pickedDetailSeason = pickedSeason(previous.detail.item, previous.pickedSeason), titleVisit = previous.visit,
+            playTapTitle = null, detailFailure = null,
+            busy = false, error = null, detailRetryable = true, pendingAction = null) }
+        if (previous.shell) runPage { readDetail(previous.detail.item, navigation, previous.landing) }
     } else {
         updateState { it.copy(busy = false, pendingAction = null, navForward = leaving?.let(it.navForward::plus) ?: it.navForward) }
         returnTo(mutable.value.detailReturnScreen)
@@ -299,7 +306,7 @@ fun ApplicationController.navigateForward() {
     val target = state.navForward.lastOrNull() ?: return
     updateState {
         if (it.screen == Screen.Details && target.screen == Screen.Details && target.detail != null)
-            it.copy(navForward = it.navForward.dropLast(1), detailHistory = it.detailHistory + listOfNotNull(it.detail))
+            it.copy(navForward = it.navForward.dropLast(1), detailHistory = it.detailVisits())
         else
             it.copy(navForward = it.navForward.dropLast(1), navBack = it.navBack + it.captureBackEntry(it.screen), detailHistory = emptyList())
     }

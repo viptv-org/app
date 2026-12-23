@@ -3,7 +3,6 @@ package org.viptv.app.features.home
 import org.viptv.app.components.rememberPageListState
 import org.viptv.app.components.FocusLazyRow as LazyRow
 import org.viptv.app.connection.cardLookupKey
-import org.viptv.app.features.continuewatching.continueWatchingActivation
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -51,7 +50,7 @@ internal fun HomeCatalogRow(row: HomeRow, compact: Boolean, television: Boolean,
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReducedMotion.current
     val portrait = row.id != "continue"
-    val select = if (row.id == CONTINUE_ROW) continueWatchingActivation(play, open) else null
+    val select = if (row.id == CONTINUE_ROW) play else null
     val showFocusOutline = television || !compact && !browser
     val width = if (portrait) { if (compact) 112 else if (television) (240 * scale).toInt() else if (tablet) 164 else 176 }
         else { if (compact) 240 else if (television) (384 * scale).toInt() else if (tablet) 300 else if (browser) 212 else 280 }

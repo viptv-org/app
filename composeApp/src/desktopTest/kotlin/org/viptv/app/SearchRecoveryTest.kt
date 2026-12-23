@@ -48,6 +48,27 @@ class SearchRecoveryTest {
         } finally { remote.close() }
     }
 
+    @Test fun goingBackToTheLastSearchedWordsBeforeTheNextSearchStartsIsNotDropped() = runBlocking {
+        val asked = EngineRequests<String>()
+        val client = HttpClient(MockEngine { request ->
+            asked += request.url.parameters["query"].orEmpty()
+            respond(Json.encodeToString(found), headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { configureTransport() }
+        val remote = RemoteConnection("https://watch.example", store, client, browserMode = false)
+        val controller = ApplicationController(this, store)
+        controller.connection = remote
+        controller.mutable.value = ApplicationState(screen = Screen.Search, selectedProfile = "profile")
+        try {
+            controller.search("dune"); controller.job!!.join()
+            controller.search("dunes")
+            controller.search("dune")
+            assertEquals("dune", controller.state.value.searchTerm, "the erased letter stays erased")
+            controller.job!!.join()
+            assertEquals("dune", controller.state.value.searchTerm)
+            assertFalse("dunes" in asked, "the words nobody waits for are not searched")
+        } finally { remote.close() }
+    }
+
     @Test fun aSearchThatFailsAfterTheViewerLeftPublishesNoErrorOnTheScreenTheyMovedTo() = runBlocking {
         val release = CompletableDeferred<Unit>()
         val client = HttpClient(MockEngine {

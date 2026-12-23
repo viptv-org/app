@@ -33,7 +33,7 @@ def fingerprint(root, component, abis, toolchains):
             paths.extend(Path(directory) / name for name in files if name not in excluded)
     else:
         paths += [root / name for name in ['TORRENT_RUNTIME_REF', 'tools/build_torrent_runtime.py',
-                  'tools/playback_gateway.py', 'androidApp/src/main/java/org/playbackgateway/runtime/NativeRuntime.java']]
+                  'tools/playback_gateway.py', 'tools/go_module_licences.py', 'androidApp/src/main/java/org/playbackgateway/runtime/NativeRuntime.java']]
     files = {str(p.relative_to(root)): digest(p) for p in sorted(paths) if p.is_file()}
     prefixes = ('CARGO_', 'RUST', 'GO', 'CGO_', 'CC', 'CXX', 'CFLAGS', 'CPPFLAGS',
                 'AR', 'LD', 'LDFLAGS', 'TARGET_', 'HOST_', 'BINDGEN_', 'CRATE_CC_',

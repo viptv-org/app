@@ -55,6 +55,7 @@ data class ApplicationState(
     val devicesRetryable: Boolean = true,
     val accountIdentity: AccountIdentity? = null,
     val signInCode: SignInCodeState? = null,
+    val passkeySignIn: Boolean = false,
     val serverRegistrationEnabled: Boolean? = null,
     val newRecoveryCode: NewRecoveryCode? = null,
     val manageAccount: Boolean = false,
@@ -90,6 +91,7 @@ data class ApplicationState(
     val continueUndo: ContinueUndo? = null,
     val myListUndo: MyListUndo? = null,
     val notice: AppNotice? = null,
+    val playerNotice: AppNotice? = null,
     val continueNext: NextEpisodes = NextEpisodes.Empty,
     val results: List<Card> = emptyList(),
     val searchRows: List<SearchResultRow> = emptyList(),
@@ -137,6 +139,7 @@ data class ApplicationState(
     val searchTerm: String = "",
     val searchFilters: Set<String> = emptySet(),
     val searchFocusResults: Boolean = false,
+    val systemSearch: Long = 0,
     val recentSearches: List<String> = emptyList(),
     val trendingSearches: List<String> = emptyList(),
     val pendingDetailSeason: Long? = null,
@@ -149,11 +152,13 @@ data class ApplicationState(
     val detailFailures: List<AddonFailure> = emptyList(),
     val detailShell: Boolean = false,
     val detailFocus: DetailFocus? = null,
+    val pickedDetailSeason: Pair<String, Long>? = null,
+    val titleVisit: Long = 0,
     val detailSourcePreview: DetailSourcePreview? = null,
     val detailLoadingOffset: Long? = null,
     val detailPageError: String? = null,
     val detailPageRetryOffset: Long? = null,
-    val detailHistory: List<DetailSnapshot> = emptyList(),
+    val detailHistory: List<DetailVisit> = emptyList(),
     val localMode: Boolean = false,
     val sessionNotice: String? = null,
     val devicePairing: DevicePairingDisplay? = null,
@@ -286,6 +291,8 @@ internal fun ApplicationState.detailsPending(): Boolean =
 
 internal fun ApplicationState.detailsBusy(): Boolean =
     detailsPending() || (busy && screen == Screen.Details && (detail == null || detailShell))
+
+internal fun ApplicationState.episodeListPending(): Boolean = detailsBusy() && detail?.episodes.isNullOrEmpty()
 
 internal fun ApplicationState.isSaved(card: Card?): Boolean {
     card ?: return false

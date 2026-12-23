@@ -265,12 +265,12 @@ private fun ApplicationController.stopReconnecting() {
 }
 
 fun ApplicationController.connect(origin: String, username: String, password: String) =
-    establish(origin, username = username) { remote -> if (username.isBlank()) remote.bootstrap() else remote.login(username, password) }
+    establish(origin, typed = TypedPassword(username.trim(), password)) { remote -> if (username.isBlank()) remote.bootstrap() else remote.login(username, password) }
 
 fun ApplicationController.connectWithPasskey(origin: String, authenticator: PasskeyAuthenticator) {
     passkeyAutofill?.cancel(); passkeyAutofill = null
     authenticator.cancelPending()
-    establish(origin, quietWhen = { it is PasskeyCancelled }) { remote -> remote.loginWithPasskey(authenticator) }
+    establish(origin, quietWhen = { it is PasskeyCancelled }, passkey = true) { remote -> remote.loginWithPasskey(authenticator) }
 }
 
 // The browser holds a conditional request open until a saved passkey is picked, so it runs outside the busy operation.
@@ -299,8 +299,8 @@ fun ApplicationController.stopPasskeyAutofill(authenticator: PasskeyAuthenticato
     authenticator.cancelPending()
 }
 
-private fun ApplicationController.establish(origin: String, quietWhen: (Exception) -> Boolean = { false }, username: String = "",
-    signIn: suspend (RemoteConnection) -> Bootstrap) {
+private fun ApplicationController.establish(origin: String, quietWhen: (Exception) -> Boolean = { false }, typed: TypedPassword? = null,
+    passkey: Boolean = false, signIn: suspend (RemoteConnection) -> Bootstrap) {
     passkeyAutofill?.cancel(); passkeyAutofill = null
     signInChallenge = null
     updateState { it.copy(signInCode = null) }
@@ -314,7 +314,7 @@ private fun ApplicationController.establish(origin: String, quietWhen: (Exceptio
     val priorRemote = connection
     val priorLocal = local
     connection = null; local = null
-    run {
+    run({ it.copy(passkeySignIn = passkey) }) {
         finishing?.join(); stopping?.join(); priorRemote?.retire(); priorLocal?.close()
         val remote = remoteFactory(origin, sessionStore)
         connection = remote
@@ -324,13 +324,14 @@ private fun ApplicationController.establish(origin: String, quietWhen: (Exceptio
             if (connection === remote) connection = null
             remote.close()
             if (error is SignInCodeRequired) {
-                signInChallenge = PendingSignInChallenge(origin, error.challengeToken)
-                updateState { it.copy(signInCode = SignInCodeState(username.trim())) }
+                signInChallenge = PendingSignInChallenge(origin, error.challengeToken, typed)
+                updateState { it.copy(signInCode = SignInCodeState(typed?.username.orEmpty())) }
                 return@run
             }
             if (quietWhen(error)) return@run
             throw error
         }
+        typed?.takeIf { it.username.isNotEmpty() }?.let { passwordSaver.accepted(it, formOpen = true) }
         acceptSignIn(bootstrap)
     }
 }
@@ -359,6 +360,7 @@ fun ApplicationController.verifySignInCode(code: String) {
             return@run
         }
         signInChallenge = null
+        pending.typed?.let { passwordSaver.accepted(it, formOpen = false) }
         updateState { it.copy(signInCode = null) }
         acceptSignIn(bootstrap)
     }
@@ -382,7 +384,7 @@ private suspend fun ApplicationController.acceptSignIn(bootstrap: Bootstrap) {
     accept(bootstrap)
 }
 
-internal class PendingSignInChallenge(val origin: String, val token: String)
+internal class PendingSignInChallenge(val origin: String, val token: String, val typed: TypedPassword? = null)
 
 data class SignInCodeState(val username: String, val error: String? = null, val attempt: Int = 0)
 
@@ -439,6 +441,7 @@ fun ApplicationController.disconnect() {
     cancelDiscoveryMediaTypesRefresh()
     quietJob?.cancel(); quietJob = null; freshness.reset()
     cancelDetailPaging()
+    cancelSystemSearch()
     val finishing=saveLeavingProgress()
     val stopping = releasePlaybackSession()
     cast.stop(); cast.attach(org.viptv.app.cast.NoCastSender)
@@ -447,6 +450,7 @@ fun ApplicationController.disconnect() {
     val priorJob = job
     generation++; priorJob?.cancel(); connection = null; local = null
     localPersistenceWarning = null
+    signInChallenge = null
     priorRemote?.close()
     scope.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) {
         withTimeoutOrNull(6_000) { priorJob?.join(); finishing?.join(); stopping?.join() }
@@ -463,6 +467,7 @@ fun ApplicationController.signOut() = run {
     discardStremioImport()
     libraryImportRefresh?.cancel()
     calendarReread?.cancel(); calendarReread = null
+    cancelSystemSearch()
     saveLeavingProgress()?.join()
     releasePlaybackSession()?.join()
     val remote = connection
@@ -494,6 +499,7 @@ internal fun ApplicationController.expireSession(remote: RemoteConnection?, devi
     if (remote == null || connection !== remote || local !== device) return
     cancelDetailSourcePreview()
     cancelDiscoveryMediaTypesRefresh()
+    cancelSystemSearch()
     stopReconnecting()
     releasePlaybackSession()
     resetLiveRequests()
@@ -527,8 +533,9 @@ internal fun ApplicationController.accept(value: Bootstrap, screen: Screen? = nu
         plugins = value.plugins, addons = value.addons, enabledAddonIds = value.enabledAddonIds, preferences = value.preferences,
         discoveryMediaTypes = summaryTypes, homeGenres = summaryGenres,
         profileSetup = value.profileSetup?.takeIf { value.selected == null }?.firstProfileSetup())
-    mutable.value = if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
-        detailReturnScreen = keep.detailReturnScreen, sourceTitle = keep.sourceTitle, playerReturn = keep.playerReturn) else accepted
+    mutable.value = withUnsentFinishes(if (keep?.detail != null) accepted.copy(detail = keep.detail, detailShell = false,
+        titleVisit = keep.titleVisit, pickedDetailSeason = keep.pickedDetailSeason,
+        detailReturnScreen = keep.detailReturnScreen, sourceTitle = keep.sourceTitle, playerReturn = keep.playerReturn) else accepted)
     if (switchesProfile && summaryTypes == null) value.selected?.let { startBrowsingConfiguration(it) }
     else if (value.selected == null) cancelDiscoveryMediaTypesRefresh()
     adoptSnapshot(value)

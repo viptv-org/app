@@ -33,6 +33,8 @@ internal interface SessionPlayer : OwnedPlayer {
 internal interface PlayerSessionHost {
     val owner: PlaybackOwner
     val externalScreen: ExternalScreen?
+    val screenPicker: ExternalScreenPicker? get() = null
+    val picture: PlayerPicture? get() = null
     fun settings(): DevicePlaybackPreferences
     fun player(input: PlaybackInput, scope: CoroutineScope, observe: (PlayerFact) -> Unit): SessionPlayer
     fun engage(command: (MediaRemoteCommand, Long?, MediaSeekPhase?) -> Boolean)
@@ -88,6 +90,9 @@ internal class PlayerSession(private val controller: ApplicationController, priv
     var playback by mutableStateOf<SessionPlayback?>(null)
         private set
     val externalScreen: ExternalScreen? get() = host.externalScreen
+    val screenPicker: ExternalScreenPicker? get() = host.screenPicker
+    val picture: PlayerPicture? get() = host.picture
+    val speed: Double get() = owner.speed
     var sought: ((Long) -> Unit)? = null
     private var engaged = false
     private var failed: PlaybackInput? = null
@@ -104,6 +109,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
     private var programmes: Job? = null
     private var artwork: MediaSessionArtwork? = null
     private var artworkJob: Job? = null
+    private var saving: Job? = null
     private var refreshing = false
     private var stale = false
 
@@ -128,6 +134,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
     fun command(command: MediaRemoteCommand, positionMillis: Long? = null, phase: MediaSeekPhase? = null): Boolean {
         val countdown = rule?.upNext?.countdown
         if (!owner.command(command, positionMillis, phase)) return false
+        host.picture?.resume()
         controller.viewerInput()
         countdown?.cancel()
         refresh()
@@ -168,16 +175,20 @@ internal class PlayerSession(private val controller: ApplicationController, priv
         }
         val stopped = state.playbackFailure != null || failed != null && failed === input
         val wanted = if (stopped) null else input ?: playback?.input
+        val opens = wanted != null && playback?.input !== wanted
         if (playback?.input !== wanted) {
             closePlayback()
             wanted?.let(::open)
         }
-        val paused = state.paused || input == null
+        val dismissed = opens && host.picture?.dismissed == true
+        if (dismissed) controller.setPlaybackPaused(true)
+        val paused = dismissed || state.paused || input == null
         playback?.takeIf { it.paused != paused }?.let { it.paused = paused; owner.compose(it.owned, paused) }
         load(state)
         describe(state, current, stopped)
         rule?.upNext?.paused(state.paused)
         offer()
+        if (state.playbackFailure != null && !state.opensPlayback()) host.picture?.endWindow()
     }
 
     private fun open(input: PlaybackInput) {
@@ -204,8 +215,9 @@ internal class PlayerSession(private val controller: ApplicationController, priv
     private fun engage() {
         engaged = true
         host.engage(::command)
-        owner.attach(PlaybackControls(setPaused = controller::setPlaybackPaused, sought = ::seekedOutside,
-            next = { next?.invoke() }, previous = { previous?.invoke() }))
+        owner.attach(PlaybackControls(setPaused = { paused -> saved { controller.setPlaybackPaused(paused) } }, sought = ::seekedOutside,
+            next = { next?.invoke() }, previous = { previous?.invoke() },
+            savePosition = { saved(controller::savePosition); offer() }, touched = { host.picture?.resume(); controller.viewerInput() }))
     }
 
     private fun disengage() {
@@ -214,6 +226,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
         loaded = null; guided = null; artwork = null; next = null; previous = null; entry = { null }
         programmes?.cancel(); programmes = null
         artworkJob?.cancel(); artworkJob = null
+        saving = null
         host.keepRunning(false)
         owner.release()
         host.disengage()
@@ -259,7 +272,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
         terms = {
             val settings = host.settings()
             upNextTerms(steps.next, current.segments, preferences?.skipCredits != false, position, duration, stopped,
-                nextEpisodeAutoplays(settings.autoplayNext, title.card, chrome.live), settings.stillWatchingEpisodes)
+                nextEpisodeAutoplays(settings.autoplayNext, title.card, chrome.live) && controller.nextEpisodePlayable(steps.next), settings.stillWatchingEpisodes)
         }
         entry = {
             mediaSessionState(MediaSessionSnapshot(
@@ -282,6 +295,7 @@ internal class PlayerSession(private val controller: ApplicationController, priv
         val upNext = rule?.upNext ?: return
         upNext.terms = terms()
         upNext.offer()
+        if (host.picture?.dismissed == true) upNext.countdown.cancel()
         if (upNext.episode != null && upNext.countdown !== counted) {
             counted = upNext.countdown
             counting = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -303,14 +317,25 @@ internal class PlayerSession(private val controller: ApplicationController, priv
         artworkJob = scope.launch { host.showArtwork(picture) }
     }
 
+    private fun saved(change: () -> Unit) {
+        change()
+        val write = controller.progressJob?.takeIf { it.isActive } ?: return
+        saving = write
+        keepRunning()
+        scope.launch {
+            write.join()
+            if (saving === write) { saving = null; keepRunning() }
+        }
+    }
+
     private fun keepRunning() {
         val state = controller.state.value
         val upNext = rule?.upNext
-        host.keepRunning(engaged && (state.opensPlayback() || upNext?.countdown?.running == true || upNext?.ended == true && state.nextEpisodeLoading))
+        host.keepRunning(engaged && (saving != null || state.opensPlayback() || upNext?.countdown?.running == true || upNext?.ended == true && state.nextEpisodeLoading))
     }
 
     private fun play(card: Card) {
-        rule?.upNext?.close()
+        if (controller.nextEpisodePlayable(card)) rule?.upNext?.close()
         controller.playEpisode(card)
     }
 

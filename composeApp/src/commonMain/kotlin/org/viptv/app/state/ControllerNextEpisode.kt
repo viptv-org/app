@@ -43,9 +43,7 @@ fun ApplicationController.loadNextEpisode(force: Boolean = false) {
                     downloadedNextEpisode(profile, card)?.let { NextEpisodeResult(ContinuationStatus.NEXT, it) }
                         ?: NextEpisodeResult(ContinuationStatus.UNAVAILABLE)
                 } else if (key.remote != null) {
-                    try { key.remote.nextEpisode(profile, card) }
-                    catch (error: RemoteFailure) {
-                        if (error.status != 404) throw error
+                    key.remote.nextEpisode(profile, card) {
                         loadedNextEpisode(card, detail)?.let { NextEpisodeResult(ContinuationStatus.NEXT, it) }
                             ?: NextEpisodeResult(ContinuationStatus.UNAVAILABLE)
                     }
@@ -73,8 +71,12 @@ fun ApplicationController.loadNextEpisode(force: Boolean = false) {
             }
             if (!current()) return@launch
             val next = resolved?.item?.takeIf { resolved.status == ContinuationStatus.NEXT && validNextEpisode(card, it) }
-            updateState { latest -> latest.copy(nextEpisode = next,
-                nextEpisodeStatus = if (resolved == null || (resolved.status == ContinuationStatus.NEXT && next == null)) ContinuationStatus.UNAVAILABLE else resolved.status) }
+            val finished = completionSeen
+            updateState { latest ->
+                val known = latest.copy(nextEpisode = next,
+                    nextEpisodeStatus = if (resolved == null || (resolved.status == ContinuationStatus.NEXT && next == null)) ContinuationStatus.UNAVAILABLE else resolved.status)
+                if (finished && next != null) known.withReflectedProgress(card, null, finished = true) else known
+            }
         } catch (error: CancellationException) {
             if (current()) updateState { next -> next.copy(nextEpisode = null, nextEpisodeStatus = ContinuationStatus.UNAVAILABLE) }
             throw error
@@ -89,7 +91,7 @@ fun ApplicationController.loadNextEpisode(force: Boolean = false) {
 
 fun ApplicationController.playEpisode(card: Card) {
     val download = completedDownloadFor(card)
-    if (download == null && offlineWithoutCopy()) return
+    if (download == null && rejectOfflinePlayerAction()) return
     val state = mutable.value
     val successor = state.screen == Screen.Player && state.playback != null &&
         state.nextEpisode?.let { cardLookupKey(it) == cardLookupKey(card) } == true &&

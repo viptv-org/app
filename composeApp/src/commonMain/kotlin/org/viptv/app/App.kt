@@ -45,6 +45,8 @@ import org.viptv.app.features.home.CardActions
 import org.viptv.app.features.home.LocalCardActions
 import org.viptv.app.features.search.SearchScreen
 import org.viptv.app.features.details.DetailsScreen
+import org.viptv.app.features.details.ForgetTitlePagesExcept
+import org.viptv.app.features.details.TitlePage
 import org.viptv.app.features.settings.SettingsScreen
 import org.viptv.app.features.settings.HouseholdPinDialog
 import org.viptv.app.features.settings.TvHouseholdPinDialog
@@ -102,11 +104,15 @@ fun App(
     DisposableEffect(playerSession) { onDispose { playerSession?.close() } }
     val state by controller.state.collectAsState()
     val deviceLink by controller.deviceLink.collectAsState()
+    val systemSearch by controller.systemSearchRequest.collectAsState()
     val passkeyAuthenticator = org.viptv.app.connection.LocalPasskeyAuthenticator.current
     val routes = rememberSaveableStateHolder()
+    routes.ForgetTitlePagesExcept(state.reachableTitleVisits())
     LaunchedEffect(controller, manageControllerLifecycle, localDatabase) { if (manageControllerLifecycle) controller.restore(localDatabase) }
     // A device sign-in link opens Add a device only once signed in with a profile chosen.
     LaunchedEffect(deviceLink, state.screen, state.starting) { controller.deliverDeviceCode() }
+    LaunchedEffect(systemSearch, state.screen, state.starting, state.selectedProfile, state.profileToOpen, state.profileSetup,
+        state.householdPinTitle) { controller.deliverSystemSearch() }
     DisposableEffect(controller, manageControllerLifecycle) { onDispose { if (manageControllerLifecycle) controller.disconnect() } }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(controller, lifecycle, manageControllerLifecycle) {
@@ -138,7 +144,7 @@ fun App(
     val castMini = castState.session?.takeIf { castUi != null && !castState.expanded && contentScreen != Screen.Player }
     val pendingMutation = remember(controller, state.mutations) { org.viptv.app.components.PendingMutationUi(state.mutations, controller::retryMutation) }
     val cardActions = remember(controller, localMode) {
-        CardActions(play = controller::playTitle, toggleSave = controller::toggleFavorite,
+        CardActions(play = controller::continueTitle, toggleSave = controller::toggleFavorite,
             isSaved = { controller.state.value.isSaved(it) },
             chooseSource = controller::chooseSource, playFromStart = controller::playTitleFromStart,
             markWatched = if (localMode) null else controller::toggleWatched)
@@ -165,6 +171,7 @@ fun App(
     val tvBanner = serverDown && television && backendBannerScreen(state.screen)
     val notice = state.notice?.takeIf { backendBannerScreen(state.screen) }
     val bannerFocus = remember { TvBannerFocus() }
+    val noticeSpace = rememberNoticeSpace()
     val tvTabFocus = remember { org.viptv.app.components.TvTabFocus() }.also { it.backChanged = entryBackChanged }
     val noticeFocus = remember { TvNoticeFocus() }
     val focusManager = LocalFocusManager.current
@@ -208,7 +215,8 @@ fun App(
         org.viptv.app.features.downloads.LocalDownloadActions provides downloadActions,
         org.viptv.app.features.downloads.LocalDownloadIndex provides downloadIndex,
         LocalPlayerSession provides playerSession,
-        LocalDownloadsShown provides (downloadActions != null)) {
+        LocalDownloadsShown provides (downloadActions != null),
+        LocalNoticeSpace provides noticeSpace) {
     org.viptv.app.components.UserInputRoot(controller::viewerInput) {
     ViptvTheme(television, pointer = browser || desktopChrome, activationKeys = surface.bindsActivationKeys) {
         ScreenRoot(television, surface == InputSurface.Touch, fullBleed = playerDrawsEdgeToEdge(contentScreen, television), modifier = Modifier.fillMaxSize()
@@ -257,12 +265,15 @@ fun App(
                 animationSpec = motionSpec(tween(Motion.arrive, easing = Motion.standard)),
                 label = "cast mini drop",
             )
+            val windowShort = maxHeight < org.viptv.app.components.TabletMinSide
             val castMiniOverlay = castMini != null && !browser && !tablet
             val castMiniDocked = castMini != null && tablet
+            val barFade = if (castMiniOverlay) 0.dp else ScrollEdgeFadeHeight
             val bottomInset = LocalBottomInset.current
+            val castMiniReserve = if (castMiniOverlay && castMini != null) org.viptv.app.cast.castMiniHeight(castMini, maxWidth) else 0.dp
             val castMiniBase = Modifier.background(Palette.raised).padding(bottom = bottomInset)
             val bottomClearance = if (castMiniDocked) 0.dp
-                else navClearance + bottomInset + if (castMiniOverlay) org.viptv.app.cast.CastMiniHeight else 0.dp
+                else navClearance + bottomInset + castMiniReserve
             val animeAvailable = state.animeAvailable
             val showsGenreChip = touch && contentScreen == Screen.Home
             LaunchedEffect(showsGenreChip, state.selectedProfile, state.home?.scope, state.home?.revision) { if (showsGenreChip) controller.loadHomeGenres() }
@@ -289,6 +300,8 @@ fun App(
                             offerAutofill = { controller.offerPasskeyAutofill(passkeyOrigin, authenticator) },
                             stopAutofill = { controller.stopPasskeyAutofill(authenticator) })
                     },
+                    nativePasskey = passkeyAuthenticator.takeIf { !browser && !television && it.available }?.let { authenticator ->
+                        NativePasskeySignIn(state.busy && state.passkeySignIn) { controller.connectWithPasskey(it, authenticator) } },
                     code = state.signInCode?.let { code -> org.viptv.app.features.entry.SignInCodeChallenge(code.username, state.busy,
                         code.error, code.attempt, controller::verifySignInCode, controller::cancelSignInCode) })
                 Screen.RecoveryCodes -> RecoveryCodesScreen(state.recoveryKit, state.busy, state.error, controller::finishAccountEntry, controller::disconnect, television = television,
@@ -338,7 +351,7 @@ fun App(
                           { RemoteHeaderButton(remoteTvName, showTip = !prefs.tipDismissed, dismissTip = watchOnTvState::dismissRemoteTip, open = { remoteOpen = true }) }
                       } else null
                   CompositionLocalProvider(LocalHomeGenres provides homeGenres, LocalNextEpisodes provides state.continueNext,
-                      LocalBarsFadeContent provides barFades, LocalBottomBarFades provides barShown,
+                      LocalBarsFadeContent provides barFades, LocalBottomBarFades provides (barShown && !castMiniOverlay),
                       LocalBottomClearance provides bottomClearance, LocalAnimeAvailable provides animeAvailable,
                       LocalHeaderRemote provides remote, LocalPhoneScroll provides phoneScroll, LocalHeaderPills provides phone,
                       LocalTvBannerFocus provides bannerFocus.takeIf { tvBanner },
@@ -350,6 +363,7 @@ fun App(
                     }
 
                     Row(Modifier.weight(1f)) {
+                        Box(Modifier.docks(noticeSpace, DockEdge.Start)) {
                         if (tablet && contentScreen !in listOf(Screen.Details, Screen.Sources)) TabletNavigation(navigationScreen, state.currentProfile, controller::navigate)
                         else if (desktopChrome && (!compact || desktopMenuOpen)) SideNavigation(
                             when (contentScreen) {
@@ -360,9 +374,11 @@ fun App(
                             openAddons = controller::openAddonsSettings,
                             profile = state.currentProfile,
                             navigate = controller::navigate)
+                        }
                         Column(Modifier.weight(1f).fillMaxHeight()) {
                         if (offlineBanner) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-                            org.viptv.app.components.OfflineBanner(offlineStatus, if (hasDownloads) ({ controller.navigate(Screen.Downloads) }) else null)
+                            org.viptv.app.components.OfflineBanner(offlineStatus, if (hasDownloads) ({ controller.navigate(Screen.Downloads) }) else null,
+                                Modifier.docks(noticeSpace, DockEdge.Top), short = windowShort)
                         }
                         PullRefresh(touch, enabled = contentScreen in PULL_REFRESH_SCREENS,
                             refresh = controller::pullToRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -375,7 +391,7 @@ fun App(
                                 if (!television) LaunchedEffect(controller) { controller.trackViewerPresence() }
                                 val viewerPresent = controller.viewerPresent
                                 val homeContent: @Composable () -> Unit = { HomeScreen(state.home, television, controller::open, controller::refresh, desktopChrome, busy = state.busy, error = state.error,
-                                play = controller::playTitle, tablet = tablet, navigate = controller::navigate, browser = browser, profile = state.currentProfile, backChanged = entryBackChanged, save = controller::toggleFavorite, saved = { card -> state.isSaved(card) },
+                                play = controller::continueTitle, tablet = tablet, navigate = controller::navigate, browser = browser, profile = state.currentProfile, backChanged = entryBackChanged, save = controller::toggleFavorite, saved = { card -> state.isSaved(card) },
                                 summaryCards = state.summaryCards, enrichSummary = controller::enrichSummary, heroRotates = viewerPresent,
                                 seeAllFor = { state.rowSeeAll(it) }, openSeeAll = { controller.navigate(it.screen) },
                                 moreRow = controller::homeRowPage, rowBusy = state.homeRowBusy, rowErrors = state.homeRowErrors,
@@ -397,10 +413,10 @@ fun App(
                                     focusResults = state.searchFocusResults, retry = controller::retrySearch,
                                     recentSearches = state.recentSearches, trendingSearches = state.trendingSearches,
                                     clearRecents = controller::clearRecentSearches, submit = controller::submitSearch,
-                                    browser = browser, tablet = tablet)
+                                    browser = browser, tablet = tablet, systemSearch = state.systemSearch)
                             }
                             // The details page stays composed under the sources sheet, so nothing reloads or flashes behind it.
-                            Screen.Details, Screen.Sources -> routes.SaveableStateProvider("detail:${state.selectedProfile}") {
+                            Screen.Details, Screen.Sources -> routes.TitlePage(state.titleVisit) {
                                 DetailsAndSources(current, state, controller, television, tablet, browser = false)
                             }
                             Screen.Calendar -> routes.SaveableStateProvider("${state.selectedProfile}:calendar") {
@@ -463,24 +479,27 @@ fun App(
                                 label = "page area",
                             ) { current -> pageArea(current) }
                             if ((browser && expandedCast == null && (contentScreen == Screen.Details || contentScreen == Screen.Sources)) || overlaySourcesOverBackdrop)
-                                DetailsAndSources(contentScreen, state, controller, television, tablet, browser = browser)
+                                DetailsAndSources(contentScreen, state, controller, television, tablet, browser = browser,
+                                    browserPage = { page -> routes.TitlePage(state.titleVisit, page) })
                         }
                         }
-                        if (tablet && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast, castMiniBase)
+                        if (tablet && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast,
+                            Modifier.docks(noticeSpace, DockEdge.Bottom).then(castMiniBase))
                         }
                     }
-                    if (browser && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast)
+                    if (browser && castMini != null) org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom))
                   } }
                   if (castMiniOverlay && castMini != null) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = navClearance)
                       .offset { androidx.compose.ui.unit.IntOffset(0, castMiniDrop.value.roundToPx()) }) {
-                      org.viptv.app.cast.CastMiniController(castMini, controller.cast, castMiniBase)
+                      org.viptv.app.cast.CastMiniController(castMini, controller.cast, Modifier.docks(noticeSpace, DockEdge.Bottom).then(castMiniBase))
                   }
-                  if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
-                      PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden || keyboard)
+                  if (bottomBar) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                      .docks(noticeSpace, DockEdge.Bottom, fade = barFade)) {
+                      PhoneBottomBar(navigationScreen, controller::navigate, hidden = phoneScroll.barHidden || keyboard, fade = barFade)
                   }
-                  if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus)
+                  if (tvBanner) org.viptv.app.components.TvOfflineBanner(offlineStatus, bannerFocus, Modifier.docks(noticeSpace, DockEdge.Top))
                   notice?.let { shown ->
-                      NoticeToast(shown, television, phone, bottomBar, undo = controller::undoRemoval,
+                      NoticeToast(shown, television, bottomBar, undo = controller::undoRemoval,
                           dismiss = controller::dismissNotice, focus = noticeFocus.takeIf { television })
                   }
                 }
@@ -511,7 +530,8 @@ fun App(
                 if (browser) org.viptv.app.features.sources.BrowserSourceDrawer(controller::backSources, drawer = drawer) else drawer()
             }
             castState.notice?.takeIf { castUi != null }?.let { text ->
-                org.viptv.app.cast.CastNoticeToast(text, Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 24.dp))
+                org.viptv.app.cast.CastNoticeToast(text, Modifier.noticePlace(noticeSpace, NoticeLayer.Cast, DockEdge.Top, margin = 24.dp,
+                    inset = LocalBottomInset.current, shrinks = true))
             }
             val remoteTv = watchOnTvState.pairedTv()
             if (remoteOpen && remoteTv != null && !television && !browser && !desktopChrome) {
@@ -589,7 +609,8 @@ private fun detailBackdrop(detailReturnScreen: Screen): Screen =
     if (detailReturnScreen in DETAIL_BACKDROP_PAGES) detailReturnScreen else Screen.Home
 
 @Composable
-private fun DetailsAndSources(current: Screen, state: ApplicationState, controller: ApplicationController, television: Boolean, tablet: Boolean, browser: Boolean) {
+private fun DetailsAndSources(current: Screen, state: ApplicationState, controller: ApplicationController, television: Boolean, tablet: Boolean, browser: Boolean,
+    browserPage: @Composable (@Composable () -> Unit) -> Unit = { page -> page() }) {
     Box(Modifier.fillMaxSize()) {
         val showingSources = !state.sourcesForCast && (current == Screen.Sources || state.screen == Screen.Sources)
         // The drawer stays composed one exit after Back, so Details never fades or reloads behind it.
@@ -620,7 +641,8 @@ private fun DetailsAndSources(current: Screen, state: ApplicationState, controll
             previewSources = controller::previewDetailSources,
             cancelSourcesPreview = controller::releaseDetailSourcePreview,
             manageAddons = controller::openAddonsSettings,
-            failures = state.detailFailures)
+            failures = state.detailFailures,
+            browserPage = browserPage)
         if (drawerShown) {
             val downloads = org.viptv.app.features.downloads.LocalDownloadActions.current
             val forDownload = state.sourcesForDownload

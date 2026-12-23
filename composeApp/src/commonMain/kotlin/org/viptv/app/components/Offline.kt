@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +20,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.CloudOff
@@ -27,6 +30,8 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.WifiOff
 import org.viptv.app.features.downloads.DOWNLOADS_TITLE
 import org.viptv.app.features.downloads.PillButton
+import org.viptv.app.features.downloads.pillButtonWidth
+import org.viptv.app.features.downloads.pillLabelFor
 import org.viptv.app.state.OFFLINE_CHECKING
 import org.viptv.app.state.OFFLINE_PAGE_MESSAGE
 import org.viptv.app.state.OFFLINE_RETRY
@@ -48,32 +53,49 @@ internal val OfflineStatus.retryLabel: String get() = if (retrying) OFFLINE_CHEC
 internal val OfflineStatus.message: String get() = offlineMessage(cause, downloads)
 
 @Composable
-internal fun OfflineBanner(status: OfflineStatus, openDownloads: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun OfflineBanner(status: OfflineStatus, openDownloads: (() -> Unit)?, modifier: Modifier = Modifier, short: Boolean = false) {
     Surface(modifier.widthIn(max = 520.dp).fillMaxWidth().testTag(OFFLINE_BANNER_TAG), RoundedCornerShape(20.dp), color = Palette.surface) {
-        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(36.dp).background(Palette.raised, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(status.icon, null, Modifier.size(18.dp), tint = Palette.text)
-            }
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(status.message, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    status.retry?.let { PillButton(status.retryLabel, it) }
-                    if (openDownloads != null) PillButton(DOWNLOADS_TITLE, openDownloads)
+        BoxWithConstraints(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+            val labels = listOfNotNull(OFFLINE_CHECKING.takeIf { status.retry != null }, DOWNLOADS_TITLE.takeIf { openDownloads != null })
+            val rowWidth = maxWidth
+            val beside = labels.map { pillButtonWidth(it) + BannerPillGap }.fold(-BannerPillGap, Dp::plus) <= rowWidth - 48.dp
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(36.dp).background(Palette.raised, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(status.icon, null, Modifier.size(18.dp), tint = Palette.text)
+                    }
+                    Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FittedText(status.message, TextStyle(color = LocalContentColor.current, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
+                            maxLines = if (short) 1 else 5)
+                        if (beside) Row(horizontalArrangement = Arrangement.spacedBy(BannerPillGap)) {
+                            status.retry?.let { PillButton(status.retryLabel, it) }
+                            if (openDownloads != null) PillButton(DOWNLOADS_TITLE, openDownloads)
+                        }
+                    }
+                }
+                if (!beside) {
+                    val label = pillLabelFor(labels, rowWidth, BannerPillGap)
+                    Row(horizontalArrangement = Arrangement.spacedBy(BannerPillGap)) {
+                        status.retry?.let { PillButton(status.retryLabel, it, Modifier.widthIn(min = pillButtonWidth(OFFLINE_CHECKING, label)), labelStyle = label) }
+                        if (openDownloads != null) PillButton(DOWNLOADS_TITLE, openDownloads, labelStyle = label)
+                    }
                 }
             }
         }
     }
 }
 
+private val BannerPillGap = 8.dp
+
 @Composable
-internal fun TvOfflineBanner(status: OfflineStatus, focus: TvBannerFocus?) {
+internal fun TvOfflineBanner(status: OfflineStatus, focus: TvBannerFocus?, modifier: Modifier = Modifier) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         Column(Modifier.align(Alignment.TopCenter).padding(top = 96.dp * scale).width(980.dp * scale)
+            .then(modifier).testTag(OFFLINE_BANNER_TAG)
             .clip(RoundedCornerShape(28.dp * scale)).background(Palette.surface)
-            .padding(horizontal = 60.dp * scale, vertical = 54.dp * scale).testTag(OFFLINE_BANNER_TAG)
+            .padding(horizontal = 60.dp * scale, vertical = 54.dp * scale)
             .semantics { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
             Box(Modifier.size(72.dp * scale).background(Color.White.copy(alpha = 0.08f), CircleShape), contentAlignment = Alignment.Center) {

@@ -60,6 +60,21 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Set up Python for the licence generator
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - name: Install pinned Rust for licence resolution
+        run: rustup toolchain install 1.98.0 --profile minimal
+      - name: Check out the pinned torrent worker source
+        run: |
+          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
+          echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Compile Android main
         run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=4 :composeApp:compileAndroidMain
   compile-wasm:
@@ -79,6 +94,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
+      - name: Set up Python for the licence generator
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
       - name: Set up Python for scoped integration contract validation
         if: github.event_name == 'workflow_dispatch' && inputs.validate_integration_contract
         uses: actions/setup-python@v7
@@ -119,6 +138,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
+      - name: Set up Python for the licence generator
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
       - name: Restore the Kotlin/Native toolchain
         id: konan
         uses: actions/cache/restore@v6
@@ -185,6 +208,21 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Set up Python for the licence generator
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - name: Install pinned Rust for licence resolution
+        run: rustup toolchain install 1.98.0 --profile minimal
+      - name: Check out the pinned torrent worker source
+        run: |
+          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
+          echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Restore Android compiler and dependency caches
         id: compilers
         uses: actions/cache/restore@v6
@@ -284,6 +322,21 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - name: Set up Python for the licence generator
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - name: Install pinned Rust for licence resolution
+        run: rustup toolchain install 1.98.0 --profile minimal
+      - name: Check out the pinned torrent worker source
+        run: |
+          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
+          echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Restore, fetch and save the Robolectric Android runtimes
         id: robolectric
         uses: ./.github/actions/robolectric-runtimes
@@ -339,6 +392,10 @@ jobs:
         run: python3 -m unittest discover -s scripts/ci/tests
       - name: Check the desktop update publishing tool
         run: python3 -m unittest discover -s tools/tests -p 'test_publish_desktop_update.py'
+      - name: Check the Android update publishing tool
+        run: python3 -m unittest discover -s tools/tests -p 'test_publish_android_update.py'
+      - name: Check the APK ABI guard
+        run: python3 -m unittest discover -s tools/tests -p 'test_check_apk_abis.py'
       - name: Check the desktop installer verification tool
         run: python3 -m unittest discover -s tools/tests -p 'test_desktop_installers.py'
       - name: Check the packaged version tooling
@@ -387,17 +444,14 @@ jobs:
           path: ~/.cache/apt-debs
           key: ${{ env.APT_DEB_CACHE_KEY }}
       - uses: actions/setup-go@v7
-        if: steps.natives.outputs.cache-hit != 'true'
         with:
           go-version: '1.25.11'
           cache: false
       - name: Install pinned Rust
-        if: steps.natives.outputs.cache-hit != 'true'
         run: rustup toolchain install 1.98.0 --profile minimal
       - name: Restore desktop compiler caches
         id: compilers
         uses: actions/cache/restore@v6
-        if: steps.natives.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -408,7 +462,6 @@ jobs:
           key: desktop-compilers-${{ runner.os }}-${{ steps.selection.outputs.native_key }}
           restore-keys: desktop-compilers-${{ runner.os }}-
       - name: Check out the pinned torrent worker source
-        if: steps.natives.outputs.cache-hit != 'true'
         run: |
           git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
           git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
@@ -475,6 +528,63 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
+  licences:
+    name: licence texts
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APT_PACKAGES: libmpv2 mpv patchelf
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/edge' && github.ref != 'refs/heads/main' }}
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - name: Install pinned Rust for licence resolution
+        run: rustup toolchain install 1.98.0 --profile minimal
+      - name: Compute the apt deb cache key
+        run: bash scripts/ci/apt-cache-key.sh >> "$GITHUB_ENV"
+      - name: Restore the apt deb cache
+        id: apt-debs
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/apt-debs
+          key: ${{ env.APT_DEB_CACHE_KEY }}
+      - name: Install host media runtime libraries
+        timeout-minutes: 12
+        run: bash scripts/ci/install-apt-packages.sh
+      - name: Save the apt deb cache
+        if: always() && (github.ref == 'refs/heads/edge' || github.ref == 'refs/heads/main') && steps.apt-debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/apt-debs
+          key: ${{ env.APT_DEB_CACHE_KEY }}
+      - name: Check out the pinned torrent worker source
+        run: |
+          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
+          echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
+      - name: Check the licence generator
+        run: python3 -m unittest discover -s tools/tests -p 'test_generate_licences.py'
+      - name: Check every platform's licence rows
+        run: scripts/ci/gradle-retry.sh ./gradlew --max-workers=2 :composeApp:checkLicences
   desktop-test:
     name: desktop test shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
@@ -522,6 +632,27 @@ jobs:
         with:
           path: ~/.cache/apt-debs
           key: ${{ env.APT_DEB_CACHE_KEY }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - name: Install pinned Rust for licence resolution
+        run: rustup toolchain install 1.98.0 --profile minimal
+      - name: Restore licence compiler caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: desktop-licences-${{ runner.os }}-${{ hashFiles('native/core/Cargo.lock', 'TORRENT_RUNTIME_REF') }}
+          restore-keys: desktop-compilers-${{ runner.os }}-
+      - name: Check out the pinned torrent worker source
+        run: |
+          git clone --quiet https://github.com/viptv-org/playback-gateway.git "$RUNNER_TEMP/playback-gateway"
+          git -C "$RUNNER_TEMP/playback-gateway" cat-file -e "$(cat TORRENT_RUNTIME_REF)^{commit}"
+          echo "VIPTV_PLAYBACK_GATEWAY=$RUNNER_TEMP/playback-gateway" >> "$GITHUB_ENV"
       - name: Download desktop test bundle
         uses: actions/download-artifact@v7
         with:
@@ -639,7 +770,7 @@ jobs:
   checks:
     name: app checks
     runs-on: ubuntu-latest
-    needs: [decide, compile-android, compile-wasm, compile-ios, ios-simulator, compile-android-app, android-host-test, linux-mpv-runtime, native-prep, desktop-test, baseline-profile, submodule-guard]
+    needs: [decide, compile-android, compile-wasm, compile-ios, ios-simulator, compile-android-app, android-host-test, linux-mpv-runtime, native-prep, licences, desktop-test, baseline-profile, submodule-guard]
     if: ${{ always() && needs.decide.outputs.run != 'false' }}
     steps:
       - uses: actions/checkout@v7

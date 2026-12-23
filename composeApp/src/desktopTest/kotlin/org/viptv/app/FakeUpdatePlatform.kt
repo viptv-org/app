@@ -12,6 +12,7 @@ internal fun feedJson(code: Long, minimum: Long? = null) = """{"version_code":$c
 internal class FakeUpdatePlatform(var feed: String) : AppUpdatePlatform {
     override var installedVersionCode = 1300L
     override val installedVersionName = "0.1.300+aaaaaaa"
+    override var supportedAbis: List<String> = emptyList()
     var now = 100 * 3_600_000L
     override fun nowMillis() = now
     override var lastCheckMillis: Long? = null
