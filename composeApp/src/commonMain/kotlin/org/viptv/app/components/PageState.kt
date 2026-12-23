@@ -67,11 +67,13 @@ internal fun PageState(icon: ImageVector, title: String, message: String, action
             if (actions.isNotEmpty()) {
                 val gap = when (layout) { PageStateLayout.Tv -> 16.dp * scale; PageStateLayout.Wide -> 8.dp; PageStateLayout.Phone -> 12.dp }
                 val block = Modifier.padding(top = when (layout) { PageStateLayout.Tv -> 18.dp * scale; PageStateLayout.Wide -> 6.dp; PageStateLayout.Phone -> 0.dp })
-                if (television || layout == PageStateLayout.Wide) Row(block, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    actions.forEachIndexed { index, action ->
-                        PageStateActionButton(action, layout, scale, if (index == 0) focus else null, enabled, up)
-                    }
-                } else Column(block, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
+                val inOrder: @Composable () -> Unit = { actions.forEachIndexed { index, action ->
+                    PageStateActionButton(action, layout, scale, if (index == 0) focus else null, enabled, up)
+                } }
+                if (television) Row(block, horizontalArrangement = Arrangement.spacedBy(gap)) { inOrder() }
+                else if (layout == PageStateLayout.Wide) FlowRow(block, horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(gap)) { inOrder() }
+                else Column(block, verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
                     actions.forEach { PageStateActionButton(it, layout, scale, null, enabled, up = null) }
                 }
             }

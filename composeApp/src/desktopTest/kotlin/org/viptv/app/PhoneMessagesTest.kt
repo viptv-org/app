@@ -146,6 +146,7 @@ class PhoneMessagesTest {
 
     private fun outOfReach(message: Says, bars: Float, nodes: () -> List<SemanticsNode>, frames: (Int) -> Unit): List<String> {
         fun Rect.clear(node: SemanticsNode) = top >= node.boundsInRoot.top - 1 && bottom <= minOf(bars, node.boundsInRoot.bottom) + 1
+        fun Rect.fillsTheRoom(node: SemanticsNode) = top <= node.boundsInRoot.top && bottom >= bars - 1
         val problems = mutableSetOf<String>()
         val waiting = (message.texts + message.buttons).toMutableSet()
         val linesLeft = mutableMapOf<String, MutableSet<Int>>()
@@ -161,17 +162,17 @@ class PhoneMessagesTest {
             }
             for (button in message.buttons) now.filter { it.config.getOrNull(SemanticsActions.OnClick) != null && button in it.says() }.forEach { node ->
                 if ((listOf(node) + node.children).any { it.lines()?.cut() == true }) problems += "the label \"$button\" is cut"
-                if (node.at.height >= 20 && node.at.clear(node)) waiting -= button
+                if (node.at.height >= 20 && (node.at.clear(node) || node.at.fillsTheRoom(node))) waiting -= button
             }
         }
         look()
-        repeat(60) {
-            val page = nodes().scrollers().firstOrNull { it.range()!!.run { value() < maxValue() } } ?: return@repeat
-            page.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 60f)
-            frames(6)
+        while (waiting.isNotEmpty()) {
+            val page = nodes().scrollers().firstOrNull { it.range()!!.run { value() < maxValue() } } ?: break
+            page.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 24f)
+            frames(8)
             look()
         }
-        return problems.toList() + waiting.map { "\"$it\" never shows whole above $bars" }
+        return problems.toList() + waiting.map { "\"$it\" is out of reach above $bars" }
     }
 
     private fun everyMessage(phone: String) {

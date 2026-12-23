@@ -20,6 +20,7 @@ import org.viptv.app.components.Brand
 import org.viptv.app.components.LocalBottomClearance
 import org.viptv.app.components.PageMessage
 import org.viptv.app.components.Button
+import org.viptv.app.components.ButtonLabel
 import org.viptv.app.components.OutlinedButton
 import org.viptv.app.components.StartupProgressBar
 import org.viptv.app.theme.Palette
@@ -47,7 +48,7 @@ internal fun StartupScreen(changeConnection: (() -> Unit)? = null, reason: Strin
             }
             if (changeConnection != null) {
                 Spacer(Modifier.height(if (retry != null) 12.dp else if (phone) 30.dp else 38.dp))
-                OutlinedButton(onClick = changeConnection) { Text("Change connection", fontSize = if (phone) 15.sp else 16.sp) }
+                OutlinedButton(onClick = changeConnection) { ButtonLabel("Change connection", fontSize = if (phone) 15.sp else 16.sp, fontWeight = null) }
             }
         } }
     }

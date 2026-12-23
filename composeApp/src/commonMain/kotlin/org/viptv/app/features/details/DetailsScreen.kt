@@ -223,7 +223,7 @@ private fun DetailUnavailable(error: String?, back: () -> Unit, retry: (() -> Un
         Spacer(Modifier.height(12.dp))
         Text(error ?: "The provider didn’t return this title’s details.", color = Palette.secondary)
         Spacer(Modifier.height(20.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.CenterHorizontally)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             retry?.let { again -> Button(onClick = again) { Text("Try again") } }
             Button(onClick = back) { Text("Go back") }
         }

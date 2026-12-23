@@ -22,6 +22,7 @@ import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
 import kotlin.time.TimeSource
 import org.viptv.app.components.Button
+import org.viptv.app.components.ButtonLabel
 import org.viptv.app.components.PageMessage
 import org.viptv.app.components.TvAction
 import org.viptv.app.connection.cardLookupKey
@@ -88,10 +89,10 @@ internal fun StillWatchingPrompt(show: String?, next: Card, keepWatching: () -> 
                 val actions: @Composable (Modifier) -> Unit = { modifier ->
                     Button(keepWatching, modifier.heightIn(min = 48.dp).focusRequester(initial), shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.background),
-                        contentPadding = PaddingValues(horizontal = 20.dp)) { Text("Continue watching", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                        contentPadding = PaddingValues(horizontal = 20.dp)) { ButtonLabel("Continue watching", fontSize = 15.sp) }
                     Button(back, modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Palette.raised, contentColor = Palette.text),
-                        contentPadding = PaddingValues(horizontal = 20.dp)) { Text("Back to the show", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                        contentPadding = PaddingValues(horizontal = 20.dp)) { ButtonLabel("Back to the show", fontSize = 15.sp) }
                 }
                 if (stacked) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { actions(Modifier.fillMaxWidth()) }
                 else FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) { actions(Modifier) }
