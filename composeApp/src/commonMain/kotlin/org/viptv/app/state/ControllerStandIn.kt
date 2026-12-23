@@ -70,7 +70,7 @@ internal fun ApplicationState.standInDescription(): String? =
 fun ApplicationController.retryStandIn() {
     val refused = refusedPlayback() ?: return
     val source = mutable.value.playingSource ?: return
-    val current = mutable.value.sources.firstOrNull { it.id == source.id } ?: source
+    val current = mutable.value.sources.matchingSource(source) ?: source
     if (!beginPendingSource(current)) return
     clearBestMatchSession()
     openSource(current, forceGateway = false, positionMillis = refused.chosenPositionMillis, choice = refused.choice)

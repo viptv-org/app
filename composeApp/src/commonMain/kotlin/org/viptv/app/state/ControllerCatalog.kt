@@ -442,7 +442,7 @@ fun ApplicationController.retrySources() {
     }
     val card = state.sourceTitle ?: return
     sourcesScrolled = false
-    updateState { it.copy(findingSources = true, openFailure = null, failedOpens = emptyList()) }
+    updateState { it.copy(findingSources = true, openFailure = null) }
     run { discoverSources(card) }
 }
 
@@ -607,6 +607,8 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
     var pickerHidden = reuse != null || startPlayback || automaticBestMatch(card, sourcesManualSelection)
     val memoryRevision = sourceMemory.revision
     val operation = generation
+    val kept = mutable.value.let { state -> if (state.sourceTitle?.let { sameTitle(it, card) } == true) state.sources else emptyList() }
+    val protectedSource = mutable.value.let { state -> state.playingSource?.takeIf { state.sourceTitle?.let { sameTitle(it, card) } == true } }
     fun listed() = listing?.invoke() ?: (generation == operation)
     try {
         if (mutable.value.preferences == null) loadPreferences()
@@ -665,10 +667,13 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
             fun show(ranked: RankedSources) {
                 if (!listed()) return
                 updateState { state ->
-                    val session = if (generation != operation) state.bestMatch else state.bestMatch?.takeIf { started }?.let { current ->
+                    val merged = mergeSourceRows(kept, ranked.rows)
+                    val rows = state.playerSourceRows(withPickerDownload(merged, state.pickerDownload))
+                    val next = state.replacingSourceIds(rows)
+                    val session = if (generation != operation) next.bestMatch else next.bestMatch?.takeIf { started }?.let { current ->
                         current.copy(ranked = ranked.orderedStartCandidates(current.reuseContext != null && ranked.reuseSupported), reuseAudioLanguages = ranked.reuseAudioLanguages)
                     }
-                    state.withSourceList(card, rows = state.playerSourceRows(withPickerDownload(ranked.rows, state.pickerDownload)), groups = ranked.groups).copy(bestMatch = session)
+                    next.withSourceList(card, rows = rows, groups = ranked.groups).copy(bestMatch = session)
                 }
                 if (!ranking.failed) consider(ranked)
             }
@@ -708,7 +713,14 @@ internal suspend fun ApplicationController.discoverSources(card: Card, reuse: Re
             clock.cancel()
             preferredWait?.cancel()
             discoveryComplete = true
-            if (listed()) updateState { it.withSourceList(card, complete = true) }
+            if (listed()) updateState { state ->
+                if (finalRanking == null || ranking.failed) state.withSourceList(card, complete = true)
+                else {
+                    val merged = mergeSourceRows(kept, finalRanking.rows, final = true, protected = protectedSource)
+                    val rows = state.playerSourceRows(withPickerDownload(merged, state.pickerDownload))
+                    state.replacingSourceIds(rows).withSourceList(card, rows = rows, groups = finalRanking.groups, complete = true)
+                }
+            }
             finalRanking?.let(::consider)
             if (!listed()) return@coroutineScope
             updateState { it.withSourceList(card, producers = producersLabelled(outcome.producers), torrentOnly = outcome.torrentOnlyProviders) }
