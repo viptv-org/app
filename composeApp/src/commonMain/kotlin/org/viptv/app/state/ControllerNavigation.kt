@@ -35,7 +35,7 @@ private fun ApplicationController.restoreDetailEntry(entry: BackEntry) {
             calendarEpisode = null,
         )
     }
-    if (cached == null) runPage { readDetail(card, navigation, entry.season) }
+    if (cached == null) runPage { readDetail(card, navigation, entry.season?.let(::DetailFocus)) }
     rememberNavigation()
 }
 

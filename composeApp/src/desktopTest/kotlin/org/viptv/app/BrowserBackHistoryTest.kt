@@ -237,6 +237,48 @@ class BrowserBackHistoryTest {
         }
     }
 
+    @Test fun aRetryAfterAFailedForwardReadKeepsTheSeasonItLeft() {
+        val clock = StandardTestDispatcher()
+        val fixture = LocalSetupFixture()
+        val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())
+        val snapshot = DetailSnapshot(show, episodes = emptyList(), seasons = listOf(EpisodeSeason(2, 1, 0)))
+        var failures = 1
+        val device = object : LocalConnection by fixture.local {
+            override suspend fun detail(profile: String, card: Card, offset: Int): DetailSnapshot {
+                if (failures-- > 0) throw IllegalStateException("the detail read failed")
+                return snapshot
+            }
+            override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int) = snapshot
+        }
+        val web = Web(device, clock)
+        val drawn = mutableListOf<Long?>()
+        val collector = CoroutineScope(Dispatchers.Unconfined).launch {
+            web.controller.state.collect { state ->
+                if (state.screen == Screen.Details && state.detail != null) drawn += state.detailFocus?.season
+            }
+        }
+        try {
+            web.app { navigate(Screen.Movies) }
+            clock.scheduler.advanceUntilIdle(); web.tab.settle()
+            web.app { open(show) }
+            web.app { detailSeasonPicked(show, 2) }
+            web.pressBack()
+            drawn.clear()
+            web.pressForward()
+            clock.scheduler.advanceUntilIdle()
+            assertNotNull(web.controller.state.value.error, "the restore read failed")
+            web.controller.retryDetails()
+            clock.scheduler.advanceUntilIdle()
+            assertNull(web.controller.state.value.error)
+            assertEquals(Screen.Details, web.screen)
+            assertEquals(listOf(2L), drawn.distinct(), "the retried read keeps the season the title was left on")
+        } finally {
+            collector.cancel()
+            web.close()
+            fixture.close(web.controller)
+        }
+    }
+
     @Test fun browserForwardReturnsToTheTitleDetailsAfterBack() {
         val fixture = LocalSetupFixture()
         val show = Card(MediaIdentity("tt1", "series", emptyList()), provider_id = "addon:1", title = "Show", badges = emptyList())

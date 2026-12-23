@@ -255,14 +255,14 @@ fun ApplicationController.enrichSummary(card: Card) {
     }
 }
 
-fun ApplicationController.open(card: Card) {
+fun ApplicationController.open(card: Card, focus: DetailFocus? = null) {
     beginDetails()
     val navigation = navigationGeneration
-    updateState { it.copy(detail = DetailSnapshot(item = card, episodes = emptyList()), detailShell = true, detailFailures = emptyList()) }
-    runPage { readDetail(card, navigation) }
+    updateState { it.copy(detail = DetailSnapshot(item = card, episodes = emptyList()), detailShell = true, detailFocus = focus, detailFailures = emptyList()) }
+    runPage { readDetail(card, navigation, focus) }
 }
 
-internal suspend fun ApplicationController.readDetail(card: Card, navigation: Long, season: Long? = null) {
+internal suspend fun ApplicationController.readDetail(card: Card, navigation: Long, focus: DetailFocus? = null) {
     val profile = requireNotNull(mutable.value.selectedProfile)
     val device = local
     val remote = connection
@@ -284,7 +284,7 @@ internal suspend fun ApplicationController.readDetail(card: Card, navigation: Lo
     }
     val pendingSeason = mutable.value.pendingDetailSeason
     updateState { it.copy(detail = read.detail.withCardPresentation(card).withOpenedProgress(card),
-        detailFocus = pendingSeason?.let { season -> DetailFocus(season) } ?: season?.let(::DetailFocus) ?: read.focus
+        detailFocus = pendingSeason?.let { season -> DetailFocus(season) } ?: focus ?: read.focus
             ?: card.identity.episode?.let { coordinates -> DetailFocus(coordinates.season, coordinates.episode) },
         pendingDetailSeason = null, detailShell = false, detailFailures = read.detail.failures) }
     rememberNavigation()
@@ -457,7 +457,7 @@ fun ApplicationController.retryDetails() {
         else resolveSourceTarget(card, navigation)
     } else {
         updateState { it.copy(detailShell = true) }
-        runPage { readDetail(card, navigation) }
+        runPage { readDetail(card, navigation, state.detailFocus) }
     }
 }
 
