@@ -16,14 +16,15 @@ import androidx.credentials.exceptions.ClearCredentialException
 import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialException
 import java.util.concurrent.Executor
+import org.viptv.app.RecordedList
 
 internal class FakeCredentialManager(
     private val onCreate: suspend (CreateCredentialRequest) -> CreateCredentialResponse = { error("unused") },
     private val onGet: suspend (GetCredentialRequest) -> GetCredentialResponse = { error("unused") },
 ) : CredentialManager {
-    val created = mutableListOf<CreateCredentialRequest>()
-    val asked = mutableListOf<GetCredentialRequest>()
-    val contexts = mutableListOf<Context>()
+    val created = RecordedList<CreateCredentialRequest>()
+    val asked = RecordedList<GetCredentialRequest>()
+    val contexts = RecordedList<Context>()
 
     override suspend fun createCredential(context: Context, request: CreateCredentialRequest): CreateCredentialResponse {
         contexts += context

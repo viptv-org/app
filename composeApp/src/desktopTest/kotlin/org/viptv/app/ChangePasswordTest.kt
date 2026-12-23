@@ -228,7 +228,7 @@ class ChangePasswordTest {
             bodies += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
             respond(changedFixture, HttpStatusCode.OK, json)
         }) { configureTransport() }, browserMode = true)
-        val changed = mutableListOf<String>()
+        val changed = RecordedList<String>()
         val scene = page(remote, onChanged = { changed += it })
         val probe = Probe(scene)
         try {

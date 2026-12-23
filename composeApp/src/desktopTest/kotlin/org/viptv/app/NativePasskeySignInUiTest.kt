@@ -25,8 +25,8 @@ class NativePasskeySignInUiTest {
         var waiting by mutableStateOf(false)
         var error by mutableStateOf(startError)
         var code by mutableStateOf(startCode)
-        val asked = mutableListOf<String>()
-        val typed = mutableListOf<String>()
+        val asked = RecordedList<String>()
+        val typed = RecordedList<String>()
         private var frame = 0L
         val scene: ImageComposeScene = surface.scene(deterministicImages) {
             surface.Themed {

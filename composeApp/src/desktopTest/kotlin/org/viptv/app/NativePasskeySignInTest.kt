@@ -25,7 +25,7 @@ class NativePasskeySignInTest {
     }
 
     private class Saver(private val state: () -> ApplicationState) : PasswordSaver {
-        val saved = mutableListOf<String>()
+        val saved = RecordedList<String>()
         override fun accepted(typed: TypedPassword, formOpen: Boolean) {
             saved += "${typed.username}/${typed.password} form=$formOpen screen=${state().screen} code=${state().signInCode != null}"
         }

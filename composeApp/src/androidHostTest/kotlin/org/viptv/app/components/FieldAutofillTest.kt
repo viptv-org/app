@@ -46,6 +46,7 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAutofillManager
 import org.robolectric.shadows.ShadowChoreographer
+import org.viptv.app.RecordedList
 import org.viptv.app.connection.AutofilledPassword
 import org.viptv.app.features.entry.AccountForm
 import org.viptv.app.features.entry.DesktopPasswordPanel
@@ -65,7 +66,7 @@ class RecordingAutofillManager : ShadowAutofillManager() {
     @Implementation fun commit() = end("commit")
     @Implementation fun cancel() = end("cancel")
     companion object {
-        val ended = mutableListOf<String>()
+        val ended = RecordedList<String>()
         private var session = true
         private fun end(how: String) { if (session) { ended += how; session = false } }
         fun start() { ended.clear(); session = true }
@@ -134,7 +135,7 @@ class FieldAutofillTest {
 
     @Test fun signInFieldsAreTypedAndAFillNeverSubmits() {
         for (panel in panels) {
-            val sent = mutableListOf<String>()
+            val sent = RecordedList<String>()
             page({ panel { _, username, _ -> sent += username } }) {
                 assertEquals(listOf<ContentType?>(ContentType.Username, ContentType.Password), types)
                 assertTrue(offered(0) && offered(1))
@@ -186,7 +187,7 @@ class FieldAutofillTest {
 
     @Test fun aFilledCodeWaitsForVerify() {
         val input = AuthCodeInput()
-        val sent = mutableListOf<String>()
+        val sent = RecordedList<String>()
         page({ AuthCodeField(input, busy = false, submit = { sent += it }, height = 48.dp, fontSize = 18.sp) }) {
             assertEquals(listOf<ContentType?>(ContentType.SmsOtpCode), types)
             assertTrue(fill(0, "123 456"))
