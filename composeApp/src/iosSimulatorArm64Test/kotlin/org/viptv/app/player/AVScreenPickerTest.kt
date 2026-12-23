@@ -2,7 +2,6 @@
 
 package org.viptv.app.player
 
-import platform.AVFoundation.AVRouteDetector
 import platform.AVFoundation.AVRouteDetectorMultipleRoutesDetectedDidChangeNotification
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
@@ -10,23 +9,23 @@ import platform.Foundation.NSNotificationCenter
 import kotlin.test.*
 
 class AVScreenPickerTest {
-    private val center = NSNotificationCenter()
-    private val detector = AVRouteDetector()
-    private val search = AVReceiverSearch(detector, center)
+    @Test fun thePlayerOffersNoButtonInTheSimulator() {
+        val picker = avScreenPicker()
+        picker.controls(true)
+        assertFalse(picker.offered)
+        picker.controls(false)
+        picker.leave()
+    }
 
-    private fun report() = center.postNotificationName(AVRouteDetectorMultipleRoutesDetectedDidChangeNotification, detector)
-
-    @Test fun theDetectorRunsOnlyDuringTheSearch() {
+    @Test fun withoutADetectorNothingIsObserved() {
+        val center = NSNotificationCenter()
+        val search = AVReceiverSearch(detector = null, center = center)
         var changes = 0
-        assertFalse(detector.routeDetectionEnabled)
         search.start { changes++ }
-        assertTrue(detector.routeDetectionEnabled)
-        report()
-        assertEquals(1, changes)
+        center.postNotificationName(AVRouteDetectorMultipleRoutesDetectedDidChangeNotification, null)
         search.stop()
-        assertFalse(detector.routeDetectionEnabled)
-        report()
-        assertEquals(1, changes)
+        assertEquals(0, changes)
+        assertFalse(search.found)
     }
 
     @Test fun theWholeTargetBelongsToTheSystemButton() {

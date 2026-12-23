@@ -16,20 +16,22 @@ import platform.Foundation.NSNotificationCenter
 import platform.UIKit.UIColor
 import platform.darwin.NSObject
 
-internal class AVReceiverSearch(private val detector: AVRouteDetector = AVRouteDetector(),
+// The simulator has no route detector, and its Kotlin constructor throws where new() returns null.
+internal class AVReceiverSearch(private val detector: AVRouteDetector? = AVRouteDetector.new(),
     private val center: NSNotificationCenter = NSNotificationCenter.defaultCenter) : ReceiverSearch {
     private var token: Any? = null
 
-    override val found: Boolean get() = detector.multipleRoutesDetected
+    override val found: Boolean get() = detector?.multipleRoutesDetected == true
 
     override fun start(changed: () -> Unit) {
         stop()
+        if (detector == null) return
         token = center.addObserverForName(AVRouteDetectorMultipleRoutesDetectedDidChangeNotification, `object` = detector, queue = null) { _ -> onMainThread(changed) }
         detector.routeDetectionEnabled = true
     }
 
     override fun stop() {
-        detector.routeDetectionEnabled = false
+        detector?.routeDetectionEnabled = false
         token?.let(center::removeObserver)
         token = null
     }
