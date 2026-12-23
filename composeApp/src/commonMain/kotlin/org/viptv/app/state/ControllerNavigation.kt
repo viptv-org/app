@@ -164,10 +164,15 @@ fun ApplicationController.backDetails() {
     }
     val previous = state.detailHistory.lastOrNull()
     if (previous != null) {
+        val navigation = ++navigationGeneration
         cancelDetailSourcePreview()
-        updateState { it.copy(detail = previous, detailHistory = it.detailHistory.dropLast(1),
+        cancelSourceDetail()
+        updateState { it.copy(detail = previous.detail, detailHistory = it.detailHistory.dropLast(1),
             navForward = leaving?.let(it.navForward::plus) ?: it.navForward,
-            busy = false, error = null, detailRetryable = true, detailShell = false, pendingAction = null) }
+            detailShell = previous.shell, detailFocus = previous.focus, detailFailures = previous.failures,
+            playTapTitle = null, detailFailure = null,
+            busy = false, error = null, detailRetryable = true, pendingAction = null) }
+        if (previous.shell) runPage { readDetail(previous.detail.item, navigation, previous.focus) }
     } else {
         updateState { it.copy(busy = false, pendingAction = null, navForward = leaving?.let(it.navForward::plus) ?: it.navForward) }
         returnTo(mutable.value.detailReturnScreen)
@@ -300,7 +305,7 @@ fun ApplicationController.navigateForward() {
     val target = state.navForward.lastOrNull() ?: return
     updateState {
         if (it.screen == Screen.Details && target.screen == Screen.Details && target.detail != null)
-            it.copy(navForward = it.navForward.dropLast(1), detailHistory = it.detailHistory + listOfNotNull(it.detail))
+            it.copy(navForward = it.navForward.dropLast(1), detailHistory = it.detailVisits())
         else
             it.copy(navForward = it.navForward.dropLast(1), navBack = it.navBack + it.captureBackEntry(it.screen), detailHistory = emptyList())
     }
