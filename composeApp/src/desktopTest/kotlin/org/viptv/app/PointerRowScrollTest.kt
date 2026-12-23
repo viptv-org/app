@@ -8,14 +8,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.viptv.app.components.FocusLazyColumn
@@ -33,12 +31,12 @@ class PointerRowScrollTest {
     private fun ui(block: suspend CoroutineScope.() -> Unit) = runBlocking(block = block)
 
     private class Scene(pointer: Boolean, television: Boolean = false, content: @Composable () -> Unit) : AutoCloseable {
-        val scene = ImageComposeScene(400, 600, Density(1f)) {
+        val scene = uiScene(400, 600) {
             ViptvTheme(television, pointer = pointer) { Surface(Modifier.fillMaxSize(), color = Palette.background) { content() } }
         }
         private var time = 0L
         private fun millis() = time / 1_000_000
-        suspend fun frames(n: Int = 30) = repeat(n) { scene.render(time).close(); time += 16_666_667L; delay(2) }
+        suspend fun frames(n: Int = 30) = repeat(n) { scene.renderFrame(time); time += 16_666_667L; delay(2) }
         suspend fun wheel(at: Offset, notches: Int = 3, position: () -> Int = { 0 }) {
             scene.sendPointerEvent(PointerEventType.Move, at, type = PointerType.Mouse, timeMillis = millis())
             repeat(notches) {

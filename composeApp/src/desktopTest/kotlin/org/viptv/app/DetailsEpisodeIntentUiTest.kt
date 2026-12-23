@@ -1,7 +1,6 @@
 package org.viptv.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Density
@@ -24,7 +23,7 @@ class DetailsEpisodeIntentUiTest {
             val plays = mutableListOf<Card>()
             val asks = mutableListOf<Card>()
             val tv = variant == "tv"
-            val scene = ImageComposeScene(if (variant == "phone") 390 else if (tv) 1920 else 1440, 1600, Density(1f)) {
+            val scene = uiScene(if (variant == "phone") 390 else if (tv) 1920 else 1440, 1600, Density(1f)) {
                 ViptvTheme(tv) { DetailsScreen(DetailSnapshot(show, episodes = listOf(episode)), false, null, {},
                     { plays += it }, television = tv, tablet = variant == "tablet", browser = variant == "browser",
                     chooseSource = { asks += it }) }

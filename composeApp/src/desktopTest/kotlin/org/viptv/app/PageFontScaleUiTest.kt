@@ -91,7 +91,7 @@ class PageFontScaleUiTest {
 
     // A page is checked at the top and then screenful by screenful to its end: text below the fold is only composed once it scrolls in.
     private fun problems(page: Page, scale: Float): List<String> {
-        val scene = ImageComposeScene(page.width, page.height, Density(1f, scale)) {
+        val scene = uiScene(page.width, page.height, Density(1f, scale)) {
             CompositionLocalProvider(LocalBottomClearance provides if (page.bottomBar) bottomBarClearance() else 0.dp,
                 LocalBottomBarFades provides page.bottomBar) {
                 UiPreview(television = page.television, desktop = page.desktop, screen = page.screen, tvDetailVariant = page.variant)
@@ -205,7 +205,7 @@ class PageFontScaleUiTest {
     @Test fun thePhonePlayerKeepsItsBandsAndItsWordsAtLargerFontScales() {
         val failures = mutableMapOf<String, List<String>>()
         for ((width, height) in listOf(390 to 844, 320 to 640)) for (scale in scales) {
-            val scene = ImageComposeScene(width, height, Density(1f, scale)) { ViptvTheme(false) {
+            val scene = uiScene(width, height, Density(1f, scale)) { ViptvTheme(false) {
                 Box(Modifier.fillMaxSize()) {
                     PlayerScreen(null, true, {}, {}, {}, PreviewData.playerTitle, PlayerFact.Progress(842_000, 3_132_000), phone = true,
                         tvExtras = TvPlaybackExtras(episodes = PreviewData.playerEpisodes, nextEpisode = PreviewData.playerNextEpisode, sourceLabel = "Streams"),
@@ -244,7 +244,7 @@ class PageFontScaleUiTest {
     @Test fun phoneSettingsOpenedFromThePlayerNeverOverlapsBackAndTitle() {
         val failures = mutableMapOf<String, List<String>>()
         for (scale in scales) {
-            val scene = ImageComposeScene(390, 844, Density(1f, scale)) { ViptvTheme(false) {
+            val scene = uiScene(390, 844, Density(1f, scale)) { ViptvTheme(false) {
                 SettingsScreen(false, emptyList(), emptySet(), false, null, null, {}, { _, _ -> }, {}, {}, {},
                     initialSection = "Subtitles & audio", returnToPlayer = {},
                     sectionPreferences = { _, _ -> Text("Preference controls") })
@@ -310,7 +310,7 @@ class PageFontScaleUiTest {
     )
 
     private fun componentProblems(component: Component, scale: Float): List<String> {
-        val scene = ImageComposeScene(component.width, component.height, Density(1f, scale)) {
+        val scene = uiScene(component.width, component.height, Density(1f, scale)) {
             ViptvTheme(false) { Surface(Modifier.fillMaxSize(), color = Palette.background) { component.content() } }
         }
         return try {

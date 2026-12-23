@@ -2,7 +2,6 @@ package org.viptv.app
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -67,7 +66,7 @@ class SeasonAfterBackTest {
         private var previousLoader: ImageLoader? = null
         private var appLoader: ImageLoader? = null
         private var frame = 0L
-        private val scene = ImageComposeScene(layout.width, layout.height, Density(1f)) {
+        private val scene = uiScene(layout.width, layout.height, Density(1f)) {
             val context = LocalPlatformContext.current
             remember { previousLoader = SingletonImageLoader.get(context); SingletonImageLoader.reset() }
             App(television = layout.television, browser = layout.browser, desktopChrome = layout.desktop,

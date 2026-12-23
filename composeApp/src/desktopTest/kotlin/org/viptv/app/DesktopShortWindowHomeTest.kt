@@ -9,7 +9,6 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -57,7 +56,7 @@ class DesktopShortWindowHomeTest {
 
     private inner class Shell(val scene: ImageComposeScene) {
         private var time = 0L
-        fun frames(count: Int = 40) = repeat(count) { scene.render(time).close(); time += 16_666_667L }
+        fun frames(count: Int = 40) = repeat(count) { scene.renderFrame(time); time += 16_666_667L }
         fun nodes() = sceneNodes(scene)
         fun title(label: String) = nodes().firstOrNull { text(it) == label }
         fun titles() = nodes().map { text(it) }.filter(String::isNotBlank)
@@ -88,7 +87,7 @@ class DesktopShortWindowHomeTest {
         controller.mutable.value = ApplicationState(screen = Screen.Home, profiles = listOf(profile),
             selectedProfile = profile.id, home = home)
         controller.freshness.homeBuilt(revisions)
-        val scene = ImageComposeScene(windowWidth, windowHeight, Density(1f)) {
+        val scene = uiScene(windowWidth, windowHeight) {
             DesktopShell(controller, GlobalBack(controller), mac = false,
                 DesktopWindowControls(minimize = {}, maximize = {}, close = {}), manageControllerLifecycle = false)
         }
