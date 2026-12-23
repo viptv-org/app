@@ -146,10 +146,10 @@ def tls_probe(mpv, runtime, port, work):
     environment["PATH"] = str(Path(runtime or ".").resolve()) + os.pathsep + environment.get("PATH", "")
     url = f"https://127.0.0.1:{port}/hls/index.m3u8"
     process = subprocess.run(
-        [str(mpv), "--no-config", "--vo=null", "--ao=null", "--tls-verify=no", "--frames=10",
+        [str(mpv), "--no-config", "--terminal=yes", "--vo=null", "--ao=null", "--tls-verify=no", "--frames=10",
          "--length=2", "--term-status-msg=${current-tracks/video/codec}|${current-tracks/audio/codec}", url],
-        capture_output=True, text=True, timeout=120, env=environment)
-    output = process.stdout + process.stderr
+        capture_output=True, timeout=120, env=environment)
+    output = (process.stdout + process.stderr).decode("utf-8", errors="replace")
     tail = " ".join(line.strip() for line in output.splitlines() if line.strip())[-400:]
     ok = process.returncode == 0 and "h264|aac" in output and "Failed to recognize" not in output
     return ok, tail
@@ -207,8 +207,9 @@ def diagnose(mpv, runtime, media):
     environment["PATH"] = str(Path(runtime or ".").resolve()) + os.pathsep + environment.get("PATH", "")
     process = subprocess.run(
         [str(mpv), "--no-config", "--vo=null", "--ao=null", "--length=2", "--msg-level=all=v", media],
-        capture_output=True, text=True, timeout=120, env=environment)
-    tail = [line for line in (process.stdout + process.stderr).splitlines() if line.strip()][-20:]
+        capture_output=True, timeout=120, env=environment)
+    output = (process.stdout + process.stderr).decode("utf-8", errors="replace")
+    tail = [line for line in output.splitlines() if line.strip()][-20:]
     print(f"--- mpv diagnostics for {media}")
     print("\n".join(tail))
 
