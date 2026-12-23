@@ -31,6 +31,7 @@ import com.composables.icons.lucide.Plus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.viptv.app.components.TvActionPadding
 import org.viptv.app.components.frameDelay
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.requestPlacedFocus
@@ -118,7 +119,7 @@ internal fun PlaybackSyncOverlay(kind: SyncKind, offsets: PlaybackOffsets, close
                 }
                 .clip(RoundedCornerShape(20.dp * scale))
                 .pointerClickable(role = Role.Button, shape = RoundedCornerShape(20.dp * scale), onClick = clear)
-                .padding(horizontal = (if (tv) 14 else 10).dp * scale, vertical = 8.dp * scale),
+                .padding(horizontal = (if (tv) TvActionPadding else 10.dp) * scale, vertical = 8.dp * scale),
                 fontSize = text.sp, lineHeight = (text * 1.25f).sp, fontWeight = FontWeight.Medium,
                 color = if (value == 0L) Palette.tertiary else Palette.accent)
         }
