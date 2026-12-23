@@ -57,6 +57,9 @@ internal fun DetailResume?.heroEpisode(detail: DetailSnapshot): Card? {
     return try { sourceTarget(resume.card, detail) } catch (_: LocalFailure) { null }
 }
 
+internal fun shownCard(detail: DetailSnapshot, continuing: List<Card>): Card =
+    detailResume(detail, continuing).heroEpisode(detail) ?: detail.item
+
 internal fun resuming(card: Card?): Boolean = card?.isResuming() == true
 
 internal fun continuesMovie(card: Card, item: Card): Boolean = continuesMovieCard(card, item)
