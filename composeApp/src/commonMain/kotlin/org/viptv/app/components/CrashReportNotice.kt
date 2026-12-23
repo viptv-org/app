@@ -7,9 +7,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -44,17 +44,19 @@ private fun PhoneCrashBanner(send: () -> Unit, discard: () -> Unit) {
 
 @Composable
 private fun TvCrashNotice(send: () -> Unit, discard: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val scale = maxWidth / 1920.dp
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 96.dp * scale, end = 96.dp * scale)
-            .docks(rememberNoticeSpace(), DockEdge.Top, NoticeLayer.Crash)
+    val first = remember { FocusRequester() }
+    val space = rememberNoticeSpace()
+    val corner = LocalTvCorner.current
+    TvCornerCard(TvCornerPlace.Crash, first, back = discard) { scale ->
+        Column(Modifier.then(if (corner == null) Modifier.docks(space, DockEdge.Top, NoticeLayer.Crash) else Modifier)
             .width(760.dp * scale).clip(RoundedCornerShape(24.dp * scale)).background(Color(0xFF202023))
             .padding(horizontal = 44.dp * scale, vertical = 40.dp * scale).testTag("crash-report-prompt"),
             verticalArrangement = Arrangement.spacedBy(16.dp * scale)) {
             Text("VIPTV closed unexpectedly. Send a crash report?", color = Palette.text,
                 fontSize = (28 * scale).sp, lineHeight = (38 * scale).sp, fontWeight = FontWeight.Bold)
             Row(Modifier.padding(top = 8.dp * scale), horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
-                TvAction(Modifier.width(260.dp * scale).heightIn(min = 72.dp * scale).testTag("crash-report-send"), scale, activate = send) {
+                TvAction(Modifier.width(260.dp * scale).heightIn(min = 72.dp * scale).testTag("crash-report-send"), scale,
+                    requester = first, activate = send) {
                     Text("Send report", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                 }
                 TvAction(Modifier.width(180.dp * scale).heightIn(min = 72.dp * scale).testTag("crash-report-dismiss"), scale, activate = discard) {
