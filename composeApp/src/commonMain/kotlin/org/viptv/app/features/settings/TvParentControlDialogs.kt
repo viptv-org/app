@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
+import org.viptv.app.components.SecureWindow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -16,6 +17,7 @@ import org.viptv.app.theme.Palette
 internal fun TvParentPinDialog(mode: String, configured: Boolean, busy: Boolean, failure: String?, dismiss: () -> Unit,
     submit: (String, String) -> Unit, pending: Boolean = false, scale: Float) {
     val blocked = busy || pending
+    SecureWindow()
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -131,6 +133,7 @@ internal fun TvKidsPolicyDialog(profile: ServerProfile, policy: KidsPolicy, pinC
 internal fun TvLeavePinDialog(profileName: String, configured: Boolean, busy: Boolean, failure: String?, dismiss: () -> Unit,
     submit: (String, String) -> Unit, pending: Boolean = false, scale: Float) {
     val blocked = busy || pending
+    SecureWindow()
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }

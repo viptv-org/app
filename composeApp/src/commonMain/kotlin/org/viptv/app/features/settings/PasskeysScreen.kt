@@ -200,6 +200,7 @@ internal fun PasskeyDialogs(model: PasskeySettingsModel, makeRecoveryCode: (() -
             confirmButton = { TextButton(model::turnOnPasskeyOnly, enabled = saved && !busy) { Text(if (busy) "Turning on…" else "Turn on") } })
     }
     if (model.turningOff) {
+        SecureWindow(dialog = true)
         var password by remember { mutableStateOf("") }
         var confirmation by remember { mutableStateOf("") }
         val busy = model.pending == "passkey-only"

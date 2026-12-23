@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
+import org.viptv.app.components.SecureWindow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import org.viptv.app.theme.Palette
 internal fun TvProfileNameDialog(name: String, pinRequired: Boolean, busy: Boolean, failure: String?, dismiss: () -> Unit,
     save: (String, String) -> Unit, pending: Boolean = false, scale: Float) {
     val blocked = busy || pending
+    SecureWindow(secure = pinRequired)
     var typed by remember(name) { mutableStateOf(name) }
     var pin by remember(name) { mutableStateOf("") }
     val valid = typed.isNotBlank() && typed != name && (!pinRequired || pin.length in 4..8)
@@ -91,6 +93,7 @@ internal fun TvMaturityLimitDialog(policy: KidsPolicy, busy: Boolean, failure: S
 internal fun TvDeleteProfileDialog(name: String, pinRequired: Boolean, busy: Boolean, failure: String?, dismiss: () -> Unit,
     delete: (String) -> Unit, pending: Boolean = false, scale: Float) {
     val blocked = busy || pending
+    SecureWindow(secure = pinRequired)
     var pin by remember(name) { mutableStateOf("") }
     val valid = !pinRequired || pin.length in 4..8
     val stops = rememberTvDialogStops(if (pinRequired) 3 else 2)
@@ -117,6 +120,7 @@ internal fun TvDeleteProfileDialog(name: String, pinRequired: Boolean, busy: Boo
 @Composable
 internal fun TvHouseholdPinDialog(title: String, busy: Boolean, failure: String?, dismiss: () -> Unit, submit: (String) -> Unit,
     scale: Float, note: String = "Enter the household PIN to change this profile.") {
+    SecureWindow()
     var pin by remember { mutableStateOf("") }
     val stops = rememberTvDialogStops(3)
     val pinStop = stops.first()
