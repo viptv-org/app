@@ -82,7 +82,7 @@ internal fun DeviceInlineAction(label: String, modifier: Modifier = Modifier, da
     click: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-        OutlinedButton(click, modifier.height(32.dp).onFocusChanged { focused = it.isFocused }, enabled = enabled,
+        OutlinedButton(click, modifier.heightIn(min = 32.dp).onFocusChanged { focused = it.isFocused }, enabled = enabled,
             contentPadding = PaddingValues(horizontal = 14.dp), shape = RoundedCornerShape(10.dp),
             border = BorderStroke(if (focused) 2.dp else 1.dp, Palette.text.copy(alpha = if (focused) .9f else .14f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) Palette.danger else Palette.text)) {

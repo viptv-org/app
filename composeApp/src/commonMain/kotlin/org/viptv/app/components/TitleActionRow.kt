@@ -8,7 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 
 // A title with its actions beside it keeps them beside only while the title's longest word still fits; otherwise
@@ -31,7 +34,6 @@ internal fun TitleActionRow(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
-                verticalAlignment = verticalAlignment,
             ) { actions() }
         }.single().measure(Constraints(maxWidth = full))
         val titleMeasurables = subcompose("title") { title() }
@@ -57,4 +59,15 @@ internal fun TitleActionRow(
             }
         }
     }
+}
+
+// A row of actions on its own line: end aligned while they fit, wrapped onto more lines when they do not.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WrappingActions(modifier: Modifier = Modifier, spacing: Dp = 0.dp, actions: @Composable RowScope.() -> Unit) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.End),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) { actions() }
 }

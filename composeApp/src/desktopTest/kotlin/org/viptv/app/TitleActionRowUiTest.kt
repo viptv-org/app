@@ -67,7 +67,7 @@ class TitleActionRowUiTest {
 
     @Test fun addonRowKeepsEveryWordAndButtonWhole() {
         val failures = mutableMapOf<String, List<String>>()
-        for (width in listOf(300, 340, 400, 520)) for (scale in scales) {
+        for (compact in listOf(false, true)) for (width in listOf(300, 340, 400, 520)) for (scale in scales) {
             val scene = scene(width, scale, fillHeight = 420) {
                 AddonSettingsRow(
                     addon = addon,
@@ -78,11 +78,11 @@ class TitleActionRowUiTest {
                     remove = {},
                     configurable = true,
                     reconfigure = {},
-                    compact = false,
+                    compact = compact,
                 )
             }
             val found = check(scene, width)
-            if (found.isNotEmpty()) failures["$width @${scale}x"] = found
+            if (found.isNotEmpty()) failures["compact=$compact $width @${scale}x"] = found
             scene.close()
         }
         assertTrue(failures.isEmpty(), failures.entries.joinToString("\n") { "${it.key}: ${it.value.joinToString("; ")}" })
@@ -125,7 +125,7 @@ class TitleActionRowUiTest {
             val action = textNode(wide, "Use recommended")!!
             assertTrue(action.boundsInRoot.center.y in title.boundsInRoot.top..title.boundsInRoot.bottom, "the action sits beside the title at 1.0")
         } finally { wide.close() }
-        val narrow = scene(340, 2f, fillHeight = 260) {
+        val narrow = scene(280, 2f, fillHeight = 260) {
             TitleActionRow(
                 title = { Text(longName, fontSize = 15.sp) },
                 modifier = Modifier.fillMaxWidth(),

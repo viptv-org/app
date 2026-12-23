@@ -25,6 +25,7 @@ import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.Switch
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.TitleActionRow
+import org.viptv.app.components.WrappingActions
 import org.viptv.app.components.pointerClickable
 import org.viptv.app.components.requestFocusWhenPlaced
 import org.viptv.app.connection.AddonTrackingStatus
@@ -133,10 +134,11 @@ internal fun AddonSettingsRow(
                             .semantics { contentDescription = "Enable ${addon.name} for this profile" },
                     )
                 }
-                if (compact) {
-                    body(Modifier.weight(1f).then(bodyModifier))
-                    enableSwitch()
-                } else TitleActionRow(
+                if (compact) TitleActionRow(
+                    title = { body(Modifier.fillMaxWidth().then(bodyModifier)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    actions = { enableSwitch() },
+                ) else TitleActionRow(
                     title = { body(Modifier.fillMaxWidth().then(bodyModifier)) },
                     modifier = Modifier.weight(1f),
                     actions = {
@@ -146,9 +148,7 @@ internal fun AddonSettingsRow(
                 )
             }
             if (compact && hasActions && reorder == null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    actions()
-                }
+                WrappingActions(Modifier.fillMaxWidth(), actions = actions)
             }
         }
     }
