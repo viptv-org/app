@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -385,8 +386,8 @@ internal class DownloadEngine(
             announce()
             if (next == null) {
                 val retryAt = all().filter { it.state == DownloadState.Queued && resolvable(it) }.mapNotNull { it.retryAtMillis }.minOrNull()
-                if (retryAt == null) wake.receive()
-                else withTimeoutOrNull((retryAt - clock()).coerceAtLeast(1)) { wake.receive() }
+                if (retryAt == null) awaitWake()
+                else withTimeoutOrNull((retryAt - clock()).coerceAtLeast(1)) { awaitWake() }
                 continue
             }
             val start = next.copy(state = if (next.url == null) DownloadState.Resolving else DownloadState.Downloading, bytesDone = files.size(next.fileName))
@@ -401,6 +402,17 @@ internal class DownloadEngine(
             synchronized(lock) { running = null }
             matchFile(start)
         }
+    }
+
+    private suspend fun awaitWake() = coroutineScope {
+        // The collector in init misses a network that is lost and back before it runs.
+        val back = if (all().none { it.state == DownloadState.WaitingForNetwork }) null else launch {
+            combine(network, validated, answered) { _, _, _ -> allowed(settingsFlow.value) }.first { it }
+            requeueWaiting()
+            wake.trySend(Unit)
+        }
+        wake.receive()
+        back?.cancel()
     }
 
     private fun claim(next: DownloadRecord, start: DownloadRecord, job: Job): Boolean {

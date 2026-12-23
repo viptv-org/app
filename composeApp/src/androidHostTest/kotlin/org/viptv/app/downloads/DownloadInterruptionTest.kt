@@ -28,6 +28,7 @@ import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.CardMetadata
 import org.viptv.engine.wire.MediaIdentity
 import org.viptv.engine.wire.SourceCandidate
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.assertContentEquals
@@ -110,6 +111,19 @@ class DownloadInterruptionTest {
         } finally { run.close() }
     }
 
+    @Test fun aNetworkThatIsBackBeforeItsLossIsNoticedKeepsTheDownloadGoing() = runBlocking<Unit> {
+        val run = Run()
+        try {
+            run.engine.resolver = null
+            run.add(Step.Start)
+            assertHolds(HOLD, "a download that waits for the app") { run.state == DownloadState.Queued }
+            run.missedLoss.set(true)
+            run.useResolver()
+            awaitState(what = "the loss was read") { !run.missedLoss.get() }
+            run.completes(run.first)
+        } finally { run.close() }
+    }
+
     private fun atEveryStep(check: suspend Run.(Step) -> Unit) = runBlocking {
         val failures = (Step.entries - Step.Space - Step.Queue).map { step ->
             async(Dispatchers.Default) {
@@ -134,6 +148,7 @@ class DownloadInterruptionTest {
         private val late = AtomicInteger()
         private val spaceChecks = AtomicInteger()
         val network = MutableStateFlow(DownloadNetwork.Unmetered)
+        val missedLoss = AtomicBoolean()
         val files = MemoryFiles()
         val first = source("first")
         val second = source("second")
@@ -157,7 +172,7 @@ class DownloadInterruptionTest {
 
         @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
         private val watchedNetwork = object : StateFlow<DownloadNetwork> by network {
-            override val value get() = network.value.also {
+            override val value get() = (if (Thread.currentThread() != caller && missedLoss.getAndSet(false)) DownloadNetwork.Metered else network.value).also {
                 if (armed.get() == Step.Queue && Thread.currentThread() != caller && state == DownloadState.Queued) reached(Step.Queue)
             }
         }
@@ -198,7 +213,9 @@ class DownloadInterruptionTest {
         val later get() = seen.snapshot().toSet()
         val requestsLater get() = late.get()
 
-        init {
+        init { useResolver() }
+
+        fun useResolver() {
             engine.resolver = DownloadResolver { record, _ ->
                 val chosen = record.source?.takeIf { record.pinned } ?: listOf(first, second).first { it !in record.rejected }
                 if (reached(Step.Refuse)) throw DownloadUnavailable("No source")
