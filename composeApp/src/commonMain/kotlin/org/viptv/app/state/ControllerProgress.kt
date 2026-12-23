@@ -90,16 +90,16 @@ internal fun ApplicationController.leavingInEndCredits(): Boolean {
 }
 
 internal data class ProgressWrite(val sequence: Long, val input: PlaybackInput, val card: Card, val positionMillis: Long, val durationMillis: Long?,
-    val completed: Boolean, val remote: RemoteConnection?, val store: LocalConnection?, val atMillis: Long, val observedMillis: Long)
+    val completed: Boolean, val remote: RemoteConnection?, val store: LocalConnection?, val atMillis: Long)
 
 internal fun ApplicationController.progressEventAtMillis(): Long = progressObservedAtMillis.takeIf { it > 0 } ?: clockMillis()
 
 internal val PROGRESS_SAVE_INTERVAL = 15.seconds
 
-internal data class SentProgress(val profileId: String?, val title: String, val positionMillis: Long, val finished: Boolean)
+internal data class SentProgress(val profileId: String?, val title: String, val positionMillis: Long)
 
-private fun sentProgress(input: PlaybackInput, card: Card?, positionMillis: Long, finished: Boolean): SentProgress? =
-    card?.let { SentProgress(input.profileId, cardLookupKey(it), positionMillis, finished) }
+private fun sentProgress(input: PlaybackInput, card: Card?, positionMillis: Long): SentProgress? =
+    card?.let { SentProgress(input.profileId, cardLookupKey(it), positionMillis) }
 
 internal fun ApplicationController.saveProgress(completed: Boolean, final: Boolean = false): Job? {
     val input=mutable.value.playback ?: return null
@@ -107,7 +107,7 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     val observed = lastProgress ?: return null
     val finished = completed || leavingInEndCredits()
     val duration = observed.durationMillis?.takeIf { it > 0 } ?: input.durationMillis?.takeIf { it > 0 }
-    val unchanged = sentProgress(input, mutable.value.sourceTitle, observed.positionMillis, finished)
+    val unchanged = sentProgress(input, mutable.value.sourceTitle, if (finished && duration != null) duration else observed.positionMillis)
     if (!completed && unchanged != null && unchanged == progressWritten) return null
     if (input.downloadId() != null && !downloadsOnline()) {
         val position = if (completed && duration != null) duration else observed.positionMillis
@@ -125,7 +125,7 @@ internal fun ApplicationController.saveProgress(completed: Boolean, final: Boole
     if(store==null && remote==null)return null
     val position=if(finished && snapshot.durationMillis!=null) snapshot.durationMillis else snapshot.positionMillis
     if(position<=0)return null
-    val write=ProgressWrite(++progressSequence, input, title, position, snapshot.durationMillis, finished, remote, store, progressEventAtMillis(), snapshot.positionMillis)
+    val write=ProgressWrite(++progressSequence, input, title, position, snapshot.durationMillis, finished, remote, store, progressEventAtMillis())
     if (store == null) keepFinishUntilSent(write)
     noteStreamedProgress(input, sourceTitle, position, snapshot.durationMillis, finished)
     reflectSavedProgress(sourceTitle, if (completed) position else observed.positionMillis, duration, completed)
@@ -151,14 +151,14 @@ private suspend fun ApplicationController.settleProgress(write: ProgressWrite) {
 
 private suspend fun ApplicationController.writeProgress(write: ProgressWrite): Exception? {
     if (connection !== write.remote || local !== write.store) return null
-    val sending = sentProgress(write.input, write.card, write.observedMillis, write.completed)
     return try {
         withTimeout(5_000) { progressGate.withLock {
             val store = write.store
-            if (write.completed && progressWritten == sending) Unit
+            if (write.completed && finishWritten === write.input) Unit
             else if (store != null) store.recordProgress(write.input, write.card, write.positionMillis, write.durationMillis)
             else requireNotNull(write.remote).recordProgress(write.input, write.card, write.positionMillis, write.durationMillis, ended = write.completed, eventAtMillis = write.atMillis)
-            progressWritten = sending
+            progressWritten = sentProgress(write.input, write.card, write.positionMillis)
+            finishWritten = write.input.takeIf { write.completed }
             write.input.profileId?.let { profile -> downloadEngine?.supersedeProgress(profile, write.card.identity, write.atMillis) }
         } }
         null
@@ -264,7 +264,7 @@ private fun ApplicationController.latestPosition(write: ProgressWrite): Progress
     if (mutable.value.playback !== write.input) return write
     val snapshot = lastProgress ?: return write
     val position = if (write.completed && snapshot.durationMillis != null) snapshot.durationMillis else snapshot.positionMillis
-    return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationMillis ?: write.durationMillis, atMillis = progressEventAtMillis(), observedMillis = snapshot.positionMillis)
+    return if (position <= 0) write else write.copy(positionMillis = position, durationMillis = snapshot.durationMillis ?: write.durationMillis, atMillis = progressEventAtMillis())
 }
 
 private fun ApplicationController.clearPendingProgress(through: Long) {

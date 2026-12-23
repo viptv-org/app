@@ -6,7 +6,9 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -17,9 +19,11 @@ import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.*
 import org.junit.Rule
+import org.viptv.app.cast.*
 import org.viptv.app.components.PENDING_PLAYBACK_LABEL
 import org.viptv.app.connection.*
 import org.viptv.app.downloads.*
@@ -73,6 +77,24 @@ class FinishedContinueCardTest {
     private class Reply(val status: ContinuationStatus = ContinuationStatus.UNAVAILABLE, val item: Card? = null,
         val http: HttpStatusCode = HttpStatusCode.OK, val held: CompletableDeferred<Unit>? = null)
 
+    private class ConnectedTelevision : CastSender {
+        override val link = MutableStateFlow<CastLink>(CastLink.Connected(CastDevice("Living Room TV")))
+        override val events = MutableSharedFlow<CastEvent>(extraBufferCapacity = 16)
+        override fun choose() = Unit
+        override suspend fun load(load: CastLoad) = Unit
+        override fun send(message: JsonObject) = Unit
+        override fun play() = Unit
+        override fun pause() = Unit
+        override fun seek(positionMillis: Long) = Unit
+        override fun volume(level: Float) = Unit
+        override fun mute(muted: Boolean) = Unit
+        override fun tracks(active: List<Long>) = Unit
+        override fun unload() = Unit
+        override fun end() = Unit
+        override fun leave() = Unit
+        override fun reconnect() = Unit
+    }
+
     private inner class Shell(val surface: Surface, val finished: Card = watched, downloaded: List<Card>? = null,
         unsent: List<OfflineProgress> = emptyList(), private val announced: NextEpisode? = null,
         private val answer: (String) -> Reply = { Reply(ContinuationStatus.NEXT, second) }) : AutoCloseable {
@@ -100,7 +122,10 @@ class FinishedContinueCardTest {
         private fun MockRequestHandleScope.json(text: String, status: HttpStatusCode = HttpStatusCode.OK) =
             respond(text, status, headersOf(HttpHeaders.ContentType, "application/json"))
 
+        @Volatile private var unreachable = false
+        @Volatile var searchHeld: CompletableDeferred<Unit>? = null
         private val client = HttpClient(MockEngine { request ->
+            if (unreachable) throw java.io.IOException("unreachable")
             val body by lazy { Json.parseToJsonElement((request.body as TextContent).text).jsonObject }
             when (val path = request.url.encodedPath) {
                 "/api/bootstrap" -> json(bootstrap)
@@ -114,7 +139,7 @@ class FinishedContinueCardTest {
                 }
                 "/api/meta/series/${series.identity.id}" -> json(Json.encodeToString(DetailSnapshot(series,
                     episodes = listOf(first.copy(badges = listOf("Watched")), second, third), next_cursor = null, seasons = listOf(EpisodeSeason(1, 3, 0)))))
-                "/api/streams" -> { searched += body["id"]?.jsonPrimitive?.content.orEmpty(); json("""{"id":"job-1"}""") }
+                "/api/streams" -> { searched += body["id"]?.jsonPrimitive?.content.orEmpty(); searchHeld?.await(); json("""{"id":"job-1"}""") }
                 "/api/profiles/1/progress" -> json("""{"error":"Try again"}""", HttpStatusCode.ServiceUnavailable)
                 "/api/streams/job-1" -> json("""{"done":true,"events":[]}""")
                 else -> if (path.endsWith("/source-ranking")) json("""{"streams":[]}""") else json("""{"error":"not in this fixture"}""", HttpStatusCode.NotFound)
@@ -167,12 +192,21 @@ class FinishedContinueCardTest {
                 frames()
             }
         }
+        fun showsPending() = nodes().any { PENDING_PLAYBACK_LABEL in it.semanticsLabel() || it.config.getOrNull(SemanticsProperties.StateDescription) == PENDING_PLAYBACK_LABEL }
+        // A started player needs a desktop window, so nothing renders while it opens.
+        fun playing() = runBlocking { awaitState { state.playback != null } }
         fun press() = click(finished.title)
         fun choose(label: String) { until("the $label menu item") { clickable(label) != null }; click(label) }
         fun goOffline() {
+            unreachable = true
             network.value = DownloadNetwork.None
             controller.backendOutcome(false)
             until("the app to notice it is offline") { controller.state.value.offline }
+        }
+        fun castToTheTelevision() {
+            controller.cast.attach(ConnectedTelevision())
+            until("the cast session") { controller.cast.state.value.connected }
+            controller.updateState { it.copy(preferences = PreferencesSnapshot(preferences = ProfilePreferences(source_selection = "best"))) }
         }
         val state get() = controller.state.value
         val offered get() = listOfNotNull(state.sourceTitle?.identity?.id, state.playback?.id) + searched.snapshot()
@@ -205,6 +239,8 @@ class FinishedContinueCardTest {
             app.press()
             app.until("the next episode's sources") { app.state.screen == Screen.Sources }
             assertEquals(second.identity, app.state.sourceTitle?.identity, "$surface plays the episode after the finished one")
+            app.save("next-episode")
+            assertFalse(app.state.playPending(watched), "$surface: the finished episode is not marked as starting")
             assertEquals(listOf(watched.identity.id), app.asked.snapshot(), "$surface asked what follows the finished episode")
             assertFalse(watched.identity.id in app.searched.snapshot(), "$surface never looks for the finished episode's sources")
         }
@@ -218,7 +254,7 @@ class FinishedContinueCardTest {
                 app.press()
                 assertTrue(app.state.playPending(watched), "$surface: the press shows on the card at once")
                 app.frames()
-                assertTrue(app.labels().any { PENDING_PLAYBACK_LABEL in it }, "$surface draws the spinner: ${app.labels()}")
+                assertTrue(app.showsPending(), "$surface shows the pending state: ${app.labels()}")
                 app.save("pending")
                 app.press()
                 app.until("the question to reach the server") { app.asked.size > 0 }
@@ -230,10 +266,28 @@ class FinishedContinueCardTest {
         }
     }
 
+    @Test fun whileCastingThePressedCardStaysPendingUntilTheSearchEnds() {
+        Shell(Surface.PhoneHome).use { app ->
+            val held = CompletableDeferred<Unit>().also { app.searchHeld = it }
+            app.castToTheTelevision()
+            app.press()
+            app.until("the search for the next episode") { app.searched.size > 0 }
+            app.frames()
+            assertEquals(Screen.Home, app.state.screen)
+            assertTrue(app.state.playPending(watched) && app.showsPending(), "the pressed card keeps its pending state: ${app.labels()}")
+            app.press()
+            held.complete(Unit)
+            app.until("the next episode's sources") { app.state.screen == Screen.Sources }
+            assertEquals(listOf(watched.identity.id), app.asked.snapshot(), "the second press asked nothing")
+            assertEquals(second.identity, app.state.sourceTitle?.identity)
+            assertNull(app.state.pendingAction)
+        }
+    }
+
     @Test fun withoutANextEpisodeDetailsOpensOnTheFinishedOne() {
         val notices = mapOf(ContinuationStatus.CAUGHTUP to null, ContinuationStatus.UPCOMING to null, ContinuationStatus.UNAVAILABLE to NEXT_EPISODE_NOT_FOUND)
         for (surface in Surface.entries) for ((status, notice) in if (surface == Surface.PhoneHome) notices.toList() else notices.toList().takeLast(1))
-            Shell(surface) { Reply(status) }.use { app ->
+            Shell(surface) { Reply(status, second.takeIf { status == ContinuationStatus.UPCOMING }) }.use { app ->
                 app.press()
                 app.showsDetailsOfTheFinishedEpisode("$status", notice)
                 app.save("details-$status")
@@ -297,7 +351,7 @@ class FinishedContinueCardTest {
         for (surface in Surface.entries) Shell(surface, downloaded = listOf(first, third, second)).use { app ->
             app.goOffline()
             app.press()
-            app.until("the downloaded next episode") { app.state.playback != null }
+            app.playing()
             assertEquals(second.identity, app.state.sourceTitle?.identity, "$surface")
             assertTrue(app.state.playback!!.uri.startsWith("file://"), "$surface plays the copy on this device")
             assertEquals(0, app.asked.size, "$surface asks no server")
@@ -346,13 +400,13 @@ class FinishedContinueCardTest {
     @Test fun aWatchedEpisodePlayedOnPurposeStillReplays() {
         Shell(Surface.PhoneHome, downloaded = listOf(first)).use { app ->
             app.controller.playDownload(downloadId("1", first))
-            app.until("the finished download") { app.state.playback != null }
+            app.playing()
             assertEquals(first.identity, app.state.sourceTitle?.identity)
         }
         Shell(Surface.PhoneHome) { Reply(ContinuationStatus.CAUGHTUP) }.use { app ->
             app.press()
             app.until("Details with its episodes") { app.state.screen == Screen.Details && app.state.detail?.episodes.orEmpty().size == 3 && !app.state.busy }
-            app.choose("Chapter 1")
+            app.choose("1. Chapter 1")
             app.until("the watched episode's sources") { app.state.screen == Screen.Sources }
             assertEquals(first.identity, app.state.sourceTitle?.identity)
         }

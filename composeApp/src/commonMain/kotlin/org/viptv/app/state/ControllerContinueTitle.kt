@@ -29,11 +29,11 @@ fun ApplicationController.continueTitle(card: Card) {
         if (navigationGeneration != navigation || now.selectedProfile != profile || connection !== remote || local !== device ||
             now.pendingAction != null && now.pendingAction != pressed) return@launch
         clearPendingAction()
-        val next = answer?.item
+        val next = answer?.playable()
         if (next != null) {
             val continued = card.continuedBy(next)
             playTitle(continued)
-            updateState { if (it.playPending(continued)) it.copy(pendingAction = pressed) else it }
+            updateState { if (it.screen == now.screen && it.playPending(continued)) it.copy(pendingAction = pressed) else it }
             return@launch
         }
         open(card)
@@ -49,7 +49,7 @@ private suspend fun ApplicationController.episodeAfterFinished(profile: String, 
         catch (_: Exception) { null }
     return answer ?: firstUnfinishedAfter(profile, card) { finished ->
         downloadedNextEpisode(profile, finished) { current, next -> next.continuesAfter(current) }?.let { NextEpisodeResult(ContinuationStatus.NEXT, it) } ?: NextEpisodeResult(ContinuationStatus.UNAVAILABLE)
-    }.takeIf { it.item != null }
+    }.takeIf { it.playable() != null }
 }
 
 private suspend fun ApplicationController.firstUnfinishedAfter(profile: String, card: Card, following: suspend (Card) -> NextEpisodeResult): NextEpisodeResult {
@@ -57,7 +57,7 @@ private suspend fun ApplicationController.firstUnfinishedAfter(profile: String, 
     var anchor = card
     while (true) {
         val answer = following(anchor)
-        val next = answer.item ?: return answer
+        val next = answer.playable() ?: return answer
         if (!next.continuesAfter(anchor)) return NextEpisodeResult(ContinuationStatus.UNAVAILABLE)
         if (finished.none { it.card.identity == next.identity }) return answer
         anchor = next
@@ -70,13 +70,11 @@ private suspend fun ApplicationController.followingEpisode(profile: String, card
 }
 
 private suspend fun ApplicationController.episodeListedAfter(card: Card): NextEpisodeResult {
-    val released = releasedRegularEpisodes(seriesEpisodes(seriesCardFor(card)), clockMillis())
-    return when (val next = resolveContinuationAfterFinished(released, card)) {
-        is TitleContinuation.NextEpisode -> NextEpisodeResult(ContinuationStatus.NEXT, next.card)
-        is TitleContinuation.Resume -> NextEpisodeResult(ContinuationStatus.NEXT, next.card)
-        TitleContinuation.Finished, TitleContinuation.Play -> NextEpisodeResult(ContinuationStatus.CAUGHTUP)
-    }
+    val next = releasedRegularEpisodes(seriesEpisodes(seriesCardFor(card)), clockMillis()).firstOrNull { it.continuesAfter(card) }
+    return NextEpisodeResult(if (next == null) ContinuationStatus.CAUGHTUP else ContinuationStatus.NEXT, next)
 }
+
+private fun NextEpisodeResult.playable(): Card? = item?.takeIf { status == ContinuationStatus.NEXT || status == ContinuationStatus.RESUME }
 
 private fun Card.continuesAfter(finished: Card): Boolean {
     val shown = finished.parent_identity ?: return false

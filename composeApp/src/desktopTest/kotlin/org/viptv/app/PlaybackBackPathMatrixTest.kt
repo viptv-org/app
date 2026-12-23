@@ -37,6 +37,7 @@ class PlaybackBackPathMatrixTest {
 
     private class Device(fixture: LocalSetupFixture, private val rows: List<SourceCandidate>, private val details: DetailSnapshot) : LocalConnection by fixture.local {
         override suspend fun detail(profile: String, card: Card, offset: Int): DetailSnapshot = details
+        override suspend fun detailPage(profile: String, card: Card, offset: Int, limit: Int): DetailSnapshot = details
         override suspend fun sources(profile: String, card: Card, publish: (SourcesOutcome) -> Unit): SourcesOutcome {
             publish(SourcesOutcome(rows))
             return SourcesOutcome(rows)

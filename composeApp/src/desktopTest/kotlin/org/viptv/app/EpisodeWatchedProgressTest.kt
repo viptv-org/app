@@ -159,8 +159,8 @@ class EpisodeWatchedProgressTest {
             val input = play(16, segments = listOf(TvSkipRange(1_200_000, DURATION, TvSkipKind.Credits)))
             now += 80 * 60_000
             repeat(3) { now += 15_000; controller.observePlaybackFor(input, PlayerFact.Progress(1_250_000, DURATION)); controller.progressJob?.join() }
+            controller.suspendPlayback()
         }
-        controller.closePlayer()
         assertEquals(listOf(true), settled().map { it.ended })
     }
 
