@@ -427,7 +427,7 @@ class PlayerSessionTest {
         test.runCurrent()
         assertNull(session.playback, name)
         assertNull(host.shown, name)
-        assertTrue(device.saved.all { (profile, _) -> profile == "owner" }, "$name: ${device.saved}")
+        assertEquals(setOf<Pair<String?, Long>>("owner" to 300_000L), device.saved.toSet(), name)
     }
 
     @Test fun theWindowNeverOutlivesTheProfileThatOpenedIt() {
@@ -437,8 +437,8 @@ class PlayerSessionTest {
             "sign-out" to { disconnect() },
             "Who's watching" to { navigate(Screen.Profiles) },
             "another profile" to { selectProfile("other") },
-            "the PIN that guards leaving a Kids profile" to { updateState { it.copy(screen = Screen.ProfilePin, profileToOpen = "other", leavePinFrom = "owner") } },
-            "a profile behind a PIN" to { selectProfile("locked") },
+            "the PIN that guards leaving a Kids profile" to { navigate(Screen.Profiles); updateState { it.copy(screen = Screen.ProfilePin, profileToOpen = "other", leavePinFrom = "owner") } },
+            "a profile behind a PIN" to { navigate(Screen.Profiles); selectProfile("locked") },
         )
         for ((name, leave) in ways) playing {
             controller.mutable.value = state.copy(profiles = profiles)
