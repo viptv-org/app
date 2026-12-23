@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
@@ -196,7 +195,7 @@ class PublicArtworkTest {
         SingletonImageLoader.setUnsafe(loader)
         val hero = "$ACTIVE/api/images/simkl/fanart/20/slot_medium.webp"
         try {
-            val scene = ImageComposeScene(1400, 800, Density(2f)) {
+            val scene = uiScene(1400, 800, Density(2f)) {
                 ViptvTheme(true) { Box(Modifier.fillMaxSize().background(Palette.background)) {
                     BufferedArtwork(hero, Modifier.size(640.dp, 360.dp))
                 } }

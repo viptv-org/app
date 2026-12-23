@@ -28,7 +28,7 @@ class TvPlayerFailureUiTest {
 
     @Test fun aControllerFailureDrawsTheFailurePageWithRetry() {
         var retried = 0
-        val scene = ImageComposeScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
+        val scene = uiScene(1920, 1080, Density(1f)) { ViptvTheme(television = true) {
             Box(Modifier.fillMaxSize().background(Palette.background)) {
                 TvPlayerScreen(null, false, {}, {}, {}, title,
                     TvPlaybackExtras(), null, null, { retried++ }, {}, failure = PlaybackFailure.Failed, failedSource = "LordStreams 4K")
