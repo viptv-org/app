@@ -130,7 +130,6 @@ internal val notOnTheControllerClock = setOf(
     "SettingsBackTest",
     "SettingsPaneStyleTest",
     "SettingsRailLayoutTest",
-    "SourceConfigureNavigationTest",
     "SourceIntegrationSaveTest",
     "SourceMemoryLifecycleTest",
     "SourcePickerFocusTest",
