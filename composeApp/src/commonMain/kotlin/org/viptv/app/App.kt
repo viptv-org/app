@@ -400,7 +400,7 @@ fun App(
                                     focusResults = state.searchFocusResults, retry = controller::retrySearch,
                                     recentSearches = state.recentSearches, trendingSearches = state.trendingSearches,
                                     clearRecents = controller::clearRecentSearches, submit = controller::submitSearch,
-                                    browser = browser, tablet = tablet)
+                                    browser = browser, tablet = tablet, systemSearch = state.systemSearch)
                             }
                             // The details page stays composed under the sources sheet, so nothing reloads or flashes behind it.
                             Screen.Details, Screen.Sources -> routes.SaveableStateProvider("detail:${state.selectedProfile}") {

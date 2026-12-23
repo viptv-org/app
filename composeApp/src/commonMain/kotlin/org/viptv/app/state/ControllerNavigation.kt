@@ -98,6 +98,7 @@ private fun ApplicationController.transition(screen: Screen, record: Boolean, br
         val restored = restore?.let(history::restoreBackEntry) ?: history
         restored.copy(screen = screen, error = null, errorCode = null, detailRetryable = true,
             searchFocusResults = restored.searchFocusResults && screen == Screen.Search,
+            systemSearch = if (screen == Screen.Search) restored.systemSearch else 0,
             pendingDetailSeason = restored.pendingDetailSeason.takeIf { screen == Screen.Search },
             leavePinFrom = restored.leavePinFrom.takeIf { screen == Screen.ProfilePin },
             pendingAction = null,

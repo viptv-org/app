@@ -14,7 +14,7 @@ internal fun ApplicationController.openTitleSearch(failure: TitleSearchRequest, 
         updateState { state -> state.copy(detail = null, detailFocus = null, detailHistory = emptyList(),
             sourceTitle = null,
             searchTerm = failure.query, searchFilters = searchFiltersFor(failure.type),
-            pendingDetailSeason = failure.season, searchFocusResults = true).withoutSourceList() }
+            pendingDetailSeason = failure.season, searchFocusResults = true, systemSearch = 0).withoutSourceList() }
         navigate(Screen.Search, record = false)
         search(failure.query)
     }

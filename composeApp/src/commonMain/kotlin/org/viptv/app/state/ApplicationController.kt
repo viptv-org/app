@@ -40,6 +40,7 @@ class ApplicationController(internal val scope: CoroutineScope, internal val ses
     val state = mutable.asStateFlow()
     internal val deviceLink = MutableStateFlow<DeviceCodeLink?>(null)
     internal val systemSearchRequest = MutableStateFlow<SystemSearchRequest?>(null)
+    internal var systemSearchSerial = 0L
     internal var playFromSearchJob: Job? = null
     internal var resumeFromSearchJob: Job? = null
     internal var connection: RemoteConnection? = null

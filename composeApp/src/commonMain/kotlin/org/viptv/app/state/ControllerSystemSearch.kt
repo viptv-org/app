@@ -58,8 +58,9 @@ private fun ApplicationController.openSystemSearch(query: String, fromLaunch: Bo
     cancelSourceDetail()
     lastSearchedTerm = null
     val focusResults = query.isNotEmpty()
+    val serial = ++systemSearchSerial
     updateState { state ->
-        state.copy(detail = null, detailFocus = null, detailHistory = emptyList(), sourceTitle = null,
+        state.copy(detail = null, detailFocus = null, detailHistory = emptyList(), sourceTitle = null, systemSearch = serial,
             searchTerm = query, searchFilters = emptySet(), pendingDetailSeason = null, searchFocusResults = focusResults,
             results = emptyList(), searchRows = emptyList(),
             navBack = if (fromLaunch) emptyList() else state.navBack,

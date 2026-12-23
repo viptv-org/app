@@ -47,12 +47,12 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
     suggestions: List<String> = emptyList(), searchRows: List<SearchResultRow> = emptyList(), focusResults: Boolean = false,
     retry: (() -> Unit)? = null, recentSearches: List<String> = emptyList(), trendingSearches: List<String> = emptyList(),
     clearRecents: () -> Unit = {}, filters: Set<String> = emptySet(), filterChanged: (Set<String>) -> Unit = {},
-    submit: () -> Unit = {}) {
+    submit: () -> Unit = {}, systemSearch: Long = 0) {
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val scale = maxWidth / 1920.dp
         val gutter = 96.dp * scale
         var focusedId by rememberSaveable(term) { mutableStateOf<String?>(null) }
-        val restoreId = remember(term) { focusedId }
+        val restoreId = remember(term) { focusedId.takeIf { systemSearch == 0L } }
         // Entry decides once: a later focus change inside this screen must not pull the remote back into the field.
         val enterWithInput = remember { restoreId == null && !focusResults }
         val field = remember { FocusRequester() }
@@ -78,8 +78,17 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
         val hasResults = if (searchRows.isNotEmpty()) groups.any { it.cards.isNotEmpty() } else unique.isNotEmpty()
         val firstResultGroup = groups.indexOfFirst { it.cards.isNotEmpty() }
         val showResults: () -> Unit = { submit(); keyboard?.hide(); resultsRequested = true }
-        LaunchedEffect(focusResults, resultsRequested, hasResults) {
-            if (focusResults && !hasResults) {
+        LaunchedEffect(systemSearch) {
+            if (systemSearch == 0L || term.isNotBlank()) return@LaunchedEffect
+            if (fieldFocused) { keyboard?.show(); return@LaunchedEffect }
+            inputShown = false
+            repeat(SEARCH_FOCUS_RETRY_FRAMES) {
+                withFrameNanos { }
+                if (field.requestPlacedFocus()) return@LaunchedEffect
+            }
+        }
+        LaunchedEffect(systemSearch, focusResults, resultsRequested, hasResults) {
+            if (systemSearch != 0L && focusResults && !hasResults) {
                 repeat(SEARCH_FOCUS_RETRY_FRAMES) {
                     withFrameNanos { }
                     if (field.requestPlacedFocus()) {
@@ -95,16 +104,6 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
             repeat(SEARCH_FOCUS_RETRY_FRAMES) {
                 withFrameNanos { }
                 if (firstResultFocus.requestPlacedFocus()) { resultsRequested = false; return@LaunchedEffect }
-            }
-        }
-        LaunchedEffect(focusResults, term.isBlank()) {
-            if (focusResults || term.isNotBlank()) return@LaunchedEffect
-            repeat(SEARCH_FOCUS_RETRY_FRAMES) {
-                withFrameNanos { }
-                if (field.requestPlacedFocus()) {
-                    inputShown = false
-                    return@LaunchedEffect
-                }
             }
         }
         // Focus alone opens the device IME again, so a field that regains focus from a shelf keeps input closed until Select asks for it.
@@ -128,7 +127,7 @@ internal fun TvSearchScreen(term: String, results: List<Card>, addons: List<Inte
                 horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
                 TvTextField(term, { next -> editQuery { next } }, scale, Modifier.width(960.dp * scale),
                     placeholder = SEARCH_PLACEHOLDER, imeAction = ImeAction.Search, submit = showResults,
-                    requester = field, focusOnEnter = enterWithInput, down = idleFirst.takeIf { idle },
+                    requester = field, systemSearch = systemSearch, focusOnEnter = enterWithInput, down = idleFirst.takeIf { idle },
                     onFocusChanged = { fieldFocused = it })
                 TvVoiceSearchAction(scale) { recognized -> editQuery { recognized } }
                 TvAction(Modifier.heightIn(min = 80.dp * scale).widthIn(min = 240.dp * scale), scale, primary = true,

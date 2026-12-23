@@ -137,6 +137,7 @@ data class ApplicationState(
     val searchTerm: String = "",
     val searchFilters: Set<String> = emptySet(),
     val searchFocusResults: Boolean = false,
+    val systemSearch: Long = 0,
     val recentSearches: List<String> = emptyList(),
     val trendingSearches: List<String> = emptyList(),
     val pendingDetailSeason: Long? = null,

@@ -167,11 +167,11 @@ fun ApplicationController.loadTrendingSearches() {
 }
 
 fun ApplicationController.search(term: String, retry: Boolean = false) {
-    if (!retry && term == lastSearchedTerm) return
     val unchanged = term == mutable.value.searchTerm
+    if (!retry && unchanged && term == lastSearchedTerm) return
     if (!unchanged) updateState { state ->
         val keepShown = term.isNotBlank()
-        state.copy(searchFocusResults = false, pendingDetailSeason = null, searchTerm = term,
+        state.copy(searchFocusResults = false, systemSearch = 0, pendingDetailSeason = null, searchTerm = term,
             results = if (keepShown) state.results else emptyList(), searchRows = if (keepShown) state.searchRows else emptyList())
     }
     rememberNavigation()

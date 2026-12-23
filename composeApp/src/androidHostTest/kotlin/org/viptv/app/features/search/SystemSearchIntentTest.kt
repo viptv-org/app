@@ -44,6 +44,7 @@ import org.viptv.app.state.deliverSystemSearch
 import org.viptv.app.state.disconnect
 import org.viptv.app.state.navigateBack
 import org.viptv.app.state.offerSystemSearch
+import org.viptv.app.state.search
 import org.viptv.app.state.unambiguousSearchMatch
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.HomeBrowseAction
@@ -90,7 +91,6 @@ class SystemSearchIntentTest {
         assertEquals(listOf("Dune"), queries.toList())
     }
 
-
     @Test fun anEmptyActionSearchOpensTheFieldAsTheSearchTabDoes() = runBlocking<Unit> {
         controller.mutable.value = signedIn(screen = Screen.Library)
 
@@ -105,6 +105,30 @@ class SystemSearchIntentTest {
         assertTrue(queries.isEmpty())
         controller.navigateBack()
         assertEquals(Screen.Library, controller.state.value.screen)
+    }
+
+    @Test fun everyRequestIsANewOneUntilTheViewerTypesOrLeavesSearch() = runBlocking<Unit> {
+        controller.mutable.value = signedIn()
+        assertEquals(0L, controller.state.value.systemSearch)
+
+        AndroidSystemSearch.open(controller, search("Dune"))
+        val first = controller.state.value.systemSearch
+        assertTrue(first != 0L)
+        AndroidSystemSearch.open(controller, search("Dune"))
+        val second = controller.state.value.systemSearch
+        assertTrue(second != 0L && second != first, "the same words asked again are a new request")
+        AndroidSystemSearch.open(controller, search(""))
+        assertTrue(controller.state.value.systemSearch !in listOf(0L, first, second))
+
+        controller.search("d")
+        assertEquals(0L, controller.state.value.systemSearch, "the viewer typed")
+        controller.search("")
+        assertEquals(0L, controller.state.value.systemSearch, "erasing the last letter is not an empty system request")
+
+        AndroidSystemSearch.open(controller, search(""))
+        controller.navigateBack()
+        assertEquals(Screen.Home, controller.state.value.screen)
+        assertEquals(0L, controller.state.value.systemSearch, "Search was left")
     }
 
     @Test fun aColdAndWarmIntentSearchOnceAndRotationOrRecentsReplaysNothing() = runBlocking<Unit> {
