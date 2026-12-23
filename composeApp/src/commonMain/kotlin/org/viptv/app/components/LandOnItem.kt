@@ -1,0 +1,20 @@
+package org.viptv.app.components
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+
+internal fun LazyListState.landOnItem(index: Int) {
+    Snapshot.withoutReadObservation {
+        if (layoutInfo.visibleItemsInfo.none { it.index == index }) requestScrollToItem(index)
+    }
+}
+
+@Composable
+internal fun LandOnItem(list: LazyListState, index: Int?) {
+    val placed = remember(list) { BooleanArray(1) }
+    if (index == null || placed[0]) return
+    placed[0] = true
+    list.landOnItem(index)
+}

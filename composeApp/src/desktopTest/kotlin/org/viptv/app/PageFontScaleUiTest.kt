@@ -143,13 +143,20 @@ class PageFontScaleUiTest {
         return clipped + broken + overlaps
     }
 
-    private fun scroller(scene: ImageComposeScene): SemanticsNode? = scene.semanticsOwners
+    private fun scrollers(scene: ImageComposeScene): List<SemanticsNode> = scene.semanticsOwners
         .flatMap { it.getAllSemanticsNodes(mergingEnabled = false) }
         .filter { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
-        .maxByOrNull { it.boundsInRoot.height }
+
+    private fun scroller(scene: ImageComposeScene): SemanticsNode? {
+        fun SemanticsNode.moves() = config[SemanticsProperties.VerticalScrollAxisRange].let { it.value() < it.maxValue() }
+        val all = scrollers(scene)
+        val page = all.maxByOrNull { it.boundsInRoot.height } ?: return null
+        return if (page.moves()) page
+        else all.firstOrNull { inner -> inner.moves() && generateSequence(inner.parent) { it.parent }.any { it.id == page.id } } ?: page
+    }
 
     private fun scrollOffset(scene: ImageComposeScene): Float =
-        scroller(scene)?.config?.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.value() ?: 0f
+        scrollers(scene).map { it.config[SemanticsProperties.VerticalScrollAxisRange].value() }.sum()
 
     private fun scrollByScreenful(scene: ImageComposeScene) {
         val node = scroller(scene) ?: return

@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.viptv.app.components.SecureWindow
 import org.viptv.app.connection.Profile
 import org.viptv.app.features.settings.TvDeleteProfileDialog
 import org.viptv.app.features.settings.TvDialogAction
@@ -38,6 +39,7 @@ internal fun TvProfileEditDialog(action: TvProfileEditAction, profile: Profile?,
 @Composable
 internal fun TvProfileLockDialog(profile: Profile?, busy: Boolean, scale: Float, dismiss: () -> Unit,
     setPin: (String, String) -> Unit, pinAvailable: Boolean = true) {
+    SecureWindow()
     var currentPin by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
     var currentEntered by remember { mutableStateOf(false) }

@@ -38,7 +38,7 @@ internal fun twoFactorNote(enabled: Boolean?): String =
 
 @Composable
 internal fun TwoFactorSetupPage(state: TwoFactorState, view: TwoFactorSetupView, compact: Boolean) {
-    SecureWindow()
+    SecureWindow(readable = true)
     val input = remember { AuthCodeInput() }
     var showKey by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
