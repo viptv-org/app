@@ -6,6 +6,7 @@ import java.awt.desktop.PreferencesHandler
 import java.awt.desktop.QuitHandler
 import java.awt.desktop.QuitResponse
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.viptv.app.state.ApplicationController
@@ -60,6 +61,7 @@ internal class DesktopGracefulExit(
 ) {
     private enum class Phase { Open, Installing, Closing }
 
+    private val exitScope = CoroutineScope(scope.coroutineContext + SupervisorJob())
     private var phase = Phase.Open
     private val heldQuits = mutableListOf<QuitResponse>()
 
@@ -71,7 +73,7 @@ internal class DesktopGracefulExit(
             WindowClose.ExitAfterInstall -> {
                 phase = Phase.Installing
                 hide()
-                scope.launch { awaitInstall(); close() }
+                exitScope.launch { awaitInstall(); close() }
             }
         }
     }
@@ -80,7 +82,7 @@ internal class DesktopGracefulExit(
         requestClose()
         if (phase == Phase.Open) { response.cancelQuit(); return }
         heldQuits += response
-        if (phase == Phase.Installing) scope.launch { delay(installTimeoutMillis); close() }
+        if (phase == Phase.Installing) exitScope.launch { delay(installTimeoutMillis); close() }
     }
 
     // On macOS performQuit ends the process, so this runs last.
@@ -94,6 +96,8 @@ internal class DesktopGracefulExit(
         if (phase == Phase.Closing) return
         phase = Phase.Closing
         hide()
-        scope.launch { controller.closeForExit(timeoutMillis, exit) }
+        exitScope.launch {
+            try { controller.closeForExit(timeoutMillis, exit) } finally { exitScope.cancel() }
+        }
     }
 }

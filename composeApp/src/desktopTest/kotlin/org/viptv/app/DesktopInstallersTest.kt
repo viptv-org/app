@@ -8,6 +8,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.io.path.exists
 import kotlin.test.*
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +16,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.viptv.app.updates.*
 
 class DesktopInstallersTest {
@@ -25,7 +29,7 @@ class DesktopInstallersTest {
 
     @AfterTest fun clean() { scope.cancel(); temp.toFile().deleteRecursively() }
 
-    private fun context(system: DesktopSystem) = DesktopInstallContext(system, host, files, scope, 1300, "0.1.1300")
+    private fun context(system: DesktopSystem, store: UpdateStateStore = files) = DesktopInstallContext(system, host, store, scope, 1300, "0.1.1300")
 
     private fun install(installer: DesktopInstaller, file: File, feed: UpdateFeed): List<InstallResult> {
         val results = RecordedList<InstallResult>()
@@ -101,6 +105,76 @@ class DesktopInstallersTest {
         awaitState(what = "the old build exits") { "exit" in host.events }
         assertTrue(hung.destroyed)
         assertEquals(1300, currentVersionCode(layout))
+    }
+
+    @Test fun anArchiveWhoseNewVersionCannotStartFailsTheInstallAndKeepsTheOldVersion() = runBlocking {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val archive = fakeAppArchive(temp, 1301)
+        val feed = desktopFeed(1301, archive, "https://viptv.example/a.tar.gz")
+        val system = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile())).apply {
+            startFailure = { IOException("blocked") }
+        }
+        val results = install(LinuxArchiveInstaller(layout, context(system), 10_000), archive, feed)
+        awaitState(what = "the hand-over fails") { results.size == 2 }
+        assertEquals(listOf(InstallResult.Success, InstallResult.Failed), results.toList())
+        assertEquals(1300, currentVersionCode(layout))
+        assertFalse(layout.versions.resolve("1301").exists())
+        assertTrue("prepare" in host.events)
+        assertFalse("exit" in host.events, "The old build stays open")
+    }
+
+    @Test fun anArchiveRollbackWhoseOldVersionCannotStartFailsTheInstallAndKeepsTheOldVersion() = runBlocking {
+        val layout = installedArchiveLayout(temp.resolve("app"), 1300)
+        val archive = fakeAppArchive(temp, 1301)
+        val feed = desktopFeed(1301, archive, "https://viptv.example/a.tar.gz")
+        val crashed = FakeDesktopProcess(running = false)
+        val system = RecordingDesktopSystem(JvmDesktopSystem(temp.resolve("update.log").toFile())).apply {
+            onStart = { if (started.size == 1) crashed else FakeDesktopProcess() }
+            startFailure = { if (started.size == 2) IOException("blocked") else null }
+        }
+        val results = install(LinuxArchiveInstaller(layout, context(system), 10_000), archive, feed)
+        awaitState(what = "the rollback start fails") { results.size == 2 }
+        assertEquals(listOf(InstallResult.Success, InstallResult.Failed), results.toList())
+        assertEquals(1300, currentVersionCode(layout))
+        assertFalse(layout.versions.resolve("1301").exists())
+        assertTrue(crashed.destroyed)
+        assertFalse("exit" in host.events, "The old build stays open")
+    }
+
+    @Test fun aWindowsHandOverThatCannotStartFailsTheInstallAndStaysOpen() = runBlocking {
+        val msi = temp.resolve("viptv.msi").toFile().apply { writeText("msi") }
+        val exe = "C:\\Users\\a\\VIPTV.exe"
+        val system = RecordingDesktopSystem().apply { startFailure = { IOException("blocked") } }
+        val results = RecordedList<InstallResult>()
+        WindowsMsiInstaller(DesktopInstall.WindowsMsi(Path.of(exe), "x64"), context(system))
+            .install(msi, desktopFeed(1301, msi, "https://viptv.example/a.msi", "msi"), {}) { results += it }
+        awaitState(what = "the hand-over fails") { results.size == 2 }
+        assertEquals(listOf(InstallResult.Success, InstallResult.Failed), results.toList())
+        assertNull(files.pending)
+        assertTrue("prepare" in host.events)
+        assertFalse("exit" in host.events, "The app stays open")
+    }
+
+    @Test fun aDebInstallWhosePendingStateCannotBeStoredFailsWithTheNormalResult() = runTest {
+        val deb = temp.resolve("viptv.deb").toFile().apply { writeText("deb") }
+        val store = FailingUpdateStore(temp.resolve("state").toFile())
+        val crashes = RecordedList<Throwable>()
+        val installScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler) +
+            CoroutineExceptionHandler { _, error -> crashes += error })
+        val system = RecordingDesktopSystem()
+        val results = RecordedList<InstallResult>()
+        try {
+            DesktopInstallContext(system, host, store, installScope, 1300, "0.1.1300").let { context ->
+                LinuxDebInstaller(DesktopInstall.LinuxDeb(Path.of("/opt/x"), "x64"), context)
+                    .install(deb, desktopFeed(1301, deb, "https://viptv.example/a.deb", "deb"), {}) { results += it }
+            }
+            advanceUntilIdle()
+            assertEquals(listOf(InstallResult.Failed), results.toList())
+            assertTrue(system.ran.isEmpty(), "pkexec never runs when the pending state cannot be stored")
+            assertEquals(emptyList(), crashes.toList())
+        } finally {
+            installScope.cancel()
+        }
     }
 
     @Test fun anArchiveOfAnotherBuildIsRefusedAndNothingChanges() {

@@ -378,14 +378,27 @@ internal class DownloadEngine(
     fun subtitleBytes(id: String, subtitleId: String): ByteArray? =
         record(id)?.subtitles?.firstOrNull { it.id == subtitleId }?.let { files.read(it.fileName) }
 
-    fun storeSubtitle(id: String, subtitle: SubtitleCandidate, content: ByteArray) {
-        val record = held(id) ?: return
+    fun storeSubtitle(id: String, subtitle: SubtitleCandidate, content: ByteArray): Boolean {
+        val record = held(id) ?: return false
         val name = downloadFileName("${record.fileName}|subtitle|${subtitle.id}").removeSuffix(".media") + ".sub"
-        files.write(name, content)
+        try {
+            files.write(name, content)
+        } catch (cancelled: CancellationException) {
+            discardFile(name)
+            throw cancelled
+        } catch (_: Exception) {
+            discardFile(name)
+            return false
+        }
         change(record.id) { current ->
             current.copy(subtitles = current.subtitles.filter { it.id != subtitle.id } +
                 DownloadSubtitle(subtitle.id, subtitle.provider_id, subtitle.language, subtitle.label, name))
         }
+        return true
+    }
+
+    private fun discardFile(name: String) {
+        try { files.delete(name) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
 
     fun storeSegments(id: String, segments: List<DownloadSegment>) {
@@ -889,7 +902,11 @@ internal class DownloadEngine(
             catch (error: CancellationException) { throw error }
             catch (_: Exception) { return !last }
         if (held(record.id)?.revision != record.revision) return false
-        found.files.forEach { (subtitle, content) -> if (content.isNotEmpty()) storeSubtitle(record.id, subtitle, content) }
+        var stored = true
+        found.files.forEach { (subtitle, content) ->
+            if (content.isNotEmpty() && !storeSubtitle(record.id, subtitle, content)) stored = false
+        }
+        if (!stored) return false
         val passes = held(record.id)?.let(::hasLanguage) == true
         if (!found.complete && !passes && !last) return true
         change(record.id) {

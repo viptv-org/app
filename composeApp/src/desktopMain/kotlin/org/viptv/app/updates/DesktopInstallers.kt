@@ -27,17 +27,27 @@ internal fun interface DesktopInstaller {
 internal class DesktopInstallContext(
     val system: DesktopSystem,
     val host: DesktopUpdateHost,
-    val files: DesktopUpdateFiles,
+    val files: UpdateStateStore,
     val scope: CoroutineScope,
     val installedVersionCode: Long,
     val installedVersionName: String,
 ) {
     fun markPending(feed: UpdateFeed) { files.pending = PendingUpdate(installedVersionCode, feed.versionCode, feed.versionName) }
 
-    fun exitThen(command: List<String>) = scope.launch {
-        host.prepareToExit()
-        system.start(command)
-        host.exit()
+    fun clearPending() {
+        try { files.pending = null } catch (_: IOException) { }
+    }
+
+    fun exitThen(command: List<String>, onFailure: () -> Unit = {}) = scope.launch {
+        try {
+            host.prepareToExit()
+            system.start(command)
+            host.exit()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            onFailure()
+        }
     }
 
     fun afterExit(vararg command: String): List<String> =
@@ -73,6 +83,7 @@ internal class LinuxArchiveInstaller(
         }
         withContext(NonCancellable) {
             withContext(Dispatchers.IO) {
+                var moved = false
                 try {
                     if (code != 0) throw IOException("tar exited with $code")
                     if (!isLaunchable(staging) || packagedVersionCode(staging) != feed.versionCode) {
@@ -80,30 +91,55 @@ internal class LinuxArchiveInstaller(
                     }
                     if (feed.versionCode != currentVersionCode(install)) target.toFile().deleteRecursively()
                     Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE)
+                    moved = true
+                    context.markPending(feed)
+                    pointCurrentAt(install, feed.versionCode)
                 } catch (error: Exception) {
                     staging.toFile().deleteRecursively()
+                    if (moved) restoreArchive(feed)
                     throw error
                 }
-                context.markPending(feed)
-                pointCurrentAt(install, feed.versionCode)
             }
             result(InstallResult.Success)
-            context.scope.launch { handOff(feed) }
+            context.scope.launch { handOff(feed, result) }
         }
     }
 
-    private suspend fun handOff(feed: UpdateFeed) {
-        context.host.prepareToExit()
-        val started = context.system.start(listOf(install.launcher().toString()))
+    private fun restoreArchive(feed: UpdateFeed) {
+        try { pointCurrentAt(install, context.installedVersionCode) } catch (_: IOException) { }
+        context.clearPending()
+        install.versions.resolve(feed.versionCode.toString()).toFile().deleteRecursively()
+    }
+
+    private suspend fun handOff(feed: UpdateFeed, result: (InstallResult) -> Unit) {
+        val started = try {
+            context.host.prepareToExit()
+            context.system.start(listOf(install.launcher().toString()))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (started == null) {
+            withContext(NonCancellable + Dispatchers.IO) { restoreArchive(feed) }
+            result(InstallResult.Failed)
+            return
+        }
         if (!awaitConfirmation(feed, started)) {
             started.destroy()
-            withContext(Dispatchers.IO) {
-                pointCurrentAt(install, context.installedVersionCode)
-                context.files.pending = null
-                install.versions.resolve(feed.versionCode.toString()).toFile().deleteRecursively()
+            withContext(NonCancellable + Dispatchers.IO) { restoreArchive(feed) }
+            val restored = try {
+                context.system.start(listOf(install.launcher().toString()),
+                    mapOf(ROLLED_BACK_ENV to "${feed.versionCode}:${feed.versionName}"))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
             }
-            context.system.start(listOf(install.launcher().toString()),
-                mapOf(ROLLED_BACK_ENV to "${feed.versionCode}:${feed.versionName}"))
+            if (restored == null) {
+                result(InstallResult.Failed)
+                return
+            }
         }
         context.host.exit()
     }
@@ -123,14 +159,24 @@ internal class LinuxDebInstaller(private val install: DesktopInstall.LinuxDeb, p
     override suspend fun install(file: File, feed: UpdateFeed, progress: (Long) -> Unit, result: (InstallResult) -> Unit) {
         progress(feed.size)
         context.scope.launch {
-            context.markPending(feed)
             val code = try {
+                context.markPending(feed)
                 context.system.run(listOf("pkexec", "apt-get", "install", "-y", "--allow-downgrades", file.absolutePath))
-            } catch (_: IOException) { -1 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                -1
+            }
             when (code) {
-                0 -> { result(InstallResult.Success); context.exitThen(context.afterExit(install.launcher.toString())) }
-                PKEXEC_DISMISSED -> { context.files.pending = null; result(InstallResult.Cancelled) }
-                else -> { context.files.pending = null; result(InstallResult.Failed) }
+                0 -> {
+                    result(InstallResult.Success)
+                    context.exitThen(context.afterExit(install.launcher.toString())) {
+                        context.clearPending()
+                        result(InstallResult.Failed)
+                    }
+                }
+                PKEXEC_DISMISSED -> { context.clearPending(); result(InstallResult.Cancelled) }
+                else -> { context.clearPending(); result(InstallResult.Failed) }
             }
         }
     }
@@ -143,7 +189,10 @@ internal class WindowsMsiInstaller(private val install: DesktopInstall.WindowsMs
         progress(feed.size)
         context.markPending(feed)
         result(InstallResult.Success)
-        context.exitThen(msiHandOffCommand(context.system.pid, file.absolutePath, install.executable.toString()))
+        context.exitThen(msiHandOffCommand(context.system.pid, file.absolutePath, install.executable.toString())) {
+            context.clearPending()
+            result(InstallResult.Failed)
+        }
     }
 }
 
@@ -190,7 +239,10 @@ internal class MacDmgInstaller(private val install: DesktopInstall.MacDmg, priva
                 withContext(Dispatchers.IO) { swapBundle(bundle, staged, previous) }
                 context.markPending(feed)
                 result(InstallResult.Success)
-                context.exitThen(context.afterExit("open", "-n", bundle.toString()))
+                context.exitThen(context.afterExit("open", "-n", bundle.toString())) {
+                    context.clearPending()
+                    result(InstallResult.Failed)
+                }
             }
         } catch (error: Exception) {
             withContext(NonCancellable + Dispatchers.IO) { staged.toFile().deleteRecursively() }
