@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ internal class TvCorner {
     internal var focused by mutableStateOf<TvCornerEntry?>(null)
     internal var lost by mutableStateOf<TvCornerEntry?>(null)
     internal var page: TvCornerPage? = null
+    internal var pageTop by mutableIntStateOf(0)
 
     // With the update card up both cards are in its popup, which already holds the remote.
     internal val besidePage: FocusRequester? get() = entries.singleOrNull()?.takeIf { it.place == TvCornerPlace.Crash }?.first
@@ -130,12 +132,13 @@ internal fun TvCornerHost(corner: TvCorner) {
                 if (next != null) next.first.requestFocus() else corner.page?.resume?.invoke()
             }
             if (entries.isEmpty()) return@BoxWithConstraints
+            val top = edge + with(density) { corner.pageTop.toDp() }
             val edgePx = with(density) { edge.roundToPx() }
             val widthPx = with(density) { (760.dp * scale).roundToPx() }
             val screenWidth = with(density) { maxWidth.roundToPx() }
-            val available = with(density) { (maxHeight - edge * 2).toPx().toInt() }.coerceAtLeast(0)
+            val available = with(density) { (maxHeight - top - edge).toPx().toInt() }.coerceAtLeast(0)
             val stack: @Composable () -> Unit = {
-                CornerStack(corner, entries, scale, edge, gap, available, screenWidth, widthPx, edgePx, docks)
+                CornerStack(corner, entries, scale, top, edge, gap, available, screenWidth, widthPx, edgePx, docks)
             }
             if (update) {
                 InputPopup(alignment = Alignment.TopEnd, onDismissRequest = { corner.back() }) { stack() }
@@ -147,9 +150,9 @@ internal fun TvCornerHost(corner: TvCorner) {
 }
 
 @Composable
-private fun CornerStack(corner: TvCorner, entries: List<TvCornerEntry>, scale: Float, edge: Dp, gap: Dp, available: Int,
+private fun CornerStack(corner: TvCorner, entries: List<TvCornerEntry>, scale: Float, top: Dp, edge: Dp, gap: Dp, available: Int,
     screenWidth: Int, cardWidth: Int, edgePx: Int, docks: CornerDocks) {
-    Box(Modifier.padding(top = edge, end = edge)) {
+    Box(Modifier.padding(top = top, end = edge)) {
         Layout(
             modifier = Modifier.cornerDocks(docks),
             content = { entries.forEach { entry -> key(entry) { CornerCard(entry, corner, scale) } } },
@@ -168,7 +171,7 @@ private fun CornerStack(corner: TvCorner, entries: List<TvCornerEntry>, scale: F
                         return@forEachIndexed
                     }
                     placed += card to next
-                    cards += entries[index] to IntRect(IntOffset(screenWidth - edgePx - cardWidth, edgePx + next), IntSize(cardWidth, card.height))
+                    cards += entries[index] to IntRect(IntOffset(screenWidth - edgePx - cardWidth, top.roundToPx() + next), IntSize(cardWidth, card.height))
                     next += card.height + gapPx
                 }
                 docks.pending = cards

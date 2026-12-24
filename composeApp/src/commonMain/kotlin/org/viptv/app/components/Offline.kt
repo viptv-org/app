@@ -1,6 +1,7 @@
 package org.viptv.app.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,14 +10,18 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -94,21 +99,49 @@ internal fun OfflineBanner(status: OfflineStatus, openDownloads: (() -> Unit)?, 
 private val BannerPillGap = 8.dp
 
 @Composable
-internal fun TvOfflineBanner(status: OfflineStatus, focus: TvBannerFocus?, modifier: Modifier = Modifier) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+internal fun BelowTvBanner(shown: Boolean, status: OfflineStatus, focus: TvBannerFocus, modifier: Modifier, enter: () -> Boolean,
+    leave: () -> Boolean, page: @Composable BoxScope.() -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        if (shown) TvOfflineBanner(status, focus, modifier, enter, leave)
+        Box(Modifier.weight(1f).fillMaxWidth(), content = page)
+    }
+}
+
+@Composable
+internal fun TvOfflineBanner(status: OfflineStatus, focus: TvBannerFocus?, modifier: Modifier = Modifier, enter: () -> Boolean = { false },
+    leave: () -> Boolean = { false }) {
+    val corner = LocalTvCorner.current
+    DisposableEffect(corner) { onDispose { corner?.pageTop = 0 } }
+    BoxWithConstraints(Modifier.fillMaxWidth().onSizeChanged { corner?.pageTop = it.height }, contentAlignment = Alignment.TopCenter) {
         val scale = maxWidth / 1920.dp
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 96.dp * scale).width(980.dp * scale)
+        Row(Modifier.padding(start = 96.dp * scale, top = 32.dp * scale, end = 96.dp * scale)
             .then(modifier).testTag(OFFLINE_BANNER_TAG)
             .clip(RoundedCornerShape(28.dp * scale)).background(Palette.surface)
-            .padding(horizontal = 60.dp * scale, vertical = 54.dp * scale)
+            .padding(start = 32.dp * scale, top = 16.dp * scale, end = 16.dp * scale, bottom = 16.dp * scale)
             .semantics { liveRegion = LiveRegionMode.Polite },
-            verticalArrangement = Arrangement.spacedBy(20.dp * scale)) {
-            Box(Modifier.size(72.dp * scale).background(Color.White.copy(alpha = 0.08f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(status.icon, null, Modifier.size(34.dp * scale), tint = Palette.text)
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp * scale)) {
+            Box(Modifier.size(56.dp * scale).background(Color.White.copy(alpha = 0.08f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(status.icon, null, Modifier.size(28.dp * scale), tint = Palette.text)
             }
-            Text(status.message, color = Palette.text, fontSize = (44 * scale).sp, lineHeight = (52 * scale).sp, fontWeight = FontWeight.Bold)
+            FittedText(status.message, TextStyle(color = Palette.text, fontSize = (32 * scale).sp, lineHeight = (40 * scale).sp, fontWeight = FontWeight.Bold),
+                maxLines = 2, Modifier.weight(1f, fill = false))
             status.retry?.let { retry ->
-                Row(Modifier.padding(top = 10.dp * scale).onFocusChanged { focus?.focused?.value = it.hasFocus },
+                Row(Modifier.padding(start = 16.dp * scale).focusProperties {
+                    onEnter = {
+                        when (requestedFocusDirection) {
+                            FocusDirection.Up -> if (!enter()) focus?.requester?.requestPlacedFocus()
+                            FocusDirection.Down, FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
+                            else -> Unit
+                        }
+                    }
+                    onExit = {
+                        when (requestedFocusDirection) {
+                            FocusDirection.Down -> leave()
+                            FocusDirection.Left, FocusDirection.Right -> cancelFocusChange()
+                            else -> Unit
+                        }
+                    }
+                }.focusGroup().onFocusChanged { focus?.focused?.value = it.hasFocus },
                     horizontalArrangement = Arrangement.spacedBy(20.dp * scale)) {
                     TvBannerAction(status.retryLabel, scale, focus?.requester, retry)
                     status.changeServer?.let { TvBannerAction(CHANGE_SERVER, scale, activate = it) }
