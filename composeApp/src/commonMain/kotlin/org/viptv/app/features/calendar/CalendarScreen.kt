@@ -132,7 +132,7 @@ fun CalendarScreen(days: List<CalendarDay>, entries: List<CalendarEntry>, televi
             }.filterNotNull().collect { (index, short) ->
                 agendaTail += short
                 withFrameTimeoutOrNull(1_000) { snapshotFlow { list.canScrollForward }.first { it } }
-                list.scrollToItem(index)
+                list.requestScrollToItem(index)
             }
         }
         val shiftMonth: ((Int) -> Unit)? = if (!monthly) null else monthChanged?.let { onMonth ->

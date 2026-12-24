@@ -1,8 +1,13 @@
 package org.viptv.app.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
@@ -28,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -77,15 +83,24 @@ internal fun Modifier.phoneScrollDirection(phoneScroll: PhoneScroll?): Modifier 
 @Composable
 private fun PaddingValues.withPageBottomClearance(): PaddingValues {
     val clearance = if (LocalVerticalPage.current) 0.dp else LocalBottomClearance.current
-    if (clearance == 0.dp) return this
+    return grownBy(bottom = clearance)
+}
+
+@Composable
+private fun PaddingValues.grownBy(horizontal: Dp = 0.dp, top: Dp = 0.dp, bottom: Dp = 0.dp): PaddingValues {
+    if (horizontal == 0.dp && top == 0.dp && bottom == 0.dp) return this
     val direction = LocalLayoutDirection.current
     return PaddingValues(
-        start = calculateStartPadding(direction),
-        top = calculateTopPadding(),
-        end = calculateEndPadding(direction),
-        bottom = calculateBottomPadding() + clearance,
+        start = calculateStartPadding(direction) + horizontal,
+        top = calculateTopPadding() + top,
+        end = calculateEndPadding(direction) + horizontal,
+        bottom = calculateBottomPadding() + bottom,
     )
 }
+
+// Zero away from the TV: only its focus treatment reaches past a card.
+@Composable
+private fun ringRoom(tvScale: Float): Dp = if (LocalTvFocusAnchoring.current) tvRingReach(tvScale) else 0.dp
 
 @Composable
 internal fun FocusLazyRow(
@@ -98,15 +113,43 @@ internal fun FocusLazyRow(
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
     userScrollEnabled: Boolean = true,
     wheelScrollsRow: Boolean = !LocalVerticalPage.current,
+    tvScale: Float = LocalTvScale.current,
     content: LazyListScope.() -> Unit,
 ) {
-    TvFocusScroll(horizontal = true, contentPadding = contentPadding, reverseLayout = reverseLayout) {
-        val anchored = modifier.tvCollectionUpdates(state, horizontal = true) {
+    val room = ringRoom(tvScale)
+    val paddedContent = contentPadding.grownBy(horizontal = room)
+    TvFocusScroll(horizontal = true, contentPadding = paddedContent, reverseLayout = reverseLayout) {
+        val roomy = if (LocalTvFocusAnchoring.current) modifier.fillMaxWidth().tvRingRoom(room, vertical = false) else modifier
+        val anchored = roomy.tvCollectionUpdates(state, horizontal = true) {
             state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
         }
         val pointer = if (LocalPointerHover.current && userScrollEnabled) Modifier.pointerRowScroll(state, reverseLayout, wheelScrollsRow) else Modifier
-        FoundationLazyRow(anchored.then(pointer), state, contentPadding, reverseLayout, horizontalArrangement,
+        FoundationLazyRow(anchored.then(pointer), state, paddedContent, reverseLayout, horizontalArrangement,
             verticalAlignment, flingBehavior, userScrollEnabled, content = content)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private class RoomyFocusScroll(private val spec: BringIntoViewSpec, private val room: Float) : BringIntoViewSpec by spec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        spec.calculateScrollDistance(offset - room, size, containerSize - 2 * room)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FocusScrollRow(
+    state: ScrollState,
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    tvScale: Float = LocalTvScale.current,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val room = ringRoom(tvScale)
+    val spec = LocalBringIntoViewSpec.current
+    val roomPx = with(LocalDensity.current) { room.toPx() }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides remember(spec, roomPx) { RoomyFocusScroll(spec, roomPx) }) {
+        Row(modifier.tvRingRoom(room, vertical = false).horizontalScroll(state).padding(horizontal = room),
+            horizontalArrangement, content = content)
     }
 }
 
@@ -151,19 +194,21 @@ internal fun FocusLazyVerticalGrid(
     userScrollEnabled: Boolean = true,
     topEdgeFade: Boolean = LocalBarsFadeContent.current,
     entry: FocusRequester? = null,
+    tvScale: Float = LocalTvScale.current,
     content: LazyGridScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val focus = if (LocalTvFocusAnchoring.current) remember(state, scope) { TvGridFocus(state, scope) } else null
     val entered = if (entry == null) modifier
         else modifier.focusRequester(entry).focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) focus?.enter() } }.focusGroup()
-    val paddedContent = contentPadding.withPageBottomClearance()
+    val room = ringRoom(tvScale)
+    val paddedContent = contentPadding.withPageBottomClearance().grownBy(top = room, bottom = room)
     val phoneScroll = pagePhoneScroll()
     observePhoneScroll(phoneScroll, state)
     DisposableEffect(focus) { onDispose { focus?.cancel() } }
     TvFocusScroll(contentPadding = paddedContent, reverseLayout = reverseLayout) {
         CompositionLocalProvider(LocalTvGridFocus provides focus, LocalVerticalPage provides true) {
-            val anchored = entered.phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
+            val anchored = entered.tvRingRoom(room, horizontal = false).phoneScrollDirection(phoneScroll).tvCollectionUpdates(state, horizontal = false) {
                 state.layoutInfo.let { it.totalItemsCount to it.visibleItemsInfo.map { item -> item.index to item.key } }
             }.pageEdgeFades(state, topEdgeFade, false)
             FoundationLazyVerticalGrid(columns, anchored,
