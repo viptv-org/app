@@ -137,7 +137,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                 else -> show(SettingsPage())
             }
         }
-        val sidebarSection = when (section) { null -> SettingsRow.Addons.key; "Password", passkeysSection, newRecoveryCodeSection -> SettingsRow.Account.key; licenceSection -> SettingsRow.About.key; else -> section }
+        val sidebarSection = current.openedFrom ?: section ?: SettingsRow.Addons.key
         val backLabel = if (returnToPlayer != null && section == root) "Back to player" else null
         val paneStyle = if (!compact && !webAccount) layout.paneStyle() else null
         CompositionLocalProvider(LocalSettingsPaneStyle provides paneStyle) {
@@ -173,10 +173,8 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                     section == "Parental controls" && parental != null -> SettingsDetailContent(compact, parentalBack ?: back, title = if (parentalBack == null) "Parental controls" else null, content = parental)
                     section == "Account" && account != null -> SettingsDetailContent(compact, back, title = accountSecurityTitle, content = account)
                     section == newRecoveryCodeSection && recoveryCode != null -> SettingsDetailContent(compact, recoveryCodeBack ?: back, title = saveRecoveryCodeTitle) { recoveryCode(compact) }
-                    section == "Password" && password != null -> SettingsDetailContent(compact, { open("Account") }, title = "Change password") {
-                        password { open("Account") }
-                    }
-                    section == passkeysSection && passkeys != null -> SettingsDetailContent(compact, { open("Account") }, title = passkeysSection) { passkeys(compact) }
+                    section == "Password" && password != null -> SettingsDetailContent(compact, back, title = "Change password") { password(back) }
+                    section == passkeysSection && passkeys != null -> SettingsDetailContent(compact, back, title = passkeysSection) { passkeys(compact) }
                     section == "Household PIN" && householdPin != null -> SettingsDetailContent(compact, back, title = "Household PIN", content = householdPin)
                     section == "Delete account" && deleteAccount != null -> SettingsDetailContent(compact, back, title = "Delete account") {
                         val cancel: () -> Unit = if (compact) back else ({ open("Account") })
@@ -209,9 +207,7 @@ internal fun SettingsScreen(local: Boolean, addons: List<IntegrationConnection>,
                     section in listOf("Help", "About") -> SettingsDetailContent(compact, back, title = if (section == "About") "About VIPTV" else "Help") {
                         SettingsInformation(requireNotNull(section), local, serverAddress, compact, openSection = { open(it) })
                     }
-                    section == licenceSection -> SettingsDetailContent(compact, { open("About") }, title = licenceSection) {
-                        LicenceListPage(compact) { open("About") }
-                    }
+                    section == licenceSection -> SettingsDetailContent(compact, back, title = licenceSection) { LicenceListPage(compact, back) }
                 }
             }
         }
