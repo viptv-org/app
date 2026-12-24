@@ -27,6 +27,7 @@ import io.github.alexzhirkevich.qrose.rememberQrCodePainter
 import org.viptv.app.components.AuthCodeField
 import org.viptv.app.components.AuthCodeInput
 import org.viptv.app.components.Button
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.frameDelay
@@ -92,7 +93,7 @@ internal fun TwoFactorSetupPage(state: TwoFactorState, view: TwoFactorSetupView,
 @Composable
 internal fun TwoFactorTurnOffDialog(state: TwoFactorState) {
     if (!state.confirmingOff) return
-    AlertDialog(onDismissRequest = state::keepOn, containerColor = Palette.surface, modifier = Modifier.widthIn(max = 460.dp),
+    InputAlertDialog(onDismissRequest = state::keepOn, containerColor = Palette.surface, modifier = Modifier.widthIn(max = 460.dp),
         title = { Text("Turn off two-factor authentication?") },
         text = { Text("Signing in with your password will no longer ask for a code.") },
         confirmButton = { TextButton(state::turnOff, enabled = !state.busy) { Text("Turn off", color = Palette.danger) } },

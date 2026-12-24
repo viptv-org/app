@@ -2,6 +2,7 @@ package org.viptv.app.features.entry
 
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.connection.Profile
 import org.viptv.app.components.TextButton
 import org.viptv.app.features.settings.TvConfirmDialog
@@ -28,7 +29,7 @@ internal fun ProfilePreferenceGuidance(language: Boolean, local: Boolean, editin
             onConfirm = { dismiss(); settings(section) }, onDismiss = dismiss)
         return
     }
-    AlertDialog(onDismissRequest = dismiss, title = { Text(if (language) "Audio & subtitles" else "Maturity rating") },
+    InputAlertDialog(onDismissRequest = dismiss, title = { Text(if (language) "Audio & subtitles" else "Maturity rating") },
         text = { Text(body) },
         confirmButton = { TextButton({ dismiss(); settings?.invoke(section) }) { Text(action) } },
         dismissButton = { if (settings != null) TextButton(dismiss) { Text("Cancel") } })

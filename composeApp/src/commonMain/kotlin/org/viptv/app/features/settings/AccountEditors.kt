@@ -1,7 +1,6 @@
 package org.viptv.app.features.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -13,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.viptv.app.components.AppTextField
 import org.viptv.app.components.Button
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.LocalPointerHover
 import org.viptv.app.components.MutationSpinner
 import org.viptv.app.components.PhoneSheet
@@ -96,7 +96,7 @@ internal fun UsernameEditor(current: String, phone: Boolean, confirmations: Acco
             supportingText = { Text(shown ?: usernameHint, color = if (shown != null) Palette.danger else Palette.secondary) },
             onEscape = { if (!saving) cancel() })
     }
-    if (confirming) AlertDialog(onDismissRequest = { confirming = false }, containerColor = Palette.surface,
+    if (confirming) InputAlertDialog(onDismissRequest = { confirming = false }, containerColor = Palette.surface,
         modifier = Modifier.widthIn(max = 460.dp),
         title = { Text(changeUsernameTitle) }, text = { Text(changeUsernameBody(normalizedUsername(value))) },
         confirmButton = { TextButton(::change) { Text("Change username") } },
@@ -122,7 +122,7 @@ private fun AccountFieldEditor(title: String, phone: Boolean, saving: Boolean, r
             Button(submit, Modifier.fillMaxWidth().height(48.dp), enabled = ready && !saving) { saveLabel() }
             TextButton(close, Modifier.fillMaxWidth(), enabled = !saving) { Text("Cancel") }
         }
-    } else AlertDialog(onDismissRequest = close, containerColor = Palette.surface, modifier = Modifier.width(460.dp),
+    } else InputAlertDialog(onDismissRequest = close, containerColor = Palette.surface, modifier = Modifier.width(460.dp),
         title = { Text(title) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { field(); failureLine() } },
         confirmButton = { TextButton(submit, enabled = ready && !saving) { saveLabel() } },

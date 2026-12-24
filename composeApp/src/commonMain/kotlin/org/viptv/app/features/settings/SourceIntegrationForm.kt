@@ -1,6 +1,7 @@
 package org.viptv.app.features.settings
 
 import org.viptv.app.components.AppTextField
+import org.viptv.app.components.InputAlertDialog
 import org.viptv.app.components.SecureWindow
 import org.viptv.app.components.aboveKeyboard
 import androidx.compose.foundation.layout.*
@@ -30,7 +31,7 @@ internal fun SourceIntegrationForm(schema: SourceIntegrationSchema, busy: Boolea
     var selected by remember(schema.plugin_id) { mutableStateOf(schema.initialProviders()) }
     var hideAdult by remember(schema.plugin_id) { mutableStateOf(true) }
     val valid = schema.canSave(values)
-    AlertDialog(onDismissRequest = { if (!busy) dismiss() },
+    InputAlertDialog(onDismissRequest = { if (!busy) dismiss() },
         modifier = Modifier.aboveKeyboard(),
         title = { Text(schema.name) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
