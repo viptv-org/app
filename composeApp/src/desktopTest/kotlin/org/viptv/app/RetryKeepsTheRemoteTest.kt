@@ -4,6 +4,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Rule
 import org.viptv.app.connection.AccountIdentity
+import org.viptv.app.features.home.CHOOSE_SOURCE_LABEL
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.state.navigate
@@ -19,11 +20,17 @@ class RetryKeepsTheRemoteTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val images = DeterministicImageLoaderRule()
 
-    private class Page(val name: String, val read: String, val lands: String, val elsewhere: String, val open: RetryApp.() -> Unit)
+    private inner class Page(val name: String, val read: String, val lands: String, val elsewhere: String,
+        val move: RetryApp.() -> Unit = { moveTo(elsewhere) }, val open: RetryApp.() -> Unit)
 
     private fun settings(section: String, read: String, lands: String) = Page(section, read, lands, "Display") {
         controller.mutable.value = state.copy(accountIdentity = AccountIdentity("1", "viewer", "Viewer", "owner"), accountRole = "owner", manageAccount = true)
         controller.openSettingsSection(section)
+    }
+
+    private fun details(type: String) = Page("Details of a $type", "GET /api/meta/", "Play", CHOOSE_SOURCE_LABEL,
+        move = { key(Key.DirectionUp); frames(40); key(Key.DirectionRight); frames(10); on(CHOOSE_SOURCE_LABEL, "after moving") }) {
+        controller.open(server.card(type, 0))
     }
 
     private val pages = listOf(
@@ -31,7 +38,8 @@ class RetryKeepsTheRemoteTest {
         Page("My List", "GET /api/profiles/1/library?", "Harbor Lights 1", "My List") { controller.navigate(Screen.Library) },
         Page("Continue Watching", "GET /api/profiles/1/continue?", "Harbor Lights 1", "My List") { controller.navigate(Screen.ContinueWatching) },
         Page("History", "GET /api/profiles/1/history?", "Harbor Lights 1", "Clear history") { controller.navigate(Screen.History) },
-        settings("Profile", "GET /api/profiles/1/kids?", "Name"),
+        details("movie"), details("series"),
+        settings("Profile", "GET /api/profiles?", "Name"),
         settings("Parental controls", "GET /api/profiles?", "parent PIN"),
         settings("VOD matches", "GET /api/iptv/matches?", "Quiet Orbit"))
 
@@ -122,7 +130,7 @@ class RetryKeepsTheRemoteTest {
         held {
             press()
             frames(10)
-            moveTo(page.elsewhere)
+            page.move(this)
         }
         answered()
         on(page.elsewhere, "after the answer")
@@ -132,7 +140,7 @@ class RetryKeepsTheRemoteTest {
         held {
             press()
             frames(10)
-            moveTo(page.elsewhere)
+            page.move(this)
             server.failing = { it.startsWith(page.read) }
         }
         failed()
@@ -164,32 +172,9 @@ class RetryKeepsTheRemoteTest {
         }
     }
 
-    private fun details(type: String, check: RetryApp.() -> Unit) = RetryApp(Surfaces.tv, images, density = 1f).use { app ->
-        app.frames(10)
-        app.controller.open(app.server.card(type, 0))
-        app.check()
-    }
-
-    @Test fun aTitleThatFailedKeepsItOnPlay() {
-        for (type in listOf("movie", "series")) details(type) {
-            server.failing = { it.startsWith("GET /api/meta/") }
-            failed()
-            for (fails in listOf(true, false)) {
-                reachRetry()
-                server.failing = { fails && it.startsWith("GET /api/meta/") }
-                held {
-                    press()
-                    frames(30)
-                    on("Play", "$type: while it loads")
-                }
-                until("the answer") { !state.busy && (retry() != null) == fails }
-                frames(30)
-                on("Play", "$type: after the answer")
-            }
-        }
-    }
-
-    @Test fun episodesThatFailedLandOnTheFirstNewOne() = details("series") {
+    @Test fun episodesThatFailedLandOnTheFirstNewOne() = RetryApp(Surfaces.tv, images, density = 1f).use { app -> with(app) {
+        frames(10)
+        controller.open(server.card("series", 0))
         server.failing = { it.contains("offset=${RetryServer.EPISODES}") }
         until("the episodes") { shows("Episode 1") && !state.busy }
         frames(30)
@@ -206,5 +191,5 @@ class RetryKeepsTheRemoteTest {
         until("the next episodes") { retry() == null && !loading() }
         frames(40)
         on("Episode ${RetryServer.EPISODES + 1}", "after the answer")
-    }
+    } }
 }

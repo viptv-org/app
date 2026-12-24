@@ -10,7 +10,7 @@ import org.viptv.app.components.TvStandInTile
 
 @Composable
 internal fun DetailLoadingLayout(television: Boolean, modifier: Modifier = Modifier, remote: Modifier? = null) {
-    BoxWithConstraints(modifier.fillMaxSize().semantics { contentDescription = "Loading title details" }) {
+    BoxWithConstraints(modifier.fillMaxSize().semantics { contentDescription = DetailLoading }) {
         val scale = if (television) maxWidth / 1920.dp else 1f
         val phone = !television && maxWidth < 640.dp
         val gutter = if (television) 96.dp * scale else if (phone) 20.dp else 40.dp
@@ -23,7 +23,7 @@ internal fun DetailLoadingLayout(television: Boolean, modifier: Modifier = Modif
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp * scale)) {
                 repeat(2) { index ->
                     val action = Modifier.width(if (television) 190.dp * scale else 120.dp).height(64.dp * scale)
-                    if (index == 0 && remote != null) TvStandInTile(remote.then(action), scale, 8.dp, "Loading title details") { DetailPlaceholder(Modifier.matchParentSize()) }
+                    if (index == 0 && remote != null) TvStandInTile(remote.then(action), scale, 8.dp, DetailLoading) { DetailPlaceholder(Modifier.matchParentSize()) }
                     else DetailPlaceholder(action)
                 }
             }

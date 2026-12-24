@@ -12,13 +12,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.launch
 import org.viptv.app.connection.DetailFocus
 import org.viptv.engine.wire.AddonFailure
 import org.viptv.engine.wire.Card
 import org.viptv.engine.wire.DetailSnapshot
 import org.viptv.app.components.AddonFailureNotice
-import org.viptv.app.components.ListPageState
 import org.viptv.app.components.TextButton
 import org.viptv.app.components.requestPlacedFocus
 import org.viptv.app.components.LandOnItem
@@ -53,12 +53,7 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
     focus: DetailFocus? = null,
     sourcePreview: DetailSourcePreview? = null,
     failures: List<AddonFailure> = emptyList()) {
-    val standIn = rememberTvStandIn(if (detail != null) ListPageState.Content else retryState(failed = true, busy)) { }
-    if (detail == null) {
-        if (busy) DetailLoadingLayout(true, remote = standIn.placeholder)
-        else Box(standIn.watch()) { DetailUnavailable(error, back, retry, television = true) }
-        return
-    }
+    if (detail == null) { TvDetailsWithoutTitle(busy, error, back, retry); return }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = maxWidth / 1920.dp
         val card = detail?.item
@@ -114,6 +109,11 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                 if (landing != ShelfLanding.Any && activeRow == TvDetailRow.Episodes) returnHero()
             }
         }
+        fun landFirst() = when {
+            resume != null -> focusEpisodes(ShelfLanding.Resume)
+            focus != null -> focusEpisodes(ShelfLanding.Focus)
+            else -> returnHero()
+        }
         fun focusRecommendations() {
             if (extras.recommendations.isEmpty()) { returnHero(); return }
             activeRow = TvDetailRow.Recommendations; episodeMode = false
@@ -149,15 +149,18 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
             if (entry.placed) return@LaunchedEffect
             entry.placed = true
             when {
-                firstLook -> when {
-                    resume != null -> focusEpisodes(ShelfLanding.Resume)
-                    focus != null -> focusEpisodes(ShelfLanding.Focus)
-                    else -> returnHero()
-                }
+                firstLook -> landFirst()
                 activeRow == TvDetailRow.Episodes -> focusEpisodes(ShelfLanding.Return)
                 activeRow == TvDetailRow.Recommendations -> focusRecommendations()
                 else -> returnHero()
             }
+        }
+        val standIn = rememberTvStandIn(retryState(error != null && retry != null, busy), page = card?.identity, failure = failureFocus) {
+            playFocus.requestPlacedFocus()
+            landFirst()
+        }
+        val belowHero = Modifier.onPreviewKeyEvent {
+            if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) { returnHero(); true } else false
         }
         key(card?.identity) {
             TvDetailBackdrop(card, scale) { offset(scroll.firstVisibleItemIndex) + scroll.firstVisibleItemScrollOffset }
@@ -190,12 +193,14 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
                 }
                 when {
                     !busy && error != null -> item(key = "failure") {
-                        DetailInlineFailure(error, retry?.let { again -> { playFocus.requestPlacedFocus(); returnHero(); again() } },
-                            Modifier.padding(horizontal = 96.dp * scale, vertical = 32.dp * scale).onPreviewKeyEvent {
-                                if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionUp) { returnHero(); true } else false
-                            }, television = true, scale = scale, requester = failureFocus)
+                        DetailInlineFailure(error, retry, standIn.watch().padding(horizontal = 96.dp * scale, vertical = 32.dp * scale).then(belowHero),
+                            television = true, scale = scale, requester = failureFocus)
                     }
-                    busy -> item(key = "skeleton") { TvDetailBelowSkeleton(scale) }
+                    busy -> item(key = "skeleton") {
+                        TvDetailBelowSkeleton(scale, standIn.placeholder?.then(belowHero)?.onFocusChanged {
+                            if (it.isFocused) { activeRow = TvDetailRow.Failure; sectionScroll.focus(index(TvDetailRow.Failure), force = true) }
+                        })
+                    }
                     else -> {
                         if (detail.episodes.isNotEmpty()) item(key = "episodes") {
                             val openEpisode: (Card) -> Unit = { episode ->
@@ -223,4 +228,11 @@ internal fun TvDetailsScreen(detail: DetailSnapshot?, busy: Boolean, error: Stri
 
         notice?.let { message -> TvNoticeDialog(scale, "Title options", message, onDismiss = { notice = null }) }
     }
+}
+
+@Composable
+private fun TvDetailsWithoutTitle(busy: Boolean, error: String?, back: (() -> Unit)?, retry: (() -> Unit)?) {
+    val standIn = rememberTvStandIn(retryState(failed = true, busy)) { }
+    if (busy) DetailLoadingLayout(true, remote = standIn.placeholder)
+    else Box(standIn.watch()) { DetailUnavailable(error, back, retry, television = true) }
 }

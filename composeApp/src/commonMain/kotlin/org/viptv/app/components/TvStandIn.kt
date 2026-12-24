@@ -17,23 +17,19 @@ import androidx.compose.ui.unit.dp
 internal class TvStandInRecord {
     var shown = false
     var remoteOn: Any? = null
-    var claiming = false
 }
 
 @Stable
 internal class TvStandIn(private val record: TvStandInRecord, private val state: ListPageState, private val placeholderFocus: FocusRequester) {
     private val wasShown = record.shown
-    private val hadRemote = record.remoteOn != null || record.claiming
+    private val hadRemote = record.remoteOn != null
     val held get() = wasShown && hadRemote
     val movedAway get() = wasShown && !hadRemote
     val waiting get() = held && state == ListPageState.Loading
     val placeholder: Modifier? get() = if (waiting) watch().focusRequester(placeholderFocus) else null
 
     fun watch(spot: Any = record): Modifier = Modifier.onFocusChanged {
-        if (it.hasFocus) {
-            record.remoteOn = spot
-            record.claiming = false
-        } else if (record.remoteOn == spot) record.remoteOn = null
+        if (it.hasFocus) record.remoteOn = spot else if (record.remoteOn == spot) record.remoteOn = null
     }
 }
 
@@ -44,15 +40,11 @@ internal fun rememberTvStandIn(state: ListPageState, page: Any? = Unit, placehol
     // Read while composing: a block that leaves the page also reports losing the remote.
     val standIn = remember(record, state) { TvStandIn(record, state, placeholder) }
     val latest = rememberUpdatedState(land)
-    DisposableEffect(standIn) {
-        record.shown = state == ListPageState.Failed || state == ListPageState.Loading && record.shown
-        record.claiming = standIn.held && record.shown
-        onDispose { }
-    }
     LaunchedEffect(standIn) {
+        record.shown = state == ListPageState.Failed || state == ListPageState.Loading && record.shown
         if (standIn.held) when (state) {
-            ListPageState.Loading -> if (placeholder.claim()) record.claiming = false
-            ListPageState.Failed -> if (failure.claim()) record.claiming = false
+            ListPageState.Loading -> placeholder.claim()
+            ListPageState.Failed -> failure.claim()
             else -> latest.value()
         }
     }

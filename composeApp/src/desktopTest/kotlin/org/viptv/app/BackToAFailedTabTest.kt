@@ -4,6 +4,7 @@ import org.junit.Rule
 import org.viptv.app.guardrails.TestTimeout
 import org.viptv.app.state.Screen
 import org.viptv.app.state.navigate
+import org.viptv.app.state.navigateBack
 import org.viptv.app.state.navigateForward
 import org.viptv.app.state.navigationRecord
 import kotlin.test.Test
@@ -51,6 +52,7 @@ class BackToAFailedTabTest {
     private fun RetryApp.leaving(press: () -> Unit) {
         val from = state.screen
         repeat(3) { if (state.screen == from) { press(); frames(2) } }
+        assertTrue(state.screen != from, "still on $from")
     }
 
     private fun RetryApp.returnsTo(tab: Tab, go: RetryApp.() -> Unit) {
@@ -85,7 +87,7 @@ class BackToAFailedTabTest {
 
     @Test fun systemBack() = returning({ controller.navigate(Screen.Calendar) }) { systemBack() }
 
-    @Test fun forward() = returning({ leaving { back() } }) { controller.navigateForward() }
+    @Test fun forward() = returning({ leaving { controller.navigateBack() } }) { controller.navigateForward() }
 
     @Test fun theSavedPageNamesItsOwnList() = everyTab { tab ->
         val saved = checkNotNull(state.navigationRecord())

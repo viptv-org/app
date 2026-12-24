@@ -88,8 +88,8 @@ internal fun TvProfileSettingsPage(values: ProfilePageValues?, busy: Boolean, er
         TvSettingsRow("Language", "Default audio and subtitles for this profile", scale,
             value = languageSummary(values.audioLanguage, values.subtitleLanguage), left = sidebar, requester = languageRow) { actions.language() }
         error?.let { Text(it, Modifier.padding(top = 16.dp * scale), color = Palette.danger, fontSize = (22 * scale).sp) }
-        if (retry != null && (error != null || standIn.waiting)) TvAction(standIn.watch().heightIn(min = 60.dp * scale), scale, left = sidebar,
-            activate = { if (!busy) retry() }) { tint ->
+        if (retry != null && (error != null || standIn.waiting)) TvAction(standIn.watch().padding(vertical = 16.dp * scale).heightIn(min = 60.dp * scale), scale, left = sidebar,
+            contentPadding = PaddingValues(horizontal = 24.dp * scale), activate = { if (!busy) retry() }) { tint ->
             Text(if (standIn.waiting) "Loading…" else "Retry", color = tint, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold)
         }
         if (busy && !standIn.waiting) Text("Saving…", Modifier.padding(top = 16.dp * scale), color = Palette.secondary, fontSize = (22 * scale).sp)

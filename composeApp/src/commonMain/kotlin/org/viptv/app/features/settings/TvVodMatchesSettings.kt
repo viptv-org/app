@@ -96,7 +96,7 @@ internal fun TvVodMatchesSettings(state: VodMatchesState, scale: Float, initial:
                             }
                         }
                     }
-                    if (state.loaded && state.rows.isEmpty() && state.error == null) {
+                    if (state.loaded && !state.loading && state.rows.isEmpty() && state.error == null) {
                         item(key = "empty") {
                             Text(if (state.filtered) "No matching titles. Change the filters or search." else "No unmatched titles.",
                                 Modifier.padding(horizontal = 24.dp * scale), color = Palette.secondary, fontSize = (22 * scale).sp)
