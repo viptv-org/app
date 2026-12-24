@@ -2,6 +2,7 @@ package org.viptv.app.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object Palette {
@@ -46,7 +48,8 @@ fun ViptvTheme(television: Boolean = false,
                     org.viptv.app.components.LocalPointerHover provides (pointer && !television),
                     org.viptv.app.components.LocalCardOverflow provides (!pointer && !television)) {
                     org.viptv.app.components.KeyboardFocusVisibilityRoot(alwaysVisible = television) {
-                        if (television) CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(letterSpacing = 0.sp, lineHeight = TextUnit.Unspecified), content = content)
+                        if (television) CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp,
+                            LocalTextStyle provides LocalTextStyle.current.copy(letterSpacing = 0.sp, lineHeight = TextUnit.Unspecified), content = content)
                         else content()
                     }
                 }
