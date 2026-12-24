@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -46,16 +48,17 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-@TestTimeout(300)
+@TestTimeout(420)
 class TvCornerCardsTest {
     @get:Rule val uiThread = UiThreadRule()
     @get:Rule val deterministicImages = DeterministicImageLoaderRule()
 
     private class Scene(textScale: Float) : Closeable {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        private val controller = ApplicationController(scope, NoSession)
+        private val clock = ControllerClock()
+        private val controller = ApplicationController(clock.scope, NoSession)
+        private val updates = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         private val platform = FakeUpdatePlatform(feedJson(1301)).apply { downloadGate = CompletableDeferred() }
-        private var updater by mutableStateOf(AppUpdater(platform, scope) { "https://viptv.example/update.json" })
+        private var updater by mutableStateOf(AppUpdater(platform, updates) { "https://viptv.example/update.json" })
         private val allowed = mutableStateOf(false)
         private var frame = 0L
         private var focusManager: FocusManager? = null
@@ -64,8 +67,8 @@ class TvCornerCardsTest {
 
         init {
             requireUiThread()
-            scene = ImageComposeScene(1920, 1080, Density(1f)) {
-                CompositionLocalProvider(LocalDensity provides Density(1f, textScale)) {
+            scene = ImageComposeScene(1920, 1080, Density(2f)) {
+                CompositionLocalProvider(LocalDensity provides Density(2f, textScale)) {
                     focusManager = LocalFocusManager.current
                     dispatcher = androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
                     AppWithUpdates(updater, television = true, promptAllowed = allowed.value) {
@@ -77,7 +80,10 @@ class TvCornerCardsTest {
 
         fun frames(count: Int = 1) = repeat(count) { scene.render(frame++ * 16_666_667L).close() }
 
-        private fun nodes(): List<SemanticsNode> = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced }
+        private fun nodesFor(index: Int): List<SemanticsNode> =
+            scene.semanticsOwners.toList()[index].getAllSemanticsNodes(false).filter { it.layoutInfo.isPlaced }
+
+        val nodes: List<SemanticsNode> get() = scene.semanticsOwners.flatMap { it.getAllSemanticsNodes(false) }.filter { it.layoutInfo.isPlaced }
 
         private fun label(node: SemanticsNode): String = buildList {
             fun collect(n: SemanticsNode) {
@@ -89,34 +95,34 @@ class TvCornerCardsTest {
             collect(node)
         }.joinToString(" ")
 
-        fun bounds(tag: String): androidx.compose.ui.geometry.Rect? {
+        private fun rect(node: SemanticsNode) = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+
+        fun bounds(tag: String): Rect? {
             scene.semanticsOwners.toList().forEachIndexed { index, owner ->
                 val node = owner.getAllSemanticsNodes(false).firstOrNull {
                     it.layoutInfo.isPlaced && it.config.getOrNull(SemanticsProperties.TestTag) == tag
                 } ?: return@forEachIndexed
-                return androidx.compose.ui.geometry.Rect(node.positionInRoot.x, node.positionInRoot.y,
-                    node.positionInRoot.x + node.size.width, node.positionInRoot.y + node.size.height)
+                return rect(node)
             }
             return null
         }
 
-        fun focused(): SemanticsNode? = scene.semanticsOwners.toList().asReversed().firstNotNullOfOrNull { owner ->
-            owner.getAllSemanticsNodes(false).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
-        }
+        private fun focusedIn(owner: Int): SemanticsNode? =
+            if (scene.semanticsOwners.toList().size > owner) nodesFor(owner).firstOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true } else null
 
-        fun ownersFocused(): String = scene.semanticsOwners.toList().joinToString(" | ") { owner ->
-            owner.getAllSemanticsNodes(false).filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
-                .joinToString(",") { it.config.getOrNull(SemanticsProperties.TestTag) ?: label(it).take(20) }
-        }
+        fun focused(): SemanticsNode? = scene.semanticsOwners.toList().indices.reversed()
+            .firstNotNullOfOrNull { focusedIn(it) }
 
         fun focusedLabel(): String = focused()?.let(::label).orEmpty()
 
-        fun shows(tag: String) = nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+        fun focusedTag(): String? = focused()?.config?.getOrNull(SemanticsProperties.TestTag)
+
+        fun pageFocusedLabel(): String? = focusedIn(0)?.let(::label)
 
         fun until(what: String, condition: () -> Boolean) {
             val deadline = System.nanoTime() + 10_000_000_000L
             while (!condition()) {
-                check(System.nanoTime() < deadline) { "timed out waiting for $what (focus: ${focusedLabel()}, owners: ${ownersFocused()}, update=${bounds("app-update-prompt")}, crash=${bounds("crash-report-prompt")})" }
+                check(System.nanoTime() < deadline) { "timed out waiting for $what (focus: ${focusedLabel()}, page: ${pageFocusedLabel()}, update=${bounds("app-update-prompt")}, crash=${bounds("crash-report-prompt")})" }
                 frames(2)
             }
         }
@@ -124,21 +130,40 @@ class TvCornerCardsTest {
         fun open() {
             controller.mutable.value = ApplicationState(screen = Screen.Home, selectedProfile = PreviewData.profile.id,
                 profiles = PreviewData.profiles, home = PreviewData.home, detail = PreviewData.detail)
-            until("the TV Home") { nodes().any { label(it).contains("Movies") } }
+            until("the TV Home") { nodes.any { label(it).contains("Movies") } }
             until("the Home focus") { focused() != null }
             frames(150)
         }
 
         fun focus(label: String) {
-            val node = nodes().first { label(it) == label && it.config.contains(SemanticsActions.RequestFocus) }
+            val node = nodes.first { label(it) == label && it.config.contains(SemanticsActions.RequestFocus) }
             assertTrue(node.config[SemanticsActions.RequestFocus].action!!.invoke(), "$label takes focus")
             frames(4)
         }
 
         fun focusTag(tag: String) {
-            val node = nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == tag && it.config.contains(SemanticsActions.RequestFocus) }
+            val node = nodes.first { it.config.getOrNull(SemanticsProperties.TestTag) == tag && it.config.contains(SemanticsActions.RequestFocus) }
             assertTrue(node.config[SemanticsActions.RequestFocus].action!!.invoke(), "$tag takes focus")
             frames(4)
+        }
+
+        fun candidates(): List<Pair<SemanticsNode, Rect>> = nodes.filter {
+            it.config.contains(SemanticsActions.RequestFocus) && it.config.contains(SemanticsActions.OnClick) && rect(it).top > 300f
+        }.map { it to rect(it) }
+
+        fun labelOf(node: SemanticsNode): String = label(node)
+
+        fun focusBelow(tag: String): String {
+            val card = assertNotNull(bounds(tag))
+            val node = assertNotNull(nodes.firstOrNull { node ->
+                node.config.contains(SemanticsActions.RequestFocus) && node.config.contains(SemanticsActions.OnClick) && rect(node).let {
+                    it.top > card.bottom && it.left < card.right && it.right > card.left
+                }
+            }, "no page control below $tag")
+            val name = label(node)
+            assertTrue(node.config[SemanticsActions.RequestFocus].action!!.invoke(), "$name takes focus")
+            frames(4)
+            return name
         }
 
         fun press(key: Key) {
@@ -182,8 +207,8 @@ class TvCornerCardsTest {
 
         override fun close() {
             scene.close()
-            controller.job?.cancel()
-            scope.cancel()
+            clock.close()
+            updates.cancel()
         }
     }
 
@@ -193,12 +218,12 @@ class TvCornerCardsTest {
         override suspend fun clear() = Unit
     }
 
-    private fun bothCardsFit(update: androidx.compose.ui.geometry.Rect, crash: androidx.compose.ui.geometry.Rect) {
+    private fun bothCardsFit(update: Rect, crash: Rect) {
         assertTrue(update.right == crash.right, "same right edge: $update, $crash")
-        assertTrue(crash.top >= update.bottom, "the crash card sits below the update card: $update, $crash")
+        assertTrue(crash.top > update.bottom, "the crash card sits below the update card: $update, $crash")
         listOf(update, crash).forEach { card ->
             assertTrue(card.left >= 96f - .5f && card.top >= 96f - .5f, "inside the top-left edge: $card")
-            assertTrue(card.right <= 1920f - 96f + .5f && card.bottom <= 1080f + .5f, "inside the page edges: $card")
+            assertTrue(card.right <= 1920f - 96f + .5f && card.bottom <= 1080f - 96f + .5f, "inside the page edges: $card")
         }
     }
 
@@ -210,13 +235,10 @@ class TvCornerCardsTest {
             scene.update()
             scene.until("the update card to take focus") { scene.focusedLabel().contains("Update") }
             scene.until("both cards") { scene.bounds("app-update-prompt") != null && scene.bounds("crash-report-prompt") != null }
-            val update = assertNotNull(scene.bounds("app-update-prompt"))
-            val crash = assertNotNull(scene.bounds("crash-report-prompt"))
-            bothCardsFit(update, crash)
+            bothCardsFit(assertNotNull(scene.bounds("app-update-prompt")), assertNotNull(scene.bounds("crash-report-prompt")))
 
             scene.press(Key.DirectionDown)
-            assertEquals("crash-report-send", scene.focused()?.config?.getOrNull(SemanticsProperties.TestTag),
-                "Down moves from the upper card to the lower card, focused ${scene.focusedLabel()}")
+            assertEquals("crash-report-send", scene.focusedTag(), "Down moves from the upper card to the lower card")
             scene.press(Key.Back)
             assertNull(scene.bounds("crash-report-prompt"), "Back closes the focused crash card")
             assertNotNull(scene.bounds("app-update-prompt"), "Back leaves the update card up")
@@ -224,7 +246,7 @@ class TvCornerCardsTest {
 
             scene.press(Key.Back)
             assertNull(scene.bounds("app-update-prompt"), "Back closes the update card")
-            scene.until("focus back on the page") { scene.focusedLabel() == "Movies" }
+            scene.until("focus back on the page") { scene.pageFocusedLabel() == "Movies" }
         }
     }
 
@@ -242,10 +264,9 @@ class TvCornerCardsTest {
             bothCardsFit(assertNotNull(scene.bounds("app-update-prompt")), assertNotNull(scene.bounds("crash-report-prompt")))
 
             scene.press(Key.DirectionDown)
-            assertEquals("crash-report-send", scene.focused()?.config?.getOrNull(SemanticsProperties.TestTag),
-                "Down moves from the upper card to the lower card, focused ${scene.focusedLabel()}")
+            assertEquals("crash-report-send", scene.focusedTag(), "Down moves from the upper card to the lower card")
             scene.press(Key.DirectionUp)
-            assertTrue(scene.focusedLabel().contains("Update"), "Up returns to the upper card, focused ${scene.focusedLabel()}")
+            assertTrue(scene.focusedLabel().contains("Update"), "Up returns to the upper card")
 
             scene.press(Key.DirectionDown)
             scene.press(Key.Back)
@@ -255,7 +276,7 @@ class TvCornerCardsTest {
 
             scene.press(Key.Back)
             assertNull(scene.bounds("app-update-prompt"), "Back closes the update card")
-            scene.until("focus back on the page") { scene.focusedLabel() == "Movies" }
+            scene.until("focus back on the page") { scene.pageFocusedLabel() == "Movies" }
         }
     }
 
@@ -266,34 +287,88 @@ class TvCornerCardsTest {
     @Test fun crashFirstAtTextSize13() = crashFirst(1.3f)
     @Test fun crashFirstAtTextSize2() = crashFirst(2f)
 
+    @Test fun rightAndLeftMoveBetweenTheUpdateButtonsAndLeaveThePageAlone() {
+        Scene(1f).use { scene ->
+            scene.open()
+            scene.focus("Movies")
+            scene.update()
+            scene.until("the update card to take focus") { scene.focusedLabel().contains("Update") }
+            scene.press(Key.DirectionRight)
+            assertTrue(scene.focusedLabel().contains("Later"), "Right reaches Later, focused ${scene.focusedLabel()}")
+            assertEquals("Movies", scene.pageFocusedLabel(), "Right leaves the page focus alone")
+            scene.press(Key.DirectionLeft)
+            assertTrue(scene.focusedLabel().contains("Update"), "Left returns to Update, focused ${scene.focusedLabel()}")
+            assertEquals("Movies", scene.pageFocusedLabel())
+        }
+    }
+
+    @Test fun rightAndLeftMoveBetweenTheCrashButtonsWithBothCardsUp() {
+        Scene(1f).use { scene ->
+            scene.open()
+            scene.focus("Movies")
+            scene.crash(true)
+            scene.update()
+            scene.until("the update card to take focus") { scene.focusedLabel().contains("Update") }
+            scene.press(Key.DirectionRight)
+            assertTrue(scene.focusedLabel().contains("Later"), "Right reaches Later, focused ${scene.focusedLabel()}")
+            scene.press(Key.DirectionLeft)
+            assertTrue(scene.focusedLabel().contains("Update"), "Left returns to Update, focused ${scene.focusedLabel()}")
+            scene.press(Key.DirectionDown)
+            assertEquals("crash-report-send", scene.focusedTag())
+            scene.press(Key.DirectionRight)
+            assertEquals("crash-report-dismiss", scene.focusedTag(), "Right reaches No")
+            scene.press(Key.DirectionLeft)
+            assertEquals("crash-report-send", scene.focusedTag(), "Left returns to Send report")
+            assertEquals("Movies", scene.pageFocusedLabel(), "Left and Right leave the page focus alone")
+        }
+    }
+
+    @Test fun crashCardAloneMovesBetweenButtonsAndReturnsToThePageControlItCameFrom() {
+        Scene(1f).use { scene ->
+            scene.open()
+            scene.crash(true)
+            scene.until("the crash card") { scene.bounds("crash-report-prompt") != null }
+            val origin = scene.focusBelow("crash-report-prompt")
+            assertEquals(origin, scene.focusedLabel())
+            scene.focusTag("crash-report-send")
+            assertEquals("crash-report-send", scene.focusedTag(), "the viewer moves to the crash card")
+            scene.press(Key.DirectionLeft)
+            assertEquals("crash-report-send", scene.focusedTag(), "Left lands on Send report")
+            scene.press(Key.DirectionRight)
+            assertEquals("crash-report-dismiss", scene.focusedTag(), "Right reaches No")
+            scene.press(Key.DirectionLeft)
+            assertEquals("crash-report-send", scene.focusedTag(), "Left returns to Send report")
+            scene.press(Key.Back)
+            assertNull(scene.bounds("crash-report-prompt"), "Back closes the focused crash card")
+            scene.until("focus back on $origin") { scene.focusedLabel() == origin }
+        }
+    }
+
     @Test fun theLowerCardWaitsWhileTheUpperCardLeavesItNoRoom() {
-        val scale = 3f
-        Scene(scale).use { scene ->
+        Scene(3f).use { scene ->
             scene.open()
             scene.focus("Movies")
             scene.crash(true)
             scene.until("the crash card") { scene.bounds("crash-report-prompt") != null }
             val crashAlone = assertNotNull(scene.bounds("crash-report-prompt"))
-            assertTrue(crashAlone.bottom <= 1080f + .5f, "the crash card alone fits: $crashAlone")
+            assertTrue(crashAlone.bottom <= 1080f - 96f + .5f, "the crash card alone fits: $crashAlone")
 
             scene.update()
             scene.until("the update card to take focus") { scene.focusedLabel().contains("Update") }
             val update = assertNotNull(scene.bounds("app-update-prompt"))
-            assertTrue(update.bottom <= 1080f + .5f, "the update card fits: $update")
-            assertFalse(scene.shows("crash-report-prompt"), "the crash card waits while there is no room below the update card")
+            assertTrue(update.bottom <= 1080f - 96f + .5f, "the update card fits: $update")
+            assertFalse(scene.bounds("crash-report-prompt") != null, "the crash card waits while there is no room below the update card")
 
             scene.press(Key.Back)
             assertNull(scene.bounds("app-update-prompt"), "Back closes the update card")
             scene.until("the crash card to come back") { scene.bounds("crash-report-prompt") != null }
             val crash = assertNotNull(scene.bounds("crash-report-prompt"))
-            assertTrue(crash.bottom <= 1080f + .5f, "the crash card fits once the update card is gone: $crash")
-            scene.until("focus on the crash card") {
-                scene.focused()?.config?.getOrNull(SemanticsProperties.TestTag) == "crash-report-send"
-            }
+            assertTrue(crash.bottom <= 1080f - 96f + .5f, "the crash card fits once the update card is gone: $crash")
+            scene.until("focus on the crash card") { scene.focusedTag() == "crash-report-send" }
         }
     }
 
-    @Test fun closingTheOnlyCardReturnsFocusToThePage() {
+    @Test fun closingTheOnlyUpdateCardReturnsFocusToThePageControl() {
         Scene(1f).use { scene ->
             scene.open()
             scene.focus("Movies")
@@ -301,24 +376,11 @@ class TvCornerCardsTest {
             scene.until("the update card to take focus") { scene.focusedLabel().contains("Update") }
             scene.press(Key.Back)
             assertNull(scene.bounds("app-update-prompt"))
-            scene.until("focus back on the page") { scene.focusedLabel() == "Movies" }
+            scene.until("focus back on the page") { scene.pageFocusedLabel() == "Movies" }
         }
     }
 
-    @Test fun capturesBothCardsInTheCorner() {
-        if (System.getenv("VIPTV_TV_CORNER_CAPTURE_DIR") == null) return
-        for ((name, scale) in listOf("text1.0" to 1f, "text1.3" to 1.3f, "text2.0" to 2f)) Scene(scale).use { scene ->
-            scene.open()
-            scene.focus("Movies")
-            scene.crash(true)
-            scene.update()
-            scene.until("both cards") { scene.bounds("app-update-prompt") != null && scene.bounds("crash-report-prompt") != null }
-            scene.until("the update card to take focus") { scene.focusedLabel().contains("Update") }
-            scene.capture("both-$name")
-        }
-    }
-
-    @Test fun backLeavesAnUnfocusedCardAlone() {
+    @Test fun backLeavesAnUnfocusedCrashCardAlone() {
         Scene(1f).use { scene ->
             scene.open()
             scene.focus("Movies")
@@ -329,18 +391,36 @@ class TvCornerCardsTest {
         }
     }
 
-    @Test fun backClosesAFocusedCrashCardAlone() {
-        Scene(1f).use { scene ->
-            scene.open()
-            scene.focus("Movies")
-            scene.crash(true)
-            scene.until("the crash card") { scene.bounds("crash-report-prompt") != null }
-            scene.focusTag("crash-report-send")
-            assertEquals("crash-report-send", scene.focused()?.config?.getOrNull(SemanticsProperties.TestTag))
-            scene.press(Key.Back)
-            assertNull(scene.bounds("crash-report-prompt"), "Back closes the focused crash card")
-            scene.until("focus back on the page") { scene.focused()?.config?.getOrNull(SemanticsProperties.TestTag) !in setOf(
-                "crash-report-send", "crash-report-dismiss", "app-update-prompt") && scene.focusedLabel().isNotEmpty() }
+    @Test fun capturesBothCardsInTheCorner() {
+        if (System.getenv("VIPTV_TV_CORNER_CAPTURE_DIR") == null) return
+        for ((name, scale) in listOf("text1.0" to 1f, "text1.3" to 1.3f, "text2.0" to 2f)) {
+            Scene(scale).use { scene ->
+                scene.open()
+                scene.focus("Movies")
+                scene.crash(true)
+                scene.update()
+                scene.until("both cards") { scene.bounds("app-update-prompt") != null && scene.bounds("crash-report-prompt") != null }
+                scene.until("the update card to take focus") { scene.focusedLabel().contains("Update") }
+                scene.frames(30)
+                scene.capture("both-$name")
+            }
+            Scene(scale).use { scene ->
+                scene.open()
+                scene.focus("Movies")
+                scene.update()
+                scene.until("the update card to take focus") { scene.focusedLabel().contains("Update") }
+                scene.frames(30)
+                scene.capture("update-alone-$name")
+            }
+            Scene(scale).use { scene ->
+                scene.open()
+                scene.crash(true)
+                scene.until("the crash card") { scene.bounds("crash-report-prompt") != null }
+                scene.focusBelow("crash-report-prompt")
+                scene.focusTag("crash-report-send")
+                scene.frames(30)
+                scene.capture("crash-alone-$name")
+            }
         }
     }
 }
