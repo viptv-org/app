@@ -59,7 +59,12 @@ fun ApplicationController.configureAddon(addon: String, openInBrowser: Boolean =
         if (mutable.value.addonConfigure?.addon == addon) updateState { current ->
             current.copy(addonConfigure = current.addonConfigure?.copy(link = link.url, expiresInSeconds = link.expiresInSeconds))
         }
-        if (openInBrowser) browserOpen(link.url)
+        if (openInBrowser) try { browserOpen(link.url) } catch (error: Exception) {
+            val failure = "${failureMessage(error) ?: ADDON_CONFIGURE_FAILURE}\n${link.url}"
+            if (mutable.value.addonConfigure?.addon == addon) updateState { current ->
+                current.copy(addonConfigure = current.addonConfigure?.copy(failure = failure))
+            }
+        }
     }
 }
 
