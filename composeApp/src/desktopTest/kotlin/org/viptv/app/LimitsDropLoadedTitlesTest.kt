@@ -333,6 +333,21 @@ class LimitsDropLoadedTitlesTest {
         }
     }
 
+    @Test fun comingBackFromChangeServerDropsWhatTheLimitForbidsByThen() {
+        for (v4 in listOf(false, true)) viewer(v4 = v4) {
+            val movies = lists.first { it.screen == Screen.Movies }
+            loadsTheHomeRowsSecondPage()
+            opens(movies)
+            does { changeServer() }
+            assertEquals(Screen.Connect, state.screen)
+            server.limitLowered()
+            does { returnToServer() }
+            assertEquals(Screen.Movies, state.screen)
+            awaits("v4=$v4: Movies shows only what the new limit allows") { movies.titles(it) == listOf("kids") }
+            assertEquals(listOf("kids"), controller.top(), "v4=$v4")
+        }
+    }
+
     @Test fun suggestedSearchesComeFromTheTitlesStillAllowed() = viewer {
         loadsTheHomeRowsSecondPage()
         does { navigate(Screen.Search) }

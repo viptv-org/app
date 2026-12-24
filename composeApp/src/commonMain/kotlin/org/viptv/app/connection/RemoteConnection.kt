@@ -38,7 +38,7 @@ import org.viptv.app.crash.CrashReport
 
 @kotlinx.serialization.Serializable
 data class Profile(val id: String, val name: String, val avatar: String?, val locked: Boolean = false, val avatarId: String? = null, val canDelete: Boolean = true, val lockKind: String? = null,
-    val avatarStyle: String? = null, val avatarChoice: Int? = null, val avatarUrl: String? = null)
+    val avatarStyle: String? = null, val avatarChoice: Int? = null, val avatarUrl: String? = null, val kids: Boolean? = null)
 data class Bootstrap(val profiles: List<Profile>, val selected: String?, val home: HomeSnapshot?, val addons: List<org.viptv.engine.wire.IntegrationConnection> = emptyList(), val enabledAddonIds: Set<String> = emptySet(), val profileManagement: ProfileManagement? = null, val plugins: List<org.viptv.engine.wire.PluginDescriptor> = emptyList(), val library: List<Card>? = null, val preferences: PreferencesSnapshot? = null, val libraryMembership: org.viptv.engine.wire.LibraryMembershipSnapshot? = null, val libraryImport: org.viptv.engine.wire.LibraryImportStatus? = null,
     val continuation: org.viptv.engine.wire.ContinuationPage? = null,
     val revisions: org.viptv.app.state.Revisions? = null, val profileSetup: ProfileSetupNeed? = null,
@@ -78,8 +78,10 @@ internal fun Throwable.isResponseTimeout(): Boolean {
 }
 
 private val nativeSessionGate = Mutex()
+internal const val SESSION_NOT_SAVED = "Secure storage is unavailable. This device will need to sign in again after the app closes."
+
 internal suspend fun <T> withNativeSessionStoreLock(store: RemoteSessionStore, block: suspend () -> T): T =
-    nativeSessionGate.withLock { store.withSessionLock(block) }
+    if (store is SignInStore && store.waiting) block() else nativeSessionGate.withLock { store.withSessionLock(block) }
 
 val offMainRemoteFactory: (String, RemoteSessionStore) -> RemoteConnection = { origin, store ->
     RemoteConnection(origin, sessionStore = store, workerDispatcher = Dispatchers.Default)
@@ -755,7 +757,7 @@ open class RemoteConnection(
             persistenceWarning = null
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) {
-            persistenceWarning = "Secure storage is unavailable. This device will need to sign in again after the app closes."
+            persistenceWarning = SESSION_NOT_SAVED
         }
     }
 

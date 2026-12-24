@@ -21,10 +21,11 @@ import org.viptv.app.components.Brand
 import org.viptv.app.components.TvAction
 import org.viptv.app.components.TvRequestedFocus
 import org.viptv.app.components.StartupProgressBar
+import org.viptv.app.state.CHANGE_SERVER
 import org.viptv.app.theme.Palette
 
 @Composable
-internal fun TvSplash(changeConnection: (() -> Unit)? = null, reason: String? = null, retry: (() -> Unit)? = null) {
+internal fun TvSplash(changeServer: (() -> Unit)? = null, reason: String? = null, retry: (() -> Unit)? = null) {
     val opacity = remember { Animatable(0f) }
     LaunchedEffect(Unit) { opacity.animateTo(1f, tween(600, easing = CubicBezierEasing(0f, 0f, .58f, 1f))) }
     BoxWithConstraints(Modifier.fillMaxSize().semantics { contentDescription = "Starting VIPTV" }) {
@@ -33,7 +34,7 @@ internal fun TvSplash(changeConnection: (() -> Unit)? = null, reason: String? = 
             Brand(88.dp * scale, (104 * scale).sp, 22.dp * scale, (-4.16f * scale).sp, (104 * scale).sp)
         }
         StartupProgressBar(scale, Modifier.align(Alignment.TopCenter).padding(top = 600.dp * scale))
-        if (changeConnection != null) {
+        if (changeServer != null) {
             val first = remember { FocusRequester() }
             var placed by remember { mutableStateOf(false) }
             TvRequestedFocus(first, placed, enabled = placed)
@@ -48,8 +49,8 @@ internal fun TvSplash(changeConnection: (() -> Unit)? = null, reason: String? = 
                     Text("Try again", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                 }
                 TvAction(Modifier.width(360.dp * scale).heightIn(min = 72.dp * scale).onGloballyPositioned { placed = true },
-                    scale, requester = if (retry == null) first else null, activate = changeConnection) {
-                    Text("Change connection", color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
+                    scale, requester = if (retry == null) first else null, activate = changeServer) {
+                    Text(CHANGE_SERVER, color = it, fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
