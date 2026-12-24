@@ -50,7 +50,7 @@ internal fun TvSourceIntegrations(snapshot: SourceIntegrationSnapshot, busy: Boo
     val open = openId?.let { id -> connections?.find { it.id == id } }
     LaunchedEffect(connections, openId) { if (openId != null && connections != null && open == null) openId = null }
     if (creating || open != null) {
-        TvXtreamPage(open, creating, defaultLive == open?.id, busy, error, xtreamCanManage, manageNote.orEmpty(), scale,
+        TvXtreamPage(open, creating, defaultLive == open?.id, busy, null, xtreamCanManage, manageNote.orEmpty(), scale,
             close = { creating = false; openId = null }, create = createXtream, update = updateXtream,
             replacePassword = replacePassword, sync = sync, setDefault = setDefault,
             remove = { id -> removeXtream(id); creating = false; openId = null })
