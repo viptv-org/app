@@ -20,7 +20,10 @@ Home, Search and Details align entire sections through `TvSectionScroll`. Their 
 columns disable descendant-driven positioning; nested rows install their own policy.
 Only the latest section request runs, and scrolling never waits before moving focus.
 Home retains saved card identity and list position when its route is recreated.
-Shelf re-entry also restores the saved card after lazy disposal. The outer Home
+`rememberTvRowFocus` keeps the card a row was left on, by key and index, so re-entry
+restores it after lazy disposal and falls back to the nearest position when a refresh
+removed it; Home shelves, Search title and channel rows, and Details related titles use
+it, and a Search row starts again from its first card for a new term. The outer Home
 column prepares one viewport of adjacent shelves in each direction without expanding
 the visible shelf slot. Section scrolling starts through Foundation without an extra
 frame delay. Billboard artwork
