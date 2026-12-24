@@ -1,19 +1,43 @@
 package org.viptv.app.state
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import org.viptv.app.connection.*
 
-fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean = false) = run(quiet = quiet) {
+internal const val SAVED_SIGN_IN_SLOW = "Your saved sign-in is taking longer than usual to open."
+
+fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean = false) {
+    val storeRead = MutableStateFlow(false)
+    startUp(localDatabase, quiet, storeRead)
+    if (!quiet) reportSlowStore(storeRead)
+}
+
+private fun ApplicationController.reportSlowStore(storeRead: StateFlow<Boolean>) {
+    val operation = generation
+    val attempt = job
+    scope.launch {
+        if (withTimeoutOrNull(offlineStartMillis) { storeRead.first { it } } != null) return@launch
+        updateState {
+            if (storeRead.value || generation != operation || attempt?.isActive != true) it
+            else it.copy(starting = false, busy = false, startupRetryable = true, error = SAVED_SIGN_IN_SLOW)
+        }
+    }
+}
+
+private fun ApplicationController.startUp(localDatabase: String?, quiet: Boolean, storeRead: MutableStateFlow<Boolean>) = run(quiet = quiet) {
     startupDatabase = localDatabase
     if (!quiet) updateState { it.copy(starting = true) }
     if (networkMissing()) offlineViewer()?.let { viewer ->
+        storeRead.value = true
         startOffline(viewer)
         return@run
     }
     val operation = generation
     val origin = launchOrigin()
     if (origin != null) {
+        storeRead.value = true
         val restored = launchRestore(operation, connect = { remoteFactory(origin, sessionStore) },
             restore = { remote -> remote.restoreBrowser() }, retryUnattended = true, quiet = quiet)
         if (generation != operation) return@run
@@ -32,11 +56,13 @@ fun ApplicationController.restore(localDatabase: String? = null, quiet: Boolean 
     catch (error: CancellationException) { throw error }
     catch (_: Exception) {
         currentCoroutineContext().ensureActive()
-        if (generation == operation) updateState { next -> next.copy(error = "Your saved connection could not be read from secure storage. Choose a connection to continue.") }
+        if (generation == operation) updateState { next -> next.copy(startupRetryable = false, error = "Your saved connection could not be read from secure storage. Choose a connection to continue.") }
         null
     }
     currentCoroutineContext().ensureActive()
     if (generation != operation) return@run
+    storeRead.value = true
+    updateState { if (it.error != SAVED_SIGN_IN_SLOW) it else it.copy(starting = true, busy = true, startupRetryable = false, error = null) }
     if (savedConnection == SavedConnection.Local) {
         if (localDatabase == null) return@run
         accept(openLocalConnection(localDatabase))
